@@ -169,7 +169,13 @@ export interface AppService {
   openFile(path: string, base: BaseDir): Promise<File>;
   copyFile(srcPath: string, srcBase: BaseDir, dstPath: string, dstBase: BaseDir): Promise<void>;
   readFile(path: string, base: BaseDir, mode: 'text' | 'binary'): Promise<string | ArrayBuffer>;
-  writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File): Promise<void>;
+  /** `options` as in FileSystem. */
+  writeFile(
+    path: string,
+    base: BaseDir,
+    content: string | ArrayBuffer | File,
+    options?: { atomic?: boolean },
+  ): Promise<void>;
   createDir(path: string, base: BaseDir, recursive?: boolean): Promise<void>;
   deleteFile(path: string, base: BaseDir): Promise<void>;
   deleteDir(path: string, base: BaseDir, recursive?: boolean): Promise<void>;

@@ -3238,5 +3238,20 @@
   "Note Width": "笔记宽度",
   "Drag to move": "拖动以移动",
   "Damaged files left out: {{skipped}}": "已跳过的损坏文件：{{skipped}}",
-  "This audio file can't be played": "无法播放此音频文件"
+  "This audio file can't be played": "无法播放此音频文件",
+  "Multi-role Narration": "多角色朗读",
+  "Add Character": "添加人物",
+  "Separate names with commas": "用逗号分隔多个名字",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "引语会用旁边提到的人物的语音朗读。请添加所有说话的人物。",
+  "Add Characters from X-Ray": "从 X-Ray 添加人物",
+  "Find Speakers in This Chapter": "查找本章的说话人",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "用于旁边没有名字的引语。会将其前后的文字发送给 {{service}}。",
+  "Speakers found: {{number}}": "找到的说话人：{{number}}",
+  "Assign Voices": "分配声音",
+  "Assign": "分配",
+  "One each for characters without a voice, your favorites first.": "为每个没有声音的人物各分配一个，优先使用您收藏的声音。",
+  "Find Speakers in the Book": "查找全书的说话人",
+  "Skips chapters already searched": "跳过已查找过的章节",
+  "Reading Voice": "朗读声音",
+  "Change Speaker": "更改说话人"
 }

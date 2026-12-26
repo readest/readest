@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { type ChangeEvent, useEffect, useMemo, useState } from 'react';
+import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   MdAlarm,
   MdArrowBackIosNew,
@@ -26,6 +26,9 @@ import { TbArrowBarToRight } from 'react-icons/tb';
 import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
+import { assignVoices } from '@/services/tts/assignVoices';
+import type { Speech } from '@/services/tts/roleVoices';
+import { pickSpeaker } from '@/services/tts/speakerStore';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import type { TTSLoopState } from '@/services/tts/TTSController';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
@@ -40,14 +43,17 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useQuotaStats } from '@/hooks/useQuotaStats';
 import { isTTSCacheAllowed } from '@/utils/access';
 import { navigateToLogin, navigateToProfile } from '@/utils/nav';
+import { eventDispatcher } from '@/utils/event';
 import { formatPlaybackTime } from '@/utils/time';
 import { useVoicePreview } from '@/hooks/useVoicePreview';
 import { getBookProgress } from '@/store/readerProgressStore';
-import { MULTILINGUAL_LANG } from '@/services/tts/types';
+import { MULTILINGUAL_LANG, type TTSCharacter, type TTSRoles } from '@/services/tts/types';
 import { getPagePreviewText, getSampleText } from '@/services/tts/voicePreviewText';
 import Dialog from '@/components/Dialog';
 import {
   BoxedList,
+  NavigationRow,
+  SettingLabel,
   SettingsInput,
   SettingsRow,
   SettingsSelect,
@@ -56,7 +62,8 @@ import SubPageHeader from '@/components/settings/SubPageHeader';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import { getBookLanguages } from '@/utils/book';
-import { isSameLang } from '@/utils/lang';
+import { isSameLang, speechLangCode } from '@/utils/lang';
+import { uniqueId } from '@/utils/misc';
 import { PageInfo } from '@/types/book';
 import { TTSPlaybackInfo } from './usePlaybackInfo';
 import { useCountdownLabel } from './useCountdownLabel';
@@ -67,10 +74,13 @@ import { TTSLyrics, useTTSLyrics } from './useTTSLyrics';
 import { usePlayerResize } from './usePlayerResize';
 import SpeedRuler, { formatRate } from './SpeedRuler';
 import TTSChaptersView from './TTSChaptersView';
+import { TTSRolesView, TTSRoleView } from './TTSRolesView';
+import type { SpeakerSearch } from './useSpeakerSearch';
+import { useXRayCharacters } from './useXRayCharacters';
 import { TTS_STOP_AT_CHAPTER_END } from '@/services/tts/TTSSessionManager';
 import type { UseTTSDownloadsResult } from '@/app/reader/hooks/useTTSDownloads';
 
-type SheetView = 'main' | 'speed' | 'voice' | 'timer' | 'chapters';
+type SheetView = 'main' | 'speed' | 'voice' | 'timer' | 'chapters' | 'roles' | 'role';
 
 // One section of the voice list: an engine, or one custom service / system
 // engine within it (those share an engine id). Mirrors the Settings voice
@@ -152,6 +162,7 @@ type TTSPlayerSheetProps = {
   onPlayFromLyric: (index: number) => Promise<void>;
   downloads: UseTTSDownloadsResult;
   activeSectionIndex: number | null;
+  speakerSearch?: SpeakerSearch;
 };
 
 // Lyric line sizes (px) the A−/A+ buttons step through; 14 is the old text-sm.
@@ -202,10 +213,11 @@ const TTSPlayerSheet = ({
   onPlayFromLyric,
   downloads,
   activeSectionIndex,
+  speakerSearch,
 }: TTSPlayerSheetProps) => {
   const _ = useTranslation();
   const router = useAppRouter();
-  const { envConfig } = useEnv();
+  const { envConfig, appService } = useEnv();
   const { user } = useAuth();
   const { getViewSettings, setViewSettings } = useReaderStore();
   const progress = useBookProgress(bookKey);
@@ -225,12 +237,17 @@ const TTSPlayerSheet = ({
 
   const [view, setView] = useState<SheetView>('main');
   const [voiceGroups, setVoiceGroups] = useState<TTSVoicesGroup[]>([]);
+  // They are only those of the engine reading now, which a character can have.
+  const [hasRoleVoices, setHasRoleVoices] = useState(false);
   // The voice view's engine ('' for all of them) and filter text.
   const [voiceSection, setVoiceSection] = useState('');
   // Another language of a bilingual book, whose default voice is being chosen
   // ('' for the language being read).
   const [voiceLanguage, setVoiceLanguage] = useState('');
   const [voiceQuery, setVoiceQuery] = useState('');
+  // The character being edited, or whose voice is being chosen; '' in the list
+  // of them, null outside it.
+  const [roleId, setRoleId] = useState<string | null>(null);
   const [rate, setRate] = useState(viewSettings?.ttsRate ?? 1.0);
   const [selectedVoice, setSelectedVoice] = useState('');
   // Previews read the page being read aloud, else a sample in the voice's
@@ -294,12 +311,36 @@ const TTSPlayerSheet = ({
     } catch {}
   };
 
+  const [speakerPicks, setSpeakerPicks] = useState(0);
   const lyrics = useTTSLyrics({
     bookKey,
     enabled: supportsLyrics && isOpen,
+    // The characters, the reader's picks and what a search has found by now.
+    speakersKey: JSON.stringify([
+      viewSettings?.ttsRoles,
+      speakerPicks,
+      speakerSearch?.chapter.status,
+      speakerSearch?.book.status,
+    ]),
     onGetLyrics,
     onGetActiveIndex,
   });
+  const { sectionIndex: lyricSection } = lyrics;
+  const handlePickSpeaker = useCallback(
+    async ({ paragraph, quotes }: Speech, id: string) => {
+      try {
+        const bookHash = bookKey.split('-')[0]!;
+        await pickSpeaker(appService!, bookHash, lyricSection!, paragraph, quotes, id);
+        setSpeakerPicks((picks) => picks + 1);
+      } catch (err) {
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [appService, bookKey, lyricSection],
+  );
   // Committed up front on capability alone so the sheet does not flip layouts a
   // frame after opening; `unavailable` only pulls it back for the sections that
   // genuinely have no sheet to show (empty, or too long to render).
@@ -337,6 +378,7 @@ const TTSPlayerSheet = ({
     setRate(getViewSettings(bookKey)?.ttsRate ?? 1.0);
     setSelectedVoice(onGetVoiceId());
     setVoiceLanguage('');
+    setRoleId(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
@@ -348,35 +390,42 @@ const TTSPlayerSheet = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceId]);
 
+  // Another language, and a character, is read by the engine reading now:
+  // offer its voices only.
+  const engineOnly = !!voiceLanguage || roleId !== null;
   useEffect(() => {
     if (!isOpen) return;
     // A request superseded by a newer one (the clients became ready, the
     // language changed) must not overwrite its result.
     let current = true;
+    setHasRoleVoices(false);
     const fetchVoices = async () => {
-      // Another language is read by the engine reading now: offer its voices only.
-      const groups = await onGetVoices(voiceLanguage || ttsLang, !!voiceLanguage);
-      if (current) setVoiceGroups(groups);
+      const groups = await onGetVoices(voiceLanguage || ttsLang, engineOnly);
+      if (!current) return;
+      setVoiceGroups(groups);
+      setHasRoleVoices(engineOnly);
     };
     fetchVoices();
     return () => {
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, ttsLang, voiceLanguage, clientsReady]);
+    // The engine can change with the voice, a while after it was picked.
+  }, [isOpen, ttsLang, voiceLanguage, clientsReady, engineOnly, engineOnly && voiceId]);
 
   // The engine picker narrows the list to one section; the text filter (and
   // VoiceList's gender tabs) narrow it further. Same model as the Settings
   // voice library, so the two pages behave identically.
-  const activeSection = voiceGroups.some((group) => sectionKey(group) === voiceSection)
+  const offeredGroups = roleId && !hasRoleVoices ? [] : voiceGroups;
+  const activeSection = offeredGroups.some((group) => sectionKey(group) === voiceSection)
     ? voiceSection
     : '';
   const shownGroups = activeSection
-    ? voiceGroups.filter((group) => sectionKey(group) === activeSection)
-    : voiceGroups;
+    ? offeredGroups.filter((group) => sectionKey(group) === activeSection)
+    : offeredGroups;
   const sections = [
     { value: '', label: _('All') },
-    ...voiceGroups.map((group) => ({
+    ...offeredGroups.map((group) => ({
       value: sectionKey(group),
       label: group.literalName ? group.name : _(group.name),
     })),
@@ -420,6 +469,72 @@ const TTSPlayerSheet = ({
   useEffect(() => {
     if (isPlaying) clearPausedReading();
   }, [isPlaying, clearPausedReading]);
+
+  const roles: TTSRoles = viewSettings?.ttsRoles ?? { enabled: false, characters: [] };
+  const roleLang = speechLangCode(voiceLanguage || ttsLang);
+  const xrayCharacters = useXRayCharacters(bookKey, view === 'roles', roles.characters);
+  const savedRole = roles.characters.find(({ id }) => id === roleId);
+  // A new character is saved once it has a name.
+  const role = roleId ? (savedRole ?? { id: roleId, name: '', aliases: [], voices: {} }) : null;
+  const saveRoles = (next: TTSRoles) =>
+    void saveViewSettings(envConfig, bookKey, 'ttsRoles', next, true, false);
+  const saveRole = (character: TTSCharacter) =>
+    saveRoles(
+      savedRole
+        ? { ...roles, characters: roles.characters.map((c) => (c === savedRole ? character : c)) }
+        : {
+            // The first one turns it on.
+            enabled: roles.enabled || !roles.characters.length,
+            characters: [...roles.characters, character],
+          },
+    );
+  const handleSelectRoleVoice = (voice?: string) => {
+    if (!role) return;
+    const { [roleLang]: _previous, ...voices } = role.voices;
+    const { [roleLang]: _given, ...assigned } = role.assigned ?? {};
+    saveRole({
+      ...role,
+      voices: voice ? { ...voices, [roleLang]: voice } : voices,
+      ...(role.assigned && { assigned }),
+    });
+    voicePreview.stop();
+    if (!isPlaying && voicePreview.pausedReading) onTogglePlay();
+    setView('role');
+  };
+
+  const assigned =
+    view === 'roles' && hasRoleVoices
+      ? assignVoices(roles.characters, roleLang, voiceGroups, [
+          selectedVoice,
+          voiceId,
+          TTSUtils.getDefaultVoice(roleLang)?.voiceId,
+        ])
+      : roles.characters;
+
+  const openVoices = () => {
+    // Like the voice library, every visit starts on all engines, unfiltered.
+    setVoiceSection('');
+    setVoiceQuery('');
+    setView('voice');
+  };
+
+  // The list is about the language being read.
+  const openRoles = () => {
+    setRoleId('');
+    setVoiceLanguage('');
+    setView('roles');
+  };
+
+  const handleBack = () => {
+    if (view === 'role') {
+      openRoles();
+    } else if (view === 'roles') {
+      setRoleId(null);
+      setView('voice');
+    } else {
+      setView(role ? 'role' : 'main');
+    }
+  };
 
   const handleSelectVoice = (group: TTSVoicesGroup, voice: string, lang: string) => {
     // That language's default voice: the engine reading now speaks its coming
@@ -473,6 +588,13 @@ const TTSPlayerSheet = ({
   const currentVoice = voiceGroups
     .flatMap((group) => group.voices)
     .find((voice) => voice.id === selectedVoice);
+  // A voice of another engine isn't read with now.
+  const roleVoiceName = (character: TTSCharacter) => {
+    const voice = voiceGroups
+      .flatMap((group) => group.voices)
+      .find(({ id }) => id === character.voices[roleLang]);
+    return voice ? voiceName(voice) : _('Default');
+  };
   // Armed timer shows its live countdown on the button; the chapter-end mode
   // has no countdown so it just names itself; otherwise the button falls
   // back to naming the feature (the alarm icon already carries the
@@ -519,15 +641,28 @@ const TTSPlayerSheet = ({
       active ? 'bg-base-300 eink-bordered' : 'text-base-content/60',
     );
 
-  const handleBack = () => setView('main');
+  const roleName = role?.name || _('Add Character');
   const viewTitle =
     view === 'speed'
       ? _('Speed')
       : view === 'voice'
         ? _('Select Voice')
-        : view === 'chapters'
-          ? _('Offline Audio')
-          : _('Set Timeout');
+        : view === 'roles'
+          ? _('Multi-role Narration')
+          : view === 'role'
+            ? roleName
+            : view === 'chapters'
+              ? _('Offline Audio')
+              : _('Set Timeout');
+  // The screen handleBack goes to.
+  const parentTitle =
+    view === 'role'
+      ? _('Multi-role Narration')
+      : view === 'roles'
+        ? _('Select Voice')
+        : role
+          ? roleName
+          : _('Read Aloud');
 
   const header =
     view === 'main' ? (
@@ -550,8 +685,10 @@ const TTSPlayerSheet = ({
             resting short, the parent's name goes back, as in Settings. */}
         <div className='w-full group-data-[full-height=true]/sheet:hidden sm:hidden'>
           <SubPageHeader
-            parentLabel={_('Read Aloud')}
+            parentLabel={parentTitle}
             currentLabel={viewTitle}
+            cutCurrentLabel={view === 'role'}
+            parentIsContent={view === 'voice' && !!role}
             onBack={handleBack}
           />
         </div>
@@ -565,7 +702,10 @@ const TTSPlayerSheet = ({
             <MdArrowBackIosNew size={iconSize24 * 0.8} className='rtl:-scale-x-100' />
           </button>
           <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-            <span className='line-clamp-1 text-center font-bold'>{viewTitle}</span>
+            <span dir='auto' className='line-clamp-1 text-center font-bold'>
+              {/* Without its parent, a choice of voice says whose. */}
+              {role ? roleName : viewTitle}
+            </span>
           </div>
         </div>
       </>
@@ -588,7 +728,9 @@ const TTSPlayerSheet = ({
       // corner grip (usePlayerResize) overrides both, up to the whole window.
       boxClassName={clsx(
         'sm:max-h-[min(var(--tts-player-h,85%),100%)]! sm:w-[var(--tts-player-w,420px)]! sm:min-w-0! sm:max-w-full!',
-        view === 'voice' ? 'sm:h-[var(--tts-player-h,85%)]!' : 'sm:h-[var(--tts-player-h,auto)]!',
+        ['voice', 'roles', 'role'].includes(view)
+          ? 'sm:h-[var(--tts-player-h,85%)]!'
+          : 'sm:h-[var(--tts-player-h,auto)]!',
       )}
       contentClassName='px-4! sm:px-4! mt-[-4px]'
       onClose={onClose}
@@ -678,6 +820,9 @@ const TTSPlayerSheet = ({
               fill={resize.sized}
               fontSize={lyricFontSize}
               lines={lyrics.lines}
+              speakers={lyrics.speakers}
+              characters={roles.characters}
+              onPickSpeaker={handlePickSpeaker}
               activeIndex={lyrics.activeIndex}
               loopRange={loopRange}
               buffering={buffering}
@@ -852,12 +997,7 @@ const TTSPlayerSheet = ({
             <button
               type='button'
               aria-label={_('Voice')}
-              onClick={() => {
-                // Like the voice library, every visit starts on all engines, unfiltered.
-                setVoiceSection('');
-                setVoiceQuery('');
-                setView('voice');
-              }}
+              onClick={openVoices}
               className='not-eink:bg-base-200 eink-bordered flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl'
             >
               <RiVoiceAiFill size={iconSize18} />
@@ -955,7 +1095,32 @@ const TTSPlayerSheet = ({
       )}
       {view === 'voice' && (
         <div className='settings-content flex w-full flex-col gap-4 pb-4 pt-1'>
+          {!role && !isNarrating && (
+            <BoxedList>
+              <NavigationRow
+                title={_('Multi-role Narration')}
+                status={
+                  roles.enabled ? roles.characters.map(({ name }) => name).join(', ') : undefined
+                }
+                onClick={() => {
+                  voicePreview.stop();
+                  openRoles();
+                }}
+              />
+            </BoxedList>
+          )}
           <BoxedList>
+            {role && (
+              <button
+                type='button'
+                aria-pressed={!role.voices[roleLang]}
+                onClick={() => handleSelectRoleVoice()}
+                className='focus-visible:ring-base-content/15 flex min-h-14 w-full items-center justify-between gap-3 pe-4 text-start focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset'
+              >
+                <SettingLabel>{_('Default')}</SettingLabel>
+                {!role.voices[roleLang] && <MdCheck className='h-5 w-5 shrink-0' />}
+              </button>
+            )}
             {voiceLanguages.length > 0 && (
               <SettingsRow label={_('Language')}>
                 <SettingsSelect
@@ -1013,15 +1178,70 @@ const TTSPlayerSheet = ({
             groups={shownGroups}
             query={voiceQuery}
             selected={
-              voiceLanguage
-                ? (TTSUtils.getDefaultVoice(voiceLanguage) ?? { voiceId: '' })
-                : { voiceId: selectedVoice }
+              role
+                ? { voiceId: role.voices[roleLang] ?? '' }
+                : voiceLanguage
+                  ? (TTSUtils.getDefaultVoice(voiceLanguage) ?? { voiceId: '' })
+                  : { voiceId: selectedVoice }
             }
-            onSelect={(group, voice) => handleSelectVoice(group, voice.id, voice.lang)}
+            onSelect={(group, voice) =>
+              role
+                ? handleSelectRoleVoice(voice.id)
+                : handleSelectVoice(group, voice.id, voice.lang)
+            }
             onUpgrade={handleUpgrade}
             preview={voicePreview}
           />
         </div>
+      )}
+      {view === 'roles' && (
+        <TTSRolesView
+          roles={roles}
+          voiceNameOf={roleVoiceName}
+          onToggle={() => saveRoles({ ...roles, enabled: !roles.enabled })}
+          onOpen={(id) => {
+            setRoleId(id);
+            setView('role');
+          }}
+          onAdd={() => {
+            setRoleId(uniqueId());
+            setView('role');
+          }}
+          onAddFromXRay={
+            xrayCharacters.length > 0
+              ? () =>
+                  saveRoles({
+                    enabled: roles.enabled || !roles.characters.length,
+                    characters: [...roles.characters, ...xrayCharacters],
+                  })
+              : undefined
+          }
+          onAssign={
+            assigned !== roles.characters
+              ? () => saveRoles({ ...roles, characters: assigned })
+              : undefined
+          }
+          search={speakerSearch}
+        />
+      )}
+      {view === 'role' && role && (
+        <TTSRoleView
+          key={role.id}
+          character={role}
+          voiceName={roleVoiceName(role)}
+          onChange={saveRole}
+          onPickVoice={openVoices}
+          onDelete={
+            savedRole &&
+            (() => {
+              saveRoles({
+                ...roles,
+                characters: roles.characters.filter((character) => character !== savedRole),
+              });
+              openRoles();
+            })
+          }
+        />
       )}
       {view === 'timer' && (
         <div className='flex w-full flex-col pb-4'>

@@ -207,4 +207,44 @@ describe('useTTSLyrics', () => {
     });
     expect(result.current.activeIndex).toBe(2);
   });
+
+  test('reads who speaks again when that may have changed, and keeps the lines', async () => {
+    const said = (name: string) => ({
+      speaker: { id: name, name, aliases: [], voices: {} },
+      paragraph: 'p',
+      quotes: [0],
+    });
+    const shownIn = (speakers = [] as ReturnType<typeof said>[][]) =>
+      speakers.map((speech) => speech.map(({ speaker }) => speaker.name).join());
+    const onGetLyrics = vi
+      .fn()
+      .mockImplementationOnce(async () => ({
+        sectionIndex: 3,
+        lines: [...lines],
+        speakers: [[], [said('Tom')], []],
+      }))
+      .mockImplementation(async () => ({
+        sectionIndex: 3,
+        lines: [...lines],
+        speakers: [[], [said('Anna')], []],
+      }));
+    const { result, rerender } = renderHook(
+      ({ speakersKey }) =>
+        useTTSLyrics({
+          bookKey: 'b',
+          enabled: true,
+          speakersKey,
+          onGetLyrics,
+          onGetActiveIndex: () => 1,
+        }),
+      { initialProps: { speakersKey: 'one' } },
+    );
+    const names = () => shownIn(result.current.speakers as ReturnType<typeof said>[][]);
+    await waitFor(() => expect(names()).toEqual(['', 'Tom', '']));
+    const shown = result.current.lines;
+    rerender({ speakersKey: 'two' });
+    await waitFor(() => expect(names()).toEqual(['', 'Anna', '']));
+    // The view measures the whole sheet, and drops a drag, when they change.
+    expect(result.current.lines).toBe(shown);
+  });
 });

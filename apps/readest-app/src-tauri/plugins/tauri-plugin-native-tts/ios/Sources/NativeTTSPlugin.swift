@@ -579,9 +579,9 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // Android MediaPlaybackService uses with its silence.mp3 keep-alive. The
   // Playing/Paused DECLARATION happens separately via setSystemPlaybackState
   // (audio activity alone provably does not flip the MediaRemote client).
+  // Never an AVPlayer: over AirPlay iOS streams only one of an app's AVPlayers,
+  // and the speaker got this silence instead of the voice (#9574).
   private var keepAlivePlayer: AVAudioPlayer?
-  private var keepAliveQueuePlayer: AVQueuePlayer?
-  private var keepAliveLooper: AnyObject?
 
   // Publishes to the MPNowPlayingSession's centers once the session is bound
   // to the real playout AVPlayer (see bindNowPlayingSession), falling back to
@@ -598,7 +598,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // Explicitly declare Playing/Paused to MediaRemote. The playbackState
   // property is macOS-only in the SDK headers, but the accessor exists in the
   // iOS runtime — and it is the ONLY lever that flips the client's playback
-  // state here: audio activity (a playing in-process AVQueuePlayer), rate-1
+  // state here: audio activity (a playing in-process silent player), rate-1
   // nowPlayingInfo, an active MPNowPlayingSession, and remote-control
   // registration all provably leave the client Paused, and a Paused client
   // never gets a lock-screen card. Guarded by responds(to:) so a runtime that
@@ -841,7 +841,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
         // see when WebKit steals the category back and what state we run in.
         let snap = AVAudioSession.sharedInstance()
         keepAliveLog.log(
-          "state push: playing=\(playing) cat=\(snap.category.rawValue) opts=\(snap.categoryOptions.rawValue) rate=\(self.keepAliveQueuePlayer?.rate ?? -1)"
+          "state push: playing=\(playing) cat=\(snap.category.rawValue) opts=\(snap.categoryOptions.rawValue) silent=\(self.keepAlivePlayer?.isPlaying ?? false)"
         )
         self.publishPlaybackState(playing: playing, position: position, duration: duration)
       }
@@ -1303,7 +1303,7 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // MARK: - Silent keep-alive (see keepAlivePlayer)
 
   // One second of 16-bit mono audio as an in-memory WAV — no bundled asset
-  // needed, and the players loop it forever. amplitude 0 = silence.
+  // needed, and the player loops it forever. amplitude 0 = silence.
   // DIAGNOSTIC: a non-zero amplitude renders an audible 440 Hz tone, used to
   // test whether the device's now-playing inference requires AUDIBLE session
   // output (Apple discounts silent output as an anti-fake-now-playing
@@ -1352,56 +1352,24 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // audible, still no lock card; the gate was the mixable audio session).
   private let keepAliveAmplitude: Double = 0
 
-  // The silent WAV as a temp file: AVPlayer (unlike AVAudioPlayer) needs a URL.
-  private func silentWavURL() -> URL? {
-    let name = keepAliveAmplitude > 0 ? "tts-keepalive-tone.wav" : "tts-keepalive.wav"
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-    if !FileManager.default.fileExists(atPath: url.path) {
-      do {
-        try makeSilentWavData(amplitude: keepAliveAmplitude).write(to: url)
-      } catch {
-        keepAliveLog.error("wav write failed: \(error.localizedDescription)")
-        return nil
-      }
-    }
-    return url
-  }
-
   private func startKeepAlive() {
-    if #available(iOS 16.0, *) {
-      if keepAliveQueuePlayer == nil, let url = silentWavURL() {
-        let player = AVQueuePlayer()
-        // Never route the silence to AirPlay-style external UIs.
-        player.allowsExternalPlayback = false
-        keepAliveLooper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
-        keepAliveQueuePlayer = player
+    if keepAlivePlayer == nil {
+      do {
+        keepAlivePlayer = try AVAudioPlayer(
+          data: makeSilentWavData(amplitude: keepAliveAmplitude),
+          fileTypeHint: AVFileType.wav.rawValue)
+        keepAlivePlayer?.numberOfLoops = -1
+        keepAlivePlayer?.prepareToPlay()
+      } catch {
+        keepAliveLog.error("init failed: \(error.localizedDescription)")
+        return
       }
-      keepAliveQueuePlayer?.play()
-      keepAliveLog.log("start: rate=\(self.keepAliveQueuePlayer?.rate ?? -1)")
-    } else {
-      if keepAlivePlayer == nil {
-        do {
-          keepAlivePlayer = try AVAudioPlayer(
-            data: makeSilentWavData(amplitude: keepAliveAmplitude),
-            fileTypeHint: AVFileType.wav.rawValue)
-          keepAlivePlayer?.numberOfLoops = -1
-          keepAlivePlayer?.prepareToPlay()
-        } catch {
-          keepAliveLog.error("init failed: \(error.localizedDescription)")
-          return
-        }
-      }
-      keepAlivePlayer?.play()
     }
+    keepAlivePlayer?.play()
+    keepAliveLog.log("start: playing=\(self.keepAlivePlayer?.isPlaying ?? false)")
   }
 
   private func stopKeepAlive() {
-    if #available(iOS 16.0, *) {
-      keepAliveQueuePlayer?.pause()
-      (keepAliveLooper as? AVPlayerLooper)?.disableLooping()
-      keepAliveQueuePlayer = nil
-      keepAliveLooper = nil
-    }
     keepAlivePlayer?.stop()
     keepAlivePlayer = nil
     keepAliveLog.log("stopped")
@@ -1412,37 +1380,29 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
     if playing {
       reclaimed = reassertAudioSessionIfNeeded()
     }
-    if let player = keepAliveQueuePlayer {
-      if playing {
-        if player.rate == 0 {
-          player.play()
-          keepAliveLog.log("resume (session path)")
-        } else if reclaimed {
-          // The now-playing election runs on session-audio TRANSITIONS: after
-          // winning the category back from WebKit, a continuously-running
-          // keep-alive never re-triggers it and the card stays gone. Bounce
-          // the player to produce a fresh starts-playing edge.
-          player.pause()
-          player.play()
-          keepAliveLog.log("bounced after reclaim")
-        }
-      } else if player.rate != 0 {
-        // playing == false: pause in lockstep. With MPNowPlayingSession bound
-        // to the playout player the paused state is reported EXPLICITLY, so
-        // the inferred-from-audio fallback no longer needs silence to keep
-        // the slot — and a still-running silent player contradicts the
-        // session-observed paused player, which mediaremoted resolves by
-        // vacating the client from the Now Playing slot.
-        player.pause()
-        keepAliveLog.log("paused (session path)")
-      }
-      return
-    }
     guard let player = keepAlivePlayer else { return }
     if playing {
-      if !player.isPlaying { player.play() }
+      if !player.isPlaying {
+        player.play()
+        keepAliveLog.log("resume (session path)")
+      } else if reclaimed {
+        // The now-playing election runs on session-audio TRANSITIONS: after
+        // winning the category back from WebKit, a continuously-running
+        // keep-alive never re-triggers it and the card stays gone. Bounce
+        // the player to produce a fresh starts-playing edge.
+        player.pause()
+        player.play()
+        keepAliveLog.log("bounced after reclaim")
+      }
     } else if player.isPlaying {
+      // playing == false: pause in lockstep. With MPNowPlayingSession bound
+      // to the playout player the paused state is reported EXPLICITLY, so
+      // the inferred-from-audio fallback no longer needs silence to keep
+      // the slot — and a still-running silent player contradicts the
+      // session-observed paused player, which mediaremoted resolves by
+      // vacating the client from the Now Playing slot.
       player.pause()
+      keepAliveLog.log("paused (session path)")
     }
   }
 

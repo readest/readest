@@ -406,6 +406,57 @@ describe('CachingProvider.prefetch', () => {
     expect(store.get.mock.invocationCallOrder.every((order) => order > forwarded)).toBe(true);
   });
 
+  test('forwards upcoming paragraphs in reading order, however long their lookups take', async () => {
+    const { inner } = windowed();
+    const provider = new CachingProvider(inner, new MemoryStore());
+    const background = { background: true };
+    // The next paragraph has more sentences to look up than the ones after it.
+    provider.prefetch!([req('a1'), req('a2'), req('a3')], 'listen', signal(), background);
+    provider.prefetch!([req('b')], 'listen', signal(), background);
+    provider.prefetch!([req('c')], 'listen', signal(), background);
+    await flush();
+    const forwarded = vi.mocked(inner.prefetch!).mock.calls.flatMap(([reqs]) => reqs);
+    expect(forwarded.map(({ text }) => text)).toEqual(['a1', 'a2', 'a3', 'b', 'c']);
+  });
+
+  test('a sentence due now does not wait for the lookups of upcoming paragraphs', async () => {
+    const { inner } = windowed();
+    const store = new MemoryStore();
+    const provider = new CachingProvider(inner, store);
+    store.get.mockImplementationOnce(() => new Promise(() => {}));
+    provider.prefetch!([req('later')], 'listen', signal(), { background: true });
+    provider.prefetch!([req('now')], 'listen', signal());
+    await flush();
+    const forwarded = vi.mocked(inner.prefetch!).mock.calls.flatMap(([reqs]) => reqs);
+    expect(forwarded.map(({ text }) => text)).toEqual(['now']);
+  });
+
+  test('tells the provider of the whole paragraph before its first sentence is asked for', async () => {
+    // Asked for first, that sentence would go out in a request of its own.
+    const { inner } = windowed();
+    const store = Object.assign(new MemoryStore(), { cachedKeys: async () => new Set<string>() });
+    const provider = new CachingProvider(inner, store);
+    const s = signal();
+    provider.prefetch!([req('a'), req('b'), req('c')], 'listen', s, { onDelivered: vi.fn() });
+    void provider.synthesize(req('a'), s);
+    await flush();
+    const [told] = vi.mocked(inner.prefetch!).mock.invocationCallOrder;
+    const [asked] = vi.mocked(inner.synthesize).mock.invocationCallOrder;
+    expect(told).toBeLessThan(asked!);
+  });
+
+  test('fetches a stored sentence that turns out to be unreadable', async () => {
+    const { inner } = windowed();
+    const store = Object.assign(new MemoryStore(), {
+      cachedKeys: async (keys: string[]) => new Set(keys.slice(1)),
+    });
+    const provider = new CachingProvider(inner, store);
+    provider.prefetch!([req('new'), req('damaged')], 'listen', signal(), { onDelivered: vi.fn() });
+    await flush();
+    const forwarded = vi.mocked(inner.prefetch!).mock.calls.flatMap(([reqs]) => reqs);
+    expect(forwarded.map(({ text }) => text)).toEqual(['new', 'damaged']);
+  });
+
   test('persists a delivered sentence without a later synthesize call', async () => {
     const { inner, deliver } = windowed();
     const store = new MemoryStore();

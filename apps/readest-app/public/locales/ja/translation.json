@@ -3240,5 +3240,20 @@
   "Note Width": "メモの幅",
   "Drag to move": "ドラッグで移動",
   "Damaged files left out: {{skipped}}": "破損のため復元しなかったファイル: {{skipped}}",
-  "This audio file can't be played": "この音声ファイルは再生できません"
+  "This audio file can't be played": "この音声ファイルは再生できません",
+  "Multi-role Narration": "マルチキャスト朗読",
+  "Add Character": "登場人物を追加",
+  "Separate names with commas": "名前はコンマで区切ります",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "セリフは、そばに名前がある登場人物の音声で読み上げます。話す人物をすべて追加してください。",
+  "Add Characters from X-Ray": "X-Rayから登場人物を追加",
+  "Find Speakers in This Chapter": "この章の話し手を探す",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "近くに名前がないセリフが対象です。前後の本文を{{service}}に送信します。",
+  "Speakers found: {{number}}": "見つかった話し手：{{number}}",
+  "Assign Voices": "音声を割り当て",
+  "Assign": "割り当て",
+  "One each for characters without a voice, your favorites first.": "音声のない登場人物に1つずつ、お気に入りから順に割り当てます。",
+  "Find Speakers in the Book": "本全体の話し手を探す",
+  "Skips chapters already searched": "検索済みの章はスキップします",
+  "Reading Voice": "読み上げの音声",
+  "Change Speaker": "話し手を変更"
 }

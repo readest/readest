@@ -230,6 +230,17 @@ export const useBooksSync = () => {
     pullLibrary();
   }, [user, useSyncInited, libraryLoaded, pullLibrary]);
 
+  // Every pulled book is saved: the next launch can go on from the cursor.
+  const finishBooksPull = (books: Book[]) => {
+    const { unsavedPulls } = useLibraryStore.getState();
+    unsavedPulls.delete(books);
+    const { settings, setSettings, saveSettings } = useSettingsStore.getState();
+    if (!settings.booksPullUnfinished || unsavedPulls.size) return;
+    settings.booksPullUnfinished = false;
+    setSettings(settings);
+    saveSettings(envConfig, settings);
+  };
+
   const updateLibrary = useCallback(async () => {
     if (!syncedBooks?.length) return;
 
@@ -254,7 +265,10 @@ export const useBooksSync = () => {
       (book) =>
         !demoHashes.has(book.hash) && !(isAudiobook(book) && !parseAbsFilePath(book.filePath)),
     );
-    if (!cloudBooks.length) return;
+    if (!cloudBooks.length) {
+      finishBooksPull(syncedBooks);
+      return;
+    }
 
     // Process old books first so that when we update the library the order is preserved
     cloudBooks.sort((a, b) => a.updatedAt - b.updatedAt);
@@ -352,7 +366,17 @@ export const useBooksSync = () => {
 
     const updatedLibrary = await Promise.all(liveLibrary.map(processOldBook));
     setLibrary(updatedLibrary);
-    appService?.saveLibraryBooks(updatedLibrary);
+    const save = async () => {
+      try {
+        await appService?.saveLibraryBooks(updatedLibrary, { throwOnFailure: true });
+        return true;
+      } catch (error) {
+        console.error('Error saving the synced library:', error);
+        return false;
+      }
+    };
+    // One after another, so that the last one, with every book, is what stays.
+    let saved = save();
 
     const bookHashesInLibrary = new Set(updatedLibrary.map((book) => book.hash));
     // `uploadedAt` gates adoption so a peer never shelves a book whose file it
@@ -411,15 +435,17 @@ export const useBooksSync = () => {
         const progress = Math.min((i + batchSize) / newBooks.length, 1);
         setSyncProgress(progress);
         setLibrary([...updatedLibrary]);
-        appService?.saveLibraryBooks(updatedLibrary);
+        saved = saved.then(save);
       }
     } catch (err) {
       console.error('Error updating new books:', err);
+      return;
     } finally {
       if (newBooks.length > 0) {
         setIsSyncing(false);
       }
     }
+    if (await saved) finishBooksPull(syncedBooks);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncedBooks]);
 
@@ -430,6 +456,7 @@ export const useBooksSync = () => {
   );
 
   useEffect(() => {
+    if (syncedBooks?.length) useLibraryStore.getState().unsavedPulls.add(syncedBooks);
     // Defer processing synced books until the library has been loaded from
     // disk. Otherwise updateLibrary runs against an empty `library`
     // closure, treats every synced book as new, and the resulting

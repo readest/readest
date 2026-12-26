@@ -3320,5 +3320,20 @@
   "Note Width": "Jegyzet szélessége",
   "Drag to move": "Húzd az áthelyezéshez",
   "Damaged files left out: {{skipped}}": "Kihagyott sérült fájlok: {{skipped}}",
-  "This audio file can't be played": "Ez a hangfájl nem játszható le"
+  "This audio file can't be played": "Ez a hangfájl nem játszható le",
+  "Multi-role Narration": "Többszereplős narráció",
+  "Add Character": "Szereplő hozzáadása",
+  "Separate names with commas": "A neveket vesszővel válaszd el",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Az idézett szöveget a mellette megnevezett szereplő hangja olvassa. Add hozzá mindenkit, aki beszél.",
+  "Add Characters from X-Ray": "Szereplők hozzáadása az X-Rayből",
+  "Find Speakers in This Chapter": "Beszélők keresése ebben a fejezetben",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Azokhoz az idézetekhez, amelyek mellett nincs név. A körülöttük lévő szöveget elküldi ide: {{service}}.",
+  "Speakers found: {{number}}": "Talált beszélők: {{number}}",
+  "Assign Voices": "Hangok kiosztása",
+  "Assign": "Kiosztás",
+  "One each for characters without a voice, your favorites first.": "Minden hang nélküli szereplőnek egy, elsőként a kedvencei közül.",
+  "Find Speakers in the Book": "Beszélők keresése a könyvben",
+  "Skips chapters already searched": "A már átnézett fejezeteket kihagyja",
+  "Reading Voice": "Felolvasó hang",
+  "Change Speaker": "Beszélő módosítása"
 }

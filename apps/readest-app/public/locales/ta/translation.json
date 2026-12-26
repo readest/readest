@@ -3320,5 +3320,20 @@
   "Note Width": "குறிப்பின் அகலம்",
   "Drag to move": "நகர்த்த இழுக்கவும்",
   "Damaged files left out: {{skipped}}": "தவிர்க்கப்பட்ட சேதமடைந்த கோப்புகள்: {{skipped}}",
-  "This audio file can't be played": "இந்த ஆடியோ கோப்பை இயக்க முடியாது"
+  "This audio file can't be played": "இந்த ஆடியோ கோப்பை இயக்க முடியாது",
+  "Multi-role Narration": "பல கதாபாத்திர விவரிப்பு",
+  "Add Character": "கதாபாத்திரத்தைச் சேர்க்கவும்",
+  "Separate names with commas": "பெயர்களை காற்புள்ளியால் பிரிக்கவும்",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "மேற்கோள் அதன் அருகில் பெயர் உள்ள கதாபாத்திரத்தின் குரலில் வாசிக்கப்படும். பேசும் அனைவரையும் சேர்க்கவும்.",
+  "Add Characters from X-Ray": "X-Ray இலிருந்து கதாபாத்திரங்களைச் சேர்",
+  "Find Speakers in This Chapter": "இந்த அத்தியாயத்தில் பேசுபவர்களைக் கண்டறி",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "அருகில் பெயர் இல்லாத மேற்கோள்களுக்கு. அவற்றைச் சுற்றியுள்ள உரை {{service}}க்கு அனுப்பப்படும்.",
+  "Speakers found: {{number}}": "கண்டறியப்பட்ட பேசுபவர்கள்: {{number}}",
+  "Assign Voices": "குரல்களை ஒதுக்கு",
+  "Assign": "ஒதுக்கு",
+  "One each for characters without a voice, your favorites first.": "குரல் இல்லாத ஒவ்வொரு கதாபாத்திரத்திற்கும் ஒன்று, உங்கள் பிடித்தவை முதலில்.",
+  "Find Speakers in the Book": "புத்தகத்தில் பேசுபவர்களைக் கண்டறி",
+  "Skips chapters already searched": "ஏற்கனவே தேடிய அத்தியாயங்களைத் தவிர்க்கும்",
+  "Reading Voice": "வாசிப்புக் குரல்",
+  "Change Speaker": "பேசுபவரை மாற்று"
 }

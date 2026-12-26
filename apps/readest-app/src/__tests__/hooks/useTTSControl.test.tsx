@@ -108,6 +108,15 @@ const mockViewSettings = {
   scrollingOverlap: 0,
 };
 
+// A session asks for the book's characters as they are now, not as they were
+// when it began.
+const expectRolesOf = ({ getRoles }: Pick<TTSController, 'getRoles'>) => {
+  const ttsRoles = { enabled: true, characters: [] };
+  Object.assign(mockViewSettings, { ttsRoles });
+  expect(getRoles?.()).toBe(ttsRoles);
+  Object.assign(mockViewSettings, { ttsRoles: undefined });
+};
+
 const mockBookData = {
   isFixedLayout: false,
   book: { primaryLanguage: 'en', title: 'T', author: 'A', coverImageUrl: '' },
@@ -483,6 +492,7 @@ describe('useTTSControl concurrent tts-speak events', () => {
           }
         ).setSkipInlineAnnotations,
       ).toHaveBeenCalledWith(false);
+      expectRolesOf(ttsControllerInstances[0] as Pick<TTSController, 'getRoles'>);
 
       // Release any pending init() promises so the dispatch chain can unwind
       // cleanly (otherwise the act() would never settle).
@@ -3499,6 +3509,7 @@ describe('useTTSControl background session lifecycle', () => {
       expect.objectContaining({ bookKey: 'book-1' }),
     );
     expect(liveController.setSkipInlineAnnotations).toHaveBeenCalledWith(false);
+    expectRolesOf(liveController.attachView.mock.calls.at(-1)![1]);
   });
 
   // #7787: the engine resolves its voice on the first utterance, after the
@@ -3582,6 +3593,7 @@ describe('useTTSControl background session lifecycle', () => {
         mockView,
         expect.objectContaining({ bookKey: 'book-1' }),
       );
+      expectRolesOf(liveController.attachView.mock.calls.at(-1)![1]);
     } finally {
       mockView.isConnected = true;
     }

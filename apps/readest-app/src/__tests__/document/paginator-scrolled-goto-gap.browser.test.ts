@@ -25,13 +25,14 @@ const chapter = (i: number) =>
 // Sections whose load waits until released, to land a preload after a jump.
 let held: Record<number, Promise<void>> = {};
 const requested: number[] = [];
-// Loads taken and released per section: an EPUB counts its resources.
-const taken: number[] = [];
-const released: number[] = [];
+// Loads taken and released per section: an EPUB counts its resources. Each
+// paginator has its own: one that is closed still releases what it was loading.
+let taken: number[] = [];
+let released: number[] = [];
 
 const open = () => {
-  taken.length = 0;
-  released.length = 0;
+  const loads: number[] = (taken = []);
+  const unloads: number[] = (released = []);
   paginator = document.createElement('foliate-paginator') as Paginator;
   Object.assign(paginator.style, {
     width: '800px',
@@ -50,14 +51,14 @@ const open = () => {
       size: html.length,
       load: async () => {
         requested.push(i);
-        taken[i] = (taken[i] ?? 0) + 1;
+        loads[i] = (loads[i] ?? 0) + 1;
         await held[i];
         const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
         urls.push(url);
         return url;
       },
       unload: () => {
-        released[i] = (released[i] ?? 0) + 1;
+        unloads[i] = (unloads[i] ?? 0) + 1;
       },
     };
   });
@@ -162,9 +163,11 @@ describe('Scrolled mode: going to a chapter that is not loaded', () => {
     expect(strip, 'chapters in the strip').toContain(4);
     expect(holes, `chapters in the strip: ${strip.join(',')}`).toEqual([]);
     // Each chapter still holds one load while in the strip, none once out of it.
-    const stillHeld = Array.from({ length: 8 }, (_, i) => (taken[i] ?? 0) - (released[i] ?? 0));
-    expect(stillHeld, 'loads still held per chapter').toEqual(
-      Array.from({ length: 8 }, (_, i) => (strip.includes(i) ? 1 : 0)),
-    );
+    // One that is still loading holds its load before it is in the strip.
+    const wrong = () =>
+      Array.from({ length: 8 }, (_, i) => ({ i, held: (taken[i] ?? 0) - (released[i] ?? 0) }))
+        .filter(({ i, held }) => held !== (loaded().includes(i) ? 1 : 0))
+        .map(({ i, held }) => `chapter ${i} holds ${held}`);
+    await expect.poll(wrong, { timeout: 5000 }).toEqual([]);
   });
 });

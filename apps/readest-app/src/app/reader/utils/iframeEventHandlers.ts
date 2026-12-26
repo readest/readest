@@ -5,7 +5,7 @@ import { findGlossWord } from '@/app/reader/utils/wordlensRuby';
 import { xrayNameAt } from '@/app/reader/utils/xrayNames';
 import { TURN_GESTURE_LEFT_INSET_ATTRIBUTE } from './brightnessGesture';
 import { getReadingSurfaceModal, hasReaderModal } from './readerOverlay';
-import { hasScrollRoomY } from './wheelGesture';
+import { getEventTime, hasScrollRoomY } from './wheelGesture';
 import { toParentViewportPoint } from './annotatorUtil';
 import { isTextAtPoint } from './crossDocSelection';
 import {
@@ -523,6 +523,7 @@ export const handleWheel = (bookKey: string, event: WheelEvent) => {
       type: 'iframe-wheel',
       bookKey,
       nativeScrollY: isFixedLayoutScrollingY(event),
+      eventTime: getEventTime(event),
       deltaMode: event.deltaMode,
       deltaX: event.deltaX,
       deltaY: event.deltaY,

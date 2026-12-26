@@ -35,8 +35,17 @@ export const getMaxInlineSize = (viewSettings: ViewSettings) => {
 };
 
 /**
+ * The part of the max inline size that each column needs before the paginator
+ * adds a second one. A desktop window is resized through every width, and just
+ * past the maximum two columns got only half of it each (#9593). Phones in
+ * landscape, foldables and tablets keep their two columns.
+ */
+export const getMinColumnRatio = () => (trimsNearSquareScreen() ? 0 : 2 / 3);
+
+/**
  * Whether the paginator will lay the page out as a two-column spread,
- * mirroring its column count: min(maxColumnCount, ceil(width / maxInlineSize)).
+ * mirroring its column count: min(maxColumnCount, ceil(width / maxInlineSize)),
+ * or one when two would be narrower than getMinColumnRatio allows.
  */
 export const expectsColumnSpread = (
   viewSettings: ViewSettings,
@@ -47,6 +56,7 @@ export const expectsColumnSpread = (
   },
 ) => {
   if (viewSettings.scrolled || viewSettings.vertical) return false;
+  if (pageWidth < layout.maxInlineSize * getMinColumnRatio() * 2) return false;
   const columns = Math.min(
     layout.maxColumnCount,
     Math.ceil(Math.floor(pageWidth) / Math.floor(layout.maxInlineSize)),

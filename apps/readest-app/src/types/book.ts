@@ -1,7 +1,7 @@
 import type { TTSPacks } from '@/utils/ttsPacks';
 import type { InkMeta, InkStroke } from '@/services/handwriting/model';
 import { BookMetadata } from '@/libs/document';
-import { TTSHighlightOptions } from '@/services/tts/types';
+import { TTSHighlightOptions, type TTSRoles } from '@/services/tts/types';
 import { TTSHighlightGranularity } from '@/services/tts/types';
 import { TTSMediaMetadataMode } from '@/services/tts/types';
 import { TTSPlayerStyle } from '@/services/tts/types';
@@ -509,6 +509,8 @@ export interface TTSConfig {
   ttsPauseAfterSentence: boolean;
   // Progressive reveal: mask unread text ahead of the active highlight.
   ttsHideTextAhead: boolean;
+  // This book's characters, read in voices of their own.
+  ttsRoles?: TTSRoles;
 }
 
 export interface TranslatorConfig {
