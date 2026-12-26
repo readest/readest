@@ -88,12 +88,14 @@ describe('Page turn styles (browser)', () => {
     await paginator.goTo({ index });
     await stabilized;
     // The fill after the jump loads sections on both sides, and one going in
-    // before the page moves the strip under it: start from where it ends
+    // before the page moves the strip under it: start from where it ends, once
+    // the book's first section is in. On a busy machine each can take a while.
     let last = '';
     for (let still = 0; still < 3; ) {
       await wait(100);
-      const now = `${paginator.containerPosition}:${paginator.getContents().length}`;
-      still = now === last ? still + 1 : 0;
+      const contents = paginator.getContents();
+      const now = `${paginator.containerPosition}:${contents.length}`;
+      still = now === last && contents[0]?.index === 0 ? still + 1 : 0;
       last = now;
     }
   };
@@ -777,7 +779,7 @@ describe('Page turn styles (browser)', () => {
     }
     await wait(150);
     fireTouch('touchend', x, 300);
-    await wait(700);
+    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 5000 });
     expect(paginator.page).toBe(page);
     expect(paginator.containerPosition).toBe(before);
     expect(scrubbedAnimations().length).toBe(0);
