@@ -568,7 +568,7 @@ describe('ink while the page moves (#8635)', () => {
 
   it("doesn't join a stroke to a burst's anchor on the page before", async () => {
     await open({ attributes: NARROW, drawnOn: [[0, 'p0', 0]] });
-    const burst = (h.book.config.booknotes[0] as BookNote).cfi;
+    const burst = (h.book.config.booknotes[0] as BookNote).ink!;
     // A note in the margin, written within the burst after a turn.
     await renderer.next();
     await sleep(300);
@@ -580,7 +580,7 @@ describe('ink while the page moves (#8635)', () => {
       CELL,
       docOf(renderer, 0, 'p2'),
     )!;
-    const pinned = anchoring.pin(circleAt(left, top, beside), burst)!;
+    const pinned = anchoring.pin(circleAt(left, top, beside), burst, new Set(['s0']))!;
     expect(anchoring.screenOf(pinned)?.shown, 'bound to the page it is on').toBe(true);
   });
 
@@ -596,6 +596,66 @@ describe('ink while the page moves (#8635)', () => {
     const ink = inkOnPages();
     expect(ink.left, 'on the left page').toBeLessThan(gutter - 20);
     expect(ink.right, 'and the right one').toBeGreaterThan(gutter + 10);
+  });
+
+  // The text is laid out again and a page now ends inside what was marked.
+  it.each([
+    ['an underline', 'flow'],
+    ['an arrow', 'link'],
+  ] as const)('shows %s that goes on over the page on both pages', async (_, shape) => {
+    const { rerender } = await open({ attributes: NARROW, drawnOn: [] });
+    const view = h.readerState.getView() as FoliateView;
+    const doc = docOf(renderer, 0, 'p0');
+    const text = (id: string) => doc.getElementById(id)!.firstChild!;
+    const pages = pagesOf(renderer);
+    const next = ['p1', 'p2', 'p3'].find((id) => wordsOf(renderer, 0, id).left > pages.right)!;
+    const from = wordsOf(renderer, 0, 'p0');
+    const to = wordsOf(renderer, 0, next);
+    const [start, end] = [doc.createRange(), doc.createRange()];
+    start.setStart(text('p0'), 0);
+    start.setEnd(text('p0'), 1);
+    end.setStart(text(next), 0);
+    end.setEnd(text(next), 1);
+    const all = start.cloneRange();
+    all.setEnd(text(next), 7);
+    const { height } = start.getBoundingClientRect();
+    const across: [InkPoint, InkPoint] = [
+      [0.5, 0.5],
+      [0.5 + (to.left - from.left) / height, 0.5 + (to.top - from.top) / height],
+    ];
+    const stroke =
+      shape === 'flow'
+        ? {
+            anchor: view.getCFI(0, all),
+            points: Array.from({ length: 400 }, (_, i) => [i / 399, 1]),
+          }
+        : {
+            anchor: view.getCFI(0, start),
+            to: { anchor: view.getCFI(0, end), at: [0.5, 0.5], ends: across },
+            points: across,
+          };
+    h.book.config = {
+      booknotes: [
+        {
+          id: 'ink-0',
+          type: 'ink',
+          cfi: stroke.anchor,
+          ink: [{ id: 's0', color: '#ff0000', width: 0.01, shape, ...stroke }],
+          updatedAt: 1,
+        },
+      ] as unknown as BookNote[],
+    };
+    rerender(<HandwritingOverlay bookKey='book-1' gridInsets={INSETS} />);
+    await sleep(200);
+    expect(inkOnPages().left, 'on the page it starts on').toBeLessThan(from.left + 12);
+
+    await renderer.next();
+    await sleep(300);
+    const { left } = wordsOf(renderer, 0, next);
+    expect(left, 'its other end is on this page').toBeLessThan(pages.right);
+    const ink = inkOnPages();
+    expect(ink.left, 'and on this one').toBeLessThan(left + 12);
+    expect(ink.right, 'up to where it ends').toBeGreaterThan(left);
   });
 
   it('leaves the ink where it is while a stroke is drawn', async () => {

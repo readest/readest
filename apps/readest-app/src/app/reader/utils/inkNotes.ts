@@ -189,6 +189,32 @@ export class InkNotes {
     );
   }
 
+  /**
+   * Where a point is now that is stored as the note bound to `anchor` stores
+   * its own: it goes with the stroke nearest to it as written, or to the mark
+   * of a folded note. Null when there is no such note.
+   */
+  pointOn(anchor: string, [x, y]: InkPoint): InkPoint | null {
+    const note = this.placed.find(({ strokes }) => strokes[0]!.anchor === anchor);
+    if (!note) return null;
+    const { side, edge, top, unit } = note.frame;
+    if (note.folded) {
+      const { left, width, height, top: markTop } = note.rect;
+      return [side === 'R' ? left : left + width, markTop + height / 2];
+    }
+    const { x: dx, y: dy, down, scale, moves } = this.layouts.get(note.id)!;
+    const gapTo = ({ points }: InkStroke) => {
+      const box = boundsOf(points);
+      return Math.hypot(apart(x, 0, box.left, box.width), apart(y, 0, box.top, box.height));
+    };
+    const nearest = note.strokes.reduce((a, b) => (gapTo(b) < gapTo(a) ? b : a));
+    const move = moves.get(nearest.id)!;
+    return [
+      edge + dx + ((x - (note.strokes[0]!.edge ?? 0)) * unit + move[0]) * scale,
+      top + dy + down + (y * unit + move[1]) * scale,
+    ];
+  }
+
   private layoutOf(note: MarginNote, drawing: boolean, byWords: boolean): Layout {
     const { id, strokes, wrap } = note;
     const { side, unit, edge, limit, bottom } = note.frame;

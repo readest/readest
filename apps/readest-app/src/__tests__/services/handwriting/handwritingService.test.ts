@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { HandwritingEditor } from '@/services/handwriting/editor';
 import { HandwritingService, type InkTarget } from '@/services/handwriting/handwritingService';
 import type { PinnedInk } from '@/services/handwriting/anchor';
-import type { InkPoint } from '@/services/handwriting/model';
+import type { InkPoint, InkStroke } from '@/services/handwriting/model';
 
 const rect = { left: 0, top: 0, width: 400, height: 800 };
 const noInk = () => [];
@@ -59,8 +59,12 @@ describe('HandwritingService text anchoring', () => {
   // A fake layout: the anchor's box sits at (0.1, 0.2) of the page, 0.05 tall.
   const fakeAnchoring = (more: Partial<PinnedInk> = {}) => ({
     pin: vi.fn(
-      (points: InkPoint[], reuse?: string): PinnedInk => ({
-        anchor: reuse ?? ANCHOR,
+      (
+        points: InkPoint[],
+        _near?: readonly InkStroke[],
+        _burst?: ReadonlySet<string>,
+      ): PinnedInk => ({
+        anchor: ANCHOR,
         points: points.map(([x, y]): InkPoint => [(x - 0.1) / 0.05, (y - 0.2) / 0.05]),
         ...more,
       }),
@@ -94,7 +98,7 @@ describe('HandwritingService text anchoring', () => {
     expect(stroke!.points[0]![1]).toBeCloseTo(1);
   });
 
-  it('keeps a handwritten word together: one anchor and one drawing', () => {
+  it('keeps a handwritten word together: its strokes are bound with each other in mind', () => {
     const anchoring = fakeAnchoring();
     const { editor, service } = setup({ anchoring });
     draw(service, [
@@ -105,10 +109,11 @@ describe('HandwritingService text anchoring', () => {
       [0.53, 0.5],
       [0.55, 0.51],
     ]);
-    expect(anchoring.pin.mock.calls[1]![1]).toBe(ANCHOR);
+    const [before] = editor.strokes('sec:1');
+    expect(anchoring.pin.mock.calls[1]!.slice(1)).toEqual([[before], new Set([before!.id])]);
     // A stroke far away starts its own.
     draw(service, [[0.1, 0.9]]);
-    expect(anchoring.pin.mock.calls[2]![1]).toBeUndefined();
+    expect(anchoring.pin.mock.calls[2]!.slice(1)).toEqual([[], new Set()]);
     const [first, second, third] = editor.strokes('sec:1').map(({ session }) => session);
     expect(first).toBeTruthy();
     expect(second).toBe(first);
@@ -123,6 +128,21 @@ describe('HandwritingService text anchoring', () => {
     draw(service, [[0.9, 0.9]]);
     const [first, second] = editor.strokes('sec:1');
     expect(second!.session).toBe(first!.session);
+  });
+
+  it('binds the strokes a new one makes a figure with again, in the same step', () => {
+    const { editor, service, pages } = setup({ anchoring: fakeAnchoring() });
+    draw(service, [[0.5, 0.5]]);
+    const side = editor.strokes('sec:1')[0]!;
+    const changes = [{ ...side, shape: 'flow' as const, points: [[0.123456, 1] as InkPoint] }];
+    pages({ anchoring: fakeAnchoring({ changes }) });
+    draw(service, [[0.51, 0.5]]);
+
+    const [first, second] = editor.strokes('sec:1');
+    expect(first).toEqual({ ...changes[0], points: [[0.1235, 1]] });
+    expect(second).not.toHaveProperty('changes');
+    service.undo();
+    expect(editor.strokes('sec:1')).toEqual([side]);
   });
 
   it('starts a drawing for each margin note, and adds to the note a stroke joins', () => {
