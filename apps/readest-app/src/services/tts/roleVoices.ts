@@ -84,10 +84,16 @@ const findSpeakers = (
   const named = (...narrations: string[]) => {
     const found = new Map<TTSCharacter, boolean[]>();
     for (const narration of narrations) {
+      // Where the last one waited for ends: 等黛玉、宝玉坐下 waits for both.
+      let waitedFor = -1;
       for (const match of narration.matchAll(pattern)) {
         if (!startsWord(narration, match)) continue;
         const spokenTo = isSpokenTo(narration, match);
-        if (!spokenTo && isWaitedFor(narration, match)) continue;
+        const isNext = waitedFor >= 0 && narration.slice(waitedFor, match.index) === '、';
+        if (!spokenTo && (isNext || isWaitedFor(narration, match))) {
+          waitedFor = match.index + match[0].length;
+          continue;
+        }
         for (const character of byName.get(match[0].replace(/\s+/g, ' ')) ?? []) {
           const times = found.get(character) ?? [];
           found.set(character, [...times, spokenTo]);

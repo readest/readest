@@ -108,6 +108,9 @@ describe('who says a quote', () => {
     ]);
     const hurried = '不等黛玉说话忙道：“来。”';
     expect(read(hurried, people)).toEqual([['-', hurried]]);
+    // Several can be waited for at once.
+    const seated = '等黛玉、贾母坐下，有人说道：“来。”';
+    expect(read(seated, people)).toEqual([['-', seated]]);
     // 等 after a name is "and the others", who speak.
     expect(read('黛玉等都笑道：“来。”', people)[1]).toEqual(['黛玉', '“来。”']);
   });
