@@ -2669,6 +2669,7 @@
   "Reset to Default": "Сбросить по умолчанию",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Добавляйте сервисы перевода со своим ключом API и промпты, которые подсказывают ИИ-переводчикам, как переводить.",
   "Prompts": "Промпты",
+  "Could not save translations to the local cache.": "Не удалось сохранить переводы в локальном кеше.",
   "Check the API key for {{name}}": "Проверьте ключ API для {{name}}",
   "Translation Prompt": "Промпт перевода",
   "App only": "Только в приложении",

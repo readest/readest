@@ -31,6 +31,9 @@ import { isCustomTranslatorName } from '@/services/translators/custom';
 import { isCustomTranslatorAllowed } from '@/utils/access';
 import { useTranslation } from './useTranslation';
 
+// A translation popup remounts for every lookup. Warn once per session.
+let cacheWarningShown = false;
+
 export function useTranslator({
   provider = 'deepl',
   sourceLang = 'AUTO',
@@ -113,6 +116,23 @@ export function useTranslator({
       const keyOf = (text: string) =>
         getCacheKey(text, sourceLanguage, targetLanguage, cacheProvider);
 
+      const cacheTranslation = async (text: string, translation: string) => {
+        const saved = await storeInCache(
+          text,
+          translation,
+          sourceLanguage,
+          targetLanguage,
+          cacheProvider,
+        );
+        if (saved === false && !cacheWarningShown) {
+          cacheWarningShown = true;
+          eventDispatcher.dispatch('toast', {
+            message: _('Could not save translations to the local cache.'),
+            type: 'warning',
+          });
+        }
+      };
+
       await Promise.all(
         textsToTranslate.map(async (text, index) => {
           if (!text?.trim()) return;
@@ -130,7 +150,7 @@ export function useTranslator({
           // Translated on another device: kept in the cache like any other.
           const synced = await book?.get(keyOf(text));
           if (synced) {
-            await storeInCache(text, synced, sourceLanguage, targetLanguage, cacheProvider);
+            await cacheTranslation(text, synced);
             return;
           }
 
@@ -170,13 +190,7 @@ export function useTranslator({
         await Promise.all(
           textsNeedingTranslation.map(async (text, index) => {
             book?.add(keyOf(text), translatedTexts[index] || '');
-            return storeInCache(
-              text,
-              translatedTexts[index] || '',
-              sourceLanguage,
-              targetLanguage,
-              cacheProvider,
-            );
+            return cacheTranslation(text, translatedTexts[index] || '');
           }),
         );
 

@@ -2537,6 +2537,7 @@
   "Reset to Default": "بازنشانی به پیش‌فرض",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "سرویس‌های ترجمه را با کلید API خودتان اضافه کنید، همراه با پرامپت‌هایی که به مترجم‌های هوش مصنوعی می‌گویند چگونه ترجمه کنند.",
   "Prompts": "پرامپت‌ها",
+  "Could not save translations to the local cache.": "ذخیرهٔ ترجمه‌ها در حافظهٔ پنهان محلی ممکن نشد.",
   "Check the API key for {{name}}": "کلید API مربوط به {{name}} را بررسی کنید",
   "Translation Prompt": "پرامپت ترجمه",
   "App only": "فقط در برنامه",

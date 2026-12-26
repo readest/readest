@@ -198,7 +198,7 @@ export const storeInCache = async (
   sourceLang: string,
   targetLang: string,
   provider: string,
-): Promise<void> => {
+): Promise<boolean | undefined> => {
   if (!text?.trim() || !translation) return;
 
   const key = getCacheKey(text, sourceLang, targetLang, provider);
@@ -207,8 +207,9 @@ export const storeInCache = async (
   memoryCache[key] = translation;
   memoryTimestamps[key] = timestamp;
 
+  let db: IDBDatabase | undefined;
   try {
-    const db = await openDatabase();
+    db = await openDatabase();
     const transaction = db.transaction(STORE_NAME, 'readwrite');
     const store = transaction.objectStore(STORE_NAME);
 
@@ -224,19 +225,17 @@ export const storeInCache = async (
 
     store.put(entry);
 
-    return new Promise((resolve, reject) => {
-      transaction.oncomplete = () => {
-        db.close();
-        resolve();
-      };
-
-      transaction.onerror = (event) => {
-        console.error('Error storing in IndexedDB:', event);
-        reject(new Error('Failed to store in IndexedDB'));
-      };
+    // A quota failure can abort the commit after the put request succeeded.
+    await new Promise<void>((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
     });
+    return true;
   } catch (error) {
-    console.error('Error accessing IndexedDB:', error);
+    console.error('Error storing in IndexedDB:', error);
+    return false;
+  } finally {
+    db?.close();
   }
 };
 

@@ -2537,6 +2537,7 @@
   "Reset to Default": "Standaardwaarden herstellen",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Voeg vertaaldiensten toe met uw eigen API-sleutel, en prompts die AI-vertalers vertellen hoe ze moeten vertalen.",
   "Prompts": "Prompts",
+  "Could not save translations to the local cache.": "De vertalingen konden niet in de lokale cache worden opgeslagen.",
   "Check the API key for {{name}}": "Controleer de API-sleutel voor {{name}}",
   "Translation Prompt": "Vertaalprompt",
   "App only": "Alleen in de app",
