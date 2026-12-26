@@ -69,6 +69,19 @@ describe('AppLockScreen biometric gate', () => {
     expect(screen.getByLabelText('PIN code')).toBeTruthy();
   });
 
+  it('waits to ask until the app is on screen when it started in the background', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    authenticateWithBiometricsMock.mockResolvedValue(true);
+    render(<AppLockScreen />);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(authenticateWithBiometricsMock).not.toHaveBeenCalled();
+
+    visibility.mockRestore();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(unlockMock).toHaveBeenCalledTimes(1));
+    expect(authenticateWithBiometricsMock).toHaveBeenCalledTimes(1);
+  });
+
   it('never calls biometric when unsupported (desktop/web)', async () => {
     isSupported = false;
     render(<AppLockScreen />);

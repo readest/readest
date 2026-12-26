@@ -45,11 +45,17 @@
     </array>
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
-    <!-- Keeps Read Aloud and audiobook playback running when the app is
-         backgrounded or the screen is locked. -->
+    <!-- audio keeps Read Aloud and audiobook playback running when the app is
+         backgrounded or the screen is locked. fetch downloads new books from
+         OPDS catalogs in the background (#9378, BackgroundRefresh.swift). -->
     <key>UIBackgroundModes</key>
     <array>
       <string>audio</string>
+      <string>fetch</string>
+    </array>
+    <key>BGTaskSchedulerPermittedIdentifiers</key>
+    <array>
+      <string>com.bilingify.readest.refresh</string>
     </array>
     <!-- Lets AVPlayer stream an audiobook from a self-hosted server on plain
          http with a host name, which App Transport Security refuses while
