@@ -24,6 +24,12 @@ import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';
 import { removeBookNoteOverlays } from '../../utils/annotatorUtil';
 import { parseNoteMarkdown } from '../../utils/noteMarkdown';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
+import { useNoteImageSrcs } from '../../hooks/useNoteImageSrcs';
+import {
+  appendNoteImageRefs,
+  isNoteImageLocalOnly,
+  stripNoteImageRefs,
+} from '@/services/noteImages';
 import { useInlineTextEditor } from '../../hooks/useInlineTextEditor';
 import TextButton from '@/components/TextButton';
 import TextEditor from '@/components/TextEditor';
@@ -90,8 +96,13 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
   const { editorRef, draftText, setDraftText, inlineEditMode, startEdit, cancelEdit, save } =
     useInlineTextEditor((draftText) => {
       if (isBookmark) return saveBookmarkText(draftText);
-      else return saveBooknoteNoteText(item.id, draftText);
+      // The inline editor hides attachment references like the popup
+      // editor; put them back (attachments themselves are untouched here).
+      return saveBooknoteNoteText(item.id, appendNoteImageRefs(draftText, item.attachments ?? []));
     });
+  // Baseline for blur auto-save: the text as the inline editor opened.
+  const inlineBaselineRef = useRef('');
+  const inlineContainerRef = useRef<HTMLDivElement>(null);
   const separatorWidth = useResponsiveSize(3);
   const size18 = useResponsiveSize(18);
 
@@ -108,7 +119,14 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
   // parseNoteMarkdown is heavy when called on every list scroll re-render
   // across hundreds of items. Cache by note text — note edits change
   // item.note and bust the cache automatically.
-  const noteHtml = useMemo(() => (note ? parseNoteMarkdown(note) : ''), [note]);
+  const imageSrcs = useNoteImageSrcs(item.attachments);
+  const noteHtml = useMemo(
+    () => (note || item.attachments?.length ? parseNoteMarkdown(note, imageSrcs) : ''),
+    [note, item.attachments, imageSrcs],
+  );
+  // A note with images but no text still has content to show.
+  const hasNoteContent = !!note || (item.attachments?.length ?? 0) > 0;
+  const hasLocalOnlyImages = (item.attachments ?? []).some(isNoteImageLocalOnly);
 
   // iOS WebKit applies :hover at touchstart, so every scroll touch would expand
   // the card under the finger (#6568). There a long press reveals the actions
@@ -190,13 +208,32 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
     });
   };
 
-  const editBookmark = () => startEdit(text || '');
+  const editBookmark = () => {
+    inlineBaselineRef.current = text || '';
+    startEdit(text || '');
+  };
 
-  const editNoteInline = () => startEdit(item.note || '');
+  const editNoteInline = () => {
+    inlineBaselineRef.current = stripNoteImageRefs(item.note || '');
+    startEdit(inlineBaselineRef.current);
+  };
+
+  // Clicking elsewhere auto-saves a changed draft; focus moving inside the
+  // editor (Save / Cancel) must not, so Cancel still discards and Save
+  // never double-fires. An empty draft over an empty baseline saves
+  // nothing (and an emptied bookmark never saves, matching its Save).
+  const handleInlineBlur = (event: React.FocusEvent<HTMLTextAreaElement>) => {
+    if (event.relatedTarget && inlineContainerRef.current?.contains(event.relatedTarget)) return;
+    if (draftText === inlineBaselineRef.current) return;
+    if (!draftText.trim() && !inlineBaselineRef.current.trim()) return;
+    if (isBookmark && !draftText) return;
+    void save();
+  };
 
   if (inlineEditMode && !onToggleSelection) {
     return (
       <div
+        ref={inlineContainerRef}
         data-testid='booknote-note-editor'
         className={clsx(
           'border-base-300 content group relative my-2 cursor-pointer rounded-lg p-2',
@@ -219,6 +256,7 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
             placeholder={isBookmark ? undefined : _('Add Note')}
             spellCheck={false}
             autoFocus
+            onBlur={handleInlineBlur}
           />
           <div
             className='flex shrink-0 justify-end gap-3'
@@ -315,15 +353,20 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
             } as React.CSSProperties
           }
         >
-          {item.note && (
-            <div
-              className='content prose prose-sm font-size-sm'
-              dir='auto'
-              dangerouslySetInnerHTML={{ __html: noteHtml }}
-            ></div>
+          {hasNoteContent && (
+            <>
+              <div
+                className='content prose prose-sm font-size-sm [&_img]:max-w-full'
+                dir='auto'
+                dangerouslySetInnerHTML={{ __html: noteHtml }}
+              ></div>
+              {hasLocalOnlyImages && (
+                <div className='text-base-content/50 text-xs'>{_('Local only')}</div>
+              )}
+            </>
           )}
           <div className='flex items-start'>
-            {item.note && (
+            {hasNoteContent && (
               <div
                 className='me-2 mt-2.5 min-h-full self-stretch rounded-xl bg-gray-300'
                 style={{

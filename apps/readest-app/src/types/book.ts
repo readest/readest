@@ -217,6 +217,34 @@ export interface TimeInfo {
   total: number;
 }
 
+/**
+ * One image attached to a note (M1, local only until M3 wires cloud sync).
+ * The file itself lives under `Images/note-images/<contentId>/<filename>`
+ * (see services/noteImages.ts); the note text only carries a
+ * `![](attachment:<id>)` reference, never the image bytes and never a
+ * `blob:` / `data:` URL — both are per-session and would not survive a
+ * restart, and `data:` URLs are stripped at render time (see
+ * app/reader/utils/noteMarkdown.ts).
+ */
+export interface NoteImageAttachment {
+  /** Per-note reference key, used by `![](attachment:<id>)` in the note text. */
+  id: string;
+  /** Content-addressed dedup key: `md5(partialMD5 | byteSize | filename)`,
+   * the same recipe as texture imports (services/imageService.ts). */
+  contentId: string;
+  filename: string;
+  mimeType: string;
+  byteSize: number;
+  width?: number;
+  height?: number;
+  /** Defaults to the filename; shown where the image cannot be displayed. */
+  alt?: string;
+  /** Fetchable cloud URL, filled in by M3 sync; absent until then, which is
+   * how the UI knows an image is local-only ("仅本机"). */
+  remoteUrl?: string;
+  createdAt: number;
+}
+
 export interface BookNote {
   bookHash?: string;
   metaHash?: string;
@@ -246,6 +274,14 @@ export interface BookNote {
   ink?: InkStroke[];
   /** What an `ink` note keeps to merge with other devices' strokes. */
   inkMeta?: InkMeta;
+  /**
+   * Images attached to this note (M1). The files live under
+   * `Images/note-images/<contentId>/`; the note text only carries
+   * `![](attachment:<id>)` references. See services/noteImages.ts.
+   * Local-only until M3 wires cloud sync: an attachment without a
+   * `remoteUrl` exists on this device only.
+   */
+  attachments?: NoteImageAttachment[];
   /**
    * Where a CrossPoint reader anchors this highlight, the way `xpointer0` is
    * KOReader's. Set on a clipping a reader synced, or by a Readest app for a

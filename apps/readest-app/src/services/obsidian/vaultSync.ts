@@ -1,7 +1,8 @@
 import * as CFI from 'foliate-js/epubcfi.js';
-import type { Book, BookNote } from '@/types/book';
+import type { Book, BookNote, NoteImageAttachment } from '@/types/book';
 import type { AppService } from '@/types/system';
-import { buildAnnotationWebUrl } from '@/utils/deeplink';
+import { buildAnnotationAppUrl } from '@/utils/deeplink';
+import { noteImageRelativePath } from '@/services/noteImages';
 import { makeSafeFilename } from '@/utils/misc';
 import { getCoverFilename } from '@/utils/book';
 import {
@@ -19,6 +20,12 @@ interface VaultBookState {
 }
 
 const COVERS_DIR = 'covers';
+const IMAGES_DIR = 'readest-images';
+
+/** A vault highlight plus the note images its text references. */
+export interface VaultHighlightWithImages extends VaultHighlight {
+  attachments?: NoteImageAttachment[];
+}
 const statePath = (bookHash: string) => `obsidian/${bookHash}.json`;
 
 const readState = async (appService: AppService, bookHash: string): Promise<VaultBookState> => {
@@ -73,7 +80,7 @@ export const toVaultHighlights = (
   bookHash: string,
   notes: BookNote[],
   chapterForNote: (note: BookNote) => string | null,
-): VaultHighlight[] =>
+): VaultHighlightWithImages[] =>
   notes
     .filter((note) => note.type === 'annotation' || note.type === 'excerpt')
     .sort((a, b) => CFI.compare(a.cfi, b.cfi))
@@ -83,10 +90,58 @@ export const toVaultHighlights = (
       note: note.note ?? '',
       color: note.color ?? 'yellow',
       chapter: chapterForNote(note),
-      url: buildAnnotationWebUrl({ bookHash, noteId: note.id, cfi: note.cfi }),
+      url: buildAnnotationAppUrl({ bookHash, noteId: note.id, cfi: note.cfi }),
+      attachments: note.attachments,
       createdAt: note.createdAt,
       deleted: !!note.deletedAt || !note.text,
     }));
+
+const NOTE_IMAGE_REF_PATTERN = /!\[[^\]]*\]\(\s*attachment:([^)\s]+)\s*\)/g;
+
+/**
+ * Copy a highlight's note images into the vault and rewrite their
+ * `![](attachment:<id>)` references as Obsidian embeds. File names carry
+ * the content id, so the same image is copied once and repeat syncs find
+ * it already there. A missing attachment or file degrades to a
+ * placeholder instead of leaving a broken link in the vault.
+ */
+const stageNoteImages = async (
+  appService: AppService,
+  folder: string,
+  highlight: VaultHighlightWithImages,
+): Promise<VaultHighlight> => {
+  if (!highlight.note.includes('attachment:')) return highlight;
+  const byId = new Map((highlight.attachments ?? []).map((a) => [a.id, a]));
+  const staged = new Map<string, string | null>();
+  for (const match of highlight.note.matchAll(NOTE_IMAGE_REF_PATTERN)) {
+    const id = match[1]!;
+    if (staged.has(id)) continue;
+    const attachment = byId.get(id);
+    if (!attachment) {
+      staged.set(id, null);
+      continue;
+    }
+    const name = `readest-${attachment.contentId}-${attachment.filename.replace(/[\\/]/g, '_')}`;
+    const dest = `${folder}/${IMAGES_DIR}/${name}`;
+    try {
+      if (!(await appService.exists(dest, 'None'))) {
+        const source = noteImageRelativePath(attachment);
+        if (!(await appService.exists(source, 'Images'))) throw new Error('missing image');
+        await appService.createDir(`${folder}/${IMAGES_DIR}`, 'None');
+        await appService.copyFile(source, 'Images', dest, 'None');
+      }
+      staged.set(id, name);
+    } catch (error) {
+      console.warn('Obsidian: could not copy note image', attachment.contentId, error);
+      staged.set(id, null);
+    }
+  }
+  const note = highlight.note.replace(NOTE_IMAGE_REF_PATTERN, (_match, id: string) => {
+    const name = staged.get(id);
+    return name ? `![[${name}]]` : '[图片]';
+  });
+  return { ...highlight, note };
+};
 
 /**
  * Write the book's highlights into its note in `folder`, creating the note if
@@ -97,7 +152,7 @@ export const syncBookToVault = async (
   folder: string,
   book: Book,
   progress: [number, number] | undefined,
-  highlights: VaultHighlight[],
+  highlights: VaultHighlightWithImages[],
 ): Promise<number> => {
   const state = await readState(appService, book.hash);
   if (!state.file && !highlights.some((h) => !h.deleted)) return 0;
@@ -123,7 +178,13 @@ export const syncBookToVault = async (
     state.written = {};
   }
 
-  const { text, written, changed } = mergeVaultNote(existing, vaultBook, highlights, state.written);
+  const staged: VaultHighlight[] = [];
+  for (const highlight of highlights) {
+    staged.push(
+      highlight.deleted ? highlight : await stageNoteImages(appService, folder, highlight),
+    );
+  }
+  const { text, written, changed } = mergeVaultNote(existing, vaultBook, staged, state.written);
   if (text !== existing) await appService.writeFile(`${folder}/${file}`, 'None', text);
   await appService.createDir('obsidian', 'Settings');
   await appService.writeFile(statePath(book.hash), 'Settings', JSON.stringify({ file, written }));

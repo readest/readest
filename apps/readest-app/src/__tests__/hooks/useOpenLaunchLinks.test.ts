@@ -12,6 +12,11 @@ import { cleanup, renderHook } from '@testing-library/react';
 // book already does (router.push('/player?id=...')), regardless of whether
 // a reader happens to be mounted underneath.
 const navigateToReaderMock = vi.fn();
+const navigateToLibraryMock = vi.fn();
+const loadSettingsMock = vi.fn(async () => ({
+  openBookInNewWindow: false,
+  autoImportBooksOnOpen: true,
+}));
 const getCurrentMock = vi.fn(async () => [] as string[]);
 const routerPushMock = vi.fn();
 
@@ -25,6 +30,7 @@ const libraryState = {
   getBookByHash: (hash: string) => books[hash] ?? (hash.startsWith('book') ? { hash } : undefined),
   updateBook: vi.fn(),
   setCheckPendingLaunchLink: vi.fn(),
+  setCheckOpenWithBooks: vi.fn(),
 };
 
 type ViewLike = { goTo: (cfi: string) => void };
@@ -48,11 +54,19 @@ vi.mock('@/services/environment', async (orig) => {
   const actual = await orig<typeof import('@/services/environment')>();
   return { ...actual, isTauriAppPlatform: () => true };
 });
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ appService: { loadSettings: loadSettingsMock, hasWindow: true } }),
+}));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (k: string) => k }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: routerPushMock }) }));
 vi.mock('@/utils/nav', () => ({
   navigateToReader: (...a: unknown[]) => navigateToReaderMock(...a),
+  navigateToLibrary: (...a: unknown[]) => navigateToLibraryMock(...a),
+  showLibraryWindow: vi.fn(),
+}));
+vi.mock('@tauri-apps/api/window', () => ({
+  getAllWindows: async () => [{ label: 'main' }],
+  getCurrentWindow: () => ({ label: 'main' }),
 }));
 vi.mock('@/store/libraryStore', () => {
   const useLibraryStore = ((selector: (s: typeof libraryState) => unknown) =>
@@ -73,6 +87,7 @@ vi.mock('@/store/readerStore', () => {
 });
 
 import { useOpenLaunchLinks } from '@/hooks/useOpenLaunchLinks';
+import { useOpenWithBooks } from '@/hooks/useOpenWithBooks';
 import { eventDispatcher } from '@/utils/event';
 
 const urlFor = (hash: string) => `readest://book/${hash}`;
@@ -184,6 +199,24 @@ describe('useOpenLaunchLinks — reader already mounted (annotation link)', () =
     expect(goTo).toHaveBeenCalledWith(CFI);
     expect(readerState.setPreviewMode).toHaveBeenCalledWith('bookB-1', true);
     expect(navigateToReaderMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the reader open when a warm annotation link reaches both listeners', async () => {
+    const goTo = vi.fn();
+    loadSettingsMock.mockClear();
+    navigateToLibraryMock.mockClear();
+    readerState.bookKeys = ['bookA-1'];
+    readerState.viewStates = { 'bookA-1': { view: { goTo }, inited: true } };
+    renderHook(() => {
+      useOpenWithBooks();
+      useOpenLaunchLinks();
+    });
+    await eventDispatcher.dispatch('app-incoming-url', { urls: [annotationUrlFor('bookA')] });
+    await Promise.resolve();
+    expect(goTo).toHaveBeenCalledWith(CFI);
+    // The file-import listener must not treat the deep link as a file.
+    expect(loadSettingsMock).not.toHaveBeenCalled();
+    expect(navigateToLibraryMock).not.toHaveBeenCalled();
   });
 
   it('switches back to a book that was opened before but is no longer displayed (#4887)', async () => {

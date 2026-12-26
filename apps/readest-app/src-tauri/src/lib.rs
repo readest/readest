@@ -230,7 +230,9 @@ fn get_files_from_argv(argv: Vec<String>) -> Vec<PathBuf> {
         if let Ok(url) = Url::parse(maybe_file) {
             if let Ok(path) = url.to_file_path() {
                 files.push(path);
-            } else {
+            } else if url.scheme() != "readest" && url.scheme() != "readest-onedrive" {
+                // App deep links (readest://book/.../annotation/...) are
+                // routed by the deep-link plugin, not imported as files.
                 files.push(PathBuf::from(maybe_file))
             }
         } else {

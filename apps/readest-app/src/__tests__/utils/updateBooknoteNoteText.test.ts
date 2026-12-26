@@ -153,4 +153,20 @@ describe('updateBooknoteNoteText', () => {
 
     expect(result!.updatedBooknote.note).toBe('new text');
   });
+
+  it('keeps attachments when only the note text changes', () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'photo.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    const booknotes = [makeBooknote({ attachments: [attachment] })];
+
+    const result = updateBooknoteNoteText(booknotes, 'note-1', 'new text', 5000);
+
+    expect(result!.updatedBooknote.attachments).toEqual([attachment]);
+  });
 });

@@ -4,11 +4,13 @@ import React from 'react';
 
 import { useTranslation } from '@/hooks/useTranslation';
 import Dialog from '@/components/Dialog';
+import { NoteImageAttachment } from '@/types/book';
 import AnnotationNoteEditor from './AnnotationNoteEditor';
 
 interface NoteEditorSheetProps {
   value: string;
-  onSave: (note: string) => void;
+  attachments?: NoteImageAttachment[];
+  onSave: (note: string, attachments?: NoteImageAttachment[]) => void;
   onCancel: () => void;
 }
 
@@ -18,7 +20,12 @@ interface NoteEditorSheetProps {
  * selection the keyboard would cover. Mirrors DictionarySheet, which makes the
  * same call for the same reason.
  */
-const NoteEditorSheet: React.FC<NoteEditorSheetProps> = ({ value, onSave, onCancel }) => {
+const NoteEditorSheet: React.FC<NoteEditorSheetProps> = ({
+  value,
+  attachments,
+  onSave,
+  onCancel,
+}) => {
   const _ = useTranslation();
   return (
     <Dialog
@@ -36,7 +43,13 @@ const NoteEditorSheet: React.FC<NoteEditorSheetProps> = ({ value, onSave, onCanc
       contentClassName='px-0! mt-0! flex-1 min-h-0'
       onClose={onCancel}
     >
-      <AnnotationNoteEditor className='h-full' value={value} onSave={onSave} onCancel={onCancel} />
+      <AnnotationNoteEditor
+        className='h-full'
+        value={value}
+        attachments={attachments}
+        onSave={onSave}
+        onCancel={onCancel}
+      />
     </Dialog>
   );
 };

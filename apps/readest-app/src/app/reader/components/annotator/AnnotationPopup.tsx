@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import React from 'react';
 import { Position } from '@/utils/sel';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
-import { BookNote, HighlightColor, HighlightStyle } from '@/types/book';
+import { BookNote, HighlightColor, HighlightStyle, NoteImageAttachment } from '@/types/book';
 import Popup from '@/components/Popup';
 import AnnotationToolButton from './AnnotationToolButton';
 import AnnotationNoteEditor from './AnnotationNoteEditor';
@@ -11,7 +11,8 @@ import HighlightOptions from './HighlightOptions';
 
 export interface AnnotationNoteEditorTarget {
   value: string;
-  onSave: (note: string) => void;
+  attachments?: NoteImageAttachment[];
+  onSave: (note: string, attachments?: NoteImageAttachment[]) => void;
   onCancel: () => void;
 }
 
@@ -193,6 +194,7 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
           {noteEditor ? (
             <AnnotationNoteEditor
               value={noteEditor.value}
+              attachments={noteEditor.attachments}
               isVertical={isVertical}
               // Same chrome recipe as Popup's own container, so the editor
               // reads as a panel over the page rather than a shadowless block

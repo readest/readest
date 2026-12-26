@@ -55,6 +55,126 @@ export async function imageToPng(image: Blob): Promise<Blob> {
   }
 }
 
+/** Pixel size an image is scaled to so its longest edge fits `maxEdge`. */
+export function noteImageTargetSize(
+  width: number,
+  height: number,
+  maxEdge: number,
+): { width: number; height: number } {
+  const longest = Math.max(width, height);
+  if (longest <= maxEdge) return { width, height };
+  const scale = maxEdge / longest;
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+/** MIME types `compressNoteImage` can re-encode. SVG and GIF are returned
+ * untouched: re-encoding an SVG loses its vector form, and a GIF its
+ * animation. */
+export function isCompressibleNoteImageMime(mimeType: string): boolean {
+  return mimeType === 'image/jpeg' || mimeType === 'image/png' || mimeType === 'image/webp';
+}
+
+const canvasToBlob = (
+  canvas: HTMLCanvasElement,
+  type: string,
+  quality: number,
+): Promise<Blob | null> =>
+  new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), type, quality));
+
+const decodeNoteImage = async (
+  blob: Blob,
+): Promise<{ width: number; height: number; draw: (canvas: HTMLCanvasElement) => void } | null> => {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      return {
+        width: bitmap.width,
+        height: bitmap.height,
+        draw: (canvas) =>
+          canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height),
+      };
+    } catch {
+      return null;
+    }
+  }
+  if (typeof document === 'undefined') return null;
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    // jsdom never resolves an image decode, and a corrupt file never does
+    // either — time out instead of hanging the caller.
+    await Promise.race([
+      img.decode(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('decode timeout')), 5000)),
+    ]);
+    return {
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      draw: (canvas) => canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height),
+    };
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+/**
+ * Shrink a note image to the approved limits (long edge ≤ `maxEdge`, size
+ * ≤ `maxBytes`) and return the result, or the original blob when it already
+ * fits, cannot be decoded, or re-encoding would not make it smaller. Never
+ * throws: a compression failure must not block adding the image.
+ *
+ * JPEG/WebP get a second pass at a smaller edge and quality when the first
+ * still exceeds `maxBytes`; a PNG that still exceeds it after resizing is
+ * converted to JPEG, which is the only way to honour the cap without
+ * dropping the image.
+ */
+export async function compressNoteImage(
+  blob: Blob,
+  options: { maxEdge?: number; quality?: number; maxBytes?: number } = {},
+): Promise<Blob> {
+  const { maxEdge = 1600, quality = 0.82, maxBytes = 2 * 1024 * 1024 } = options;
+  if (!isCompressibleNoteImageMime(blob.type)) return blob;
+  if (blob.size <= maxBytes) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const size = getImageSize(bytes);
+    if (!size || Math.max(size.width, size.height) <= maxEdge) return blob;
+  }
+  try {
+    const decoded = await decodeNoteImage(blob);
+    if (!decoded) return blob;
+    const target = noteImageTargetSize(decoded.width, decoded.height, maxEdge);
+    const encodeType = blob.type === 'image/png' ? 'image/png' : blob.type;
+    const encode = async (width: number, height: number, type: string, q: number) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      decoded.draw(canvas);
+      return canvasToBlob(canvas, type, q);
+    };
+    let out = await encode(target.width, target.height, encodeType, quality);
+    if (out && out.size > maxBytes && blob.type !== 'image/png') {
+      const smaller = noteImageTargetSize(target.width, target.height, 1200);
+      out = (await encode(smaller.width, smaller.height, encodeType, 0.65)) ?? out;
+    }
+    if (out && out.size > maxBytes && blob.type === 'image/png') {
+      const smaller = noteImageTargetSize(target.width, target.height, 1200);
+      out = (await encode(smaller.width, smaller.height, 'image/jpeg', 0.7)) ?? out;
+    }
+    // Re-encoding a PNG that fits after resize can still grow it (flat
+    // colours compress worse through canvas); keep whichever is smaller.
+    if (!out || out.size >= blob.size) return blob;
+    return out;
+  } catch {
+    return blob;
+  }
+}
+
 /** The MIME type of a JPEG, PNG, GIF, BMP or WebP image, read from its leading bytes. */
 export function getImageMimeType(data: Uint8Array): string | null {
   const text = (start: number, end: number) => String.fromCharCode(...data.subarray(start, end));
