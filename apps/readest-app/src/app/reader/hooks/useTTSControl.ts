@@ -228,25 +228,36 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     handleSetRate(detail.rate);
   };
 
+  const play = async (ttsController: TTSController) => {
+    setIsPlaying(true);
+    setIsPaused(false);
+    emitPlaybackState('playing');
+    if (isStartingTTSRef.current) {
+      // The start under way reads on by itself: only take the pause back.
+      ttsController.state = 'playing';
+    } else if (ttsController.state === 'paused') {
+      await ttsController.resume();
+    } else {
+      // start for forward/backward/setvoice-paused
+      // set rate don't pause the tts
+      await ttsController.start();
+    }
+  };
+
   const handleTTSTogglePlay = async (event: CustomEvent) => {
     const detail = event.detail as { bookKey: string } | undefined;
     if (detail?.bookKey !== bookKey) return;
     const ttsController = ttsControllerRef.current;
     if (!ttsController) return;
-    if (ttsController.state === 'playing') {
+    // A start shows as playing before the controller is.
+    const starting = isStartingTTSRef.current && !ttsController.state.includes('paused');
+    if (starting || ttsController.state === 'playing') {
       setIsPlaying(false);
       setIsPaused(true);
       emitPlaybackState('paused');
       await ttsController.pause();
     } else {
-      setIsPlaying(true);
-      setIsPaused(false);
-      emitPlaybackState('playing');
-      if (ttsController.state === 'paused') {
-        await ttsController.resume();
-      } else {
-        await ttsController.start();
-      }
+      await play(ttsController);
     }
   };
 
@@ -1317,8 +1328,9 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
                 : view.tts?.start();
         if (ssml) {
           const lang = pdfLang || parseSSMLLang(ssml, primaryLang) || 'en';
-          setIsPlaying(true);
-          emitPlaybackState('playing');
+          // Paused while the voices got ready.
+          const paused = ttsController.state.includes('paused');
+          if (!paused) emitPlaybackState('playing');
           setTtsLang(lang);
 
           if (!pdfLang) ttsController.setLang(lang);
@@ -1328,7 +1340,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           // Narrating a selection is an ordinary session started at that point,
           // so it must not be treated as a one-shot utterance that stops the
           // session the moment the first clip ends.
-          ttsController.speak(ssml, oneTime && !narrateSelection, () => handleStop(bookKey));
+          ttsController.speak(
+            ssml,
+            oneTime && !narrateSelection,
+            () => handleStop(bookKey),
+            paused,
+          );
           ttsController.setTargetLang(getTTSTargetLang(getViewSettings(bookKey), bookData.book));
         } else {
           // Nothing to speak: roll back the optimistic playing state.
@@ -1471,16 +1488,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       emitPlaybackState('paused');
       await ttsController.pause();
     } else if (isPaused) {
-      setIsPlaying(true);
-      setIsPaused(false);
-      emitPlaybackState('playing');
-      // start for forward/backward/setvoice-paused
-      // set rate don't pause the tts
-      if (ttsController.state === 'paused') {
-        await ttsController.resume();
-      } else {
-        await ttsController.start();
-      }
+      await play(ttsController);
     }
   }, [isPlaying, isPaused]);
 

@@ -723,6 +723,23 @@ describe('TTSController', () => {
       expect(controller.state).toBe('stop-paused');
     });
 
+    test('text given to a paused session is read on Play, not before', async () => {
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+      // Loading ahead asks the client too, with a third argument.
+      const read = () =>
+        vi.mocked(controller.ttsClient.speak).mock.calls.filter(([, , preload]) => !preload);
+      controller.state = 'stop-paused';
+      await controller.speak('<speak>hello</speak>', false, undefined, true);
+      await settle();
+      expect(controller.state).toBe('paused');
+      expect(read()).toHaveLength(0);
+
+      await controller.resume();
+      await settle();
+      expect(read()[0]?.[0]).toBe('<speak>hello</speak>');
+      await controller.stop();
+    });
+
     test('resume sets state to playing', async () => {
       controller.state = 'paused';
       await controller.resume();

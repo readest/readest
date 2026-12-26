@@ -731,6 +731,77 @@ describe('useTTSControl stopping while a start is still initializing', () => {
   });
 });
 
+describe('useTTSControl pausing while a start is still initializing', () => {
+  type Controller = Record<'speak' | 'pause' | 'resume' | 'start', ReturnType<typeof vi.fn>> & {
+    state: string;
+  };
+  const states: string[] = [];
+  const onState = (event: CustomEvent) => void states.push(event.detail.state);
+
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    states.length = 0;
+    eventDispatcher.on('tts-playback-state', onState);
+  });
+
+  afterEach(() => {
+    eventDispatcher.off('tts-playback-state', onState);
+    cleanup();
+  });
+
+  const startWith = async (whileStarting: (controller: Controller) => Promise<void>) => {
+    render(<ApiHarness />);
+    let start: Promise<unknown>;
+    await act(async () => {
+      start = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    });
+    const controller = ttsControllerInstances[0] as Controller;
+    controller.state = 'stopped';
+    // System voices cannot pause: the controller stops them instead.
+    controller.pause.mockImplementation(async () => void (controller.state = 'stop-paused'));
+    await whileStarting(controller);
+    await act(async () => {
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await start;
+    });
+    return controller;
+  };
+  const button = () => act(() => hookApi!.handleTogglePlay());
+  const shortcut = () =>
+    act(
+      async () => void (await eventDispatcher.dispatch('tts-toggle-play', { bookKey: 'book-1' })),
+    );
+
+  it.each([
+    ['the button', button],
+    ['the shortcut', shortcut],
+  ])('stays paused once the voices are ready: %s', async (_, toggle) => {
+    const controller = await startWith(toggle);
+    expect(controller.pause).toHaveBeenCalledTimes(1);
+    expect(controller.state).toBe('stop-paused');
+    expect(controller.speak.mock.calls[0]![3]).toBe(true);
+    expect([hookApi!.isPlaying, hookApi!.isPaused]).toEqual([false, true]);
+    expect(states).toEqual(['paused']);
+  });
+
+  it.each([
+    ['the button', button],
+    ['the shortcut', shortcut],
+  ])('Play takes the pause back, and the start reads on by itself: %s', async (_, toggle) => {
+    const controller = await startWith(async () => {
+      await toggle();
+      await toggle();
+    });
+    expect(controller.start).not.toHaveBeenCalled();
+    expect(controller.speak).toHaveBeenCalledTimes(1);
+    expect(controller.speak.mock.calls[0]![3]).toBe(false);
+    expect(controller.state).toBe('playing');
+    expect([hookApi!.isPlaying, hookApi!.isPaused]).toEqual([true, false]);
+  });
+});
+
 // Reading a selection aloud has to mean different things for the two kinds of
 // engine: a synthesizer can render the selected words, a recording only has the
 // clips the publisher timed. Handing raw text to the narration client ended the
@@ -772,14 +843,24 @@ describe('useTTSControl reading a selection aloud', () => {
     expect(controller.startFromRange).toHaveBeenCalledWith(range, mockProgress.index);
     // Not a one-shot: the session goes on from that passage rather than being
     // stopped by the one-time callback as soon as the first clip ends.
-    expect(controller.speak).toHaveBeenCalledWith(expect.anything(), false, expect.any(Function));
+    expect(controller.speak).toHaveBeenCalledWith(
+      expect.anything(),
+      false,
+      expect.any(Function),
+      false,
+    );
   });
 
   it('synthesizes the selected text when the book is not narrated', async () => {
     const { controller } = await speakSelection();
 
     expect(mockView.tts.from).not.toHaveBeenCalled();
-    expect(controller.speak).toHaveBeenCalledWith(expect.anything(), true, expect.any(Function));
+    expect(controller.speak).toHaveBeenCalledWith(
+      expect.anything(),
+      true,
+      expect.any(Function),
+      false,
+    );
   });
 });
 
