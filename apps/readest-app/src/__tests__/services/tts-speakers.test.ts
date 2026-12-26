@@ -36,10 +36,11 @@ const paragraphs = (...texts: string[]) =>
   texts.map((text) => readDialogue(`<speak>${text}</speak>`, characters));
 
 let hash = 0;
+const addPeople = vi.fn(async (_people: TTSCharacter[]) => {});
 const search = (
   texts: string[],
   signal = new AbortController().signal,
-  onProgress?: (done: number, total: number) => void,
+  onProgress: (done: number, total: number) => void = () => {},
   people = characters,
 ) =>
   findSpeakers(
@@ -51,6 +52,7 @@ const search = (
     translator,
     signal,
     onProgress,
+    addPeople,
   );
 const find = async (...args: Parameters<typeof search>) => (await search(...args)).count;
 // What is saved for section 4, by the paragraphs it is about.
@@ -70,6 +72,7 @@ const answer = (speakers: Record<string, unknown>) => JSON.stringify({ speakers 
 describe('finding who says a quote with the reader’s AI', () => {
   beforeEach(() => {
     generateChatText.mockReset();
+    addPeople.mockReset();
     files.clear();
     hash++;
   });
@@ -133,6 +136,125 @@ describe('finding who says a quote with the reader’s AI', () => {
     expect([speaking.has('a'), speaking.has('t')]).toEqual([true, true]);
     generateChatText.mockResolvedValue(answer({}));
     expect((await search(['“Well.”'])).speaking.has('a')).toBe(false);
+  });
+
+  describe('who isn’t one of the characters yet', () => {
+    const reply = (people: unknown[], speakers: Record<string, string>, more = {}) =>
+      JSON.stringify({ new: people, speakers, ...more });
+    const added = () => addPeople.mock.calls.flatMap(([people]) => people);
+    const text = ['“Who is it?” Vera asked.', '“Me,” said Pyotr Ilyich.', '“Come in, Petya.”'];
+
+    test('is added, with their other names, before it is saved that they speak', async () => {
+      let atTheTime: string | undefined;
+      addPeople.mockImplementation(async () => {
+        atTheTime = files.get(`book${hash}/speakers.json`);
+      });
+      const petya = { name: 'Pyotr Ilyich', aliases: ['Petya', 'Mr. Baker', 'Peter the Great'] };
+      generateChatText.mockResolvedValue(
+        reply(
+          [{ name: 'Vera' }, petya],
+          { 1: 'Vera', 2: 'Petya', 3: 'vera' },
+          { female: ['Vera'] },
+        ),
+      );
+      const { count, genders, speaking } = await search(text);
+      const [vera, pyotr] = added();
+      // Mr. Baker is Tom, and the text knows no Peter the Great.
+      expect(added()).toEqual([
+        { id: expect.any(String), name: 'Vera', aliases: [], voices: {} },
+        { id: expect.any(String), name: 'Pyotr Ilyich', aliases: ['Petya'], voices: {} },
+      ]);
+      expect(vera!.id).not.toBe(pyotr!.id);
+      expect(atTheTime).toBeUndefined();
+      expect(count).toBe(3);
+      expect(await saved(...text)).toEqual([[vera!.id], [pyotr!.id], [vera!.id]]);
+      expect([...genders]).toEqual([[vera!.id, 'female']]);
+      expect(speaking.has(pyotr!.id)).toBe(true);
+    });
+
+    test('is found with no characters at all', async () => {
+      generateChatText.mockResolvedValue(reply([{ name: 'Vera' }], { 1: 'Vera' }));
+      expect(await find([text[0]!], undefined, undefined, [])).toBe(1);
+      expect(prompts()[0]!.characters).toEqual([]);
+      expect(added()).toMatchObject([{ name: 'Vera' }]);
+    });
+
+    test('is one of the characters to the next part', async () => {
+      const long = Array.from({ length: 30 }, (_, i) => `“${i}, ${'and so on '.repeat(80)}.”`);
+      generateChatText.mockResolvedValue(reply([{ name: 'Vera' }], { 1: 'Vera' }));
+      await find(['“Yes,” Vera said.', ...long, '“No,” Vera said.']);
+      expect(generateChatText.mock.calls.length).toBeGreaterThan(1);
+      expect(prompts()[1]!.characters.at(-1)).toEqual({ name: 'Vera', aliases: [] });
+      expect(added()).toHaveLength(1);
+    });
+
+    test('is not added when they say nothing, or the text doesn’t name them', async () => {
+      generateChatText.mockResolvedValue(
+        reply([{ name: 'Petya' }, { name: 'Napoleon' }, 'Vera', { name: 3 }], {
+          1: 'Vera',
+          2: 'Napoleon',
+        }),
+      );
+      expect(await find(text)).toBe(0);
+      expect(addPeople).not.toHaveBeenCalled();
+    });
+
+    test('may only be told to be a woman or a man', async () => {
+      generateChatText.mockResolvedValue(
+        reply(
+          [],
+          { 1: '黛玉', 2: '众姊妹', 3: '宝玉' },
+          { female: ['黛玉', '贾母'], male: ['宝玉'] },
+        ),
+      );
+      const texts = [
+        '“这是谁？”黛玉问。贾母不语。',
+        '“这是琏嫂子。”众姊妹道。',
+        '“是她。”宝玉道。',
+      ];
+      const { genders } = await search(texts);
+      // The sisters speak as one, and 贾母 says nothing.
+      expect(added().map(({ name }) => name)).toEqual(['黛玉', '宝玉']);
+      expect([...genders.values()]).toEqual(['female', 'male']);
+    });
+
+    test('can go by a name the text only has in part', async () => {
+      const lady = { name: 'Mrs. Bennet', aliases: ['his lady', 'Mrs. Bennet'] };
+      const unknown = { name: 'Unknown Speaker' };
+      generateChatText.mockResolvedValue(
+        reply([lady, unknown], { 1: 'his lady', 2: 'Unknown Speaker' }),
+      );
+      await find(['“My dear Mr. Bennet,” said his lady to him.', '“Well?”']);
+      expect(added().map(({ name, aliases }) => [name, aliases])).toEqual([['Mrs. Bennet', []]]);
+    });
+
+    test('has a name of their own, not only what they are', async () => {
+      const texts = ['“Hush,” said his lady.', '“Oh!” cried Vera.', '“是。”王大夫说。'];
+      generateChatText.mockResolvedValue(
+        reply(
+          [{ name: 'his lady' }, { name: 'Vera', aliases: ['vera', 'VERA '] }, { name: '王大夫' }],
+          { 1: 'his lady', 2: 'Vera', 3: '王大夫' },
+        ),
+      );
+      await find(texts);
+      expect(added().map(({ name, aliases }) => [name, aliases])).toEqual([
+        ['Vera', []],
+        ['王大夫', []],
+      ]);
+      expect((await saved(...texts))[0]).toEqual([null]);
+    });
+
+    test('is a character already there, by a name of theirs', async () => {
+      generateChatText.mockResolvedValue(
+        reply([{ name: 'Tom Baker', aliases: ['Tom'] }, { name: 'ANNA' }], {
+          1: 'Tom Baker',
+          2: 'Anna',
+        }),
+      );
+      await find(['Tom Baker and Anna sat down.', '“Yes?”', '“No.”']);
+      expect(addPeople).not.toHaveBeenCalled();
+      expect(await saved('“Yes?”', '“No.”')).toEqual([['t'], ['a']]);
+    });
   });
 
   test('tells the quotes of a paragraph apart', async () => {

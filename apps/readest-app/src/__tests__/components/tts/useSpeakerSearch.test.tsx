@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   service: undefined as { id: string; name: string } | undefined,
   find: vi.fn(),
+  roles: {} as object | undefined,
   characters: [] as unknown[] | undefined,
   save: vi.fn(),
   searched: [] as number[],
@@ -26,7 +27,11 @@ vi.mock('@/store/bookDataStore', () => ({
 }));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: {
-    getState: () => ({ getViewSettings: () => ({ ttsRoles: { characters: state.characters } }) }),
+    getState: () => ({
+      getViewSettings: () => ({
+        ttsRoles: state.roles && { ...state.roles, characters: state.characters },
+      }),
+    }),
   },
 }));
 vi.mock('@/services/tts/speakerAI', () => ({ getSpeakerAI: () => state.service }));
@@ -70,6 +75,7 @@ describe('finding who speaks in the chapter being read', () => {
     vi.clearAllMocks();
     state.service = { id: 'own', name: 'My Model' };
     state.searched = [];
+    state.roles = {};
     state.answers = {};
     state.save.mockReset();
     state.characters = [{ id: 't', name: 'Tom', aliases: [], voices: {} }];
@@ -107,6 +113,38 @@ describe('finding who speaks in the chapter being read', () => {
     expect(result.current!.chapter).toMatchObject({ running: true, status: '1 / 4' });
     await act(async () => finish.resolve({ count: 7, genders: new Map(), speaking: new Set() }));
     expect(result.current!.chapter).toMatchObject({ running: false, status: 'Speakers found: 7' });
+  });
+
+  test('adds those it finds to the characters there are by then, and gives them voices', async () => {
+    state.save.mockImplementation((_env, _key, _name, roles) => {
+      state.characters = roles.characters;
+    });
+    await start();
+    const sam = { id: 's', name: 'Sam', aliases: [], voices: {} };
+    state.characters = [sam];
+    const vera = { id: 'v', name: 'Vera', aliases: [], voices: {} };
+    const add = state.find.mock.calls[0]![8] as (people: unknown[]) => Promise<void>;
+    // The reader added Sam meanwhile.
+    await act(async () => add([vera, { ...sam, id: 's2' }]));
+    expect(state.characters).toEqual([sam, vera]);
+    await act(async () =>
+      finish.resolve({ count: 1, genders: new Map(), speaking: new Set(['v']) }),
+    );
+    expect(state.characters).toMatchObject([sam, { id: 'v', voices: { en: 'Guy' } }]);
+  });
+
+  test('turns it on with the first ones it finds', async () => {
+    state.roles = undefined;
+    await start();
+    const vera = { id: 'v', name: 'Vera', aliases: [], voices: {} };
+    const add = state.find.mock.calls[0]![8] as (people: unknown[]) => Promise<void>;
+    await act(async () => add([vera]));
+    expect(state.save.mock.calls[0]![3]).toMatchObject({ enabled: true, characters: [vera] });
+    // Not again, once the reader turned it off.
+    state.roles = { enabled: false };
+    state.characters = [vera];
+    await act(async () => add([{ ...vera, id: 'p', name: 'Petya' }]));
+    expect(state.save.mock.calls[1]![3]).toMatchObject({ enabled: false });
   });
 
   test('notes who is a woman or a man, on the characters as they are by then', async () => {
