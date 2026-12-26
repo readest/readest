@@ -109,6 +109,7 @@ import {
   setImageViewerGesture,
 } from '../utils/iframeEventHandlers';
 import { getCurrentRendererLayout, useDuoPose } from '@/hooks/useDuoPose';
+import { getMinColumnRatio } from '@/utils/config';
 import { applyRendererLayout } from '@/utils/duo';
 import { getLockedPanX } from '../utils/lockedPan';
 import { getDirFromUILanguage } from '@/utils/rtl';
@@ -1351,6 +1352,7 @@ const FoliateViewer: React.FC<{
           view.renderer.panX = config.panX;
         }
       } else {
+        view.renderer.setAttribute('min-column-ratio', `${getMinColumnRatio()}`);
         view.renderer.setAttribute('max-column-count', `${maxColumnCount}`);
         view.renderer.setAttribute('max-inline-size', `${maxInlineSize}px`);
         view.renderer.setAttribute('max-block-size', `${maxBlockSize}px`);
