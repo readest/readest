@@ -32,9 +32,9 @@ Nightly builds, and releases after 0.12.26, come with Readest for three kinds of
   ```
 
 It doesn't update itself. Close it and install a newer one the same way: the library and the settings
-stay. The first builds were called Readest Lite. Their library and settings move over at the first start;
-the old app stays in the menu until its folder is deleted: `extensions/readest-lite` on a Kindle,
-`/home/root/xovi/exthome/appload/readest-lite` on a reMarkable.
+stay. The first builds were called Readest Lite. On a Kindle their library and settings move over at the
+first start, and the old app stays in KUAL until `extensions/readest-lite` is deleted. On a reMarkable
+nothing moves: the old app, or timj91's port, stays beside Readest with a library of its own.
 
 A nightly's files are in `https://download.readest.com/nightly/<version>/`, and
 [latest.json](https://download.readest.com/nightly/latest.json) there names the newest version.

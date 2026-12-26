@@ -5,14 +5,6 @@
 EXT=$(cd "$(dirname "$0")" && pwd)
 DATA=/home/root/readest
 CONFIG=$DATA/.config/com.bilingify.readest
-# The first builds were called Readest Lite, and so was this folder.
-OLD=/home/root/readest-lite
-if [ -d "$OLD" ] && [ ! -e "$DATA" ]; then
-	for d in .config .local/share .cache; do
-		mv "$OLD/$d/com.bilingify.readest-lite" "$OLD/$d/com.bilingify.readest"
-	done
-	mv "$OLD" "$DATA"
-fi
 mkdir -p "$DATA/tmp" "$DATA/Import" "$CONFIG"
 exec > "$DATA/readest.log" 2>&1
 
