@@ -40,6 +40,7 @@ interface CachedOcrPage {
 export type OcrPageCache = Map<number, CachedOcrPage>;
 
 interface PendingOcrPage {
+  scan?: Blob | null;
   image: PageImage;
   promise: Promise<OcrPage | null>;
   resolve: (page: OcrPage | null) => void;
@@ -178,16 +179,15 @@ export class OcrSession {
     });
   }
 
-  async #readImage(image: PageImage, pageIndex: number, signal: AbortSignal) {
-    const { source, width, height } = image;
+  async #readImage(task: PendingOcrPage, pageIndex: number, signal: AbortSignal) {
+    const { source, width, height } = task.image;
     // Below 600 px even the recognizer's 3x enlargement cannot reach 1800 px.
-    // Render the scan again from the PDF, without changing the visible page.
-    const scan =
-      typeof source !== 'string' && Math.max(width, height) < 600
-        ? await this.options.renderPdfPage?.(pageIndex, 1600).catch(() => null)
-        : null;
+    // A page turn can interrupt recognition and leave this same scan queued.
+    if (typeof source !== 'string' && Math.max(width, height) < 600) {
+      task.scan ??= await this.options.renderPdfPage?.(pageIndex, 1600).catch(() => null);
+    }
     signal.throwIfAborted();
-    const url = scan && URL.createObjectURL(scan);
+    const url = task.scan && URL.createObjectURL(task.scan);
     try {
       this.#engine ??= this.options.createEngine();
       return await this.#engine.recognize(url || source, { pageIndex, width, height }, signal);
@@ -227,7 +227,7 @@ export class OcrSession {
       try {
         await this.#engineTermination;
         if (!currentDocument()) continue;
-        page = await this.#readImage(task.image, pageIndex, signal);
+        page = await this.#readImage(task, pageIndex, signal);
         const doc = currentDocument();
         if (!doc) continue;
         const comic = typeof task.image.source === 'string' ? task.image : undefined;
