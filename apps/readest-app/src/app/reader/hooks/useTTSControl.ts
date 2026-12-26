@@ -122,6 +122,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // initializing when the user turns read aloud off is cancelled (and never
   // blocks the next start).
   const startGenerationRef = useRef(0);
+  // Whether the start under way is to wait for Play. The player shows before
+  // the voices are ready, and there is nothing yet for the controller to pause.
+  // null once it has the text, and without a start.
+  const pausedStartRef = useRef<boolean | null>(null);
   // Last broadcast playback state, so a follower engaging mid-session can be
   // replayed the current state on demand (see handleTTSSyncRequest).
   const playbackStateRef = useRef<'playing' | 'paused' | 'stopped'>('stopped');
@@ -228,9 +232,19 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     handleSetRate(detail.rate);
   };
 
+  const toggleStart = () => {
+    const wasPaused = pausedStartRef.current;
+    if (wasPaused === null) return false;
+    pausedStartRef.current = !wasPaused;
+    setIsPlaying(wasPaused);
+    setIsPaused(!wasPaused);
+    emitPlaybackState(wasPaused ? 'playing' : 'paused');
+    return true;
+  };
+
   const handleTTSTogglePlay = async (event: CustomEvent) => {
     const detail = event.detail as { bookKey: string } | undefined;
-    if (detail?.bookKey !== bookKey) return;
+    if (detail?.bookKey !== bookKey || toggleStart()) return;
     const ttsController = ttsControllerRef.current;
     if (!ttsController) return;
     if (ttsController.state === 'playing') {
@@ -714,6 +728,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // local optimistic taps. Transit 'stopped' (every paragraph advance) is
     // ignored; terminal stops arrive via explicit stop paths.
     const handleStateChange = (e: Event) => {
+      // Setting up a start passes through paused states nobody asked for.
+      if (pausedStartRef.current !== null) return;
       const { state } = (e as CustomEvent<{ state: string }>).detail;
       if (state === 'playing') {
         setIsPlaying(true);
@@ -1112,6 +1128,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       // Cancels a start still initializing, and lets the next one through.
       startGenerationRef.current++;
       isStartingTTSRef.current = false;
+      pausedStartRef.current = null;
       setTtsController(null);
       setIsPlaying(false);
       emitPlaybackState('stopped');
@@ -1218,6 +1235,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // starting. The catch handler rolls both back if the start fails.
         setShowIndicator(true);
         setIsPlaying(true);
+        pausedStartRef.current = false;
         const ttsController = new TTSController(
           appService,
           view,
@@ -1320,8 +1338,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
                 : view.tts?.start();
         if (ssml) {
           const lang = pdfLang || parseSSMLLang(ssml, primaryLang) || 'en';
-          setIsPlaying(true);
-          emitPlaybackState('playing');
+          if (!pausedStartRef.current) emitPlaybackState('playing');
           setTtsLang(lang);
 
           if (!pdfLang) ttsController.setLang(lang);
@@ -1331,11 +1348,22 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           // Narrating a selection is an ordinary session started at that point,
           // so it must not be treated as a one-shot utterance that stops the
           // session the moment the first clip ends.
-          ttsController.speak(ssml, oneTime && !narrateSelection, () => handleStop(bookKey));
+          ttsController.speak(
+            ssml,
+            oneTime && !narrateSelection,
+            () => handleStop(bookKey),
+            () => {
+              if (startGenerationRef.current !== generation) return false;
+              const paused = !!pausedStartRef.current;
+              pausedStartRef.current = null;
+              return paused;
+            },
+          );
           ttsController.setTargetLang(getTTSTargetLang(getViewSettings(bookKey), bookData.book));
         } else {
           // Nothing to speak: roll back the optimistic playing state.
           setIsPlaying(false);
+          pausedStartRef.current = null;
         }
         setTtsClientsInitialized(true);
         syncClientCapabilities();
@@ -1348,6 +1376,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         onRequestHidePanel?.();
         setShowIndicator(false);
         setIsPlaying(false);
+        pausedStartRef.current = null;
         eventDispatcher.dispatch('toast', {
           message: _('TTS not available for this page'),
           type: 'error',
@@ -1466,7 +1495,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // Playback callbacks
   const handleTogglePlay = useCallback(async () => {
     const ttsController = ttsControllerRef.current;
-    if (!ttsController) return;
+    if (!ttsController || toggleStart()) return;
 
     if (isPlaying) {
       setIsPlaying(false);

@@ -50,9 +50,14 @@ system-fonts = ["blitz-dom/system-fonts"]
 gtk = ["dep:gtk", "tauri-runtime/gtk"]
 # BLITZ_TAURI_WINDOW: show frames in an X11 or AppLoad window and take its input (display.rs).
 window = ["dep:x11rb", "dep:libc"]
+# BLITZ_TAURI_WINDOW=fbink: an e-ink screen with no window system, through FBInk (GPL-3.0-or-later).
+fbink = ["window", "dep:bindgen"]
 # Mirrors tauri-runtime: the trait has `transparent` on macOS only with it.
 macos-private-api = ["tauri-runtime/macos-private-api"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # tauri-runtime's WindowDispatch hands out GTK types on Linux when its `gtk` feature is on.
 gtk = { version = "0.18", features = ["v3_24"], optional = true }
+
+[build-dependencies]
+bindgen = { version = "0.72", optional = true }

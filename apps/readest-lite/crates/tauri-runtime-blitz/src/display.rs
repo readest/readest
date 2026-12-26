@@ -1,14 +1,21 @@
 //! `BLITZ_TAURI_WINDOW` (cargo feature `window`): shows each painted frame on a screen and takes its
 //! input. This file has what any screen needs: the input the page gets, what a frame changed, and its
 //! pixels in the screen's own format. A screen of its own kind goes in a file under `display/`: it opens
-//! itself, passes its input to `on_input` from a thread, and puts a box of pixels. There are two: an X11
-//! window (`x11.rs`), and a window of AppLoad on a reMarkable (`qtfb.rs`).
+//! itself, passes its input to `on_input` from a thread, and puts a box of pixels. There are three: an
+//! X11 window (`x11.rs`), a window of AppLoad on a reMarkable (`qtfb.rs`), and a Kobo's whole screen
+//! (`fbink.rs`, cargo feature `fbink`).
 use std::sync::{Arc, Mutex};
 
+#[cfg(all(target_os = "linux", any(feature = "fbink", test)))]
+mod evdev;
+#[cfg(feature = "fbink")]
+mod fbink;
 #[cfg(target_os = "linux")]
 mod qtfb;
 mod x11;
 
+#[cfg(feature = "fbink")]
+use fbink::Fbink;
 #[cfg(target_os = "linux")]
 use qtfb::Qtfb;
 use x11::X11;
@@ -35,11 +42,15 @@ enum Screen {
     X11(X11),
     #[cfg(target_os = "linux")]
     Qtfb(Qtfb),
+    #[cfg(feature = "fbink")]
+    Fbink(Fbink),
 }
 
 pub(crate) struct Display {
     screen: Screen,
     size: (usize, usize),
+    /// The screen's own scale, when it isn't a window the size of `BLITZ_TAURI_SIZE`.
+    pub scale: Option<f32>,
     format: PixelFormat,
     /// The last frame as sent (rows of the screen's pixels), for the screen to show again.
     last: Arc<Mutex<Vec<u8>>>,
@@ -60,16 +71,24 @@ impl Display {
             .filter(|v| !v.is_empty() && v != "0")?;
         let last = Arc::<Mutex<Vec<u8>>>::default();
         let (w16, h16) = (w as u16, h as u16);
+        #[cfg_attr(not(feature = "fbink"), expect(unused_mut))]
+        let (mut size, mut scale) = ((w as usize, h as usize), None);
         let opened = match mode.as_str() {
             #[cfg(target_os = "linux")]
             "qtfb" => Qtfb::open(w16, h16, on_input).map(|q| (Screen::Qtfb(q), PixelFormat::Rgba)),
+            #[cfg(feature = "fbink")]
+            "fbink" => Fbink::open(last.clone(), on_input).map(|o| {
+                (size, scale) = (o.size, Some(o.scale));
+                (Screen::Fbink(o.screen), o.format)
+            }),
             _ => X11::open(w16, h16, title, mode == "gray", last.clone(), on_input)
                 .map(|(x, format)| (Screen::X11(x), format)),
         };
         match opened {
             Ok((screen, format)) => Some(Self {
                 screen,
-                size: (w as usize, h as usize),
+                size,
+                scale,
                 format,
                 last,
                 prev: Mutex::default(),
@@ -79,6 +98,10 @@ impl Display {
                 None
             }
         }
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        (self.size.0 as u32, self.size.1 as u32)
     }
 
     /// Shows a cairo RGB24 frame (`stride` bytes per row; BGRX on little-endian) that differs
@@ -101,6 +124,8 @@ impl Display {
                 Screen::X11(x) => x.put(&shown, rect),
                 #[cfg(target_os = "linux")]
                 Screen::Qtfb(q) => q.put(&shown, rect),
+                #[cfg(feature = "fbink")]
+                Screen::Fbink(f) => f.put(&shown, rect),
             };
             if let Err(e) = sent {
                 log::error!("BLITZ_TAURI_WINDOW: {e}");
@@ -118,6 +143,9 @@ enum PixelFormat {
     /// 32 bits per pixel, RGBA with every pixel opaque (AppLoad).
     #[cfg(target_os = "linux")]
     Rgba,
+    /// The same, blue first.
+    #[cfg(feature = "fbink")]
+    Bgra,
     /// 8 bits per pixel on a StaticGray visual (Kindle's X server); `invert` when white is 0.
     Gray8 { invert: bool },
 }
@@ -154,6 +182,12 @@ fn convert(src: &[u8], dst: &mut [u8], format: PixelFormat) {
         PixelFormat::Rgba => {
             for (p, d) in src.iter().zip(dst.as_chunks_mut::<4>().0) {
                 *d = [p[2], p[1], p[0], 255];
+            }
+        }
+        #[cfg(feature = "fbink")]
+        PixelFormat::Bgra => {
+            for (p, d) in src.iter().zip(dst.as_chunks_mut::<4>().0) {
+                *d = [p[0], p[1], p[2], 255];
             }
         }
     }

@@ -6089,6 +6089,7 @@ dependencies = [
  "anyrender",
  "anyrender_cairo",
  "atomic_refcell",
+ "bindgen 0.72.1",
  "blitz-dom",
  "blitz-html",
  "blitz-paint",
