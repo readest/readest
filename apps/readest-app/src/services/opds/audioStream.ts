@@ -176,13 +176,14 @@ export const fetchOpdsAudioBlob = async (
   href: string,
   auth: OpdsAudioAuth,
   mimeType: string,
+  signal: AbortSignal,
 ): Promise<Blob> => {
   const headers = withOriginSuppressed(trackHeaders(href, auth));
   const doFetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
   const res = await tlsFetch(
     doFetch,
     href,
-    { headers, cache: 'no-store' },
+    { headers, cache: 'no-store', signal },
     trackAllowsSelfSignedCert(href, auth),
   );
   if (!res.ok) throw new Error(`Failed to fetch audio: ${res.status} ${res.statusText}`);
@@ -201,7 +202,7 @@ export const downloadOpdsAudioFile = ({
   downloadTrack({
     ...track,
     url: href,
-    download: (path, onProgress) =>
+    download: (path, onProgress, signal) =>
       tauriDownload(
         href,
         path,
@@ -210,6 +211,7 @@ export const downloadOpdsAudioFile = ({
         undefined,
         true,
         trackAllowsSelfSignedCert(href, auth),
+        signal,
       ),
   });
 

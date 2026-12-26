@@ -26,7 +26,7 @@ final class StubScript: @unchecked Sendable {
 struct StubModel: LanguageModel {
   typealias Executor = StubExecutor
   let id: String
-  var capabilities: LanguageModelCapabilities { LanguageModelCapabilities([]) }
+  var capabilities: LanguageModelCapabilities { LanguageModelCapabilities([.guidedGeneration]) }
   var executorConfiguration: StubExecutor.Configuration { .init(id: id) }
 }
 

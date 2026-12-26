@@ -65,6 +65,48 @@ describe('BlobAudioClock', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:track-1');
   });
 
+  // The player already shows the place skipped to, minutes before it can play.
+  it('silences the track before while the next one is fetched', async () => {
+    const pause = vi.mocked(HTMLMediaElement.prototype.pause);
+    let finish: (b: Blob) => void = () => {};
+    const loadBlob = vi
+      .fn()
+      .mockImplementationOnce(async () => blob())
+      .mockImplementationOnce(() => new Promise<Blob>((resolve) => (finish = resolve)));
+    const clock = new BlobAudioClock(loadBlob);
+    await clock.load('/books/h/1.mp3', 0);
+    pause.mockClear();
+
+    await clock.load('/books/h/1.mp3', 30); // a seek
+    expect(pause).not.toHaveBeenCalled();
+
+    const next = clock.load('/books/h/2.mp3', 0);
+    expect(pause).toHaveBeenCalledTimes(1);
+    finish(blob());
+    await next;
+  });
+
+  // #9484: a track of a catalog with a password is fetched in full.
+  it.each(['a newer load', 'destroy()'])('cancels the fetch under way on %s', async (by) => {
+    const signals: AbortSignal[] = [];
+    const loadBlob = (_: string, signal: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<Blob>((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason)),
+      );
+    };
+    const clock = new BlobAudioClock(loadBlob);
+    const first = clock.load('/books/h/1.mp3', 0);
+    if (by === 'destroy()') clock.destroy();
+    else void clock.load('/books/h/2.mp3', 0);
+
+    // Not a failure: the listener went elsewhere.
+    await expect(first).resolves.toBeUndefined();
+    expect(signals.map((signal) => signal.aborted)).toEqual(
+      by === 'destroy()' ? [true] : [true, false],
+    );
+  });
+
   it('never creates a URL for a load still pending when the clock is destroyed', async () => {
     let finish: (b: Blob) => void = () => {};
     const clock = new BlobAudioClock(() => new Promise<Blob>((resolve) => (finish = resolve)));

@@ -131,6 +131,7 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   headers?: Record<string, string>;
   body?: string;
+  signal?: AbortSignal;
 }
 
 const boFetch = (
@@ -146,6 +147,7 @@ const boFetch = (
       method: init.method ?? 'GET',
       headers: withOriginSuppressed(init.headers ?? {}),
       body: init.body,
+      signal: init.signal,
     },
     allowSelfSignedCert,
   );
@@ -391,8 +393,12 @@ export class BookOrbitClient {
     });
   }
 
-  async fetchAsset(contentPath: string, headers?: Record<string, string>): Promise<Response> {
-    const init = headers ? { headers } : {};
+  async fetchAsset(
+    contentPath: string,
+    headers?: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const init: RequestOptions = { headers, signal };
     let res = await this.#fetch(contentPath, init);
     if (res.status === 401) {
       await this.#login();
@@ -406,6 +412,7 @@ export class BookOrbitClient {
     contentPath: string,
     path: string,
     onProgress: ProgressHandler,
+    signal: AbortSignal,
   ): Promise<Record<string, string>> {
     const download = () =>
       tauriDownload(
@@ -417,6 +424,7 @@ export class BookOrbitClient {
         // One request: a slow download outlasts the token, which lasts 15 minutes.
         true,
         this.allowSelfSignedCert,
+        signal,
       );
     try {
       return await download();

@@ -22,13 +22,6 @@ export const needsNativePlayer = ({
 /** Listed in Manage Cache too (CacheManagerWindow.tsx). */
 const AUDIO_DIR = 'opds-audio';
 
-/** The download under way, if any. */
-let running: {
-  file: string;
-  done: Promise<void>;
-  onPercent: (percent: number | null) => void;
-} | null = null;
-
 /**
  * Download a track for the native player and return the file's path. The last
  * one is kept, so opening the book again doesn't fetch it again.
@@ -40,46 +33,52 @@ export const downloadTrack = async (input: {
   /** Tells apart two recordings a server had at the same address. */
   duration: number;
   /** Fetches the track into the file, and returns the answer's headers. */
-  download: (path: string, onProgress: ProgressHandler) => Promise<Record<string, string>>;
+  download: (
+    path: string,
+    onProgress: ProgressHandler,
+    signal: AbortSignal,
+  ) => Promise<Record<string, string>>;
   /**
    * -1 while the size is unknown, null once it is over. Not called when the
    * file is already here.
    */
   onPercent: (percent: number | null) => void;
+  /** The listener went to another track, or stopped the book (#9484). */
+  signal: AbortSignal;
 }): Promise<string> => {
-  const { appService, url, duration, download, onPercent } = input;
+  const { appService, url, duration, download, onPercent, signal } = input;
   const file = `${AUDIO_DIR}/${md5(`${url} ${duration}`)}.m4b`;
   const path = await appService.resolveFilePath(file, 'Cache');
   if (await appService.exists(file, 'Cache')) return path;
+  signal.throwIfAborted();
 
   onPercent(INDETERMINATE_PROGRESS);
-  if (running?.file === file) {
-    // The book was stopped during its download, and opened again.
-    running.onPercent = onPercent;
-    await running.done;
-    return path;
-  }
-  const current = { file, onPercent, done: Promise.resolve() };
-  running = current;
-  current.done = (async () => {
-    try {
-      // There is none before the first download.
-      await appService.deleteDir(AUDIO_DIR, 'Cache', true).catch(() => {});
-      await appService.createDir(AUDIO_DIR, 'Cache', true);
-      const headers = await download(path, (progress) => {
-        // The last of these can come after the download's own answer.
-        if (running === current) current.onPercent(Math.round(toProgressPercent(progress)));
-      });
-      if (headers['content-type']?.startsWith('text/html')) {
-        // A login page, say. Kept, it would be taken for the track every time.
-        await appService.deleteFile(file, 'Cache');
-        throw new Error('The server sent a web page for the track');
-      }
-    } finally {
-      if (running === current) running = null;
-      current.onPercent(null);
+  // Told at once when cancelled: the next track may be downloading by the time
+  // this one has stopped.
+  let over = false;
+  const end = () => {
+    if (!over) onPercent(null);
+    over = true;
+  };
+  signal.addEventListener('abort', end);
+  try {
+    // There is none before the first download.
+    await appService.deleteDir(AUDIO_DIR, 'Cache', true).catch(() => {});
+    await appService.createDir(AUDIO_DIR, 'Cache', true);
+    signal.throwIfAborted();
+    const onProgress: ProgressHandler = (progress) => {
+      // The last of these can come after the download's own answer.
+      if (!over) onPercent(Math.round(toProgressPercent(progress)));
+    };
+    const headers = await download(path, onProgress, signal);
+    if (headers['content-type']?.startsWith('text/html')) {
+      // A login page, say. Kept, it would be taken for the track every time.
+      await appService.deleteFile(file, 'Cache');
+      throw new Error('The server sent a web page for the track');
     }
-  })();
-  await current.done;
+  } finally {
+    signal.removeEventListener('abort', end);
+    end();
+  }
   return path;
 };

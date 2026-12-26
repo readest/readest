@@ -36,6 +36,7 @@
   "reveal_item_in_dir": "Show in folder, from a book's menu (BookshelfItem.tsx).",
   "parse_pdf_metadata": "Readest's Rust PDF metadata (tauriPdfBridge.ts).",
   "render_pdf_cover": "A PDF's cover rendered in Rust (tauriPdfBridge.ts).",
+  "cancel_download": "Stops an audiobook track's download (utils/transfer.ts).",
   "get_media_file_url": "The audiobook media proxy (services/audiobook/mediaProxy.ts).",
   "get_media_proxy_base": "The audiobook media proxy (services/audiobook/mediaProxy.ts).",
   "localsend_*": "LocalSend transfers (services/localsend/service.ts). localsend_start fails on the Kindle.",
