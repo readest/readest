@@ -101,14 +101,19 @@ const orClause = (text: string): ((row: Row) => boolean) => {
 };
 
 // A PostgREST builder over `tables` covering the calls the handler makes.
-const makeQuery = (table: string) => {
+const makeQuery = vi.fn((table: string) => {
   const filters: Array<(row: Row) => boolean> = [];
+  let offset = 0;
   let limit = Infinity;
   const builder: Record<string, unknown> = {};
   const chain = () => builder;
   builder['select'] = chain;
   builder['order'] = chain;
-  builder['range'] = chain;
+  builder['range'] = (from: number, to: number) => {
+    offset = from;
+    limit = to - from + 1;
+    return builder;
+  };
   builder['limit'] = (count: number) => {
     limit = count;
     return builder;
@@ -137,13 +142,11 @@ const makeQuery = (table: string) => {
   };
   builder['then'] = (resolve: (value: unknown) => void) => {
     if (failing.has(table)) return resolve({ data: null, error: { message: 'down' }, count: null });
-    const data = (tables[table] ?? [])
-      .filter((row) => filters.every((f) => f(row)))
-      .slice(0, limit);
-    resolve({ data, error: null, count: data.length });
+    const data = (tables[table] ?? []).filter((row) => filters.every((f) => f(row)));
+    resolve({ data: data.slice(offset, offset + limit), error: null, count: data.length });
   };
   return builder;
-};
+});
 
 vi.mock('@/utils/cors', () => ({
   corsAllMethods: {},
@@ -158,11 +161,11 @@ vi.mock('@/utils/supabase', () => ({
 
 import handler from '@/pages/api/storage/list';
 
-const call = async (search?: string) => {
+const call = async (search?: string, pageSize = '20', bookHash?: string) => {
   const req = {
     method: 'GET',
     headers: { authorization: 'Bearer tok' },
-    query: { page: '1', pageSize: '20', ...(search ? { search } : {}) },
+    query: { page: '1', pageSize, search, bookHash },
   } as unknown as NextApiRequest;
   const res = {
     status: vi.fn().mockReturnThis(),
@@ -188,8 +191,30 @@ beforeEach(() => {
 describe('GET /api/storage/list book titles', () => {
   it("returns each book file with the title of the user's book row", async () => {
     const files = await list();
+    expect(makeQuery.mock.calls).toEqual([['files'], ['books']]);
     expect(files.get(`Readest/Books/${HASH}/${HASH}.epub`)?.['book_title']).toBe(TITLE);
     expect(files.get(`Readest/Books/${HASH}/cover.png`)?.['book_title']).toBe(TITLE);
+  });
+
+  it('includes the cover when the first page only fits the book', async () => {
+    const { body } = await call(undefined, '1');
+    expect(body.files.map((f) => f['file_key'])).toEqual([
+      `${USER}/Readest/Books/${HASH}/${HASH}.epub`,
+      `${USER}/Readest/Books/${HASH}/cover.png`,
+    ]);
+  });
+
+  it('includes replica siblings outside a book filter', async () => {
+    const files = tables['files']!;
+    files.push(file('Readest/Dictionaries/d1/dict.mdd', HASH, 'd1'));
+    try {
+      const { body } = await call(undefined, '20', HASH);
+      expect(body.files.map((f) => f['file_key'])).toContain(
+        `${USER}/Readest/Dictionaries/d1/dict.mdx`,
+      );
+    } finally {
+      files.pop();
+    }
   });
 
   it('returns no title for a hash with no book row of this user, or a replica', async () => {
@@ -208,6 +233,7 @@ describe('GET /api/storage/list search', () => {
   });
 
   it("still finds files by key, and not by another user's book title", async () => {
+    expect([...(await list('cover.png')).keys()]).toContain(`Readest/Books/${HASH}/${HASH}.epub`);
     expect([...(await list('ffff')).keys()]).toEqual([`Readest/Books/${ORPHAN}/${ORPHAN}.epub`]);
     expect([...(await list('Not yours')).keys()]).toEqual([]);
   });

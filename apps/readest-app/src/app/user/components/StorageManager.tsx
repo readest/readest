@@ -42,7 +42,7 @@ const StorageManager = () => {
   const [filesFailed, setFilesFailed] = useState(false);
   const [statsFailed, setStatsFailed] = useState(false);
   const latestList = useRef(0);
-  const latestStats = useRef(0);
+  const latestStats = useRef<Promise<StorageStats> | null>(null);
 
   const loadFiles = useCallback(async () => {
     const request = ++latestList.current;
@@ -80,35 +80,39 @@ const StorageManager = () => {
   }, [currentPage, sortBy, sortOrder, searchQuery, _]);
 
   const loadStats = useCallback(async () => {
-    const request = ++latestStats.current;
-    setLoading(true);
+    const request = getStorageStats();
+    latestStats.current = request;
     setStatsFailed(false);
     try {
-      const statsData = await getStorageStats();
+      const statsData = await request;
       if (request !== latestStats.current) return;
       setStats(statsData);
     } catch (error) {
       if (request !== latestStats.current) return;
+      latestStats.current = null;
       console.error('Failed to load stats:', error);
       setStatsFailed(true);
-    } finally {
-      if (request === latestStats.current) setLoading(false);
     }
   }, []);
 
-  const load = useCallback(() => {
+  const retry = () => {
     loadFiles();
     loadStats();
+  };
+
+  useEffect(() => {
+    loadFiles();
+    // Search, sort and pagination only need new totals if the last request failed.
+    if (!latestStats.current) loadStats();
   }, [loadFiles, loadStats]);
 
   useEffect(() => {
-    load();
     // A request can give up long after it was replaced or the page was left.
     return () => {
       latestList.current++;
-      latestStats.current++;
+      latestStats.current = null;
     };
-  }, [load]);
+  }, []);
 
   // Group files by their natural row identity:
   //   - book_hash for book uploads
@@ -247,9 +251,9 @@ const StorageManager = () => {
       appService.saveLibraryBooks(library);
 
       if (result.deletedCount > 0) {
-        await loadFiles();
-        await loadStats();
         setSelectedFiles(new Set());
+        loadStats();
+        await loadFiles();
 
         eventDispatcher.dispatch('toast', {
           type: 'info',
@@ -269,9 +273,10 @@ const StorageManager = () => {
         type: 'info',
         message: _('Failed to delete files'),
       });
+      // The server can remove the files and its answer still not arrive.
+      loadStats();
     } finally {
       setLoading(false);
-      setShowConfirmDelete(false);
     }
   };
 
@@ -307,7 +312,7 @@ const StorageManager = () => {
   const isAllSelected = files.length > 0 && selectedFiles.size === files.length;
 
   const retryButton = (
-    <button type='button' className='btn btn-contrast btn-sm' onClick={load}>
+    <button type='button' className='btn btn-contrast btn-sm' onClick={retry}>
       {_('Retry')}
     </button>
   );

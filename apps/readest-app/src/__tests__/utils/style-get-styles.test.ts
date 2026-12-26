@@ -1270,3 +1270,38 @@ describe('link hit area in link-dense sections', () => {
     expect(css).not.toMatch(/(^|\n)\s*a\s*\{\s*position: relative !important;/);
   });
 });
+
+describe('inline black text override (via getStyles)', () => {
+  const takesThemeColor = (style: string, isDarkMode: boolean) => {
+    const css = getStyles(makeViewSettings(), makeThemeCode({ isDarkMode }));
+    const selector = css.match(/font\[color="#000000"\][^{]*/)![0];
+    const el = document.createElement('span');
+    el.setAttribute('style', style);
+    return el.matches(selector);
+  };
+
+  it.each([
+    'color:#000',
+    'color: #000',
+    'color:#000;',
+    'color: #000000; margin: 0',
+    'color:#000000 !important',
+    'color:#000!important',
+    'color:black',
+    'color: rgb(0, 0, 0)',
+  ])('gives "%s" the theme text color', (style) => {
+    expect(takesThemeColor(style, false)).toBe(true);
+    expect(takesThemeColor(style, true)).toBe(true);
+  });
+
+  it.each([
+    'color:#00007f',
+    'color: #000080;',
+    'color:#0000FF',
+    'color: #00008b; margin: 0',
+  ])('keeps "%s" on a light page and gives it the theme text color on a dark one', (style) => {
+    expect(takesThemeColor(style, false)).toBe(false);
+    // near-black colors would be unreadable there
+    expect(takesThemeColor(style, true)).toBe(true);
+  });
+});

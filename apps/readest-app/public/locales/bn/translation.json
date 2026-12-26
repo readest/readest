@@ -3075,6 +3075,7 @@
   "Over 50,000 free ebooks": "৫০,০০০-এরও বেশি বিনামূল্যের ই-বুক",
   "Free ebooks from authors who have \"unglued\" their books": "যেসব লেখক তাঁদের বই “মুক্ত” করেছেন তাঁদের বিনামূল্যের ই-বুক",
   "Free public-domain books, comics, magazines and puzzles": "পাবলিক ডোমেইনের বিনামূল্যের বই, কমিক্স, পত্রিকা ও ধাঁধা",
+  "Free classic books in 22 languages": "২২টি ভাষায় বিনামূল্যের ধ্রুপদি বই",
   "Sync Settings": "সিঙ্ক সেটিংস",
   "Share as QR Code": "QR কোড হিসেবে শেয়ার করুন",
   "Show a QR code for the selected text": "নির্বাচিত লেখার QR কোড দেখান",
@@ -3336,5 +3337,6 @@
   "Find Speakers in the Book": "বইয়ের বক্তাদের খুঁজুন",
   "Skips chapters already searched": "আগে খোঁজা অধ্যায়গুলো বাদ দেয়",
   "Reading Voice": "পাঠের কণ্ঠ",
-  "Change Speaker": "বক্তা পরিবর্তন করুন"
+  "Change Speaker": "বক্তা পরিবর্তন করুন",
+  "Installing…": "ইনস্টল হচ্ছে…"
 }

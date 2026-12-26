@@ -228,41 +228,10 @@ describe('WebDatabaseService', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Tests: DatabaseExecResult shape
-// ---------------------------------------------------------------------------
-
-describe('DatabaseExecResult type contract', () => {
-  it('has rowsAffected and lastInsertId properties', () => {
-    const result: DatabaseExecResult = {
-      rowsAffected: 5,
-      lastInsertId: 42,
-    };
-    expect(result.rowsAffected).toBe(5);
-    expect(result.lastInsertId).toBe(42);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // Tests: Unified API consistency
 // ---------------------------------------------------------------------------
 
 describe('API consistency between Native and Web implementations', () => {
-  it('both implementations satisfy the DatabaseService interface', async () => {
-    const { NativeDatabaseService } = await import('@/services/database/nativeDatabaseService');
-    const nativeDb: DatabaseService = await NativeDatabaseService.open('sqlite:test.db');
-    expect(nativeDb.execute).toBeDefined();
-    expect(nativeDb.select).toBeDefined();
-    expect(nativeDb.batch).toBeDefined();
-    expect(nativeDb.close).toBeDefined();
-
-    const { WebDatabaseService } = await import('@/services/database/webDatabaseService');
-    const webDb: DatabaseService = await WebDatabaseService.open('test.db');
-    expect(webDb.execute).toBeDefined();
-    expect(webDb.select).toBeDefined();
-    expect(webDb.batch).toBeDefined();
-    expect(webDb.close).toBeDefined();
-  });
-
   it('both return same shape from execute()', async () => {
     const { NativeDatabaseService } = await import('@/services/database/nativeDatabaseService');
     const nativeDb = await NativeDatabaseService.open('sqlite:test.db');

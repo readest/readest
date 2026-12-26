@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { expect, it } from 'vitest';
 import type { BookDoc } from '@/libs/document';
 import type { Renderer } from '@/types/view';

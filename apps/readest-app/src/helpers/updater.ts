@@ -110,19 +110,14 @@ export const resolveNightlyUpdate = async (
   currentVersion: string,
   platformKey: string,
   fetchFn: FetchFn,
+  endpoints = [READEST_NIGHTLY_UPDATER_FILE, READEST_UPDATER_FILE],
 ): Promise<ResolvedNightlyUpdate | null> => {
-  const [nightly, stable] = await Promise.all([
-    fetchManifest(fetchFn, READEST_NIGHTLY_UPDATER_FILE),
-    fetchManifest(fetchFn, READEST_UPDATER_FILE),
-  ]);
-  // Neither manifest loaded: the check failed, it didn't find "no update".
-  if (!nightly && !stable) throw new Error('Failed to fetch update manifests');
-  const sources: Array<[UpdateManifest | null, string]> = [
-    [nightly, READEST_NIGHTLY_UPDATER_FILE],
-    [stable, READEST_UPDATER_FILE],
-  ];
+  const manifests = await Promise.all(endpoints.map((url) => fetchManifest(fetchFn, url)));
+  // No manifest loaded: the check failed, it didn't find "no update".
+  if (!manifests.some(Boolean)) throw new Error('Failed to fetch update manifests');
   const candidates: ResolvedNightlyUpdate[] = [];
-  for (const [manifest, endpoint] of sources) {
+  for (const [i, endpoint] of endpoints.entries()) {
+    const manifest = manifests[i];
     if (!manifest?.version) continue;
     const entry = manifest.platforms?.[platformKey];
     if (!entry?.url || !entry?.signature) continue; // platform-eligibility filter
@@ -159,15 +154,25 @@ export const checkForAppUpdates = async (
   const OS_TYPE = osType();
 
   try {
-    if (updateChannel === 'nightly') {
-      const platformKey = getNightlyPlatformKey(
-        OS_TYPE,
-        osArch(),
-        Boolean(process.env['NEXT_PUBLIC_PORTABLE_APP']),
-        Boolean((window as { __READEST_IS_APPIMAGE?: boolean }).__READEST_IS_APPIMAGE),
-      );
+    // An e-reader's package updates the nightlies' way on the stable channel too:
+    // Tauri's updater has no installer for it.
+    const packageKey = window.__READEST_PACKAGE;
+    if (updateChannel === 'nightly' || packageKey) {
+      const platformKey =
+        packageKey ??
+        getNightlyPlatformKey(
+          OS_TYPE,
+          osArch(),
+          Boolean(process.env['NEXT_PUBLIC_PORTABLE_APP']),
+          Boolean((window as { __READEST_IS_APPIMAGE?: boolean }).__READEST_IS_APPIMAGE),
+        );
       if (!platformKey) return false;
-      const resolved = await resolveNightlyUpdate(getAppVersion(), platformKey, fetch);
+      const resolved = await resolveNightlyUpdate(
+        getAppVersion(),
+        platformKey,
+        fetch,
+        updateChannel === 'nightly' ? undefined : [READEST_UPDATER_FILE],
+      );
       if (resolved) {
         setUpdaterWindowVisible(true, resolved.version, getAppVersion(), true, resolved);
         return true;

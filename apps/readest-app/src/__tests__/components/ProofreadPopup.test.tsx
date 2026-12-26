@@ -84,61 +84,26 @@ describe('ProofreadPopup Component', () => {
     cleanup();
   });
 
-  describe('Rendering', () => {
-    it('should render default replacement scope options', () => {
-      renderWithProviders(<ProofreadPopup {...defaultProps} />);
+  it('shows the selected text and replacement controls', () => {
+    renderWithProviders(<ProofreadPopup {...defaultProps} />);
 
-      expect(screen.getByText('Current selection')).toBeTruthy();
-    });
-
-    it('should render the replacement text input field', () => {
-      renderWithProviders(<ProofreadPopup {...defaultProps} />);
-
-      const input = screen.getByPlaceholderText('Enter text...');
-      expect(input).toBeTruthy();
-    });
-
-    it('should render the case sensitive checkbox', () => {
-      const { container } = renderWithProviders(<ProofreadPopup {...defaultProps} />);
-
-      expect(screen.getByText('Case sensitive:')).toBeTruthy();
-      expect(container.querySelector('input[type="checkbox"]')).toBeTruthy();
-    });
-
-    it('should render the Apply button', () => {
-      renderWithProviders(<ProofreadPopup {...defaultProps} />);
-
-      expect(screen.getByText('Apply')).toBeTruthy();
-    });
-
-    it('should display selected text preview', () => {
-      renderWithProviders(<ProofreadPopup {...defaultProps} />);
-
-      expect(screen.getByText(/Selected text:/)).toBeTruthy();
-      expect(screen.getByText(/"test word"/)).toBeTruthy();
-    });
+    expect(screen.getByText(/Selected text:/)).toBeTruthy();
+    expect(screen.getByText(/"test word"/)).toBeTruthy();
+    expect(screen.getByText('Current selection')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Enter text...')).toBeTruthy();
+    expect(screen.getByText('Case sensitive:')).toBeTruthy();
+    expect(screen.getByText('Apply')).toBeTruthy();
   });
 
-  describe('Case Sensitive Checkbox', () => {
-    it('should be checked by default (case-sensitive)', () => {
-      const { container } = renderWithProviders(<ProofreadPopup {...defaultProps} />);
+  it('starts case sensitive and toggles on each click', () => {
+    const { container } = renderWithProviders(<ProofreadPopup {...defaultProps} />);
 
-      const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
-      expect(checkbox.checked).toBe(true);
-    });
-
-    it('should toggle when clicked', async () => {
-      const { container } = renderWithProviders(<ProofreadPopup {...defaultProps} />);
-
-      const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
-      expect(checkbox.checked).toBe(true);
-
-      fireEvent.click(checkbox);
-      expect(checkbox.checked).toBe(false);
-
-      fireEvent.click(checkbox);
-      expect(checkbox.checked).toBe(true);
-    });
+    const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(false);
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(true);
   });
 
   describe('Replacement Text Input', () => {

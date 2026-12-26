@@ -3,12 +3,13 @@ import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { assignVoices, withGenders } from '@/services/tts/assignVoices';
-import { getSpeakerAI } from '@/services/tts/speakerAI';
+import { getSpeakerAI, getSpeakerAIs } from '@/services/tts/speakerAI';
 import { loadSpeakers } from '@/services/tts/speakerStore';
 import type { findSpeakers } from '@/services/tts/speakers';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import type { TTSVoicesGroup } from '@/services/tts/types';
 import { useBookDataStore } from '@/store/bookDataStore';
+import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useReaderStore } from '@/store/readerStore';
 import { speechLangCode } from '@/utils/lang';
 import type { useTTSControl } from '../../hooks/useTTSControl';
@@ -23,8 +24,15 @@ interface SearchAction {
   onToggle?: () => void;
 }
 
+interface AIService {
+  id: string;
+  name: string;
+}
+
 export interface SpeakerSearch extends Record<Scope, SearchAction> {
-  service: string;
+  service: AIService;
+  services: AIService[];
+  onChooseService: (id: string) => void;
 }
 
 /**
@@ -52,6 +60,8 @@ export const useSpeakerSearch = (
   const runningRef = useRef<AbortController | null>(null);
   useEffect(() => () => runningRef.current?.abort(), []);
 
+  // Shows the service chosen here at once.
+  useCustomDictionaryStore((state) => state.settings.speakerTranslatorId);
   const ai = getSpeakerAI(token);
   // Without Read Aloud, there is nothing to cancel it with.
   const canRun = !!ai && isActive;
@@ -145,5 +155,15 @@ export const useSpeakerSearch = (
         ? () => running.controller.abort()
         : undefined,
   });
-  return { service: ai.name, chapter: actionOf('chapter'), book: actionOf('book') };
+  return {
+    service: ai,
+    services: getSpeakerAIs(token),
+    onChooseService: (speakerTranslatorId) => {
+      const { setContextOptions, saveCustomDictionaries } = useCustomDictionaryStore.getState();
+      setContextOptions({ speakerTranslatorId });
+      void saveCustomDictionaries(envConfig);
+    },
+    chapter: actionOf('chapter'),
+    book: actionOf('book'),
+  };
 };

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';

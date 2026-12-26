@@ -31,10 +31,14 @@ Nightly builds, and releases after 0.12.26, come with Readest for three kinds of
   ssh root@10.11.99.1 'tar -xzf - -C /home/root/xovi/exthome/appload' < Readest_<version>_beta-remarkable-paper-pro.tar.gz
   ```
 
-It doesn't update itself. Close it and install a newer one the same way: the library and the settings
-stay. The first builds were called Readest Lite. On a Kindle their library and settings move over at the
-first start, and the old app stays in KUAL until `extensions/readest-lite` is deleted. On a reMarkable
-nothing moves: the old app, or timj91's port, stays beside Readest with a library of its own.
+It updates itself, as Readest does elsewhere: it looks for a newer version when it starts and at Check
+Update in About Readest, and starts again once that is installed. Turn on Nightly Builds in the settings to
+get those. On a Kobo, turn on Wi-Fi before you open Readest. The first builds can't update themselves: close
+Readest and install a newer one the same way as above. The library and the settings stay.
+
+The very first one was called Readest Lite. On a Kindle its library and settings move over at the first
+start, and the old app stays in KUAL until `extensions/readest-lite` is deleted. On a reMarkable nothing
+moves: the old app, or timj91's port, stays beside Readest with a library of its own.
 
 A nightly's files are in `https://download.readest.com/nightly/<version>/`, and
 [latest.json](https://download.readest.com/nightly/latest.json) there names the newest version.
