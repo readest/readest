@@ -42,6 +42,7 @@ const StorageManager = () => {
   const [filesFailed, setFilesFailed] = useState(false);
   const [statsFailed, setStatsFailed] = useState(false);
   const latestList = useRef(0);
+  const latestStats = useRef(0);
 
   const loadFiles = useCallback(async () => {
     const request = ++latestList.current;
@@ -68,6 +69,7 @@ const StorageManager = () => {
       if (request !== latestList.current) return;
       console.error('Failed to load files:', error);
       setFilesFailed(true);
+      setFilesLoaded(false);
       eventDispatcher.dispatch('toast', {
         type: 'info',
         message: _('Failed to load files'),
@@ -78,16 +80,19 @@ const StorageManager = () => {
   }, [currentPage, sortBy, sortOrder, searchQuery, _]);
 
   const loadStats = useCallback(async () => {
+    const request = ++latestStats.current;
     setLoading(true);
     setStatsFailed(false);
     try {
       const statsData = await getStorageStats();
+      if (request !== latestStats.current) return;
       setStats(statsData);
     } catch (error) {
+      if (request !== latestStats.current) return;
       console.error('Failed to load stats:', error);
       setStatsFailed(true);
     } finally {
-      setLoading(false);
+      if (request === latestStats.current) setLoading(false);
     }
   }, []);
 
@@ -101,6 +106,7 @@ const StorageManager = () => {
     // A request can give up long after it was replaced or the page was left.
     return () => {
       latestList.current++;
+      latestStats.current++;
     };
   }, [load]);
 
@@ -301,7 +307,7 @@ const StorageManager = () => {
   const isAllSelected = files.length > 0 && selectedFiles.size === files.length;
 
   const retryButton = (
-    <button type='button' className='btn btn-sm eink-bordered' onClick={load}>
+    <button type='button' className='btn btn-contrast btn-sm' onClick={load}>
       {_('Retry')}
     </button>
   );
@@ -346,7 +352,7 @@ const StorageManager = () => {
           </div>
         </div>
       ) : statsFailed ? (
-        <div className='bg-base-100 border-base-300 flex items-center justify-between gap-2 rounded-lg border p-4'>
+        <div className='bg-base-100 border-base-300 eink-bordered flex items-center justify-between gap-2 rounded-lg border p-4'>
           <h3 className='text-base-content text-lg font-semibold'>{_('Cloud Storage Usage')}</h3>
           {retryButton}
         </div>

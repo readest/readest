@@ -370,9 +370,8 @@ export const purgeFiles = async (
   filePathsOrKeys: string[],
   isFileKeys = false,
 ): Promise<PurgeFilesResult> => {
+  let fileKeys: string[] = [];
   try {
-    let fileKeys: string[];
-
     if (isFileKeys) {
       fileKeys = filePathsOrKeys;
     } else {
@@ -397,6 +396,10 @@ export const purgeFiles = async (
 
     return await response.json();
   } catch (error) {
+    // Already gone, such as after a delete whose reply never came.
+    if (error instanceof Error && error.message === 'No matching files found') {
+      return { success: fileKeys, failed: [], deletedCount: fileKeys.length, failedCount: 0 };
+    }
     console.error('Purge files failed:', error);
     throw new Error('Purge files failed');
   }

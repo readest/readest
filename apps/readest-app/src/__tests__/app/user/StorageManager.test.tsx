@@ -261,4 +261,34 @@ describe('StorageManager when a request fails', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(toast).not.toHaveBeenCalled();
   });
+
+  it('does not show the old rows for a page that failed to load', async () => {
+    render(<StorageManager />);
+    await waitFor(() => expect(screen.getByText('first.epub')).toBeTruthy());
+    h.listFiles.mockRejectedValueOnce(new Error('timed out')).mockResolvedValue(page('second'));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(screen.getByText('Page 2 of 2')).toBeTruthy();
+    expect(screen.queryByText('first.epub')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText('second.epub')).toBeTruthy());
+  });
+
+  it('keeps waiting for the usage when an older request gives up', async () => {
+    const older = deferred<never>();
+    const newer = deferred<typeof stats>();
+    h.listFiles.mockRejectedValueOnce(new Error('offline'));
+    h.getStorageStats.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    render(<StorageManager />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText('first.epub')).toBeTruthy());
+
+    older.reject(new Error('timed out'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    newer.resolve(stats);
+    await waitFor(() => expect(screen.getByText('7')).toBeTruthy());
+  });
 });

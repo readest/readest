@@ -14,7 +14,7 @@ vi.mock('@/utils/transfer', () => ({
   webDownload: vi.fn(),
 }));
 
-import { deleteFile, downloadFile } from '@/libs/storage';
+import { deleteFile, downloadFile, purgeFiles } from '@/libs/storage';
 import { getUserID } from '@/utils/access';
 import { fetchWithAuth } from '@/utils/fetch';
 import { tauriDownload } from '@/utils/transfer';
@@ -52,4 +52,27 @@ test('downloadFile lets its caller cancel the download', async () => {
   const appService = {} as AppService;
   await downloadFile({ appService, dst: '/cache/1.m4b', cfp: '', url: 'http://x/1.m4b', signal });
   expect(vi.mocked(tauriDownload).mock.lastCall![7]).toBe(signal);
+});
+
+describe('purgeFiles', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  // A delete whose reply never came can have removed the files. Trying again
+  // must finish it, so that their books stop being marked as uploaded.
+  test('files that are already gone count as deleted', async () => {
+    vi.mocked(fetchWithAuth).mockRejectedValue(new Error('No matching files found'));
+
+    await expect(purgeFiles(['user-1/a', 'user-1/b'], true)).resolves.toEqual({
+      success: ['user-1/a', 'user-1/b'],
+      failed: [],
+      deletedCount: 2,
+      failedCount: 0,
+    });
+  });
+
+  test('rejects when the request fails', async () => {
+    vi.mocked(fetchWithAuth).mockRejectedValue(new Error('network down'));
+
+    await expect(purgeFiles(['user-1/a'], true)).rejects.toThrow('Purge files failed');
+  });
 });
