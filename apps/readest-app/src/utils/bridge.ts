@@ -47,12 +47,17 @@ export interface InstallPackageResponse {
 }
 
 export interface SetSystemUIVisibilityRequest {
-  visible: boolean;
+  visible?: boolean;
   /** Android: show the navigation buttons, on a device that navigates with them. */
-  navigationBarVisible: boolean;
-  darkMode: boolean;
+  navigationBarVisible?: boolean;
+  darkMode?: boolean;
   /** Android: the theme the next launch opens in, 'auto' for the system's. */
   launchTheme?: 'auto' | 'light' | 'dark';
+  /**
+   * Android e-ink: true once the initial route has painted, stopping the native
+   * three-dot launch placeholder and applying the deferred WebView backdrop.
+   */
+  launchReady?: boolean;
 }
 
 export interface SetSystemUIVisibilityResponse {

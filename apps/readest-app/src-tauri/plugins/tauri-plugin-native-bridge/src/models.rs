@@ -106,12 +106,19 @@ pub struct InstallPackageResponse {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SetSystemUIVisibilityRequest {
+    #[serde(default)]
     pub visible: bool,
     /// Android: show the navigation buttons, on a device that navigates with them.
+    #[serde(default)]
     pub navigation_bar_visible: bool,
+    #[serde(default)]
     pub dark_mode: bool,
     /// Android: the theme the next launch opens in, "auto" for the system's.
     pub launch_theme: Option<String>,
+    /// Android: true once the initial route has painted, releasing the e-ink
+    /// native launch placeholder and applying the deferred WebView backdrop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch_ready: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

@@ -2,9 +2,10 @@
 
 import clsx from 'clsx';
 import * as React from 'react';
-import { useEffect, useLayoutEffect, useRef, Suspense } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, Suspense, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { useAppShellVisible } from '@/context/AppShellContext';
 import { useEnv } from '@/context/EnvContext';
 import { useTheme } from '@/hooks/useTheme';
 import { useLibrary } from '@/hooks/useLibrary';
@@ -24,6 +25,7 @@ import { interceptWindowOpen } from '@/utils/open';
 import { mountAdditionalFonts } from '@/styles/fonts';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getSysFontsList, setSystemUIVisibility } from '@/utils/bridge';
+import { notifyLaunchReady } from '@/utils/launchReady';
 import { AboutWindow } from '@/components/AboutWindow';
 import ReadingStatsDialog from '@/components/stats/ReadingStatsDialog';
 import { VocabularyDialog } from '@/components/vocabulary/VocabularyDialog';
@@ -164,19 +166,38 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   }, [hoveredBookKey, hasNavigationButtons]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
+  const appShellVisible = useAppShellVisible();
+  const [contentVisible, setContentVisible] = useState(false);
+  const handleContentVisible = useCallback(() => setContentVisible(true), []);
+  const isReaderReady = libraryLoaded && !!settings.globalReadSettings;
 
-  return libraryLoaded && settings.globalReadSettings ? (
+  useEffect(() => {
+    if (isReaderReady && appShellVisible && contentVisible) {
+      notifyLaunchReady();
+    }
+  }, [isReaderReady, appShellVisible, contentVisible]);
+
+  return isReaderReady ? (
     <div
       className={clsx(
         'reader-page bg-base-100 text-base-content full-height select-none overflow-hidden',
+        !contentVisible && (appService?.isEink ? 'bg-transparent!' : 'eink:bg-transparent'),
         isWebPwa && 'fixed inset-0',
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
     >
       <Suspense
-        fallback={<div className={clsx('full-height bg-base-100', isWebPwa && 'fixed inset-0')} />}
+        fallback={
+          <div
+            className={clsx(
+              'full-height bg-base-100',
+              appService?.isEink ? 'bg-transparent!' : 'eink:bg-transparent',
+              isWebPwa && 'fixed inset-0',
+            )}
+          />
+        }
       >
-        <ReaderContent ids={ids} settings={settings} />
+        <ReaderContent ids={ids} settings={settings} onContentVisible={handleContentVisible} />
         <AboutWindow />
         <ReadingStatsDialog />
         <VocabularyDialog />
@@ -187,7 +208,13 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
       </Suspense>
     </div>
   ) : (
-    <div className={clsx('full-height bg-base-100', isWebPwa && 'fixed inset-0')}></div>
+    <div
+      className={clsx(
+        'full-height bg-base-100',
+        appService?.isEink ? 'bg-transparent!' : 'eink:bg-transparent',
+        isWebPwa && 'fixed inset-0',
+      )}
+    ></div>
   );
 };
 

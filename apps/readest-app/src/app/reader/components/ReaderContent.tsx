@@ -80,7 +80,11 @@ const NOTION_FLUSH_TIMEOUT_MS = 3000;
 // holds the old page on screen. The app may also serve the library at `/`.
 const libraryArrived = () => !!document.querySelector('.bookshelf');
 
-const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ ids, settings }) => {
+const ReaderContent: React.FC<{
+  ids?: string;
+  settings: SystemSettings;
+  onContentVisible?: () => void;
+}> = ({ ids, settings, onContentVisible }) => {
   const _ = useTranslation();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -592,6 +596,18 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   useEffect(() => {
     if (openedQuickly || openingReplaced) setOpening(null);
   }, [openedQuickly, openingReplaced]);
+
+  const firstBookKey = bookKeys?.[0];
+  const firstBookData = firstBookKey ? getBookData(firstBookKey) : undefined;
+  const firstViewSettings = firstBookKey ? getViewSettings(firstBookKey) : undefined;
+  const hasVisibleContent =
+    errorLoading ||
+    (!!firstBookKey &&
+      ((loading && !errorLoading) ||
+        (!!firstBookData?.book && !!firstBookData.bookDoc && !!firstViewSettings)));
+  useEffect(() => {
+    if (hasVisibleContent) onContentVisible?.();
+  }, [hasVisibleContent, onContentVisible]);
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
   if (!bookKeys || bookKeys.length === 0) return null;

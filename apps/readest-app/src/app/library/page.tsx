@@ -89,6 +89,9 @@ import {
   useFileSelector,
 } from '@/hooks/useFileSelector';
 import { lockScreenOrientation, selectDirectory, showFilePicker } from '@/utils/bridge';
+import { getOSPlatform } from '@/utils/misc';
+import { isLaunchReadySignaled, notifyLaunchReady } from '@/utils/launchReady';
+import { useAppShellVisible } from '@/context/AppShellContext';
 import { useAndroidPickedBooks } from '@/hooks/useAndroidFilePicker';
 import { requestStoragePermission } from '@/utils/permission';
 import { SUPPORTED_BOOK_EXTS } from '@/services/constants';
@@ -242,6 +245,7 @@ const LibraryPageWithSearchParams = () => {
 const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchParams | null }) => {
   const router = useAppRouter();
   const { envConfig, appService } = useEnv();
+  const appShellVisible = useAppShellVisible();
   const { token, user } = useAuth();
   const {
     library: libraryBooks,
@@ -337,6 +341,14 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // immediately. This prevents `showBookshelf` from briefly being false on
   // remount, which used to flash a placeholder before `initLibrary` finished.
   const [libraryLoaded, setLibraryLoaded] = useState(() => libraryBooks.length > 0);
+  // Cold-start only: keep the page hidden on e-ink until the shelf rows mount
+  // so the native three-dot placeholder gives way to a complete library in one
+  // frame instead of a header-only intermediate paint.
+  const [awaitingFirstShelf] = useState(
+    () => isTauriAppPlatform() && getOSPlatform() === 'android' && !isLaunchReadySignaled(),
+  );
+  const [shelfRendered, setShelfRendered] = useState(false);
+  const handleShelfRendered = useCallback(() => setShelfRendered(true), []);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [isSelectAll, setIsSelectAll] = useState(false);
   const [isSelectNone, setIsSelectNone] = useState(false);
@@ -2070,17 +2082,33 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
   const libraryBgClass = viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200';
+  const isLibraryReady =
+    !!appService &&
+    !!insets &&
+    !checkOpenWithBooks &&
+    !checkLastOpenBooks &&
+    !checkPendingLaunchLink;
 
-  if (
-    !appService ||
-    !insets ||
-    checkOpenWithBooks ||
-    checkLastOpenBooks ||
-    checkPendingLaunchLink
-  ) {
+  useEffect(() => {
+    if (isLibraryReady && shelfRendered && appShellVisible) {
+      notifyLaunchReady();
+    }
+  }, [isLibraryReady, shelfRendered, appShellVisible]);
+
+  useEffect(() => {
+    if (!isLibraryReady || !libraryLoaded || shelfRendered || !awaitingFirstShelf) return;
+    const timer = setTimeout(() => setShelfRendered(true), 1500);
+    return () => clearTimeout(timer);
+  }, [isLibraryReady, libraryLoaded, shelfRendered, awaitingFirstShelf]);
+
+  if (!isLibraryReady) {
     return (
       <div
-        className={clsx('full-height bg-base-200 eink:bg-base-100', isWebPwa && 'fixed inset-0')}
+        className={clsx(
+          'full-height bg-base-200',
+          appService?.isEink ? 'bg-transparent!' : 'eink:bg-transparent',
+          isWebPwa && 'fixed inset-0',
+        )}
       />
     );
   }
@@ -2129,6 +2157,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       className={clsx(
         'library-page text-base-content full-height flex select-none flex-col overflow-hidden',
         libraryBgClass,
+        awaitingFirstShelf &&
+          !shelfRendered &&
+          (appService?.isEink ? 'invisible' : 'eink:invisible'),
         isWebPwa && 'fixed inset-0',
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
@@ -2275,6 +2306,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               >
                 <DropIndicator />
                 <Bookshelf
+                  onRendered={handleShelfRendered}
                   libraryBooks={libraryBooks}
                   isSelectMode={isSelectMode}
                   isSelectAll={isSelectAll}
@@ -2453,8 +2485,18 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 };
 
 const LibraryPage = () => {
+  const { appService } = useEnv();
   return (
-    <Suspense fallback={<div className='full-height bg-base-200 eink:bg-base-100' />}>
+    <Suspense
+      fallback={
+        <div
+          className={clsx(
+            'full-height bg-base-200',
+            appService?.isEink ? 'bg-transparent!' : 'eink:bg-transparent',
+          )}
+        />
+      }
+    >
       <LibraryPageWithSearchParams />
     </Suspense>
   );
