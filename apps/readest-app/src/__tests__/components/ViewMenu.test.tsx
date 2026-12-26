@@ -638,6 +638,10 @@ describe('ViewMenu contrast control translation', () => {
 describe('ViewMenu fit in vertical scrolling (#9247)', () => {
   const button = (title: string) => screen.getByTitle(title);
   const isShown = (title: string) => button(title).className.split(' ').includes('bg-base-300/75');
+  const savedZooms = () =>
+    mockSaveViewSettings.mock.calls
+      .filter((call) => call[2] === 'zoomLevel')
+      .map((call) => call[3]);
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -713,6 +717,7 @@ describe('ViewMenu fit in vertical scrolling (#9247)', () => {
     fireEvent.click(button(title));
 
     expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 100);
+    expect(savedZooms()).toEqual([100]);
     expect(mockView.renderer.setAttribute).toHaveBeenCalledWith(attr, fit);
     expect(isShown(title)).toBe(true);
   });
@@ -725,6 +730,7 @@ describe('ViewMenu fit in vertical scrolling (#9247)', () => {
     fireEvent.click(button('Fit Width'));
 
     expect(mockView.renderer.setAttribute).toHaveBeenCalledWith('scale-factor', 100);
+    expect(savedZooms()).toEqual([100]);
     expect(isShown('Fit Width')).toBe(true);
   });
 });
