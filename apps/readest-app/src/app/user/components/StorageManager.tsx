@@ -251,7 +251,6 @@ const StorageManager = () => {
       appService.saveLibraryBooks(library);
 
       if (result.deletedCount > 0) {
-        setStats(null);
         setSelectedFiles(new Set());
         loadStats();
         await loadFiles();
@@ -274,6 +273,8 @@ const StorageManager = () => {
         type: 'info',
         message: _('Failed to delete files'),
       });
+      // The server can remove the files and its answer still not arrive.
+      loadStats();
     } finally {
       setLoading(false);
     }
