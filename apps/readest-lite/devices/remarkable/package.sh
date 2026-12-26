@@ -14,10 +14,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-app=$stage/readest-lite
+app=$stage/readest
 mkdir -p "$app/fonts"
 cp "$here/run.sh" "$here/external.manifest.json" "$app/"
 cp "$here/../../../readest-app/src-tauri/icons/128x128@2x.png" "$app/icon.png"
-llvm-strip -o "$app/readest-lite" "$bin"
+llvm-strip -o "$app/readest" "$bin"
 cp "$fonts"/* "$app/fonts/"
-tar -C "$stage" --owner=0 --group=0 -czf "$out" readest-lite
+tar -C "$stage" --owner=0 --group=0 -czf "$out" readest
