@@ -46,6 +46,9 @@ const findSpeech = (text: string): Span[] => {
 const LISTENER_NEXT =
   /(?:[向对對朝问問叫命劝勸骂罵与與和同跟]|(?:^|[^这這那一两兩几幾])回|告[诉訴]|[指拉携攜][着著了]?)$/;
 
+// 不等黛玉说话: someone else speaks.
+const WAITED_FOR_NEXT = /[等待]$/;
+
 /**
  * Who says each span: the one character its tag names, else the one the
  * paragraph's tags name, else the one its narration names. Several, or none,
@@ -79,6 +82,7 @@ const findSpeakers = (
     for (const narration of narrations) {
       for (const match of narration.matchAll(pattern)) {
         if (!startsWord(narration, match)) continue;
+        if (WAITED_FOR_NEXT.test(narration.slice(0, match.index))) continue;
         for (const character of byName.get(match[0].replace(/\s+/g, ' ')) ?? []) {
           const times = found.get(character) ?? [];
           found.set(character, [...times, isSpokenTo(narration, match)]);

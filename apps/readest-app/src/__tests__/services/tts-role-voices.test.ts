@@ -87,6 +87,20 @@ describe('who says a quote', () => {
     expect(read('姊妹们问黛玉，黛玉道：“没有。”', people)[1]).toEqual(['黛玉', '“没有。”']);
   });
 
+  test('nor is one waited for in Chinese', () => {
+    const people = cast('贾母', '黛玉');
+    const both = read('贾母说：“初九。”不等黛玉说话又接了一句，“天天去呢。”', people);
+    expect(both.filter(([, text]) => /“/.test(text!))).toEqual([
+      ['贾母', '“初九。”'],
+      ['贾母', '“天天去呢。”'],
+    ]);
+    expect(read('贾母待黛玉坐下，方道：“来。”', people)[1]).toEqual(['贾母', '“来。”']);
+    const unnamed = '不等黛玉说话，忙道：“来。”';
+    expect(read(unnamed, people)).toEqual([['-', unnamed]]);
+    // 等 after a name is "and the others", who speak.
+    expect(read('黛玉等都笑道：“来。”', people)[1]).toEqual(['黛玉', '“来。”']);
+  });
+
   test('a name spaced otherwise than in the book', () => {
     const jane = { id: 'j', name: 'Mary  Jane', aliases: [], voices: { xx: 'voice-Jane' } };
     expect(read('“Go,” said Mary\nJane.', [jane])[0]).toEqual(['Jane', '“Go,”']);
