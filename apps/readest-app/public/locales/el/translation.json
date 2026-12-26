@@ -3333,5 +3333,7 @@
   "Assign": "Ανάθεση",
   "One each for characters without a voice, your favorites first.": "Μία για κάθε χαρακτήρα χωρίς φωνή, πρώτα οι αγαπημένες σας.",
   "Find Speakers in the Book": "Εύρεση ομιλητών στο βιβλίο",
-  "Skips chapters already searched": "Παραλείπει κεφάλαια που έχουν ήδη ελεγχθεί"
+  "Skips chapters already searched": "Παραλείπει κεφάλαια που έχουν ήδη ελεγχθεί",
+  "Reading Voice": "Φωνή ανάγνωσης",
+  "Change Speaker": "Αλλαγή ομιλητή"
 }

@@ -3333,5 +3333,7 @@
   "Assign": "Kiosztás",
   "One each for characters without a voice, your favorites first.": "Minden hang nélküli szereplőnek egy, elsőként a kedvencei közül.",
   "Find Speakers in the Book": "Beszélők keresése a könyvben",
-  "Skips chapters already searched": "A már átnézett fejezeteket kihagyja"
+  "Skips chapters already searched": "A már átnézett fejezeteket kihagyja",
+  "Reading Voice": "Felolvasó hang",
+  "Change Speaker": "Beszélő módosítása"
 }

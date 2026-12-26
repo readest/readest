@@ -46,8 +46,15 @@ vi.mock('@/components/Dialog', () => ({
 }));
 
 const envConfig = {};
+const files = new Map<string, string>();
+const appService = {
+  hasHaptics: false,
+  exists: async (path: string) => files.has(path),
+  readFile: async (path: string) => files.get(path),
+  writeFile: async (path: string, _base: string, content: string) => files.set(path, content),
+};
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig, appService: { hasHaptics: false } }),
+  useEnv: () => ({ envConfig, appService }),
 }));
 
 const viewSettings: Record<string, unknown> = {};
@@ -131,7 +138,10 @@ vi.mock('@/services/xray/xrayService', () => ({
 }));
 
 import TTSPlayerSheet from '@/app/reader/components/tts/TTSPlayerSheet';
+import type { Speech } from '@/services/tts/roleVoices';
 import { TTSUtils } from '@/services/tts/TTSUtils';
+import type { TTSCharacter } from '@/services/tts/types';
+import { eventDispatcher } from '@/utils/event';
 
 const waitFor = <T,>(callback: () => T | Promise<T>) =>
   waitForWithOptions(callback, { interval: 1 });
@@ -1570,6 +1580,71 @@ describe('TTSPlayerSheet', () => {
       expect(screen.getByText('Skips chapters already searched')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Find: Find Speakers in the Book' }));
       expect(speakerSearch.book.onToggle).toHaveBeenCalledOnce();
+    });
+
+    describe('the lyrics name who speaks', () => {
+      const lyricsWith = (...speech: Speech[]) => ({
+        sectionIndex: 4,
+        lines: ['“Go.”'],
+        speakers: [speech],
+      });
+      const said = (speaker?: TTSCharacter): Speech => ({
+        speaker,
+        paragraph: 'p',
+        quotes: [1, 2],
+      });
+      const show = async (extra = {}) => {
+        viewSettings['ttsRoles'] = { enabled: true, characters: [tom, anna] };
+        const onGetLyrics = vi.fn().mockResolvedValue(lyricsWith());
+        const props = makeProps({ supportsLyrics: true, onGetLyrics, ...extra });
+        const { rerender } = render(<TTSPlayerSheet {...props} />);
+        await screen.findByText('“Go.”');
+        return {
+          onGetLyrics,
+          change: (next: object) => rerender(<TTSPlayerSheet {...props} {...next} />),
+        };
+      };
+      const name = () => screen.findByLabelText('Change Speaker') as Promise<HTMLSelectElement>;
+
+      test('also one found meanwhile', async () => {
+        const search = (status: string) => ({
+          speakerSearch: searches({ chapter: { running: true, status, onToggle: vi.fn() } }),
+        });
+        const { onGetLyrics, change } = await show(search('0 / 2'));
+        expect(screen.queryByLabelText('Change Speaker')).toBeNull();
+        onGetLyrics.mockResolvedValue(lyricsWith(said(tom)));
+        change(search('1 / 2'));
+        expect((await name()).selectedOptions[0]!.label).toBe('Tom');
+      });
+
+      test('and the reader can pick someone else there', async () => {
+        files.clear();
+        const onGetLyrics = vi.fn().mockResolvedValue(lyricsWith(said(tom)));
+        await show({ onGetLyrics });
+        onGetLyrics.mockResolvedValue(lyricsWith(said(anna)));
+        fireEvent.focus(await name());
+        await act(async () => fireEvent.change(await name(), { target: { value: 'a' } }));
+        // Every quote the name stands for.
+        const { picked } = JSON.parse(files.get('b1/speakers.json')!);
+        expect(picked).toEqual({ 4: { p: [null, 'a', 'a'] } });
+        await waitFor(async () => expect((await name()).selectedOptions[0]!.label).toBe('Anna'));
+      });
+
+      test('one that can’t be saved is said so', async () => {
+        const onGetLyrics = vi.fn().mockResolvedValue(lyricsWith(said(tom)));
+        await show({ onGetLyrics });
+        vi.spyOn(appService, 'writeFile').mockRejectedValueOnce(new Error('disk full'));
+        const toast = vi.fn();
+        eventDispatcher.on('toast', toast);
+        fireEvent.focus(await name());
+        await act(async () => fireEvent.change(await name(), { target: { value: 'a' } }));
+        eventDispatcher.off('toast', toast);
+        expect(toast.mock.calls[0]![0].detail).toMatchObject({
+          type: 'error',
+          message: 'disk full',
+        });
+        expect((await name()).selectedOptions[0]!.label).toBe('Tom');
+      });
     });
 
     test('a search under way shows how far it is, and can be cancelled', async () => {

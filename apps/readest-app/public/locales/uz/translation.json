@@ -3333,5 +3333,7 @@
   "Assign": "Biriktirish",
   "One each for characters without a voice, your favorites first.": "Ovozi yoʻq har bir qahramonga bittadan, avval sevimlilaringiz.",
   "Find Speakers in the Book": "Kitobda gapirayotganlarni topish",
-  "Skips chapters already searched": "Allaqachon qidirilgan boblarni oʻtkazib yuboradi"
+  "Skips chapters already searched": "Allaqachon qidirilgan boblarni oʻtkazib yuboradi",
+  "Reading Voice": "Oʻqish ovozi",
+  "Change Speaker": "Gapirayotganni oʻzgartirish"
 }

@@ -3661,5 +3661,7 @@
   "Assign": "تعيين",
   "One each for characters without a voice, your favorites first.": "صوت لكل شخصية ليس لها صوت، مع البدء بأصواتك المفضلة.",
   "Find Speakers in the Book": "البحث عن المتحدثين في الكتاب",
-  "Skips chapters already searched": "يتخطى الفصول التي سبق البحث فيها"
+  "Skips chapters already searched": "يتخطى الفصول التي سبق البحث فيها",
+  "Reading Voice": "صوت القراءة",
+  "Change Speaker": "تغيير المتحدث"
 }

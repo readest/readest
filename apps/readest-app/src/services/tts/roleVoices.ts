@@ -3,6 +3,7 @@ import { findDialogue } from '@/utils/dialogueHighlight';
 import { speechLangCode } from '@/utils/lang';
 import { escapeXML, unescapeXMLText } from '@/utils/ssml';
 import { namePattern, startsWord } from '@/services/xray/names';
+import type { KnownSpeakers } from './speakerStore';
 import type { TTSCharacter } from './types';
 
 type Span = { start: number; end: number };
@@ -164,24 +165,82 @@ export const readDialogue = (ssml: string, characters: TTSCharacter[]): Dialogue
 };
 
 /**
+ * Who says each quote of a paragraph: whom the reader picked, else the one a
+ * name next to it tells, else the one the AI found. Nobody is the reading voice.
+ */
+export const whoSpeaks = (
+  { text, speakers }: Pick<Dialogue, 'text' | 'speakers'>,
+  characters: TTSCharacter[],
+  { found, picked }: KnownSpeakers,
+): (TTSCharacter | undefined)[] => {
+  const key = paragraphKey(text);
+  const byId = (id?: string | null) => characters.find((character) => character.id === id);
+  return speakers.map((speaker, i) => {
+    const pick = picked?.[key]?.[i];
+    if (pick === '') return undefined;
+    return byId(pick) ?? speaker ?? byId(found?.[key]?.[i]);
+  });
+};
+
+/** The quotes of a paragraph someone says in a row: nobody is the reading voice, as the reader picked or for want of a name. */
+export interface Speech {
+  speaker?: TTSCharacter;
+  paragraph: string;
+  quotes: number[];
+}
+
+/** What is said, and by whom, in each sentence of a paragraph, by the name of its mark. */
+export const speechByMark = (
+  ssml: string,
+  characters: TTSCharacter[],
+  known: KnownSpeakers,
+): Map<string, Set<Speech>> => {
+  const { tokens, texts } = readText(ssml);
+  const dialogue = readDialogue(ssml, characters);
+  const paragraph = paragraphKey(dialogue.text);
+  const speech: (Speech | undefined)[] = [];
+  whoSpeaks(dialogue, characters, known).forEach((speaker, at) => {
+    // Nobody is shown only where that is an answer: the AI's, or the reader's.
+    if (!speaker && !known.found?.[paragraph] && known.picked?.[paragraph]?.[at] !== '') return;
+    const before = speech[at - 1];
+    speech[at] = before && before.speaker === speaker ? before : { speaker, paragraph, quotes: [] };
+    speech[at].quotes.push(at);
+  });
+  const byMark = new Map<string, Set<Speech>>();
+  let mark = '';
+  let offset = 0;
+  tokens.forEach((token, i) => {
+    mark = /^<mark\s+name="([^"]+)"/.exec(token)?.[1] ?? mark;
+    const from = offset;
+    offset += texts[i]!.length;
+    dialogue.quotes.forEach(({ start, end }, at) => {
+      const said = speech[at];
+      if (!said || start >= offset || end <= from) return;
+      byMark.set(mark, (byMark.get(mark) ?? new Set()).add(said));
+    });
+  });
+  return byMark;
+};
+
+/**
  * Wraps what each character says in <voice>, so the engine reads it with their
  * voice and the narration around it with the reading voice. `lang` is the
  * paragraph's (speechLangCode), `before` its text ahead of an SSML that starts
- * partway through it, `known` who says the quotes no name tells, by paragraphKey.
+ * partway through it, `known` what the reader and the AI say of its section.
  */
 export const applyRoleVoices = (
   ssml: string,
   characters: TTSCharacter[],
   lang: string,
   before = '',
-  known: Record<string, (string | null)[]> = {},
+  known: KnownSpeakers = {},
 ): string => {
   const { tokens, texts, text } = readText(ssml, before);
   const spans = findSpeech(text);
-  const speakers = findSpeakers(text, spans, characters);
-  const key = paragraphKey(text);
+  const named = findSpeakers(text, spans, characters);
+  const speakers = whoSpeaks({ text, speakers: spans.map((_, i) => named[i]) }, characters, known);
   const voiced = spans.flatMap((span, i) => {
-    const speaker = speakers[i] ?? characters.find(({ id }) => id === known[key]?.[i]);
+    const speaker = speakers[i];
     return speaker ? [{ ...span, voices: speaker.voices }] : [];
   });
   if (!voiced.length) return ssml;

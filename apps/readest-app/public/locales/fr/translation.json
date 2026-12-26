@@ -3415,5 +3415,7 @@
   "Assign": "Attribuer",
   "One each for characters without a voice, your favorites first.": "Une pour chaque personnage sans voix, vos favorites d’abord.",
   "Find Speakers in the Book": "Trouver qui parle dans le livre",
-  "Skips chapters already searched": "Ignore les chapitres déjà analysés"
+  "Skips chapters already searched": "Ignore les chapitres déjà analysés",
+  "Reading Voice": "Voix de lecture",
+  "Change Speaker": "Changer qui parle"
 }

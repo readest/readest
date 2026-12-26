@@ -3333,5 +3333,7 @@
   "Assign": "მინიჭება",
   "One each for characters without a voice, your favorites first.": "თითო ხმა უხმო პერსონაჟებს, ჯერ თქვენი ფავორიტები.",
   "Find Speakers in the Book": "წიგნში მოსაუბრეების პოვნა",
-  "Skips chapters already searched": "გამოტოვებს უკვე მოძიებულ თავებს"
+  "Skips chapters already searched": "გამოტოვებს უკვე მოძიებულ თავებს",
+  "Reading Voice": "კითხვის ხმა",
+  "Change Speaker": "მოსაუბრის შეცვლა"
 }

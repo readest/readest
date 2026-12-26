@@ -3,9 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { MdPlayArrow } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import type { Speech } from '@/services/tts/roleVoices';
+import type { TTSCharacter } from '@/services/tts/types';
 import { PageInfo } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
+import { isPickerOpen } from '@/utils/picker';
 import { lyricIndexAtCenter, lyricScrollTopFor } from '@/utils/ttsLyrics';
+import LyricSpeaker from './LyricSpeaker';
 
 // How long the sheet stays parked where the reader left it before sliding back
 // to the sentence being spoken. Every scroll event re-arms it, so a flick with
@@ -20,6 +24,10 @@ const PAGE_LOOKUP_DEBOUNCE_MS = 150;
 
 type TTSLyricsViewProps = {
   lines: string[];
+  // Whom to name above each line, and everyone to pick from.
+  speakers?: Speech[][];
+  characters: TTSCharacter[];
+  onPickSpeaker: (speech: Speech, id: string) => void;
   activeIndex: number;
   // Lines inside the A-B repeat span.
   loopRange: { start: number; end: number } | null;
@@ -43,6 +51,9 @@ const TTSLyricsView = ({
   fill = false,
   fontSize = 14,
   lines,
+  speakers,
+  characters,
+  onPickSpeaker,
   activeIndex,
   loopRange,
   buffering,
@@ -100,7 +111,7 @@ const TTSLyricsView = ({
 
   useLayoutEffect(() => {
     measure();
-  }, [lines, halfHeight, fontSize, measure]);
+  }, [lines, speakers, halfHeight, fontSize, measure]);
 
   // Watch the content box, not just the viewport: a narrower window re-wraps
   // every sentence and moves every centre, while the scroller's own height —
@@ -122,6 +133,9 @@ const TTSLyricsView = ({
     const el = scrollerRef.current;
     // The spoken index can arrive before the chapter's lines load.
     if (!el || activeIndex < 0 || activeIndex >= lines.length) return;
+    // Nor from under the list of a name.
+    const picker = document.activeElement?.closest('select');
+    if (picker && el.contains(picker) && isPickerOpen(picker)) return;
     // Nothing to aim at until the lines have been measured: scrolling on the
     // pre-measure pass would just land at zero.
     if (centersRef.current.length !== lines.length) return;
@@ -275,6 +289,18 @@ const TTSLyricsView = ({
                     : 'text-base-content/40',
               )}
             >
+              {!!speakers?.[index]?.length && (
+                <span className='block'>
+                  {speakers[index].map((speech) => (
+                    <LyricSpeaker
+                      key={speech.quotes[0]}
+                      speech={speech}
+                      characters={characters}
+                      onPick={onPickSpeaker}
+                    />
+                  ))}
+                </span>
+              )}
               {line || ' '}
               {loopRange && index >= loopRange.start && index <= loopRange.end && (
                 // A rule down the start gutter, lettered where the span begins

@@ -16,8 +16,14 @@ import {
   truncateSSMLAfterMark,
   unescapeXMLText,
 } from '@/utils/ssml';
-import { applyRoleVoices, type Dialogue, readDialogue } from './roleVoices';
-import { loadSpeakers } from './speakerStore';
+import {
+  applyRoleVoices,
+  type Dialogue,
+  readDialogue,
+  type Speech,
+  speechByMark,
+} from './roleVoices';
+import { type KnownSpeakers, loadSectionSpeakers } from './speakerStore';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
@@ -1805,7 +1811,14 @@ export class TTSController extends EventTarget {
 
   // The sentences of the section now playing, as display lines. Section-scoped
   // exactly like the scrubber: one chapter is one lyric sheet.
-  async getLyrics(): Promise<{ sectionIndex: number; sheet: number; lines: string[] } | null> {
+  // With Multi-role Narration, `speakers` has whom to name above each: none
+  // where nobody speaks, or they go on from the line before.
+  async getLyrics(): Promise<{
+    sectionIndex: number;
+    sheet: number;
+    lines: string[];
+    speakers?: Speech[][];
+  } | null> {
     if (!this.supportsLyrics()) return null;
     const timeline = await this.ensureTimeline();
     if (!timeline || timeline.length === 0) return null;
@@ -1816,7 +1829,45 @@ export class TTSController extends EventTarget {
       const lyric = narration ? undefined : timeline.sentenceAt(i)?.lyric;
       lines.push(normalizeLyricText(lyric ?? sentence?.text ?? ''));
     }
-    return { sectionIndex: this.#ttsSectionIndex, sheet: this.#ttsDocSheet, lines };
+    const sectionIndex = this.#ttsSectionIndex;
+    const sheet = this.#ttsDocSheet;
+    const speech = await this.#listSpeech();
+    let last: Speech[] = [];
+    const speakers =
+      speech &&
+      lines.map((_, i) => {
+        const { blockIndex, markName } = timeline.sentenceAt(i)!;
+        const said = [...(speech.get(`${blockIndex}:${markName}`) ?? [])];
+        const goesOn = said.length === last.length && said.every((each, at) => each === last[at]);
+        last = said;
+        return goesOn ? [] : said;
+      });
+    return { sectionIndex, sheet, lines, speakers };
+  }
+
+  // What is said in the sentences of the page, by their labels, as they are read.
+  async #listSpeech(): Promise<Map<string, Set<Speech>> | undefined> {
+    const roles = this.getRoles?.() ?? this.#roles;
+    const doc = this.#ttsDoc;
+    if (!doc || this.narrationActive || !roles?.enabled) return;
+    const known = await this.#loadSpeakers(this.#ttsSectionIndex);
+    const { TTS } = await import('foliate-js/tts.js');
+    const { textWalker } = await import('foliate-js/text-walker.js');
+    const tts = new TTS(doc, textWalker, this.#ttsNodeFilter, () => {}, this.#ttsGranularity);
+    const speech = new Map<string, Set<Speech>>();
+    let ssml = tts.start();
+    for (let blockIndex = 0; ssml; blockIndex++) {
+      const byMark = speechByMark(this.#readAloudText(ssml), roles.characters, known);
+      for (const [mark, said] of byMark) speech.set(`${blockIndex}:${mark}`, said);
+      ssml = tts.next();
+    }
+    return speech;
+  }
+
+  // What the reader and the AI say of a section's speakers.
+  async #loadSpeakers(sectionIndex: number): Promise<KnownSpeakers> {
+    if (!this.appService || !this.bookKey) return {};
+    return loadSectionSpeakers(this.appService, this.bookKey.split('-')[0]!, sectionIndex);
   }
 
   // Ordinal of the sentence now sounding, or -1 while nothing is located —
@@ -2601,11 +2652,7 @@ export class TTSController extends EventTarget {
     // languages set dialogue with are replaced.
     if (characters) {
       const before = sectionIndex === undefined ? this.#textBefore(ssml) : '';
-      const section = sectionIndex ?? this.#ttsSectionIndex;
-      const known =
-        this.appService && this.bookKey
-          ? (await loadSpeakers(this.appService, this.bookKey.split('-')[0]!))[section]
-          : undefined;
+      const known = await this.#loadSpeakers(sectionIndex ?? this.#ttsSectionIndex);
       ssml = this.#readAloudText(ssml);
       const lang = this.ttsTargetLang || parseSSMLLang(ssml, this.ttsLang);
       ssml = applyRoleVoices(ssml, characters, speechLangCode(lang), before, known);

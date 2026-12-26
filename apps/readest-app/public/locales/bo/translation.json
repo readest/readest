@@ -3251,5 +3251,7 @@
   "Assign": "བགོ་བ།",
   "One each for characters without a voice, your favorites first.": "སྐད་སྒྲ་མེད་པའི་མི་སྣ་རེ་རེར་གཅིག་རེ། ཁྱེད་ཀྱི་དགའ་ཤོས་སྔོན་ལ།",
   "Find Speakers in the Book": "དེབ་འདིའི་སྐད་ཆ་བཤད་མཁན་འཚོལ་བ།",
-  "Skips chapters already searched": "བཙལ་ཟིན་པའི་ལེའུ་མཆོང་བ།"
+  "Skips chapters already searched": "བཙལ་ཟིན་པའི་ལེའུ་མཆོང་བ།",
+  "Reading Voice": "ཀློག་པའི་སྐད་སྒྲ།",
+  "Change Speaker": "སྐད་ཆ་བཤད་མཁན་བརྗེ་བ།"
 }

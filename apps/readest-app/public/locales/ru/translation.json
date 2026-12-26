@@ -3497,5 +3497,7 @@
   "Assign": "Назначить",
   "One each for characters without a voice, your favorites first.": "По одному для персонажей без голоса, сначала избранные.",
   "Find Speakers in the Book": "Найти говорящих в книге",
-  "Skips chapters already searched": "Пропускает уже просмотренные главы"
+  "Skips chapters already searched": "Пропускает уже просмотренные главы",
+  "Reading Voice": "Голос чтения",
+  "Change Speaker": "Изменить говорящего"
 }

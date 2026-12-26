@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { type ChangeEvent, useEffect, useMemo, useState } from 'react';
+import { type ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   MdAlarm,
   MdArrowBackIosNew,
@@ -27,6 +27,8 @@ import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
 import { assignVoices } from '@/services/tts/assignVoices';
+import type { Speech } from '@/services/tts/roleVoices';
+import { pickSpeaker } from '@/services/tts/speakerStore';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import type { TTSLoopState } from '@/services/tts/TTSController';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
@@ -41,6 +43,7 @@ import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useQuotaStats } from '@/hooks/useQuotaStats';
 import { isTTSCacheAllowed } from '@/utils/access';
 import { navigateToLogin, navigateToProfile } from '@/utils/nav';
+import { eventDispatcher } from '@/utils/event';
 import { formatPlaybackTime } from '@/utils/time';
 import { useVoicePreview } from '@/hooks/useVoicePreview';
 import { getBookProgress } from '@/store/readerProgressStore';
@@ -214,7 +217,7 @@ const TTSPlayerSheet = ({
 }: TTSPlayerSheetProps) => {
   const _ = useTranslation();
   const router = useAppRouter();
-  const { envConfig } = useEnv();
+  const { envConfig, appService } = useEnv();
   const { user } = useAuth();
   const { getViewSettings, setViewSettings } = useReaderStore();
   const progress = useBookProgress(bookKey);
@@ -308,12 +311,36 @@ const TTSPlayerSheet = ({
     } catch {}
   };
 
+  const [speakerPicks, setSpeakerPicks] = useState(0);
   const lyrics = useTTSLyrics({
     bookKey,
     enabled: supportsLyrics && isOpen,
+    // The characters, the reader's picks and what a search has found by now.
+    speakersKey: JSON.stringify([
+      viewSettings?.ttsRoles,
+      speakerPicks,
+      speakerSearch?.chapter.status,
+      speakerSearch?.book.status,
+    ]),
     onGetLyrics,
     onGetActiveIndex,
   });
+  const { sectionIndex: lyricSection } = lyrics;
+  const handlePickSpeaker = useCallback(
+    async ({ paragraph, quotes }: Speech, id: string) => {
+      try {
+        const bookHash = bookKey.split('-')[0]!;
+        await pickSpeaker(appService!, bookHash, lyricSection!, paragraph, quotes, id);
+        setSpeakerPicks((picks) => picks + 1);
+      } catch (err) {
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [appService, bookKey, lyricSection],
+  );
   // Committed up front on capability alone so the sheet does not flip layouts a
   // frame after opening; `unavailable` only pulls it back for the sections that
   // genuinely have no sheet to show (empty, or too long to render).
@@ -793,6 +820,9 @@ const TTSPlayerSheet = ({
               fill={resize.sized}
               fontSize={lyricFontSize}
               lines={lyrics.lines}
+              speakers={lyrics.speakers}
+              characters={roles.characters}
+              onPickSpeaker={handlePickSpeaker}
               activeIndex={lyrics.activeIndex}
               loopRange={loopRange}
               buffering={buffering}

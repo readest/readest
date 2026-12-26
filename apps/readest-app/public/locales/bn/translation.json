@@ -3333,5 +3333,7 @@
   "Assign": "নির্ধারণ করুন",
   "One each for characters without a voice, your favorites first.": "যেসব চরিত্রের কণ্ঠ নেই, তাদের প্রত্যেককে একটি করে, আগে আপনার প্রিয়গুলো।",
   "Find Speakers in the Book": "বইয়ের বক্তাদের খুঁজুন",
-  "Skips chapters already searched": "আগে খোঁজা অধ্যায়গুলো বাদ দেয়"
+  "Skips chapters already searched": "আগে খোঁজা অধ্যায়গুলো বাদ দেয়",
+  "Reading Voice": "পাঠের কণ্ঠ",
+  "Change Speaker": "বক্তা পরিবর্তন করুন"
 }
