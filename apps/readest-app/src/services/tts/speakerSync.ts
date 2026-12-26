@@ -82,7 +82,7 @@ const readPart = async (
       const isWhole = Object.values(part.sections).every(
         ({ found, picked }) => areAnswers(found) && areAnswers(picked),
       );
-      if (isWhole && Array.isArray(part.synced)) return part;
+      if (isWhole && part.synced.every((each) => typeof each === 'string')) return part;
     } catch {
       // Not there, or not whole.
     }

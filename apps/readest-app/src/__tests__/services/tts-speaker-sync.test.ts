@@ -222,16 +222,17 @@ describe('who speaks in a book, on every device', () => {
     expect(empty.writes).not.toHaveBeenCalled();
   });
 
-  test('a file that can’t be read is asked for again, and spoils nothing', async () => {
+  test.each([
+    '{"sections":{"1":{"found":{"p":1}}}}',
+    '{"sections":{},"synced":[1]}',
+    '{"sections":',
+  ])('a file that isn’t whole is asked for again, and spoils nothing: %s', async (body) => {
     const cloud = store();
     const [phone, tablet] = [await device(), await device()];
     await phone.find(1, { p: ['tom'] });
     await phone.open(cloud);
     const broken = `0-9999-${'0'.repeat(32)}.json`;
-    cloud.files.set(
-      broken,
-      new TextEncoder().encode('{"sections":{"1":{"found":{"p":1}}}}').buffer,
-    );
+    cloud.files.set(broken, new TextEncoder().encode(body).buffer);
     expect(await tablet.open(cloud)).toBe(true);
     expect(tablet.known()[1]).toEqual({ p: ['tom'] });
     cloud.read.mockClear();
