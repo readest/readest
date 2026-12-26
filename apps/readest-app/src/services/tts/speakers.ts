@@ -131,7 +131,8 @@ export const findSpeakers = async (
     const prompt = JSON.stringify({ characters: people, text: text.join('\n') });
     const parsed = await parseReply(stripReasoning(await ask(translator, system, prompt, signal)));
     const answers = parsed?.reply['speakers'] as Record<string, unknown> | undefined;
-    if (typeof answers !== 'object' || !answers || Array.isArray(answers)) {
+    // Cut off, it doesn't say who the rest are: not that they are nobody.
+    if (!parsed?.whole || typeof answers !== 'object' || !answers || Array.isArray(answers)) {
       throw new Error(_('The AI provider returned an invalid reply.'));
     }
     const idOf = (name: unknown) => (typeof name === 'string' && byName.get(xrayKey(name))) || null;

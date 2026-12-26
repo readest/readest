@@ -312,6 +312,14 @@ describe('finding who says a quote with the reader’s AI', () => {
     expect(files.size).toBe(0);
   });
 
+  test('a reply cut off is an error too, and nothing it lacks is taken for nobody', async () => {
+    generateChatText.mockResolvedValue('{"speakers":{"1":"Tom"}');
+    await expect(find(['“One.”', '“Two.”'])).rejects.toThrow(
+      'The AI provider returned an invalid reply.',
+    );
+    expect(files.size).toBe(0);
+  });
+
   test('a reply that isn’t JSON is an error, not a chapter with nobody in it', async () => {
     generateChatText.mockResolvedValue('I can’t help with that.');
     await expect(find(['“Yes.”'])).rejects.toThrow('The AI provider returned an invalid reply.');

@@ -65,6 +65,24 @@ describe('giving characters voices', () => {
     expect(replaced.map(({ voices }) => voices['en'])).toEqual(['Eric', 'Aria', 'Jenny']);
   });
 
+  test('each other’s, when no other voice is left for them', () => {
+    const two = group(voice('Aria', 'female'), voice('Guy', 'male'));
+    const given = assignVoices([who('Tom'), who('Anna')], 'en', [two], []);
+    const known = [
+      { ...given[0]!, gender: 'male' as const },
+      { ...given[1]!, gender: 'female' as const },
+    ];
+    expect(assign(known, [two])).toEqual([
+      ['Tom', 'Guy'],
+      ['Anna', 'Aria'],
+    ]);
+    // Not while one of them is the reading voice.
+    expect(assign(known, [two], ['Aria'])).toEqual([
+      ['Tom', 'Aria'],
+      ['Anna', 'Guy'],
+    ]);
+  });
+
   test('one given back before one of unknown gender, whoever comes first', () => {
     const voices = group(voice('Aria', 'female'), voice('Guy', 'male'), voice('Nova'));
     const given = assignVoices([who('Tom')], 'en', [voices], []);

@@ -48,6 +48,20 @@ export const assignVoices = (
   const known = open.filter(({ gender }) => gender);
   // Twice: a voice replaced in the first round suits someone who came before.
   for (const each of [...known, ...known]) give(each, (gender) => gender === each.gender);
+  // A woman and a man left with a voice of the other's gender swap them.
+  const stuck = known.filter(
+    (each) =>
+      !given.has(each) &&
+      ordered.some(({ id }) => id === each.voices[lang] && !readingVoices.includes(id)),
+  );
+  const men = stuck.filter(({ gender }) => gender === 'male');
+  stuck
+    .filter(({ gender }) => gender === 'female')
+    .slice(0, men.length)
+    .forEach((woman, i) => {
+      given.set(woman, men[i]!.voices[lang]!);
+      given.set(men[i]!, woman.voices[lang]!);
+    });
   for (const each of known) give(each, (gender) => !gender);
   // Who can take any voice waits for those who can't.
   for (const each of open) give(each, () => !each.gender);

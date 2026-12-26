@@ -491,7 +491,12 @@ const TTSPlayerSheet = ({
   const handleSelectRoleVoice = (voice?: string) => {
     if (!role) return;
     const { [roleLang]: _previous, ...voices } = role.voices;
-    saveRole({ ...role, voices: voice ? { ...voices, [roleLang]: voice } : voices });
+    const { [roleLang]: _given, ...assigned } = role.assigned ?? {};
+    saveRole({
+      ...role,
+      voices: voice ? { ...voices, [roleLang]: voice } : voices,
+      ...(role.assigned && { assigned }),
+    });
     voicePreview.stop();
     if (!isPlaying && voicePreview.pausedReading) onTogglePlay();
     setView('role');
