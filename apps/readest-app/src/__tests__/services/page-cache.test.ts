@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // How far each section of an EPUB runs along its pages, as foliate's paginator measured it, is kept
 // for the book's next open: measuring a section takes the boxes of all its text.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';

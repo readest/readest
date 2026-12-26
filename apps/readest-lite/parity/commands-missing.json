@@ -7,7 +7,7 @@
   "plugin:sharekit|*": "The system share sheet (nativeAppService.ts).",
   "plugin:device-info|get_battery_info": "The battery level in the reader (useCurrentBattery.ts).",
   "plugin:deep-link|get_current": "Links the app was launched with. Fails at every launch on the Kindle (not allowed by ACL).",
-  "plugin:process|*": "Exit and restart: data migration (MigrateDataWindow.tsx), the updater, utils/window.ts.",
+  "plugin:process|*": "Exit and restart: data migration (MigrateDataWindow.tsx), utils/window.ts. After an update Lite restarts by itself (install_update).",
   "plugin:shell|spawn": "The updater's install step (UpdaterWindow.tsx).",
   "plugin:native-bridge|is_sync_keychain_available": "Whether the sync passphrase can live in the system keychain. Fails at launch on the Kindle (not allowed by ACL); Readest falls back to keeping it in memory.",
   "plugin:native-bridge|get_sync_passphrase": "The sync passphrase in the system keychain.",
@@ -44,10 +44,10 @@
   "fetch_web_browser_resource": "The in-app web browser (services/webBrowser/browserFetch.ts).",
   "extract_web_browser_archive": "Books from archives the in-app browser downloads (services/webBrowser/webBrowser.ts).",
   "clip_url": "Clipping a web page into a book (app/send/page.tsx).",
-  "plugin:updater|*": "Readest's updater (helpers/updater.ts, UpdaterWindow.tsx). Lite reports the updater disabled.",
+  "plugin:updater|*": "Tauri's updater (helpers/updater.ts, UpdaterWindow.tsx). Lite installs a device's package with a command of its own, install_update.",
   "plugin:cli|cli_matches": "The files Readest was started with (helpers/openWith.ts). Lite hands them to the page itself (src-tauri/src/main.rs).",
-  "install_nightly_update": "Readest's updater (utils/bridge.ts). Lite reports the updater disabled.",
-  "verify_update_signature": "Readest's updater (utils/bridge.ts). Lite reports the updater disabled.",
+  "install_nightly_update": "Tauri's updater for nightlies on macOS and Windows (utils/bridge.ts).",
+  "verify_update_signature": "The signature of a downloaded AppImage, APK or portable build (utils/bridge.ts). Lite's install_update checks it itself.",
   "update_book_presence": "Discord Rich Presence (utils/discord.ts).",
   "clear_book_presence": "Discord Rich Presence (utils/discord.ts)."
 }

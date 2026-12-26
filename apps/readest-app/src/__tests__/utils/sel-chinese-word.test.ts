@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 // Android's ICU ships without its Chinese dictionary, so Intl.Segmenter (like

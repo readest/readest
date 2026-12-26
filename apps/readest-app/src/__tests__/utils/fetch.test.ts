@@ -36,53 +36,21 @@ describe('fetchWithTimeout', () => {
     expect(opts.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('passes an AbortSignal to fetch', async () => {
-    mockFetch.mockResolvedValueOnce(new Response('OK'));
-
-    const promise = fetchWithTimeout('https://example.com');
-    vi.advanceTimersByTime(0);
-    await promise;
-
-    const opts = mockFetch.mock.calls[0]![1];
-    expect(opts.signal).toBeDefined();
-  });
-
-  it('uses default timeout of 10000ms', async () => {
-    // Create a fetch that will hang until aborted
+  it.each([undefined, 500])('aborts at the deadline for timeout %s', async (timeout) => {
     mockFetch.mockImplementationOnce(
-      (_url: string, opts: { signal: AbortSignal }) =>
+      (_url: string, { signal }: { signal: AbortSignal }) =>
         new Promise((_resolve, reject) => {
-          opts.signal.addEventListener('abort', () => {
-            reject(new DOMException('The operation was aborted.', 'AbortError'));
-          });
+          signal.addEventListener('abort', () => reject(signal.reason));
         }),
     );
 
-    const promise = fetchWithTimeout('https://slow.example.com');
-
-    // Advance to just before default timeout
-    vi.advanceTimersByTime(9999);
-    // The promise should still be pending (not rejected yet)
-
-    // Advance past the timeout
-    vi.advanceTimersByTime(2);
-    await expect(promise).rejects.toThrow();
-  });
-
-  it('uses custom timeout value', async () => {
-    mockFetch.mockImplementationOnce(
-      (_url: string, opts: { signal: AbortSignal }) =>
-        new Promise((_resolve, reject) => {
-          opts.signal.addEventListener('abort', () => {
-            reject(new DOMException('The operation was aborted.', 'AbortError'));
-          });
-        }),
-    );
-
-    const promise = fetchWithTimeout('https://slow.example.com', {}, 500);
-
-    vi.advanceTimersByTime(501);
-    await expect(promise).rejects.toThrow();
+    const promise = fetchWithTimeout('https://slow.example.com', undefined, timeout);
+    const { signal } = mockFetch.mock.calls[0]![1];
+    vi.advanceTimersByTime((timeout ?? 10000) - 1);
+    const abortedEarly = signal.aborted;
+    vi.advanceTimersByTime(1);
+    await expect(promise).rejects.toBe('Request timed out');
+    expect(abortedEarly).toBe(false);
   });
 
   it('clears timeout when fetch completes before timeout', async () => {

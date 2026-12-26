@@ -221,6 +221,9 @@
   checkbox or radio with `appearance: none` is an ordinary box (its own size, display and
   pseudo-elements, no native control), as in Chromium, whose UA sheet gives them
   `appearance: auto`. Readest's settings switches are daisyUI toggles built this way.
+- `blitz-paint` form_controls, render: a `<progress>` is filled up to its `value`, in its text
+  colour and with its corners, as daisyUI styles `::-webkit-progress-value`; right to left in
+  right-to-left text. Without it an update's download showed a bare track from start to end.
 - `blitz-dom` document: `media_matches` evaluates a media query list against the document's device
   (Readest Lite's `matchMedia`).
 - `blitz-dom` layout, layout/construct: a single-line input's editor is as wide as its content box

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // What an open of a book keeps for its next open (the parsed EPUB, its prepared sections and
 // stylesheets) is used only by the same version of the app, and a prepared resource only while
 // everything its transforms read is unchanged.

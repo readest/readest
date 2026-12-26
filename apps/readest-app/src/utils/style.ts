@@ -400,6 +400,16 @@ const getColorStyles = (
   // ink over the page color Override Book Color paints behind them. Invert
   // Image In Dark Mode inverts them like every other image instead.
   const darkInk = isDarkMode && !invertImgColorInDark;
+  // The hex value has to end there, or `#000` also matches the start of a
+  // book's navy `#00007f`. Dark mode keeps matching the start: a color that
+  // close to black is unreadable on a dark page.
+  const inlineBlackHex = ['color: #000', 'color:#000', 'color: #000000', 'color:#000000']
+    .flatMap((color) =>
+      isDarkMode
+        ? `*[style*="${color}"]`
+        : [`*[style$="${color}"]`, ...[';', ' ', '!'].map((end) => `*[style*="${color}${end}"]`)],
+    )
+    .join(', ');
   const colorStyles = `
     html {
       --bg-texture-id: ${backgroundTextureId};
@@ -575,10 +585,9 @@ const getColorStyles = (
     /* override inline hardcoded text color */
     font[color="#000000"], font[color="#000"], font[color="black"],
     font[color="rgb(0,0,0)"], font[color="rgb(0, 0, 0)"],
-    *[style*="color: rgb(0,0,0)"], *[style*="color: rgb(0, 0, 0)"],
-    *[style*="color: #000"], *[style*="color: #000000"], *[style*="color: black"],
-    *[style*="color:rgb(0,0,0)"], *[style*="color:rgb(0, 0, 0)"],
-    *[style*="color:#000"], *[style*="color:#000000"], *[style*="color:black"] {
+    *[style*="color: rgb(0,0,0)"], *[style*="color: rgb(0, 0, 0)"], *[style*="color: black"],
+    *[style*="color:rgb(0,0,0)"], *[style*="color:rgb(0, 0, 0)"], *[style*="color:black"],
+    ${inlineBlackHex} {
       color: ${fg} !important;
     }
     ${isDarkMode && !overrideColor ? getDarkModeLightBackgroundOverrides(bg) : ''}

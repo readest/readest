@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import type { Book } from '@/types/book';
 import type { LibrarySortByType } from '@/types/settings';

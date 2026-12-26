@@ -495,7 +495,7 @@ const ProfilePage = () => {
 
                 {showStorageManager ? (
                   <div className='flex flex-col gap-y-8 px-6'>
-                    <StorageManager />
+                    <StorageManager key={user.id} />
                   </div>
                 ) : showSharedLinksManager ? (
                   <div className='flex flex-col gap-y-8 px-6'>

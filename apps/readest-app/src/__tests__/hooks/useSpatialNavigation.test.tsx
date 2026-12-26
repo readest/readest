@@ -93,6 +93,20 @@ describe('useToolbarKeyNavigation', () => {
       await waitForAutoFocus();
       expect(document.activeElement).not.toBe(document.querySelector('[data-testid="btn-1"]'));
     });
+
+    it('leaves the focus in a dialog that opens after the toolbar shows', async () => {
+      simulateKeyboardActivation();
+      render(<TestToolbar isVisible={true} />);
+      await act(() => vi.advanceTimersByTimeAsync(20));
+      const { getByRole } = render(
+        <div role='dialog' aria-modal='true'>
+          <input />
+        </div>,
+      );
+      getByRole('textbox').focus();
+      await waitForAutoFocus();
+      expect(document.activeElement).toBe(getByRole('textbox'));
+    });
   });
 
   describe('left/right navigation', () => {

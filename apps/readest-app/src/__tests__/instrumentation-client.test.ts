@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // OverlayScrollbars moves a scrollbar handle with a ScrollTimeline animation

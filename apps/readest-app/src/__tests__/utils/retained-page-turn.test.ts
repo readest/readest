@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Renderer } from '@/types/view';
 import { RetainedPageTurn } from '@/app/reader/utils/retainedPageTurn';
