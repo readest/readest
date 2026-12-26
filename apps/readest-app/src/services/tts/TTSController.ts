@@ -311,6 +311,7 @@ export class TTSController extends EventTarget {
   // across its end; built once per document read.
   #nextOpening: {
     after: Document | null;
+    section: number;
     ssmls: Promise<string[]>;
     // The next narrated section's recording, for the client to queue.
     narration: Promise<MediaOverlaySection | null>;
@@ -2377,6 +2378,7 @@ export class TTSController extends EventTarget {
         const chunkAnchor = this.#adjacentChunkAnchor(1);
         this.#nextOpening = {
           after: this.#ttsDoc,
+          section: this.#ttsSectionIndex,
           ssmls: chunkAnchor
             ? this.#sectionOpening(this.#ttsSectionIndex, chunkAnchor)
             : this.#sectionOpening(this.#ttsSectionIndex + 1),
@@ -2465,7 +2467,10 @@ export class TTSController extends EventTarget {
   async #offerNarration(): Promise<void> {
     const opening = this.#nextOpening;
     const narration = await opening?.narration;
-    if (!narration || opening?.after !== this.#ttsDoc || this.stopAtChapterEnd) return;
+    if (!narration || this.stopAtChapterEnd) return;
+    // Only from this section, with no chunk of it still to come. Its document
+    // can be a new one: the reader may have been reopened on it.
+    if (opening?.section !== this.#ttsSectionIndex || this.#adjacentChunkAnchor(1)) return;
     try {
       await this.ttsMediaOverlayClient.preloadSection(narration);
     } catch (err) {
