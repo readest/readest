@@ -821,6 +821,15 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
                             invoke.resolve(JSObject().apply { put("session", playoutSession) })
                         }
                     }
+                    // JS sends no files to follow here, only "queue" does: this
+                    // takes back the one queued.
+                    "set-next" -> {
+                        val armed = dropQueuedFiles(args.path?.let { playoutKey(it, args.start, args.end) })
+                        invoke.resolve(JSObject().apply {
+                            put("session", JSONObject.NULL)
+                            put("armed", armed)
+                        })
+                    }
                     "seek" -> {
                         val player = playoutPlayer
                         player?.seekTo((args.positionMs ?: 0.0).coerceAtLeast(0.0).toLong())
@@ -981,6 +990,19 @@ class NativeTTSPlugin(private val activity: Activity) : Plugin(activity) {
         }
         if (next.source != null) player.addMediaSource(next.source) else player.addMediaItem(next.item)
         playoutLoadedKeys.add(next.key)
+    }
+
+    // Drop the files queued after `fileKey`, if it is the one now playing:
+    // playback may have rolled into the next file since JS last knew. Returns
+    // whether it was.
+    private fun dropQueuedFiles(fileKey: String?): Boolean {
+        val player = playoutPlayer ?: return false
+        val index = player.currentMediaItemIndex
+        val key = playoutLoadedKeys.getOrNull(index)
+        if (key == null || key != fileKey) return false
+        player.removeMediaItems(index + 1, player.mediaItemCount)
+        playoutLoadedKeys.subList(index + 1, playoutLoadedKeys.size).clear()
+        return true
     }
 
     // Loop [startMs, endMs) of the file `fileKey`, if it is the one now
