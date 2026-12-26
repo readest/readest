@@ -11,6 +11,7 @@ import { Insets } from '@/types/misc';
 import { eventDispatcher } from '@/utils/event';
 import TTSMiniPlayer from './TTSMiniPlayer';
 import TTSPlayerSheet from './TTSPlayerSheet';
+import { useSpeakerSearch } from './useSpeakerSearch';
 import { useMiniPlayerAutoHide } from './useMiniPlayerAutoHide';
 
 interface TTSControlProps {
@@ -42,6 +43,8 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
     tts.ttsClientsInited,
   );
   const activeSectionIndex = tts.ttsSectionIndex;
+  // Here, not in the player: it goes on when the player is closed.
+  const speakerSearch = useSpeakerSearch(bookKey, activeSectionIndex, tts.handleListDialogue);
 
   const viewSettings = getViewSettings(bookKey);
   const isEink = viewSettings?.isEink ?? false;
@@ -204,6 +207,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           onPlayFromLyric={tts.handlePlayFromLyric}
           downloads={downloads}
           activeSectionIndex={activeSectionIndex}
+          speakerSearch={speakerSearch}
         />
       )}
     </>

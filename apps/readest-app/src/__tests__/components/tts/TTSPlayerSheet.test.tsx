@@ -122,6 +122,14 @@ vi.mock('@/app/reader/components/tts/TTSChaptersView', () => ({
   default: () => <div>chapters-view</div>,
 }));
 
+const ai = vi.hoisted(() => ({
+  xray: undefined as { name: string; type: string; aliases: string[] }[] | undefined,
+}));
+vi.mock('@/services/xray/xrayService', () => ({
+  isXRayAvailable: () => true,
+  getBookXRay: async () => (ai.xray ? { entities: ai.xray } : null),
+}));
+
 import TTSPlayerSheet from '@/app/reader/components/tts/TTSPlayerSheet';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 
@@ -214,6 +222,7 @@ describe('TTSPlayerSheet', () => {
     delete viewSettings['ttsUseNarration'];
     delete viewSettings['ttsPauseAfterSentence'];
     delete viewSettings['ttsRoles'];
+    ai.xray = undefined;
     getBookData.mockReturnValue({
       book: { title: 'Alice in Wonderland', coverImageUrl: null },
     });
@@ -1408,6 +1417,72 @@ describe('TTSPlayerSheet', () => {
       await waitFor(() => expect(props.onGetVoices).toHaveBeenLastCalledWith('en', false));
       back();
       expect(screen.getByLabelText('Previous Paragraph')).toBeTruthy();
+    });
+
+    test('adds the characters the X-Ray knows and the list doesn’t', async () => {
+      ai.xray = [
+        { name: 'thomas', type: 'character', aliases: [] },
+        { name: 'Lisbon', type: 'location', aliases: [] },
+        { name: 'Ivan', type: 'character', aliases: ['Vanya'] },
+      ];
+      viewSettings['ttsRoles'] = { enabled: false, characters: [tom] };
+      await open();
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      expect(saved()).toEqual({
+        enabled: false,
+        characters: [tom, { id: expect.any(String), name: 'Ivan', aliases: ['Vanya'], voices: {} }],
+      });
+      expect(screen.queryByText('Add Characters from X-Ray')).toBeNull();
+    });
+
+    test('offers someone who only shares another name with a character', async () => {
+      ai.xray = [
+        { name: 'Ivan', type: 'character', aliases: ['the captain'] },
+        { name: 'Mr. Baker', type: 'character', aliases: ['the captain'] },
+      ];
+      const baker = { ...tom, aliases: ['Mr. Baker', 'the captain'] };
+      viewSettings['ttsRoles'] = { enabled: true, characters: [baker] };
+      await open();
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      expect(saved()?.characters.map(({ name }) => name)).toEqual(['Tom', 'Ivan']);
+    });
+
+    test('without AI or an X-Ray it offers neither', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      await open();
+      await act(async () => {});
+      expect(screen.queryByText('Add Characters from X-Ray')).toBeNull();
+      expect(screen.queryByText('Find Speakers in This Chapter')).toBeNull();
+    });
+
+    test('finds who speaks in the chapter with the reader’s AI service', async () => {
+      const speakerSearch = { service: 'My Model', running: false, onToggle: vi.fn() };
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      await open({ speakerSearch });
+      expect(screen.getByText(/to My Model\./)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Find' }));
+      expect(speakerSearch.onToggle).toHaveBeenCalledOnce();
+    });
+
+    test('a search under way shows how far it is, and can be cancelled', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      const speakerSearch = { service: 'A', running: true, status: '1 / 4', onToggle: vi.fn() };
+      await open({ speakerSearch });
+      expect(screen.getByText('1 / 4')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(speakerSearch.onToggle).toHaveBeenCalledOnce();
+    });
+
+    test('a search under way can be cancelled with the last character gone', async () => {
+      const speakerSearch = { service: 'A', running: true, status: '1 / 4', onToggle: vi.fn() };
+      await open({ speakerSearch });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(speakerSearch.onToggle).toHaveBeenCalledOnce();
+    });
+
+    test('finding who speaks needs characters to choose from', async () => {
+      await open({ speakerSearch: { service: 'A', running: false, onToggle: vi.fn() } });
+      expect(screen.queryByText('Find Speakers in This Chapter')).toBeNull();
     });
 
     test('is not offered while the book’s own narration plays', async () => {

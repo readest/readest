@@ -3324,5 +3324,9 @@
   "Multi-role Narration": "बहु-पात्र वाचन",
   "Add Character": "पात्र जोड़ें",
   "Separate names with commas": "नामों को अल्पविराम से अलग करें",
-  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "हर संवाद उस पात्र की आवाज़ में पढ़ा जाता है जिसका नाम उसके पास लिखा हो। बोलने वाले सभी पात्र जोड़ें।"
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "हर संवाद उस पात्र की आवाज़ में पढ़ा जाता है जिसका नाम उसके पास लिखा हो। बोलने वाले सभी पात्र जोड़ें।",
+  "Add Characters from X-Ray": "X-Ray से पात्र जोड़ें",
+  "Find Speakers in This Chapter": "इस अध्याय के वक्ता खोजें",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "उन उद्धरणों के लिए जिनके पास कोई नाम नहीं है। उनके आसपास का पाठ {{service}} को भेजा जाता है।",
+  "Speakers found: {{number}}": "मिले वक्ता: {{number}}"
 }

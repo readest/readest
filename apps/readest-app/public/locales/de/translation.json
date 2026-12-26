@@ -3324,5 +3324,9 @@
   "Multi-role Narration": "Vorlesen mit verteilten Rollen",
   "Add Character": "Figur hinzufügen",
   "Separate names with commas": "Namen durch Kommas trennen",
-  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Wörtliche Rede wird mit der Stimme der Figur gelesen, die daneben genannt ist. Füge alle hinzu, die sprechen."
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Wörtliche Rede wird mit der Stimme der Figur gelesen, die daneben genannt ist. Füge alle hinzu, die sprechen.",
+  "Add Characters from X-Ray": "Figuren aus X-Ray hinzufügen",
+  "Find Speakers in This Chapter": "Sprecher in diesem Kapitel finden",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Für wörtliche Rede ohne Namen daneben. Der Text darum herum wird an {{service}} gesendet.",
+  "Speakers found: {{number}}": "Gefundene Sprecher: {{number}}"
 }

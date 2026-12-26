@@ -3242,5 +3242,9 @@
   "Multi-role Narration": "Narasi pelbagai watak",
   "Add Character": "Tambah Watak",
   "Separate names with commas": "Asingkan nama dengan koma",
-  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Petikan dibaca dengan suara watak yang dinamakan di sebelahnya. Tambah semua yang bercakap."
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Petikan dibaca dengan suara watak yang dinamakan di sebelahnya. Tambah semua yang bercakap.",
+  "Add Characters from X-Ray": "Tambah Watak daripada X-Ray",
+  "Find Speakers in This Chapter": "Cari Penutur dalam Bab Ini",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Untuk petikan tanpa nama di sebelahnya. Teks di sekelilingnya dihantar kepada {{service}}.",
+  "Speakers found: {{number}}": "Penutur ditemui: {{number}}"
 }

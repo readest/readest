@@ -3242,5 +3242,9 @@
   "Multi-role Narration": "多角色朗讀",
   "Add Character": "新增人物",
   "Separate names with commas": "以逗號分隔多個名字",
-  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "引言會以旁邊提到的人物的語音朗讀。請新增所有說話的人物。"
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "引言會以旁邊提到的人物的語音朗讀。請新增所有說話的人物。",
+  "Add Characters from X-Ray": "從 X-Ray 新增人物",
+  "Find Speakers in This Chapter": "尋找本章的說話人",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "用於旁邊沒有名字的引言。會將其前後的文字傳送給 {{service}}。",
+  "Speakers found: {{number}}": "找到的說話人：{{number}}"
 }

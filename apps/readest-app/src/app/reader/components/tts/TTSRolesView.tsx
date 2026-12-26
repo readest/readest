@@ -9,6 +9,7 @@ import {
 } from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TTSCharacter, TTSRoles } from '@/services/tts/types';
+import type { SpeakerSearch } from './useSpeakerSearch';
 
 type TTSRolesViewProps = {
   roles: TTSRoles;
@@ -16,6 +17,10 @@ type TTSRolesViewProps = {
   onToggle: () => void;
   onOpen: (id: string) => void;
   onAdd: () => void;
+  // Absent when the X-Ray names nobody else.
+  onAddFromXRay?: () => void;
+  // Absent without an AI service of the reader's own.
+  search?: SpeakerSearch;
 };
 
 /** The book's characters, and whether each is read in a voice of their own. */
@@ -25,6 +30,8 @@ export const TTSRolesView = ({
   onToggle,
   onOpen,
   onAdd,
+  onAddFromXRay,
+  search,
 }: TTSRolesViewProps) => {
   const _ = useTranslation();
   return (
@@ -53,6 +60,27 @@ export const TTSRolesView = ({
         </BoxedList>
       )}
       <AddButton label={_('Add Character')} onClick={onAdd} />
+      {onAddFromXRay && (
+        <AddButton label={_('Add Characters from X-Ray')} onClick={onAddFromXRay} />
+      )}
+      {search && (roles.characters.length > 0 || search.running) && (
+        <BoxedList
+          description={_(
+            'For quotes with no name next to them. Sends the text around them to {{service}}.',
+            { service: search.service },
+          )}
+        >
+          <SettingsRow label={_('Find Speakers in This Chapter')} description={search.status}>
+            <button
+              type='button'
+              onClick={search.onToggle}
+              className='btn btn-sm btn-ghost eink-bordered shrink-0'
+            >
+              {search.running ? _('Cancel') : _('Find')}
+            </button>
+          </SettingsRow>
+        </BoxedList>
+      )}
     </div>
   );
 };

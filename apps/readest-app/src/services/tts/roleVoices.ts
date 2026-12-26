@@ -1,3 +1,4 @@
+import { md5 } from 'js-md5';
 import { findDialogue } from '@/utils/dialogueHighlight';
 import { speechLangCode } from '@/utils/lang';
 import { escapeXML, unescapeXMLText } from '@/utils/ssml';
@@ -135,27 +136,53 @@ const findSpeakers = (
   return tags.map((tag, i) => (tag.size || toSomeone[i] ? only(tag) : paragraph));
 };
 
+const readText = (ssml: string, before = '') => {
+  const tokens = ssml.split(/(<[^>]*>)/);
+  const texts = tokens.map((token, i) => (i % 2 ? '' : unescapeXMLText(token)));
+  // A line break of the source is a space, as it is on the page.
+  return { tokens, texts, text: (before + texts.join('')).replace(/[\r\n]/g, ' ') };
+};
+
+/**
+ * What is kept about a paragraph is kept by this, not by its place: a book's
+ * file can change. The page can have a line break after a chapter's last one.
+ */
+export const paragraphKey = (text: string) => md5(text.trim());
+
+/** A paragraph, its quotes, and who says each of them where a name next to it tells. */
+export interface Dialogue {
+  text: string;
+  quotes: Span[];
+  speakers: (TTSCharacter | undefined)[];
+}
+
+export const readDialogue = (ssml: string, characters: TTSCharacter[]): Dialogue => {
+  const { text } = readText(ssml);
+  const quotes = findSpeech(text);
+  const speakers = findSpeakers(text, quotes, characters);
+  return { text, quotes, speakers: quotes.map((_, i) => speakers[i]) };
+};
+
 /**
  * Wraps what each character says in <voice>, so the engine reads it with their
  * voice and the narration around it with the reading voice. `lang` is the
  * paragraph's (speechLangCode), `before` its text ahead of an SSML that starts
- * partway through it.
+ * partway through it, `known` who says the quotes no name tells, by paragraphKey.
  */
 export const applyRoleVoices = (
   ssml: string,
   characters: TTSCharacter[],
   lang: string,
   before = '',
+  known: Record<string, (string | null)[]> = {},
 ): string => {
-  const tokens = ssml.split(/(<[^>]*>)/);
-  const texts = tokens.map((token, i) => (i % 2 ? '' : unescapeXMLText(token)));
-  // A line break of the source is a space, as it is on the page.
-  const text = (before + texts.join('')).replace(/[\r\n]/g, ' ');
+  const { tokens, texts, text } = readText(ssml, before);
   const spans = findSpeech(text);
   const speakers = findSpeakers(text, spans, characters);
+  const key = paragraphKey(text);
   const voiced = spans.flatMap((span, i) => {
-    const voices = speakers[i]?.voices;
-    return voices ? [{ ...span, voices }] : [];
+    const speaker = speakers[i] ?? characters.find(({ id }) => id === known[key]?.[i]);
+    return speaker ? [{ ...span, voices: speaker.voices }] : [];
   });
   if (!voiced.length) return ssml;
 

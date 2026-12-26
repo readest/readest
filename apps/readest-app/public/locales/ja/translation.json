@@ -3244,5 +3244,9 @@
   "Multi-role Narration": "マルチキャスト朗読",
   "Add Character": "登場人物を追加",
   "Separate names with commas": "名前はコンマで区切ります",
-  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "セリフは、そばに名前がある登場人物の音声で読み上げます。話す人物をすべて追加してください。"
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "セリフは、そばに名前がある登場人物の音声で読み上げます。話す人物をすべて追加してください。",
+  "Add Characters from X-Ray": "X-Rayから登場人物を追加",
+  "Find Speakers in This Chapter": "この章の話し手を探す",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "近くに名前がないセリフが対象です。前後の本文を{{service}}に送信します。",
+  "Speakers found: {{number}}": "見つかった話し手：{{number}}"
 }

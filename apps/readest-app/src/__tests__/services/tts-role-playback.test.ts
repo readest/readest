@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { paragraphKey } from '@/services/tts/roleVoices';
 import type { TTSRoles } from '@/services/tts/types';
 import type { TTSCacheStore } from '@/services/tts/providers/cache';
 import type { SpeechProvider, SpeechSynthesisRequest } from '@/services/tts/providers/types';
+import type { AppService } from '@/types/system';
 import type { FoliateView } from '@/types/view';
 import { FakeAudioContext } from './tts-fake-audio';
 
@@ -14,6 +16,12 @@ vi.mock('@/services/environment', async (importOriginal) => ({
   isTauriAppPlatform: () => false,
 }));
 vi.mock('foliate-js/overlayer.js', () => ({ Overlayer: { highlight: vi.fn() } }));
+// Where the next part of a long chapter starts, when a test has one.
+const chunk = vi.hoisted(() => ({ next: null as ((doc: Document) => Range) | null }));
+vi.mock('foliate-js/section-chunks.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  adjacentChunkAnchor: (_doc: Document, direction: number) => (direction > 0 ? chunk.next : null),
+}));
 
 const VOICES = [
   { id: 'reader', name: 'Reader', lang: 'en-US' },
@@ -158,6 +166,26 @@ describe('reading characters in their own voices', () => {
     expect(asked()).toContainEqual(['tom', '“Yes,”']);
     expect(tts.getLastRange()!.toString().trim()).toBe('“Go home.”');
     expect(tts.nextMark()).toContain('He left.');
+  });
+
+  test('also when the next part of the chapter starts partway through a paragraph', async () => {
+    const { controller } = await setUp('<p>Tom sat. It rained. It blew. He left.</p>', () =>
+      roles(),
+    );
+    const tts = controller.view.tts!;
+    tts.start();
+    controller.dispatchSpeakMark({ offset: 0, name: '0', text: 'Tom sat.', language: 'en' });
+    chunk.next = (doc) => {
+      const range = doc.createRange();
+      const text = doc.querySelector('p')!.firstChild!;
+      range.setStart(text, 'Tom sat. It rained. '.length);
+      range.setEnd(text, 'Tom sat. It rained. It blew.'.length);
+      return range;
+    };
+    await controller.preloadNextSSML();
+    chunk.next = null;
+    expect(asked()).toContainEqual(['reader', 'It blew.']);
+    expect(tts.getLastRange()!.toString().trim()).toBe('Tom sat.');
   });
 
   // The player names it, and picking a voice starts from it.
@@ -367,6 +395,126 @@ describe('reading characters in their own voices', () => {
       [[undefined, 'It was late.']],
       [[undefined, 'Nobody moved.']],
     ]);
+  });
+});
+
+// Who says what no name next to a quote tells, found earlier with AI.
+describe('with speakers found for the book', () => {
+  const BODY =
+    '<p>“Is it raining?” said Anna.</p><p>“It is. Go <em>home</em> &amp; stay—now.” The door shut.</p>';
+  const PARAGRAPH = '“It is. Go home & stay—now.” The door shut.';
+  const speakersFile = (text: string, speakers: (string | null)[], section = 0) => ({
+    exists: async (path: string) => path === 'hash/speakers.json',
+    readFile: async () => JSON.stringify({ [section]: { [paragraphKey(text)]: speakers } }),
+  });
+  const setUpFound = async (file: object, body = BODY) => {
+    const session = await setUp(body, () => roles());
+    session.controller.appService = file as unknown as AppService;
+    session.controller.bookKey = 'hash-view';
+    return session;
+  };
+
+  test('the paragraphs are listed as they are looked up later', async () => {
+    const { controller } = await setUpFound(speakersFile('', []));
+    const [first, second] = await controller.listDialogue(0);
+    expect(first!.speakers.map((speaker) => speaker?.name)).toEqual(['Anna']);
+    expect(second!.text.trim()).toBe(PARAGRAPH);
+    expect(second!.speakers).toEqual([undefined]);
+  });
+
+  test('the quote is read in that character’s voice', async () => {
+    const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t']));
+    void controller.start();
+    await flush();
+    void controller.forward();
+    await flush();
+    const voices = new Map(asked().map(([voice, text]) => [text, voice]));
+    expect(voices.get('“Is it raining?”')).toBe('reader');
+    expect(voices.get('“It is.')).toBe('tom');
+    expect(voices.get('The door shut.')).toBe('reader');
+    await controller.stop();
+  });
+
+  test('also in a chapter’s last paragraph, which the page can have a line break after', async () => {
+    const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t']), `${BODY}\n`);
+    void controller.start();
+    await flush();
+    void controller.forward();
+    await flush();
+    expect(new Map(asked().map(([voice, text]) => [text, voice])).get('“It is.')).toBe('tom');
+    await controller.stop();
+  });
+
+  test('so is the start of the next chapter, prepared ahead', async () => {
+    const next = BODY.slice(BODY.indexOf('</p>') + 4);
+    const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t'], 1), '<p>It rained.</p>');
+    controller.view.book.sections!.push({
+      createDocument: async () => parse(next),
+    } as unknown as NonNullable<FoliateView['book']['sections']>[number]);
+    controller.view.tts!.start();
+    await controller.preloadNextSSML();
+    await flush();
+    expect(asked().map(([voice]) => voice)).toEqual(['tom', 'tom', 'reader']);
+  });
+
+  test('a download reads another chapter with that chapter’s answers', async () => {
+    const body = BODY.slice(BODY.indexOf('</p>') + 4);
+    const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t'], 1), body);
+    controller.view.book.sections!.push({
+      createDocument: async () => parse(body),
+    } as unknown as NonNullable<FoliateView['book']['sections']>[number]);
+    const warmed = new Map<number, (string | undefined)[]>();
+    Object.assign(controller.ttsEdgeClient, {
+      initialized: true,
+      canDownload: () => true,
+      registerSectionManifest: vi.fn(),
+      compactCache: vi.fn(),
+      cachedSentences: undefined,
+      prefetchSentences: undefined,
+      warmSentence: async (section: number, _o: number, parts: { voice?: string }[]) => {
+        warmed.set(section, [...(warmed.get(section) ?? []), ...parts.map(({ voice }) => voice)]);
+        return true;
+      },
+    });
+    controller.ttsClient = controller.ttsEdgeClient;
+    await controller.getTTSDownloader()!.download([0, 1]);
+    expect(new Set(warmed.get(0))).toEqual(new Set([undefined]));
+    expect(new Set(warmed.get(1))).toEqual(new Set(['tom', undefined]));
+  });
+
+  test('starting partway through the paragraph too', async () => {
+    const body = BODY.slice(BODY.indexOf('</p>') + 4);
+    const { controller } = await setUpFound(speakersFile(PARAGRAPH, ['t']), body);
+    controller.view.tts!.start();
+    controller.view.tts!.setMark('1');
+    void controller.start();
+    await flush();
+    expect(asked()[0]![0]).toBe('tom');
+    expect(asked()[0]![1]).toMatch(/^Go home/);
+    await controller.stop();
+  });
+
+  test.each([
+    ['another section’s answer', speakersFile(PARAGRAPH, ['t'], 3)],
+    ['a character since deleted', speakersFile(PARAGRAPH, ['gone'])],
+    ['nobody', speakersFile(PARAGRAPH, [null])],
+  ])('%s leaves it to the reading voice', async (_case, file) => {
+    const { controller } = await setUpFound(file, BODY.slice(BODY.indexOf('</p>') + 4));
+    void controller.start();
+    await flush();
+    expect(new Set(requests.map(({ voice }) => voice))).toEqual(new Set(['reader']));
+    await controller.stop();
+  });
+
+  test('a name next to the quote wins', async () => {
+    const { controller } = await setUpFound(
+      speakersFile('“Go home,” said Tom.', ['a']),
+      '<p>“Go home,” said Tom.</p>',
+    );
+    void controller.start();
+    await flush();
+    expect(asked()[0]).toEqual(['tom', '“Go home,”']);
+    await controller.stop();
   });
 });
 
