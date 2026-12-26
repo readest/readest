@@ -3208,7 +3208,22 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
      }
  
      fn compute_inline_layout_inner(
-@@ -603,7 +603,8 @@
+@@ -358,6 +358,14 @@
+             .take_inline_layout()
+             .unwrap();
+ 
++        // Measuring breaks the lines at another width. Where the final layout is cached, no later
++        // run breaks them as they were: they are put back.
++        let laid_out = (inputs.run_mode == RunMode::ComputeSize
++            && self.nodes[node_id]
++                .try_layout_data_mut()
++                .is_some_and(|data| data.cache.has_final_layout()))
++        .then(|| inline_layout.clone());
++
+         let style = self.nodes[node_id].layout_style();
+ 
+         // Note: both horizontal and vertical percentage padding/borders are resolved against the container's inline size (i.e. width).
+@@ -603,7 +611,8 @@
              indent_options,
          );
  
@@ -3218,7 +3233,16 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
          let width = known_dimensions
              .width
              .map(|w| (w * scale) - pbw)
-@@ -1030,6 +1031,23 @@
+@@ -749,7 +758,7 @@
+                 .data
+                 .downcast_element_mut()
+                 .unwrap()
+-                .inline_layout_data = Some(inline_layout);
++                .inline_layout_data = Some(laid_out.unwrap_or(inline_layout));
+ 
+             let measured_size = inputs.known_dimensions.unwrap_or(taffy::Size {
+                 width: width / scale,
+@@ -1030,6 +1039,23 @@
              }
          }
  
@@ -3242,7 +3266,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
          #[cfg(feature = "floats")]
          {
              if is_bfc_root {
-@@ -1086,18 +1104,18 @@
+@@ -1086,18 +1112,18 @@
          // Store sizes and positions of inline boxes. Walking a line's items builds every
          // glyph run on it, so lines are only walked when there are boxes to find.
          let mut ibox_order: u32 = 0;
@@ -3266,7 +3290,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
                      let node = &self.nodes[NodeId::from_u64(ibox.id)];
                      let style = self.child_layout_style(node);
                      let padding = style
-@@ -1161,7 +1179,9 @@
+@@ -1161,7 +1187,9 @@
                          //   within the line (`ibox.y` is the baseline as out-of-flow boxes are
                          //   zero-sized) and spans the line box in the block axis.
                          // - A block-level box's rectangle spans the containing block's content
@@ -3277,7 +3301,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
                          let line_metrics = line.metrics();
                          let line_top = (line_metrics.block_min_coord / scale) + line_box_top;
                          let line_bottom = (line_metrics.block_max_coord / scale) + line_box_top;
-@@ -1175,15 +1195,13 @@
+@@ -1175,15 +1203,13 @@
                                  },
                              )
                          } else {
@@ -3295,7 +3319,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
                              )
                          };
  
-@@ -1221,6 +1239,7 @@
+@@ -1221,6 +1247,7 @@
                          // Re-measure the box to get its border-box size (this hits the layout
                          // cache). The size cannot be recovered from `ibox` dimensions as the
                          // space reserved in the line is clamped to be non-negative.
@@ -3303,7 +3327,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
                          let mut output =
                              self.compute_child_layout(taffy::NodeId::from(ibox.id), box_inputs);
                          let size = output.size;
-@@ -1283,8 +1302,82 @@
+@@ -1283,8 +1310,82 @@
              .flatten()
              .map(line_baseline);
  
@@ -3387,7 +3411,16 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
          }
  
          // Put layout back
-@@ -1325,6 +1418,9 @@
+@@ -1292,7 +1393,7 @@
+             .data
+             .downcast_element_mut()
+             .unwrap()
+-            .inline_layout_data = Some(inline_layout);
++            .inline_layout_data = Some(laid_out.unwrap_or(inline_layout));
+ 
+         let oof_position_inset = taffy::Rect {
+             left: border.left,
+@@ -1325,6 +1426,9 @@
                      rect.left = if is_rtl { rect.left } else { 0.0 };
                      rect.top = 0.0;
                  }
