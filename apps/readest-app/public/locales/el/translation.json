@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "Εύρεση ομιλητών στο βιβλίο",
   "Skips chapters already searched": "Παραλείπει κεφάλαια που έχουν ήδη ελεγχθεί",
   "Reading Voice": "Φωνή ανάγνωσης",
-  "Change Speaker": "Αλλαγή ομιλητή"
+  "Change Speaker": "Αλλαγή ομιλητή",
+  "Text recognition failed on page {{page}}": "Η αναγνώριση κειμένου απέτυχε στη σελίδα {{page}}",
+  "Text recognition failed": "Η αναγνώριση κειμένου απέτυχε",
+  "Recognize Text": "Αναγνώριση κειμένου",
+  "Text Language": "Γλώσσα κειμένου",
+  "Recognizing text: {{progress}}%": "Αναγνώριση κειμένου: {{progress}}%",
+  "Preparing text recognition...": "Προετοιμασία αναγνώρισης κειμένου..."
 }

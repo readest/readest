@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "Sprecher im Buch finden",
   "Skips chapters already searched": "Überspringt bereits durchsuchte Kapitel",
   "Reading Voice": "Lesestimme",
-  "Change Speaker": "Sprecher ändern"
+  "Change Speaker": "Sprecher ändern",
+  "Text recognition failed on page {{page}}": "Texterkennung auf Seite {{page}} fehlgeschlagen",
+  "Text recognition failed": "Texterkennung fehlgeschlagen",
+  "Recognize Text": "Texterkennung",
+  "Text Language": "Textsprache",
+  "Recognizing text: {{progress}}%": "Text wird erkannt: {{progress}}%",
+  "Preparing text recognition...": "Texterkennung wird vorbereitet..."
 }

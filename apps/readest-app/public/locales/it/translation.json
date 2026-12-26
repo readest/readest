@@ -3417,5 +3417,11 @@
   "Find Speakers in the Book": "Trova chi parla nel libro",
   "Skips chapters already searched": "Salta i capitoli già analizzati",
   "Reading Voice": "Voce di lettura",
-  "Change Speaker": "Cambia chi parla"
+  "Change Speaker": "Cambia chi parla",
+  "Text recognition failed on page {{page}}": "Riconoscimento del testo non riuscito a pagina {{page}}",
+  "Text recognition failed": "Riconoscimento del testo non riuscito",
+  "Recognize Text": "Riconoscimento del testo",
+  "Text Language": "Lingua del testo",
+  "Recognizing text: {{progress}}%": "Riconoscimento del testo: {{progress}}%",
+  "Preparing text recognition...": "Preparazione del riconoscimento del testo..."
 }

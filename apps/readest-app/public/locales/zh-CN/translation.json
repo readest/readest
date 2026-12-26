@@ -3253,5 +3253,11 @@
   "Find Speakers in the Book": "查找全书的说话人",
   "Skips chapters already searched": "跳过已查找过的章节",
   "Reading Voice": "朗读声音",
-  "Change Speaker": "更改说话人"
+  "Change Speaker": "更改说话人",
+  "Text recognition failed on page {{page}}": "第 {{page}} 页文字识别失败",
+  "Text recognition failed": "文字识别失败",
+  "Recognize Text": "文字识别",
+  "Text Language": "文本语言",
+  "Recognizing text: {{progress}}%": "正在识别文字：{{progress}}%",
+  "Preparing text recognition...": "正在准备文字识别..."
 }

@@ -3,6 +3,7 @@ import dynamic from 'next/dynamic';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Insets } from '@/types/misc';
+import type { OcrPageCache } from '../services/ocr/ocrSession';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -221,6 +222,14 @@ const BookCellInner: React.FC<BookCellProps> = ({
   const bookData = getBookData(bookKey);
   const config = getConfig(bookKey);
   const { book, bookDoc } = bookData || {};
+  // A layout change can replace the viewer without closing the book. A themed
+  // PDF can also change the pixels the next viewer reads at the same size.
+  const shareOcrPages =
+    book?.format === 'CBZ' || (book?.format === 'PDF' && !viewSettings?.applyThemeToPDF);
+  const ocrPages = useMemo<OcrPageCache | undefined>(
+    () => (shareOcrPages ? new Map() : undefined),
+    [shareOcrPages, bookDoc, bookDoc?.dir, viewState?.ocrLanguage || bookDoc?.metadata?.language],
+  );
 
   // viewInsets/contentInsets stay stable while the user is just turning pages
   // (margins are unchanged) but update when a margin setting changes — even
@@ -313,6 +322,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
             (viewSettings.splitWidePages ? `-split-${!!viewSettings.webtoonMode}` : '')
           }
           bookKey={bookKey}
+          ocrPages={ocrPages}
           bookDoc={bookDoc}
           config={config}
           gridInsets={gridInsets}

@@ -3253,5 +3253,11 @@
   "Find Speakers in the Book": "Tìm người nói trong sách",
   "Skips chapters already searched": "Bỏ qua các chương đã tìm",
   "Reading Voice": "Giọng đọc chính",
-  "Change Speaker": "Đổi người nói"
+  "Change Speaker": "Đổi người nói",
+  "Text recognition failed on page {{page}}": "Không thể nhận dạng văn bản ở trang {{page}}",
+  "Text recognition failed": "Không thể nhận dạng văn bản",
+  "Recognize Text": "Nhận dạng văn bản",
+  "Text Language": "Ngôn ngữ văn bản",
+  "Recognizing text: {{progress}}%": "Đang nhận dạng văn bản: {{progress}}%",
+  "Preparing text recognition...": "Đang chuẩn bị nhận dạng văn bản..."
 }

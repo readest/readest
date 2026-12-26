@@ -3253,5 +3253,11 @@
   "Find Speakers in the Book": "ค้นหาผู้พูดในหนังสือ",
   "Skips chapters already searched": "ข้ามบทที่ค้นหาแล้ว",
   "Reading Voice": "เสียงอ่าน",
-  "Change Speaker": "เปลี่ยนผู้พูด"
+  "Change Speaker": "เปลี่ยนผู้พูด",
+  "Text recognition failed on page {{page}}": "การรู้จำข้อความในหน้า {{page}} ล้มเหลว",
+  "Text recognition failed": "การรู้จำข้อความล้มเหลว",
+  "Recognize Text": "การรู้จำข้อความ",
+  "Text Language": "ภาษาของข้อความ",
+  "Recognizing text: {{progress}}%": "กำลังรู้จำข้อความ: {{progress}}%",
+  "Preparing text recognition...": "กำลังเตรียมการรู้จำข้อความ..."
 }

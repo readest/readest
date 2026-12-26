@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "Kitobda gapirayotganlarni topish",
   "Skips chapters already searched": "Allaqachon qidirilgan boblarni oʻtkazib yuboradi",
   "Reading Voice": "Oʻqish ovozi",
-  "Change Speaker": "Gapirayotganni oʻzgartirish"
+  "Change Speaker": "Gapirayotganni oʻzgartirish",
+  "Text recognition failed on page {{page}}": "{{page}}-sahifada matnni aniqlab bo‘lmadi",
+  "Text recognition failed": "Matnni aniqlab bo‘lmadi",
+  "Recognize Text": "Matnni aniqlash",
+  "Text Language": "Matn tili",
+  "Recognizing text: {{progress}}%": "Matn aniqlanmoqda: {{progress}}%",
+  "Preparing text recognition...": "Matnni aniqlash tayyorlanmoqda..."
 }

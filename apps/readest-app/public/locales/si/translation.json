@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "පොතේ කථිකයන් සොයන්න",
   "Skips chapters already searched": "දැනටමත් සෙවූ පරිච්ඡේද මඟහරියි",
   "Reading Voice": "කියවන හඬ",
-  "Change Speaker": "කථිකයා වෙනස් කරන්න"
+  "Change Speaker": "කථිකයා වෙනස් කරන්න",
+  "Text recognition failed on page {{page}}": "පිටුව {{page}} හි පෙළ හඳුනාගැනීම අසාර්ථක විය",
+  "Text recognition failed": "පෙළ හඳුනාගැනීම අසාර්ථක විය",
+  "Recognize Text": "පෙළ හඳුනාගැනීම",
+  "Text Language": "පෙළේ භාෂාව",
+  "Recognizing text: {{progress}}%": "පෙළ හඳුනාගනිමින්: {{progress}}%",
+  "Preparing text recognition...": "පෙළ හඳුනාගැනීම සූදානම් කරමින්..."
 }

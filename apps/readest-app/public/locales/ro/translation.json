@@ -3417,5 +3417,11 @@
   "Find Speakers in the Book": "Găsește cine vorbește în carte",
   "Skips chapters already searched": "Omite capitolele deja căutate",
   "Reading Voice": "Vocea de citire",
-  "Change Speaker": "Schimbă cine vorbește"
+  "Change Speaker": "Schimbă cine vorbește",
+  "Text recognition failed on page {{page}}": "Recunoașterea textului a eșuat la pagina {{page}}",
+  "Text recognition failed": "Recunoașterea textului a eșuat",
+  "Recognize Text": "Recunoașterea textului",
+  "Text Language": "Limba textului",
+  "Recognizing text: {{progress}}%": "Se recunoaște textul: {{progress}}%",
+  "Preparing text recognition...": "Se pregătește recunoașterea textului..."
 }

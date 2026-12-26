@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "किताब में वक्ता खोजें",
   "Skips chapters already searched": "पहले खोजे गए अध्याय छोड़ देता है",
   "Reading Voice": "पढ़ने की आवाज़",
-  "Change Speaker": "वक्ता बदलें"
+  "Change Speaker": "वक्ता बदलें",
+  "Text recognition failed on page {{page}}": "पृष्ठ {{page}} पर टेक्स्ट पहचान विफल रही",
+  "Text recognition failed": "टेक्स्ट पहचान विफल रही",
+  "Recognize Text": "टेक्स्ट पहचान",
+  "Text Language": "टेक्स्ट की भाषा",
+  "Recognizing text: {{progress}}%": "टेक्स्ट पहचाना जा रहा है: {{progress}}%",
+  "Preparing text recognition...": "टेक्स्ट पहचान की तैयारी हो रही है..."
 }

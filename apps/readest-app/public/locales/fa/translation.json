@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "یافتن گویندگان کتاب",
   "Skips chapters already searched": "از فصل‌های جست‌وجوشده می‌گذرد",
   "Reading Voice": "صدای خواندن",
-  "Change Speaker": "تغییر گوینده"
+  "Change Speaker": "تغییر گوینده",
+  "Text recognition failed on page {{page}}": "تشخیص متن در صفحه {{page}} ناموفق بود",
+  "Text recognition failed": "تشخیص متن ناموفق بود",
+  "Recognize Text": "تشخیص متن",
+  "Text Language": "زبان متن",
+  "Recognizing text: {{progress}}%": "در حال تشخیص متن: {{progress}}%",
+  "Preparing text recognition...": "در حال آماده‌سازی تشخیص متن..."
 }

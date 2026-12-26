@@ -3663,5 +3663,11 @@
   "Find Speakers in the Book": "البحث عن المتحدثين في الكتاب",
   "Skips chapters already searched": "يتخطى الفصول التي سبق البحث فيها",
   "Reading Voice": "صوت القراءة",
-  "Change Speaker": "تغيير المتحدث"
+  "Change Speaker": "تغيير المتحدث",
+  "Text recognition failed on page {{page}}": "فشل التعرف على النص في الصفحة {{page}}",
+  "Text recognition failed": "فشل التعرف على النص",
+  "Recognize Text": "التعرف على النص",
+  "Text Language": "لغة النص",
+  "Recognizing text: {{progress}}%": "جارٍ التعرف على النص: {{progress}}%",
+  "Preparing text recognition...": "جاري تحضير التعرف على النص..."
 }

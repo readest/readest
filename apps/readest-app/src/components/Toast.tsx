@@ -37,6 +37,9 @@ interface ToastAction {
 }
 
 interface ToastDetail {
+  id?: string;
+  progress?: number;
+  onDismiss?: () => void;
   message: string;
   type?: ToastType;
   timeout?: number;
@@ -76,7 +79,7 @@ export const Toast = () => {
   }, [toast]);
 
   useEffect(() => {
-    if (!toast || isActionFocused) return;
+    if (!toast || isActionFocused || toast.timeout === 0) return;
     const timer = setTimeout(
       () => hide(toast),
       toast.action ? TOAST_ACTION_TIMEOUT : toast.timeout || TOAST_TIMEOUT,
@@ -93,12 +96,17 @@ export const Toast = () => {
   };
 
   useEffect(() => {
+    const dismiss = ({ detail }: CustomEvent<{ id: string }>) => {
+      setToast((current) => (current?.id && current.id === detail.id ? null : current));
+    };
+    eventDispatcher.on('toast-dismiss', dismiss);
     eventDispatcher.on('toast', handleShowToast);
     if (nextPageToast) {
       handleShowToast(new CustomEvent('toast', { detail: nextPageToast }));
       nextPageToast = null;
     }
     return () => {
+      eventDispatcher.off('toast-dismiss', dismiss);
       eventDispatcher.off('toast', handleShowToast);
     };
   }, []);
@@ -111,11 +119,12 @@ export const Toast = () => {
     className: messageClass,
     action: toastAction,
   } = toast;
+  const persistent = toast.timeout === 0;
   const { Icon, color } = TOAST_ICONS[toastType];
   // Not `toast-center`: daisyUI 5 pushes it off the start of a right-to-left screen.
   const positionClass = toastAction
     ? 'toast-bottom inset-x-0 mx-auto'
-    : toastType === 'info'
+    : toastType === 'info' && !persistent
       ? 'toast-middle inset-x-0 mx-auto'
       : 'toast-top sm:toast-end max-sm:inset-x-0 max-sm:mx-auto';
 
@@ -150,6 +159,7 @@ export const Toast = () => {
         className={clsx(
           'alert eink-bordered bg-base-100 border-base-300 flex gap-3 border shadow-lg',
           'min-h-0 rounded-lg px-4 py-3',
+          persistent && 'animate-none!',
           toastAction ? 'items-center' : 'items-start',
         )}
       >
@@ -171,11 +181,13 @@ export const Toast = () => {
           className={clsx(
             'max-h-[50vh] flex-1 overflow-y-auto',
             'font-sans text-base/6 font-medium sm:text-sm/5',
-            toastType === 'info'
-              ? toastAction
-                ? 'break-words'
-                : 'max-w-[60vw] truncate sm:max-w-[80vw]'
-              : 'min-w-[60vw] max-w-[80vw] whitespace-normal break-words sm:min-w-40 sm:max-w-80',
+            persistent
+              ? 'w-56 min-w-0 break-words tabular-nums'
+              : toastType === 'info'
+                ? toastAction
+                  ? 'break-words'
+                  : 'max-w-[60vw] truncate sm:max-w-[80vw]'
+                : 'min-w-[60vw] max-w-[80vw] whitespace-normal break-words sm:min-w-40 sm:max-w-80',
             messageClass,
           )}
         >
@@ -185,6 +197,17 @@ export const Toast = () => {
               {idx < toastMessage.split('\n').length - 1 && <br />}
             </React.Fragment>
           ))}
+          {persistent && (
+            <progress
+              aria-label={toastMessage}
+              className={clsx(
+                'progress block h-1.5 w-full',
+                toast.progress === undefined && 'invisible',
+              )}
+              value={toast.progress ?? 0}
+              max={100}
+            />
+          )}
         </span>
 
         {toastAction && (
@@ -201,9 +224,12 @@ export const Toast = () => {
           </button>
         )}
 
-        {toastType !== 'info' && (
+        {(persistent || toastType !== 'info') && (
           <button
-            onClick={() => hide(toast)}
+            onClick={() => {
+              toast.onDismiss?.();
+              hide(toast);
+            }}
             className='btn btn-ghost btn-circle touch-target -my-1 -me-1.5 h-8 min-h-8 w-8 shrink-0 p-0 sm:-my-1.5'
             aria-label='Dismiss'
           >

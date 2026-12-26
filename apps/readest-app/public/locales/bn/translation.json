@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "বইয়ের বক্তাদের খুঁজুন",
   "Skips chapters already searched": "আগে খোঁজা অধ্যায়গুলো বাদ দেয়",
   "Reading Voice": "পাঠের কণ্ঠ",
-  "Change Speaker": "বক্তা পরিবর্তন করুন"
+  "Change Speaker": "বক্তা পরিবর্তন করুন",
+  "Text recognition failed on page {{page}}": "পৃষ্ঠা {{page}}-এ টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
+  "Text recognition failed": "টেক্সট শনাক্তকরণ ব্যর্থ হয়েছে",
+  "Recognize Text": "টেক্সট শনাক্তকরণ",
+  "Text Language": "টেক্সটের ভাষা",
+  "Recognizing text: {{progress}}%": "টেক্সট শনাক্ত করা হচ্ছে: {{progress}}%",
+  "Preparing text recognition...": "টেক্সট শনাক্তকরণ প্রস্তুত করা হচ্ছে..."
 }

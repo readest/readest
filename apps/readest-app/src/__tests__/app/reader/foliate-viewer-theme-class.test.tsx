@@ -12,6 +12,7 @@ const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() 
     // The sections `renderer.getContents()` lists, when a test sets them.
     rendererState: { contents: null as { doc: Document; index: number }[] | null },
     readerState: {
+      viewStates: {},
       setProgress: vi.fn(),
       getViewState: () => ({}),
       getViewSettings: () => ({ writingMode: 'auto' }),
@@ -38,6 +39,9 @@ vi.mock('@/store/themeStore', () => ({
 }));
 vi.mock('@/store/customFontStore', () => ({
   useCustomFontStore: () => ({ getLoadedFonts: () => [], getAvailableFonts: () => [] }),
+}));
+vi.mock('@/app/reader/hooks/useOcrSession', () => ({
+  useOcrSession: () => vi.fn().mockResolvedValue(null),
 }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({}) }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => null }));

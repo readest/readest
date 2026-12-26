@@ -3499,5 +3499,11 @@
   "Find Speakers in the Book": "Знайти мовців у книзі",
   "Skips chapters already searched": "Пропускає вже переглянуті розділи",
   "Reading Voice": "Голос читання",
-  "Change Speaker": "Змінити мовця"
+  "Change Speaker": "Змінити мовця",
+  "Text recognition failed on page {{page}}": "Не вдалося розпізнати текст на сторінці {{page}}",
+  "Text recognition failed": "Не вдалося розпізнати текст",
+  "Recognize Text": "Розпізнавання тексту",
+  "Text Language": "Мова тексту",
+  "Recognizing text: {{progress}}%": "Розпізнавання тексту: {{progress}}%",
+  "Preparing text recognition...": "Підготовка розпізнавання тексту..."
 }

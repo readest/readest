@@ -3417,5 +3417,11 @@
   "Find Speakers in the Book": "איתור הדוברים בספר",
   "Skips chapters already searched": "מדלג על פרקים שכבר נסרקו",
   "Reading Voice": "קול ההקראה",
-  "Change Speaker": "שינוי דובר"
+  "Change Speaker": "שינוי דובר",
+  "Text recognition failed on page {{page}}": "זיהוי הטקסט נכשל בדף {{page}}",
+  "Text recognition failed": "זיהוי הטקסט נכשל",
+  "Recognize Text": "זיהוי טקסט",
+  "Text Language": "שפת הטקסט",
+  "Recognizing text: {{progress}}%": "מזהה טקסט: {{progress}}%",
+  "Preparing text recognition...": "מכין את זיהוי הטקסט..."
 }

@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "Kitapta konuşanları bul",
   "Skips chapters already searched": "Daha önce aranan bölümleri atlar",
   "Reading Voice": "Okuma sesi",
-  "Change Speaker": "Konuşanı değiştir"
+  "Change Speaker": "Konuşanı değiştir",
+  "Text recognition failed on page {{page}}": "{{page}}. sayfada metin tanıma başarısız oldu",
+  "Text recognition failed": "Metin tanıma başarısız oldu",
+  "Recognize Text": "Metin Tanıma",
+  "Text Language": "Metin Dili",
+  "Recognizing text: {{progress}}%": "Metin tanınıyor: %{{progress}}",
+  "Preparing text recognition...": "Metin tanıma hazırlanıyor..."
 }

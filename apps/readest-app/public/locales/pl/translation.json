@@ -3499,5 +3499,11 @@
   "Find Speakers in the Book": "Znajdź mówiących w książce",
   "Skips chapters already searched": "Pomija już przeszukane rozdziały",
   "Reading Voice": "Głos czytający",
-  "Change Speaker": "Zmień mówiącego"
+  "Change Speaker": "Zmień mówiącego",
+  "Text recognition failed on page {{page}}": "Rozpoznawanie tekstu nie powiodło się na stronie {{page}}",
+  "Text recognition failed": "Rozpoznawanie tekstu nie powiodło się",
+  "Recognize Text": "Rozpoznawanie tekstu",
+  "Text Language": "Język tekstu",
+  "Recognizing text: {{progress}}%": "Rozpoznawanie tekstu: {{progress}}%",
+  "Preparing text recognition...": "Przygotowywanie rozpoznawania tekstu..."
 }

@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "წიგნში მოსაუბრეების პოვნა",
   "Skips chapters already searched": "გამოტოვებს უკვე მოძიებულ თავებს",
   "Reading Voice": "კითხვის ხმა",
-  "Change Speaker": "მოსაუბრის შეცვლა"
+  "Change Speaker": "მოსაუბრის შეცვლა",
+  "Text recognition failed on page {{page}}": "ტექსტის ამოცნობა ვერ მოხერხდა გვერდზე {{page}}",
+  "Text recognition failed": "ტექსტის ამოცნობა ვერ მოხერხდა",
+  "Recognize Text": "ტექსტის ამოცნობა",
+  "Text Language": "ტექსტის ენა",
+  "Recognizing text: {{progress}}%": "მიმდინარეობს ტექსტის ამოცნობა: {{progress}}%",
+  "Preparing text recognition...": "მიმდინარეობს ტექსტის ამოცნობის მომზადება..."
 }

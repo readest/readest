@@ -3499,5 +3499,11 @@
   "Find Speakers in the Book": "Poišči govorce v knjigi",
   "Skips chapters already searched": "Preskoči že preiskana poglavja",
   "Reading Voice": "Bralni glas",
-  "Change Speaker": "Spremeni govorca"
+  "Change Speaker": "Spremeni govorca",
+  "Text recognition failed on page {{page}}": "Prepoznavanje besedila na strani {{page}} ni uspelo",
+  "Text recognition failed": "Prepoznavanje besedila ni uspelo",
+  "Recognize Text": "Prepoznavanje besedila",
+  "Text Language": "Jezik besedila",
+  "Recognizing text: {{progress}}%": "Prepoznavanje besedila: {{progress}}%",
+  "Preparing text recognition...": "Priprava prepoznavanja besedila..."
 }

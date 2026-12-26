@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "புத்தகத்தில் பேசுபவர்களைக் கண்டறி",
   "Skips chapters already searched": "ஏற்கனவே தேடிய அத்தியாயங்களைத் தவிர்க்கும்",
   "Reading Voice": "வாசிப்புக் குரல்",
-  "Change Speaker": "பேசுபவரை மாற்று"
+  "Change Speaker": "பேசுபவரை மாற்று",
+  "Text recognition failed on page {{page}}": "பக்கம் {{page}} இல் உரை அறிதல் தோல்வியடைந்தது",
+  "Text recognition failed": "உரை அறிதல் தோல்வியடைந்தது",
+  "Recognize Text": "உரை அறிதல்",
+  "Text Language": "உரையின் மொழி",
+  "Recognizing text: {{progress}}%": "உரை அறியப்படுகிறது: {{progress}}%",
+  "Preparing text recognition...": "உரை அறிதலுக்குத் தயாராகிறது..."
 }

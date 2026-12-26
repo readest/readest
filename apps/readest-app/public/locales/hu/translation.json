@@ -3335,5 +3335,11 @@
   "Find Speakers in the Book": "Beszélők keresése a könyvben",
   "Skips chapters already searched": "A már átnézett fejezeteket kihagyja",
   "Reading Voice": "Felolvasó hang",
-  "Change Speaker": "Beszélő módosítása"
+  "Change Speaker": "Beszélő módosítása",
+  "Text recognition failed on page {{page}}": "A szövegfelismerés nem sikerült ezen az oldalon: {{page}}",
+  "Text recognition failed": "A szövegfelismerés nem sikerült",
+  "Recognize Text": "Szövegfelismerés",
+  "Text Language": "Szöveg nyelve",
+  "Recognizing text: {{progress}}%": "Szöveg felismerése: {{progress}}%",
+  "Preparing text recognition...": "Szövegfelismerés előkészítése..."
 }

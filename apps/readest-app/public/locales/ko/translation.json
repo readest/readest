@@ -3253,5 +3253,11 @@
   "Find Speakers in the Book": "책 전체의 화자 찾기",
   "Skips chapters already searched": "이미 찾은 장은 건너뜁니다",
   "Reading Voice": "읽기 음성",
-  "Change Speaker": "화자 변경"
+  "Change Speaker": "화자 변경",
+  "Text recognition failed on page {{page}}": "{{page}} 페이지의 텍스트 인식에 실패했습니다",
+  "Text recognition failed": "텍스트 인식에 실패했습니다",
+  "Recognize Text": "텍스트 인식",
+  "Text Language": "텍스트 언어",
+  "Recognizing text: {{progress}}%": "텍스트 인식 중: {{progress}}%",
+  "Preparing text recognition...": "텍스트 인식 준비 중..."
 }

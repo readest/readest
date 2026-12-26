@@ -3253,5 +3253,11 @@
   "Find Speakers in the Book": "Cari Pembicara di Buku",
   "Skips chapters already searched": "Melewati bab yang sudah dicari",
   "Reading Voice": "Suara Pembaca",
-  "Change Speaker": "Ubah Pembicara"
+  "Change Speaker": "Ubah Pembicara",
+  "Text recognition failed on page {{page}}": "Pengenalan teks gagal di halaman {{page}}",
+  "Text recognition failed": "Pengenalan teks gagal",
+  "Recognize Text": "Pengenalan Teks",
+  "Text Language": "Bahasa Teks",
+  "Recognizing text: {{progress}}%": "Mengenali teks: {{progress}}%",
+  "Preparing text recognition...": "Mempersiapkan pengenalan teks..."
 }

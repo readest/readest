@@ -3499,5 +3499,11 @@
   "Find Speakers in the Book": "Найти говорящих в книге",
   "Skips chapters already searched": "Пропускает уже просмотренные главы",
   "Reading Voice": "Голос чтения",
-  "Change Speaker": "Изменить говорящего"
+  "Change Speaker": "Изменить говорящего",
+  "Text recognition failed on page {{page}}": "Не удалось распознать текст на странице {{page}}",
+  "Text recognition failed": "Не удалось распознать текст",
+  "Recognize Text": "Распознавание текста",
+  "Text Language": "Язык текста",
+  "Recognizing text: {{progress}}%": "Распознавание текста: {{progress}}%",
+  "Preparing text recognition...": "Подготовка распознавания текста..."
 }

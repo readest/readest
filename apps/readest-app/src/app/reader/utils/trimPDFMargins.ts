@@ -41,7 +41,7 @@ export const getPDFPage = (doc: Document): PDFPage | undefined => {
   return page;
 };
 
-const scaled = (points: number) => `calc(${points}px * var(--total-scale-factor, 1))`;
+export const scaled = (points: number) => `calc(${points}px * var(--total-scale-factor, 1))`;
 
 // The body holds only what is shown. A page running past its frame would let
 // Find and Speed Reading scroll the frame, bringing the margins back.

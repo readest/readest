@@ -1,5 +1,8 @@
 import { AppService } from '@/types/system';
 
+export const isWebKit = (ua = navigator.userAgent) =>
+  /AppleWebKit\//.test(ua) && !/Chrome\/|Chromium\//.test(ua);
+
 /**
  * Whether local files must be read through the `rangefile` query-range scheme
  * instead of the asset protocol with a `Range` header. Chromium re-applies a
