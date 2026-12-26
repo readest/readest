@@ -1,16 +1,14 @@
 /** A model that's loaded on first use, again after a failure, and released at the end. */
 export class LazyModel<T> {
-  readonly #load: (signal: AbortSignal) => Promise<T>;
-  readonly #release: (model: T) => Promise<unknown>;
   readonly #runs = new Set<Promise<unknown>>();
   #attempt = new AbortController();
   #model: Promise<T> | null = null;
   #terminated = false;
 
-  constructor(load: (signal: AbortSignal) => Promise<T>, release: (model: T) => Promise<unknown>) {
-    this.#load = load;
-    this.#release = release;
-  }
+  constructor(
+    private readonly loadModel: (signal: AbortSignal) => Promise<T>,
+    private readonly release: (model: T) => Promise<unknown>,
+  ) {}
 
   throwIfTerminated(): void {
     if (this.#terminated) throw new DOMException('OCR engine has been terminated', 'AbortError');
@@ -21,7 +19,7 @@ export class LazyModel<T> {
     if (!this.#model) {
       const attempt = new AbortController();
       this.#attempt = attempt;
-      this.#model = this.#load(attempt.signal).catch((error: unknown) => {
+      this.#model = this.loadModel(attempt.signal).catch((error: unknown) => {
         // Stops what else it was loading.
         attempt.abort(error);
         if (this.#attempt === attempt) this.#model = null;
@@ -62,7 +60,7 @@ export class LazyModel<T> {
     this.#attempt.abort();
     const model = await loading?.catch(() => null);
     await Promise.allSettled(this.#runs);
-    if (model) await this.#release(model);
+    if (model) await this.release(model);
   }
 
   async terminate(): Promise<void> {

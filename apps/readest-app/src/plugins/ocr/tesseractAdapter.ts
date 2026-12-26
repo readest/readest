@@ -13,12 +13,8 @@ const isVerticalLine = (block: Block, box: Bbox) => {
 
 export const adaptTesseractPage = (
   data: Page,
-  {
-    pageIndex,
-    width,
-    height,
-    minimumConfidence = 0,
-  }: OcrImagePage & { minimumConfidence?: number },
+  { pageIndex, width, height }: OcrImagePage,
+  minimumConfidence: number,
 ): OcrPage => {
   const blocks: OcrTextBlock[] = [];
   for (const [blockIndex, block] of (data.blocks ?? []).entries()) {
@@ -31,16 +27,12 @@ export const adaptTesseractPage = (
         if (minimumConfidence > 0 && (confidence === undefined || confidence < minimumConfidence)) {
           continue;
         }
+        const { x0, y0, x1, y1 } = line.bbox;
         blocks.push({
           id: `tesseract-${blockIndex}-${paragraphIndex}-${lineIndex}`,
           text,
           ...(confidence === undefined ? {} : { confidence }),
-          box: {
-            xMin: line.bbox.x0,
-            yMin: line.bbox.y0,
-            xMax: line.bbox.x1,
-            yMax: line.bbox.y1,
-          },
+          box: { xMin: x0, yMin: y0, xMax: x1, yMax: y1 },
           writingMode: isVerticalLine(block, line.bbox) ? 'vertical-rl' : 'horizontal-tb',
         });
       }

@@ -26,15 +26,13 @@ type OcrPluginEngineOptions = PluginPayload<'recognize'>['options'] & {
 };
 
 export class OcrPluginEngine implements OcrEngine {
-  readonly #options: OcrPluginEngineOptions;
   readonly #runtime?: ReturnType<typeof createPluginRuntime>;
   #terminated = false;
   #fallback?: OcrEngine;
   /** The page the fallback engine reads, one at a time. */
   #fallbackPage = -1;
 
-  constructor(options: OcrPluginEngineOptions) {
-    this.#options = options;
+  constructor(private readonly options: OcrPluginEngineOptions) {
     // Keep one engine when a PDF moves between a canvas and a thumbnail.
     // In WebKit only the line readers need a worker: a failed WASM startup
     // otherwise disables their runtime for the lifetime of the window.
@@ -64,18 +62,20 @@ export class OcrPluginEngine implements OcrEngine {
     page: PluginPayload<'recognize'>['page'],
     signal?: AbortSignal,
   ): Promise<OcrPage> {
-    signal?.throwIfAborted();
-    if (this.#terminated) throw new DOMException('OCR engine closed', 'AbortError');
+    const checkActive = () => {
+      signal?.throwIfAborted();
+      if (this.#terminated) throw new DOMException('OCR engine closed', 'AbortError');
+    };
+    checkActive();
     const runtime = this.#runtime;
     if (!runtime) {
       if (!this.#fallback) {
         const { TesseractOcrEngine } = await import('@/plugins/ocr/tesseractEngine');
-        signal?.throwIfAborted();
-        if (this.#terminated) throw new DOMException('OCR engine closed', 'AbortError');
+        checkActive();
         this.#fallback ??= new TesseractOcrEngine({
-          ...this.#options,
+          ...this.options,
           onProgress: (progress) =>
-            this.#options.onProgress?.({ ...progress, pageIndex: this.#fallbackPage }),
+            this.options.onProgress?.({ ...progress, pageIndex: this.#fallbackPage }),
         });
       }
       this.#fallbackPage = page.pageIndex;
@@ -92,9 +92,8 @@ export class OcrPluginEngine implements OcrEngine {
     const watch = () => setTimeout(() => runtime.close(), 120_000);
     let timeout = watch();
     try {
-      signal?.throwIfAborted();
-      if (this.#terminated) throw new DOMException('OCR engine closed', 'AbortError');
-      const { onProgress, ...options } = this.#options;
+      checkActive();
+      const { onProgress, ...options } = this.options;
       return await runtime.call(
         'recognize',
         { image, page, options },

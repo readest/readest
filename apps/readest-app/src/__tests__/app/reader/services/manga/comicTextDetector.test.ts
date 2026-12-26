@@ -26,11 +26,6 @@ const createRuntime = () => {
   };
 };
 
-/** What the model makes of a page without text: a map of where its lines are. */
-const createDetectorOutputs = (width = 640, height = 960) => ({
-  map: { data: new Float32Array(width * height) },
-});
-
 const mockCanvas = () => {
   const imageData = { data: new Uint8ClampedArray(1024 ** 2 * 4) };
   const context = {
@@ -68,25 +63,13 @@ beforeEach(() => {
   }));
 });
 
-const fillRectangle = (
-  data: Float32Array,
-  left: number,
-  top: number,
-  right: number,
-  bottom: number,
-) => {
-  for (let y = top; y < bottom; y += 1) {
-    for (let x = left; x < right; x += 1) {
-      data[y * 1024 + x] = 0.9;
-    }
-  }
-};
-
 describe('Comic text detection', () => {
   const setup = async () => {
     mocks.loadRuntime.mockResolvedValue(createRuntime());
     mocks.fetchModel.mockResolvedValue(new ArrayBuffer(1));
-    const run = vi.fn(async (_: { x: { dims: number[] } }) => createDetectorOutputs());
+    const run = vi.fn(async (_: { x: { dims: number[] } }) => ({
+      map: { data: new Float32Array(640 * 960) },
+    }));
     mocks.createSession.mockResolvedValue({ outputNames: ['map'], run, release: vi.fn() });
     mockCanvas();
     const { ComicTextDetector } = await import('@/plugins/ocr/comicTextDetector');
@@ -157,8 +140,11 @@ describe('Comic text detection', () => {
 
   it('keeps an uneven text component in its minimum enclosing rectangle', () => {
     const lines = new Float32Array(1024 * 1024);
-    fillRectangle(lines, 100, 100, 120, 160);
-    fillRectangle(lines, 100, 100, 140, 110);
+    // An L with a wider top. The bottom rows reach only halfway across.
+    for (let y = 100; y < 160; y++) {
+      const start = y * 1024 + 100;
+      lines.fill(0.9, start, start + (y < 110 ? 40 : 20));
+    }
 
     const page = { width: 1024, height: 1024 };
     const [line] = extractComicLines(lines, page, page);

@@ -3,6 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { OcrSession, type OcrEngine } from '@/app/reader/services/ocr/ocrSession';
 import { OCR_TEXT_LAYER_SELECTOR } from '@/app/reader/utils/ocrTextLayer';
 
+const addFrame = () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  return frame;
+};
+
 const addImage = (doc: Document, src = 'blob:manga-page') => {
   const image = doc.createElement('img');
   image.src = src;
@@ -14,8 +20,19 @@ const addImage = (doc: Document, src = 'blob:manga-page') => {
   return image;
 };
 
-const mangaEngine = (): OcrEngine => ({
-  recognize: vi.fn(async () => ({
+const addImageFrame = () => {
+  const iframe = addFrame();
+  const doc = iframe.contentDocument!;
+  return { iframe, doc, image: addImage(doc) };
+};
+
+const mockEngine = (recognize: OcrEngine['recognize']) => ({
+  recognize: vi.fn(recognize),
+  terminate: vi.fn(async () => undefined),
+});
+
+const mangaEngine = () =>
+  mockEngine(async () => ({
     pageIndex: 3,
     width: 1200,
     height: 1800,
@@ -25,12 +42,10 @@ const mangaEngine = (): OcrEngine => ({
         id: 'line-0',
         text: '日本語',
         box: { xMin: 100, yMin: 200, xMax: 600, yMax: 280 },
-        writingMode: 'horizontal-tb' as const,
+        writingMode: 'horizontal-tb',
       },
     ],
-  })),
-  terminate: vi.fn(async () => undefined),
-});
+  }));
 
 describe('OcrSession', () => {
   it('interrupts stale work and reprioritizes a rapid page reversal without concurrent inference', async () => {
@@ -40,14 +55,12 @@ describe('OcrSession', () => {
       return doc;
     });
     const { promise: running, resolve: finish } = Promise.withResolvers<void>();
-    const engine: OcrEngine = {
-      recognize: vi.fn(async (_source, page, signal?: AbortSignal) => {
-        if (page.pageIndex === 4) await running;
-        signal?.throwIfAborted();
-        return { ...page, blocks: [] };
-      }),
-      terminate: vi.fn(async () => undefined),
-    };
+    const engine = mockEngine(async (_source, page, signal) => {
+      if (page.pageIndex === 4) await running;
+      signal?.throwIfAborted();
+      return { ...page, blocks: [] };
+    });
+    const pageOrder = () => engine.recognize.mock.calls.map(([, page]) => page.pageIndex);
     const onError = vi.fn();
     const session = new OcrSession({ createEngine: () => engine, onError });
     try {
@@ -56,18 +69,16 @@ describe('OcrSession', () => {
       await vi.waitFor(() => expect(engine.recognize).toHaveBeenCalledOnce());
       const queued = docs.map((doc, index) => session.processDocument(doc, index));
       const next = session.processDocument(docs[5]!, 5, { priority: true });
-      expect(vi.mocked(engine.recognize).mock.calls[0]?.[2]?.aborted).toBe(true);
+      expect(engine.recognize.mock.calls[0]?.[2]?.aborted).toBe(true);
       const jump = session.processDocument(docs[9]!, 9, { priority: true });
       const reverse = session.processDocument(docs[3]!, 3, { priority: true });
       const nearby = docs.map((doc, index) => session.processDocument(doc, index));
       finish();
       await Promise.all([first, next, jump, reverse, ...queued, ...nearby]);
-      expect(vi.mocked(engine.recognize).mock.calls.map(([, page]) => page.pageIndex)).toEqual([
-        4, 3, 4, 2, 5, 1,
-      ]);
+      expect(pageOrder()).toEqual([4, 3, 4, 2, 5, 1]);
 
       const { promise: paused, resolve: resume } = Promise.withResolvers<void>();
-      vi.mocked(engine.recognize).mockImplementationOnce(async (_source, page, signal) => {
+      engine.recognize.mockImplementationOnce(async (_source, page, signal) => {
         await paused;
         signal?.throwIfAborted();
         return { ...page, blocks: [] };
@@ -77,12 +88,7 @@ describe('OcrSession', () => {
       const current = session.processDocument(docs[8]!, 8, { priority: true });
       resume();
       await Promise.all([neighbour, current]);
-      expect(
-        vi
-          .mocked(engine.recognize)
-          .mock.calls.slice(-3)
-          .map(([, page]) => page.pageIndex),
-      ).toEqual([7, 8, 7]);
+      expect(pageOrder().slice(-3)).toEqual([7, 8, 7]);
       expect(onError).not.toHaveBeenCalled();
     } finally {
       finish();
@@ -111,26 +117,23 @@ describe('OcrSession', () => {
     expect(engine.terminate).toHaveBeenCalledOnce();
 
     image.src = 'blob:another-page';
-    vi.mocked(engine.recognize).mockImplementationOnce(
+    engine.recognize.mockImplementationOnce(
       (_source, _page, signal) =>
         new Promise((_resolve, reject) => {
           signal!.addEventListener('abort', () => reject(signal!.reason), { once: true });
         }),
     );
-    let rejectTermination!: (error: Error) => void;
-    vi.mocked(engine.terminate).mockImplementationOnce(
-      () =>
-        new Promise((_resolve, reject) => {
-          rejectTermination = reject;
-        }),
-    );
+    const termination = Promise.withResolvers<never>();
+    engine.terminate.mockReturnValueOnce(termination.promise);
     const active = session.setEnabled(true);
     await vi.waitFor(() => expect(engine.recognize).toHaveBeenCalledTimes(2));
     const disabled = session.setEnabled(false);
-    expect(vi.mocked(engine.recognize).mock.calls[1]?.[2]?.aborted).toBe(true);
-    await vi.waitFor(() => expect(rejectTermination).toBeDefined());
+    expect(engine.recognize.mock.calls[1]?.[2]?.aborted).toBe(true);
+    await vi.waitFor(() =>
+      expect(engine.terminate.mock.results.at(-1)?.value).toBe(termination.promise),
+    );
     const resumed = session.setEnabled(true);
-    rejectTermination(new Error('Old engine cleanup failed'));
+    termination.reject(new Error('Old engine cleanup failed'));
     await Promise.all([active, disabled, resumed]);
     expect(onError).not.toHaveBeenCalled();
     expect(doc.querySelector(OCR_TEXT_LAYER_SELECTOR)?.textContent).toBe('日本語');
@@ -138,19 +141,13 @@ describe('OcrSession', () => {
   });
 
   it('retains the 32 most recently used results after their documents unload', async () => {
-    const frame = document.createElement('iframe');
-    document.body.append(frame);
-    const doc = frame.contentDocument!;
-    const image = addImage(doc);
-    const engine: OcrEngine = {
-      recognize: vi.fn(async (_source, page) => ({ ...page, blocks: [] })),
-      terminate: vi.fn(async () => undefined),
-    };
+    const { iframe, doc, image } = addImageFrame();
+    const engine = mockEngine(async (_source, page) => ({ ...page, blocks: [] }));
     const session = new OcrSession({ createEngine: () => engine });
     const visit = async (index: number) => {
       image.src = `blob:page-${index}`;
       await session.processDocument(doc, index, { priority: true });
-      frame.contentWindow!.dispatchEvent(new Event('pagehide'));
+      iframe.contentWindow!.dispatchEvent(new Event('pagehide'));
     };
     try {
       await session.setEnabled(true);
@@ -164,20 +161,13 @@ describe('OcrSession', () => {
       expect(engine.recognize).toHaveBeenCalledTimes(35);
     } finally {
       await session.terminate();
-      frame.remove();
+      iframe.remove();
     }
   });
 
   it('reuses cached pages without remounting and releases hidden documents', async () => {
-    const pages = [0, 1].map(() => {
-      const iframe = document.createElement('iframe');
-      document.body.append(iframe);
-      const doc = iframe.contentDocument!;
-      addImage(doc);
-      return { doc, iframe };
-    });
-    const firstPage = pages[0]!;
-    const secondPage = pages[1]!;
+    const firstPage = addImageFrame();
+    const secondPage = addImageFrame();
     const engine = mangaEngine();
     const onError = vi.fn();
     const options = { createEngine: () => engine, onError, comicPages: new Map() };
@@ -219,7 +209,7 @@ describe('OcrSession', () => {
       expect(secondPage.doc.querySelector(OCR_TEXT_LAYER_SELECTOR)?.textContent).toBe('日本語');
 
       const oldLayer = secondPage.doc.querySelector(OCR_TEXT_LAYER_SELECTOR);
-      secondPage.doc.querySelector('img')!.src = 'blob:replacement-page';
+      secondPage.image.src = 'blob:replacement-page';
       const replacementAppend = vi.spyOn(secondPage.doc.body, 'append');
       await Promise.all([
         session.processDocument(secondPage.doc, 3),
@@ -229,40 +219,34 @@ describe('OcrSession', () => {
       expect(secondPage.doc.querySelector(OCR_TEXT_LAYER_SELECTOR)).not.toBe(oldLayer);
       expect(replacementAppend).toHaveBeenCalledOnce();
 
-      secondPage.doc.querySelector('img')!.src = 'blob:failed-page';
-      vi.mocked(engine.recognize).mockRejectedValueOnce(new Error('Recognition failed'));
+      secondPage.image.src = 'blob:failed-page';
+      engine.recognize.mockRejectedValueOnce(new Error('Recognition failed'));
       await Promise.all([
         session.processDocument(secondPage.doc, 3),
         session.processDocument(secondPage.doc, 3, { priority: true }),
       ]);
       expect(onError).toHaveBeenCalledOnce();
 
-      let failStale!: (error: Error) => void;
-      vi.mocked(engine.recognize).mockImplementationOnce(
-        () =>
-          new Promise((_resolve, reject) => {
-            failStale = reject;
-          }),
-      );
+      const obsolete = Promise.withResolvers<never>();
+      engine.recognize.mockReturnValueOnce(obsolete.promise);
       const stale = session.processDocument(secondPage.doc, 3);
-      await vi.waitFor(() => expect(failStale).toBeDefined());
-      secondPage.doc.querySelector('img')!.src = 'blob:recovered-page';
+      await vi.waitFor(() =>
+        expect(engine.recognize.mock.results.at(-1)?.value).toBe(obsolete.promise),
+      );
+      secondPage.image.src = 'blob:recovered-page';
       const recovered = session.processDocument(secondPage.doc, 3);
-      failStale(new Error('Obsolete recognition failed'));
+      obsolete.reject(new Error('Obsolete recognition failed'));
       await Promise.all([stale, recovered]);
       expect(onError).toHaveBeenCalledOnce();
     } finally {
       await session.terminate();
-      for (const { iframe } of pages) iframe.remove();
+      firstPage.iframe.remove();
+      secondPage.iframe.remove();
     }
   });
 
   it('skips obsolete queued pages and releases unloaded canvas results', async () => {
-    const frames = [0, 1, 2].map(() => {
-      const iframe = document.createElement('iframe');
-      document.body.append(iframe);
-      return iframe;
-    });
+    const frames = Array.from({ length: 3 }, addFrame);
     const [active, changed, hidden] = frames.map((frame) => frame.contentDocument!);
     for (const doc of [active!, hidden!]) {
       const container = doc.createElement('div');
@@ -276,13 +260,10 @@ describe('OcrSession', () => {
     const image = addImage(changed!, 'blob:obsolete-page');
 
     const { promise: firstRun, resolve: finishFirst } = Promise.withResolvers<void>();
-    const engine: OcrEngine = {
-      recognize: vi.fn(async (_source, page) => {
-        if (page.pageIndex === 0) await firstRun;
-        return { ...page, blocks: [] };
-      }),
-      terminate: vi.fn(async () => undefined),
-    };
+    const engine = mockEngine(async (_source, page) => {
+      if (page.pageIndex === 0) await firstRun;
+      return { ...page, blocks: [] };
+    });
     const session = new OcrSession({ createEngine: () => engine });
     try {
       await session.setEnabled(true);
@@ -298,12 +279,12 @@ describe('OcrSession', () => {
 
       finishFirst();
       await Promise.all([current, obsolete, replacement, unloaded]);
-      expect(
-        vi.mocked(engine.recognize).mock.calls.map(([source, page]) => [source, page.pageIndex]),
-      ).toEqual([
-        [active!.querySelector('canvas'), 0],
-        ['blob:current-page', 1],
-      ]);
+      expect(engine.recognize.mock.calls.map(([source, page]) => [source, page.pageIndex])).toEqual(
+        [
+          [active!.querySelector('canvas'), 0],
+          ['blob:current-page', 1],
+        ],
+      );
 
       frames[0]!.contentWindow!.dispatchEvent(new Event('pagehide'));
       await session.processDocument(active!, 0);

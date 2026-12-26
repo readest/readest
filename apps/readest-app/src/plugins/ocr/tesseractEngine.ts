@@ -6,6 +6,7 @@ import type {
   Worker as TessWorker,
 } from 'tesseract.js';
 
+import type { PluginPayload } from '@/services/plugins/contract';
 import { ComicTextDetector, comicScale, type ComicTextBlock } from './comicTextDetector';
 import { LazyModel } from './lazyModel';
 import { loadModelAsset } from './modelAssets';
@@ -92,12 +93,9 @@ interface OcrEngineProgress {
   progress: number;
 }
 
-interface TesseractOcrEngineOptions {
-  languages?: readonly string[];
-  mangaMode?: boolean;
-  textLanguage?: string;
+type TesseractOcrEngineOptions = PluginPayload<'recognize'>['options'] & {
   onProgress?: (progress: OcrEngineProgress) => void;
-}
+};
 
 interface PreparedMangaImage {
   image: OcrCanvas;
@@ -207,6 +205,11 @@ export class TesseractOcrEngine {
     this.#onProgress = options.onProgress;
   }
 
+  #checkActive(signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    if (this.#terminated) throw new Error('OCR engine has been terminated');
+  }
+
   async recognize(
     image: OcrCanvas | ImageBitmap | string,
     page: OcrImagePage,
@@ -214,8 +217,7 @@ export class TesseractOcrEngine {
   ): Promise<OcrPage> {
     signal?.throwIfAborted();
     const prepared = await prepareMangaImage(image, page, this.#mangaMode);
-    signal?.throwIfAborted();
-    if (this.#terminated) throw new Error('OCR engine has been terminated');
+    this.#checkActive(signal);
     if (!this.#mangaMode && !this.#lineReader) {
       const canvas = prepared.image;
       if (this.#languages.includes('kor_vert')) {
@@ -296,7 +298,7 @@ export class TesseractOcrEngine {
       await this.#recognizeWholePage(prepared, signal),
     ];
     if (this.#mangaDetector === null) return wholePage();
-    if (this.#terminated) throw new Error('OCR engine has been terminated');
+    this.#checkActive();
     if (!this.#lineReader) this.#worker.load().catch(() => undefined);
     else if (this.#lineRecognizer !== null) {
       this.#lineRecognizer ??= new PaddleRecognizer(this.#lineReader, this.#reportLoading);
@@ -314,8 +316,7 @@ export class TesseractOcrEngine {
         signal,
       });
     } catch (error) {
-      signal?.throwIfAborted();
-      if (this.#terminated) throw new Error('OCR engine has been terminated');
+      this.#checkActive(signal);
       const detector = this.#mangaDetector;
       this.#mangaDetector = null;
       // The line reader was started alongside detection and won't be used again.
@@ -327,7 +328,7 @@ export class TesseractOcrEngine {
     }
     signal?.throwIfAborted();
     this.#onProgress?.({ status: 'detecting text', progress: 1 });
-    if (this.#terminated) throw new Error('OCR engine has been terminated');
+    this.#checkActive();
     const result = {
       ...prepared.page,
       ...(this.#textLanguage ? { language: this.#textLanguage } : {}),
@@ -348,13 +349,8 @@ export class TesseractOcrEngine {
     const bubbles = this.#mangaMode && layout === 'comic';
     const imageData = readCanvasRgba(prepared.image);
     // A long Japanese line is read in parts; elsewhere a cut could split a word.
-    const lineCrops = detectedBlocks.map((block) =>
-      block.lines.map((line) =>
-        makeMangaTextCrops(imageData, line, {
-          split: this.#japanese,
-          vertical: block.vertical,
-        }),
-      ),
+    const lineCrops = detectedBlocks.map(({ lines, vertical }) =>
+      lines.map((line) => makeMangaTextCrops(imageData, line, { split: this.#japanese, vertical })),
     );
     const crops = lineCrops.flat(2);
     let read = await this.#readLines(crops, signal);
@@ -454,8 +450,7 @@ export class TesseractOcrEngine {
         }
       }
     } catch (error) {
-      signal?.throwIfAborted();
-      if (this.#terminated) throw new Error('OCR engine has been terminated');
+      this.#checkActive(signal);
       const recognizer = this.#lineRecognizer;
       this.#lineRecognizer = null;
       await recognizer?.terminate().catch(() => undefined);
@@ -500,7 +495,8 @@ export class TesseractOcrEngine {
     const read = async (mode: PSM) =>
       adaptTesseractPage(
         await this.#runTesseract(prepared.image, mode, { text: false, blocks: true }, signal),
-        { ...prepared.page, minimumConfidence },
+        prepared.page,
+        minimumConfidence,
       );
     let result = await read(PSM.AUTO);
     // Automatic segmentation can miss widely spaced columns or Tibetan woodblocks.
@@ -557,15 +553,14 @@ export class TesseractOcrEngine {
 
   async #startWorker(signal: AbortSignal): Promise<TessWorker> {
     const languages = this.#verticalKorean ? ['kor_vert'] : this.#languages;
-    const data: TesseractLang[] = await Promise.all(
-      languages.map(async (code) => {
-        const buffer = await loadModelAsset(getTesseractLanguageAsset(code), {
-          signal,
-          onProgress: this.#reportLoading,
-        });
-        return { code, data: new Uint8Array(buffer) };
-      }),
-    );
+    const load = async (code: string): Promise<TesseractLang> => {
+      const buffer = await loadModelAsset(getTesseractLanguageAsset(code), {
+        signal,
+        onProgress: this.#reportLoading,
+      });
+      return { code, data: new Uint8Array(buffer) };
+    };
+    const data = await Promise.all(languages.map(load));
     signal.throwIfAborted();
     this.#segmentation = undefined;
     // Android WebView can't load a nested worker directly from the app protocol.

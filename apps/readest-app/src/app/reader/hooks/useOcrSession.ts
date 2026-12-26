@@ -1,23 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { OcrPageCache, OcrSession } from '@/app/reader/services/ocr/ocrSession';
-import type { BookDoc } from '@/libs/document';
+import type { OcrSession, OcrSessionOptions } from '@/app/reader/services/ocr/ocrSession';
 import type { OcrPage } from '@/services/plugins/ocr';
 import type { OcrEngineProgress } from '@/app/reader/services/ocr/ocrPluginEngine';
-import { getOcrTextLanguage, getTesseractLanguages } from '@/plugins/ocr/tesseractLanguages';
+import { getOcrLanguages } from '@/plugins/ocr/tesseractLanguages';
 
-interface UseOcrSessionOptions {
-  comicPages?: OcrPageCache;
+interface UseOcrSessionOptions extends Omit<OcrSessionOptions, 'createEngine'> {
   enabled: boolean;
   language?: string | readonly string[];
   mangaFallback?: boolean;
   mangaMode?: boolean;
-  pageCount?: number;
-  renderPdfPage?: BookDoc['getPageThumbnail'];
   getDocuments?: () => readonly { doc?: Document; index?: number }[];
   onProgress?: (progress: OcrEngineProgress) => void;
-  onError?: (error: unknown, pageIndex: number) => void;
-  onPageRecognized?: (page: OcrPage) => void;
 }
 
 type ProcessDocument = (doc: Document, pageIndex: number) => Promise<OcrPage | null>;
@@ -27,7 +21,7 @@ export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument =>
     comicPages,
     enabled,
     language,
-    mangaFallback = false,
+    mangaFallback,
     mangaMode = false,
     renderPdfPage,
   } = options;
@@ -95,12 +89,8 @@ export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument =>
     [rememberDocument, renderPdfPage],
   );
 
-  const languages = useMemo(
-    () => getTesseractLanguages(language, { mangaFallback }),
-    [language, mangaFallback],
-  );
-  const textLanguage = useMemo(
-    () => getOcrTextLanguage(language, { mangaFallback }),
+  const { languages, textLanguage } = useMemo(
+    () => getOcrLanguages(language, mangaFallback),
     [language, mangaFallback],
   );
 

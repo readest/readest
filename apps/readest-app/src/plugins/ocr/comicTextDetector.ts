@@ -1,3 +1,4 @@
+import '@/utils/polyfill';
 import type { OcrBoundingBox } from '@/services/plugins/ocr';
 import type { InferenceSession } from 'onnxruntime-web/webgpu';
 import { loadModelAsset, MODELS_URL, type ModelAsset } from './modelAssets';
@@ -72,8 +73,6 @@ export interface ComicTextBlock {
 interface LineComponent {
   count: number;
   sum: number;
-  minX: number;
-  maxX: number;
   minY: number;
   /** The leftmost and rightmost pixel of each row, from `minY`. */
   edges: number[];
@@ -181,12 +180,8 @@ const enclose = (
   maxU += unclipDistance;
   minV -= unclipDistance;
   maxV += unclipDistance;
-  const corners = [
-    { x: ux * minU + vx * minV, y: uy * minU + vy * minV },
-    { x: ux * maxU + vx * minV, y: uy * maxU + vy * minV },
-    { x: ux * maxU + vx * maxV, y: uy * maxU + vy * maxV },
-    { x: ux * minU + vx * maxV, y: uy * minU + vy * maxV },
-  ];
+  const corner = (u: number, v: number) => ({ x: ux * u + vx * v, y: uy * u + vy * v });
+  const corners = [corner(minU, minV), corner(maxU, minV), corner(maxU, maxV), corner(minU, maxV)];
   // Clockwise on the page from the top left corner, at any slant under 45 degrees.
   const centerX = corners.reduce((sum, { x }) => sum + x, 0) / 4;
   const centerY = corners.reduce((sum, { y }) => sum + y, 0) / 4;
@@ -285,20 +280,11 @@ const findLineComponents = (map: Float32Array, width: number): LineComponent[] =
     const right = ends[run]! - 1 - y * width;
     let component = components.get(root);
     if (!component) {
-      component = {
-        count: 0,
-        sum: 0,
-        minX: left,
-        maxX: right,
-        minY: y,
-        edges: [],
-      };
+      component = { count: 0, sum: 0, minY: y, edges: [] };
       components.set(root, component);
     }
     component.count += right - left + 1;
     component.sum += sums[run]!;
-    component.minX = Math.min(component.minX, left);
-    component.maxX = Math.max(component.maxX, right);
     const edge = (y - component.minY) * 2;
     component.edges[edge] ??= left;
     component.edges[edge + 1] = right;
@@ -316,8 +302,9 @@ export const extractComicLines = (
   const lines: (ComicTextLine & { score: number })[] = [];
   for (const component of findLineComponents(data, input.width)) {
     const score = component.sum / component.count;
-    if (component.maxX === component.minX || component.edges.length === 2) continue;
-    if (score < minimumScore) continue;
+    const { edges } = component;
+    // A single row or column cannot enclose a line of text.
+    if (score < minimumScore || edges.length === 2 || edges.every((x) => x === edges[0])) continue;
     const { polygon, vertical } = componentPolygon(component, page, input);
     const box = getLineBox(polygon);
     // Specks too small to read, left out before they can crowd out the lines.
@@ -327,8 +314,8 @@ export const extractComicLines = (
   return lines.sort((left, right) => right.score - left.score).slice(0, MAXIMUM_LINES);
 };
 
-const across = ({ box, vertical }: ComicTextLine) =>
-  vertical ? box.xMax - box.xMin : box.yMax - box.yMin;
+const across = ({ box, vertical }: ComicTextLine, direction = vertical) =>
+  direction ? box.xMax - box.xMin : box.yMax - box.yMin;
 
 /** How far apart two lines are across, and how much they share along, their text. */
 const relate = (line: ComicTextLine, other: ComicTextLine) => {
@@ -374,14 +361,7 @@ const cluster = <T>(items: readonly T[], joins: (item: T, other: T) => boolean):
       if (joins(items[i]!, items[j]!)) parents[findRoot(parents, i)] = findRoot(parents, j);
     }
   }
-  const groups = new Map<number, T[]>();
-  items.forEach((item, index) => {
-    const root = findRoot(parents, index);
-    const group = groups.get(root);
-    if (group) group.push(item);
-    else groups.set(root, [item]);
-  });
-  return [...groups.values()];
+  return [...Map.groupBy(items, (_, index) => findRoot(parents, index)).values()];
 };
 
 interface DetectOptions {
@@ -406,8 +386,6 @@ const sortLines = (
 ): ComicTextLine[] => {
   const middle = ({ box }: ComicTextLine) =>
     (vertical ? -(box.xMin + box.xMax) : box.yMin + box.yMax) / 2;
-  const thickness = ({ box }: ComicTextLine) =>
-    vertical ? box.xMax - box.xMin : box.yMax - box.yMin;
   const start = ({ box }: ComicTextLine) =>
     vertical ? box.yMin : rightToLeft ? -box.xMax : box.xMin;
   // Each column holds the lines within half a line of its first line's middle.
@@ -417,7 +395,7 @@ const sortLines = (
     const anchor = column?.[0];
     if (
       anchor &&
-      middle(line) - middle(anchor) < Math.max(thickness(line), thickness(anchor)) / 2
+      middle(line) - middle(anchor) < Math.max(across(line, vertical), across(anchor, vertical)) / 2
     ) {
       column.push(line);
     } else columns.push([line]);
@@ -443,14 +421,11 @@ const cutBlocks = (blocks: ComicTextBlock[], fromRight: boolean): ComicTextBlock
     }
     return parts;
   };
-  const span = (part: ComicTextBlock[]) => unionBoxes(part.map(({ box }) => box));
   const columns = split('xMin', 'xMax');
   const rows = split('yMin', 'yMax');
-  const sideBySide = columns.some((column, index) =>
-    columns.slice(index + 1).some((other) => {
-      const [top, bottom] = [span(column), span(other)];
-      return top.yMin < bottom.yMax && bottom.yMin < top.yMax;
-    }),
+  const spans = columns.map((column) => unionBoxes(column.map(({ box }) => box)));
+  const sideBySide = spans.some((a, i) =>
+    spans.some((b, j) => j > i && a.yMin < b.yMax && b.yMin < a.yMax),
   );
   if (columns.length > 1 && (sideBySide || rows.length < 2)) {
     if (fromRight) columns.reverse();
@@ -509,11 +484,7 @@ export const groupComicLines = (
     if (group.length === 1) return group[0]!;
     // The pieces' own rectangle, so a slanted line stays slanted.
     const { polygon } = enclose(group.flatMap((line) => line.polygon));
-    return {
-      polygon,
-      box: getLineBox(polygon),
-      vertical: isVertical(group),
-    };
+    return { polygon, box: getLineBox(polygon), vertical: isVertical(group) };
   });
   // Lines with a clear direction make the blocks, and then each square line joins
   // the first block it sits beside, read that block's way.
@@ -620,39 +591,32 @@ export class ComicTextDetector {
     page: ComicPageSize,
     options: DetectOptions = {},
   ): Promise<ComicTextBlock[]> {
-    return this.#model.use((model) => this.#detect(model, source, page, options));
+    return this.#model.use(async ({ runtime, session }) => {
+      options.signal?.throwIfAborted();
+      const input = getInputSize(page, options);
+      const canvas = createOcrCanvas(input.width, input.height);
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) throw new Error('Comic text detector could not create a canvas context');
+      context.drawImage(source, 0, 0, input.width, input.height);
+      const { data: pixels } = context.getImageData(0, 0, input.width, input.height);
+      canvas.width = canvas.height = 0;
+      const x = new runtime.Tensor('float32', makeImageTensor(pixels), [
+        1,
+        3,
+        input.height,
+        input.width,
+      ]);
+      const outputs = await session.run({ x });
+      options.signal?.throwIfAborted();
+      this.#model.throwIfTerminated();
+      const map = outputs[session.outputNames[0]!]!.data as Float32Array;
+      // Reject faint noise in manga without splitting thin strokes off a line.
+      const minimum = options.japanese && !options.document ? 0.35 : LINE_CONFIDENCE;
+      return groupComicLines(extractComicLines(map, page, input, minimum), page, options);
+    });
   }
 
   terminate(): Promise<void> {
     return this.#model.terminate();
-  }
-
-  async #detect(
-    { runtime, session }: Model,
-    source: CanvasImageSource,
-    page: ComicPageSize,
-    options: DetectOptions,
-  ): Promise<ComicTextBlock[]> {
-    options.signal?.throwIfAborted();
-    const input = getInputSize(page, options);
-    const canvas = createOcrCanvas(input.width, input.height);
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) throw new Error('Comic text detector could not create a canvas context');
-    context.drawImage(source, 0, 0, input.width, input.height);
-    const { data: pixels } = context.getImageData(0, 0, input.width, input.height);
-    canvas.width = canvas.height = 0;
-    const x = new runtime.Tensor('float32', makeImageTensor(pixels), [
-      1,
-      3,
-      input.height,
-      input.width,
-    ]);
-    const outputs = await session.run({ x });
-    options.signal?.throwIfAborted();
-    this.#model.throwIfTerminated();
-    const map = outputs[session.outputNames[0]!]!.data as Float32Array;
-    // Reject faint noise in manga without splitting thin strokes off a line.
-    const minimum = options.japanese && !options.document ? 0.35 : LINE_CONFIDENCE;
-    return groupComicLines(extractComicLines(map, page, input, minimum), page, options);
   }
 }

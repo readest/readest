@@ -19,13 +19,8 @@ interface Model extends LineModel {
 // worker reads half of each page's lines with its own model: 1.55 times faster for
 // about 100 MB. A second helper took 1.9 GB more, and phones keep the memory.
 const wantsHelper = ({ env }: OnnxRuntime): boolean => {
-  const {
-    hardwareConcurrency = 1,
-    deviceMemory,
-    userAgent,
-  } = navigator as Navigator & {
-    deviceMemory?: number;
-  };
+  const { hardwareConcurrency = 1, userAgent } = navigator;
+  const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
   // WebKit and Firefox don't tell the memory: there, only larger machines get a helper.
   const roomy = deviceMemory === undefined ? hardwareConcurrency >= 8 : deviceMemory >= 4;
   return (
@@ -39,6 +34,13 @@ const wantsHelper = ({ env }: OnnxRuntime): boolean => {
 
 // A helper that starts or reads no line for this long is stopped, and its lines read here.
 const HELPER_TIMEOUT = 60_000;
+
+type HelperReply =
+  | { ready: true }
+  | { failed: string }
+  | { id: number; progress: number }
+  | { id: number; lines: Array<MangaRecognition | null> }
+  | { id: number; error: string };
 
 interface HelperJob {
   resolve: (lines: Array<MangaRecognition | null>) => void;
@@ -56,20 +58,28 @@ class LineHelper {
 
   constructor(model: ArrayBuffer, characters: string[]) {
     this.#worker = new Worker(new URL('./paddleWorker.ts', import.meta.url), { type: 'module' });
-    this.#worker.addEventListener('message', ({ data }: MessageEvent) => {
+    this.#worker.addEventListener('message', ({ data }: MessageEvent<HelperReply>) => {
       if (this.state === 'stopped') return;
-      if (data.ready) {
-        this.#watch();
+      if ('failed' in data) return this.stop(new Error(data.failed));
+      if ('ready' in data) {
         this.state = 'ready';
-      } else if (data.failed) this.#stop(new Error(data.failed));
-      else this.#answer(data);
+        return this.#watch();
+      }
+      const job = this.#jobs.get(data.id);
+      // A cancelled job's last message doesn't give the other jobs more time.
+      if (!job) return;
+      if (!('progress' in data)) this.#jobs.delete(data.id);
+      this.#watch();
+      if ('error' in data) job.reject(new Error(data.error));
+      else if ('lines' in data) job.resolve(data.lines);
+      else job.onProgress?.(data.progress);
     });
     // A script that fails to load reports only this event, perhaps before any job.
     this.#worker.addEventListener('error', (event) => {
       event.preventDefault();
-      this.#stop(new Error(event.message || 'OCR helper failed'));
+      this.stop(new Error(event.message || 'OCR helper failed'));
     });
-    this.#watch(true);
+    this.#watch();
     this.#worker.postMessage({ model, characters }, [model]);
   }
 
@@ -80,66 +90,33 @@ class LineHelper {
   ): Promise<Array<MangaRecognition | null>> {
     signal?.throwIfAborted();
     const id = (this.#lastJob += 1);
-    return new Promise((resolve, reject) => {
+    let cancel: () => void;
+    return new Promise<Array<MangaRecognition | null>>((resolve, reject) => {
       // A cancelled job stops between two lines and reports nothing more.
-      const cancel = () => {
-        this.#jobs.delete(id);
+      cancel = () => {
+        if (!this.#jobs.delete(id)) return;
         this.#watch();
         this.#worker.postMessage({ cancel: id });
         reject(signal!.reason);
       };
-      const settle =
-        <T>(done: (value: T) => void) =>
-        (value: T) => {
-          signal?.removeEventListener('abort', cancel);
-          done(value);
-        };
       signal?.addEventListener('abort', cancel, { once: true });
-      this.#jobs.set(id, { resolve: settle(resolve), reject: settle(reject), onProgress });
+      this.#jobs.set(id, { resolve, reject, onProgress });
       this.#watch();
       this.#worker.postMessage({ id, crops, spaced });
-    });
-  }
-
-  terminate(): void {
-    this.#stop(new Error('OCR helper stopped'));
+    }).finally(() => signal?.removeEventListener('abort', cancel));
   }
 
   /** Stops the helper unless it starts, or reads a line while it has work, in time. */
-  #watch(starting = false): void {
+  #watch(): void {
     clearTimeout(this.#timer);
-    if (starting || this.#jobs.size)
+    if (this.state === 'starting' || this.#jobs.size)
       this.#timer = setTimeout(
-        () => this.#stop(new Error('OCR helper stopped responding')),
+        () => this.stop(new Error('OCR helper stopped responding')),
         HELPER_TIMEOUT,
       );
   }
 
-  #answer({
-    id,
-    progress,
-    lines,
-    error,
-  }: {
-    id: number;
-    progress?: number;
-    lines?: Array<MangaRecognition | null>;
-    error?: string;
-  }): void {
-    const job = this.#jobs.get(id);
-    if (!job) return;
-    if (progress !== undefined) {
-      this.#watch();
-      job.onProgress?.(progress);
-      return;
-    }
-    this.#jobs.delete(id);
-    this.#watch();
-    if (error) job.reject(new Error(error));
-    else job.resolve(lines!);
-  }
-
-  #stop(error: Error): void {
+  stop(error = new Error('OCR helper stopped')): void {
     if (this.state === 'stopped') return;
     this.state = 'stopped';
     clearTimeout(this.#timer);
@@ -198,7 +175,7 @@ export class PaddleRecognizer {
     this.#model = new LazyModel(
       (signal) => loadModel(reader, signal, onDownloadProgress),
       ({ session, helper }) => {
-        helper?.terminate();
+        helper?.stop();
         return session.release();
       },
     );
@@ -250,7 +227,7 @@ export class PaddleRecognizer {
       // The model isn't released before both shares end.
       const [own, helped] = await Promise.allSettled([
         read(mine, 0).catch((error: unknown) => {
-          if (!signal?.aborted) helper.terminate();
+          if (!signal?.aborted) helper.stop();
           throw error;
         }),
         read(theirs, 1, helper),

@@ -16,7 +16,7 @@ export interface OcrEngine {
   terminate: () => Promise<void>;
 }
 
-interface OcrSessionOptions {
+export interface OcrSessionOptions {
   comicPages?: OcrPageCache;
   createEngine: () => OcrEngine;
   pageCount?: number;
@@ -70,7 +70,6 @@ const getPageImage = (doc: Document): PageImage | null => {
 };
 
 export class OcrSession {
-  readonly #options: OcrSessionOptions;
   readonly #pages: OcrPageCache;
   readonly #pending = new Map<number, PendingOcrPage>();
   readonly #documents = new Map<number, { doc: Document; detach: () => void }>();
@@ -81,8 +80,7 @@ export class OcrSession {
   #enabled = false;
   #currentPageIndex: number | null = null;
 
-  constructor(options: OcrSessionOptions) {
-    this.#options = options;
+  constructor(private readonly options: OcrSessionOptions) {
     this.#pages = options.comicPages ?? new Map();
   }
 
@@ -107,17 +105,14 @@ export class OcrSession {
       return null;
     }
 
-    const cachedPage = this.#pages.get(pageIndex);
-    if (cachedPage) {
-      if (
-        cachedPage.comic ? sameImage(cachedPage.comic, image) : typeof image.source !== 'string'
-      ) {
-        this.#cachePage(pageIndex, cachedPage);
-        if (!hasOcrTextLayer(doc, pageIndex)) {
-          mountOcrTextLayer(doc, cachedPage.page, cachedPage.comic);
-        }
-        if (priority) this.#options.onPageRecognized?.(cachedPage.page);
-        return cachedPage.page;
+    const cached = this.#pages.get(pageIndex);
+    if (cached) {
+      const { comic, page } = cached;
+      if (comic ? sameImage(comic, image) : typeof image.source !== 'string') {
+        this.#cachePage(pageIndex, cached);
+        if (!hasOcrTextLayer(doc, pageIndex)) mountOcrTextLayer(doc, page, comic);
+        if (priority) this.options.onPageRecognized?.(page);
+        return page;
       }
       this.#pages.delete(pageIndex);
     }
@@ -155,7 +150,7 @@ export class OcrSession {
 
   terminate(): Promise<void> {
     this.#terminated = true;
-    if (!this.#options.comicPages) this.#pages.clear();
+    if (!this.options.comicPages) this.#pages.clear();
     const stopped = this.#stop();
     for (const { detach } of this.#documents.values()) detach();
     this.#documents.clear();
@@ -167,12 +162,9 @@ export class OcrSession {
     if (previous?.doc === doc) return;
     previous?.detach();
     const cached = this.#pages.get(pageIndex);
-    if (
-      cached &&
-      !cached.comic &&
-      (cached.page.incomplete || !cached.page.blocks.some(hasOcrText))
-    ) {
-      this.#pages.delete(pageIndex);
+    if (cached && !cached.comic) {
+      const { incomplete, blocks } = cached.page;
+      if (incomplete || !blocks.some(hasOcrText)) this.#pages.delete(pageIndex);
     }
     const view = doc.defaultView;
     const hide = () => {
@@ -192,12 +184,12 @@ export class OcrSession {
     // Render the scan again from the PDF, without changing the visible page.
     const scan =
       typeof source !== 'string' && Math.max(width, height) < 600
-        ? await this.#options.renderPdfPage?.(pageIndex, 1600).catch(() => null)
+        ? await this.options.renderPdfPage?.(pageIndex, 1600).catch(() => null)
         : null;
     signal.throwIfAborted();
     const url = scan && URL.createObjectURL(scan);
     try {
-      this.#engine ??= this.#options.createEngine();
+      this.#engine ??= this.options.createEngine();
       return await this.#engine.recognize(url || source, { pageIndex, width, height }, signal);
     } finally {
       if (url) URL.revokeObjectURL(url);
@@ -241,9 +233,9 @@ export class OcrSession {
         const comic = typeof task.image.source === 'string' ? task.image : undefined;
         this.#cachePage(pageIndex, { comic, page });
         mountOcrTextLayer(doc, page, comic);
-        this.#options.onPageRecognized?.(page);
+        this.options.onPageRecognized?.(page);
       } catch (error) {
-        if (currentDocument()) this.#options.onError?.(error, pageIndex);
+        if (currentDocument()) this.options.onError?.(error, pageIndex);
       } finally {
         this.#active = undefined;
         if (!signal.aborted) {
@@ -253,7 +245,7 @@ export class OcrSession {
       }
     }
     // When the whole book fits in the cache, revisits need only the text.
-    if (this.#pages.size === this.#options.pageCount) void this.#releaseEngine();
+    if (this.#pages.size === this.options.pageCount) void this.#releaseEngine();
   }
 
   #cachePage(pageIndex: number, page: CachedOcrPage): void {

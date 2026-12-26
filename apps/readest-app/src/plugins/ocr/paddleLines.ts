@@ -1,3 +1,4 @@
+import '@/utils/polyfill';
 import type { InferenceSession } from 'onnxruntime-web/webgpu';
 import type { OnnxRuntime } from './onnxRuntime';
 import { MANGA_CROP_BORDER, type MangaTextCrop } from './mangaTextCrop';
@@ -154,13 +155,7 @@ export const readLines = async (
   { signal, onProgress }: MangaRecognitionOptions,
   checkRunning?: () => void,
 ): Promise<Array<MangaRecognition | null>> => {
-  const batches = new Map<number, number[]>();
-  for (const [index, crop] of crops.entries()) {
-    const width = getLineWidth(crop);
-    const batch = batches.get(width);
-    if (batch) batch.push(index);
-    else batches.set(width, [index]);
-  }
+  const batches = Map.groupBy(crops.keys(), (index) => getLineWidth(crops[index]!));
   const results: Array<MangaRecognition | null> = crops.map(() => null);
   const threads = runtime.env.wasm.numThreads;
   let recognized = 0;

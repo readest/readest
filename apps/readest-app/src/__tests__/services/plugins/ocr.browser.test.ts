@@ -53,15 +53,12 @@ test('registers OCR and transfers page pixels through the shared plugin runtime'
 test('cancels work, ignores its result and settles pending work when the worker closes', async () => {
   const runtime = createPluginRuntime({ createWorker });
   const controller = new AbortController();
+  const otherPage = { ...page, pageIndex: 1 };
   const image = await makeImage();
   try {
     const cancelled = runtime.call(
       'recognize',
-      {
-        image,
-        page: { ...page, pageIndex: 1 },
-        options: {},
-      },
+      { image, page: otherPage, options: {} },
       {
         transfer: [image],
         signal: controller.signal,
@@ -71,22 +68,12 @@ test('cancels work, ignores its result and settles pending work when the worker 
     await expect(cancelled).rejects.toMatchObject({ name: 'AbortError' });
     const next = await makeImage();
     await expect(
-      runtime.call(
-        'recognize',
-        { image: next, page, options: {} },
-        {
-          transfer: [next],
-        },
-      ),
+      runtime.call('recognize', { image: next, page, options: {} }, { transfer: [next] }),
     ).resolves.toMatchObject({ pageIndex: 0 });
     const last = await makeImage();
     const pending = runtime.call(
       'recognize',
-      {
-        image: last,
-        page: { ...page, pageIndex: 1 },
-        options: {},
-      },
+      { image: last, page: otherPage, options: {} },
       { transfer: [last], onProgress: () => runtime.close() },
     );
     await expect(pending).rejects.toMatchObject({ code: 'RUNTIME_CLOSED' });

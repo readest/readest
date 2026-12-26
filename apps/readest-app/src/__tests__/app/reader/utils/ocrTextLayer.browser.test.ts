@@ -3,7 +3,7 @@ import { mountOcrTextLayer } from '@/app/reader/utils/ocrTextLayer';
 import { ComicTextDetector } from '@/plugins/ocr/comicTextDetector';
 import { PaddleRecognizer } from '@/plugins/ocr/paddleRecognizer';
 import { TesseractOcrEngine } from '@/plugins/ocr/tesseractEngine';
-import { getTesseractLanguages } from '@/plugins/ocr/tesseractLanguages';
+import { getOcrLanguages } from '@/plugins/ocr/tesseractLanguages';
 import { getTextFromRange } from '@/utils/sel';
 
 const createWorker = vi.hoisted(() => vi.fn());
@@ -17,6 +17,7 @@ vi.mock('@/plugins/ocr/modelAssets', () => ({
   loadModelAsset: async () => new ArrayBuffer(1),
 }));
 
+const page = { pageIndex: 0, width: 1000, height: 1000 };
 let frame: HTMLIFrameElement;
 let doc: Document;
 
@@ -34,9 +35,7 @@ it('fits recognised lines even when a cached page loads in a hidden frame', asyn
     doc.body.style.letterSpacing = vertical ? '' : '0.25em';
     frame.style.display = vertical ? 'block' : 'none';
     const layer = mountOcrTextLayer(doc, {
-      pageIndex: 0,
-      width: 1000,
-      height: 1000,
+      ...page,
       language: 'ja',
       blocks: [
         {
@@ -63,7 +62,6 @@ it('fits recognised lines even when a cached page loads in a hidden frame', asyn
 it('preserves word boundaries from manga recognition through native text selection', async () => {
   const source = doc.createElement('canvas');
   source.width = source.height = 1000;
-  const page = { pageIndex: 0, width: 1000, height: 1000 };
   for (const [language, lines, separator] of [
     ['en', ['uninterrupted hello', 'world'], ' '],
     ['ko-KR', ['안녕하세요', '반갑습니다'], ' '],
@@ -105,7 +103,7 @@ it('preserves word boundaries from manga recognition through native text selecti
     const engine = new TesseractOcrEngine({
       mangaMode: true,
       textLanguage: language,
-      languages: getTesseractLanguages(language),
+      languages: getOcrLanguages(language).languages,
     });
     try {
       const result = await engine.recognize(source, page);
@@ -127,9 +125,7 @@ it('preserves word boundaries from manga recognition through native text selecti
 
 it('keeps a selected OCR block visible while its popup is open', async () => {
   const layer = mountOcrTextLayer(doc, {
-    pageIndex: 0,
-    width: 1000,
-    height: 1000,
+    ...page,
     blocks: [
       {
         id: 'dialogue',
@@ -161,9 +157,7 @@ it('keeps a selected OCR block visible while its popup is open', async () => {
 it('lays the lines of a scanned page over the printed ones and joins them with a space', () => {
   const lines = ['Every evening the', 'keeper climbed the stairs'];
   const layer = mountOcrTextLayer(doc, {
-    pageIndex: 0,
-    width: 1000,
-    height: 1000,
+    ...page,
     language: 'en',
     blocks: lines.map((text, index) => ({
       id: `line-${index}`,
