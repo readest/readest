@@ -1467,12 +1467,20 @@ const getBookCachePath = (book: Book, name: string) => `book-cache/${book.hash}/
 /**
  * Tells the file the book opens from what it was before an edit: a book read in place keeps its
  * hash when its file changes. Null when there is no file to tell, or no telling it.
+ * The web has no mtime, and stats of a book in IndexedDB read it whole (#9663): pass the file
+ * it `opened` there.
  */
-export async function getBookFileStamp(fs: FileSystem, book: Book): Promise<string | null> {
+export async function getBookFileStamp(
+  fs: FileSystem,
+  book: Book,
+  opened?: File,
+): Promise<string | null> {
   try {
     const source = await resolveBookContentSource(fs, book);
     if (source.kind !== 'managed' && source.kind !== 'external') return null;
-    const { size, mtime } = await fs.stats(source.path, source.base);
+    const { size, mtime } = opened
+      ? { size: opened.size, mtime: null }
+      : await fs.stats(source.path, source.base);
     return `${size}-${mtime?.getTime() ?? 0}`;
   } catch {
     return null;

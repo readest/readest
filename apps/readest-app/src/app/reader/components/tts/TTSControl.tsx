@@ -6,6 +6,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useBookViewState } from '@/app/reader/hooks/useBookViewState';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
+import { useSpeakerSync } from '@/app/reader/hooks/useSpeakerSync';
 import { useTTSDownloads } from '@/app/reader/hooks/useTTSDownloads';
 import { Insets } from '@/types/misc';
 import { eventDispatcher } from '@/utils/event';
@@ -45,6 +46,10 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const activeSectionIndex = tts.ttsSectionIndex;
   // Here, not in the player: it goes on when the player is closed.
   const speakerSearch = useSpeakerSearch(bookKey, tts.isTTSActive, activeSectionIndex, tts);
+  const speakersVersion = useSpeakerSync(
+    bookKey,
+    !!speakerSearch && (speakerSearch.chapter.running || speakerSearch.book.running),
+  );
 
   const viewSettings = getViewSettings(bookKey);
   const isEink = viewSettings?.isEink ?? false;
@@ -208,6 +213,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
           downloads={downloads}
           activeSectionIndex={activeSectionIndex}
           speakerSearch={speakerSearch}
+          speakersVersion={speakersVersion}
         />
       )}
     </>

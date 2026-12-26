@@ -110,6 +110,7 @@ export class XRay implements XRayData {
     addFacts(entity.facts, more.facts);
     entity.quotes = addQuotes(entity.quotes, more.quotes);
     if (more.description.length > entity.description.length) entity.description = more.description;
+    if (!entity.gender && more.gender) entity.gender = more.gender;
     this.byTypedName.set(typedKey(entity.type, more.name), entity);
     for (const name of names) {
       const typed = typedKey(entity.type, name);

@@ -1,6 +1,18 @@
 import { TTSUtils } from './TTSUtils';
 import type { TTSCharacter, TTSVoice, TTSVoicesGroup } from './types';
 
+/** The characters with the genders learned, by id, of those without one; the same list when none is. */
+export const withGenders = (
+  characters: TTSCharacter[],
+  genders: ReadonlyMap<string, 'female' | 'male'>,
+): TTSCharacter[] => {
+  if (!characters.some(({ id, gender }) => !gender && genders.has(id))) return characters;
+  return characters.map((character) => {
+    const gender = character.gender ?? genders.get(character.id);
+    return gender ? { ...character, gender } : character;
+  });
+};
+
 /**
  * Gives each character `isMeant` without a voice for `lang` among these one
  * nobody else has: of their gender where both are known, never of the other,

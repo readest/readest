@@ -32,6 +32,8 @@ export interface XRayEntity {
   type: XRayEntityType;
   aliases: string[];
   description: string;
+  /** Of a character, where the book tells. */
+  gender?: 'female' | 'male';
   facts: XRayFact[];
   quotes: XRayQuote[];
 }

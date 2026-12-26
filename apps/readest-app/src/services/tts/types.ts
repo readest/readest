@@ -73,4 +73,6 @@ export interface TTSCharacter {
 export interface TTSRoles {
   enabled: boolean;
   characters: TTSCharacter[];
+  /** When they were last changed: the clock they sync on. */
+  updatedAt?: number;
 }

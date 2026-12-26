@@ -59,12 +59,13 @@ vi.mock('@/context/EnvContext', () => ({
 
 const viewSettings: Record<string, unknown> = {};
 const setViewSettings = vi.fn();
-vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({
+vi.mock('@/store/readerStore', () => {
+  const state = {
     getViewSettings: () => viewSettings,
-    setViewSettings,
-  }),
-}));
+    setViewSettings: (...args: unknown[]) => setViewSettings(...args),
+  };
+  return { useReaderStore: Object.assign(() => state, { getState: () => state }) };
+});
 
 const settings = {
   globalViewSettings: { ttsRate: 1.0, ttsSentenceGap: 0.15 },
@@ -130,8 +131,12 @@ vi.mock('@/app/reader/components/tts/TTSChaptersView', () => ({
 }));
 
 const ai = vi.hoisted(() => ({
-  xray: undefined as { name: string; type: string; aliases: string[] }[] | undefined,
+  xray: undefined as
+    | { name: string; type: string; aliases: string[]; gender?: 'female' | 'male' }[]
+    | undefined,
+  askGenders: vi.fn(async (_people: unknown) => new Map<string, 'female' | 'male'>()),
 }));
+vi.mock('@/services/xray/genders', () => ({ askGenders: ai.askGenders }));
 vi.mock('@/services/xray/xrayService', () => ({
   isXRayAvailable: () => true,
   getBookXRay: async () => (ai.xray ? { entities: ai.xray } : null),
@@ -1261,7 +1266,7 @@ describe('TTSPlayerSheet', () => {
         viewSettings[key] = value;
         changed();
       });
-      const Player = (extra: { isOpen?: boolean; voiceId?: string }) => {
+      const Player = (extra: { isOpen?: boolean; voiceId?: string; clientsReady?: boolean }) => {
         const [, rerender] = React.useReducer((n: number) => n + 1, 0);
         changed = rerender;
         return <TTSPlayerSheet {...props} {...extra} />;
@@ -1274,6 +1279,7 @@ describe('TTSPlayerSheet', () => {
         props,
         close: () => view.rerender(<Player isOpen={false} />),
         readWith: (voiceId: string) => view.rerender(<Player voiceId={voiceId} />),
+        ready: () => view.rerender(<Player clientsReady />),
       };
     };
     const type = (label: string, value: string) =>
@@ -1300,6 +1306,8 @@ describe('TTSPlayerSheet', () => {
             voices: { en: 'guy' },
           },
         ],
+        // The last change is what the other devices take.
+        updatedAt: expect.any(Number),
       });
       // This book only, and the reading voice stays as it was.
       expect(saveViewSettings).toHaveBeenLastCalledWith(
@@ -1406,6 +1414,7 @@ describe('TTSPlayerSheet', () => {
       expect(saved()).toEqual({
         enabled: false,
         characters: [anna, { ...tom, voices: { fr: 'jean' } }],
+        updatedAt: expect.any(Number),
       });
     });
 
@@ -1415,15 +1424,54 @@ describe('TTSPlayerSheet', () => {
       fireEvent.click(screen.getByText('Tom'));
       type('Name', 'Thomas');
       fireEvent.click(screen.getByText('Delete'));
-      expect(saved()).toEqual({ enabled: true, characters: [anna] });
+      expect(saved()).toEqual({ enabled: true, characters: [anna], updatedAt: expect.any(Number) });
       expect(screen.getByText('Anna')).toBeTruthy();
+    });
+
+    test('a character removed on another device stays removed when its editor is left', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [anna, tom] };
+      const { readWith } = await open();
+      fireEvent.click(screen.getByText('Tom'));
+      type('Name', 'Thomas');
+      const pulled = { enabled: true, characters: [anna], updatedAt: 5 };
+      viewSettings['ttsRoles'] = pulled;
+      readWith('ava');
+      back();
+      expect(saved()).toEqual(pulled);
+    });
+
+    test('so does one added in this player', async () => {
+      const { readWith } = await open();
+      fireEvent.click(screen.getByText('Add Character'));
+      type('Name', 'Anna');
+      back();
+      fireEvent.click(await screen.findByText('Anna'));
+      type('Name', 'Annie');
+      const pulled = { enabled: true, characters: [tom], updatedAt: Date.now() + 5 };
+      viewSettings['ttsRoles'] = pulled;
+      readWith('ava');
+      back();
+      expect(saved()).toEqual(pulled);
+    });
+
+    test('a change is later than what it changes, from a device whose clock is ahead too', async () => {
+      const updatedAt = Date.now() + 60_000;
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom], updatedAt };
+      await open();
+      fireEvent.click(screen.getByText('Add Character'));
+      type('Name', 'Anna');
+      back();
+      expect(saved()).toMatchObject({
+        characters: [tom, { name: 'Anna' }],
+        updatedAt: updatedAt + 1,
+      });
     });
 
     test('the switch turns the voices off and keeps the characters', async () => {
       viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
       await open();
       fireEvent.click(screen.getByRole('checkbox', { name: 'Multi-role Narration' }));
-      expect(saved()).toEqual({ enabled: false, characters: [tom] });
+      expect(saved()).toEqual({ enabled: false, characters: [tom], updatedAt: expect.any(Number) });
     });
 
     test('offers the voices of the engine reading now, and goes back a page at a time', async () => {
@@ -1503,8 +1551,105 @@ describe('TTSPlayerSheet', () => {
       expect(saved()).toEqual({
         enabled: false,
         characters: [tom, { id: expect.any(String), name: 'Ivan', aliases: ['Vanya'], voices: {} }],
+        updatedAt: expect.any(Number),
       });
       expect(screen.queryByText('Add Characters from X-Ray')).toBeNull();
+    });
+
+    test('gives the characters from the X-Ray voices of their gender', async () => {
+      const [ivan, vera, olga] = [
+        { name: 'Ivan', type: 'character', aliases: [], gender: 'male' as const },
+        { name: 'Vera', type: 'character', aliases: [], gender: 'female' as const },
+        { name: 'Olga', type: 'character', aliases: [] },
+      ];
+      ai.xray = [olga, vera, ivan];
+      // An X-Ray from before it told genders: those are asked for.
+      let answer = (_genders: Map<string, 'female' | 'male'>) => {};
+      ai.askGenders.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      const voices = ['jen', 'kim'].map((id) => ({
+        ...voiceGroups[0]!.voices[0]!,
+        id,
+        name: id,
+      }));
+      const groups = [{ ...voiceGroups[0]!, voices: [...voiceGroups[0]!.voices, ...voices] }];
+      await open({ onGetVoices: vi.fn().mockResolvedValue(groups) });
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      const voicesOf = () =>
+        saved()?.characters.map((each) => [
+          each['name'],
+          (each['voices'] as Record<string, string>)['en'],
+        ]);
+      // Those it knows don't wait; nobody gets just any voice.
+      await waitFor(() =>
+        expect(voicesOf()).toEqual([
+          ['Olga', undefined],
+          ['Vera', 'jen'],
+          ['Ivan', 'guy'],
+        ]),
+      );
+      await act(async () => answer(new Map([['Olga', 'female']])));
+      expect(voicesOf()?.[0]).toEqual(['Olga', 'kim']);
+      expect(ai.askGenders).toHaveBeenCalledWith([olga]);
+      expect(saved()?.characters[0]).toMatchObject({ gender: 'female', assigned: { en: 'kim' } });
+    });
+
+    test('gives X-Ray’s characters voices that load later, by what is chosen by then', async () => {
+      const people = ['Olga', 'Ivan', 'Oleg'];
+      ai.xray = people.map((name) => ({ name, type: 'character', aliases: [] }));
+      let answer = (_genders: Map<string, 'female' | 'male'>) => {};
+      ai.askGenders.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      const max = { ...voiceGroups[0]!.voices[1]!, id: 'max', name: 'Max' };
+      const groups = [{ ...voiceGroups[0]!, voices: [...voiceGroups[0]!.voices, max] }];
+      let load = () => {};
+      const onGetVoices = vi.fn((_lang: string, engineOnly: boolean) =>
+        engineOnly
+          ? new Promise((resolve) => (load = () => resolve(groups)))
+          : Promise.resolve(groups),
+      );
+      await open({ onGetVoices, onGetVoiceId: () => 'ava' });
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      await act(async () => load());
+      // While it asks, the reader keeps Ivan on the reading voice and picks another one for that.
+      const now = saved()!;
+      const ivan = { ...now.characters[1]!, voices: {} };
+      viewSettings['ttsRoles'] = {
+        ...now,
+        characters: now.characters.map((each, i) => (i === 1 ? ivan : each)),
+      };
+      // It reads with that one a while after.
+      viewSettings['ttsVoice'] = 'guy';
+      await act(async () => answer(new Map(people.map((name) => [name, 'male']))));
+      await act(async () => load());
+      expect(saved()?.characters.map((each) => [each['name'], each['voices']])).toEqual([
+        ['Olga', { en: 'max' }],
+        ['Ivan', {}],
+        ['Oleg', {}],
+      ]);
+      expect(saved()?.characters[1]).toMatchObject({ gender: 'male' });
+    });
+
+    test('gives X-Ray’s characters voices whose gender a search found meanwhile', async () => {
+      ai.xray = [{ name: 'Ivan', type: 'character', aliases: [] }];
+      let answer = (_genders: Map<string, 'female' | 'male'>) => {};
+      ai.askGenders.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await open();
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      await waitFor(() => expect(ai.askGenders).toHaveBeenCalled());
+      const now = saved()!;
+      const characters = now.characters.map((each) => ({ ...each, gender: 'male' }));
+      viewSettings['ttsRoles'] = { ...now, characters };
+      await act(async () => answer(new Map()));
+      expect(saved()?.characters[0]).toMatchObject({ name: 'Ivan', voices: { en: 'guy' } });
+    });
+
+    test('offers X-Ray’s characters once there can be voices for them', async () => {
+      ai.xray = [{ name: 'Ivan', type: 'character', aliases: [], gender: 'male' }];
+      const { ready } = await open({ clientsReady: false });
+      // Long enough for the X-Ray to have loaded.
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(screen.queryByText('Add Characters from X-Ray')).toBeNull();
+      ready();
+      expect(await screen.findByText('Add Characters from X-Ray')).toBeTruthy();
     });
 
     test('offers someone who only shares another name with a character', async () => {
@@ -1559,6 +1704,7 @@ describe('TTSPlayerSheet', () => {
       expect(saved()).toEqual({
         enabled: false,
         characters: [tom, { ...anna, voices: { en: 'jen' }, assigned: { en: 'jen' } }],
+        updatedAt: expect.any(Number),
       });
       expect(screen.queryByText('Assign Voices')).toBeNull();
     });
