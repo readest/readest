@@ -268,7 +268,7 @@ export function libraryTests(getService: () => AppService) {
           ...other,
           readingStatus: 'finished',
           readingStatusUpdatedAt: finishedAt,
-          downloadedAt: finishedAt,
+          uploadedAt: finishedAt,
           updatedAt: finishedAt,
         };
         await service.saveLibraryBooks([read, finished]);
@@ -284,7 +284,7 @@ export function libraryTests(getService: () => AppService) {
         expect(second).toMatchObject({
           readingStatus: 'finished',
           readingStatusUpdatedAt: finishedAt,
-          downloadedAt: finishedAt,
+          uploadedAt: finishedAt,
           updatedAt: finishedAt,
         });
       });
@@ -301,6 +301,34 @@ export function libraryTests(getService: () => AppService) {
 
         const [saved] = await service.loadLibraryBooks();
         expect(saved).toMatchObject({ ...edited, ...status, progress, updatedAt: at + HOUR });
+      });
+
+      // Neither is a change to the book: they stamp no time.
+      it('should save a removed download and a cloud copy of a book read elsewhere since', async () => {
+        const service = getService();
+        const book = loaded('removed', { downloadedAt: opened, absDownloadedAt: opened });
+        const read = { progress: [5, 10] as [number, number], updatedAt: opened + HOUR };
+        await service.saveLibraryBooks([{ ...book, ...read }]);
+
+        const marks = { downloadedAt: null, absDownloadedAt: null, uploadedAt: opened + 2 * HOUR };
+        await service.saveLibraryBooks([{ ...book, ...marks }]);
+
+        const [saved] = await service.loadLibraryBooks();
+        expect(saved).toMatchObject({ ...read, ...marks });
+      });
+
+      it('should still save a status set after one dated in the future', async () => {
+        const service = getService();
+        const [ahead, now] = [Date.now() + HOUR, Date.now()];
+        const book = loaded('wrong-status-clock', { updatedAt: ahead });
+        await service.saveLibraryBooks([
+          { ...book, readingStatus: 'finished', readingStatusUpdatedAt: ahead },
+        ]);
+
+        const unread = { readingStatus: 'unread', readingStatusUpdatedAt: now } as const;
+        await service.saveLibraryBooks([{ ...book, ...unread, updatedAt: now }]);
+
+        expect((await service.loadLibraryBooks())[0]).toMatchObject(unread);
       });
 
       it('should still save a change to a book dated in the future', async () => {

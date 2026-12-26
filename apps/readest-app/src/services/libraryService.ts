@@ -30,12 +30,22 @@ export async function loadLibraryBooks(
  * one changed since then stays (#9642).
  */
 const mergeWithDisk = (book: Book, onDisk: Book): Book => {
-  // A date in the future is a wrong clock, not a newer change.
-  const saved = onDisk.updatedAt > Date.now() ? { ...onDisk, updatedAt: 0 } : onDisk;
+  const saved = { ...onDisk };
+  for (const clock of [
+    'updatedAt',
+    'readingStatusUpdatedAt',
+    'metadataUpdatedAt',
+    'groupUpdatedAt',
+    'coverUpdatedAt',
+  ] as const) {
+    // A time in the future is a wrong clock, not a newer change.
+    if ((saved[clock] ?? 0) > Date.now()) saved[clock] = 0;
+  }
   if (!isRemoteBookRowNewer(book, saved)) return book;
-  return saved.updatedAt > book.updatedAt
-    ? mergeBookMetadata(saved, book)
-    : mergeBookMetadata(book, saved);
+  const merged = mergeBookMetadata(book, saved);
+  // An upload stamps the row. A cloud copy found by file sync doesn't.
+  if (saved.updatedAt > book.updatedAt) merged.uploadedAt = saved.uploadedAt ?? book.uploadedAt;
+  return merged;
 };
 
 export async function saveLibraryBooks(
