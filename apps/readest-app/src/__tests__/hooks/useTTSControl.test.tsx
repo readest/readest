@@ -750,7 +750,7 @@ describe('useTTSControl pausing while a start is still initializing', () => {
     cleanup();
   });
 
-  const startWith = async (whileStarting: (controller: Controller) => Promise<void>) => {
+  const begin = async () => {
     render(<ApiHarness />);
     let start: Promise<unknown>;
     await act(async () => {
@@ -759,46 +759,64 @@ describe('useTTSControl pausing while a start is still initializing', () => {
     });
     const controller = ttsControllerInstances[0] as Controller;
     controller.state = 'stopped';
-    // System voices cannot pause: the controller stops them instead.
-    controller.pause.mockImplementation(async () => void (controller.state = 'stop-paused'));
-    await whileStarting(controller);
-    await act(async () => {
-      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
-      await start;
-    });
-    return controller;
+    const voicesReady = () =>
+      act(async () => {
+        while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+        await start;
+      });
+    // What the controller asks when it takes the text over.
+    const takesOverPaused = () => controller.speak.mock.calls[0]![3]() as boolean;
+    return { controller, voicesReady, takesOverPaused };
   };
-  const button = () => act(() => hookApi!.handleTogglePlay());
-  const shortcut = () =>
-    act(
-      async () => void (await eventDispatcher.dispatch('tts-toggle-play', { bookKey: 'book-1' })),
-    );
+  const shown = () => [hookApi!.isPlaying, hookApi!.isPaused];
 
-  it.each([
-    ['the button', button],
-    ['the shortcut', shortcut],
-  ])('stays paused once the voices are ready: %s', async (_, toggle) => {
-    const controller = await startWith(toggle);
-    expect(controller.pause).toHaveBeenCalledTimes(1);
-    expect(controller.state).toBe('stop-paused');
-    expect(controller.speak.mock.calls[0]![3]).toBe(true);
-    expect([hookApi!.isPlaying, hookApi!.isPaused]).toEqual([false, true]);
-    expect(states).toEqual(['paused']);
-  });
+  describe.each([
+    ['the button', () => act(() => hookApi!.handleTogglePlay())],
+    [
+      'the shortcut',
+      () =>
+        act(async () => {
+          await eventDispatcher.dispatch('tts-toggle-play', { bookKey: 'book-1' });
+        }),
+    ],
+  ])('with %s', (_, toggle) => {
+    it('stays paused once the voices are ready', async () => {
+      const { controller, voicesReady, takesOverPaused } = await begin();
+      await toggle();
+      await voicesReady();
+      expect(shown()).toEqual([false, true]);
+      expect(states).toEqual(['paused']);
+      expect(controller.start).not.toHaveBeenCalled();
+      expect(takesOverPaused()).toBe(true);
 
-  it.each([
-    ['the button', button],
-    ['the shortcut', shortcut],
-  ])('Play takes the pause back, and the start reads on by itself: %s', async (_, toggle) => {
-    const controller = await startWith(async () => {
+      // From here on it is the controller's.
+      controller.state = 'paused';
       await toggle();
-      await toggle();
+      expect(controller.resume).toHaveBeenCalledTimes(1);
+      expect(shown()).toEqual([true, false]);
     });
-    expect(controller.start).not.toHaveBeenCalled();
-    expect(controller.speak).toHaveBeenCalledTimes(1);
-    expect(controller.speak.mock.calls[0]![3]).toBe(false);
-    expect(controller.state).toBe('playing');
-    expect([hookApi!.isPlaying, hookApi!.isPaused]).toEqual([true, false]);
+
+    it('reads on by itself after Play took the pause back', async () => {
+      const { controller, voicesReady, takesOverPaused } = await begin();
+      await toggle();
+      await toggle();
+      await voicesReady();
+      expect(shown()).toEqual([true, false]);
+      expect(takesOverPaused()).toBe(false);
+      // Nothing sounded yet: a late answer to a pause could stop the reading.
+      for (const act of ['pause', 'resume', 'start'] as const) {
+        expect(controller[act]).not.toHaveBeenCalled();
+      }
+    });
+
+    it('goes by the last tap until the controller takes over', async () => {
+      const { voicesReady, takesOverPaused } = await begin();
+      await toggle();
+      await voicesReady();
+      await toggle();
+      expect(shown()).toEqual([true, false]);
+      expect(takesOverPaused()).toBe(false);
+    });
   });
 });
 
@@ -847,7 +865,7 @@ describe('useTTSControl reading a selection aloud', () => {
       expect.anything(),
       false,
       expect.any(Function),
-      false,
+      expect.any(Function),
     );
   });
 
@@ -859,7 +877,7 @@ describe('useTTSControl reading a selection aloud', () => {
       expect.anything(),
       true,
       expect.any(Function),
-      false,
+      expect.any(Function),
     );
   });
 });

@@ -2532,7 +2532,7 @@ export class TTSController extends EventTarget {
     ssml: string | undefined | Promise<string>,
     oneTime = false,
     isAutoAdvance = false,
-    paused = false,
+    startsPaused?: () => boolean,
   ) {
     if (ssml && !oneTime) this.#enteredTts = this.#getTts();
     // A handover, not a stop: this clears the previous utterance so the next one
@@ -2547,7 +2547,7 @@ export class TTSController extends EventTarget {
     this.#currentSpeakPromise = new Promise(async (resolve, reject) => {
       try {
         console.log('[TTS] speak');
-        this.state = paused ? 'paused' : 'playing';
+        this.state = startsPaused?.() ? 'paused' : 'playing';
         this.#awaitingAudioSince = Date.now();
         this.#syncAudioKeepAlive();
 
@@ -2949,16 +2949,17 @@ export class TTSController extends EventTarget {
     if (!isPlaying) this.reapplyCurrentHighlight();
   }
 
-  // `paused` loads the text and waits for Play.
+  // `startsPaused` is asked once, as the text is taken over: if so it loads, and
+  // is read on Play.
   async speak(
     ssml: string | Promise<string>,
     oneTime = false,
     oneTimeCallback?: () => void,
-    paused = false,
+    startsPaused?: () => boolean,
   ) {
     this.#syncSilentAudio();
     await this.initViewTTS();
-    this.#speak(ssml, oneTime, false, paused)
+    this.#speak(ssml, oneTime, false, startsPaused)
       .then(() => {
         if (oneTime && oneTimeCallback) {
           oneTimeCallback();
