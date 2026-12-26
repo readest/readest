@@ -19,6 +19,7 @@ import {
   interiorSamples,
   isLine,
   isNoteShape,
+  lengthOf,
   moveEnd,
   reachOf,
   toAnchorBox,
@@ -146,7 +147,8 @@ const lastLetter = (character: Range): Range => {
 
 /** A line without its ends. */
 const middleOf = (ink: InkPoint[]) => {
-  const path = densify(ink, chordOf(ink) / 20);
+  // By its length: the ends of a loop can all but meet.
+  const path = densify(ink, lengthOf(ink) / 20);
   return path.slice(Math.ceil(path.length / 5), Math.floor((path.length * 4) / 5));
 };
 
@@ -639,7 +641,7 @@ export const createInkAnchoring = (
     // A line that led here before there was a note now leads to it.
     const changes = mates.flatMap(({ stroke }) => {
       const { to } = stroke;
-      const end = to?.edge !== undefined && !notes?.pointOn(to.anchor, to.at) && farEndOf(to);
+      const end = to?.edge !== undefined && !notes?.pointOn(to) && farEndOf(to);
       if (!to || !end || reachOf(ink, end) > box.height * 2.5) return [];
       const at = roundPoints(toAnchorBox([end], box))[0]!;
       return [{ ...stroke, to: { ...start, at, ends: to.ends } }];
@@ -776,8 +778,16 @@ export const createInkAnchoring = (
     );
     if (line) {
       const { anchor, to } = line.stroke;
-      const points = toAnchorBox(ink, endBoxOf(anchor!)!);
-      return { anchor: anchor!, shape: 'link', to, points };
+      const box = endBoxOf(anchor!)!;
+      // Drawn at the line's end as it is now, which may have moved since the line was drawn.
+      const end = farEndOf(to!);
+      const far = end ? roundPoints(toAnchorBox([end], box))[0]! : to!.ends[1];
+      return {
+        anchor: anchor!,
+        shape: 'link',
+        to: { ...to!, ends: [to!.ends[0], far] },
+        points: toAnchorBox(ink, box),
+      };
     }
     // A short line, or one from the edge of the text, is known for an arrow by its head.
     const shaft = recent.findLast((mate) => isHeadOf(ink, mate.ink, lineHeight));
@@ -971,7 +981,11 @@ export const createInkAnchoring = (
       const { width, height } = toWindowBox(spanning(first, last).getBoundingClientRect());
       // A short one is as likely a letter written over the lines.
       if (!isArrow && (flat || chordOf(drawn) < lineHeight * 2.5)) return null;
-      if ((vertical ? width : height) < lineHeight * 1.5) return null;
+      if ((vertical ? width : height) < lineHeight * 1.5) {
+        // On one line of text only an arrow leads anywhere, from a word to another.
+        const along = vertical ? to[1] - from[1] : to[0] - from[0];
+        if (!isArrow || Math.abs(along) < lineHeight) return null;
+      }
       if (!isArrow && isBarBeside(path, bounds, lineHeight)) return null;
       const target = ownBoxOf(end)!;
       tie = target.height ? { anchor: cfiOf(end), at: toAnchorBox([to], target)[0]! } : null;
@@ -1000,12 +1014,13 @@ export const createInkAnchoring = (
   };
 
   /** Where the far end of a line is now, in window coordinates. */
-  const farEndOf = ({ anchor, edge, at }: Tie): InkPoint | null => {
+  const farEndOf = (tie: Tie): InkPoint | null => {
+    const { anchor, edge, at } = tie;
     if (edge === undefined) {
       const box = endBoxOf(anchor);
       return box && fromAnchorBox([at], box)[0]!;
     }
-    const onNote = notes?.pointOn(anchor, at);
+    const onNote = notes?.pointOn(tie);
     if (onNote) return onNote;
     const frame = noteFrameOf({ anchor, shape: edge > 0 ? 'noteR' : 'noteL', points: [] });
     if (!frame) return null;

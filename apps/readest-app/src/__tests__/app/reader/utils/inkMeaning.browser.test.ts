@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createInkAnchoring } from '@/app/reader/utils/inkAnchoring';
 import { InkNotes, type MarginNote } from '@/app/reader/utils/inkNotes';
@@ -48,7 +48,15 @@ const setup = async (content = TEXT, dir = 'ltr') => {
   const ranges: Range[] = [];
   const view = {
     renderer: { getContents: () => [{ index: 0, doc }], scrolled: true },
-    getCFI: (_index: number, range: Range) => `range:${ranges.push(range.cloneRange()) - 1}`,
+    // The same for the same range, as a CFI is.
+    getCFI: (_index: number, range: Range) => {
+      const known = ranges.findIndex(
+        (other) =>
+          !other.compareBoundaryPoints(Range.START_TO_START, range) &&
+          !other.compareBoundaryPoints(Range.END_TO_END, range),
+      );
+      return `range:${known < 0 ? ranges.push(range.cloneRange()) - 1 : known}`;
+    },
     resolveCFI: (cfi: string) => ({
       index: 0,
       anchor: () => ranges[Number(cfi.slice('range:'.length))]!,
@@ -107,7 +115,7 @@ const setup = async (content = TEXT, dir = 'ltr') => {
         .map((piece) => piece.map(([x, y]): Point => [x * PAGE.width, y * PAGE.height])),
     );
   };
-  return { layOut, linesOf, boxOf, draw, shown, placeNotes };
+  return { doc, layOut, linesOf, boxOf, draw, shown, placeNotes };
 };
 
 const line = (x0: number, y0: number, x1: number, y1: number): Point[] =>
@@ -447,5 +455,70 @@ describe('a drawing keeps its meaning when the text is laid out again', () => {
     const [underline, ring] = shown().map(([piece]) => piece!);
     expect(outside(underline!, boxOf('very sleepy'))).toBeLessThan(8);
     expect(outside(ring!, boxOf('pleasure'))).toBeLessThan(14);
+  });
+
+  it('an arrow between words of one line that wraps', async () => {
+    const { layOut, boxOf, draw, shown } = await setup();
+    const words = ['hot', 'feel'] as const;
+    const above = (word: string): Point => [middleOf(boxOf(word))[0], boxOf(word).top + 3];
+    const [from, to] = words.map(above) as [Point, Point];
+    expect(from[1], 'they are on one line').toBe(to[1]);
+    draw(...arrow(from, to));
+
+    layOut(25, 90);
+
+    const [start, end] = words.map(above) as [Point, Point];
+    expect(end[1], 'and on two now').toBeGreaterThan(start[1]);
+    const [shaft] = shown()[0]!;
+    expect(far(shaft!.at(0)!, start), 'it starts at its word').toBeLessThan(25);
+    expect(far(shaft!.at(-1)!, end), 'it ends at the other').toBeLessThan(25);
+  });
+
+  it('a head drawn after the text moved', async () => {
+    const { layOut, boxOf, draw, shown } = await setup();
+    draw(line(...middleOf(boxOf('considering')), ...middleOf(boxOf('trouble'))));
+    layOut(14, 90);
+    const [shaft] = shown()[0]!;
+    const [, ...barbs] = arrow(shaft!.at(0)!, shaft!.at(-1)!);
+    draw(...barbs);
+
+    for (const [font, margin] of [
+      [14, 90],
+      [18, 190],
+    ] as const) {
+      layOut(font, margin);
+      const [line, ...head] = shown().map(([piece]) => piece!);
+      for (const barb of head) {
+        expect(far(barb.at(-1)!, line!.at(-1)!), 'it stays at the tip').toBeLessThan(2);
+      }
+    }
+  });
+
+  it('a line to one of two notes beside the same character', async () => {
+    const { layOut, boxOf, draw, shown, placeNotes } = await setup('W');
+    const { left, right, top, bottom } = boxOf('W');
+    const letters = (x: number) =>
+      [0, 1, 2].map((i) => line(x + i * 9, top + 4, x + 4 + i * 9, bottom - 4));
+    draw(...letters(left - 60));
+    draw(...letters(PAGE.width - 60));
+    const [x, y] = [PAGE.width / 2, top + 50];
+    draw([...line(right - 2, top + 8, x, y), ...line(x, y, PAGE.width - 64, top + 8)]);
+
+    layOut(18, 20);
+
+    const placed = placeNotes(false);
+    expect(placed, 'two notes').toHaveLength(2);
+    const [shaft] = shown().at(-1)!;
+    expect(shaft!.at(-1)![0], 'it leads to the one on the right').toBeGreaterThan(PAGE.width / 2);
+  });
+
+  it('looks up no more text for a mark that almost closes', async () => {
+    const { doc, boxOf, draw } = await setup();
+    const { left, top } = boxOf('stupid');
+    const oval = circle(new DOMRect(left + 80, top, 6, 90));
+    oval[oval.length - 1]![1] += 1e-4;
+    const lookUp = vi.spyOn(doc, 'elementFromPoint');
+    draw(oval);
+    expect(lookUp.mock.calls.length).toBeLessThan(2000);
   });
 });

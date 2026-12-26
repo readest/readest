@@ -232,7 +232,8 @@ export const chordOf = (ink: InkPoint[]) => distance(ink[0]!, ink[ink.length - 1
 export const reachOf = (ink: InkPoint[], to: InkPoint) =>
   Math.min(...ink.map((point) => distance(point, to)));
 
-const lengthOf = (ink: InkPoint[]) =>
+/** How long a stroke is, all the way along it. */
+export const lengthOf = (ink: InkPoint[]) =>
   ink.reduce((sum, point, i) => (i ? sum + distance(ink[i - 1]!, point) : 0), 0);
 
 /** Whether a stroke leads from one place to another, rather than around or over one. */

@@ -190,29 +190,33 @@ export class InkNotes {
   }
 
   /**
-   * Where a point is now that is stored as the note bound to `anchor` stores
-   * its own: it goes with the stroke nearest to it as written, or to the mark
-   * of a folded note. Null when there is no such note.
+   * Where the end of a line that leads to a note is now. It is stored as that
+   * note stores its own points, and goes with the stroke nearest to it as
+   * written, or with the mark of a folded note. Null when there is no such note.
    */
-  pointOn(anchor: string, [x, y]: InkPoint): InkPoint | null {
-    const note = this.placed.find(({ strokes }) => strokes[0]!.anchor === anchor);
-    if (!note) return null;
-    const { side, edge, top, unit } = note.frame;
-    if (note.folded) {
-      const { left, width, height, top: markTop } = note.rect;
-      return [side === 'R' ? left : left + width, markTop + height / 2];
-    }
-    const { x: dx, y: dy, down, scale, moves } = this.layouts.get(note.id)!;
+  pointOn({ anchor, edge, at: [x, y] }: Omit<NonNullable<InkStroke['to']>, 'ends'>) {
     const gapTo = ({ points }: InkStroke) => {
       const box = boundsOf(points);
       return Math.hypot(apart(x, 0, box.left, box.width), apart(y, 0, box.top, box.height));
     };
-    const nearest = note.strokes.reduce((a, b) => (gapTo(b) < gapTo(a) ? b : a));
-    const move = moves.get(nearest.id)!;
+    // More than one note can be bound to the same character, also on both its sides.
+    const [nearest] = this.placed
+      .filter(({ strokes: [first] }) => first!.anchor === anchor && first!.edge === edge)
+      .flatMap((note) => note.strokes.map((stroke) => ({ note, stroke, gap: gapTo(stroke) })))
+      .sort((a, b) => a.gap - b.gap);
+    if (!nearest) return null;
+    const { note, stroke } = nearest;
+    const { side, edge: textEdge, top, unit } = note.frame;
+    if (note.folded) {
+      const { left, width, height, top: markTop } = note.rect;
+      return [side === 'R' ? left : left + width, markTop + height / 2] satisfies InkPoint;
+    }
+    const { x: dx, y: dy, down, scale, moves } = this.layouts.get(note.id)!;
+    const move = moves.get(stroke.id)!;
     return [
-      edge + dx + ((x - (note.strokes[0]!.edge ?? 0)) * unit + move[0]) * scale,
+      textEdge + dx + ((x - (edge ?? 0)) * unit + move[0]) * scale,
       top + dy + down + (y * unit + move[1]) * scale,
-    ];
+    ] satisfies InkPoint;
   }
 
   private layoutOf(note: MarginNote, drawing: boolean, byWords: boolean): Layout {
