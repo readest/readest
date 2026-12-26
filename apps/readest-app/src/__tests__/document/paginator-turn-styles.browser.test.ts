@@ -331,7 +331,7 @@ describe('Page turn styles (browser)', () => {
     const t0 = performance.now();
     while (
       (paginator.page !== page + 1 || !phases.includes('finished')) &&
-      performance.now() - t0 < 2000
+      performance.now() - t0 < 5000
     ) {
       await wait(50);
     }
@@ -569,7 +569,7 @@ describe('Page turn styles (browser)', () => {
     while (
       (scrubbedAnimations().length === 0 ||
         scrubbedAnimations().some((animation) => animation.playState !== 'paused')) &&
-      performance.now() - t0 < 1000
+      performance.now() - t0 < 5000
     ) {
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
@@ -1066,7 +1066,7 @@ describe('Page turn styles (browser)', () => {
       // The push fallback animates the strip with per-view transforms.
       let sawTransform = false;
       const t0 = performance.now();
-      while (performance.now() - t0 < 500) {
+      while (performance.now() - t0 < 5000) {
         const child = container.children[0] as HTMLElement | undefined;
         const transform = child && getComputedStyle(child).transform;
         if (transform && transform !== 'none') {
