@@ -2471,6 +2471,7 @@
   "Reset to Default": "སྔོན་སྒྲིག་ལ་བསྐྱར་སྒྲིག",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "ཁྱེད་རང་གི་ API ལྡེ་མིག་དང་བཅས་པའི་སྒྱུར་བཅོས་ཞབས་ཞུ་དང་། AI སྒྱུར་བཅོས་ཆས་ལ་ཇི་ལྟར་སྒྱུར་དགོས་སྟོན་པའི་བརྡ་སྟོན་ཁ་སྣོན་བྱོས།",
   "Prompts": "བརྡ་སྟོན་ཚོ།",
+  "Could not save translations to the local cache.": "ཡིག་སྒྱུར་རྣམས་ས་གནས་ཀྱི་གནས་སྐབས་གསོག་མཛོད་དུ་ཉར་མ་ཐུབ།",
   "Check the API key for {{name}}": "{{name}} ཀྱི་ API ལྡེ་མིག་ཞིབ་བཤེར་བྱོས།",
   "Translation Prompt": "སྒྱུར་བཅོས་བརྡ་སྟོན།",
   "App only": "ཉེར་སྤྱོད་ཁོ་ན།",

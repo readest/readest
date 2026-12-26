@@ -2471,6 +2471,7 @@
   "Reset to Default": "Tetapkan Semula kepada Lalai",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Tambah perkhidmatan terjemahan dengan kunci API anda sendiri, dan gesaan yang memberitahu penterjemah AI cara menterjemah.",
   "Prompts": "Gesaan",
+  "Could not save translations to the local cache.": "Terjemahan tidak dapat disimpan dalam cache setempat.",
   "Check the API key for {{name}}": "Semak kunci API untuk {{name}}",
   "Translation Prompt": "Gesaan Terjemahan",
   "App only": "Aplikasi sahaja",

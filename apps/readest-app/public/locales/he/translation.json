@@ -2603,6 +2603,7 @@
   "Reset to Default": "איפוס לברירת מחדל",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "הוסיפו שירותי תרגום עם מפתח ה-API שלכם, והנחיות שאומרות למתרגמי AI איך לתרגם.",
   "Prompts": "הנחיות",
+  "Could not save translations to the local cache.": "לא ניתן היה לשמור את התרגומים במטמון המקומי.",
   "Check the API key for {{name}}": "בדקו את מפתח ה-API של {{name}}",
   "Translation Prompt": "הנחיית תרגום",
   "App only": "באפליקציה בלבד",

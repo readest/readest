@@ -2669,6 +2669,7 @@
   "Reset to Default": "Przywróć domyślne",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Dodaj usługi tłumaczeniowe z własnym kluczem API oraz prompty, które mówią tłumaczom AI, jak mają tłumaczyć.",
   "Prompts": "Prompty",
+  "Could not save translations to the local cache.": "Nie udało się zapisać tłumaczeń w lokalnej pamięci podręcznej.",
   "Check the API key for {{name}}": "Sprawdź klucz API dla {{name}}",
   "Translation Prompt": "Prompt tłumaczenia",
   "App only": "Tylko w aplikacji",
