@@ -3410,5 +3410,8 @@
   "Add Characters from X-Ray": "Añadir personajes de X-Ray",
   "Find Speakers in This Chapter": "Buscar quién habla en este capítulo",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Para los diálogos sin un nombre al lado. Envía el texto que los rodea a {{service}}.",
-  "Speakers found: {{number}}": "Hablantes encontrados: {{number}}"
+  "Speakers found: {{number}}": "Hablantes encontrados: {{number}}",
+  "Assign Voices": "Asignar voces",
+  "Assign": "Asignar",
+  "One each for characters without a voice, your favorites first.": "Una para cada personaje sin voz, primero tus favoritas."
 }

@@ -26,6 +26,7 @@ import { TbArrowBarToRight } from 'react-icons/tb';
 import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
+import { assignVoices } from '@/services/tts/assignVoices';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import type { TTSLoopState } from '@/services/tts/TTSController';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
@@ -382,7 +383,8 @@ const TTSPlayerSheet = ({
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, ttsLang, voiceLanguage, clientsReady, engineOnly]);
+    // The engine can change with the voice, a while after it was picked.
+  }, [isOpen, ttsLang, voiceLanguage, clientsReady, engineOnly, engineOnly && voiceId]);
 
   // The engine picker narrows the list to one section; the text filter (and
   // VoiceList's gender tabs) narrow it further. Same model as the Settings
@@ -462,11 +464,25 @@ const TTSPlayerSheet = ({
   const handleSelectRoleVoice = (voice?: string) => {
     if (!role) return;
     const { [roleLang]: _previous, ...voices } = role.voices;
-    saveRole({ ...role, voices: voice ? { ...voices, [roleLang]: voice } : voices });
+    const { [roleLang]: _given, ...assigned } = role.assigned ?? {};
+    saveRole({
+      ...role,
+      voices: voice ? { ...voices, [roleLang]: voice } : voices,
+      ...(role.assigned && { assigned }),
+    });
     voicePreview.stop();
     if (!isPlaying && voicePreview.pausedReading) onTogglePlay();
     setView('role');
   };
+
+  const assigned =
+    view === 'roles' && hasRoleVoices
+      ? assignVoices(roles.characters, roleLang, voiceGroups, [
+          selectedVoice,
+          voiceId,
+          TTSUtils.getDefaultVoice(roleLang)?.voiceId,
+        ])
+      : roles.characters;
 
   const openVoices = () => {
     // Like the voice library, every visit starts on all engines, unfiltered.
@@ -475,10 +491,16 @@ const TTSPlayerSheet = ({
     setView('voice');
   };
 
+  // The list is about the language being read.
+  const openRoles = () => {
+    setRoleId('');
+    setVoiceLanguage('');
+    setView('roles');
+  };
+
   const handleBack = () => {
     if (view === 'role') {
-      setRoleId('');
-      setView('roles');
+      openRoles();
     } else if (view === 'roles') {
       setRoleId(null);
       setView('voice');
@@ -1052,8 +1074,7 @@ const TTSPlayerSheet = ({
                 }
                 onClick={() => {
                   voicePreview.stop();
-                  setRoleId('');
-                  setView('roles');
+                  openRoles();
                 }}
               />
             </BoxedList>
@@ -1165,6 +1186,11 @@ const TTSPlayerSheet = ({
                   })
               : undefined
           }
+          onAssign={
+            assigned !== roles.characters
+              ? () => saveRoles({ ...roles, characters: assigned })
+              : undefined
+          }
           search={speakerSearch}
         />
       )}
@@ -1182,8 +1208,7 @@ const TTSPlayerSheet = ({
                 ...roles,
                 characters: roles.characters.filter((character) => character !== savedRole),
               });
-              setRoleId('');
-              setView('roles');
+              openRoles();
             })
           }
         />

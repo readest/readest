@@ -3328,5 +3328,8 @@
   "Add Characters from X-Ray": "Προσθήκη χαρακτήρων από το X-Ray",
   "Find Speakers in This Chapter": "Εύρεση ομιλητών στο κεφάλαιο",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Για λόγια χωρίς όνομα δίπλα τους. Το κείμενο γύρω τους στέλνεται στην υπηρεσία {{service}}.",
-  "Speakers found: {{number}}": "Ομιλητές που βρέθηκαν: {{number}}"
+  "Speakers found: {{number}}": "Ομιλητές που βρέθηκαν: {{number}}",
+  "Assign Voices": "Ανάθεση φωνών",
+  "Assign": "Ανάθεση",
+  "One each for characters without a voice, your favorites first.": "Μία για κάθε χαρακτήρα χωρίς φωνή, πρώτα οι αγαπημένες σας."
 }

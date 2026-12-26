@@ -3656,5 +3656,8 @@
   "Add Characters from X-Ray": "إضافة شخصيات من X-Ray",
   "Find Speakers in This Chapter": "البحث عن المتحدثين في هذا الفصل",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "للاقتباسات التي لا يُذكر اسم بجوارها. يُرسل النص المحيط بها إلى {{service}}.",
-  "Speakers found: {{number}}": "المتحدثون الذين تم العثور عليهم: {{number}}"
+  "Speakers found: {{number}}": "المتحدثون الذين تم العثور عليهم: {{number}}",
+  "Assign Voices": "تعيين الأصوات",
+  "Assign": "تعيين",
+  "One each for characters without a voice, your favorites first.": "صوت لكل شخصية ليس لها صوت، مع البدء بأصواتك المفضلة."
 }

@@ -214,6 +214,12 @@ describe('voices and init', () => {
     expect(m.fetchWithAuth).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the gender the server gives a voice', async () => {
+    const voices = [{ ...VOICES[0]!, gender: 'female' }];
+    m.fetchWithAuth.mockResolvedValue(Response.json({ voices }));
+    expect(await provider.getAllVoices()).toEqual(voices);
+  });
+
   it('lists nothing when the server cannot answer and no voices were saved', async () => {
     m.fetchWithAuth.mockRejectedValueOnce(new Error('NOT_CONFIGURED'));
     expect(await provider.getAllVoices()).toEqual([]);

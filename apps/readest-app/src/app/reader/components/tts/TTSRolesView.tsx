@@ -19,6 +19,8 @@ type TTSRolesViewProps = {
   onAdd: () => void;
   // Absent when the X-Ray names nobody else.
   onAddFromXRay?: () => void;
+  // Absent when everyone has a voice, or none is left.
+  onAssign?: () => void;
   // Absent without an AI service of the reader's own.
   search?: SpeakerSearch;
 };
@@ -31,6 +33,7 @@ export const TTSRolesView = ({
   onOpen,
   onAdd,
   onAddFromXRay,
+  onAssign,
   search,
 }: TTSRolesViewProps) => {
   const _ = useTranslation();
@@ -77,6 +80,21 @@ export const TTSRolesView = ({
               className='btn btn-sm btn-ghost eink-bordered shrink-0'
             >
               {search.running ? _('Cancel') : _('Find')}
+            </button>
+          </SettingsRow>
+        </BoxedList>
+      )}
+      {onAssign && (
+        <BoxedList
+          description={_('One each for characters without a voice, your favorites first.')}
+        >
+          <SettingsRow label={_('Assign Voices')}>
+            <button
+              type='button'
+              onClick={onAssign}
+              className='btn btn-sm btn-ghost eink-bordered shrink-0'
+            >
+              {_('Assign')}
             </button>
           </SettingsRow>
         </BoxedList>

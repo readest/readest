@@ -3248,5 +3248,8 @@
   "Add Characters from X-Ray": "X-Rayから登場人物を追加",
   "Find Speakers in This Chapter": "この章の話し手を探す",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "近くに名前がないセリフが対象です。前後の本文を{{service}}に送信します。",
-  "Speakers found: {{number}}": "見つかった話し手：{{number}}"
+  "Speakers found: {{number}}": "見つかった話し手：{{number}}",
+  "Assign Voices": "音声を割り当て",
+  "Assign": "割り当て",
+  "One each for characters without a voice, your favorites first.": "音声のない登場人物に1つずつ、お気に入りから順に割り当てます。"
 }

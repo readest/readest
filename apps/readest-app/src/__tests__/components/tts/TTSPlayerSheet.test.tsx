@@ -1251,7 +1251,7 @@ describe('TTSPlayerSheet', () => {
         viewSettings[key] = value;
         changed();
       });
-      const Player = (extra: { isOpen?: boolean }) => {
+      const Player = (extra: { isOpen?: boolean; voiceId?: string }) => {
         const [, rerender] = React.useReducer((n: number) => n + 1, 0);
         changed = rerender;
         return <TTSPlayerSheet {...props} {...extra} />;
@@ -1260,7 +1260,11 @@ describe('TTSPlayerSheet', () => {
       fireEvent.click(screen.getByLabelText('Voice'));
       await waitFor(() => screen.getByText('Guy'));
       fireEvent.click(screen.getByText('Multi-role Narration'));
-      return { props, close: () => view.rerender(<Player isOpen={false} />) };
+      return {
+        props,
+        close: () => view.rerender(<Player isOpen={false} />),
+        readWith: (voiceId: string) => view.rerender(<Player voiceId={voiceId} />),
+      };
     };
     const type = (label: string, value: string) =>
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -1373,6 +1377,16 @@ describe('TTSPlayerSheet', () => {
       expect(saved()?.characters).toEqual([tom]);
     });
 
+    test('a voice the reader picks is no longer one the app gave', async () => {
+      const given = { ...tom, assigned: { en: 'guy', fr: 'jean' } };
+      viewSettings['ttsRoles'] = { enabled: true, characters: [given] };
+      await open();
+      fireEvent.click(screen.getByText('Tom'));
+      fireEvent.click(screen.getByText('Voice'));
+      fireEvent.click(await waitFor(() => screen.getByText('Guy')));
+      expect(saved()!.characters).toEqual([{ ...tom, assigned: { fr: 'jean' } }]);
+    });
+
     test('Default takes only this language’s voice away', async () => {
       viewSettings['ttsRoles'] = { enabled: false, characters: [anna, tom] };
       await open();
@@ -1419,6 +1433,54 @@ describe('TTSPlayerSheet', () => {
       expect(screen.getByLabelText('Previous Paragraph')).toBeTruthy();
     });
 
+    test('assigns the voices of the engine that took over', async () => {
+      const jean = { id: 'jean', name: 'Jean', lang: 'en-US' };
+      const michel = { id: 'michel', name: 'Michel', lang: 'en-US' };
+      const later = [{ id: 'other-tts', name: 'Other', voices: [michel, jean] }];
+      const onGetVoices = vi.fn().mockResolvedValue(voiceGroups);
+      viewSettings['ttsRoles'] = { enabled: false, characters: [anna] };
+      const { readWith } = await open({ onGetVoices });
+      await screen.findByRole('button', { name: 'Assign' });
+      // The switch to another engine's voice can finish after this page opened.
+      let load = () => {};
+      onGetVoices.mockReturnValue(new Promise((resolve) => (load = () => resolve(later))));
+      await act(async () => readWith('michel'));
+      expect(screen.queryByText('Assign Voices')).toBeNull();
+      await act(async () => load());
+      fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+      expect(saved()?.characters).toMatchObject([{ ...anna, voices: { en: 'jean' } }]);
+    });
+
+    test('assigns voices for the language being read, whatever was picked before', async () => {
+      getBookData.mockReturnValue({
+        book: { title: 'Alice', format: 'EPUB', metadata: { language: ['en', 'fr'] } },
+      });
+      viewSettings['ttsRoles'] = { enabled: false, characters: [anna] };
+      await open();
+      fireEvent.click(screen.getByLabelText('Go Back'));
+      const inFrench = () =>
+        fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'fr' } });
+      inFrench();
+      fireEvent.click(screen.getByText('Multi-role Narration'));
+      fireEvent.click(screen.getByText('Anna'));
+      fireEvent.click(screen.getByText('Voice'));
+      inFrench();
+      for (let i = 0; i < 2; i++) fireEvent.click(screen.getByLabelText('Go Back'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      expect(saved()?.characters).toMatchObject([{ ...anna, voices: { en: expect.any(String) } }]);
+
+      // Deleting a character leads back to the list too.
+      const ivan = { id: 'i', name: 'Ivan', aliases: [], voices: {} };
+      viewSettings['ttsRoles'] = { enabled: false, characters: [anna, ivan] };
+      fireEvent.click(screen.getByText('Anna'));
+      fireEvent.click(screen.getByText('Voice'));
+      inFrench();
+      fireEvent.click(screen.getByLabelText('Go Back'));
+      fireEvent.click(screen.getByText('Delete'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      expect(saved()?.characters).toMatchObject([{ ...ivan, voices: { en: expect.any(String) } }]);
+    });
+
     test('adds the characters the X-Ray knows and the list doesn’t', async () => {
       ai.xray = [
         { name: 'thomas', type: 'character', aliases: [] },
@@ -1453,6 +1515,42 @@ describe('TTSPlayerSheet', () => {
       await act(async () => {});
       expect(screen.queryByText('Add Characters from X-Ray')).toBeNull();
       expect(screen.queryByText('Find Speakers in This Chapter')).toBeNull();
+    });
+
+    test('gives everyone without a voice one of their own', async () => {
+      const groups = [
+        {
+          ...voiceGroups[0]!,
+          voices: [
+            ...voiceGroups[0]!.voices,
+            { id: 'jen', name: 'Jen', lang: 'en-US', disabled: false, gender: 'female' as const },
+          ],
+        },
+      ];
+      const other = {
+        id: 'x',
+        name: 'Other',
+        engine: 'x',
+        voices: [{ id: 'x1', name: 'X', lang: 'en' }],
+      };
+      let load = () => {};
+      const onGetVoices = vi.fn((_lang: string, engineOnly: boolean) =>
+        engineOnly
+          ? new Promise((resolve) => (load = () => resolve(groups)))
+          : Promise.resolve([other, ...groups]),
+      );
+      viewSettings['ttsRoles'] = { enabled: false, characters: [tom, anna] };
+      await open({ onGetVoices });
+      // Not from the voices of every engine, which are still up.
+      expect(screen.queryByText('Assign Voices')).toBeNull();
+      await act(async () => load());
+      fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+      // The reading voice (ava) stays the narration's, and Tom keeps his.
+      expect(saved()).toEqual({
+        enabled: false,
+        characters: [tom, { ...anna, voices: { en: 'jen' }, assigned: { en: 'jen' } }],
+      });
+      expect(screen.queryByText('Assign Voices')).toBeNull();
     });
 
     test('finds who speaks in the chapter with the reader’s AI service', async () => {

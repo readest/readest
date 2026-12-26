@@ -61,8 +61,12 @@ export interface TTSCharacter {
   id: string;
   name: string;
   aliases: string[];
+  /** As the AI that found who speaks read it, for giving them a voice. */
+  gender?: 'female' | 'male';
   /** Voice id by language code (speechLangCode). */
   voices: Record<string, string>;
+  /** Those of them they were given; any other the reader picked. */
+  assigned?: Record<string, string>;
 }
 
 /** A book's characters, each read in a voice of their own when `enabled`. */

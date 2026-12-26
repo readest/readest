@@ -3246,5 +3246,8 @@
   "Add Characters from X-Ray": "X-Ray ནས་མི་སྣ་སྣོན་པ།",
   "Find Speakers in This Chapter": "ལེའུ་འདིའི་སྐད་ཆ་བཤད་མཁན་འཚོལ་བ།",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "འགྲམ་དུ་མིང་མེད་པའི་དྲངས་ཚིག་གི་ཆེད་དུ། དེའི་ཉེ་འཁོར་གྱི་ཡི་གེ་ {{service}} ལ་སྐུར་གྱི་རེད།",
-  "Speakers found: {{number}}": "རྙེད་པའི་སྐད་ཆ་བཤད་མཁན། {{number}}"
+  "Speakers found: {{number}}": "རྙེད་པའི་སྐད་ཆ་བཤད་མཁན། {{number}}",
+  "Assign Voices": "སྐད་སྒྲ་བགོ་བ།",
+  "Assign": "བགོ་བ།",
+  "One each for characters without a voice, your favorites first.": "སྐད་སྒྲ་མེད་པའི་མི་སྣ་རེ་རེར་གཅིག་རེ། ཁྱེད་ཀྱི་དགའ་ཤོས་སྔོན་ལ།"
 }

@@ -3328,5 +3328,8 @@
   "Add Characters from X-Ray": "პერსონაჟების დამატება X-Ray-დან",
   "Find Speakers in This Chapter": "ამ თავში მოსაუბრეების პოვნა",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "ციტატებისთვის, რომელთა გვერდით სახელი არ არის. მათ გარშემო არსებული ტექსტი იგზავნება სერვისში {{service}}.",
-  "Speakers found: {{number}}": "ნაპოვნი მოსაუბრეები: {{number}}"
+  "Speakers found: {{number}}": "ნაპოვნი მოსაუბრეები: {{number}}",
+  "Assign Voices": "ხმების მინიჭება",
+  "Assign": "მინიჭება",
+  "One each for characters without a voice, your favorites first.": "თითო ხმა უხმო პერსონაჟებს, ჯერ თქვენი ფავორიტები."
 }

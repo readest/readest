@@ -3328,5 +3328,8 @@
   "Add Characters from X-Ray": "X-Ray থেকে চরিত্র যোগ করুন",
   "Find Speakers in This Chapter": "এই অধ্যায়ের বক্তাদের খুঁজুন",
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "যেসব উদ্ধৃতির পাশে কোনো নাম নেই, সেগুলোর জন্য। আশপাশের লেখা {{service}}-এ পাঠানো হয়।",
-  "Speakers found: {{number}}": "পাওয়া বক্তা: {{number}}"
+  "Speakers found: {{number}}": "পাওয়া বক্তা: {{number}}",
+  "Assign Voices": "কণ্ঠ নির্ধারণ করুন",
+  "Assign": "নির্ধারণ করুন",
+  "One each for characters without a voice, your favorites first.": "যেসব চরিত্রের কণ্ঠ নেই, তাদের প্রত্যেককে একটি করে, আগে আপনার প্রিয়গুলো।"
 }
