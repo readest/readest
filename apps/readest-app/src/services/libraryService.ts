@@ -2,6 +2,7 @@ import { FileSystem, SaveLibraryBooksOptions } from '@/types/system';
 import { Book } from '@/types/book';
 import { getLibraryFilename } from '@/utils/book';
 import { safeLoadJSON, safeSaveJSON } from './persistence';
+import { isRemoteBookRowNewer, mergeBookMetadata } from './sync/file/merge';
 
 export async function loadLibraryBooks(
   fs: FileSystem,
@@ -22,6 +23,20 @@ export async function loadLibraryBooks(
 
   return books;
 }
+
+/**
+ * The row to save for a book. Every window and tab saves the whole library as
+ * it last knew it, so its rows can be older than those on disk: what another
+ * one changed since then stays (#9642).
+ */
+const mergeWithDisk = (book: Book, onDisk: Book): Book => {
+  // A date in the future is a wrong clock, not a newer change.
+  const saved = onDisk.updatedAt > Date.now() ? { ...onDisk, updatedAt: 0 } : onDisk;
+  if (!isRemoteBookRowNewer(book, saved)) return book;
+  return saved.updatedAt > book.updatedAt
+    ? mergeBookMetadata(saved, book)
+    : mergeBookMetadata(book, saved);
+};
 
 export async function saveLibraryBooks(
   fs: FileSystem,
@@ -59,7 +74,8 @@ export async function saveLibraryBooks(
       }
       if (book.updatedAt < onDisk.deletedAt) continue;
     }
-    merged.set(book.hash, book); // incoming wins per hash
+    const bothLive = onDisk && !onDisk.deletedAt && !book.deletedAt;
+    merged.set(book.hash, bothLive ? mergeWithDisk(book, onDisk) : book);
   }
   await safeSaveJSON(fs, getLibraryFilename(), 'Books', Array.from(merged.values()));
 }

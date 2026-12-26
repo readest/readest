@@ -253,6 +253,68 @@ export function libraryTests(getService: () => AppService) {
       expect(loaded[0]!.updatedAt).toBe(6000);
     });
 
+    // Every window saves the whole library as it last knew it (#9642).
+    describe('changes saved by another window', () => {
+      const HOUR = 3_600_000;
+      const opened = Date.now() - 10 * HOUR;
+      const loaded = (hash: string, over: Partial<Book> = {}) =>
+        makeBook({ hash, updatedAt: opened, ...over });
+
+      it('should keep them for a book this window has not changed', async () => {
+        const service = getService();
+        const [read, other] = [loaded('read'), loaded('other')];
+        const finishedAt = opened + HOUR;
+        const finished: Book = {
+          ...other,
+          readingStatus: 'finished',
+          readingStatusUpdatedAt: finishedAt,
+          downloadedAt: finishedAt,
+          updatedAt: finishedAt,
+        };
+        await service.saveLibraryBooks([read, finished]);
+
+        const progress: [number, number] = [5, 10];
+        await service.saveLibraryBooks([
+          { ...read, progress, updatedAt: opened + 2 * HOUR },
+          other,
+        ]);
+
+        const [first, second] = await service.loadLibraryBooks();
+        expect(first).toMatchObject({ hash: 'read', progress });
+        expect(second).toMatchObject({
+          readingStatus: 'finished',
+          readingStatusUpdatedAt: finishedAt,
+          downloadedAt: finishedAt,
+          updatedAt: finishedAt,
+        });
+      });
+
+      it('should keep them for a book this window has changed since', async () => {
+        const service = getService();
+        const book = loaded('shared');
+        const [at, progress] = [opened + HOUR, [5, 10] as [number, number]];
+        const edited = { groupId: 'g1', groupName: 'Shelf', groupUpdatedAt: at, updatedAt: at };
+        const status = { readingStatus: 'finished', readingStatusUpdatedAt: at } as const;
+        await service.saveLibraryBooks([{ ...book, ...edited, ...status }]);
+
+        await service.saveLibraryBooks([{ ...book, progress, updatedAt: at + HOUR }]);
+
+        const [saved] = await service.loadLibraryBooks();
+        expect(saved).toMatchObject({ ...edited, ...status, progress, updatedAt: at + HOUR });
+      });
+
+      it('should still save a change to a book dated in the future', async () => {
+        const service = getService();
+        const book = loaded('wrong-clock', { updatedAt: Date.now() + HOUR, progress: [1, 10] });
+        await service.saveLibraryBooks([book]);
+
+        const progress: [number, number] = [5, 10];
+        await service.saveLibraryBooks([{ ...book, progress, updatedAt: Date.now() }]);
+
+        expect((await service.loadLibraryBooks())[0]!.progress).toEqual(progress);
+      });
+    });
+
     it('should let the incoming row win on a hash conflict (modify in place)', async () => {
       const service = getService();
       await service.saveLibraryBooks([makeBook({ hash: 'a', title: 'old' })]);
