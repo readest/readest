@@ -45,7 +45,7 @@ interface VoiceCalibration {
 
 const measured = new LRUCache<string, number>(2048);
 const provisional = new Set<string>();
-// A sentence read in several parts, by its key: theirs.
+// A sentence read in several parts, by its partsKey: their durationKeys.
 const partsOf = new LRUCache<string, string[]>(2048);
 // In-memory calibration mirror; localStorage is best-effort persistence.
 let calibrations: Record<string, VoiceCalibration> | null = null;
@@ -58,6 +58,10 @@ const normalizeText = (text: string): string =>
 
 const durationKey = (voiceId: string, text: string): string =>
   md5(`${voiceId}|${normalizeText(text)}`);
+
+// The parts of a sentence come without the space between them.
+const partsKey = (voiceId: string, text: string): string =>
+  durationKey(voiceId, normalizeText(text).replaceAll(' ', ''));
 
 const loadCalibrations = (): Record<string, VoiceCalibration> => {
   if (calibrations) return calibrations;
@@ -110,7 +114,7 @@ export const recordMeasuredDuration = (voiceId: string, text: string, seconds: n
   measured.set(key, seconds);
   provisional.delete(key);
   // Read whole this time.
-  partsOf.delete(key);
+  partsOf.delete(partsKey(voiceId, text));
 };
 
 // Word-boundary-derived durations are close but not canonical; keep them only
@@ -128,17 +132,16 @@ export const recordProvisionalDuration = (voiceId: string, text: string, seconds
 export const recordParts = (voiceId: string, parts: { voiceId: string; text: string }[]): void => {
   const text = parts.map((part) => part.text).join('');
   partsOf.set(
-    durationKey(voiceId, text),
+    partsKey(voiceId, text),
     parts.map((part) => durationKey(part.voiceId, part.text)),
   );
 };
 
 export const getMeasuredDuration = (voiceId: string, text: string): number | undefined => {
-  const key = durationKey(voiceId, text);
-  const parts = partsOf.get(key)?.map((part) => measured.get(part));
+  const parts = partsOf.get(partsKey(voiceId, text))?.map((part) => measured.get(part));
   return parts?.every((seconds) => seconds !== undefined)
     ? parts.reduce((sum, seconds) => sum! + seconds!, 0)
-    : measured.get(key);
+    : measured.get(durationKey(voiceId, text));
 };
 
 // Bulk provisional hydration from the persistent audio cache: `durations`
