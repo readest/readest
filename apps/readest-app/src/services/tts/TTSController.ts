@@ -127,16 +127,33 @@ const isSpeakable = (text: string) => {
   return trimmed.length > 0 && !/^[\p{P}\p{S}\s]+$/u.test(trimmed);
 };
 
-// A sentence's text without Word Lens glosses: only the view holds them, and a
-// download's copy of the section must give the same text.
-const bookText = (range: Range) => {
+// A sentence's text, with what `shown` makes of each Word Lens gloss in it.
+const textWithGlosses = (range: Range, shown: (gloss: string) => string) => {
   const root = range.commonAncestorContainer;
   if (root.nodeType !== Node.ELEMENT_NODE || !(root as Element).querySelector('ruby.wl-gloss')) {
     return range.toString();
   }
   const fragment = range.cloneContents();
-  for (const gloss of fragment.querySelectorAll('ruby.wl-gloss > rt')) gloss.remove();
+  for (const gloss of fragment.querySelectorAll('ruby.wl-gloss > rt')) {
+    gloss.textContent = shown(gloss.textContent ?? '');
+  }
   return fragment.textContent ?? '';
+};
+
+// Without them: only the view holds glosses, and a download's copy of the
+// section must give the same text.
+const bookText = (range: Range) => textWithGlosses(range, () => '');
+
+// Glosses in parentheses, which are no readings to skip: until those are out, a
+// code point no text can hold (a Unicode noncharacter) stands for each.
+const lyricText = (range: Range, skipReadings: boolean) => {
+  const glosses: string[] = [];
+  const text = textWithGlosses(range, (gloss) => {
+    glosses.push(gloss);
+    return '\uFDD0';
+  });
+  const read = skipReadings ? stripInlineReadingAnnotations(text) : text;
+  return read.replaceAll('\uFDD0', () => ` (${glosses.shift()})`);
 };
 
 // A sentence in its section's cache manifest. Listening and a chapter
@@ -1437,6 +1454,7 @@ export class TTSController extends EventTarget {
         sentences.push({
           ...entry,
           text: this.#skipInlineAnnotations ? stripInlineReadingAnnotations(text) : text,
+          lyric: lyricText(entry.range, this.#skipInlineAnnotations),
         });
       }
     }
@@ -1748,7 +1766,8 @@ export class TTSController extends EventTarget {
     const lines: string[] = [];
     for (let i = 0; i < (narration?.sentences.length ?? timeline.length); i++) {
       const sentence = narration ? narration.sentences[i] : timeline.sentenceAt(i);
-      lines.push(normalizeLyricText(sentence?.text ?? ''));
+      const lyric = narration ? undefined : timeline.sentenceAt(i)?.lyric;
+      lines.push(normalizeLyricText(lyric ?? sentence?.text ?? ''));
     }
     return { sectionIndex: this.#ttsSectionIndex, sheet: this.#ttsDocSheet, lines };
   }
