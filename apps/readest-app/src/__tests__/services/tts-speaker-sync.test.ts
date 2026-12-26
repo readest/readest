@@ -22,6 +22,7 @@ const device = async () => {
   } as unknown as AppService;
   const listings = new Map<string, Set<string> | null>();
   return {
+    appService,
     files,
     writes,
     known: () => JSON.parse(files.get(PATH) ?? '{}'),
@@ -54,6 +55,11 @@ beforeEach(() => {
   now = 1000;
   vi.spyOn(Date, 'now').mockImplementation(() => now++);
 });
+
+const destinations = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('@/services/sync/bookData/destinationsFor', () => ({
+  getBookDataDestinations: destinations.get,
+}));
 
 describe('who speaks in a book, on every device', () => {
   test('what was found and picked on one device is there on a new one', async () => {
@@ -225,6 +231,7 @@ describe('who speaks in a book, on every device', () => {
   test.each([
     '{"sections":{"1":{"found":{"p":1}}}}',
     '{"sections":{},"synced":[1]}',
+    '{"sections":{"1":{"found":{"p":[{"0":"tom","1":1}]},"picked":{}}},"synced":[]}',
     '{"sections":',
   ])('a file that isn’t whole is asked for again, and spoils nothing: %s', async (body) => {
     const cloud = store();
@@ -270,5 +277,25 @@ describe('who speaks in a book, on every device', () => {
     await tablet.open(webdav, readest);
     await laptop.open(readest);
     expect(laptop.known()[1]).toEqual({ p: ['tom'] });
+  });
+
+  test('rounds take turns, but one that never ends holds the next up only for a while', async () => {
+    vi.useFakeTimers();
+    try {
+      const { syncBookSpeakers } = await import('@/services/tts/speakerSync');
+      const cloud = store();
+      cloud.list.mockReturnValueOnce(new Promise(() => {}));
+      destinations.get.mockResolvedValue([cloud]);
+      const { appService } = await device();
+      void syncBookSpeakers(appService, BOOK, true);
+      const next = syncBookSpeakers(appService, BOOK, true);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(cloud.list).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(cloud.list).toHaveBeenCalledTimes(2);
+      expect(await next).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

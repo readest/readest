@@ -65,7 +65,8 @@ const areAnswers = (answers: Answers) =>
   Object.values(answers).every((paragraph) =>
     paragraph.every(
       (answer) =>
-        answer === null || (typeof answer[0] === 'string' && typeof answer[1] === 'number'),
+        answer === null ||
+        (Array.isArray(answer) && typeof answer[0] === 'string' && typeof answer[1] === 'number'),
     ),
   );
 
@@ -197,7 +198,9 @@ export const syncSpeakers = async (
 
 // What each destination holds of a book, from the last pull on.
 const listingsOf = new Map<string, BookDataListings>();
-// One round after another, so two never upload the same file at once.
+// One round after another, so two never upload the same file at once. A request
+// that never ends holds the next one up only this long.
+const ROUND_LIMIT_MS = 60_000;
 let round: Promise<unknown> = Promise.resolve();
 
 /** Syncs who speaks in a book with every place its Book Data goes. Whether something came in. */
@@ -206,7 +209,8 @@ export const syncBookSpeakers = (
   bookHash: string,
   pull: boolean,
 ): Promise<boolean> => {
-  const next = round.then(async () => {
+  const turn = Promise.race([round, new Promise((resolve) => setTimeout(resolve, ROUND_LIMIT_MS))]);
+  const next = turn.then(async () => {
     try {
       // Lazy: the sync modules stay out of Read Aloud's module graph.
       const { getBookDataDestinations } = await import('@/services/sync/bookData/destinationsFor');
