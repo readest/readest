@@ -32,6 +32,7 @@ const TURN_TIMEOUT_MS = 10_000;
 export class WebDatabaseService implements DatabaseService {
   private db?: WasmDatabase;
   private opening?: Promise<WasmDatabase>;
+  private closing = Promise.resolve();
   private unlock = () => {};
   private wanted = false;
   private readOnly = false;
@@ -91,18 +92,15 @@ export class WebDatabaseService implements DatabaseService {
     }
   }
 
-  private async closeFile(): Promise<void> {
-    const db = this.db;
-    const unlock = this.unlock;
-    if (!db) return;
-    this.db = undefined;
-    this.opening = undefined;
-    this.wanted = false;
-    try {
-      await db.close();
-    } finally {
-      unlock();
+  private closeFile(): Promise<void> {
+    const { db } = this;
+    if (db) {
+      this.db = undefined;
+      this.opening = undefined;
+      this.wanted = false;
+      this.closing = (async () => db.close())().finally(this.unlock);
     }
+    return this.closing;
   }
 
   private yieldFile() {
