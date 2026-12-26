@@ -59,12 +59,18 @@ describe('handwriting width slider in Chromium', () => {
     }
   }
 
-  it('keeps the marker broad on a tablet', async () => {
+  it('steps the marker below the narrowest preset and still accepts broad strokes', async () => {
     await page.viewport(1024, 768);
     h.isEink = false;
     render(<Options marker />);
     const slider = screen.getByRole('slider', { name: 'Pen Size' }) as HTMLInputElement;
-    expect(slider.min).toBe('0.02');
+    fireEvent.change(slider, { target: { value: '0.0055' } });
+    const decrease = screen.getByRole('button', { name: 'Decrease' });
+    fireEvent.click(decrease);
+    expect(slider.value).toBe('0.005');
+    expect(decrease.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }));
+    expect(slider.value).toBe('0.0055');
     fireEvent.change(slider, { target: { value: '0.04' } });
     expect(slider.value).toBe('0.04');
   });
