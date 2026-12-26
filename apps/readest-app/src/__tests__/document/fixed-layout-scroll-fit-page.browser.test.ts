@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
 
 import 'foliate-js/fixed-layout.js';
@@ -161,10 +161,15 @@ describe('Fit Page in vertical scrolling', () => {
 
   it('turns one page for a wheel gesture, however long its momentum', async () => {
     await mount();
+    // Timed, so that it is one gesture on a busy machine too.
+    const start = performance.now();
+    const clock = vi.spyOn(performance, 'now');
     for (let i = 0; i < 12; i++) {
+      clock.mockReturnValue(start + i * 30);
       expect(wheel(80).defaultPrevented).toBe(true);
       await pause(30);
     }
+    clock.mockRestore();
     await settle();
     expect(shown()).toEqual(wholePage(1));
 
