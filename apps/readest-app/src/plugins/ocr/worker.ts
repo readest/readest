@@ -11,8 +11,10 @@ let pending = Promise.resolve();
 
 startPluginWorkerServer(self, {
   recognize: ({ image, page, options }, context) => {
-    // Cancellation settles the caller immediately. Serialize worker jobs too,
-    // so an inference finishing after cancellation cannot overlap the next page.
+    // Release cancelled bitmaps even while the previous page waits for a model.
+    if (typeof image !== 'string' && 'close' in image)
+      context.signal.addEventListener('abort', () => image.close(), { once: true });
+    // Keep inference serial even when the cancelled caller has already returned.
     const run = pending.then(async () => {
       let source = image;
       try {
