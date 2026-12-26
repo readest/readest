@@ -11,6 +11,7 @@ vi.mock('@/services/dictionaries/providers/contextProvider', () => ({
 }));
 
 import { askGenders } from '@/services/xray/genders';
+import { estimateTokens } from '@/services/xray/tokens';
 import type { XRayEntity } from '@/services/xray/types';
 
 const person = (name: string, aliases: string[] = []): XRayEntity => ({
@@ -63,6 +64,23 @@ describe('askGenders', () => {
       false,
       true,
     ]);
+  });
+
+  it('asks about fewer at once when much is known of them', async () => {
+    // An on-device model has 4,096 tokens for the prompt and its reply.
+    h.generate.mockResolvedValue('{"entities": []}');
+    const people = Array.from({ length: 20 }, (_, i) => ({
+      ...person(`P${i}`),
+      description: '她是府里的人。'.repeat(i % 2 ? 30 : 10),
+    }));
+    await askGenders(people);
+    const prompts = h.generate.mock.calls.map(([, { prompt }]) => prompt as string);
+    expect(Math.max(...prompts.map(estimateTokens))).toBeLessThanOrEqual(1024);
+    expect(
+      prompts.flatMap((prompt) =>
+        JSON.parse(prompt).characters.map(({ name }: { name: string }) => name),
+      ),
+    ).toEqual(people.map(({ name }) => name));
   });
 
   it('knows none when the AI can’t be asked', async () => {
