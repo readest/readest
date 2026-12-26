@@ -95,6 +95,13 @@ const POPULAR_CATALOGS: OPDSCatalog[] = [
     description: _('Free public-domain books, comics, magazines and puzzles'),
     icon: '🔥',
   },
+  {
+    id: 'redlectern',
+    name: 'RedLectern',
+    url: 'https://redlectern.com/opds',
+    description: _('Free classic books in 22 languages'),
+    icon: '🏮',
+  },
 ];
 
 async function validateOPDSCatalog(
@@ -207,6 +214,12 @@ function CatalogCard({
     disabled: !reorderable,
   });
 
+  const hasDefaultDescription = POPULAR_CATALOGS.some(
+    (entry) =>
+      entry.url === catalog.url &&
+      entry.icon === catalog.icon &&
+      entry.description === catalog.description,
+  );
   const newBooks = getNewBooks(catalog);
   const lastCheckedAt = subState?.lastCheckedAt ?? 0;
   const failedCount = newBooks === 'download' ? (subState?.failedEntries.length ?? 0) : 0;
@@ -322,7 +335,7 @@ function CatalogCard({
             regardless of description length. */}
         {catalog.description && (
           <p className='text-base-content/70 line-clamp-1 text-xs leading-relaxed'>
-            {catalog.description}
+            {hasDefaultDescription ? _(catalog.description) : catalog.description}
           </p>
         )}
 

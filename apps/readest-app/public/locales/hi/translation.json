@@ -2537,6 +2537,7 @@
   "Reset to Default": "डिफ़ॉल्ट पर रीसेट करें",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "अपनी API कुंजी के साथ अनुवाद सेवाएँ जोड़ें, और ऐसे प्रॉम्प्ट जोड़ें जो AI अनुवादकों को बताएँ कि अनुवाद कैसे करना है।",
   "Prompts": "प्रॉम्प्ट",
+  "Could not save translations to the local cache.": "अनुवादों को स्थानीय कैश में सहेजा नहीं जा सका।",
   "Check the API key for {{name}}": "{{name}} के लिए API कुंजी जाँचें",
   "Translation Prompt": "अनुवाद प्रॉम्प्ट",
   "App only": "केवल ऐप में",
@@ -3075,6 +3076,7 @@
   "Over 50,000 free ebooks": "50,000 से अधिक मुफ़्त ई-बुक्स",
   "Free ebooks from authors who have \"unglued\" their books": "उन लेखकों की मुफ़्त ई-बुक्स जिन्होंने अपनी किताबें “मुक्त” कर दी हैं",
   "Free public-domain books, comics, magazines and puzzles": "सार्वजनिक डोमेन की मुफ़्त किताबें, कॉमिक्स, पत्रिकाएँ और पहेलियाँ",
+  "Free classic books in 22 languages": "22 भाषाओं में मुफ़्त क्लासिक किताबें",
   "Sync Settings": "सिंक सेटिंग्स",
   "Share as QR Code": "QR कोड के रूप में साझा करें",
   "Show a QR code for the selected text": "चयनित टेक्स्ट का QR कोड दिखाएँ",
@@ -3330,10 +3332,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "उन उद्धरणों के लिए जिनके पास कोई नाम नहीं है। उनके आसपास का पाठ {{service}} को भेजा जाता है।",
   "Speakers found: {{number}}": "मिले वक्ता: {{number}}",
   "Assign Voices": "आवाज़ें असाइन करें",
+  "Finding genders…": "लिंग पता किए जा रहे हैं…",
   "Assign": "असाइन करें",
   "One each for characters without a voice, your favorites first.": "बिना आवाज़ वाले हर पात्र के लिए एक, आपकी पसंदीदा आवाज़ें पहले।",
   "Find Speakers in the Book": "किताब में वक्ता खोजें",
   "Skips chapters already searched": "पहले खोजे गए अध्याय छोड़ देता है",
   "Reading Voice": "पढ़ने की आवाज़",
-  "Change Speaker": "वक्ता बदलें"
+  "Change Speaker": "वक्ता बदलें",
+  "Installing…": "इंस्टॉल हो रहा है…"
 }

@@ -2537,6 +2537,7 @@
   "Reset to Default": "ნაგულისხმევზე დაბრუნება",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "დაამატეთ თარგმანის სერვისები თქვენი საკუთარი API გასაღებით და პრომპტები, რომლებიც AI მთარგმნელებს ეუბნება, როგორ თარგმნონ.",
   "Prompts": "პრომპტები",
+  "Could not save translations to the local cache.": "თარგმანები ადგილობრივ ქეშში ვერ შეინახა.",
   "Check the API key for {{name}}": "შეამოწმეთ API გასაღები: {{name}}",
   "Translation Prompt": "თარგმანის პრომპტი",
   "App only": "მხოლოდ აპში",
@@ -3075,6 +3076,7 @@
   "Over 50,000 free ebooks": "50 000-ზე მეტი უფასო ელწიგნი",
   "Free ebooks from authors who have \"unglued\" their books": "უფასო ელწიგნები, რომლებიც ავტორებმა „გაათავისუფლეს“",
   "Free public-domain books, comics, magazines and puzzles": "უფასო საჯარო დომენი: წიგნი, კომიქსი, ჟურნალი, თავსატეხი",
+  "Free classic books in 22 languages": "უფასო კლასიკა 22 ენაზე",
   "Sync Settings": "სინქრონიზაცია",
   "Share as QR Code": "გაზიარება QR კოდად",
   "Show a QR code for the selected text": "მონიშნული ტექსტის QR კოდის ჩვენება",
@@ -3330,10 +3332,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "ციტატებისთვის, რომელთა გვერდით სახელი არ არის. მათ გარშემო არსებული ტექსტი იგზავნება სერვისში {{service}}.",
   "Speakers found: {{number}}": "ნაპოვნი მოსაუბრეები: {{number}}",
   "Assign Voices": "ხმების მინიჭება",
+  "Finding genders…": "სქესის დადგენა…",
   "Assign": "მინიჭება",
   "One each for characters without a voice, your favorites first.": "თითო ხმა უხმო პერსონაჟებს, ჯერ თქვენი ფავორიტები.",
   "Find Speakers in the Book": "წიგნში მოსაუბრეების პოვნა",
   "Skips chapters already searched": "გამოტოვებს უკვე მოძიებულ თავებს",
   "Reading Voice": "კითხვის ხმა",
-  "Change Speaker": "მოსაუბრის შეცვლა"
+  "Change Speaker": "მოსაუბრის შეცვლა",
+  "Installing…": "ინსტალირდება…"
 }

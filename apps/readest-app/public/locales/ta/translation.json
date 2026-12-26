@@ -2537,6 +2537,7 @@
   "Reset to Default": "இயல்புநிலைக்கு மீட்டமைக்கவும்",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "உங்கள் சொந்த API விசையுடன் மொழிபெயர்ப்பு சேவைகளையும், AI மொழிபெயர்ப்பாளர்களுக்கு எப்படி மொழிபெயர்க்க வேண்டும் என்று சொல்லும் ப்ராம்ப்ட்களையும் சேர்க்கவும்.",
   "Prompts": "ப்ராம்ப்ட்கள்",
+  "Could not save translations to the local cache.": "மொழிபெயர்ப்புகளை உள்ளூர் தற்காலிகச் சேமிப்பில் சேமிக்க முடியவில்லை.",
   "Check the API key for {{name}}": "{{name}}க்கான API விசையைச் சரிபார்க்கவும்",
   "Translation Prompt": "மொழிபெயர்ப்பு ப்ராம்ப்ட்",
   "App only": "பயன்பாட்டில் மட்டும்",
@@ -3075,6 +3076,7 @@
   "Over 50,000 free ebooks": "50,000-க்கும் மேற்பட்ட இலவச மின்னூல்கள்",
   "Free ebooks from authors who have \"unglued\" their books": "எழுத்தாளர்கள் “விடுவித்த” இலவச மின்னூல்கள்",
   "Free public-domain books, comics, magazines and puzzles": "இலவச பொதுக் கள நூல்கள், காமிக்ஸ், இதழ்கள், புதிர்கள்",
+  "Free classic books in 22 languages": "22 மொழிகளில் இலவசச் செவ்வியல் நூல்கள்",
   "Sync Settings": "ஒத்திசைவு அமைப்புகள்",
   "Share as QR Code": "QR குறியீடாகப் பகிர்",
   "Show a QR code for the selected text": "தேர்ந்தெடுத்த உரைக்கான QR குறியீட்டைக் காட்டு",
@@ -3330,10 +3332,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "அருகில் பெயர் இல்லாத மேற்கோள்களுக்கு. அவற்றைச் சுற்றியுள்ள உரை {{service}}க்கு அனுப்பப்படும்.",
   "Speakers found: {{number}}": "கண்டறியப்பட்ட பேசுபவர்கள்: {{number}}",
   "Assign Voices": "குரல்களை ஒதுக்கு",
+  "Finding genders…": "பாலினங்களைக் கண்டறிகிறது…",
   "Assign": "ஒதுக்கு",
   "One each for characters without a voice, your favorites first.": "குரல் இல்லாத ஒவ்வொரு கதாபாத்திரத்திற்கும் ஒன்று, உங்கள் பிடித்தவை முதலில்.",
   "Find Speakers in the Book": "புத்தகத்தில் பேசுபவர்களைக் கண்டறி",
   "Skips chapters already searched": "ஏற்கனவே தேடிய அத்தியாயங்களைத் தவிர்க்கும்",
   "Reading Voice": "வாசிப்புக் குரல்",
-  "Change Speaker": "பேசுபவரை மாற்று"
+  "Change Speaker": "பேசுபவரை மாற்று",
+  "Installing…": "நிறுவப்படுகிறது…"
 }

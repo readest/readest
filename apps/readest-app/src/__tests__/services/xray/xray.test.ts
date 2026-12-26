@@ -67,10 +67,11 @@ import { readPassages, type XRayPassage } from '@/services/xray/bookText';
 import { extractXRay, groundXRay } from '@/services/xray/extract';
 import { estimateTokens } from '@/services/xray/tokens';
 import { XRay } from '@/services/xray/snapshot';
-import { cfiOfMention, findMentions } from '@/services/xray/mentions';
+import { cfiOfMention, countMentions, findMentions } from '@/services/xray/mentions';
 import { __resetXRayStoreForTests } from '@/services/xray/store';
 import {
   clearBookXRay,
+  countBookMentions,
   getBookMentions,
   getBookXRay,
   stopXRayUpdate,
@@ -159,6 +160,61 @@ describe('a book without text, such as a comic', () => {
   });
 });
 
+describe('counting mentions', () => {
+  it('reads on from the page, then back, until it has enough', async () => {
+    // About 130,000 characters each.
+    const names = ['Anna', 'Boris', 'Clara', 'Dmitri', 'Elena'];
+    const long = createBook(
+      1,
+      names.map((name) => `${name} left. `.padEnd(130_000, 'and so on ')),
+    );
+    const people = names.map((name) => [name]);
+    const readFrom = async (section: number) => {
+      long.parsed.length = 0;
+      return [await countMentions(long.bookDoc, pageAt(section), people), [...long.parsed]];
+    };
+    expect(await readFrom(1)).toEqual([
+      [0, 1, 1, 1, 0],
+      [1, 2, 3],
+    ]);
+    expect(await readFrom(4)).toEqual([
+      [0, 0, 1, 1, 1],
+      [4, 3, 2],
+    ]);
+  });
+
+  it('stops within a chapter that is longer than enough', async () => {
+    const whole = createBook(1, [`${'Anna left. '.padEnd(300_000, 'and so on ')} Boris stayed.`]);
+    await expect(countMentions(whole.bookDoc, pageAt(0), [['Anna'], ['Boris']])).resolves.toEqual([
+      1, 0,
+    ]);
+    // Where it stops, a part of a name is no name, and a whole one is.
+    const cut = (names: string) =>
+      countMentions(createBook(1, [`${'x '.repeat(149_999)}${names} left.`]).bookDoc, pageAt(0), [
+        ['Bo'],
+        ['Bor'],
+      ]);
+    await expect(cut('Boris')).resolves.toEqual([0, 0]);
+    await expect(cut('Bor')).resolves.toEqual([0, 0]);
+    await expect(cut('Bo')).resolves.toEqual([1, 0]);
+  });
+
+  it('counts by id, for the open book', async () => {
+    h.bookData['bookDoc'] = createBook(60).bookDoc;
+    h.location = pageAt(1);
+    const cast = [
+      { id: 'a', name: 'Anna', aliases: [] },
+      { id: 'b', name: 'Borya', aliases: ['Boris'] },
+      { id: 'c', name: 'Clara', aliases: [] },
+    ];
+    expect([...(await countBookMentions(BOOK, cast))]).toEqual([
+      ['a', 180],
+      ['b', 180],
+      ['c', 0],
+    ]);
+  });
+});
+
 describe('front matter', () => {
   it('is left out of passages and mentions', async () => {
     const pages = [
@@ -189,6 +245,9 @@ describe('front matter', () => {
     const { count, mentions } = await findMentions(bookDoc, pageAt(4, 5), ['Anna'], 5);
     expect(count).toBe(3);
     expect(mentions[0]!.text).toBe('About Anna');
+    await expect(
+      countMentions(bookDoc, pageAt(4, 5), [['Anna'], ['Bo', 'Boris'], ['Ivan']]),
+    ).resolves.toEqual([3, 1, 0]);
   });
 
   it('keeps a story that starts at the first section', async () => {

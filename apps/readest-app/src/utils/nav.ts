@@ -116,22 +116,28 @@ export const ensureMainLibraryWindow = async (appService: AppService) => {
   });
 };
 
+const getReaderUrl = (bookIds: string[], queryParams?: string) => {
+  const ids = bookIds.join(BOOK_IDS_SEPARATOR);
+  if (isWebAppPlatform() && !isPWA()) {
+    return `/reader/${ids}${queryParams ? `?${queryParams}` : ''}`;
+  }
+  const params = new URLSearchParams(queryParams || '');
+  params.set('ids', ids);
+  return `/reader?${params.toString()}`;
+};
+
+/** Open the reader in a new browser tab. False when the browser blocked it. */
+export const openReaderTab = (bookIds: string[]) => !!window.open(getReaderUrl(bookIds), '_blank');
+
 export const navigateToReader = (
   router: ReturnType<typeof useRouter>,
   bookIds: string[],
   queryParams?: string,
   navOptions?: { scroll?: boolean; replace?: boolean },
 ) => {
-  const ids = bookIds.join(BOOK_IDS_SEPARATOR);
-  const navigate = (url: string) =>
-    navOptions?.replace ? router.replace(url, navOptions) : router.push(url, navOptions);
-  if (isWebAppPlatform() && !isPWA()) {
-    navigate(`/reader/${ids}${queryParams ? `?${queryParams}` : ''}`);
-  } else {
-    const params = new URLSearchParams(queryParams || '');
-    params.set('ids', ids);
-    navigate(`/reader?${params.toString()}`);
-  }
+  const url = getReaderUrl(bookIds, queryParams);
+  if (navOptions?.replace) router.replace(url, navOptions);
+  else router.push(url, navOptions);
 };
 
 export const navigateToLogin = (router: ReturnType<typeof useRouter>) => {

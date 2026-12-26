@@ -2669,6 +2669,7 @@
   "Reset to Default": "Скинути до типових",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Додавайте сервіси перекладу з власним ключем API та промпти, які підказують ШІ-перекладачам, як перекладати.",
   "Prompts": "Промпти",
+  "Could not save translations to the local cache.": "Не вдалося зберегти переклади в локальному кеші.",
   "Check the API key for {{name}}": "Перевірте ключ API для {{name}}",
   "Translation Prompt": "Промпт перекладу",
   "App only": "Лише в застосунку",
@@ -3235,6 +3236,7 @@
   "Over 50,000 free ebooks": "Понад 50 000 безкоштовних електронних книг",
   "Free ebooks from authors who have \"unglued\" their books": "Безкоштовні електронні книги від авторів, які «звільнили» свої книги",
   "Free public-domain books, comics, magazines and puzzles": "Безкоштовні книги, комікси, журнали та головоломки із суспільного надбання",
+  "Free classic books in 22 languages": "Безкоштовна класика 22 мовами",
   "Sync Settings": "Синхронізація",
   "Share as QR Code": "Поділитися як QR-код",
   "Show a QR code for the selected text": "Показати QR-код для виділеного тексту",
@@ -3494,10 +3496,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Для реплік, біля яких немає імені. Текст навколо них надсилається до {{service}}.",
   "Speakers found: {{number}}": "Знайдено мовців: {{number}}",
   "Assign Voices": "Призначити голоси",
+  "Finding genders…": "Визначення статі…",
   "Assign": "Призначити",
   "One each for characters without a voice, your favorites first.": "По одному для персонажів без голосу, спочатку вибрані.",
   "Find Speakers in the Book": "Знайти мовців у книзі",
   "Skips chapters already searched": "Пропускає вже переглянуті розділи",
   "Reading Voice": "Голос читання",
-  "Change Speaker": "Змінити мовця"
+  "Change Speaker": "Змінити мовця",
+  "Installing…": "Встановлення…"
 }

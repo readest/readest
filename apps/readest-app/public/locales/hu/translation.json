@@ -2537,6 +2537,7 @@
   "Reset to Default": "Visszaállítás alapértelmezettre",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Adjon hozzá fordítási szolgáltatásokat a saját API-kulcsával, valamint promptokat, amelyek megmondják az AI-fordítóknak, hogyan fordítsanak.",
   "Prompts": "Promptok",
+  "Could not save translations to the local cache.": "Nem sikerült menteni a fordításokat a helyi gyorsítótárba.",
   "Check the API key for {{name}}": "Ellenőrizze a(z) {{name}} API-kulcsát",
   "Translation Prompt": "Fordítási prompt",
   "App only": "Csak az alkalmazásban",
@@ -3075,6 +3076,7 @@
   "Over 50,000 free ebooks": "Több mint 50 000 ingyenes e-könyv",
   "Free ebooks from authors who have \"unglued\" their books": "Ingyenes e-könyvek, amelyeket szerzőik „felszabadítottak”",
   "Free public-domain books, comics, magazines and puzzles": "Ingyenes közkincs könyvek, képregények, lapok, rejtvények",
+  "Free classic books in 22 languages": "Ingyenes klasszikusok 22 nyelven",
   "Sync Settings": "Szinkronizálási beállítások",
   "Share as QR Code": "Megosztás QR-kódként",
   "Show a QR code for the selected text": "QR-kód megjelenítése a kijelölt szöveghez",
@@ -3330,10 +3332,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Azokhoz az idézetekhez, amelyek mellett nincs név. A körülöttük lévő szöveget elküldi ide: {{service}}.",
   "Speakers found: {{number}}": "Talált beszélők: {{number}}",
   "Assign Voices": "Hangok kiosztása",
+  "Finding genders…": "Nemek keresése…",
   "Assign": "Kiosztás",
   "One each for characters without a voice, your favorites first.": "Minden hang nélküli szereplőnek egy, elsőként a kedvencei közül.",
   "Find Speakers in the Book": "Beszélők keresése a könyvben",
   "Skips chapters already searched": "A már átnézett fejezeteket kihagyja",
   "Reading Voice": "Felolvasó hang",
-  "Change Speaker": "Beszélő módosítása"
+  "Change Speaker": "Beszélő módosítása",
+  "Installing…": "Telepítés…"
 }

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { expect, test, vi } from 'vitest';
 import { checkBookIndexAbort, runBookIndex, stopBookIndexes } from '@/services/ai/bookIndexJobs';
 import type { AppService } from '@/types/system';

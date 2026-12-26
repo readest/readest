@@ -97,7 +97,7 @@ export const splitWidePage = (
     : image && { width: image.naturalWidth, height: image.naturalHeight };
   if (!size?.width) return;
   const page = crop ?? { left: 0, top: 0, width: size.width, height: size.height };
-  if (page.width <= page.height) return;
+  if (size.width <= size.height || page.width <= page.height) return;
   const width = Math.ceil(page.width / 2);
   const left = { ...page, width };
   const right = { ...left, left: page.left + page.width - width };

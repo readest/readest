@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { hasReaderModal } from '@/app/reader/utils/readerOverlay';
 
 // Track last keyboard activity to distinguish keyboard vs mouse activation.
 // Pointer events from iframes don't bubble to the main document, but keyboard
@@ -68,7 +69,10 @@ export function useSpatialNavigation(
     if (!isVisible || !wasKeyboardActivated.current) return;
     const container = containerRef.current;
     if (!container) return;
-    const timer = setTimeout(() => focusFirstButton(container), 100);
+    const timer = setTimeout(() => {
+      // A dialog may have opened since the bar showed: it keeps the focus (#9396).
+      if (!hasReaderModal()) focusFirstButton(container);
+    }, 100);
     return () => clearTimeout(timer);
   }, [isVisible, containerRef]);
 

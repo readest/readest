@@ -2801,6 +2801,7 @@
   "Reset to Default": "إعادة التعيين إلى الافتراضي",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "أضف خدمات ترجمة بمفتاح API الخاص بك، ومطالبات تخبر مترجمي الذكاء الاصطناعي بكيفية الترجمة.",
   "Prompts": "المطالبات",
+  "Could not save translations to the local cache.": "تعذّر حفظ الترجمات في ذاكرة التخزين المؤقت المحلية.",
   "Check the API key for {{name}}": "تحقق من مفتاح API الخاص بـ {{name}}",
   "Translation Prompt": "مطالبة الترجمة",
   "App only": "في التطبيق فقط",
@@ -3395,6 +3396,7 @@
   "Over 50,000 free ebooks": "أكثر من 50 ألف كتاب إلكتروني مجاني",
   "Free ebooks from authors who have \"unglued\" their books": "كتب إلكترونية مجانية من مؤلفين «حرّروا» كتبهم",
   "Free public-domain books, comics, magazines and puzzles": "كتب وقصص مصورة ومجلات وألغاز مجانية من الملك العام",
+  "Free classic books in 22 languages": "كتب كلاسيكية مجانية بـ٢٢ لغة",
   "Sync Settings": "إعدادات المزامنة",
   "Share as QR Code": "مشاركة كرمز QR",
   "Show a QR code for the selected text": "عرض رمز QR للنص المحدد",
@@ -3658,10 +3660,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "للاقتباسات التي لا يُذكر اسم بجوارها. يُرسل النص المحيط بها إلى {{service}}.",
   "Speakers found: {{number}}": "المتحدثون الذين تم العثور عليهم: {{number}}",
   "Assign Voices": "تعيين الأصوات",
+  "Finding genders…": "جارٍ تحديد الجنس…",
   "Assign": "تعيين",
   "One each for characters without a voice, your favorites first.": "صوت لكل شخصية ليس لها صوت، مع البدء بأصواتك المفضلة.",
   "Find Speakers in the Book": "البحث عن المتحدثين في الكتاب",
   "Skips chapters already searched": "يتخطى الفصول التي سبق البحث فيها",
   "Reading Voice": "صوت القراءة",
-  "Change Speaker": "تغيير المتحدث"
+  "Change Speaker": "تغيير المتحدث",
+  "Installing…": "جارٍ التثبيت…"
 }

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Book } from '@/types/book';
 import BookItem from '@/app/library/components/BookItem';
+import TaggingModal from '@/app/library/components/TaggingModal';
+import alice from '../../fixtures/data/alice-annotations.json';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: null }) }));
@@ -64,4 +66,45 @@ describe('book tags in a list row', () => {
     const progress = screen.getByRole('status');
     expect(left(chip) - progress.getBoundingClientRect().right).toBeCloseTo(6, 1);
   });
+});
+
+const renderTags = (tags = [alice.book.author]) => {
+  const close = vi.fn();
+  const item = { ...book, ...alice.book, format: book.format, tags };
+  render(
+    <TaggingModal
+      libraryBooks={[item]}
+      bookHashes={[item.hash]}
+      onCancel={close}
+      onConfirm={close}
+    />,
+  );
+  return close;
+};
+
+it.each(['Enter', 'Escape'])('keeps tag edits in the dialog on %s', (key) => {
+  const close = renderTags();
+  fireEvent.click(screen.getByText('Remove All Tags'));
+  fireEvent.click(screen.getByText('Create New Tag'));
+  const input = screen.getByPlaceholderText('Tag name');
+  fireEvent.change(input, { target: { value: 'Favorites' } });
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+  expect(screen.queryByLabelText('Favorites')).toBeNull();
+  fireEvent.keyDown(input, { key });
+  expect(screen.queryByPlaceholderText('Tag name')).toBeNull();
+  const tag = screen.queryByLabelText('Favorites');
+  if (key === 'Enter') expect(tag?.getAttribute('aria-checked')).toBe('true');
+  else expect(tag).toBeNull();
+  expect(close).not.toHaveBeenCalled();
+});
+
+it('keeps Confirm visible when scrolling the tag list', () => {
+  renderTags(alice.annotations.flatMap(({ text }) => text.split(/\s+/)).slice(0, 80));
+  const list = screen.getByRole('list');
+  const confirm = screen.getByRole('button', { name: 'Confirm' });
+  const bottom = confirm.getBoundingClientRect().bottom;
+  expect(bottom).toBeLessThanOrEqual(innerHeight);
+  list.scrollTop = list.scrollHeight;
+  expect(list.scrollTop).toBeGreaterThan(0);
+  expect(confirm.getBoundingClientRect().bottom).toBe(bottom);
 });

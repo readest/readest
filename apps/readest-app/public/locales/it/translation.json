@@ -2603,6 +2603,7 @@
   "Reset to Default": "Ripristina predefiniti",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Aggiungi servizi di traduzione con la tua chiave API e prompt che indicano ai traduttori IA come tradurre.",
   "Prompts": "Prompt",
+  "Could not save translations to the local cache.": "Impossibile salvare le traduzioni nella cache locale.",
   "Check the API key for {{name}}": "Controlla la chiave API di {{name}}",
   "Translation Prompt": "Prompt di traduzione",
   "App only": "Solo nell'app",
@@ -3155,6 +3156,7 @@
   "Over 50,000 free ebooks": "Oltre 50.000 ebook gratuiti",
   "Free ebooks from authors who have \"unglued\" their books": "Ebook gratuiti di autori che hanno «liberato» i loro libri",
   "Free public-domain books, comics, magazines and puzzles": "Libri, fumetti, riviste ed enigmi gratis di pubblico dominio",
+  "Free classic books in 22 languages": "Classici gratuiti in 22 lingue",
   "Sync Settings": "Sincronizzazione",
   "Share as QR Code": "Condividi come codice QR",
   "Show a QR code for the selected text": "Mostra un codice QR del testo selezionato",
@@ -3412,10 +3414,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Per le battute senza un nome accanto. Il testo che le circonda viene inviato a {{service}}.",
   "Speakers found: {{number}}": "Parlanti trovati: {{number}}",
   "Assign Voices": "Assegna voci",
+  "Finding genders…": "Ricerca del genere…",
   "Assign": "Assegna",
   "One each for characters without a voice, your favorites first.": "Una per ogni personaggio senza voce, prima le tue preferite.",
   "Find Speakers in the Book": "Trova chi parla nel libro",
   "Skips chapters already searched": "Salta i capitoli già analizzati",
   "Reading Voice": "Voce di lettura",
-  "Change Speaker": "Cambia chi parla"
+  "Change Speaker": "Cambia chi parla",
+  "Installing…": "Installazione…"
 }

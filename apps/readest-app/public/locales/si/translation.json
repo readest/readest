@@ -2537,6 +2537,7 @@
   "Reset to Default": "පෙරනිමියට යළි සකසන්න",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "ඔබේම API යතුරක් සහිත පරිවර්තන සේවා සහ AI පරිවර්තකයන්ට පරිවර්තනය කළ යුතු ආකාරය පවසන ප්‍රොම්ප්ට් එකතු කරන්න.",
   "Prompts": "ප්‍රොම්ප්ට්",
+  "Could not save translations to the local cache.": "පරිවර්තන දේශීය හැඹිලියෙහි සුරැකිය නොහැකි විය.",
   "Check the API key for {{name}}": "{{name}} සඳහා API යතුර පරීක්ෂා කරන්න",
   "Translation Prompt": "පරිවර්තන ප්‍රොම්ප්ට්",
   "App only": "යෙදුමේ පමණි",
@@ -3075,6 +3076,7 @@
   "Over 50,000 free ebooks": "නොමිලේ ඊ-පොත් 50,000කට වඩා",
   "Free ebooks from authors who have \"unglued\" their books": "තම පොත් “නිදහස්” කළ කතුවරුන්ගේ නොමිලේ ඊ-පොත්",
   "Free public-domain books, comics, magazines and puzzles": "පොදු වසමේ නොමිලේ පොත්, චිත්‍රකතා, සඟරා සහ ප්‍රහේලිකා",
+  "Free classic books in 22 languages": "භාෂා 22කින් නොමිලේ සම්භාව්‍ය පොත්",
   "Sync Settings": "සමමුහුර්ත සැකසුම්",
   "Share as QR Code": "QR කේතයක් ලෙස බෙදාගන්න",
   "Show a QR code for the selected text": "තෝරාගත් පාඨය සඳහා QR කේතයක් පෙන්වන්න",
@@ -3330,10 +3332,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "අසල නමක් නැති උද්ධෘත සඳහා. ඒවා අවට පෙළ {{service}} වෙත යවයි.",
   "Speakers found: {{number}}": "හමු වූ කථිකයන්: {{number}}",
   "Assign Voices": "හඬවල් පවරන්න",
+  "Finding genders…": "ස්ත්‍රී පුරුෂ භාවය සොයමින්…",
   "Assign": "පවරන්න",
   "One each for characters without a voice, your favorites first.": "හඬක් නැති සෑම චරිතයකටම එකක් බැගින්, ඔබේ ප්‍රියතම මුලින්.",
   "Find Speakers in the Book": "පොතේ කථිකයන් සොයන්න",
   "Skips chapters already searched": "දැනටමත් සෙවූ පරිච්ඡේද මඟහරියි",
   "Reading Voice": "කියවන හඬ",
-  "Change Speaker": "කථිකයා වෙනස් කරන්න"
+  "Change Speaker": "කථිකයා වෙනස් කරන්න",
+  "Installing…": "ස්ථාපනය වෙමින්…"
 }

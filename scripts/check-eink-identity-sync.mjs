@@ -1,17 +1,19 @@
-// Guards the e-ink device identity whitelist against cross-repo drift.
+// Guards the e-ink device identity whitelist against cross-file drift.
 //
-// The whitelist lives twice: as the Rust source of truth in
+// The whitelist lives in the Rust source of truth in
 // src-tauri/src/eink_identity.rs (driving the host app's e-ink device
-// paths) and as the Kotlin port inside the tauri-plugin-webview-upgrade
-// submodule (driving the plugin's night-mode pin, readest/
-// tauri-plugin-webview-upgrade#4). The two must classify devices
-// identically; this script fails CI whenever one side changes without the
-// other.
+// paths) and in two Kotlin ports that must classify devices identically:
+// the tauri-plugin-webview-upgrade submodule (driving the plugin's night-mode
+// pin, readest/tauri-plugin-webview-upgrade#4) and the Android app's own
+// EinkIdentity.kt (driving its launch hand-off). This script fails CI
+// whenever one side changes without the others.
 import { readFileSync } from 'node:fs';
 
 const RUST_PATH = 'apps/readest-app/src-tauri/src/eink_identity.rs';
-const KOTLIN_PATH =
-  'apps/readest-app/src-tauri/plugins/tauri-plugin-webview-upgrade/android/src/main/java/com/readest/webview_upgrade/EinkIdentity.kt';
+const KOTLIN_PATHS = [
+  'apps/readest-app/src-tauri/plugins/tauri-plugin-webview-upgrade/android/src/main/java/com/readest/webview_upgrade/EinkIdentity.kt',
+  'apps/readest-app/src-tauri/gen/android/app/src/main/java/com/bilingify/readest/EinkIdentity.kt',
+];
 
 const LISTS = ['EINK_MANUFACTURERS', 'EINK_MODELS', 'EINK_AMBIGUOUS_MODELS'];
 
@@ -40,13 +42,13 @@ function extractRustList(source, name) {
   return quotedStrings(match[1]);
 }
 
-/** Extract one `NAME = listOf(...)` whitelist from the Kotlin port. */
-function extractKotlinList(source, name) {
+/** Extract one `NAME = listOf(...)` whitelist from a Kotlin port. */
+function extractKotlinList(source, name, kotlinPath) {
   // Same anchoring as the Rust extractor, with parens instead of brackets.
   const multi = source.match(new RegExp(`\\b${name}\\s*=\\s*listOf\\(\\r?\\n([\\s\\S]*?)\\r?\\n\\)`));
   const single = multi ? null : source.match(new RegExp(`\\b${name}\\s*=\\s*listOf\\(([^)\\n]*)\\)`));
   const match = multi ?? single;
-  if (!match) throw new Error(`list "${name}" not found in ${KOTLIN_PATH}`);
+  if (!match) throw new Error(`list "${name}" not found in ${kotlinPath}`);
   return quotedStrings(match[1]);
 }
 
@@ -60,22 +62,25 @@ function drift(rust, kotlin) {
 
 let failed = false;
 const rust = readFileSync(RUST_PATH, 'utf8');
-const kotlin = readFileSync(KOTLIN_PATH, 'utf8');
 
-for (const name of LISTS) {
-  const rustList = extractRustList(rust, name);
-  const kotlinList = extractKotlinList(kotlin, name);
-  const differences = drift(rustList, kotlinList);
-  if (differences.length > 0) {
-    failed = true;
-    console.error(`${name} drifted between Rust and Kotlin:`);
-    for (const difference of differences) console.error(`  ${difference}`);
-  } else {
-    console.log(`${name}: ${rustList.length} entries in sync`);
+for (const kotlinPath of KOTLIN_PATHS) {
+  const kotlin = readFileSync(kotlinPath, 'utf8');
+  for (const name of LISTS) {
+    const rustList = extractRustList(rust, name);
+    const kotlinList = extractKotlinList(kotlin, name, kotlinPath);
+    const differences = drift(rustList, kotlinList);
+    if (differences.length > 0) {
+      failed = true;
+      console.error(`${name} drifted between Rust and ${kotlinPath}:`);
+      for (const difference of differences) console.error(`  ${difference}`);
+    } else {
+      const port = kotlinPath.includes('/plugins/') ? 'webview-upgrade' : 'app';
+      console.log(`${name}: ${rustList.length} entries in sync (${port} EinkIdentity.kt)`);
+    }
   }
 }
 
 if (failed) {
-  console.error(`\nSync ${KOTLIN_PATH} with ${RUST_PATH} (or open the PRs in both repos).`);
+  console.error(`\nSync the Kotlin identity ports with ${RUST_PATH} (or open the PRs in both repos).`);
   process.exit(1);
 }

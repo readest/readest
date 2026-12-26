@@ -2471,6 +2471,7 @@
   "Reset to Default": "Atur Ulang ke Default",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Tambahkan layanan terjemahan dengan kunci API Anda sendiri, serta prompt yang memberi tahu penerjemah AI cara menerjemahkan.",
   "Prompts": "Prompt",
+  "Could not save translations to the local cache.": "Terjemahan tidak dapat disimpan di cache lokal.",
   "Check the API key for {{name}}": "Periksa kunci API untuk {{name}}",
   "Translation Prompt": "Prompt Terjemahan",
   "App only": "Hanya di aplikasi",
@@ -2995,6 +2996,7 @@
   "Over 50,000 free ebooks": "Lebih dari 50.000 ebook gratis",
   "Free ebooks from authors who have \"unglued\" their books": "Ebook gratis dari penulis yang telah “membebaskan” buku mereka",
   "Free public-domain books, comics, magazines and puzzles": "Buku, komik, majalah, dan teka-teki domain publik gratis",
+  "Free classic books in 22 languages": "Buku klasik gratis dalam 22 bahasa",
   "Sync Settings": "Pengaturan Sinkronisasi",
   "Share as QR Code": "Bagikan sebagai kode QR",
   "Show a QR code for the selected text": "Tampilkan kode QR untuk teks yang dipilih",
@@ -3248,10 +3250,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Untuk kutipan tanpa nama di dekatnya. Teks di sekitarnya dikirim ke {{service}}.",
   "Speakers found: {{number}}": "Pembicara ditemukan: {{number}}",
   "Assign Voices": "Tetapkan Suara",
+  "Finding genders…": "Mencari gender…",
   "Assign": "Tetapkan",
   "One each for characters without a voice, your favorites first.": "Satu untuk setiap tokoh tanpa suara, favorit Anda lebih dulu.",
   "Find Speakers in the Book": "Cari Pembicara di Buku",
   "Skips chapters already searched": "Melewati bab yang sudah dicari",
   "Reading Voice": "Suara Pembaca",
-  "Change Speaker": "Ubah Pembicara"
+  "Change Speaker": "Ubah Pembicara",
+  "Installing…": "Menginstal…"
 }

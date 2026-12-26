@@ -83,17 +83,22 @@ export const isSearched = (
   });
 };
 
-/** The ids of all who speak in a section, by a name or by what was found. */
-export const speakersIn = (paragraphs: readonly Dialogue[], found: SectionSpeakers = {}) =>
-  new Set([
-    ...paragraphs.flatMap(({ speakers }) => speakers.map((speaker) => speaker?.id)),
-    ...Object.values(found).flat(),
-  ]);
+/** How many quotes of a section each says, by id: by a name, or by what was found. */
+export const speakersIn = (paragraphs: readonly Dialogue[], found: SectionSpeakers = {}) => {
+  const said = new Map<string, number>();
+  for (const { text, speakers } of paragraphs) {
+    speakers.forEach((speaker, at) => {
+      const id = speaker?.id ?? found[paragraphKey(text)]?.[at];
+      if (id) said.set(id, (said.get(id) ?? 0) + 1);
+    });
+  }
+  return said;
+};
 
 /**
  * Asks the reader's AI who says the quotes of a section that no name next to
  * them tells, and saves what it finds as it goes. Returns how many quotes it
- * found one for, the characters' genders by id, and the ids of all who speak.
+ * found one for, the characters' genders by id, and how many each of them says.
  */
 export const findSpeakers = async (
   appService: AppService,
@@ -107,7 +112,7 @@ export const findSpeakers = async (
 ): Promise<{
   count: number;
   genders: Map<string, 'female' | 'male'>;
-  speaking: Set<string | null | undefined>;
+  speaking: Map<string, number>;
 }> => {
   const system = toSystem(book.title, book.author);
   // A name two characters share is nobody's.

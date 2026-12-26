@@ -337,7 +337,7 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
           className={clsx(
             FLOATING,
             'rounded-2xl px-3 py-2',
-            vertical ? 'top-0' : 'left-1/2 -translate-x-1/2',
+            vertical ? 'top-0 w-max' : 'left-1/2 -translate-x-1/2',
             // Towards the middle of the page.
             vertical &&
               (!place ? 'start-full ms-2' : place.x > 0.5 ? 'right-full mr-2' : 'left-full ml-2'),

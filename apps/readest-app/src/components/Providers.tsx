@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { IconContext } from 'react-icons';
 import { AuthProvider } from '@/context/AuthContext';
+import { AppShellVisibleContext } from '@/context/AppShellContext';
 import { useEnv } from '@/context/EnvContext';
 import WindowResizeHandles from '@/components/WindowResizeHandles';
 import WindowOutline from '@/components/WindowOutline';
@@ -281,11 +282,13 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
                   aria-hidden={appShellHidden}
                   style={appShellHidden ? { display: 'none' } : undefined}
                 >
-                  {children}
-                  <CommandPalette />
-                  <AtmosphereOverlay />
-                  <PassphrasePrompt />
-                  <WindowResizeHandles />
+                  <AppShellVisibleContext.Provider value={!appShellHidden}>
+                    {children}
+                    <CommandPalette />
+                    <AtmosphereOverlay />
+                    <PassphrasePrompt />
+                    <WindowResizeHandles />
+                  </AppShellVisibleContext.Provider>
                 </div>
                 <AppLockDialog />
                 <TelemetryConsentDialog

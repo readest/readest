@@ -129,8 +129,8 @@ describe('finding who says a quote with the reader’s AI', () => {
 
   test('says who speaks: those it found, and those named next to a quote', async () => {
     generateChatText.mockResolvedValue(answer({ 1: 'Anna' }));
-    const { speaking } = await search(['“Yes.”', '“No,” said Tom.']);
-    expect([speaking.has('a'), speaking.has('t')]).toEqual([true, true]);
+    const { speaking } = await search(['“Yes.”', '“No,” said Tom.', '“Go,” said Tom.']);
+    expect([speaking.get('a'), speaking.get('t')]).toEqual([1, 2]);
     generateChatText.mockResolvedValue(answer({}));
     expect((await search(['“Well.”'])).speaking.has('a')).toBe(false);
   });

@@ -6,7 +6,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { hasFileSyncMirror, useMakeBookAvailable } from '@/hooks/useMakeBookAvailable';
 import { eventDispatcher } from '@/utils/event';
-import { navigateToReader, showReaderWindow } from '@/utils/nav';
+import { navigateToReader, openReaderTab, showReaderWindow } from '@/utils/nav';
 import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
 
 interface UseOpenBookOptions {
@@ -24,6 +24,7 @@ interface UseOpenBookOptions {
  * progress without the file blob) are downloaded on demand, and a stale
  * in-place record is dropped instead of bouncing the user into a broken reader.
  * `openBook` resolves to whether this page is being left for the book.
+ * With `newTab` (web only) the book opens in a browser tab of its own.
  */
 export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptions) => {
   const _ = useTranslation();
@@ -33,7 +34,11 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
   const makeBookAvailable = useMakeBookAvailable({ setLoading, handleBookDownload });
 
   const openBook = useCallback(
-    async (book: Book, cfi?: string, options?: { highlightSearchResult?: boolean }) => {
+    async (
+      book: Book,
+      cfi?: string,
+      options?: { highlightSearchResult?: boolean; newTab?: boolean },
+    ) => {
       // A streaming audiobook has no local file and no document loader path -
       // it opens in the full-screen player instead of the reader. Short-circuit
       // before any of the file-availability logic below, which assumes a real
@@ -42,6 +47,10 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
         router.push(`/player?id=${book.hash}`);
         return true;
       }
+      // Before anything is awaited, the browser still ties the tab to the click:
+      // it isn't blocked as a popup, and Chrome opens it behind the library, as
+      // it does for a link.
+      if (options?.newTab && book.downloadedAt && openReaderTab([book.hash])) return false;
       // In-place books point at a file outside Books/<hash>/ that the user (or
       // another app) may have moved, renamed, or deleted between sessions. Probe
       // the source before navigating: if it's gone, drop the stale record
@@ -76,6 +85,7 @@ export const useOpenBook = ({ setLoading, handleBookDownload }: UseOpenBookOptio
       }
       const available = await makeBookAvailable(book);
       if (!available) return false;
+      if (options?.newTab && openReaderTab([book.hash])) return false;
       const params = new URLSearchParams();
       if (cfi) params.set('cfi', cfi);
       if (cfi && options?.highlightSearchResult) params.set('highlight', 'search');

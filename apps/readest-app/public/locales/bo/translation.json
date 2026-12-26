@@ -2471,6 +2471,7 @@
   "Reset to Default": "སྔོན་སྒྲིག་ལ་བསྐྱར་སྒྲིག",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "ཁྱེད་རང་གི་ API ལྡེ་མིག་དང་བཅས་པའི་སྒྱུར་བཅོས་ཞབས་ཞུ་དང་། AI སྒྱུར་བཅོས་ཆས་ལ་ཇི་ལྟར་སྒྱུར་དགོས་སྟོན་པའི་བརྡ་སྟོན་ཁ་སྣོན་བྱོས།",
   "Prompts": "བརྡ་སྟོན་ཚོ།",
+  "Could not save translations to the local cache.": "ཡིག་སྒྱུར་རྣམས་ས་གནས་ཀྱི་གནས་སྐབས་གསོག་མཛོད་དུ་ཉར་མ་ཐུབ།",
   "Check the API key for {{name}}": "{{name}} ཀྱི་ API ལྡེ་མིག་ཞིབ་བཤེར་བྱོས།",
   "Translation Prompt": "སྒྱུར་བཅོས་བརྡ་སྟོན།",
   "App only": "ཉེར་སྤྱོད་ཁོ་ན།",
@@ -2995,6 +2996,7 @@
   "Over 50,000 free ebooks": "རིན་མེད་གློག་དཔེ་ཁྲི་ཚོ 5 ལྷག",
   "Free ebooks from authors who have \"unglued\" their books": "རྩོམ་པ་པོས་རང་གི་དཔེ་དེབ་“གློད་གྲོལ་”བཏང་བའི་རིན་མེད་གློག་དཔེ།",
   "Free public-domain books, comics, magazines and puzzles": "སྤྱི་མཐུན་ཁྱབ་ཁོངས་ཀྱི་རིན་མེད་དཔེ་དེབ་དང་། རི་མོའི་སྒྲུང་དེབ། དུས་དེབ། རྩེད་མོ་བཅས།",
+  "Free classic books in 22 languages": "སྐད་རིགས་༢༢ ནང་གི་རིན་མེད་རྩོམ་རིག་གྲགས་ཅན།",
   "Sync Settings": "མཉམ་སྒྲིག་སྒྲིག་འགོད།",
   "Share as QR Code": "QR ཨང་རྟགས་སུ་མཉམ་སྤྱོད།",
   "Show a QR code for the selected text": "བདམས་པའི་ཡི་གེའི་QR ཨང་རྟགས་སྟོན།",
@@ -3248,10 +3250,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "འགྲམ་དུ་མིང་མེད་པའི་དྲངས་ཚིག་གི་ཆེད་དུ། དེའི་ཉེ་འཁོར་གྱི་ཡི་གེ་ {{service}} ལ་སྐུར་གྱི་རེད།",
   "Speakers found: {{number}}": "རྙེད་པའི་སྐད་ཆ་བཤད་མཁན། {{number}}",
   "Assign Voices": "སྐད་སྒྲ་བགོ་བ།",
+  "Finding genders…": "ཕོ་མོ་འཚོལ་བཞིན་པ…",
   "Assign": "བགོ་བ།",
   "One each for characters without a voice, your favorites first.": "སྐད་སྒྲ་མེད་པའི་མི་སྣ་རེ་རེར་གཅིག་རེ། ཁྱེད་ཀྱི་དགའ་ཤོས་སྔོན་ལ།",
   "Find Speakers in the Book": "དེབ་འདིའི་སྐད་ཆ་བཤད་མཁན་འཚོལ་བ།",
   "Skips chapters already searched": "བཙལ་ཟིན་པའི་ལེའུ་མཆོང་བ།",
   "Reading Voice": "ཀློག་པའི་སྐད་སྒྲ།",
-  "Change Speaker": "སྐད་ཆ་བཤད་མཁན་བརྗེ་བ།"
+  "Change Speaker": "སྐད་ཆ་བཤད་མཁན་བརྗེ་བ།",
+  "Installing…": "སྒྲིག་འཇུག་བྱེད་བཞིན་པ…"
 }

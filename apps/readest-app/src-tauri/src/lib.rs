@@ -973,6 +973,8 @@ pub fn run() {
                         // Android also runs this script in the books' frames.
                         if (window === window.top) {{
                             document.documentElement.setAttribute('data-eink', 'true');
+                            // Until notifyLaunchReady: MainActivity's loading dots show behind the page.
+                            document.documentElement.setAttribute('data-launching', '');
                         }}
                     }}
                     if ({cli_access}) window.__READEST_CLI_ACCESS = true;

@@ -164,6 +164,30 @@ describe('drawing bars on every screen', () => {
     }
   });
 
+  it.each(['ltr', 'rtl'])("keep the marker's options on screen, %s", async (direction) => {
+    root.setAttribute('dir', direction);
+    for (const [name, cell] of screens) {
+      await page.viewport(cell.width, cell.height);
+      showBars(cell, { tool: 'marker', penWidth: 0.02 });
+      fireEvent.click(screen.getByRole('button', { name: 'Marker' }));
+      const slider = screen.getByRole('slider');
+      const options = rectOf(slider.closest('[data-ink-exclude]')!);
+      expect(options.left, name).toBeGreaterThanOrEqual(0);
+      expect(options.top, name).toBeGreaterThanOrEqual(0);
+      expect(options.right, name).toBeLessThanOrEqual(cell.width);
+      expect(options.bottom, name).toBeLessThanOrEqual(cell.height);
+      // The steps stand beside the slider wherever a phone's width allows it.
+      if (cell.width >= 320) {
+        const middles = ['Decrease', 'Increase']
+          .map((step) => screen.getByRole('button', { name: step }))
+          .concat(slider)
+          .map((el) => Math.round((rectOf(el).top + rectOf(el).bottom) / 2));
+        expect(new Set(middles).size, name).toBe(1);
+      }
+      cleanup();
+    }
+  });
+
   it.each([
     [false, 'ltr'],
     [true, 'ltr'],

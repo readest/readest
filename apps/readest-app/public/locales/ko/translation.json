@@ -2471,6 +2471,7 @@
   "Reset to Default": "기본값으로 재설정",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "본인의 API 키로 번역 서비스를 추가하고, AI 번역기에 번역 방식을 알려주는 프롬프트를 설정하세요.",
   "Prompts": "프롬프트",
+  "Could not save translations to the local cache.": "번역을 로컬 캐시에 저장할 수 없습니다.",
   "Check the API key for {{name}}": "{{name}}의 API 키를 확인하세요",
   "Translation Prompt": "번역 프롬프트",
   "App only": "앱 전용",
@@ -2995,6 +2996,7 @@
   "Over 50,000 free ebooks": "50,000권 이상의 무료 전자책",
   "Free ebooks from authors who have \"unglued\" their books": "저자들이 ‘해방’한 무료 전자책",
   "Free public-domain books, comics, magazines and puzzles": "퍼블릭 도메인 무료 도서, 만화, 잡지, 퍼즐",
+  "Free classic books in 22 languages": "22개 언어로 읽는 무료 고전 도서",
   "Sync Settings": "동기화 설정",
   "Share as QR Code": "QR 코드로 공유",
   "Show a QR code for the selected text": "선택한 텍스트의 QR 코드 표시",
@@ -3248,10 +3250,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "옆에 이름이 없는 대사에 사용합니다. 주변 본문을 {{service}}(으)로 보냅니다.",
   "Speakers found: {{number}}": "찾은 화자: {{number}}",
   "Assign Voices": "음성 지정",
+  "Finding genders…": "성별 확인 중…",
   "Assign": "지정",
   "One each for characters without a voice, your favorites first.": "음성이 없는 등장인물에게 하나씩, 즐겨찾기부터 지정합니다.",
   "Find Speakers in the Book": "책 전체의 화자 찾기",
   "Skips chapters already searched": "이미 찾은 장은 건너뜁니다",
   "Reading Voice": "읽기 음성",
-  "Change Speaker": "화자 변경"
+  "Change Speaker": "화자 변경",
+  "Installing…": "설치 중…"
 }

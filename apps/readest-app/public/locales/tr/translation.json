@@ -2544,6 +2544,7 @@
   "Reset to Default": "Varsayılana Sıfırla",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Kendi API anahtarınızla çeviri hizmetleri ve yapay zekâ çevirmenlerine nasıl çeviri yapacaklarını söyleyen istemler ekleyin.",
   "Prompts": "İstemler",
+  "Could not save translations to the local cache.": "Çeviriler yerel önbelleğe kaydedilemedi.",
   "Check the API key for {{name}}": "{{name}} için API anahtarını kontrol edin",
   "Translation Prompt": "Çeviri İstemi",
   "App only": "Yalnızca uygulamada",
@@ -3075,6 +3076,7 @@
   "Over 50,000 free ebooks": "50.000'den fazla ücretsiz e-kitap",
   "Free ebooks from authors who have \"unglued\" their books": "Kitaplarını “özgürleştiren” yazarlardan ücretsiz e-kitaplar",
   "Free public-domain books, comics, magazines and puzzles": "Kamu malı ücretsiz kitaplar, çizgi romanlar, dergiler ve bulmacalar",
+  "Free classic books in 22 languages": "22 dilde ücretsiz klasikler",
   "Sync Settings": "Eşitleme Ayarları",
   "Share as QR Code": "QR kodu olarak paylaş",
   "Show a QR code for the selected text": "Seçili metin için QR kodu göster",
@@ -3330,10 +3332,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Yanında ad olmayan alıntılar için. Çevrelerindeki metin {{service}} hizmetine gönderilir.",
   "Speakers found: {{number}}": "Bulunan konuşmacılar: {{number}}",
   "Assign Voices": "Sesleri ata",
+  "Finding genders…": "Cinsiyetler bulunuyor…",
   "Assign": "Ata",
   "One each for characters without a voice, your favorites first.": "Sesi olmayan her karaktere bir tane, önce favorileriniz.",
   "Find Speakers in the Book": "Kitapta konuşanları bul",
   "Skips chapters already searched": "Daha önce aranan bölümleri atlar",
   "Reading Voice": "Okuma sesi",
-  "Change Speaker": "Konuşanı değiştir"
+  "Change Speaker": "Konuşanı değiştir",
+  "Installing…": "Kuruluyor…"
 }

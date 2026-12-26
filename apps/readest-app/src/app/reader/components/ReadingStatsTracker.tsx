@@ -60,6 +60,14 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   const { user } = useAuth();
   const coreRef = useRef(new TrackerCore(DEFAULT_STATS_TRACKING_CONFIG));
   const [speedTracker] = useState(() => new ReadingSpeedTracker());
+  // A page left for another window isn't timed (#9681). Focus moving between the
+  // app and the page's iframe blurs a window too, and so does refocusing one on
+  // Linux (#7085), so check shortly after whether the focus is really gone.
+  const [onWindowBlur] = useState(() => () => {
+    setTimeout(() => {
+      if (!document.hasFocus()) speedTracker.reset();
+    }, 100);
+  });
   // Speed samples wait here for the next page event saved, which syncs them.
   const speedRef = useRef<ReadingSpeedSample[]>([]);
   const dbRef = useRef<StatisticsDb | null>(null);
@@ -217,6 +225,9 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
     const scrolled = !!useReaderStore.getState().getViewSettings(bookKey)?.scrolled;
     const sample = speedTracker.onPosition(position, Date.now(), scrolled, bookLanguage);
     if (sample) speedRef.current.push(sample);
+    // With the focus in the page, leaving the app blurs only the page's window.
+    const pageWindow = position?.range?.startContainer.ownerDocument?.defaultView;
+    pageWindow?.addEventListener('blur', onWindowBlur);
   };
 
   // Page changes drive the tracker. Speed first: a page turn ends the sample
@@ -349,6 +360,11 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
     return () => document.removeEventListener('visibilitychange', onVis);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookMd5]);
+
+  useEffect(() => {
+    window.addEventListener('blur', onWindowBlur);
+    return () => window.removeEventListener('blur', onWindowBlur);
+  }, [onWindowBlur]);
 
   // Book close (unmount).
   useEffect(() => {

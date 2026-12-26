@@ -2537,6 +2537,7 @@
   "Reset to Default": "Standartga qaytarish",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Oʻzingizning API kalitingiz bilan tarjima xizmatlarini hamda AI tarjimonlarga qanday tarjima qilishni aytadigan promptlarni qoʻshing.",
   "Prompts": "Promptlar",
+  "Could not save translations to the local cache.": "Tarjimalarni mahalliy keshga saqlab boʻlmadi.",
   "Check the API key for {{name}}": "{{name}} uchun API kalitini tekshiring",
   "Translation Prompt": "Tarjima prompti",
   "App only": "Faqat ilovada",
@@ -3075,6 +3076,7 @@
   "Over 50,000 free ebooks": "50 000 dan ortiq bepul elektron kitob",
   "Free ebooks from authors who have \"unglued\" their books": "Mualliflar “ozod qilgan” bepul elektron kitoblar",
   "Free public-domain books, comics, magazines and puzzles": "Jamoat mulki boʻlgan bepul kitoblar, komikslar, jurnallar va boshqotirmalar",
+  "Free classic books in 22 languages": "22 tilda bepul mumtoz asarlar",
   "Sync Settings": "Sinxronlash sozlamalari",
   "Share as QR Code": "QR kod sifatida ulashish",
   "Show a QR code for the selected text": "Tanlangan matn uchun QR kodni ko‘rsatish",
@@ -3330,10 +3332,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Yonida ism yoʻq koʻchirma gaplar uchun. Ular atrofidagi matn {{service}} xizmatiga yuboriladi.",
   "Speakers found: {{number}}": "Topilgan soʻzlovchilar: {{number}}",
   "Assign Voices": "Ovozlarni biriktirish",
+  "Finding genders…": "Jinslar aniqlanmoqda…",
   "Assign": "Biriktirish",
   "One each for characters without a voice, your favorites first.": "Ovozi yoʻq har bir qahramonga bittadan, avval sevimlilaringiz.",
   "Find Speakers in the Book": "Kitobda gapirayotganlarni topish",
   "Skips chapters already searched": "Allaqachon qidirilgan boblarni oʻtkazib yuboradi",
   "Reading Voice": "Oʻqish ovozi",
-  "Change Speaker": "Gapirayotganni oʻzgartirish"
+  "Change Speaker": "Gapirayotganni oʻzgartirish",
+  "Installing…": "Oʻrnatilmoqda…"
 }

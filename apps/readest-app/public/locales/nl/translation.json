@@ -2537,6 +2537,7 @@
   "Reset to Default": "Standaardwaarden herstellen",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Voeg vertaaldiensten toe met uw eigen API-sleutel, en prompts die AI-vertalers vertellen hoe ze moeten vertalen.",
   "Prompts": "Prompts",
+  "Could not save translations to the local cache.": "De vertalingen konden niet in de lokale cache worden opgeslagen.",
   "Check the API key for {{name}}": "Controleer de API-sleutel voor {{name}}",
   "Translation Prompt": "Vertaalprompt",
   "App only": "Alleen in de app",
@@ -3075,6 +3076,7 @@
   "Over 50,000 free ebooks": "Meer dan 50.000 gratis e-books",
   "Free ebooks from authors who have \"unglued\" their books": "Gratis e-books van auteurs die hun boeken hebben ‘vrijgegeven’",
   "Free public-domain books, comics, magazines and puzzles": "Gratis boeken, strips, tijdschriften en puzzels uit het publieke domein",
+  "Free classic books in 22 languages": "Gratis klassiekers in 22 talen",
   "Sync Settings": "Synchronisatie-instellingen",
   "Share as QR Code": "Delen als QR-code",
   "Show a QR code for the selected text": "Een QR-code van de geselecteerde tekst tonen",
@@ -3330,10 +3332,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Voor citaten zonder naam ernaast. De tekst eromheen wordt naar {{service}} gestuurd.",
   "Speakers found: {{number}}": "Gevonden sprekers: {{number}}",
   "Assign Voices": "Stemmen toewijzen",
+  "Finding genders…": "Geslachten zoeken…",
   "Assign": "Toewijzen",
   "One each for characters without a voice, your favorites first.": "Eén voor elk personage zonder stem, je favorieten eerst.",
   "Find Speakers in the Book": "Sprekers in het boek zoeken",
   "Skips chapters already searched": "Slaat al doorzochte hoofdstukken over",
   "Reading Voice": "Voorleesstem",
-  "Change Speaker": "Spreker wijzigen"
+  "Change Speaker": "Spreker wijzigen",
+  "Installing…": "Installeren…"
 }

@@ -2471,6 +2471,7 @@
   "Reset to Default": "恢复默认",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "使用自己的 API 密钥添加翻译服务，以及指导 AI 翻译器如何翻译的提示词。",
   "Prompts": "提示词",
+  "Could not save translations to the local cache.": "无法将译文保存到本地缓存。",
   "Check the API key for {{name}}": "请检查 {{name}} 的 API 密钥",
   "Translation Prompt": "翻译提示词",
   "App only": "仅限应用",
@@ -2995,6 +2996,7 @@
   "Over 50,000 free ebooks": "超过 50,000 本免费电子书",
   "Free ebooks from authors who have \"unglued\" their books": "来自已将作品“解放”的作者的免费电子书",
   "Free public-domain books, comics, magazines and puzzles": "免费的公版书籍、漫画、杂志和谜题",
+  "Free classic books in 22 languages": "22 种语言的免费经典书籍",
   "Sync Settings": "同步设置",
   "Share as QR Code": "以二维码分享",
   "Show a QR code for the selected text": "显示所选文本的二维码",
@@ -3248,10 +3250,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "用于旁边没有名字的引语。会将其前后的文字发送给 {{service}}。",
   "Speakers found: {{number}}": "找到的说话人：{{number}}",
   "Assign Voices": "分配声音",
+  "Finding genders…": "正在查找性别…",
   "Assign": "分配",
   "One each for characters without a voice, your favorites first.": "为每个没有声音的人物各分配一个，优先使用您收藏的声音。",
   "Find Speakers in the Book": "查找全书的说话人",
   "Skips chapters already searched": "跳过已查找过的章节",
   "Reading Voice": "朗读声音",
-  "Change Speaker": "更改说话人"
+  "Change Speaker": "更改说话人",
+  "Installing…": "正在安装…"
 }

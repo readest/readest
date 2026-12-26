@@ -2471,6 +2471,7 @@
   "Reset to Default": "รีเซ็ตเป็นค่าเริ่มต้น",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "เพิ่มบริการแปลด้วยคีย์ API ของคุณเอง และพรอมต์ที่บอกตัวแปลภาษา AI ว่าควรแปลอย่างไร",
   "Prompts": "พรอมต์",
+  "Could not save translations to the local cache.": "บันทึกคำแปลลงในแคชในเครื่องไม่ได้",
   "Check the API key for {{name}}": "ตรวจสอบคีย์ API ของ {{name}}",
   "Translation Prompt": "พรอมต์การแปล",
   "App only": "เฉพาะแอป",
@@ -2995,6 +2996,7 @@
   "Over 50,000 free ebooks": "อีบุ๊กฟรีมากกว่า 50,000 เล่ม",
   "Free ebooks from authors who have \"unglued\" their books": "อีบุ๊กฟรีจากนักเขียนที่ “ปลดปล่อย” หนังสือของตน",
   "Free public-domain books, comics, magazines and puzzles": "หนังสือ การ์ตูน นิตยสาร และปริศนาสาธารณสมบัติฟรี",
+  "Free classic books in 22 languages": "หนังสือคลาสสิกฟรีใน 22 ภาษา",
   "Sync Settings": "การตั้งค่าการซิงค์",
   "Share as QR Code": "แชร์เป็นคิวอาร์โค้ด",
   "Show a QR code for the selected text": "แสดงคิวอาร์โค้ดของข้อความที่เลือก",
@@ -3248,10 +3250,12 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "สำหรับคำพูดที่ไม่มีชื่ออยู่ข้าง ๆ โดยจะส่งข้อความรอบ ๆ ไปยัง {{service}}",
   "Speakers found: {{number}}": "พบผู้พูด: {{number}}",
   "Assign Voices": "กำหนดเสียง",
+  "Finding genders…": "กำลังค้นหาเพศ…",
   "Assign": "กำหนด",
   "One each for characters without a voice, your favorites first.": "ตัวละครที่ยังไม่มีเสียงจะได้คนละหนึ่งเสียง โดยเริ่มจากเสียงโปรดของคุณ",
   "Find Speakers in the Book": "ค้นหาผู้พูดในหนังสือ",
   "Skips chapters already searched": "ข้ามบทที่ค้นหาแล้ว",
   "Reading Voice": "เสียงอ่าน",
-  "Change Speaker": "เปลี่ยนผู้พูด"
+  "Change Speaker": "เปลี่ยนผู้พูด",
+  "Installing…": "กำลังติดตั้ง…"
 }

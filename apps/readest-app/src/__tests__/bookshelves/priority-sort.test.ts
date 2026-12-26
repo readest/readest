@@ -474,33 +474,7 @@ describe('priority-based library sorting', () => {
       libraryThenSortAscending: true,
       librarySortOrder: sortOrder,
     };
-    const globalSort = getGlobalBookshelfSort(settings);
     const baseDef = defaultBookshelves(settings).find((s) => s.id === 'default')!;
-    const def = { ...baseDef, sort: resolveBookshelfSort(baseDef, globalSort) };
-    const books: Book[] = [
-      makeBook({
-        hash: 'g-zeta',
-        title: 'Zeta Book',
-        updatedAt: 100,
-        pageCount: 200,
-        metadata: { title: 'Zeta Book', author: 'Author', language: 'en', series: 'Zeta Series' },
-      }),
-      makeBook({
-        hash: 'u-alpha',
-        title: 'Alpha Book',
-        updatedAt: 999999,
-        pageCount: 200,
-        metadata: { title: 'Alpha Book', author: 'Author', language: 'en', series: 'Alpha Series' },
-      }),
-      makeBook({
-        hash: 'g-beta',
-        title: 'Beta Book',
-        updatedAt: 500,
-        pageCount: 200,
-        metadata: { title: 'Beta Book', author: 'Author', language: 'en', series: 'Beta Series' },
-      }),
-    ];
-    // Ungrouped Alpha Book has no series grouping only when series is empty; here use groupBy=Group with empty groupName vs named group:
     const groupSettings = { ...settings, libraryGroupBy: LibraryGroupByType.Group };
     const groupDef = {
       ...baseDef,
@@ -529,8 +503,6 @@ describe('priority-based library sorting', () => {
         groupName: 'Beta Series',
       }),
     ];
-    void books;
-    void def;
     const [result] = evaluateBookshelves(
       mixedBooks,
       [groupDef],
