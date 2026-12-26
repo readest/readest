@@ -97,6 +97,9 @@ describe('who says a quote', () => {
     expect(read('贾母待黛玉坐下，方道：“来。”', people)[1]).toEqual(['贾母', '“来。”']);
     const unnamed = '不等黛玉说话，忙道：“来。”';
     expect(read(unnamed, people)).toEqual([['-', unnamed]]);
+    // 待 ends other verbs too: whom a quote is said to is still named.
+    const welcomed = '贾母不语。有人招待黛玉：“请坐。”';
+    expect(read(welcomed, people)).toEqual([['-', welcomed]]);
     // 等 after a name is "and the others", who speak.
     expect(read('黛玉等都笑道：“来。”', people)[1]).toEqual(['黛玉', '“来。”']);
   });

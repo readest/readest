@@ -82,10 +82,11 @@ const findSpeakers = (
     for (const narration of narrations) {
       for (const match of narration.matchAll(pattern)) {
         if (!startsWord(narration, match)) continue;
-        if (WAITED_FOR_NEXT.test(narration.slice(0, match.index))) continue;
+        const spokenTo = isSpokenTo(narration, match);
+        if (!spokenTo && WAITED_FOR_NEXT.test(narration.slice(0, match.index))) continue;
         for (const character of byName.get(match[0].replace(/\s+/g, ' ')) ?? []) {
           const times = found.get(character) ?? [];
-          found.set(character, [...times, isSpokenTo(narration, match)]);
+          found.set(character, [...times, spokenTo]);
         }
       }
     }
