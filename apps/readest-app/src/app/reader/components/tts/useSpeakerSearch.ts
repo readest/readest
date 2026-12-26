@@ -102,27 +102,27 @@ export const useSpeakerSearch = (
     setRunning({ scope, controller });
     setStatus(undefined);
     try {
-      const { findSpeakers, isSearched } = await import('@/services/tts/speakers');
+      const { findSpeakers, isSearched, speakersIn } = await import('@/services/tts/speakers');
       let count = 0;
       for (const [i, each] of sections.entries()) {
         if (scope === 'book') say(`${i} / ${sections.length}`);
         const paragraphs = await tts.handleListDialogue(each);
         if (!paragraphs) return setStatus(undefined);
         signal.throwIfAborted();
-        if (scope === 'book') {
-          const found = await loadSpeakers(appService, book.hash);
-          if (isSearched(paragraphs, found[each])) continue;
-        }
-        const result = await findSpeakers(
-          appService,
-          book,
-          each,
-          paragraphs,
-          getRoles()?.characters ?? [],
-          ai,
-          signal,
-          (done, total) => scope === 'chapter' && say(`${done} / ${total}`),
-        );
+        const known = scope === 'book' && (await loadSpeakers(appService, book.hash));
+        const result =
+          known && isSearched(paragraphs, known[each])
+            ? { count: 0, genders: new Map(), speaking: speakersIn(paragraphs, known[each]) }
+            : await findSpeakers(
+                appService,
+                book,
+                each,
+                paragraphs,
+                getRoles()?.characters ?? [],
+                ai,
+                signal,
+                (done, total) => scope === 'chapter' && say(`${done} / ${total}`),
+              );
         const voices = await tts.handleGetVoices(tts.ttsLang, true);
         signal.throwIfAborted();
         count += result.count;
