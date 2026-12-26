@@ -1,10 +1,17 @@
 import type { AppService } from '@/types/system';
+import { laterThan } from '@/utils/ttsRoles';
 
 /** By paragraphKey, the id of the character who says each of its quotes; null where nobody can tell. */
 export type SectionSpeakers = Record<string, (string | null)[]>;
+export type AnswerTimes = Record<string, number[]>;
 /** By section: what the AI found and, apart from it, what the reader picked ('' for the reading voice). */
-type BookSpeakers = Record<number, SectionSpeakers> & {
+export type BookSpeakers = Record<number, SectionSpeakers> & {
   picked?: Record<number, SectionSpeakers>;
+  /** When each was found or picked: the later one counts on every device. */
+  foundAt?: Record<number, AnswerTimes>;
+  pickedAt?: Record<number, AnswerTimes>;
+  /** The synced files whose answers are in here (speakerSync.ts). */
+  synced?: string[];
 };
 /** What is known of a section, beyond the names in its text. */
 export type KnownSpeakers = { found?: SectionSpeakers; picked?: SectionSpeakers };
@@ -61,15 +68,16 @@ const inTurn = (bookHash: string, write: () => Promise<void>): Promise<void> => 
   return written;
 };
 
-const update = (
+/** `change` returns false when there is nothing to save. */
+export const updateSpeakers = (
   appService: AppService,
   bookHash: string,
-  change: (speakers: BookSpeakers) => void,
+  change: (speakers: BookSpeakers) => boolean | void,
 ): Promise<void> =>
   inTurn(bookHash, async () => {
     // From the file, or not at all: another window may have added to it.
     const speakers = await read(appService, bookHash);
-    change(speakers);
+    if (change(speakers) === false) return;
     await appService.writeFile(pathOf(bookHash), 'Books', JSON.stringify(speakers), {
       atomic: true,
     });
@@ -82,8 +90,12 @@ export const addSpeakers = (
   section: number,
   found: SectionSpeakers,
 ) =>
-  update(appService, bookHash, (speakers) => {
+  updateSpeakers(appService, bookHash, (speakers) => {
     speakers[section] = { ...speakers[section], ...found };
+    const times = ((speakers.foundAt ??= {})[section] ??= {});
+    for (const [paragraph, ids] of Object.entries(found)) {
+      times[paragraph] = ids.map((_, at) => laterThan(times[paragraph]?.[at]));
+    }
   });
 
 /** Keeps who the reader says these quotes of a paragraph are by, over names and the AI: '' for the reading voice. */
@@ -95,8 +107,11 @@ export const pickSpeaker = (
   quotes: number[],
   speaker: string,
 ) =>
-  update(appService, bookHash, (book) => {
-    const picked = ((book.picked ??= {})[section] ??= {});
-    const speakers = (picked[paragraph] ??= []);
-    for (const at of quotes) speakers[at] = speaker;
+  updateSpeakers(appService, bookHash, (speakers) => {
+    const ids = (((speakers.picked ??= {})[section] ??= {})[paragraph] ??= []);
+    const times = (((speakers.pickedAt ??= {})[section] ??= {})[paragraph] ??= []);
+    for (const at of quotes) {
+      ids[at] = speaker;
+      times[at] = laterThan(times[at]);
+    }
   });

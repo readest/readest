@@ -10,6 +10,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
 import { getStyles } from '@/utils/style';
+import { pickNewerTTSRoles } from '@/utils/ttsRoles';
 import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
 import type { BookNote } from '@/types/book';
 import { recordFlow } from '@/services/sync/dataFlow/log';
@@ -120,6 +121,7 @@ export const useFileSync = (bookKey: string) => {
   const stylesheetsUpdatedAt = useReaderStore(
     (s) => s.getViewSettings(bookKey)?.userStylesheetsUpdatedAt,
   );
+  const ttsRolesUpdatedAt = useReaderStore((s) => s.getViewSettings(bookKey)?.ttsRoles?.updatedAt);
   const getConfig = useBookDataStore((s) => s.getConfig);
   const setConfig = useBookDataStore((s) => s.setConfig);
   const getBookData = useBookDataStore((s) => s.getBookData);
@@ -554,18 +556,25 @@ export const useFileSync = (bookKey: string) => {
     }
 
     // The open book reads its view settings from the reader store, not from
-    // the stored config: a pulled book CSS (#8245) goes there too, or it stays
-    // off screen and the next settings change writes the old one back. This
+    // the stored config: a pulled book CSS (#8245) and its Read Aloud characters
+    // go there too, or the next settings change writes the old ones back. This
     // runs before setConfig: setViewSettings also writes the stored config,
     // and only `working` holds everything the pull merged (the page count too).
     const liveViewSettings = getViewSettings(bookKey);
     const stylesheets =
       liveViewSettings &&
       pickNewerUserStylesheets(liveViewSettings, working.viewSettings, liveViewSettings);
-    if (liveViewSettings && stylesheets) {
-      const viewSettings = { ...liveViewSettings, ...stylesheets };
+    const ttsRoles =
+      liveViewSettings &&
+      pickNewerTTSRoles(liveViewSettings.ttsRoles, working.viewSettings?.ttsRoles);
+    if (liveViewSettings && (stylesheets || ttsRoles)) {
+      const viewSettings = {
+        ...liveViewSettings,
+        ...stylesheets,
+        ...(ttsRoles && { ttsRoles }),
+      };
       setViewSettings(bookKey, viewSettings);
-      getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings));
+      if (stylesheets) getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings));
     }
     setConfig(bookKey, working);
     // Parity with the native cloud sync (and KOSync): a merged remote position
@@ -663,12 +672,12 @@ export const useFileSync = (bookKey: string) => {
     markDirtyAndSchedule();
   }, [isReady, progress?.location, markDirtyAndSchedule]);
 
-  // Applying the book's own CSS turns no page, so it schedules its own push
-  // (#8245).
+  // Applying the book's own CSS (#8245) or changing its Read Aloud characters
+  // turns no page, so it schedules its own push.
   useEffect(() => {
-    if (!isReady || !stylesheetsUpdatedAt) return;
+    if (!isReady || !(stylesheetsUpdatedAt || ttsRolesUpdatedAt)) return;
     markDirtyAndSchedule();
-  }, [isReady, stylesheetsUpdatedAt, markDirtyAndSchedule]);
+  }, [isReady, stylesheetsUpdatedAt, ttsRolesUpdatedAt, markDirtyAndSchedule]);
 
   // Booknote mutations: hash on length + max(updatedAt, deletedAt) so a pure
   // re-render with a fresh array reference doesn't fire a push.

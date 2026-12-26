@@ -112,6 +112,19 @@ describe('wire envelope (frozen)', () => {
     expect(p.userStylesheets).toBeUndefined();
   });
 
+  test('buildRemotePayload carries the book’s Read Aloud characters outside config', () => {
+    const ttsRoles = {
+      enabled: true,
+      characters: [{ id: 't', name: 'Tom', aliases: [], voices: { en: 'guy' } }],
+      updatedAt: 200,
+    };
+    const withRoles = { ...config, viewSettings: { fontSize: 14, ttsRoles } };
+    const p = buildRemotePayload(book, withRoles as unknown as BookConfig, 'dev-1');
+    expect(parseRemotePayload(JSON.stringify(p))?.ttsRoles).toEqual(ttsRoles);
+    expect('viewSettings' in p.config).toBe(false);
+    expect(buildRemotePayload(book, config, 'dev-1')).not.toHaveProperty('ttsRoles');
+  });
+
   test('buildRemotePayload carries the synced read-aloud packs outside config', () => {
     const withPacks = { ...config, ttsPacks: { webdav: ['3-a.mp3'] } } as BookConfig;
     const p = buildRemotePayload(book, withPacks, 'dev-1');

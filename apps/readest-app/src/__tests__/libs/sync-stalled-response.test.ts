@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 /**
  * A reply that stops halfway never ends on its own. The library runs one sync
  * at a time and adds books only after asking for their covers, so either one
- * stalling kept every later sync from doing anything until a restart.
+ * stalling kept every later sync from doing anything until a restart. Manage
+ * Storage kept its placeholders for as long as its requests went unanswered.
  */
 
 vi.mock('@/utils/access', () => ({
@@ -13,7 +14,7 @@ vi.mock('@/utils/access', () => ({
 }));
 
 import { SyncClient } from '@/libs/sync';
-import { batchGetDownloadUrls } from '@/libs/storage';
+import { batchGetDownloadUrls, getStorageStats, listFiles, purgeFiles } from '@/libs/storage';
 
 const abortable = (signal?: AbortSignal | null) =>
   new Promise<never>((_resolve, reject) => {
@@ -23,6 +24,7 @@ const stalledBody = async (_url: string, init: RequestInit) => ({
   ok: true,
   json: () => abortable(init.signal),
 });
+const noReply = (_url: string, init: RequestInit) => abortable(init.signal);
 const outcome = async (request: Promise<unknown>, ms: number) => {
   let state = 'waiting';
   request.then(
@@ -58,6 +60,16 @@ describe('a stalled reply', () => {
     vi.stubGlobal('fetch', stalledBody);
     const files = [{ lfp: 'h/cover.png', cfp: 'Readest/Books/h/cover.png' }];
     expect(await outcome(batchGetDownloadUrls(files), 15_000)).toBe('gave up');
+  });
+
+  it.each([
+    ['no reply', noReply],
+    ['a stalled reply', stalledBody],
+  ])('ends the requests of Manage Storage: %s', async (_name, fetchImpl) => {
+    vi.stubGlobal('fetch', fetchImpl);
+    expect(await outcome(listFiles({ page: 1 }), 30_000)).toBe('gave up');
+    expect(await outcome(getStorageStats(), 30_000)).toBe('gave up');
+    expect(await outcome(purgeFiles(['user/a'], true), 60_000)).toBe('gave up');
   });
 
   it('leaves a slow pull time to finish', async () => {

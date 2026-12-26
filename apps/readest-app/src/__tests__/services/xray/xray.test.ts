@@ -298,6 +298,20 @@ describe('groundXRay', () => {
     expect(data.events).toEqual([]);
   });
 
+  it('keeps the gender of a character, where the reply gives one', () => {
+    const { entities } = groundXRay(
+      {
+        entities: [
+          { ...entity('Anna', 'Anna met Boris.'), gender: 'female' },
+          { ...entity('Boris', 'Anna met Boris.'), gender: 'unknown' },
+          { ...entity('Clara', 'Clara left.'), type: 'location', gender: 'female' },
+        ],
+      },
+      passages,
+    );
+    expect(entities.map(({ gender }) => gender)).toEqual(['female', undefined, undefined]);
+  });
+
   it('places a verbatim quote that the reply says is in another passage', () => {
     // Local models often number the passage wrong, then every item was lost.
     const data = groundXRay(
@@ -696,6 +710,15 @@ describe('XRay', () => {
     expect(merged.entities).toHaveLength(1);
     expect(merged.entities[0]!.aliases).toEqual(['Anna Petrovna', 'Mrs. Petrovna']);
     expect(merged.find(' mrs.  petrovna')?.name).toBe('Anna');
+  });
+
+  it('learns a gender from a later batch, and keeps the first', () => {
+    const anna = (gender?: 'female' | 'male') => {
+      const data = batch('Anna', [], 'a');
+      return { ...data, entities: data.entities.map((each) => ({ ...each, gender })) };
+    };
+    const merged = mergeXRay([anna(), anna('female'), anna('male'), anna()]);
+    expect(merged.entities.map(({ gender }) => gender)).toEqual(['female']);
   });
 
   it('joins two names once the book says they are one, and not for a shared alias', () => {

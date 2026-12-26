@@ -24,6 +24,8 @@ vi.mock('@/app/reader/hooks/useTTSControl', () => ({
   useTTSControl: () => ttsState,
 }));
 
+vi.mock('@/app/reader/hooks/useSpeakerSync', () => ({ useSpeakerSync: () => 0 }));
+
 vi.mock('@/app/reader/hooks/useTTSDownloads', () => ({
   useTTSDownloads: () => ({
     supported: false,
@@ -95,7 +97,8 @@ vi.mock('@/app/reader/components/tts/useSpeakerSearch', async () => {
     useSpeakerSearch: (...args: unknown[]) => {
       speakerSearch.asked(...args);
       useEffect(() => () => speakerSearch.ended(), []);
-      return { service: 'My Model', running: true, onToggle: () => {} };
+      const search = { running: true, onToggle: () => {} };
+      return { service: 'My Model', chapter: search, book: search };
     },
   };
 });

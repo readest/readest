@@ -1,4 +1,5 @@
 import { mergeTTSPacks } from '@/utils/ttsPacks';
+import { pickNewerTTSRoles } from '@/utils/ttsRoles';
 import { Book, BookConfig, BookNote } from '@/types/book';
 import { resolveReferencePageCount } from '@/utils/progress';
 import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
@@ -126,6 +127,9 @@ export const mergeBookConfig = (
     local.viewSettings ?? {},
   );
   if (stylesheets) merged.viewSettings = { ...merged.viewSettings, ...stylesheets };
+  // Its Read Aloud characters, on theirs.
+  const ttsRoles = pickNewerTTSRoles(local.viewSettings?.ttsRoles, remote.ttsRoles);
+  if (ttsRoles) merged.viewSettings = { ...merged.viewSettings, ttsRoles };
   return { config: merged, notes };
 };
 

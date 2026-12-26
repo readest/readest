@@ -6,6 +6,11 @@ on:
     branches: [main]
 permissions:
   contents: read
+# A new push to a PR replaces the run for its previous commit. Each push to
+# main and each manual rerun keep their own runs.
+concurrency:
+  group: pr-checks-${{ github.run_attempt == '1' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   # Outside PRs must link an issue and attribute their last commit to an agent
   # and model (CONTRIBUTING.md); every other job waits on this and is skipped

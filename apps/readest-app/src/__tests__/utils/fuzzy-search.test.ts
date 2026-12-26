@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { findFuzzyMatches } from '@/utils/fuzzySearch';
 
@@ -72,5 +72,17 @@ describe('findFuzzyMatches', () => {
     expect(() => matches('text', 'a'.repeat(257))).toThrowError(
       'Fuzzy search query cannot exceed 256 characters',
     );
+  });
+
+  it('normalizes a repeated character once', () => {
+    const normalize = vi.spyOn(String.prototype, 'normalize');
+    try {
+      const text = 'Prince Bolkónsky '.repeat(500);
+      expect(matches(text, 'Bolknsky', { matchCase: true })).toHaveLength(500);
+      // At most four calls for each of the 13 different characters and the query's 8.
+      expect(normalize.mock.calls.length).toBeLessThan(100);
+    } finally {
+      normalize.mockRestore();
+    }
   });
 });
