@@ -95,7 +95,8 @@ Write the device's own `run.sh`, in `devices/<device>/` with what builds and ins
 `BLITZ_TAURI_WINDOW` (`1` for X11, or your display's own value; without it Lite runs with no window),
 the screen size and scale, `HOME` and `TMPDIR` on storage with room, `BLITZ_FONTS`,
 `READEST_LITE_DOCUMENTS` (where Import starts), `READEST_LITE_EINK=1` and `READEST_LITE_DEVICE` (the
-name in Readest's list of devices).
+name in Readest's list of devices). For the user the app is Readest, not Readest Lite: call it so in the
+device's menu, and its folders too.
 
 The port adds what its device needs:
 
@@ -114,7 +115,7 @@ The port adds what its device needs:
 - **Color.** In e-ink mode highlights are black and white. For a color screen Readest has Color E-Ink Mode
   in its settings, off at first. `run.sh` can turn it on by writing `settings.json` before the first
   start: `{"globalViewSettings": {"isColorEink": true}, "telemetryEnabled": false}`, in
-  `$HOME/.config/com.bilingify.readest-lite/`, with `XDG_CONFIG_HOME` unset (it would win over `HOME`). Keep
+  `$HOME/.config/com.bilingify.readest/`, with `XDG_CONFIG_HOME` unset (it would win over `HOME`). Keep
   the second part: Readest takes a settings file that is already there for an earlier reader's, and would
   turn usage statistics on without asking.
 
