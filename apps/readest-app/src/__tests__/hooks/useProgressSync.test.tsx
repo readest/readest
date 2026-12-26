@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
+import * as CFI from 'foliate-js/epubcfi.js';
+import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
+import { slotForArticleId } from '@/services/rss/feedManifest';
 
 const h = vi.hoisted(() => {
   // Zustand-like store mock. Supports both destructure form `store()`
@@ -19,6 +22,7 @@ const h = vi.hoisted(() => {
   const book = {
     hash: 'h1',
     format: 'PDF',
+    url: undefined as string | undefined,
     metaHash: 'm1',
     updatedAt: 2000,
     progress: [5, 100] as [number, number],
@@ -202,6 +206,7 @@ beforeEach(() => {
   h.getCFIFromXPointerMock.mockReset();
   h.getCFIFromXPointerMock.mockResolvedValue('');
   h.book.format = 'PDF';
+  h.book.url = undefined;
   h.config.location = 'cfi-loc';
   h.config.updatedAt = 1000;
   h.state.syncedConfigs = [];
@@ -1327,6 +1332,48 @@ describe('useProgressSync — KOReader-origin config (#5625)', () => {
 
     expect(h.view.goTo).toHaveBeenCalledWith('epubcfi(/6/30!/4/90/1:0)');
     expect(h.view.goToFraction).not.toHaveBeenCalled();
+  });
+});
+
+describe('feed progress (#9617)', () => {
+  // The older article in the reported feed has the larger CFI slot.
+  const monday = slotForArticleId('monday');
+  const tuesday = slotForArticleId('tuesday');
+  const first = CFI.joinIndir(CFI.fake.fromIndex(monday), 'epubcfi(/4/2,/1:1,/1:10)');
+  const second = CFI.joinIndir(CFI.fake.fromIndex(tuesday), 'epubcfi(/4/2,/1:1,/1:10)');
+  const later = CFI.joinIndir(CFI.fake.fromIndex(tuesday), 'epubcfi(/4/2,/1:11,/1:20)');
+  const missing = CFI.fake.fromIndex(slotForArticleId('wednesday'));
+
+  beforeEach(() => {
+    h.book.format = 'EPUB';
+    h.book.url = buildFeedBookUrl('https://example.org/');
+    h.state.bookDoc = { sections: [monday, tuesday].map((slot) => ({ id: String(slot) })) };
+    h.cfiCompareMock.mockImplementation(CFI.compare);
+  });
+
+  test.each([
+    first,
+    missing,
+  ])('follows later replies across and within articles after %s', (seen) => {
+    h.config.location = first;
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: seen, updatedAt: 900 }];
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    expect(h.view.goTo).not.toHaveBeenCalled();
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: second, updatedAt: 1100 }];
+    rerender();
+    expect(h.view.goTo).toHaveBeenCalledWith(second);
+
+    h.config.location = second;
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: later, updatedAt: 1200 }];
+    rerender();
+    expect(h.view.goTo).toHaveBeenLastCalledWith(later);
+  });
+
+  test.each([first, missing])('does not jump to an older or missing article at %s', (location) => {
+    h.config.location = second;
+    h.state.syncedConfigs = [{ bookHash: 'h1', location, updatedAt: 1100 }];
+    renderHook(() => useProgressSync('h1-view1'));
+    expect(h.view.goTo).not.toHaveBeenCalled();
   });
 });
 
