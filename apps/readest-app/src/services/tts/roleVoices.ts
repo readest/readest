@@ -64,22 +64,28 @@ const findSpeakers = (
   }
   if (!byName.size) return [];
   const pattern = namePattern([...byName.keys()]);
-  const named = (narration: string) => {
-    const found = new Set<TTSCharacter>();
-    for (const match of narration.matchAll(pattern)) {
-      if (!startsWord(narration, match)) continue;
-      for (const character of byName.get(match[0].replace(/\s+/g, ' ')) ?? []) found.add(character);
-    }
-    return found;
-  };
   // In Chinese a name after 向, 问 and the like is whom it is said to (贾母向黛玉
   // 道：“…”), and so is one between any verb and the quote (贾母嘱咐黛玉：“…”).
-  const spokenTo = (lead: string) =>
-    [...lead.matchAll(pattern)].filter(({ 0: name, index }) => {
-      const before = lead.slice(0, index);
-      if (LISTENER_NEXT.test(before)) return true;
-      return /\p{sc=Han}$/u.test(before) && /^\s*[:：,，]$/.test(lead.slice(index + name.length));
-    });
+  const isSpokenTo = (narration: string, { 0: name, index }: RegExpExecArray) => {
+    const before = narration.slice(0, index);
+    if (LISTENER_NEXT.test(before)) return true;
+    const after = narration.slice(index + name.length);
+    return /\p{sc=Han}$/u.test(before) && /^\s*[:：,，]\s*$/.test(after);
+  };
+  // Who is named, and for each time whether as the one it is said to.
+  const named = (...narrations: string[]) => {
+    const found = new Map<TTSCharacter, boolean[]>();
+    for (const narration of narrations) {
+      for (const match of narration.matchAll(pattern)) {
+        if (!startsWord(narration, match)) continue;
+        for (const character of byName.get(match[0].replace(/\s+/g, ' ')) ?? []) {
+          const times = found.get(character) ?? [];
+          found.set(character, [...times, isSpokenTo(narration, match)]);
+        }
+      }
+    }
+    return [...found];
+  };
   // Its sentences: a full stop in a name (Mr. Baker) ends none.
   const sentences = (narration: string) => {
     const names = [...narration.matchAll(pattern)];
@@ -97,14 +103,17 @@ const findSpeakers = (
   const gaps = [...spans, { start: text.length, end: text.length }].map(({ start }, i) =>
     text.slice(spans[i - 1]?.end ?? 0, start),
   );
-  const listeners: Set<TTSCharacter>[] = [];
+  const toSomeone: boolean[] = [];
   const tags = spans.map(({ start, end }, i) => {
     const before = gaps[i]!.trimEnd();
     // Tom said: “…”
     const lead = /[:：,，]$/.test(before) ? sentences(before).at(-1)! : '';
-    const listener = named(spokenTo(lead).join('\n'));
-    listeners.push(listener);
-    const leading = new Set([...named(lead)].filter((character) => !listener.has(character)));
+    // The name closest to the quote counts (贾母问黛玉，黛玉道：“…”).
+    const leading = new Set<TTSCharacter>();
+    for (const [character, spokenTo] of named(lead)) {
+      if (spokenTo.at(-1)) toSomeone[i] = true;
+      else leading.add(character);
+    }
     if (/[:：]$/.test(lead)) return leading;
     // “…,” said Tom. A full stop before the closing mark ends the sentence, so
     // what follows is another; 。 doesn't (“走吧。”林岚说。).
@@ -112,13 +121,19 @@ const findSpeakers = (
     const after = gaps[i + 1]!;
     // Tom said, “…” Anna said, “…”
     if (leading.size && i + 1 < spans.length && /[:：,，]\s*$/.test(after)) return leading;
-    return new Set([...leading, ...named(sentences(after)[0]!)]);
+    const following = new Set<TTSCharacter>();
+    for (const [character, spokenTo] of named(sentences(after)[0]!)) {
+      if (spokenTo[0]) toSomeone[i] = true;
+      else following.add(character);
+    }
+    return new Set([...leading, ...following]);
   });
+  const [person, ...others] = named(...gaps);
   const paragraph =
     only(new Set(tags.flatMap((tag) => [...tag]))) ??
-    (tags.some((tag) => tag.size) ? undefined : only(named(gaps.join('\n'))));
+    (person && !others.length && !person[1].includes(true) ? person[0] : undefined);
   // Said to someone named, by someone who isn't: not by who else is about.
-  return tags.map((tag, i) => (tag.size || listeners[i]!.size ? only(tag) : paragraph));
+  return tags.map((tag, i) => (tag.size || toSomeone[i] ? only(tag) : paragraph));
 };
 
 const readText = (ssml: string, before = '') => {
@@ -194,7 +209,8 @@ export const applyRoleVoices = (
         out += slice(Math.max(start, from));
         at = Math.max(start, from);
         // Encoded, so no text clean-up can change the id.
-        out += `<voice name="${encodeURIComponent(voice)}">${slice(Math.min(end, offset))}</voice>`;
+        const name = encodeURIComponent(voice).replaceAll('*', '%2A').replaceAll('.', '%2E');
+        out += `<voice name="${name}">${slice(Math.min(end, offset))}</voice>`;
         at = Math.min(end, offset);
       }
       return out + slice(offset);

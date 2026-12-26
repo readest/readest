@@ -757,6 +757,8 @@ export interface SystemSettings {
   metadataDescriptionCollapsed: boolean;
   metadataStatsCollapsed: boolean;
   lastSyncedAtBooks: number;
+  /** Books pulled up to lastSyncedAtBooks may not all be in the library yet. */
+  booksPullUnfinished?: boolean;
   lastSyncedAtConfigs: number;
   lastSyncedAtNotes: number;
 
