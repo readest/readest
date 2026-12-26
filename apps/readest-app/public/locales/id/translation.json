@@ -3238,5 +3238,20 @@
   "Note Width": "Lebar catatan",
   "Drag to move": "Seret untuk memindahkan",
   "Damaged files left out: {{skipped}}": "File rusak yang dilewati: {{skipped}}",
-  "This audio file can't be played": "File audio ini tidak dapat diputar"
+  "This audio file can't be played": "File audio ini tidak dapat diputar",
+  "Multi-role Narration": "Narasi multiperan",
+  "Add Character": "Tambahkan Tokoh",
+  "Separate names with commas": "Pisahkan nama dengan koma",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Kutipan dibacakan dengan suara tokoh yang disebut di dekatnya. Tambahkan semua yang berbicara.",
+  "Add Characters from X-Ray": "Tambahkan Tokoh dari X-Ray",
+  "Find Speakers in This Chapter": "Cari Pembicara di Bab Ini",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Untuk kutipan tanpa nama di dekatnya. Teks di sekitarnya dikirim ke {{service}}.",
+  "Speakers found: {{number}}": "Pembicara ditemukan: {{number}}",
+  "Assign Voices": "Tetapkan Suara",
+  "Assign": "Tetapkan",
+  "One each for characters without a voice, your favorites first.": "Satu untuk setiap tokoh tanpa suara, favorit Anda lebih dulu.",
+  "Find Speakers in the Book": "Cari Pembicara di Buku",
+  "Skips chapters already searched": "Melewati bab yang sudah dicari",
+  "Reading Voice": "Suara Pembaca",
+  "Change Speaker": "Ubah Pembicara"
 }

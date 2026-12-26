@@ -1588,11 +1588,13 @@ describe('word-timed narration', () => {
 
   test('the transcript lists sentences and follows the one being read', async () => {
     const controller = await makeController();
+    // A recording has its own voices: nobody's part is read here.
+    const fox = { id: 'f', name: 'fox', aliases: [], voices: {} };
+    controller.getRoles = () => ({ enabled: true, characters: [fox] });
 
-    expect((await controller.getLyrics())!.lines).toEqual([
-      'The fox ran home.',
-      'Mr. Hale saw it.',
-    ]);
+    const { lines, speakers } = (await controller.getLyrics())!;
+    expect(lines).toEqual(['The fox ran home.', 'Mr. Hale saw it.']);
+    expect(speakers).toBeUndefined();
     const active = WORDS.map((_, i) => {
       speakWord(controller, i);
       return controller.getCurrentLyricIndex();

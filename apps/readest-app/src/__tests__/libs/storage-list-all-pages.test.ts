@@ -75,7 +75,12 @@ describe('a book with more than one page of cloud files', () => {
       if (url.includes('/storage/purge')) {
         const { fileKeys } = JSON.parse(String(init.body)) as { fileKeys: string[] };
         purged.push(...fileKeys);
-        return new Response(JSON.stringify({ failedCount: 0 }), { status: 200 });
+        return Response.json({
+          success: fileKeys,
+          failed: [],
+          deletedCount: fileKeys.length,
+          failedCount: 0,
+        });
       }
       return new Response('{}', { status: 200 });
     });

@@ -3320,5 +3320,20 @@
   "Note Width": "සටහනේ පළල",
   "Drag to move": "ගෙන යාමට අදින්න",
   "Damaged files left out: {{skipped}}": "මඟ හැරුණු හානි වූ ගොනු: {{skipped}}",
-  "This audio file can't be played": "මෙම ශ්‍රව්‍ය ගොනුව වාදනය කළ නොහැක"
+  "This audio file can't be played": "මෙම ශ්‍රව්‍ය ගොනුව වාදනය කළ නොහැක",
+  "Multi-role Narration": "බහු චරිත ආඛ්‍යානය",
+  "Add Character": "චරිතයක් එක් කරන්න",
+  "Separate names with commas": "නම් කොමාවලින් වෙන් කරන්න",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "උද්ධෘතයක් කියවන්නේ ඒ අසල නම සඳහන් චරිතයේ හඬිනි. කතා කරන සියලු දෙනා එක් කරන්න.",
+  "Add Characters from X-Ray": "X-Ray වෙතින් චරිත එක් කරන්න",
+  "Find Speakers in This Chapter": "මෙම පරිච්ඡේදයේ කථිකයන් සොයන්න",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "අසල නමක් නැති උද්ධෘත සඳහා. ඒවා අවට පෙළ {{service}} වෙත යවයි.",
+  "Speakers found: {{number}}": "හමු වූ කථිකයන්: {{number}}",
+  "Assign Voices": "හඬවල් පවරන්න",
+  "Assign": "පවරන්න",
+  "One each for characters without a voice, your favorites first.": "හඬක් නැති සෑම චරිතයකටම එකක් බැගින්, ඔබේ ප්‍රියතම මුලින්.",
+  "Find Speakers in the Book": "පොතේ කථිකයන් සොයන්න",
+  "Skips chapters already searched": "දැනටමත් සෙවූ පරිච්ඡේද මඟහරියි",
+  "Reading Voice": "කියවන හඬ",
+  "Change Speaker": "කථිකයා වෙනස් කරන්න"
 }

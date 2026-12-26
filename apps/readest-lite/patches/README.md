@@ -397,6 +397,10 @@
   scrolls by it from the frame's parent after forwarding the event, or after resolving the frame
   for a fling (`scroll_past_frame`). foliate-js sizes each section's frame to its content in
   Scrolled Mode, and a finger drag on the book scrolled nothing.
+- `blitz-dom` layout/inline/layout: measuring a text that has its final layout puts its lines back
+  after (with taffy.diff). Measuring breaks them at another width, and Taffy then answers the
+  final layout from its cache, so the text was drawn in the lines of the measurement: Readest's
+  update window had its texts in columns one word wide, over each other, while it downloaded.
 
 ## stylo.diff (servo/stylo 2dca34592, 0.23.0)
 
@@ -451,6 +455,7 @@ Blitz's pin, the crate alone (`src`, `Cargo.toml`); the root `Cargo.toml` patche
   child's scrollable overflow contribution goes through `transform_overflow_contribution`, a
   `LayoutPartialTree` method that leaves it unchanged unless the tree knows transforms (Blitz's
   applies the child's CSS transform, with blitz.diff).
+- `tree/cache`: `Cache::has_final_layout`, for blitz.diff.
 
 ## tauri.diff (readest/tauri d6ef6e4c7, feat/cef)
 

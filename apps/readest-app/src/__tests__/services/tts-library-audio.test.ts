@@ -10,6 +10,7 @@ import { EdgeSpeechProvider } from '@/services/tts/providers/edge';
 import { ReadestVoiceProvider } from '@/services/tts/providers/readest';
 import type { AppService } from '@/types/system';
 import type { Book } from '@/types/book';
+import type { TTSRoles } from '@/services/tts/types';
 import { filterSSMLWithLang } from '@/utils/ssml';
 import { DocumentLoader } from '@/libs/document';
 
@@ -18,6 +19,7 @@ const openAlice = async (
   translateTargetLang = 'fr',
   language?: string,
   format?: string,
+  ttsRoles?: TTSRoles,
 ) => {
   const app = {
     resolveNativeBookFilePath: async () => undefined,
@@ -28,7 +30,7 @@ const openAlice = async (
       ),
     }),
     loadBookConfig: async () => ({
-      viewSettings: { translationEnabled: true, ttsReadAloudText, translateTargetLang },
+      viewSettings: { translationEnabled: true, ttsReadAloudText, translateTargetLang, ttsRoles },
     }),
   } as unknown as AppService;
   const saved = language && { primaryLanguage: language, metadata: { language } };
@@ -61,6 +63,16 @@ afterEach(() => {
 test('uses the EPUB language for source speech on older imports', async () => {
   const { controller } = await openAlice('source');
   expect(controller.ttsTargetLang).toBe('en');
+});
+
+// Else listening would find none of the downloaded audio.
+test('downloads a book from the library in its characters’ voices', async () => {
+  const roles: TTSRoles = {
+    enabled: true,
+    characters: [{ id: 'a', name: 'Alice', aliases: [], voices: { en: 'en-GB-SoniaNeural' } }],
+  };
+  const { controller } = await openAlice('source', 'fr', undefined, undefined, roles);
+  expect(controller.getRoles?.()).toEqual(roles);
 });
 
 test('keeps the Tagalog source filter and voice separate from Finnish', async () => {

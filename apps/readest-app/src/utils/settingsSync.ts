@@ -93,6 +93,7 @@ const WINDOW_LOCAL_FIELDS = [
   'screenBrightness',
   'alwaysOnTop',
   'lastSyncedAtBooks',
+  'booksPullUnfinished',
   'lastSyncedAtConfigs',
   'lastSyncedAtNotes',
   'lastSyncedAtReplicas',

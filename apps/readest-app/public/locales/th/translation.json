@@ -3238,5 +3238,20 @@
   "Note Width": "ความกว้างของบันทึก",
   "Drag to move": "ลากเพื่อย้าย",
   "Damaged files left out: {{skipped}}": "ไฟล์ที่เสียหายซึ่งถูกข้าม: {{skipped}}",
-  "This audio file can't be played": "ไม่สามารถเล่นไฟล์เสียงนี้ได้"
+  "This audio file can't be played": "ไม่สามารถเล่นไฟล์เสียงนี้ได้",
+  "Multi-role Narration": "การบรรยายหลายตัวละคร",
+  "Add Character": "เพิ่มตัวละคร",
+  "Separate names with commas": "คั่นชื่อด้วยเครื่องหมายจุลภาค",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "คำพูดจะอ่านด้วยเสียงของตัวละครที่มีชื่ออยู่ข้างๆ เพิ่มทุกคนที่พูด",
+  "Add Characters from X-Ray": "เพิ่มตัวละครจาก X-Ray",
+  "Find Speakers in This Chapter": "ค้นหาผู้พูดในบทนี้",
+  "For quotes with no name next to them. Sends the text around them to {{service}}.": "สำหรับคำพูดที่ไม่มีชื่ออยู่ข้าง ๆ โดยจะส่งข้อความรอบ ๆ ไปยัง {{service}}",
+  "Speakers found: {{number}}": "พบผู้พูด: {{number}}",
+  "Assign Voices": "กำหนดเสียง",
+  "Assign": "กำหนด",
+  "One each for characters without a voice, your favorites first.": "ตัวละครที่ยังไม่มีเสียงจะได้คนละหนึ่งเสียง โดยเริ่มจากเสียงโปรดของคุณ",
+  "Find Speakers in the Book": "ค้นหาผู้พูดในหนังสือ",
+  "Skips chapters already searched": "ข้ามบทที่ค้นหาแล้ว",
+  "Reading Voice": "เสียงอ่าน",
+  "Change Speaker": "เปลี่ยนผู้พูด"
 }

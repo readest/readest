@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Renderer } from '@/types/view';
 
@@ -81,6 +81,7 @@ describe('Paginator page turn', () => {
   };
 
   afterEach(() => {
+    vi.useRealTimers();
     paginator?.destroy();
     paginator?.remove();
   });
@@ -152,15 +153,30 @@ describe('Paginator page turn', () => {
     expect(relocates.at(-1)!.index).toBe(1);
     relocates = [];
 
-    await paginator.next();
+    // The clock stands still until the page is laid out again: on a busy machine
+    // the listener could run before that. A turn still yields with setTimeout(0).
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const until = async (done: () => boolean) => {
+      while (!done()) {
+        await new Promise(requestAnimationFrame);
+        vi.advanceTimersByTime(0);
+      }
+    };
+    let shown = false;
+    void paginator.next().then(() => (shown = true));
+    await until(() => shown);
     const turned = relocates[0]!.range.startContainer.textContent;
     const doc = paginator.getContents().find((c) => c.index === index)!.doc;
+    const frame = doc.defaultView!.frameElement!;
+    const width = frame.clientWidth;
     const extra = doc.createElement('div');
     extra.textContent = 'inserted column';
     doc.body.prepend(extra);
     doc.body.children[1]!.setAttribute('style', 'break-before: column');
-    await wait(800);
-    expect(relocates.map((d) => d.reason)).toEqual(['page', 'container-scroll']);
+    await until(() => frame.clientWidth !== width);
+    vi.advanceTimersByTime(250);
+    vi.useRealTimers();
+    await expect.poll(() => relocates.map((d) => d.reason)).toEqual(['page', 'container-scroll']);
     expect(relocates[1]!.range.startContainer.textContent).not.toBe(turned);
   });
 });

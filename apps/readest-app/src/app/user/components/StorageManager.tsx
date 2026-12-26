@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { MdSearch } from 'react-icons/md';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
@@ -39,9 +39,15 @@ const StorageManager = () => {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [showConfirmDelete, setShowConfirmDelete] = useState(false);
   const [expandedBooks, setExpandedBooks] = useState<Set<string>>(new Set());
+  const [filesFailed, setFilesFailed] = useState(false);
+  const [statsFailed, setStatsFailed] = useState(false);
+  const latestList = useRef(0);
+  const latestStats = useRef<Promise<StorageStats> | null>(null);
 
   const loadFiles = useCallback(async () => {
+    const request = ++latestList.current;
     setLoading(true);
+    setFilesFailed(false);
     try {
       const params: ListFilesParams = {
         page: currentPage,
@@ -55,39 +61,58 @@ const StorageManager = () => {
       }
 
       const response = await listFiles(params);
+      if (request !== latestList.current) return;
       setFiles(response.files);
       setTotalPages(response.totalPages);
       setFilesLoaded(true);
     } catch (error) {
+      if (request !== latestList.current) return;
       console.error('Failed to load files:', error);
+      setFilesFailed(true);
+      setFilesLoaded(false);
       eventDispatcher.dispatch('toast', {
         type: 'info',
         message: _('Failed to load files'),
       });
     } finally {
-      setLoading(false);
+      if (request === latestList.current) setLoading(false);
     }
   }, [currentPage, sortBy, sortOrder, searchQuery, _]);
 
-  // Keep a successful or pending request across searches. A delete starts a
-  // new one, so an older reply must not replace its totals.
-  const statsRequest = React.useRef<Promise<StorageStats> | null>(null);
   const loadStats = useCallback(async () => {
     const request = getStorageStats();
-    statsRequest.current = request;
+    latestStats.current = request;
+    setStatsFailed(false);
     try {
       const statsData = await request;
-      if (statsRequest.current === request) setStats(statsData);
+      if (request !== latestStats.current) return;
+      setStats(statsData);
     } catch (error) {
-      if (statsRequest.current === request) statsRequest.current = null;
+      if (request !== latestStats.current) return;
+      latestStats.current = null;
       console.error('Failed to load stats:', error);
+      setStatsFailed(true);
     }
   }, []);
 
+  const retry = () => {
+    loadFiles();
+    loadStats();
+  };
+
   useEffect(() => {
     loadFiles();
-    if (!statsRequest.current) loadStats();
+    // Search, sort and pagination only need new totals if the last request failed.
+    if (!latestStats.current) loadStats();
   }, [loadFiles, loadStats]);
+
+  useEffect(() => {
+    // A request can give up long after it was replaced or the page was left.
+    return () => {
+      latestList.current++;
+      latestStats.current = null;
+    };
+  }, []);
 
   // Group files by their natural row identity:
   //   - book_hash for book uploads
@@ -226,6 +251,7 @@ const StorageManager = () => {
       appService.saveLibraryBooks(library);
 
       if (result.deletedCount > 0) {
+        setStats(null);
         setSelectedFiles(new Set());
         loadStats();
         await loadFiles();
@@ -250,7 +276,6 @@ const StorageManager = () => {
       });
     } finally {
       setLoading(false);
-      setShowConfirmDelete(false);
     }
   };
 
@@ -284,6 +309,12 @@ const StorageManager = () => {
   };
 
   const isAllSelected = files.length > 0 && selectedFiles.size === files.length;
+
+  const retryButton = (
+    <button type='button' className='btn btn-contrast btn-sm' onClick={retry}>
+      {_('Retry')}
+    </button>
+  );
 
   return (
     <div className='flex flex-col gap-6'>
@@ -323,6 +354,11 @@ const StorageManager = () => {
               style={{ width: `${Math.min(stats.usagePercentage, 100)}%` }}
             />
           </div>
+        </div>
+      ) : statsFailed ? (
+        <div className='bg-base-100 border-base-300 eink-bordered flex items-center justify-between gap-2 rounded-lg border p-4'>
+          <h3 className='text-base-content text-lg font-semibold'>{_('Cloud Storage Usage')}</h3>
+          {retryButton}
         </div>
       ) : (
         <div className='bg-base-100 border-base-300 rounded-lg border p-4'>
@@ -408,6 +444,13 @@ const StorageManager = () => {
 
         {loading && <Spinner loading />}
 
+        {filesFailed && (
+          <div role='alert' className='flex items-center justify-between gap-2 p-4 text-sm'>
+            {_('Failed to load files')}
+            {retryButton}
+          </div>
+        )}
+
         {/* Files List - Grouped by Book */}
         <div className='w-full'>
           <table className='table-sm table w-full [&_td]:px-2 [&_td]:py-1 [&_th]:px-2 [&_th]:py-1'>
@@ -432,7 +475,7 @@ const StorageManager = () => {
             <tbody>
               {!filesLoaded ? (
                 <>
-                  {[...Array(5)].map((_, i) => (
+                  {[...Array(filesFailed ? 0 : 5)].map((_, i) => (
                     <tr key={i}>
                       <td className='min-w-16'>
                         <div className='skeleton h-5 w-5'></div>
