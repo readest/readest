@@ -177,6 +177,9 @@ export interface BookDoc {
   // Present on formats that carry a real spine (EPUB); absent for the ones
   // foliate-js gives synthetic per-index CFIs. Mirrors `view.resolveCFI`.
   resolveCFI?(cfi: string): { index: number; anchor?: (doc: Document) => Range | number } | null;
+  // Present on RSS feeds, where a larger CFI isn't further on: sorts by the
+  // order of the articles, like `CFI.compare` does for every other format.
+  compareCFI?(a: string, b: string): number;
   // Formats backed by live parser state must be released explicitly: a PDF
   // book holds a pdf.js document whose dedicated worker survives GC, so
   // dropping the reference leaks the whole parsed file (#5387).

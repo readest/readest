@@ -72,6 +72,30 @@ describe('makeFeedBook', () => {
     expect(book.sections[2]!.id).toBe('200'); // undated last
   });
 
+  it('compares positions by the order of the articles, not by their slots', async () => {
+    const book = await makeFeedBook(manifest, async (e) => `<p>${e.id}</p>`);
+    const at = (slot: number, path: string) => CFI.joinIndir(CFI.fake.fromIndex(slot), path);
+    const older = at(7, 'epubcfi(/4,/2/1:0,/4/1:3)');
+    const newer = at(42, 'epubcfi(/4,/2/1:0,/4/1:3)');
+    const later = at(7, 'epubcfi(/4/6/1:0)');
+    const notHere = at(99, 'epubcfi(/4/6/1:0)');
+    const swapped = await makeFeedBook(
+      {
+        ...manifest,
+        entries: manifest.entries.map((e) => ({ ...e, slot: e.slot === 7 ? 42 : 7 })),
+      },
+      async (e) => `<p>${e.id}</p>`,
+    );
+
+    expect(book.compareCFI!(older, newer)).toBeLessThan(0);
+    // The same two slots, given to the articles the other way round.
+    expect(swapped.compareCFI!(older, newer)).toBeGreaterThan(0);
+    expect(book.compareCFI!(older, later)).toBeLessThan(0);
+    expect(book.compareCFI!(older, older)).toBe(0);
+    // An article this device doesn't have is never further on.
+    expect(book.compareCFI!(older, notHere)).toBeGreaterThan(0);
+  });
+
   it('resolveCFI resolves by slot id, not array index', async () => {
     // slot-42 entry is at index 1 in manifest but becomes index 1 in sections too (after date sort),
     // but the key test: slot-7 entry maps to sections[0] by content, not by slot number ordering.

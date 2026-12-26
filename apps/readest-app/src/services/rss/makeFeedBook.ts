@@ -80,6 +80,12 @@ export async function makeFeedBook(
 
   const toc = sortedEntries.map((e) => ({ label: e.title, href: String(e.slot) }));
 
+  // Takes the article's part off `parts`.
+  const indexOfCFI = (parts: ReturnType<typeof CFI.parse>) => {
+    const slot = CFI.fake.toIndex((parts.parent ?? parts).shift());
+    return sections.findIndex((s) => s.id === String(slot));
+  };
+
   const book = {
     metadata: {
       title: manifest.title,
@@ -103,10 +109,13 @@ export async function makeFeedBook(
       }
       return null;
     },
+    // An article's slot comes from a hash of its id, so it says nothing about
+    // the order. One that isn't in this feed (any more) comes before the rest.
+    compareCFI: (a: string, b: string) =>
+      indexOfCFI(CFI.parse(a)) - indexOfCFI(CFI.parse(b)) || CFI.compare(a, b),
     resolveCFI: (cfi: string) => {
       const parts = CFI.parse(cfi);
-      const slot = CFI.fake.toIndex((parts.parent ?? parts).shift());
-      const index = sections.findIndex((s) => s.id === String(slot));
+      const index = indexOfCFI(parts);
       return {
         index: index >= 0 ? index : 0,
         anchor: (doc: Document) => CFI.toRange(doc, parts),

@@ -53,6 +53,8 @@ export const useProgressSync = (bookKey: string) => {
   const setConfig = useBookDataStore((s) => s.setConfig);
   const saveConfig = useBookDataStore((s) => s.saveConfig);
   const getBookData = useBookDataStore((s) => s.getBookData);
+  const compareCFI = (a: string, b: string) =>
+    getBookData(bookKey)?.bookDoc?.compareCFI?.(a, b) ?? CFI.compare(a, b);
   const getView = useReaderStore((s) => s.getView);
   const getViewSettings = useReaderStore((s) => s.getViewSettings);
   const setViewSettings = useReaderStore((s) => s.setViewSettings);
@@ -449,7 +451,7 @@ export const useProgressSync = (bookKey: string) => {
               content?.index,
               bookData.bookDoc,
             );
-            if (!remoteCFILocation || CFI.compare(remoteCFILocation, candidateCFI) < 0) {
+            if (!remoteCFILocation || compareCFI(remoteCFILocation, candidateCFI) < 0) {
               remoteCFILocation = candidateCFI;
             }
           } catch (error) {
@@ -465,7 +467,7 @@ export const useProgressSync = (bookKey: string) => {
         // separately just after; other config fields remain device-local.
         // TODO: general config sync via a more robust profile-based solution.
         if (remoteCFILocation) {
-          const remoteIsAhead = !configCFI || CFI.compare(configCFI, remoteCFILocation) < 0;
+          const remoteIsAhead = !configCFI || compareCFI(configCFI, remoteCFILocation) < 0;
           // While previewing a deep-link target, do NOT yank the view to the
           // remote position — the user came here to look at a specific
           // annotation. The local config still gets updated; the next open
@@ -575,7 +577,7 @@ export const useProgressSync = (bookKey: string) => {
       // Follow a device that read on past where this reader last saw the
       // cloud. A re-save of that spot (another device opening the book) or a
       // rewind must not undo a move made here: send it again on the new row.
-      if (!seen?.location || !cloud.location || CFI.compare(seen.location, cloud.location) < 0) {
+      if (!seen?.location || !cloud.location || compareCFI(seen.location, cloud.location) < 0) {
         applyRemoteProgress(syncedConfigs).catch((error) => {
           console.error('Failed to apply remote progress', error);
         });

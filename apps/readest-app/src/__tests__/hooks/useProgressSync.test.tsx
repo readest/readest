@@ -336,6 +336,42 @@ describe('useProgressSync', () => {
     expect(h.view.goTo).toHaveBeenCalledWith('epubcfi(/6/24!/4/20/1:58)');
   });
 
+  describe('in an RSS feed, where the CFIs do not follow the order of the articles (#9617)', () => {
+    const order = ['cfi-loc', 'monday', 'tuesday'];
+    beforeEach(() => {
+      h.state.bookDoc = {
+        compareCFI: (a: string, b: string) => order.indexOf(a) - order.indexOf(b),
+      };
+      // Monday's CFI is the larger one.
+      h.cfiCompareMock.mockImplementation((a, b) => order.indexOf(b) - order.indexOf(a));
+    });
+
+    test.each([
+      { here: 'monday', incoming: 'tuesday', moves: true },
+      { here: 'tuesday', incoming: 'monday', moves: false },
+    ])('from $here to $incoming: $moves', async ({ here, incoming, moves }) => {
+      h.config.location = here;
+      h.state.progress = { location: here };
+      h.state.syncedConfigs = [{ bookHash: 'h1', location: incoming, updatedAt: 3000 }];
+      renderHook(() => useProgressSync('h1-view1'));
+      await advance(0);
+
+      expect(h.view.goTo.mock.calls).toEqual(moves ? [[incoming]] : []);
+    });
+
+    test('an open feed follows a device that read on', async () => {
+      h.config.location = 'monday';
+      h.state.syncedConfigs = [{ bookHash: 'h1', location: 'monday', updatedAt: 1500 }];
+      const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+      await advance(0);
+      h.state.syncedConfigs = [{ bookHash: 'h1', location: 'tuesday', updatedAt: 3000 }];
+      rerender();
+      await advance(0);
+
+      expect(h.view.goTo.mock.calls).toEqual([['tuesday']]);
+    });
+  });
+
   test('navigates to the synced location when the local config has no location yet', async () => {
     // First open on this device: nothing has been read here, so the local
     // config carries no CFI. The remote position is trivially ahead and must
