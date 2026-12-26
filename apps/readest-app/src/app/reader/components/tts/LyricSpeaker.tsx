@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { memo, useState } from 'react';
 import { MdArrowDropDown } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -21,12 +22,25 @@ const LyricSpeaker = memo(({ speech, characters, onPick }: LyricSpeakerProps) =>
   // lists them when it is about to open.
   const [listed, setListed] = useState(false);
   const list = () => setListed(true);
+  // iOS gives the name its focus back when the list a tap opened closes, as
+  // visible as the keyboard's.
+  const [tapped, setTapped] = useState(false);
   return (
-    <span className='has-[>select:focus-visible]:ring-base-content/15 relative inline-flex items-center rounded-md text-[0.8em] font-normal has-[>select:focus-visible]:ring-2'>
+    <span
+      className={clsx(
+        'relative inline-flex items-center rounded-md text-[0.8em] font-normal',
+        !tapped &&
+          'has-[>select:focus-visible]:ring-base-content/15 has-[>select:focus-visible]:ring-2',
+      )}
+    >
       <select
         aria-label={_('Change Speaker')}
         value={speaker?.id ?? ''}
-        onPointerDown={list}
+        onPointerDown={() => {
+          list();
+          setTapped(true);
+        }}
+        onKeyUp={() => setTapped(false)}
         onFocus={list}
         onChange={(event) => onPick(speech, event.target.value)}
         // As tall to a finger as a button, without pushing the lines apart.
