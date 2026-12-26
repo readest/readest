@@ -27,23 +27,30 @@ export const useXRayCharacters = (
   isShown: boolean,
   characters: TTSCharacter[],
 ): {
-  known: XRayEntity[];
+  /** Absent while the X-Ray is read, again on every visit. */
+  known?: XRayEntity[];
   missing: XRayEntity[];
   /** `known`, once it is read. */
   reading: { readonly current: Promise<XRayEntity[]> };
 } => {
   const [entities, setEntities] = useState<XRayEntity[]>([]);
+  const [isRead, setIsRead] = useState(true);
   const reading = useRef(Promise.resolve(entities));
   useEffect(() => {
     if (!isShown || !isXRayAvailable()) return;
     let current = true;
+    setIsRead(false);
     reading.current = getBookXRay(bookKey)
       .then((xray) => xray?.entities.filter(({ type }) => type === 'character') ?? [])
       .catch((err) => {
         console.warn('[TTS] could not read the X-Ray', err);
         return [];
       });
-    void reading.current.then((found) => current && setEntities(found));
+    void reading.current.then((found) => {
+      if (!current) return;
+      setEntities(found);
+      setIsRead(true);
+    });
     return () => {
       current = false;
     };
@@ -53,5 +60,5 @@ export const useXRayCharacters = (
     () => entities.filter((person) => !characters.some((each) => isSame(person, each))),
     [entities, characters],
   );
-  return { known: entities, missing, reading };
+  return { known: isRead ? entities : undefined, missing, reading };
 };

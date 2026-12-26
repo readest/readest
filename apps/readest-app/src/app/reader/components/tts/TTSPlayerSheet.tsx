@@ -61,7 +61,6 @@ import {
 import SubPageHeader from '@/components/settings/SubPageHeader';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { TTSUtils } from '@/services/tts/TTSUtils';
-import type { XRayEntity } from '@/services/xray/types';
 import { getBookLanguages } from '@/utils/book';
 import { isSameLang, speechLangCode } from '@/utils/lang';
 import { uniqueId } from '@/utils/misc';
@@ -556,7 +555,6 @@ const TTSPlayerSheet = ({
 
   // The same with the genders of `characters`, from the X-Ray or else its AI.
   const findGendersAndGive = async (
-    known: XRayEntity[],
     characters: TTSCharacter[],
     isMeant: (character: TTSCharacter, skipped: boolean) => boolean,
   ) => {
@@ -565,6 +563,7 @@ const TTSPlayerSheet = ({
     setGenderSearch(controller);
     try {
       const { askGenders } = await import('@/services/xray/genders');
+      const known = await xray.reading.current;
       const people = characters.flatMap((character) => findInXRay(known, character) ?? []);
       const found = await askGenders(
         people.filter(({ gender }) => !gender),
@@ -582,15 +581,18 @@ const TTSPlayerSheet = ({
     }
   };
 
-  const assign = async () => {
+  const assign = () => {
     const isUntouched = untouchedOf(roles.characters);
-    const known = await xray.reading.current;
+    const { known } = xray;
     const unknown = roles.characters.filter(
       (character) =>
-        !character.gender && !character.voices[roleLang] && findInXRay(known, character),
+        !character.gender &&
+        !character.voices[roleLang] &&
+        // Until the X-Ray is read it can know anyone.
+        (!known || findInXRay(known, character)),
     );
-    if (unknown.length) await findGendersAndGive(known, unknown, isUntouched);
-    else await giveVoices(() => undefined, isUntouched);
+    if (unknown.length) void findGendersAndGive(unknown, isUntouched);
+    else void giveVoices(() => undefined, isUntouched);
   };
 
   const addFromXRay = async () => {
@@ -605,7 +607,6 @@ const TTSPlayerSheet = ({
     // Each a voice of their gender: one that may not suit them waits for Assign, or Skip.
     if (added.some(({ gender }) => !gender)) {
       await findGendersAndGive(
-        xray.known,
         added,
         (each, skipped) => (skipped || !!each.gender) && isUntouched(each),
       );
