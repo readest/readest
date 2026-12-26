@@ -99,6 +99,14 @@ END INFORMATION ONLY -->`;
     expect(book.sections?.map((s) => s?.id)).toEqual(['cover.xhtml']);
   });
 
+  it('keeps a "<!--" that is text in a CDATA section', () => {
+    const description = '<dc:description><![CDATA[a <!-- b]]></dc:description>';
+    const xml = opf(title, COVER).replace('</metadata>', `${description}${comment}</metadata>`);
+    const { metadata } = parseEpubMetadataFromXML(xml);
+    expect(metadata.title).toBe(title);
+    expect(metadata.description).toBe('a <!-- b');
+  });
+
   it('keeps what stands between two comments', () => {
     const xml = opf(title, COVER)
       .replace('<dc:title>', `${comment}<dc:title>`)
