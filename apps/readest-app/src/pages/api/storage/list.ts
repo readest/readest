@@ -162,6 +162,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       ),
     );
     const expandGroups = async () => {
+      // A complete page already has every sibling. A replica can span books.
+      if (!search && files && count === files.length && (!bookHash || !replicaIds.length))
+        return files;
       if (bookHashes.length === 0 && replicaIds.length === 0) return files || [];
       const baseQuery = () =>
         supabase
