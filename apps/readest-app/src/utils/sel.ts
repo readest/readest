@@ -247,23 +247,19 @@ export const getRangeTextStyleInWebview = (range: Range): RangeTextStyle | null 
   };
 };
 
+// A space between OCR lines can have a zero-size box at the page origin.
+export const getSelectionRects = (target: Range) =>
+  Array.from(target.getClientRects()).filter((rect) => rect.width !== 0 || rect.height !== 0);
+
 export const isPointerInsideSelection = (selection: Selection, ev: PointerEvent, padding = 50) => {
   if (selection.rangeCount === 0) return false;
-  const range = selection.getRangeAt(0);
-  const rects = range.getClientRects();
-  for (let i = 0; i < rects.length; i++) {
-    const rect = rects[i]!;
-    if (rect.width === 0 && rect.height === 0) continue;
-    if (
+  return getSelectionRects(selection.getRangeAt(0)).some(
+    (rect) =>
       ev.clientX >= rect.left - padding &&
       ev.clientX <= rect.right + padding &&
       ev.clientY >= rect.top - padding &&
-      ev.clientY <= rect.bottom + padding
-    ) {
-      return true;
-    }
-  }
-  return false;
+      ev.clientY <= rect.bottom + padding,
+  );
 };
 
 // The iframe rect and CSS transform scale that map a target's client rects
@@ -301,7 +297,9 @@ const getWebviewRects = (target: Range | Element): Rect[] => {
       left: parseInt(computedStyle.paddingLeft, 10) || 0,
     };
   }
-  return Array.from(target.getClientRects()).map((rect) =>
+  const rects =
+    'nodeType' in target ? Array.from(target.getClientRects()) : getSelectionRects(target);
+  return rects.map((rect) =>
     frameRect(
       frame,
       {

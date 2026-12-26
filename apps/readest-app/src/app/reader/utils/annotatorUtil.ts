@@ -12,7 +12,7 @@ import { uniqueId } from '@/utils/misc';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { SystemSettings } from '@/types/settings';
 import { FoliateView, NOTE_PREFIX } from '@/types/view';
-import { Point, snapRangeToWords } from '@/utils/sel';
+import { getSelectionRects, Point, snapRangeToWords } from '@/utils/sel';
 import { isWebKitEngine } from '@/utils/ua';
 import { toWindowPoint } from './crossDocSelection';
 import {
@@ -151,7 +151,7 @@ export function getHandlePositionsFromRange(
   const gridFrame = document.querySelector(`#gridcell-${bookKey}`);
   if (!gridFrame) return null;
 
-  const rects = Array.from(range.getClientRects());
+  const rects = getSelectionRects(range);
   if (rects.length === 0) return null;
 
   const firstRect = rects[0]!;
