@@ -4,11 +4,11 @@
 # freetype, pixman and cairo (image surface + FreeType fonts; no fontconfig, png, zlib, X or glib)
 # are cross-built once with host clang into $WORK; cargo then rebuilds whatever the tree holds.
 #
-#   scripts/build-static.sh armv7    # Kindle Voyage; prints the binary's path at the end
+#   scripts/build-static.sh armv7    # Kindle Voyage, Kobo; prints the binary's path at the end
 #   scripts/build-static.sh arm64    # reMarkable Paper Pro and Paper Pro Move
 #
-# Needs clang, ld.lld, llvm-ar, meson, ninja, make and the Rust target (added here). dist/ must
-# exist (scripts/build-frontend.sh, SKIP_APP_BUILD=1 to reuse readest-app's export).
+# Needs clang, ld.lld, llvm-ar, meson, ninja, make, the kernel's headers (armv7) and the Rust target
+# (added here). dist/ must exist (scripts/build-frontend.sh, SKIP_APP_BUILD=1 to reuse readest-app's export).
 set -euo pipefail
 
 LITE=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,12 +19,12 @@ armv7)
   ARCH_FLAGS=(--target=$T -march=armv7-a -mfpu=neon -mfloat-abi=hard)
   # io_uring_skip_arch_check: turso always builds io-uring, which ships no armv7 bindings. Its io_uring
   # backend is only used when a database asks for that VFS (Readest never does; Linux 3.0 has none).
-  FEATURES=+crt-static,+neon RUST_FLAGS="--cfg io_uring_skip_arch_check" ;;
+  FEATURES=+crt-static,+neon RUST_FLAGS="--cfg io_uring_skip_arch_check" SCREENS=window,fbink ;;
 arm64)
   WORK=$WORK/arm64
   T=aarch64-unknown-linux-musl MUSL=aarch64
   ARCH_FLAGS=(--target=$T -mcpu=cortex-a53)
-  FEATURES=+crt-static RUST_FLAGS="-C target-cpu=cortex-a53" ;;
+  FEATURES=+crt-static RUST_FLAGS="-C target-cpu=cortex-a53" SCREENS=window ;;
 *) echo "usage: scripts/build-static.sh armv7|arm64" >&2; exit 2 ;;
 esac
 SYSROOT=$WORK/sysroot   # musl headers + Rust's self-contained crt objects and libc.a
@@ -110,6 +110,46 @@ meson_dep cairo -Dfreetype=enabled -Dfontconfig=disabled -Dpng=disabled -Dzlib=d
   -Dxcb=disabled -Dxlib=disabled -Dquartz=disabled -Ddwrite=disabled -Dtee=disabled \
   -Dglib=disabled -Dspectre=disabled -Dlzo=disabled -Dsymbol-lookup=disabled -Dtests=disabled
 
+# A Kobo's screen and input (display/fbink.rs): FBInk (GPL-3.0-or-later) at the commit KOReader uses, as
+# its last release knows no Kobo since 2022, and the two tools of devices/kobo/run.sh. It has only what
+# Lite calls: no fonts, no images. musl brings no kernel headers, so those are this computer's.
+if [ "$1" = armv7 ]; then
+  if [ ! -d "$WORK/src/fbink" ]; then
+    rm -rf "$WORK/src/fbink.tmp"
+    git init -q "$WORK/src/fbink.tmp"
+    git -C "$WORK/src/fbink.tmp" fetch -q --depth 1 https://github.com/NiLuJe/FBInk \
+      ded92fa510c957e0157c92ae83bd5c51af710c05
+    git -C "$WORK/src/fbink.tmp" -c advice.detachedHead=false checkout -q FETCH_HEAD
+    mv "$WORK/src/fbink.tmp" "$WORK/src/fbink"
+  fi
+  fetch i2c-tools i/i2c-tools/i2c-tools_4.4.orig.tar.xz 8b15f0a880ab87280c40cfd7235cfff28134bf14d5646c07518b1ff6642a2473
+  export FBINK=$WORK/fbink
+  fbink_cc() {
+    clang "${ARCH_FLAGS[@]}" --sysroot="$SYSROOT" -idirafter "$FBINK/include" -O2 -D_GNU_SOURCE \
+      -D_REENTRANT=1 -DFBINK_FOR_KOBO -DFBINK_MINIMAL -DFBINK_WITH_INPUT -DFBINK_VERSION='"ded92fa"' \
+      -I"$WORK/src/i2c-tools/include" "$@"
+  }
+  if [ ! -f "$FBINK/libfbink.a" ]; then
+    RELINK=1
+    mkdir -p "$FBINK/include/asm"
+    ln -sfn /usr/include/linux "$FBINK/include/linux"
+    ln -sfn /usr/include/asm-generic "$FBINK/include/asm-generic"
+    for h in types ioctl ioctls posix_types bitsperlong errno; do
+      echo "#include <asm-generic/$h.h>" >"$FBINK/include/asm/$h.h"
+    done
+    echo '#include <linux/byteorder/little_endian.h>' >"$FBINK/include/asm/byteorder.h"
+    for c in src/fbink/fbink src/fbink/cutef8/utf8 src/fbink/cutef8/dfa src/i2c-tools/lib/smbus; do
+      fbink_cc -c "$WORK/$c.c" -o "$FBINK/${c##*/}.o"
+    done
+    cp "$WORK/src/fbink/fbink.h" "$FBINK/"
+    llvm-ar rcs "$FBINK/libfbink.a" "$FBINK"/{fbink,utf8,dfa,smbus}.o
+  fi
+  mkdir -p "$WORK/target/$T/release"
+  tools=$WORK/target/$T/release
+  fbink_cc -static -fuse-ld=lld "$WORK/src/fbink/utils/fbdepth.c" "$FBINK/libfbink.a" -o "$tools/fbdepth"
+  fbink_cc -static -fuse-ld=lld "$LITE/devices/kobo/ntx_io.c" -o "$tools/ntx_io"
+fi
+
 # Cargo: clang + lld as the linker (rustc passes Rust's self-contained musl crt and libc), cc and
 # bindgen (rquickjs-sys) against the musl headers, cairo-sys/freetype from $PREFIX, statically.
 TU=${T//-/_}
@@ -133,5 +173,5 @@ export READEST_LITE_NO_KEYBOARD=1
 cd "$LITE"
 # cargo doesn't see a rebuilt libcairo.a & co.: drop the old link so it is redone.
 [ -z "$RELINK" ] || cargo clean -q --release --target $T -p readest-lite
-cargo build --release --target $T -p readest-lite --no-default-features --features window
+cargo build --release --target $T -p readest-lite --no-default-features --features "$SCREENS"
 echo "$CARGO_TARGET_DIR/$T/release/readest-lite"

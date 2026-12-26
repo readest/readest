@@ -138,6 +138,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
       }}
     >
       <Slider
+        stepEnds
         label={_('Font Size')}
         initialValue={viewSettings?.defaultFontSize ?? FONT_SIZE_LIMITS.DEFAULT}
         bubbleLabel={`${viewSettings?.defaultFontSize ?? FONT_SIZE_LIMITS.DEFAULT}`}
@@ -151,6 +152,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
       />
       <div className='flex w-full items-center justify-between gap-x-6'>
         <Slider
+          stepEnds
           label={_('Page Margin')}
           initialValue={getMarginProgressValue(
             viewSettings?.marginTopPx ?? 44,
@@ -163,6 +165,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
           onChange={handleMarginChange}
         />
         <Slider
+          stepEnds
           label={_('Line Spacing')}
           initialValue={(viewSettings?.lineHeight ?? 1.6) * LINE_HEIGHT_LIMITS.MULTIPLIER}
           bubbleElement={<RxLineHeight size={marginIconSize} />}

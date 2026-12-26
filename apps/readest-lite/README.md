@@ -1,8 +1,8 @@
 # Readest Lite
 
 readest-app's React UI on a Tauri runtime with no browser engine, for e-ink readers with 512 MB
-of RAM. It runs on Kindles and on the reMarkable Paper Pro and Paper Pro Move;
-[PORTING.md](PORTING.md) says what another device needs. The page is a
+of RAM. It runs on Kindles and on the reMarkable Paper Pro and Paper Pro Move, and is built for
+Kobos, where nobody has tried it yet; [PORTING.md](PORTING.md) says what another device needs. The page is a
 [Blitz](https://github.com/DioxusLabs/blitz) document (Stylo CSS, Taffy layout, Parley text)
 scripted by QuickJS-NG and painted by cairo; Tauri's commands, plugins, events and IPC run
 unchanged.
@@ -13,10 +13,14 @@ nearly all of it QuickJS running Readest's startup JS. Performance work comes ne
 
 ## Download (beta)
 
-Nightly builds, and releases after 0.12.26, come with Lite for two kinds of devices:
+Nightly builds, and releases after 0.12.26, come with Lite for three kinds of devices:
 
 - **Kindle**, jailbroken and with KUAL: unpack `Readest-Lite-<version>-beta-kindle.zip` onto the
   Kindle's USB drive, which adds `extensions/readest-lite` there. Then open Readest Lite in KUAL.
+- **Kobo** from 2015 or later, with [NickelMenu](https://pgaskin.net/NickelMenu/): unpack
+  `Readest-Lite-<version>-beta-kobo.zip` onto the Kobo's USB drive, which adds files to the hidden
+  folder `.adds` there. Then open Readest Lite in NickelMenu's menu. It hasn't run on a real Kobo yet:
+  if it doesn't start or gets stuck, hold the power button until the Kobo restarts.
 - **reMarkable Paper Pro and Paper Pro Move**, with AppLoad: with the tablet on USB, run the command
   below, tap Reload in AppLoad, and open Readest Lite.
 
@@ -79,6 +83,25 @@ in `/mnt/us/readest-lite`, Import starts in `/mnt/us/documents`, the log is
 buttons turn pages as Page Up and Page Down: the Kindle's window manager sends them to a window with
 `WT:true` in its title. An Oasis's take the same way (not tried).
 
+### On a Kobo
+
+A Kobo of 2015 or later (Linux 3 or newer) with NickelMenu, or a Tolino with Kobo's firmware. Written
+from what KOReader and FBInk know of these devices, and tried only against a stand-in for their drivers.
+`scripts/build-static.sh armv7` builds the binary the Kindle has too, and two small tools beside it;
+`KOBO_FONTS=DIR devices/kobo/package.sh BINARY OUT.zip` packs them with the fonts in DIR.
+
+Kobo's own software (Nickel) draws the screen itself, so `run.sh` stops it, and starts it again once
+Readest's close button quits Lite. Meanwhile Lite draws and reads the touch panel through
+[FBInk](https://github.com/NiLuJe/FBInk), which knows each model, and turns pages with a Libra's, Forma's
+or Sage's buttons. The power button, the sleep cover and 15 minutes without a touch put the Kobo to
+sleep (`power.sh`); the page stays, with a moon in the corner. The front light keeps the level it had.
+Wi-Fi stays as it was until the first sleep, which turns it off: only Nickel turns it on again. To
+connect the Kobo to a computer, close Lite first.
+
+The library, settings and `readest-lite.log` are in `.adds/readest-lite/data`, Import starts at the
+drive's root, and fonts in the drive's `fonts` folder are used too, for example for Chinese, Japanese
+and Korean.
+
 ### On a reMarkable
 
 A reMarkable Paper Pro or Paper Pro Move in developer mode with
@@ -115,6 +138,8 @@ blitz-qjs-script, which takes blitz-dom without them, cargo builds blitz-dom wit
 | --- | --- |
 | `BLITZ_TAURI_WINDOW=1\|gray` | Show frames in an X11 window (feature `window`); clicks, the wheel, arrow keys, Space and Page Up/Down are input |
 | `BLITZ_TAURI_WINDOW=qtfb` | Show frames in the AppLoad window that `QTFB_KEY` names, on a reMarkable |
+| `BLITZ_TAURI_WINDOW=fbink` | Show frames on a Kobo's whole screen (feature `fbink`), which has its own size and scale |
+| `BLITZ_TAURI_SLEEP=PROGRAM` | With `fbink`: run it to put the device to sleep and wake it (`off`, `sleep`, `on`) |
 | `BLITZ_TAURI_WM_NAME` | The X11 window's title instead of the app's (Kindle's window manager places windows by title) |
 | `BLITZ_TAURI_OUT=DIR` | Write each frame as `DIR/<label>-NNN.pgm` |
 | `BLITZ_TAURI_SIZE=WxH`, `BLITZ_TAURI_SCALE` | Viewport in device pixels (default 1236x1648, a Paperwhite 5) and scale (2.5) |
