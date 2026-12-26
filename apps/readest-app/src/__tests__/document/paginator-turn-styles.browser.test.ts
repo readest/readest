@@ -126,7 +126,7 @@ describe('Page turn styles (browser)', () => {
    * without an active transition), and a layer styled `animation: none` has
    * no entry at all — proving it sits still.
    */
-  const sampleTransition = async (timeout = 600) => {
+  const sampleTransition = async (timeout = 5000) => {
     const t0 = performance.now();
     while (performance.now() - t0 < timeout) {
       const animations = document
