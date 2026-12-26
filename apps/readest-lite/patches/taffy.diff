@@ -206,6 +206,21 @@ diff -ruN taffy/src/compute/oof.rs taffy/src/compute/oof.rs
              ));
          }
      }
+diff -ruN taffy/src/tree/cache.rs taffy/src/tree/cache.rs
+--- taffy/src/tree/cache.rs
++++ taffy/src/tree/cache.rs
+@@ -352,6 +352,11 @@
+         ClearState::Cleared
+     }
+ 
++    /// Whether the node's final layout is cached: it is not laid out again for the same inputs
++    pub fn has_final_layout(&self) -> bool {
++        self.final_layout_entry.is_some()
++    }
++
+     /// Returns true if all cache entries are None, else false
+     pub fn is_empty(&self) -> bool {
+         self.final_layout_entry.is_none() && !self.measure_entries.iter().any(|entry| entry.is_some())
 diff -ruN taffy/src/tree/traits.rs taffy/src/tree/traits.rs
 --- taffy/src/tree/traits.rs
 +++ taffy/src/tree/traits.rs
