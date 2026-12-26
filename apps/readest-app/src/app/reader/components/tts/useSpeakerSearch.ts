@@ -3,11 +3,16 @@ import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
 import { saveViewSettings } from '@/helpers/settings';
 import { useTranslation } from '@/hooks/useTranslation';
-import type { Dialogue } from '@/services/tts/roleVoices';
+import { assignVoices } from '@/services/tts/assignVoices';
 import { getSpeakerAI } from '@/services/tts/speakerAI';
 import { loadSpeakers } from '@/services/tts/speakerStore';
+import type { findSpeakers } from '@/services/tts/speakers';
+import { TTSUtils } from '@/services/tts/TTSUtils';
+import type { TTSVoicesGroup } from '@/services/tts/types';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
+import { speechLangCode } from '@/utils/lang';
+import type { useTTSControl } from '../../hooks/useTTSControl';
 
 type Scope = 'chapter' | 'book';
 
@@ -25,12 +30,16 @@ export interface SpeakerSearch extends Record<Scope, SearchAction> {
 /**
  * Finds who says the quotes that no name next to them tells, in the chapter
  * being read or the whole book, until Read Aloud stops or the book is closed.
+ * Who speaks and has no voice gets one.
  */
 export const useSpeakerSearch = (
   bookKey: string,
   isActive: boolean,
   section: number | null,
-  onListDialogue: (section: number) => Promise<Dialogue[] | null>,
+  tts: Pick<
+    ReturnType<typeof useTTSControl>,
+    'ttsLang' | 'handleListDialogue' | 'handleGetVoices' | 'handleGetVoiceId'
+  >,
 ): SpeakerSearch | undefined => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
@@ -53,14 +62,30 @@ export const useSpeakerSearch = (
 
   const getRoles = () => useReaderStore.getState().getViewSettings(bookKey)?.ttsRoles;
 
-  const saveGenders = (genders: Map<string, 'female' | 'male'>) => {
+  const saveFound = (
+    { genders, speaking }: Awaited<ReturnType<typeof findSpeakers>>,
+    groups: TTSVoicesGroup[],
+  ) => {
     // The characters as they are now: they can be edited while it runs.
     const roles = getRoles();
-    if (!roles?.characters.some(({ id, gender }) => !gender && genders.has(id))) return;
-    const characters = roles.characters.map((character) => {
-      const gender = character.gender ?? genders.get(character.id);
-      return gender ? { ...character, gender } : character;
-    });
+    if (!roles) return;
+    const lang = speechLangCode(tts.ttsLang);
+    const learns = roles.characters.some(({ id, gender }) => !gender && genders.has(id));
+    const known = !learns
+      ? roles.characters
+      : roles.characters.map((character) => {
+          const gender = character.gender ?? genders.get(character.id);
+          return gender ? { ...character, gender } : character;
+        });
+    // One picked for another engine is only replaced when the reader asks.
+    const characters = assignVoices(
+      known,
+      lang,
+      groups,
+      [tts.handleGetVoiceId(), TTSUtils.getDefaultVoice(lang)?.voiceId],
+      ({ id, voices }) => speaking.has(id) && !voices[lang],
+    );
+    if (characters === roles.characters) return;
     void saveViewSettings(envConfig, bookKey, 'ttsRoles', { ...roles, characters }, true, false);
   };
 
@@ -81,7 +106,7 @@ export const useSpeakerSearch = (
       let count = 0;
       for (const [i, each] of sections.entries()) {
         if (scope === 'book') say(`${i} / ${sections.length}`);
-        const paragraphs = await onListDialogue(each);
+        const paragraphs = await tts.handleListDialogue(each);
         if (!paragraphs) return setStatus(undefined);
         signal.throwIfAborted();
         if (scope === 'book') {
@@ -98,9 +123,10 @@ export const useSpeakerSearch = (
           signal,
           (done, total) => scope === 'chapter' && say(`${done} / ${total}`),
         );
+        const voices = await tts.handleGetVoices(tts.ttsLang, true);
         signal.throwIfAborted();
         count += result.count;
-        saveGenders(result.genders);
+        saveFound(result, voices);
       }
       say(_('Speakers found: {{number}}', { number: count }));
     } catch (err) {

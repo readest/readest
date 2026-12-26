@@ -77,7 +77,7 @@ export const isSearched = (paragraphs: readonly Dialogue[], found: SectionSpeake
 /**
  * Asks the reader's AI who says the quotes of a section that no name next to
  * them tells, and saves what it finds as it goes. Returns how many quotes it
- * found one for, and the characters' genders by id.
+ * found one for, the characters' genders by id, and the ids of all who speak.
  */
 export const findSpeakers = async (
   appService: AppService,
@@ -88,7 +88,11 @@ export const findSpeakers = async (
   translator: CustomTranslator,
   signal: AbortSignal,
   onProgress: (done: number, total: number) => void = () => {},
-): Promise<{ count: number; genders: Map<string, 'female' | 'male'> }> => {
+): Promise<{
+  count: number;
+  genders: Map<string, 'female' | 'male'>;
+  speaking: Set<string | null | undefined>;
+}> => {
   const system = toSystem(book.title, book.author);
   // A name two characters share is nobody's.
   const byName = new Map<string, string | null>();
@@ -133,5 +137,11 @@ export const findSpeakers = async (
     await addSpeakers(appService, book.hash, section, Object.fromEntries(decided));
   }
   onProgress(batches.length, batches.length);
-  return { count: Object.values(found).flat().filter(Boolean).length, genders };
+  const speakers = Object.values(found).flat();
+  const named = paragraphs.flatMap((paragraph) => paragraph.speakers.map((who) => who?.id));
+  return {
+    count: speakers.filter(Boolean).length,
+    genders,
+    speaking: new Set([...named, ...speakers]),
+  };
 };
