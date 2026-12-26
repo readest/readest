@@ -1697,6 +1697,23 @@ describe('TTSPlayerSheet', () => {
       viewSettings['ttsRoles'] = { enabled: true, characters: [olga] };
       await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
       fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      // A second tap can't start it again.
+      expect(screen.queryByRole('button', { name: 'Assign' })).toBeNull();
+      expect(screen.getByText('Finding genders…')).toBeTruthy();
+      await act(async () => read([known('Olga', 'female')]));
+      expect(saved()?.characters).toMatchObject([{ gender: 'female', voices: { en: 'jen' } }]);
+      expect(screen.queryByText('Finding genders…')).toBeNull();
+    });
+
+    test('Assign goes by the X-Ray as it is now, not as it was on the last visit', async () => {
+      ai.xray = [known('Olga', 'male')];
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga] };
+      await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      let read = (_entities: unknown[]) => {};
+      ai.xray = new Promise((resolve) => (read = resolve)) as never;
+      fireEvent.click(await screen.findByText('Olga'));
+      fireEvent.click(screen.getByLabelText('Go Back'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
       await act(async () => read([known('Olga', 'female')]));
       expect(saved()?.characters).toMatchObject([{ gender: 'female', voices: { en: 'jen' } }]);
     });
