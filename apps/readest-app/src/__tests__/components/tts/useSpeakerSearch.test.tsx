@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   service: undefined as { id: string; name: string } | undefined,
+  saveService: vi.fn(),
   find: vi.fn(),
   characters: [] as unknown[] | undefined,
   save: vi.fn(),
@@ -29,7 +30,10 @@ vi.mock('@/store/readerStore', () => ({
     getState: () => ({ getViewSettings: () => ({ ttsRoles: { characters: state.characters } }) }),
   },
 }));
-vi.mock('@/services/tts/speakerAI', () => ({ getSpeakerAI: () => state.service }));
+vi.mock('@/services/tts/speakerAI', () => ({
+  getSpeakerAI: () => state.service,
+  getSpeakerAIs: () => [state.service, { id: 'other', name: 'Other Model' }],
+}));
 vi.mock('@/services/tts/speakers', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/tts/speakers')>()),
   findSpeakers: state.find,
@@ -42,6 +46,7 @@ vi.mock('@/services/tts/speakerStore', () => ({
 
 import { useSpeakerSearch } from '@/app/reader/components/tts/useSpeakerSearch';
 import type { TTSVoice } from '@/services/tts/types';
+import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 
 describe('finding who speaks in the chapter being read', () => {
   const dialogue = [{ text: '“Yes.”', quotes: [{ start: 0, end: 6 }], speakers: [undefined] }];
@@ -93,7 +98,7 @@ describe('finding who speaks in the chapter being read', () => {
 
   test('asks the service it names, and counts', async () => {
     const { result } = await start();
-    expect(result.current!.service).toBe('My Model');
+    expect(result.current!.service).toBe(state.service);
     expect(list).toHaveBeenCalledWith(2);
     expect(state.find.mock.calls[0]!.slice(0, 6)).toEqual([
       appService,
@@ -107,6 +112,22 @@ describe('finding who speaks in the chapter being read', () => {
     expect(result.current!.chapter).toMatchObject({ running: true, status: '1 / 4' });
     await act(async () => finish.resolve({ count: 7, genders: new Map(), speaking: new Set() }));
     expect(result.current!.chapter).toMatchObject({ running: false, status: 'Speakers found: 7' });
+  });
+
+  test('keeps the AI service the reader chooses', () => {
+    const { settings } = useCustomDictionaryStore.getState();
+    useCustomDictionaryStore.setState({ saveCustomDictionaries: state.saveService });
+    const { result } = renderHook(() => useSpeakerSearch('b1-view', true, 2, tts));
+    expect(result.current!.services.map(({ id }) => id)).toEqual(['own', 'other']);
+    state.service = { id: 'other', name: 'Other Model' };
+    act(() => result.current!.onChooseService('other'));
+    expect(useCustomDictionaryStore.getState().settings).toEqual({
+      ...settings,
+      speakerTranslatorId: 'other',
+    });
+    expect(state.saveService).toHaveBeenCalledExactlyOnceWith(envConfig);
+    // Shown at once.
+    expect(result.current!.service.id).toBe('other');
   });
 
   test('notes who is a woman or a man, on the characters as they are by then', async () => {
