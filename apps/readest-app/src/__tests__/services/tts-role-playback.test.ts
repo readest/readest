@@ -16,6 +16,12 @@ vi.mock('@/services/environment', async (importOriginal) => ({
   isTauriAppPlatform: () => false,
 }));
 vi.mock('foliate-js/overlayer.js', () => ({ Overlayer: { highlight: vi.fn() } }));
+// Where the next part of a long chapter starts, when a test has one.
+const chunk = vi.hoisted(() => ({ next: null as ((doc: Document) => Range) | null }));
+vi.mock('foliate-js/section-chunks.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  adjacentChunkAnchor: (_doc: Document, direction: number) => (direction > 0 ? chunk.next : null),
+}));
 
 const VOICES = [
   { id: 'reader', name: 'Reader', lang: 'en-US' },
@@ -160,6 +166,26 @@ describe('reading characters in their own voices', () => {
     expect(asked()).toContainEqual(['tom', '“Yes,”']);
     expect(tts.getLastRange()!.toString().trim()).toBe('“Go home.”');
     expect(tts.nextMark()).toContain('He left.');
+  });
+
+  test('also when the next part of the chapter starts partway through a paragraph', async () => {
+    const { controller } = await setUp('<p>Tom sat. It rained. It blew. He left.</p>', () =>
+      roles(),
+    );
+    const tts = controller.view.tts!;
+    tts.start();
+    controller.dispatchSpeakMark({ offset: 0, name: '0', text: 'Tom sat.', language: 'en' });
+    chunk.next = (doc) => {
+      const range = doc.createRange();
+      const text = doc.querySelector('p')!.firstChild!;
+      range.setStart(text, 'Tom sat. It rained. '.length);
+      range.setEnd(text, 'Tom sat. It rained. It blew.'.length);
+      return range;
+    };
+    await controller.preloadNextSSML();
+    chunk.next = null;
+    expect(asked()).toContainEqual(['reader', 'It blew.']);
+    expect(tts.getLastRange()!.toString().trim()).toBe('Tom sat.');
   });
 
   // The player names it, and picking a voice starts from it.
