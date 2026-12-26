@@ -200,6 +200,7 @@ describe('ink while the page moves (#8635)', { timeout: 30000 }, () => {
   }, 30000);
 
   afterEach(async () => {
+    vi.useRealTimers();
     cleanup();
     clearBookProgress('book-1');
     h.book.config = { booknotes: [] };
