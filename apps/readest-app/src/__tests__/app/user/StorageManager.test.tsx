@@ -87,6 +87,8 @@ describe('StorageManager search', () => {
 
     await waitFor(() => expect(h.listFiles).toHaveBeenCalledTimes(2));
     expect(searchParams()).toEqual([undefined, 'novel']);
+    // The totals cover every file, whatever the search
+    expect(h.getStorageStats).toHaveBeenCalledTimes(1);
   });
 
   it('ignores Enter while an IME composition is active', async () => {

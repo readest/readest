@@ -83,8 +83,12 @@ const StorageManager = () => {
 
   useEffect(() => {
     loadFiles();
+  }, [loadFiles]);
+
+  // The totals cover every file, so another page, order or search keeps them
+  useEffect(() => {
     loadStats();
-  }, [loadFiles, loadStats]);
+  }, [loadStats]);
 
   // Group files by their natural row identity:
   //   - book_hash for book uploads
