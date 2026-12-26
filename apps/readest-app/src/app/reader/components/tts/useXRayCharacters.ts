@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TTSCharacter } from '@/services/tts/types';
 import { xrayKey } from '@/services/xray/snapshot';
 import type { XRayEntity } from '@/services/xray/types';
@@ -26,16 +26,24 @@ export const useXRayCharacters = (
   bookKey: string,
   isShown: boolean,
   characters: TTSCharacter[],
-): { known: XRayEntity[]; missing: XRayEntity[] } => {
+): {
+  known: XRayEntity[];
+  missing: XRayEntity[];
+  /** `known`, once it is read. */
+  reading: { readonly current: Promise<XRayEntity[]> };
+} => {
   const [entities, setEntities] = useState<XRayEntity[]>([]);
+  const reading = useRef(Promise.resolve(entities));
   useEffect(() => {
     if (!isShown || !isXRayAvailable()) return;
     let current = true;
-    getBookXRay(bookKey)
-      .then((xray) => {
-        if (current) setEntities(xray?.entities.filter(({ type }) => type === 'character') ?? []);
-      })
-      .catch((err) => console.warn('[TTS] could not read the X-Ray', err));
+    reading.current = getBookXRay(bookKey)
+      .then((xray) => xray?.entities.filter(({ type }) => type === 'character') ?? [])
+      .catch((err) => {
+        console.warn('[TTS] could not read the X-Ray', err);
+        return [];
+      });
+    void reading.current.then((found) => current && setEntities(found));
     return () => {
       current = false;
     };
@@ -45,5 +53,5 @@ export const useXRayCharacters = (
     () => entities.filter((person) => !characters.some((each) => isSame(person, each))),
     [entities, characters],
   );
-  return { known: entities, missing };
+  return { known: entities, missing, reading };
 };
