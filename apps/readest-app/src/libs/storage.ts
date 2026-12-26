@@ -21,6 +21,12 @@ const API_ENDPOINTS = {
   purge: getAPIBaseUrl() + '/storage/purge',
 };
 
+// Manage Storage waits for these. On a poor connection a reply can take over ten
+// seconds, and one that never comes kept the page on its placeholders.
+const LIST_TIMEOUT_MS = 30_000;
+// The server deletes up to 100 files before it answers.
+const PURGE_TIMEOUT_MS = 60_000;
+
 export const createProgressHandler = (
   totalFiles: number,
   completedFilesRef: { count: number },
@@ -270,9 +276,7 @@ export interface StorageStats {
 
 export const getStorageStats = async (): Promise<StorageStats> => {
   try {
-    const response = await fetchWithAuth(API_ENDPOINTS.stats, {
-      method: 'GET',
-    });
+    const response = await fetchWithAuth(API_ENDPOINTS.stats, { method: 'GET' }, LIST_TIMEOUT_MS);
 
     return await response.json();
   } catch (error) {
@@ -325,9 +329,7 @@ export const listFiles = async (params?: ListFilesParams): Promise<ListFilesResp
       ? `${API_ENDPOINTS.list}?${queryParams.toString()}`
       : API_ENDPOINTS.list;
 
-    const response = await fetchWithAuth(url, {
-      method: 'GET',
-    });
+    const response = await fetchWithAuth(url, { method: 'GET' }, LIST_TIMEOUT_MS);
 
     return await response.json();
   } catch (error) {
@@ -381,13 +383,17 @@ export const purgeFiles = async (
       fileKeys = filePathsOrKeys.map((path) => `${userId}/${path}`);
     }
 
-    const response = await fetchWithAuth(API_ENDPOINTS.purge, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
+    const response = await fetchWithAuth(
+      API_ENDPOINTS.purge,
+      {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ fileKeys }),
       },
-      body: JSON.stringify({ fileKeys }),
-    });
+      PURGE_TIMEOUT_MS,
+    );
 
     return await response.json();
   } catch (error) {
