@@ -1,4 +1,5 @@
 import { CFI, TOCItem } from '@/libs/document';
+import { getCfiSpinePrefix } from '@/utils/cfi';
 
 export const findParentPath = (toc: TOCItem[], href: string): TOCItem[] => {
   for (const item of toc) {
@@ -41,5 +42,13 @@ export const findTocItemBS = (toc: TOCItem[], cfi: string): TOCItem | null => {
     }
   }
 
-  return result;
+  // The articles of an RSS feed aren't in the order of their CFIs, so the search
+  // can miss. In a sorted TOC it never misses an item of the same section.
+  const section = getCfiSpinePrefix(cfi);
+  if (getCfiSpinePrefix(result?.cfi) === section) return result;
+  const item = toc.find(
+    (item) =>
+      item.cfi && getCfiSpinePrefix(item.cfi) === section && CFI.compare(item.cfi, cfi) <= 0,
+  );
+  return item ?? result;
 };
