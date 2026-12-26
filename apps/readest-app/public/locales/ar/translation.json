@@ -3658,6 +3658,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "للاقتباسات التي لا يُذكر اسم بجوارها. يُرسل النص المحيط بها إلى {{service}}.",
   "Speakers found: {{number}}": "المتحدثون الذين تم العثور عليهم: {{number}}",
   "Assign Voices": "تعيين الأصوات",
+  "Finding genders…": "جارٍ تحديد الجنس…",
   "Assign": "تعيين",
   "One each for characters without a voice, your favorites first.": "صوت لكل شخصية ليس لها صوت، مع البدء بأصواتك المفضلة.",
   "Find Speakers in the Book": "البحث عن المتحدثين في الكتاب",

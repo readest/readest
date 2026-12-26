@@ -134,7 +134,9 @@ const ai = vi.hoisted(() => ({
   xray: undefined as
     | { name: string; type: string; aliases: string[]; gender?: 'female' | 'male' }[]
     | undefined,
-  askGenders: vi.fn(async (_people: unknown) => new Map<string, 'female' | 'male'>()),
+  askGenders: vi.fn(
+    async (_people: unknown, _signal: AbortSignal) => new Map<string, 'female' | 'male'>(),
+  ),
 }));
 vi.mock('@/services/xray/genders', () => ({ askGenders: ai.askGenders }));
 vi.mock('@/services/xray/xrayService', () => ({
@@ -1589,8 +1591,98 @@ describe('TTSPlayerSheet', () => {
       );
       await act(async () => answer(new Map([['Olga', 'female']])));
       expect(voicesOf()?.[0]).toEqual(['Olga', 'kim']);
-      expect(ai.askGenders).toHaveBeenCalledWith([olga]);
+      expect(ai.askGenders).toHaveBeenCalledWith([olga], expect.any(AbortSignal));
       expect(saved()?.characters[0]).toMatchObject({ gender: 'female', assigned: { en: 'kim' } });
+    });
+
+    // Voices of either gender, the men's first.
+    const mixed = [
+      {
+        ...voiceGroups[0]!,
+        voices: ['Guy', 'Eric', 'Jen', 'Kim'].map((name, i) => ({
+          ...voiceGroups[0]!.voices[0]!,
+          id: name.toLowerCase(),
+          name,
+          gender: i < 2 ? ('male' as const) : ('female' as const),
+        })),
+      },
+    ];
+    const olga: TTSCharacter = { id: 'o', name: 'Olga', aliases: [], voices: {} };
+    const ivan: TTSCharacter = { id: 'i', name: 'Ivan', aliases: [], voices: {} };
+    const known = (name: string, gender?: 'female' | 'male') => ({
+      name,
+      type: 'character',
+      aliases: [],
+      ...(gender && { gender }),
+    });
+    const waitForGenders = () => {
+      let answer = (_genders: [string, 'female' | 'male'][]) => {};
+      ai.askGenders.mockReturnValueOnce(
+        new Promise((resolve) => (answer = (genders) => resolve(new Map(genders)))),
+      );
+      return (...genders: [string, 'female' | 'male'][]) => act(async () => answer(genders));
+    };
+
+    test('Assign asks for the genders X-Ray didn’t tell', async () => {
+      ai.xray = [known('Olga'), known('Ivan', 'male')];
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga, ivan, anna] };
+      const answer = waitForGenders();
+      await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      expect(await screen.findByText('Finding genders…')).toBeTruthy();
+      // Not for Ivan, whom it has learned of since, nor for Anna, whom it doesn't know.
+      expect(ai.askGenders).toHaveBeenCalledExactlyOnceWith([ai.xray[0]], expect.any(AbortSignal));
+      expect(saved()).toMatchObject({
+        characters: [{ voices: {} }, { voices: {} }, { voices: {} }],
+      });
+      await answer(['Olga', 'female']);
+      expect(saved()?.characters).toMatchObject([
+        { name: 'Olga', gender: 'female', voices: { en: 'jen' } },
+        { name: 'Ivan', gender: 'male', voices: { en: 'guy' } },
+        { name: 'Anna', voices: { en: 'eric' } },
+      ]);
+      expect(screen.queryByText('Finding genders…')).toBeNull();
+    });
+
+    test('Assign gives any voice where nobody can tell the gender', async () => {
+      ai.xray = [known('Olga')];
+      viewSettings['ttsRoles'] = { enabled: true, characters: [olga] };
+      await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      fireEvent.click(await screen.findByRole('button', { name: 'Assign' }));
+      await waitFor(() => expect(saved()?.characters).toMatchObject([{ voices: { en: 'guy' } }]));
+    });
+
+    test('Skip gives voices without waiting for the genders', async () => {
+      ai.xray = [known('Olga'), known('Ivan')];
+      const answer = waitForGenders();
+      const { props } = await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      await screen.findByText('Finding genders…');
+      // Ivan is to be read with the reading voice.
+      const now = saved()!;
+      const [first, second] = now.characters;
+      viewSettings['ttsRoles'] = { ...now, characters: [first, { ...second, voices: {} }] };
+      fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+      const signal = ai.askGenders.mock.calls[0]![1];
+      expect(signal.aborted).toBe(true);
+      // What it had found by then counts.
+      await answer(['Olga', 'female']);
+      expect(saved()?.characters).toMatchObject([
+        { name: 'Olga', gender: 'female', voices: { en: 'jen' } },
+        { name: 'Ivan', voices: {} },
+      ]);
+      expect(props.onGetVoices).toHaveBeenLastCalledWith('en', true);
+      expect(screen.queryByText('Finding genders…')).toBeNull();
+    });
+
+    test('Skip gives those of an unknown gender a voice too', async () => {
+      ai.xray = [known('Olga')];
+      const answer = waitForGenders();
+      await open({ onGetVoices: vi.fn().mockResolvedValue(mixed) });
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+      await answer();
+      expect(saved()?.characters).toMatchObject([{ name: 'Olga', voices: { en: 'guy' } }]);
     });
 
     test('gives X-Ray’s characters voices that load later, by what is chosen by then', async () => {

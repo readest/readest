@@ -61,6 +61,7 @@ import {
 import SubPageHeader from '@/components/settings/SubPageHeader';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { TTSUtils } from '@/services/tts/TTSUtils';
+import { xrayKey } from '@/services/xray/snapshot';
 import { getBookLanguages } from '@/utils/book';
 import { isSameLang, speechLangCode } from '@/utils/lang';
 import { uniqueId } from '@/utils/misc';
@@ -478,7 +479,8 @@ const TTSPlayerSheet = ({
 
   const roles: TTSRoles = viewSettings?.ttsRoles ?? { enabled: false, characters: [] };
   const roleLang = speechLangCode(voiceLanguage || ttsLang);
-  const xrayCharacters = useXRayCharacters(bookKey, view === 'roles', roles.characters);
+  const xray = useXRayCharacters(bookKey, view === 'roles', roles.characters);
+  const [genderSearch, setGenderSearch] = useState<AbortController>();
   const savedRole = roles.characters.find(({ id }) => id === roleId);
   // A new character is saved once it has a name.
   const role = roleId ? (savedRole ?? { id: roleId, name: '', aliases: [], voices: {} }) : null;
@@ -520,49 +522,84 @@ const TTSPlayerSheet = ({
         ])
       : roles.characters;
 
+  // Gives those `isMeant` a voice, once the voices are loaded.
+  const giveVoices = async (
+    genders: ReadonlyMap<string, 'female' | 'male'>,
+    isMeant: (character: TTSCharacter) => boolean,
+  ) => {
+    const groups = await onGetVoices(voiceLanguage || ttsLang, true);
+    // As it all is now: the reader can change it while this waits.
+    const { ttsRoles: now, ttsVoice } = getViewSettings(bookKey) ?? {};
+    if (!now) return;
+    const characters = assignVoices(
+      withGenders(now.characters, genders),
+      roleLang,
+      groups,
+      // One just picked for reading takes a while to be the one it reads with.
+      [ttsVoice, onGetVoiceId(), TTSUtils.getDefaultVoice(roleLang)?.voiceId],
+      isMeant,
+    );
+    if (characters !== now.characters) saveRoles({ ...now, characters });
+  };
+
+  const inXRay = ({ name }: TTSCharacter) =>
+    xray.known.find((person) => xrayKey(person.name) === xrayKey(name));
+
+  // The same with the genders of `characters`, from the X-Ray or else its AI.
+  const findGendersAndGive = async (
+    characters: TTSCharacter[],
+    isMeant: (character: TTSCharacter, skipped: boolean) => boolean,
+  ) => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setGenderSearch(controller);
+    try {
+      const people = characters.flatMap((character) => {
+        const person = inXRay(character);
+        return person ? [{ id: character.id, person }] : [];
+      });
+      const { askGenders } = await import('@/services/xray/genders');
+      const found = await askGenders(
+        people.map(({ person }) => person).filter(({ gender }) => !gender),
+        signal,
+      );
+      const genders = new Map(
+        people.flatMap(({ id, person }) => {
+          const gender = person.gender ?? found.get(person.name);
+          return gender ? [[id, gender] as const] : [];
+        }),
+      );
+      await giveVoices(genders, (character) => isMeant(character, signal.aborted));
+    } finally {
+      setGenderSearch(undefined);
+    }
+  };
+
+  const assign = () => {
+    const unknown = roles.characters.filter(
+      (character) => !character.gender && !character.voices[roleLang] && inXRay(character),
+    );
+    if (unknown.length) void findGendersAndGive(unknown, () => true);
+    else saveRoles({ ...roles, characters: assigned });
+  };
+
   const addFromXRay = async () => {
-    const added = xrayCharacters.map(({ name, aliases, gender }): TTSCharacter => {
+    const added = xray.missing.map(({ name, aliases, gender }): TTSCharacter => {
       return { id: uniqueId(), name, aliases, voices: {}, ...(gender && { gender }) };
     });
     saveRoles({
       enabled: roles.enabled || !roles.characters.length,
       characters: [...roles.characters, ...added],
     });
+    // Whose voice is as it was added: choosing one, or Default, replaces `voices`.
+    const isUntouched = ({ voices }: TTSCharacter) => added.some((each) => each.voices === voices);
     // Each a voice of their gender: one that may not suit them waits for Assign.
-    const give = async (genders: ReadonlyMap<string, 'female' | 'male'> = new Map()) => {
-      const groups = await onGetVoices(voiceLanguage || ttsLang, true);
-      // As it all is now: the reader can change it while this waits.
-      const { ttsRoles: now, ttsVoice } = getViewSettings(bookKey) ?? {};
-      if (!now) return;
-      // Whose voice is as it was added: choosing one, or Default, replaces `voices`.
-      const untouched = new Set(
-        now.characters
-          .filter(({ voices }) => added.some((each) => each.voices === voices))
-          .map(({ id }) => id),
-      );
-      const known = withGenders(now.characters, genders);
-      const characters = assignVoices(
-        known,
-        roleLang,
-        groups,
-        // One just picked for reading takes a while to be the one it reads with.
-        [ttsVoice, onGetVoiceId(), TTSUtils.getDefaultVoice(roleLang)?.voiceId],
-        ({ id, gender }) => !!gender && untouched.has(id),
-      );
-      if (characters !== now.characters) saveRoles({ ...now, characters });
-    };
-    await give();
-    const unknown = xrayCharacters.filter(({ gender }) => !gender);
+    await giveVoices(new Map(), (each) => !!each.gender && isUntouched(each));
+    const unknown = added.filter(({ gender }) => !gender);
     if (!unknown.length) return;
-    const { askGenders } = await import('@/services/xray/genders');
-    const genders = await askGenders(unknown);
-    await give(
-      new Map(
-        added.flatMap(({ id, name }) => {
-          const gender = genders.get(name);
-          return gender ? [[id, gender]] : [];
-        }),
-      ),
+    await findGendersAndGive(
+      unknown,
+      (each, skipped) => (skipped || !!each.gender) && isUntouched(each),
     );
   };
 
@@ -1263,12 +1300,11 @@ const TTSPlayerSheet = ({
             setRoleId(addedRoleId.current);
             setView('role');
           }}
-          onAddFromXRay={clientsReady && xrayCharacters.length > 0 ? addFromXRay : undefined}
-          onAssign={
-            assigned !== roles.characters
-              ? () => saveRoles({ ...roles, characters: assigned })
-              : undefined
+          onAddFromXRay={
+            clientsReady && !genderSearch && xray.missing.length > 0 ? addFromXRay : undefined
           }
+          onAssign={genderSearch || assigned !== roles.characters ? assign : undefined}
+          onSkipGenders={genderSearch && (() => genderSearch.abort())}
           search={speakerSearch}
         />
       )}

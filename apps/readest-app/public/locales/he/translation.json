@@ -3412,6 +3412,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "לציטוטים שאין שם לידם. הטקסט שסביבם נשלח אל {{service}}.",
   "Speakers found: {{number}}": "דוברים שנמצאו: {{number}}",
   "Assign Voices": "הקצאת קולות",
+  "Finding genders…": "מאתר מגדרים…",
   "Assign": "הקצאה",
   "One each for characters without a voice, your favorites first.": "קול אחד לכל דמות שאין לה קול, המועדפים שלך תחילה.",
   "Find Speakers in the Book": "איתור הדוברים בספר",

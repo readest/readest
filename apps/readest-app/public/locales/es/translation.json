@@ -3412,6 +3412,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Para los diálogos sin un nombre al lado. Envía el texto que los rodea a {{service}}.",
   "Speakers found: {{number}}": "Hablantes encontrados: {{number}}",
   "Assign Voices": "Asignar voces",
+  "Finding genders…": "Buscando el género…",
   "Assign": "Asignar",
   "One each for characters without a voice, your favorites first.": "Una para cada personaje sin voz, primero tus favoritas.",
   "Find Speakers in the Book": "Buscar quién habla en el libro",

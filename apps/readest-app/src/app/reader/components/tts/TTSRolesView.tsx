@@ -21,6 +21,8 @@ type TTSRolesViewProps = {
   onAddFromXRay?: () => void;
   // Absent when everyone has a voice, or none is left.
   onAssign?: () => void;
+  // Only while it finds out who is a woman and who a man.
+  onSkipGenders?: () => void;
   // Absent without an AI service of the reader's own.
   search?: SpeakerSearch;
 };
@@ -34,6 +36,7 @@ export const TTSRolesView = ({
   onAdd,
   onAddFromXRay,
   onAssign,
+  onSkipGenders,
   search,
 }: TTSRolesViewProps) => {
   const _ = useTranslation();
@@ -101,13 +104,16 @@ export const TTSRolesView = ({
         <BoxedList
           description={_('One each for characters without a voice, your favorites first.')}
         >
-          <SettingsRow label={_('Assign Voices')}>
+          <SettingsRow
+            label={_('Assign Voices')}
+            description={onSkipGenders && _('Finding genders…')}
+          >
             <button
               type='button'
-              onClick={onAssign}
+              onClick={onSkipGenders ?? onAssign}
               className='btn btn-sm btn-ghost eink-bordered shrink-0'
             >
-              {_('Assign')}
+              {onSkipGenders ? _('Skip') : _('Assign')}
             </button>
           </SettingsRow>
         </BoxedList>

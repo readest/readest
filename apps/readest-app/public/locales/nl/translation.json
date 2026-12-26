@@ -3330,6 +3330,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Voor citaten zonder naam ernaast. De tekst eromheen wordt naar {{service}} gestuurd.",
   "Speakers found: {{number}}": "Gevonden sprekers: {{number}}",
   "Assign Voices": "Stemmen toewijzen",
+  "Finding genders…": "Geslachten zoeken…",
   "Assign": "Toewijzen",
   "One each for characters without a voice, your favorites first.": "Eén voor elk personage zonder stem, je favorieten eerst.",
   "Find Speakers in the Book": "Sprekers in het boek zoeken",

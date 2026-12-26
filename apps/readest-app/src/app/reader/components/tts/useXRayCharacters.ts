@@ -4,12 +4,12 @@ import { xrayKey } from '@/services/xray/snapshot';
 import type { XRayEntity } from '@/services/xray/types';
 import { getBookXRay, isXRayAvailable } from '@/services/xray/xrayService';
 
-/** The characters the book's X-Ray has met so far and `characters` hasn't. */
+/** The characters the book's X-Ray has met so far, and those of them `characters` hasn't. */
 export const useXRayCharacters = (
   bookKey: string,
   isShown: boolean,
   characters: TTSCharacter[],
-): XRayEntity[] => {
+): { known: XRayEntity[]; missing: XRayEntity[] } => {
   const [entities, setEntities] = useState<XRayEntity[]>([]);
   useEffect(() => {
     if (!isShown || !isXRayAvailable()) return;
@@ -24,7 +24,7 @@ export const useXRayCharacters = (
     };
   }, [bookKey, isShown]);
 
-  return useMemo(() => {
+  const missing = useMemo(() => {
     const names = new Set(characters.map(({ name }) => xrayKey(name)));
     const all = new Set([...names, ...characters.flatMap(({ aliases }) => aliases.map(xrayKey))]);
     // Two people can both be "the captain": one of them goes by their own name.
@@ -33,4 +33,5 @@ export const useXRayCharacters = (
         !all.has(xrayKey(name)) && !aliases.some((alias) => names.has(xrayKey(alias))),
     );
   }, [entities, characters]);
+  return { known: entities, missing };
 };
