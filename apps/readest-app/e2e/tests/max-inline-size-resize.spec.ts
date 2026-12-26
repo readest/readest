@@ -24,6 +24,26 @@ test('a maximized desktop window keeps the configured column width (#7510)', asy
   await expect.poll(() => maxInlineSize(page)).toBe('720px');
 });
 
+// Just past the maximum width, two columns got only half of it each.
+test('a desktop window adds the second column at two thirds of the maximum (#9593)', async ({
+  openBook,
+  page,
+}) => {
+  const columns = () =>
+    page.evaluate(
+      () =>
+        (document.querySelector('foliate-view') as { renderer?: { columnCount?: number } } | null)
+          ?.renderer?.columnCount ?? null,
+    );
+  // The sidebar takes 240 px or so: the page is wider than 720 in both.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await openBook();
+  await expect.poll(columns).toBe(1);
+
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await expect.poll(columns).toBe(2);
+});
+
 // Vertical writing sizes the column to the longer screen axis, so the value
 // the renderer holds must follow the window as it grows.
 test('a vertical book follows a window resize (#7510)', async ({ openBook, page }, testInfo) => {

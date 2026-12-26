@@ -949,6 +949,23 @@ describe('iframeEventHandlers touch forwarding', () => {
     expect(postSpy.mock.lastCall?.[0]).toMatchObject({ windowX: 240, windowY: 130 });
   });
 
+  test('a wheel message says when the event happened, the same way in every page', async () => {
+    const { handleWheel } = await importHandlers();
+    // Each page's document counts from when it was opened.
+    const at = (timeOrigin: number, timeStamp: number) => {
+      const view = { performance: { timeOrigin } };
+      handleWheel('book-1', {
+        ...mouseEvent(),
+        deltaY: 40,
+        view,
+        timeStamp,
+      } as unknown as WheelEvent);
+      return postSpy.mock.lastCall?.[0].eventTime;
+    };
+    expect(at(1000, 500)).toBe(1500);
+    expect(at(1400, 116)).toBe(1516);
+  });
+
   test('a pinch keeps the browser from scrolling with the finger left of it', async () => {
     const { handleTouchMove } = await importHandlers();
     const host = document.createElement('div');
