@@ -1,5 +1,5 @@
 import { TTSUtils } from './TTSUtils';
-import type { TTSCharacter, TTSVoicesGroup } from './types';
+import type { TTSCharacter, TTSVoice, TTSVoicesGroup } from './types';
 
 /**
  * Gives each character `isMeant` without a voice for `lang` among these one
@@ -14,7 +14,6 @@ export const assignVoices = (
   readingVoices: readonly (string | undefined)[],
   isMeant: (character: TTSCharacter) => boolean = () => true,
 ): TTSCharacter[] => {
-  const taken = new Set([...readingVoices, ...characters.map(({ voices }) => voices[lang])]);
   const favorites = TTSUtils.getFavoriteVoices();
   const offered = groups
     .flatMap(({ id, disabled, engine = id, voices }) =>
@@ -25,8 +24,8 @@ export const assignVoices = (
             favorite: favorites.includes(TTSUtils.favoriteVoiceKey(engine, voice.id)),
           })),
     )
-    .filter(({ id, disabled }) => !disabled && !taken.has(id));
-  let free = [
+    .filter(({ disabled }) => !disabled);
+  const ordered = [
     ...offered.filter(({ favorite }) => favorite),
     ...offered.filter(({ favorite }) => !favorite),
   ];
@@ -38,16 +37,20 @@ export const assignVoices = (
     const { assigned, gender } = character;
     return assigned?.[lang] === voice.id && !!gender && !!voice.gender && voice.gender !== gender;
   });
+  const give = (character: TTSCharacter, suits: (gender: TTSVoice['gender']) => boolean) => {
+    if (given.has(character)) return;
+    const taken = new Set(characters.map((each) => given.get(each) ?? each.voices[lang]));
+    const voice = ordered.find(
+      ({ id, gender }) => suits(gender) && !taken.has(id) && !readingVoices.includes(id),
+    );
+    if (voice) given.set(character, voice.id);
+  };
+  const known = open.filter(({ gender }) => gender);
+  // Twice: a voice replaced in the first round suits someone who came before.
+  for (const each of [...known, ...known]) give(each, (gender) => gender === each.gender);
+  for (const each of known) give(each, (gender) => !gender);
   // Who can take any voice waits for those who can't.
-  for (const character of [...open.filter((c) => c.gender), ...open.filter((c) => !c.gender)]) {
-    const voice = character.gender
-      ? (free.find(({ gender }) => gender === character.gender) ??
-        free.find(({ gender }) => !gender))
-      : free[0];
-    if (!voice) continue;
-    given.set(character, voice.id);
-    free = free.filter(({ id }) => id !== voice.id);
-  }
+  for (const each of open) give(each, () => !each.gender);
   if (!given.size) return characters;
   return characters.map((character) => {
     const voice = given.get(character);
