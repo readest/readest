@@ -2591,7 +2591,8 @@ export class TTSController extends EventTarget {
     return this.ttsTargetLang ? filterSSMLWithLang(text, this.ttsTargetLang) : text;
   }
 
-  async #preprocessSSML(ssml?: string, forSynthesis = false, sectionIndex = this.#ttsSectionIndex) {
+  // `sectionIndex` is given for a paragraph that isn't the one being read.
+  async #preprocessSSML(ssml?: string, forSynthesis = false, sectionIndex?: number) {
     if (!ssml) return;
     if (!forSynthesis && this.narrationActive) return ssml;
     if (this.getRoles) this.#roles = this.getRoles();
@@ -2599,10 +2600,11 @@ export class TTSController extends EventTarget {
     // Speakers come from the text that is read, and before the dashes some
     // languages set dialogue with are replaced.
     if (characters) {
-      const before = this.#textBefore(ssml);
+      const before = sectionIndex === undefined ? this.#textBefore(ssml) : '';
+      const section = sectionIndex ?? this.#ttsSectionIndex;
       const known =
         this.appService && this.bookKey
-          ? (await loadSpeakers(this.appService, this.bookKey.split('-')[0]!))[sectionIndex]
+          ? (await loadSpeakers(this.appService, this.bookKey.split('-')[0]!))[section]
           : undefined;
       ssml = this.#readAloudText(ssml);
       const lang = this.ttsTargetLang || parseSSMLLang(ssml, this.ttsLang);
