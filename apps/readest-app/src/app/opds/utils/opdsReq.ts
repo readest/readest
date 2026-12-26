@@ -270,6 +270,7 @@ export const probeAuth = async (
   useProxy = false,
   customHeaders: CustomHeaders = {},
   allowSelfSignedCert = false,
+  signal?: AbortSignal,
 ): Promise<string | null> => {
   const {
     url: cleanUrl,
@@ -296,7 +297,12 @@ export const probeAuth = async (
 
   // Probe with HEAD request
   const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-  const res = await tlsFetch(fetch, fetchURL, { method: 'HEAD', headers }, allowSelfSignedCert);
+  const res = await tlsFetch(
+    fetch,
+    fetchURL,
+    { method: 'HEAD', headers, signal },
+    allowSelfSignedCert,
+  );
 
   // Check if authentication is required
   if (res.status === 401 || res.status === 403) {

@@ -100,6 +100,7 @@ export const applyOPDSCover = async ({
       useProxy,
       customHeaders,
       allowSelfSignedCert,
+      signal,
     );
     if (authHeader) {
       headers['Authorization'] = authHeader;

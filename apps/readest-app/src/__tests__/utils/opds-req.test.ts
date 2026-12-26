@@ -466,6 +466,15 @@ describe('opdsReq', () => {
       expect(headers['Origin']).toBe('');
     });
 
+    it('lets the caller cut the HEAD probe off', async () => {
+      tauriFetchMock.mockResolvedValue(makeResponse({ status: 200 }));
+      const { signal } = new AbortController();
+
+      await probeAuth('https://opds.example.com/feed', 'alice', 's3cret', false, {}, false, signal);
+
+      expect(tauriFetchMock.mock.calls[0]![1]).toMatchObject({ signal });
+    });
+
     it('verifies TLS certificates unless the catalog allows self-signed ones', async () => {
       tauriFetchMock.mockResolvedValue(makeResponse({ status: 200, body: '<feed/>' }));
       const url = 'https://opds.example.com/feed';

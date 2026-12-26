@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { readFlowState } from '@/services/sync/dataFlow/log';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Book } from '@/types/book';
 import type { OPDSCatalog } from '@/types/opds';
 import type { AppService } from '@/types/system';
@@ -862,6 +862,9 @@ describe('OPDS auto-download orchestrator', () => {
       vi.mocked(saveSubscriptionState).mockResolvedValue(undefined);
       freshStatePerLoad();
     });
+    afterEach(() => {
+      vi.mocked(probeAuth).mockResolvedValue(null);
+    });
 
     it('keeps the finished books and uses up no attempt for the others', async () => {
       vi.mocked(checkFeedForNewItems).mockResolvedValue([item('first'), item('b'), item('c')]);
@@ -930,6 +933,43 @@ describe('OPDS auto-download orchestrator', () => {
 
       expect(lastState().knownEntryIds).toEqual(['urn:shelf:first']);
       expect(lastState().failedEntries).toEqual([failed]);
+    });
+
+    it.each(['book', 'cover'])('is not held up by a sign-in probe for a %s', async (what) => {
+      vi.mocked(downloadFile).mockResolvedValue({ 'content-disposition': '' });
+      const controller = new AbortController();
+      // The server answers for the first book only.
+      vi.mocked(probeAuth).mockImplementation(async (url, ...args) => {
+        if (!url.includes(what === 'book' ? '/b.' : '/covers/')) return null;
+        const signal = args[5];
+        return new Promise((_, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('Request cancelled')));
+        });
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue(
+        what === 'book'
+          ? [item('first'), item('b')]
+          : [{ ...item('first'), coverHref: '/covers/first.jpg' }],
+      );
+      if (what === 'cover') {
+        const { applyOPDSCover: real } =
+          await vi.importActual<typeof import('@/services/opds/cover')>('@/services/opds/cover');
+        vi.mocked(applyOPDSCover).mockImplementationOnce(real);
+      }
+
+      const check = syncSubscribedCatalogs(
+        [{ ...catalog, username: 'user', password: 'pass' }],
+        appService,
+        [],
+        undefined,
+        controller.signal,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      controller.abort();
+      const heldUp = new Promise((resolve) => setTimeout(resolve, 500, 'held up'));
+
+      expect(await Promise.race([check, heldUp])).toMatchObject({ totalNewBooks: 1 });
+      expect(lastState().knownEntryIds).toEqual(['urn:shelf:first']);
     });
 
     it('starts no further batch or catalog', async () => {

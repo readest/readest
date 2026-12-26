@@ -122,6 +122,7 @@ async function downloadAndImport(
       useProxy,
       customHeaders,
       allowSelfSignedCert,
+      signal,
     );
     if (authHeader) {
       headers['Authorization'] = authHeader;
