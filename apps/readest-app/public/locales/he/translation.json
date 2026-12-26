@@ -3402,5 +3402,9 @@
   "Note Width": "רוחב ההערה",
   "Drag to move": "גררו כדי להזיז",
   "Damaged files left out: {{skipped}}": "קבצים פגומים שדולגו: {{skipped}}",
-  "This audio file can't be played": "לא ניתן להשמיע את קובץ השמע הזה"
+  "This audio file can't be played": "לא ניתן להשמיע את קובץ השמע הזה",
+  "Multi-role Narration": "קריינות מרובת דמויות",
+  "Add Character": "הוספת דמות",
+  "Separate names with commas": "הפרידו בין השמות בפסיקים",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "ציטוט מוקרא בקול של הדמות ששמה מופיע לידו. הוסיפו את כל מי שמדבר."
 }

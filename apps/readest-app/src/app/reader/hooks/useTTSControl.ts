@@ -425,6 +425,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           bookKey,
           preprocessCallback: preprocessSSMLForTTS,
           onSectionChange: handleSectionChange,
+          getRoles: () => getViewSettings(bookKey)?.ttsRoles,
         });
         ttsMediaBridge.refreshPlaybackState(controller);
         const speakingLang = controller.getSpeakingLang();
@@ -464,6 +465,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         bookKey,
         preprocessCallback: preprocessSSMLForTTS,
         onSectionChange: handleSectionChange,
+        getRoles: () => getViewSettings(bookKey)?.ttsRoles,
       })
       .catch((err) => console.warn('TTS view swap failed:', err));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1244,6 +1246,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         ttsController.setSkipInlineAnnotations(viewSettings.ttsSkipInlineAnnotations ?? false);
         ttsController.setSkipEmbeddedTranslation(viewSettings.hideEmbeddedTranslation ?? false);
         ttsController.setCustomTTSServices(getEnabledCustomTTSServices);
+        ttsController.getRoles = () => getViewSettings(bookKey)?.ttsRoles;
         // The constructor takes the view directly (attachView, which also binds
         // this, only runs on the background-session reattach path), so set the
         // book key here or the per-book audio cache never gets a hash to open.

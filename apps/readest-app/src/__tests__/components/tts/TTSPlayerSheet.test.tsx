@@ -213,6 +213,7 @@ describe('TTSPlayerSheet', () => {
     delete viewSettings['ttsVoice'];
     delete viewSettings['ttsUseNarration'];
     delete viewSettings['ttsPauseAfterSentence'];
+    delete viewSettings['ttsRoles'];
     getBookData.mockReturnValue({
       book: { title: 'Alice in Wonderland', coverImageUrl: null },
     });
@@ -1226,5 +1227,197 @@ describe('TTSPlayerSheet', () => {
     rerender(<TTSPlayerSheet {...props} isOpen={true} />);
     expect(screen.getByLabelText('Previous Paragraph')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Guy' })).toBeNull();
+  });
+
+  describe('Multi-role Narration', () => {
+    type Roles = { enabled: boolean; characters: Record<string, unknown>[] };
+    const saved = () => viewSettings['ttsRoles'] as Roles | undefined;
+    const tom = { id: 't', name: 'Tom', aliases: ['Thomas'], voices: { en: 'guy', fr: 'jean' } };
+    const anna = { id: 'a', name: 'Anna', aliases: [], voices: {} };
+
+    const open = async (overrides = {}, props = makeProps(overrides)) => {
+      // The store tells the open player about a save.
+      let changed = () => {};
+      saveViewSettings.mockImplementation((_env, _key, key: string, value) => {
+        viewSettings[key] = value;
+        changed();
+      });
+      const Player = (extra: { isOpen?: boolean }) => {
+        const [, rerender] = React.useReducer((n: number) => n + 1, 0);
+        changed = rerender;
+        return <TTSPlayerSheet {...props} {...extra} />;
+      };
+      const view = render(<Player />);
+      fireEvent.click(screen.getByLabelText('Voice'));
+      await waitFor(() => screen.getByText('Guy'));
+      fireEvent.click(screen.getByText('Multi-role Narration'));
+      return { props, close: () => view.rerender(<Player isOpen={false} />) };
+    };
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    const back = () => fireEvent.click(screen.getByLabelText('Go Back'));
+
+    test('adding the first character and picking a voice turns it on for this book', async () => {
+      const { props } = await open();
+      fireEvent.click(screen.getByText('Add Character'));
+      type('Name', ' Tom ');
+      fireEvent.blur(screen.getByLabelText('Name'));
+      type('Also known as', 'Thomas, Tommy，Tom');
+      fireEvent.blur(screen.getByLabelText('Also known as'));
+      fireEvent.click(screen.getByText('Voice'));
+      fireEvent.click(await waitFor(() => screen.getByText('Guy')));
+
+      expect(saved()).toEqual({
+        enabled: true,
+        characters: [
+          {
+            id: expect.any(String),
+            name: 'Tom',
+            aliases: ['Thomas', 'Tommy'],
+            voices: { en: 'guy' },
+          },
+        ],
+      });
+      // This book only, and the reading voice stays as it was.
+      expect(saveViewSettings).toHaveBeenLastCalledWith(
+        envConfig,
+        'b1',
+        'ttsRoles',
+        saved(),
+        true,
+        false,
+      );
+      expect(props.onSetVoice).not.toHaveBeenCalled();
+      expect(viewSettings['ttsVoice']).toBeUndefined();
+      expect(screen.getByLabelText('Name')).toBeTruthy();
+      expect(screen.getByText('Guy')).toBeTruthy();
+    });
+
+    test('each screen goes back by the name of the one before it', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      await open();
+      const backTo = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+      fireEvent.click(screen.getByText('Tom'));
+      fireEvent.click(screen.getByText('Voice'));
+      backTo('Tom');
+      expect(screen.getByLabelText('Name')).toBeTruthy();
+      backTo('Multi-role Narration');
+      expect(screen.getByText('Add Character')).toBeTruthy();
+      backTo('Select Voice');
+      backTo('Read Aloud');
+      expect(screen.getByLabelText('Previous Paragraph')).toBeTruthy();
+    });
+
+    test('a character is not offered another engine’s voices while theirs load', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      const other = {
+        id: 'other',
+        name: 'Other',
+        voices: [{ id: 'zoe', name: 'Zoe', lang: 'en-US' }],
+      };
+      let load = () => {};
+      await open({
+        onGetVoices: vi.fn((_lang: string, engineOnly: boolean) =>
+          engineOnly
+            ? new Promise((resolve) => (load = () => resolve(voiceGroups)))
+            : Promise.resolve([...voiceGroups, other]),
+        ),
+      });
+      fireEvent.click(screen.getByText('Tom'));
+      fireEvent.click(screen.getByText('Voice'));
+      expect(screen.queryByText('Zoe')).toBeNull();
+      await act(async () => load());
+      expect(screen.getByText('Guy')).toBeTruthy();
+      expect(screen.queryByText('Zoe')).toBeNull();
+    });
+
+    test('a name still being typed is kept on going back, and on closing the player', async () => {
+      const { close } = await open();
+      fireEvent.click(screen.getByText('Add Character'));
+      type('Name', 'Tom');
+      back();
+      expect(saved()?.characters.map(({ name }) => name)).toEqual(['Tom']);
+      fireEvent.click(screen.getByText('Tom'));
+      type('Name', 'Thomas');
+      close();
+      expect(saved()?.characters.map(({ name }) => name)).toEqual(['Thomas']);
+    });
+
+    test('a character without a name is never saved', async () => {
+      await open();
+      fireEvent.click(screen.getByText('Add Character'));
+      type('Also known as', 'Thomas');
+      fireEvent.blur(screen.getByLabelText('Also known as'));
+      fireEvent.click(screen.getByText('Voice'));
+      expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+      back();
+      expect(saved()).toBeUndefined();
+    });
+
+    test('an emptied name goes back to the one it had', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      await open();
+      fireEvent.click(screen.getByText('Tom'));
+      type('Name', ' ');
+      fireEvent.blur(screen.getByLabelText('Name'));
+      expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Tom');
+      expect(saved()?.characters).toEqual([tom]);
+    });
+
+    test('Default takes only this language’s voice away', async () => {
+      viewSettings['ttsRoles'] = { enabled: false, characters: [anna, tom] };
+      await open();
+      fireEvent.click(screen.getByText('Tom'));
+      fireEvent.click(screen.getByText('Voice'));
+      fireEvent.click(await waitFor(() => screen.getByText('Default')));
+      expect(saved()).toEqual({
+        enabled: false,
+        characters: [anna, { ...tom, voices: { fr: 'jean' } }],
+      });
+    });
+
+    test('a deleted character stays deleted, whatever was being typed', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [anna, tom] };
+      await open();
+      fireEvent.click(screen.getByText('Tom'));
+      type('Name', 'Thomas');
+      fireEvent.click(screen.getByText('Delete'));
+      expect(saved()).toEqual({ enabled: true, characters: [anna] });
+      expect(screen.getByText('Anna')).toBeTruthy();
+    });
+
+    test('the switch turns the voices off and keeps the characters', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      await open();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Multi-role Narration' }));
+      expect(saved()).toEqual({ enabled: false, characters: [tom] });
+    });
+
+    test('offers the voices of the engine reading now, and goes back a page at a time', async () => {
+      viewSettings['ttsRoles'] = { enabled: true, characters: [tom] };
+      const { props } = await open();
+      await waitFor(() => expect(props.onGetVoices).toHaveBeenLastCalledWith('en', true));
+      fireEvent.click(screen.getByText('Tom'));
+      fireEvent.click(screen.getByText('Voice'));
+      back();
+      expect(screen.getByLabelText('Name')).toBeTruthy();
+      back();
+      expect(screen.getByText('Add Character')).toBeTruthy();
+      back();
+      expect(screen.getByLabelText('Filter voices')).toBeTruthy();
+      await waitFor(() => expect(props.onGetVoices).toHaveBeenLastCalledWith('en', false));
+      back();
+      expect(screen.getByLabelText('Previous Paragraph')).toBeTruthy();
+    });
+
+    test('is not offered while the book’s own narration plays', async () => {
+      const props = makeProps({ onGetVoices: vi.fn().mockResolvedValue(narrationGroups) });
+      props.voiceId = 'media-overlay';
+      props.onGetVoiceId.mockReturnValue('media-overlay');
+      render(<TTSPlayerSheet {...props} />);
+      fireEvent.click(screen.getByLabelText('Voice'));
+      await waitFor(() => screen.getByText('Jane Reader'));
+      expect(screen.queryByText('Multi-role Narration')).toBeNull();
+    });
   });
 });

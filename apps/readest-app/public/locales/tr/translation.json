@@ -3320,5 +3320,9 @@
   "Note Width": "Not genişliği",
   "Drag to move": "Taşımak için sürükleyin",
   "Damaged files left out: {{skipped}}": "Atlanan hasarlı dosyalar: {{skipped}}",
-  "This audio file can't be played": "Bu ses dosyası oynatılamıyor"
+  "This audio file can't be played": "Bu ses dosyası oynatılamıyor",
+  "Multi-role Narration": "Çok sesli anlatım",
+  "Add Character": "Karakter Ekle",
+  "Separate names with commas": "Adları virgülle ayırın",
+  "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Alıntılar, yanında adı geçen karakterin sesiyle okunur. Konuşan herkesi ekleyin."
 }

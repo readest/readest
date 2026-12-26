@@ -1,0 +1,192 @@
+import { findDialogue } from '@/utils/dialogueHighlight';
+import { speechLangCode } from '@/utils/lang';
+import { escapeXML, unescapeXMLText } from '@/utils/ssml';
+import { namePattern, startsWord } from '@/services/xray/names';
+import type { TTSCharacter } from './types';
+
+type Span = { start: number; end: number };
+
+const SENTENCE_END = /[.!?。！？…]/g;
+
+// A title or a word in quotes (read “The Times”) is not speech. Speech has
+// punctuation before its opening mark, or inside its closing one.
+const isSpeech = (text: string, { start, end }: Span) =>
+  /(?:^|[\p{Pd}\p{Pe}\p{Pf}\p{Po}])\s*$/u.test(text.slice(0, start)) ||
+  /\p{P}\s*$/u.test(text.slice(start + 1, end - 1));
+
+// — Speech, — said Ivan. — More speech. A dash opens the narration after
+// punctuation or before a small letter; any other is part of the speech. The
+// next dash closes it.
+const findDashDialogue = (text: string, from: number): Span[] => {
+  const spans: Span[] = [];
+  let start = from;
+  let speaking = true;
+  for (const { 0: dash, index } of text.matchAll(/[—–―－]+/g)) {
+    if (index < from) continue;
+    const next = index + dash.length;
+    if (!speaking) start = next;
+    else if (/\p{P}\s*$/u.test(text.slice(start, index)) || /^\s*\p{Ll}/u.test(text.slice(next)))
+      spans.push({ start, end: index });
+    else continue;
+    speaking = !speaking;
+  }
+  if (speaking) spans.push({ start, end: text.length });
+  return spans;
+};
+
+/** What is spoken in a paragraph, in any language: by punctuation alone. */
+const findSpeech = (text: string): Span[] => {
+  const dash = /^\s*[—–―－]+/.exec(text);
+  if (dash) return findDashDialogue(text, dash[0].length);
+  return findDialogue(text).filter((span) => isSpeech(text, span));
+};
+
+const LISTENER_NEXT =
+  /(?:[向对對朝问問叫命劝勸骂罵与與和同跟]|(?:^|[^这這那一两兩几幾])回|告[诉訴]|[指拉携攜][着著了]?)$/;
+
+/**
+ * Who says each span: the one character its tag names, else the one the
+ * paragraph's tags name, else the one its narration names. Several, or none,
+ * is nobody: a line in the wrong voice is worse than one in the reading voice.
+ */
+const findSpeakers = (
+  text: string,
+  spans: Span[],
+  characters: TTSCharacter[],
+): (TTSCharacter | undefined)[] => {
+  const byName = new Map<string, TTSCharacter[]>();
+  for (const character of characters) {
+    for (const spaced of [character.name, ...character.aliases]) {
+      const name = spaced.trim().replace(/\s+/g, ' ');
+      if (name) byName.set(name, [...(byName.get(name) ?? []), character]);
+    }
+  }
+  if (!byName.size) return [];
+  const pattern = namePattern([...byName.keys()]);
+  // In Chinese a name after 向, 问 and the like is whom it is said to (贾母向黛玉
+  // 道：“…”), and so is one between any verb and the quote (贾母嘱咐黛玉：“…”).
+  const isSpokenTo = (narration: string, { 0: name, index }: RegExpExecArray) => {
+    const before = narration.slice(0, index);
+    if (LISTENER_NEXT.test(before)) return true;
+    const after = narration.slice(index + name.length);
+    return /\p{sc=Han}$/u.test(before) && /^\s*[:：,，]\s*$/.test(after);
+  };
+  // Who is named, and for each time whether as the one it is said to.
+  const named = (...narrations: string[]) => {
+    const found = new Map<TTSCharacter, boolean[]>();
+    for (const narration of narrations) {
+      for (const match of narration.matchAll(pattern)) {
+        if (!startsWord(narration, match)) continue;
+        for (const character of byName.get(match[0].replace(/\s+/g, ' ')) ?? []) {
+          const times = found.get(character) ?? [];
+          found.set(character, [...times, isSpokenTo(narration, match)]);
+        }
+      }
+    }
+    return [...found];
+  };
+  // Its sentences: a full stop in a name (Mr. Baker) ends none.
+  const sentences = (narration: string) => {
+    const names = [...narration.matchAll(pattern)];
+    const ends = [...narration.matchAll(SENTENCE_END)].filter(
+      ({ index }) =>
+        !names.some((name) => index >= name.index && index < name.index + name[0].length),
+    );
+    return [...ends, { index: narration.length }].map(({ index }, i) =>
+      narration.slice(i ? ends[i - 1]!.index + 1 : 0, index),
+    );
+  };
+  const only = (found: Set<TTSCharacter>) => (found.size === 1 ? [...found][0] : undefined);
+
+  // Narration between the spans: gaps[i] is before span i, the last after them all.
+  const gaps = [...spans, { start: text.length, end: text.length }].map(({ start }, i) =>
+    text.slice(spans[i - 1]?.end ?? 0, start),
+  );
+  const toSomeone: boolean[] = [];
+  const tags = spans.map(({ start, end }, i) => {
+    const before = gaps[i]!.trimEnd();
+    // Tom said: “…”
+    const lead = /[:：,，]$/.test(before) ? sentences(before).at(-1)! : '';
+    // The name closest to the quote counts (贾母问黛玉，黛玉道：“…”).
+    const leading = new Set<TTSCharacter>();
+    for (const [character, spokenTo] of named(lead)) {
+      if (spokenTo.at(-1)) toSomeone[i] = true;
+      else leading.add(character);
+    }
+    if (/[:：]$/.test(lead)) return leading;
+    // “…,” said Tom. A full stop before the closing mark ends the sentence, so
+    // what follows is another; 。 doesn't (“走吧。”林岚说。).
+    if (/\.\P{L}*$/u.test(text.slice(start, end))) return leading;
+    const after = gaps[i + 1]!;
+    // Tom said, “…” Anna said, “…”
+    if (leading.size && i + 1 < spans.length && /[:：,，]\s*$/.test(after)) return leading;
+    const following = new Set<TTSCharacter>();
+    for (const [character, spokenTo] of named(sentences(after)[0]!)) {
+      if (spokenTo[0]) toSomeone[i] = true;
+      else following.add(character);
+    }
+    return new Set([...leading, ...following]);
+  });
+  const [person, ...others] = named(...gaps);
+  const paragraph =
+    only(new Set(tags.flatMap((tag) => [...tag]))) ??
+    (person && !others.length && !person[1].includes(true) ? person[0] : undefined);
+  // Said to someone named, by someone who isn't: not by who else is about.
+  return tags.map((tag, i) => (tag.size || toSomeone[i] ? only(tag) : paragraph));
+};
+
+/**
+ * Wraps what each character says in <voice>, so the engine reads it with their
+ * voice and the narration around it with the reading voice. `lang` is the
+ * paragraph's (speechLangCode), `before` its text ahead of an SSML that starts
+ * partway through it.
+ */
+export const applyRoleVoices = (
+  ssml: string,
+  characters: TTSCharacter[],
+  lang: string,
+  before = '',
+): string => {
+  const tokens = ssml.split(/(<[^>]*>)/);
+  const texts = tokens.map((token, i) => (i % 2 ? '' : unescapeXMLText(token)));
+  // A line break of the source is a space, as it is on the page.
+  const text = (before + texts.join('')).replace(/[\r\n]/g, ' ');
+  const spans = findSpeech(text);
+  const speakers = findSpeakers(text, spans, characters);
+  const voiced = spans.flatMap((span, i) => {
+    const voices = speakers[i]?.voices;
+    return voices ? [{ ...span, voices }] : [];
+  });
+  if (!voiced.length) return ssml;
+
+  let offset = before.length;
+  // The paragraph's language, and those of the <lang> blocks open in it.
+  const langs = [lang];
+  return tokens
+    .map((token, i) => {
+      const block = /^<lang\s+xml:lang="([^"]+)"/.exec(token);
+      if (block) langs.push(speechLangCode(block[1]!));
+      else if (token === '</lang>') langs.pop();
+      const from = offset;
+      offset += texts[i]!.length;
+      const cuts = voiced.flatMap(({ start, end, voices }) => {
+        // One for the paragraph can be multilingual.
+        const voice = voices[langs.at(-1)!] ?? voices[lang];
+        return voice && start < offset && end > from ? [{ start, end, voice }] : [];
+      });
+      if (i % 2 || !cuts.length) return token;
+      let out = '';
+      let at = from;
+      const slice = (end: number) => escapeXML(texts[i]!.slice(at - from, end - from));
+      for (const { start, end, voice } of cuts) {
+        out += slice(Math.max(start, from));
+        at = Math.max(start, from);
+        // Encoded, so no text clean-up can change the id.
+        const name = encodeURIComponent(voice).replaceAll('*', '%2A').replaceAll('.', '%2E');
+        out += `<voice name="${name}">${slice(Math.min(end, offset))}</voice>`;
+        at = Math.min(end, offset);
+      }
+      return out + slice(offset);
+    })
+    .join('');
+};
