@@ -24,10 +24,13 @@ const reserveWindowLabel = async (prefix: string) => {
   return label;
 };
 
-const createReaderWindow = async (appService: AppService, url: string) => {
+const createReaderWindow = async (appService: AppService, url: string, bookIds?: string[]) => {
   const currentWindow = getCurrentWindow();
   const label = currentWindow.label;
-  const newLabelPrefix = label === 'main' ? 'reader' : label;
+  // The window state is saved per book, by the label without its number (see
+  // window_state.rs). A label can't have every character an id could.
+  const book = bookIds?.join('_').replace(/\W/g, '_');
+  const newLabelPrefix = book ? `reader-${book}` : label === 'main' ? 'reader' : label;
   const newLabel = await reserveWindowLabel(newLabelPrefix);
   const win = new WebviewWindow(newLabel, {
     url,
@@ -67,7 +70,7 @@ export const showReaderWindow = (
   const params = new URLSearchParams(queryParams || '');
   params.set('ids', ids);
   const url = `/reader?${params.toString()}`;
-  return createReaderWindow(appService, url);
+  return createReaderWindow(appService, url, bookIds);
 };
 
 export const showLibraryWindow = (appService: AppService, filenames: string[]) => {
