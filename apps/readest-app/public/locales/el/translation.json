@@ -3330,6 +3330,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Για λόγια χωρίς όνομα δίπλα τους. Το κείμενο γύρω τους στέλνεται στην υπηρεσία {{service}}.",
   "Speakers found: {{number}}": "Ομιλητές που βρέθηκαν: {{number}}",
   "Assign Voices": "Ανάθεση φωνών",
+  "Finding genders…": "Εύρεση φύλων…",
   "Assign": "Ανάθεση",
   "One each for characters without a voice, your favorites first.": "Μία για κάθε χαρακτήρα χωρίς φωνή, πρώτα οι αγαπημένες σας.",
   "Find Speakers in the Book": "Εύρεση ομιλητών στο βιβλίο",

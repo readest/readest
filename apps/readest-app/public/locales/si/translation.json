@@ -3330,6 +3330,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "අසල නමක් නැති උද්ධෘත සඳහා. ඒවා අවට පෙළ {{service}} වෙත යවයි.",
   "Speakers found: {{number}}": "හමු වූ කථිකයන්: {{number}}",
   "Assign Voices": "හඬවල් පවරන්න",
+  "Finding genders…": "ස්ත්‍රී පුරුෂ භාවය සොයමින්…",
   "Assign": "පවරන්න",
   "One each for characters without a voice, your favorites first.": "හඬක් නැති සෑම චරිතයකටම එකක් බැගින්, ඔබේ ප්‍රියතම මුලින්.",
   "Find Speakers in the Book": "පොතේ කථිකයන් සොයන්න",

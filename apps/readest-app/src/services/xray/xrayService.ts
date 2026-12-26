@@ -234,6 +234,20 @@ export const getBookMentions = async (
   return findMentions(bookDoc, isXRaySpoilerFree(bookKey) ? location : undefined, names, limit);
 };
 
+/** How often an open book mentions each of `characters` from its current page on, by id. Asks no AI. */
+export const countBookMentions = async (
+  bookKey: string,
+  characters: readonly { id: string; name: string; aliases: string[] }[],
+): Promise<Map<string, number>> => {
+  const location = getBookProgress(bookKey)?.location;
+  const bookDoc = useBookDataStore.getState().getBookData(bookKey)?.bookDoc;
+  if (!location || !bookDoc) return new Map();
+  const { countMentions } = await import('./mentions');
+  const people = characters.map(({ name, aliases }) => [name, ...aliases]);
+  const counts = await countMentions(bookDoc, location, people);
+  return new Map(characters.map(({ id }, i) => [id, counts[i]!]));
+};
+
 export const openQuote = (bookKey: string, cfi: string) =>
   useReaderStore.getState().getView(bookKey)?.goTo(cfi);
 

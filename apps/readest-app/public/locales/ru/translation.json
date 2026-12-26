@@ -3494,6 +3494,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Для реплик, рядом с которыми нет имени. Текст вокруг них отправляется в {{service}}.",
   "Speakers found: {{number}}": "Найдено говорящих: {{number}}",
   "Assign Voices": "Назначить голоса",
+  "Finding genders…": "Определение пола…",
   "Assign": "Назначить",
   "One each for characters without a voice, your favorites first.": "По одному для персонажей без голоса, сначала избранные.",
   "Find Speakers in the Book": "Найти говорящих в книге",

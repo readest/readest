@@ -3494,6 +3494,7 @@
   "For quotes with no name next to them. Sends the text around them to {{service}}.": "Za navedke brez imena ob njih. Besedilo okoli njih se pošlje storitvi {{service}}.",
   "Speakers found: {{number}}": "Najdeni govorci: {{number}}",
   "Assign Voices": "Dodeli glasove",
+  "Finding genders…": "Iskanje spolov …",
   "Assign": "Dodeli",
   "One each for characters without a voice, your favorites first.": "Po enega za vsako osebo brez glasu, najprej priljubljene.",
   "Find Speakers in the Book": "Poišči govorce v knjigi",
