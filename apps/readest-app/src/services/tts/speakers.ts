@@ -155,7 +155,8 @@ export const findSpeakers = async (
       }
       if (![...names.keys()].some((key) => said.has(key))) continue;
       const [known] = [...names.keys()].map((key) => byName.get(key));
-      let person = people.find(({ id, name }) => names.has(xrayKey(name)) || id === known);
+      const isListed = (key: string, id: string) => names.has(key) && byName.get(key) === id;
+      let person = people.find(({ id, name }) => id === known || isListed(xrayKey(name), id));
       if (!person) {
         const own = [...names].filter(([key, name]) => isOwnName(name) && !byName.has(key));
         // “Mrs. Bennet” is known by her husband's name; “Unknown” by none.

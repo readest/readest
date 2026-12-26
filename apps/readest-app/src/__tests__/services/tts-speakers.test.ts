@@ -305,6 +305,16 @@ describe('finding who says a quote with the reader’s AI', () => {
       expect(addPeople).not.toHaveBeenCalled();
       expect(await saved('“Yes?”', '“No.”')).toEqual([['t'], ['a']]);
     });
+
+    test('is not one of two characters who share a name of theirs', async () => {
+      const shared = [...characters, { id: 'u', name: 'Uncle', aliases: ['Tom'], voices: {} }];
+      generateChatText.mockResolvedValue(
+        reply([{ name: 'Thomas Baker', aliases: ['Tom'] }], { 1: 'Thomas Baker' }),
+      );
+      await find(['Thomas Baker sat down.', '“Yes?”'], undefined, undefined, shared);
+      expect(added()).toMatchObject([{ name: 'Thomas Baker', aliases: [] }]);
+      expect(await saved('“Yes?”')).toEqual([[added()[0]!.id]]);
+    });
   });
 
   test('tells the quotes of a paragraph apart', async () => {
