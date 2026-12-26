@@ -13,12 +13,12 @@
 //! falls back to its default position and size instead of crashing.
 //!
 //! It also gives every book a window state of its own (`window_state_label`),
-//! and starts a book that has none the way the last reader window was left
-//! (`LastReader`).
+//! and opens a book that has none like the last used reader window
+//! (`last_reader`).
 
-use std::{collections::HashSet, path::Path, sync::Mutex};
+use std::{collections::HashMap, path::Path, sync::Mutex};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tauri::{
     plugin::{Builder, TauriPlugin},
     Manager, PhysicalPosition, PhysicalSize, RunEvent, Runtime, Window, WindowEvent,
@@ -82,6 +82,20 @@ fn sanitize_file(path: &Path) {
     }
 }
 
+/// Tauri plugin that sanitizes the saved window state during setup. Register it
+/// immediately **before** `tauri-plugin-window-state` so the bad geometry is
+/// gone before that plugin loads the file.
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("window-state-sanitizer")
+        .setup(|app, _api| {
+            if let Ok(dir) = app.path().app_config_dir() {
+                sanitize_file(&dir.join(STATE_FILENAME));
+            }
+            Ok(())
+        })
+        .build()
+}
+
 /// The part of a reader window's label that names its books, `reader-<books>`.
 /// The label adds a number, as two windows can show the same book (see
 /// `createReaderWindow` in `src/utils/nav.ts`). `None` for every other window,
@@ -97,9 +111,9 @@ pub(crate) fn window_state_label(label: &str) -> &str {
     reader_books(label).unwrap_or_else(|| crate::web_browser::window_state_label(label))
 }
 
-/// Where the last used reader window was, in the field names of the
-/// window-state plugin.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// The part of the window-state plugin's entries that a new book takes over.
+/// Its own cache is private, so the open windows are followed here as well.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 struct Geometry {
     x: i32,
     y: i32,
@@ -109,79 +123,101 @@ struct Geometry {
     fullscreen: bool,
 }
 
-/// `now`, but with the size and position to go back to from `last` while the
-/// window fills the screen.
-fn remembered(last: Option<Geometry>, now: Geometry) -> Geometry {
-    match last {
-        Some(last) if now.maximized || now.fullscreen => Geometry {
-            maximized: now.maximized,
-            fullscreen: now.fullscreen,
-            ..last
-        },
-        _ => now,
+impl Geometry {
+    /// Takes in a move or a resize. While the window fills the screen, the
+    /// size and position to go back to stay.
+    fn update(&mut self, event: &WindowEvent, maximized: bool, fullscreen: bool) {
+        self.maximized = maximized;
+        self.fullscreen = fullscreen;
+        if maximized || fullscreen {
+            return;
+        }
+        match event {
+            WindowEvent::Moved(position) => (self.x, self.y) = (position.x, position.y),
+            WindowEvent::Resized(size) => (self.width, self.height) = (size.width, size.height),
+            _ => {}
+        }
     }
 }
 
-/// What a book opens with that was never opened in a window of its own.
-#[derive(Default)]
-struct LastReader {
-    geometry: Mutex<Option<Geometry>>,
-    /// State keys the window-state plugin has an entry for.
-    saved: Mutex<HashSet<String>>,
+/// The state every book's window was left in, and which one was used last.
+struct ReaderWindows {
+    books: HashMap<String, Geometry>,
+    last: String,
 }
 
-/// File the last used reader window is kept in, next to `STATE_FILENAME`.
-const LAST_READER_FILENAME: &str = ".last-reader-window.json";
+/// File the key of the last used reader window is kept in, next to
+/// `STATE_FILENAME`.
+const LAST_READER_FILENAME: &str = ".last-reader-window";
 
-impl LastReader {
+impl ReaderWindows {
     fn load(dir: &Path) -> Self {
         let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
-        let states: serde_json::Map<String, serde_json::Value> =
+        let states: HashMap<String, serde_json::Value> =
             serde_json::from_str(&read(STATE_FILENAME)).unwrap_or_default();
-        let geometry = serde_json::from_str(&read(LAST_READER_FILENAME))
-            .ok()
+        let books = states
+            .into_iter()
+            .filter_map(|(key, state)| Some((key, serde_json::from_value(state).ok()?)))
+            .collect();
+        let last = match read(LAST_READER_FILENAME) {
             // Up to v0.12.26 the first reader window kept one state for all books.
-            .or_else(|| serde_json::from_value(states.get("reader-0")?.clone()).ok());
-        Self {
-            geometry: Mutex::new(geometry),
-            saved: Mutex::new(states.into_iter().map(|(label, _)| label).collect()),
-        }
-    }
-
-    fn save(&self, dir: &Path) {
-        if let Some(geometry) = *self.geometry.lock().unwrap() {
-            if let Ok(json) = serde_json::to_string(&geometry) {
-                let _ = std::fs::write(dir.join(LAST_READER_FILENAME), json);
-            }
-        }
-    }
-
-    fn remember<R: Runtime>(&self, window: &Window<R>) -> tauri::Result<()> {
-        let size = window.inner_size()?;
-        if window.is_minimized()? || size.width == 0 || size.height == 0 {
-            return Ok(());
-        }
-        let position = window.outer_position()?;
-        let now = Geometry {
-            x: position.x,
-            y: position.y,
-            width: size.width,
-            height: size.height,
-            maximized: window.is_maximized()?,
-            fullscreen: window.is_fullscreen()?,
+            last if last.is_empty() => "reader-0".to_string(),
+            last => last,
         };
-        let mut geometry = self.geometry.lock().unwrap();
-        *geometry = Some(remembered(*geometry, now));
-        Ok(())
+        Self { books, last }
+    }
+
+    /// Where to open the window of `books`, which becomes the last used one.
+    /// `None` when it has a state of its own or there is none to take over.
+    fn open(&mut self, books: &str, step: i32) -> Option<Geometry> {
+        let last = std::mem::replace(&mut self.last, books.to_string());
+        if self.books.contains_key(books) {
+            return None;
+        }
+        let mut geometry = *self.books.get(&last)?;
+        geometry.x += step;
+        geometry.y += step;
+        self.books.insert(books.to_string(), geometry);
+        Some(geometry)
     }
 }
 
-/// Gives `window` the size and place of the last used reader window.
-fn place_like<R: Runtime>(window: &Window<R>, last: Geometry) -> tauri::Result<()> {
+type ReaderWindowsState = Mutex<ReaderWindows>;
+
+fn place<R: Runtime>(window: &Window<R>, geometry: Geometry) -> tauri::Result<()> {
+    window.set_size(PhysicalSize::new(geometry.width, geometry.height))?;
+    // The screen it was on may be gone.
+    let on_a_screen = window.available_monitors()?.iter().any(|monitor| {
+        let (origin, size) = (monitor.position(), monitor.size());
+        (origin.x..origin.x + size.width as i32).contains(&geometry.x)
+            && (origin.y..origin.y + size.height as i32).contains(&geometry.y)
+    });
+    if on_a_screen {
+        window.set_position(PhysicalPosition::new(geometry.x, geometry.y))
+    } else {
+        window.center()
+    }
+}
+
+fn fill_screen<R: Runtime>(window: &Window<R>, geometry: Geometry) -> tauri::Result<()> {
+    if geometry.maximized {
+        window.maximize()?;
+    }
+    if geometry.fullscreen {
+        window.set_fullscreen(true)?;
+    }
+    Ok(())
+}
+
+fn on_reader_ready<R: Runtime>(window: Window<R>) -> tauri::Result<()> {
+    let Some(books) = reader_books(window.label()).map(str::to_string) else {
+        return Ok(());
+    };
     // A step down and to the right of a window that is still open, so that it
     // isn't hidden.
-    let others = window.app_handle().webview_windows();
-    let beside_another = others
+    let beside_another = window
+        .app_handle()
+        .webview_windows()
         .keys()
         .any(|label| label.starts_with("reader-") && label != window.label());
     let step = if beside_another {
@@ -189,100 +225,88 @@ fn place_like<R: Runtime>(window: &Window<R>, last: Geometry) -> tauri::Result<(
     } else {
         0
     };
-    let (x, y) = (last.x + step, last.y + step);
-    window.set_size(PhysicalSize::new(last.width, last.height))?;
-    // The screen it was on may be gone.
-    let on_a_screen = window.available_monitors()?.iter().any(|monitor| {
-        let (origin, size) = (monitor.position(), monitor.size());
-        (origin.x..origin.x + size.width as i32).contains(&x)
-            && (origin.y..origin.y + size.height as i32).contains(&y)
-    });
-    if on_a_screen {
-        window.set_position(PhysicalPosition::new(x, y))?;
-    } else {
-        window.center()?;
-    }
-    Ok(())
-}
+    let (position, size) = (window.outer_position()?, window.inner_size()?);
+    let created = Geometry {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+        maximized: false,
+        fullscreen: false,
+    };
+    // Never held while calling the window: that waits for the main thread,
+    // which takes it for the events below.
+    let geometry = {
+        let state = window.state::<ReaderWindowsState>();
+        let mut readers = state.lock().unwrap();
+        let geometry = readers.open(&books, step);
+        readers.books.entry(books.clone()).or_insert(created);
+        geometry
+    };
 
-/// Lets `window` fill the screen if the last used reader window did.
-fn fill_like<R: Runtime>(window: &Window<R>, last: Geometry) -> tauri::Result<()> {
-    if last.maximized {
-        window.maximize()?;
-    }
-    if last.fullscreen {
-        window.set_fullscreen(true)?;
-    }
-    Ok(())
-}
-
-/// Tauri plugin that sanitizes the saved window state during setup, and places
-/// a book without a saved state like the last reader window. Register it
-/// immediately **before** `tauri-plugin-window-state`: the bad geometry is
-/// gone before that plugin loads the file, and the size it records for a new
-/// book is the one set here.
-pub fn init<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("window-state-sanitizer")
-        .setup(|app, _api| {
-            app.manage(match app.path().app_config_dir() {
-                Ok(dir) => {
-                    sanitize_file(&dir.join(STATE_FILENAME));
-                    LastReader::load(&dir)
+    // On macOS a new size arrives later. The window may fill the screen only
+    // then, or the window-state plugin never sees the size to go back to.
+    let resized = geometry.is_some_and(|g| (g.width, g.height) != (created.width, created.height));
+    let to_fill = Mutex::new(geometry.filter(|_| resized));
+    let reader = window.clone();
+    window.on_window_event(move |event| {
+        let state = reader.state::<ReaderWindowsState>();
+        match event {
+            WindowEvent::Focused(true) => state.lock().unwrap().last = books.clone(),
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                if reader.is_minimized().unwrap_or_default() {
+                    return;
                 }
-                Err(_) => LastReader::default(),
-            });
+                let maximized = reader.is_maximized().unwrap_or_default();
+                let fullscreen = reader.is_fullscreen().unwrap_or_default();
+                if let Some(geometry) = state.lock().unwrap().books.get_mut(&books) {
+                    geometry.update(event, maximized, fullscreen);
+                }
+            }
+            _ => {}
+        }
+        if let WindowEvent::Resized(size) = event {
+            if (size.width, size.height) != (created.width, created.height) {
+                // Out of the lock first: filling the screen can resize the
+                // window, and so come back here, before it returns.
+                let geometry = to_fill.lock().unwrap().take();
+                if let Some(geometry) = geometry {
+                    let _ = fill_screen(&reader, geometry);
+                }
+            }
+        }
+    });
+
+    if let Some(geometry) = geometry {
+        place(&window, geometry)?;
+        if !resized {
+            fill_screen(&window, geometry)?;
+        }
+    }
+    Ok(())
+}
+
+/// Tauri plugin that opens a book without a saved window state like the last
+/// used reader window. Register it **after** `tauri-plugin-window-state`, which
+/// then sees the window take its size, and only after that fill the screen.
+pub fn last_reader<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("last-reader-window")
+        .setup(|app, _api| {
+            let dir = app.path().app_config_dir().unwrap_or_default();
+            app.manage(Mutex::new(ReaderWindows::load(&dir)));
             Ok(())
         })
         .on_window_ready(|window| {
-            let Some(books) = reader_books(window.label()) else {
-                return;
-            };
-            let reader = window.state::<LastReader>();
-            let is_new = !reader.saved.lock().unwrap().contains(books);
-            // Out of the lock before the window moves: that waits for the main
-            // thread, which takes the lock for the events of other windows.
-            let last = *reader.geometry.lock().unwrap();
-            if let (true, Some(last)) = (is_new, last) {
-                if let Err(e) = place_like(&window, last) {
-                    log::error!("Failed to place a book like the last reader window: {e}");
-                }
+            if let Err(e) = on_reader_ready(window) {
+                log::error!("Failed to open a book like the last reader window: {e}");
             }
-        })
-        .build()
-}
-
-/// Tauri plugin that lets a new book fill the screen like the last reader
-/// window, and keeps track of that window. Register it **after**
-/// `tauri-plugin-window-state`, which would otherwise record the size of the
-/// screen as the one to go back to.
-pub fn last_reader<R: Runtime>() -> TauriPlugin<R> {
-    Builder::new("last-reader-window")
-        .on_window_ready(|window| {
-            let Some(books) = reader_books(window.label()) else {
-                return;
-            };
-            let reader = window.state::<LastReader>();
-            let is_new = reader.saved.lock().unwrap().insert(books.to_string());
-            let last = *reader.geometry.lock().unwrap();
-            if let (true, Some(last)) = (is_new, last) {
-                if let Err(e) = fill_like(&window, last) {
-                    log::error!("Failed to open a book like the last reader window: {e}");
-                }
-            }
-            let reader_window = window.clone();
-            window.on_window_event(move |event| {
-                if let WindowEvent::Moved(_)
-                | WindowEvent::Resized(_)
-                | WindowEvent::Focused(true) = event
-                {
-                    let _ = reader_window.state::<LastReader>().remember(&reader_window);
-                }
-            });
         })
         .on_event(|app, event| {
             if let RunEvent::Exit = event {
                 if let Ok(dir) = app.path().app_config_dir() {
-                    app.state::<LastReader>().save(&dir);
+                    let state = app.state::<ReaderWindowsState>();
+                    let last = state.lock().unwrap().last.clone();
+                    let _ = std::fs::write(dir.join(LAST_READER_FILENAME), last);
                 }
             }
         })
@@ -292,9 +316,11 @@ pub fn last_reader<R: Runtime>() -> TauriPlugin<R> {
 #[cfg(test)]
 mod tests {
     use super::{
-        remembered, sanitize_json, window_state_label, Geometry, LastReader, LAST_READER_FILENAME,
+        sanitize_json, window_state_label, Geometry, ReaderWindows, LAST_READER_FILENAME,
         STATE_FILENAME,
     };
+    use std::collections::HashMap;
+    use tauri::{PhysicalPosition, PhysicalSize, WindowEvent};
 
     const VALID: &str = r#"{"main":{"width":1280,"height":800,"x":100,"y":100,"prev_x":0,"prev_y":0,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}}"#;
 
@@ -357,7 +383,7 @@ mod tests {
         assert_eq!(window_state_label("browser-42"), "browser");
     }
 
-    const LAST: Geometry = Geometry {
+    const LEFT: Geometry = Geometry {
         x: 100,
         y: 50,
         width: 900,
@@ -367,61 +393,81 @@ mod tests {
     };
 
     #[test]
-    fn remembers_the_size_to_go_back_to_while_a_window_fills_the_screen() {
-        let screen = Geometry {
+    fn keeps_the_size_to_go_back_to_while_a_window_fills_the_screen() {
+        let to_corner = WindowEvent::Moved(PhysicalPosition::new(0, 0));
+        let to_screen = WindowEvent::Resized(PhysicalSize::new(1920, 1080));
+        for (maximized, fullscreen) in [(true, false), (false, true)] {
+            let mut geometry = LEFT;
+            geometry.update(&to_corner, maximized, fullscreen);
+            geometry.update(&to_screen, maximized, fullscreen);
+            let expected = Geometry {
+                maximized,
+                fullscreen,
+                ..LEFT
+            };
+            assert_eq!(geometry, expected);
+        }
+        // Resized by hand to the same size, it is a size like any other.
+        let mut geometry = LEFT;
+        geometry.update(&to_corner, false, false);
+        geometry.update(&to_screen, false, false);
+        let expected = Geometry {
             x: 0,
             y: 0,
             width: 1920,
             height: 1080,
-            ..LAST
+            ..LEFT
         };
-        let maximized = Geometry {
-            maximized: true,
-            ..screen
-        };
-        let expected = Geometry {
-            maximized: true,
-            ..LAST
-        };
-        assert_eq!(remembered(Some(LAST), maximized), expected);
-        let fullscreen = Geometry {
-            fullscreen: true,
-            ..screen
-        };
-        let expected = Geometry {
-            fullscreen: true,
-            ..LAST
-        };
-        assert_eq!(remembered(Some(LAST), fullscreen), expected);
-        // Resized by hand to the same size, it is a size like any other.
-        assert_eq!(remembered(Some(LAST), screen), screen);
-        assert_eq!(remembered(None, maximized), maximized);
+        assert_eq!(geometry, expected);
     }
 
     #[test]
-    fn a_new_book_opens_like_the_last_reader_window() {
-        let dir = std::env::temp_dir().join(format!("window-state-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let load = || LastReader::load(&dir);
-        assert_eq!(*load().geometry.lock().unwrap(), None);
-
-        // From a version that numbered the windows: like the first of them.
-        let state = r#"{"main":{"width":1280,"height":800,"x":1,"y":2,"prev_x":0,"prev_y":0,"maximized":true,"visible":true,"decorated":true,"fullscreen":false},
-            "reader-0":{"width":900,"height":700,"x":100,"y":50,"prev_x":0,"prev_y":0,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}}"#;
-        std::fs::write(dir.join(STATE_FILENAME), state).unwrap();
-        assert_eq!(*load().geometry.lock().unwrap(), Some(LAST));
-        assert!(load().saved.lock().unwrap().contains("reader-0"));
-
-        // From then on, like the last one used.
-        let wide = Geometry {
-            width: 1400,
-            ..LAST
+    fn a_new_book_opens_like_the_last_used_one() {
+        let mut readers = ReaderWindows {
+            books: HashMap::from([("reader-a".to_string(), LEFT)]),
+            last: "reader-a".to_string(),
         };
-        let reader = LastReader::default();
-        *reader.geometry.lock().unwrap() = Some(wide);
-        reader.save(&dir);
-        assert!(dir.join(LAST_READER_FILENAME).exists());
-        assert_eq!(*load().geometry.lock().unwrap(), Some(wide));
+        // A book that was open before has its own state.
+        assert_eq!(readers.open("reader-a", 0), None);
+        assert_eq!(readers.open("reader-b", 0), Some(LEFT));
+        // Opened right after it, before either window has moved: a step on.
+        let beside = Geometry {
+            x: 130,
+            y: 80,
+            ..LEFT
+        };
+        assert_eq!(readers.open("reader-c", 30), Some(beside));
+        assert_eq!(readers.last, "reader-c");
+        assert_eq!(readers.open("reader-b", 30), None);
+    }
+
+    #[test]
+    fn knows_the_last_used_book_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("last-reader-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // The first start ever: nothing to take over.
+        assert_eq!(ReaderWindows::load(&dir).open("reader-a", 0), None);
+
+        let entry = |x: i32| {
+            format!(
+                r#"{{"width":900,"height":700,"x":{x},"y":50,"prev_x":0,"prev_y":0,"maximized":false,"visible":true,"decorated":true,"fullscreen":false}}"#
+            )
+        };
+        let states = format!(
+            r#"{{"main":{},"reader-0":{},"reader-a":{}}}"#,
+            entry(1),
+            entry(100),
+            entry(300)
+        );
+        std::fs::write(dir.join(STATE_FILENAME), states).unwrap();
+        // From a version that numbered the windows: like the first of them.
+        assert_eq!(ReaderWindows::load(&dir).open("reader-b", 0), Some(LEFT));
+        std::fs::write(dir.join(LAST_READER_FILENAME), "reader-a").unwrap();
+        let expected = Geometry { x: 300, ..LEFT };
+        assert_eq!(
+            ReaderWindows::load(&dir).open("reader-b", 0),
+            Some(expected)
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
