@@ -48,7 +48,7 @@ const search = (
     { hash: `book${hash}`, title: 'Rain', author: 'Someone' },
     4,
     paragraphs(...texts),
-    people,
+    () => people,
     translator,
     signal,
     onProgress,
@@ -242,6 +242,45 @@ describe('finding who says a quote with the reader’s AI', () => {
         ['王大夫', []],
       ]);
       expect((await saved(...texts))[0]).toEqual([null]);
+    });
+
+    test('is a character already there, going by another name of theirs', async () => {
+      const texts = ['Thomas Baker sat down.', '“Yes?”'];
+      generateChatText.mockResolvedValue(
+        reply([{ name: 'Mr. Baker', aliases: ['Thomas Baker'] }], { 1: 'Thomas Baker' }),
+      );
+      await find(texts);
+      expect(addPeople).not.toHaveBeenCalled();
+      expect(await saved('“Yes?”')).toEqual([['t']]);
+    });
+
+    test('is the one the reader adds while the AI answers', async () => {
+      const cast = [...characters];
+      generateChatText.mockImplementation(async () => {
+        cast.push({ id: 'mine', name: 'vera', aliases: ['V.'], voices: { en: 'jen' } });
+        return reply([{ name: 'Vera' }], { 1: 'Vera' });
+      });
+      await find([text[0]!, 'Then nobody spoke.'], undefined, undefined, cast);
+      expect(addPeople).not.toHaveBeenCalled();
+      expect(await saved(text[0]!)).toEqual([['mine']]);
+    });
+
+    test('is named in the text, not only in a part of a word', async () => {
+      const texts = ['“I cannot,” she said to Victoria.', '“是。”她说。'];
+      generateChatText.mockResolvedValue(
+        reply([{ name: 'Ann' }, { name: 'Victoria', aliases: ['Victor'] }], {
+          1: 'Ann',
+          2: 'Victoria',
+        }),
+      );
+      await find(texts);
+      expect(added().map(({ name, aliases }) => [name, aliases])).toEqual([['Victoria', []]]);
+    });
+
+    test('says one of the quotes it was asked about', async () => {
+      generateChatText.mockResolvedValue(reply([{ name: 'Vera' }], { 2: 'Vera' }));
+      expect(await find(['“Who is it?” she asked Vera.'])).toBe(0);
+      expect(addPeople).not.toHaveBeenCalled();
     });
 
     test('is a character already there, by a name of theirs', async () => {

@@ -1,5 +1,6 @@
 import { stripReasoning } from '@/services/translators/custom/openaiCompatible';
 import { ask, parseReply } from '@/services/xray/extract';
+import { namePattern, startsWord } from '@/services/xray/names';
 import { xrayKey } from '@/services/xray/snapshot';
 import { estimateTokens } from '@/services/xray/tokens';
 import type { AppService } from '@/types/system';
@@ -23,6 +24,10 @@ Return only valid JSON with this shape:
 
 // Not “his lady”, where the script tells names by a capital.
 const isOwnName = (name: string) => name !== name.toLowerCase() || name === name.toUpperCase();
+
+/** Whether `text` has `name`, not only as a part of a word: “cannot” names no Ann. */
+const isNamed = (text: string, name: string) =>
+  [...text.matchAll(namePattern([name]))].some((match) => startsWord(text, match));
 
 /** Book text in one request, in estimated tokens. */
 const BATCH_TOKENS = 3_000;
@@ -105,7 +110,7 @@ export const findSpeakers = async (
   book: { hash: string; title: string; author: string },
   section: number,
   paragraphs: readonly Dialogue[],
-  characters: readonly TTSCharacter[],
+  getCharacters: () => readonly TTSCharacter[],
   translator: CustomTranslator,
   signal: AbortSignal,
   onProgress: (done: number, total: number) => void,
@@ -116,15 +121,22 @@ export const findSpeakers = async (
   speaking: Set<string | null | undefined>;
 }> => {
   const system = toSystem(book.title, book.author);
+  const people: TTSCharacter[] = [];
   // A name two characters share is nobody's.
   const byName = new Map<string, string | null>();
-  for (const { id, name, aliases } of characters) {
-    for (const key of [name, ...aliases].map(xrayKey)) {
-      const other = byName.get(key);
-      byName.set(key, other === undefined || other === id ? id : null);
+  // The characters as they are now: the reader can add some while the AI answers.
+  const learnCharacters = () => {
+    for (const character of getCharacters()) {
+      const { id, name, aliases } = character;
+      if (people.some((person) => person.id === id)) continue;
+      people.push(character);
+      for (const key of [name, ...aliases].map(xrayKey)) {
+        const other = byName.get(key);
+        byName.set(key, other === undefined || other === id ? id : null);
+      }
     }
-  }
-  const people = [...characters];
+  };
+  learnCharacters();
   // Makes characters of those a reply lists who say a quote and aren't one yet.
   const meet = (listed: unknown[], speakers: unknown[], text: string) => {
     const said = new Set(speakers.map((name) => xrayKey(`${name}`)));
@@ -136,13 +148,14 @@ export const findSpeakers = async (
         names.set(xrayKey(name), name.trim());
       }
       if (![...names.keys()].some((key) => said.has(key))) continue;
-      let person = people.find(({ name }) => names.has(xrayKey(name)));
+      const [known] = [...names.keys()].map((key) => byName.get(key));
+      let person = people.find(({ id, name }) => names.has(xrayKey(name)) || id === known);
       if (!person) {
         const own = [...names].filter(([key, name]) => isOwnName(name) && !byName.has(key));
         // “Mrs. Bennet” is known by her husband's name; “Unknown” by none.
-        const first = own.find(([key]) => text.includes(key.split(' ').at(-1)!));
+        const first = own.find(([key]) => isNamed(text, key.split(' ').at(-1)!));
         if (!first) continue;
-        const aliases = own.filter((each) => each !== first && text.includes(each[0]));
+        const aliases = own.filter((each) => each !== first && isNamed(text, each[0]));
         person = {
           id: uniqueId(),
           name: first[1],
@@ -175,12 +188,13 @@ export const findSpeakers = async (
     if (!parsed?.whole || typeof answers !== 'object' || !answers || Array.isArray(answers)) {
       throw new Error(_('The AI provider returned an invalid reply.'));
     }
+    learnCharacters();
     const { new: listed, female, male } = parsed.reply;
     // A small model can tell their gender and forget to list them.
     const named = [female, male].flat().map((name) => ({ name }));
     const met = meet(
       [...(Array.isArray(listed) ? listed : []), ...named],
-      Object.values(answers),
+      quotes.map((_quote, n) => answers[n + 1]),
       xrayKey(text.join('\n')),
     );
     if (met.length) await addPeople(met);

@@ -106,9 +106,10 @@ describe('finding who speaks in the chapter being read', () => {
       book,
       2,
       dialogue,
-      state.characters,
+      expect.any(Function),
       state.service,
     ]);
+    expect(state.find.mock.calls[0]![4]()).toBe(state.characters);
     act(() => progress(1, 4));
     expect(result.current!.chapter).toMatchObject({ running: true, status: '1 / 4' });
     await act(async () => finish.resolve({ count: 7, genders: new Map(), speaking: new Set() }));
@@ -124,8 +125,9 @@ describe('finding who speaks in the chapter being read', () => {
     state.characters = [sam];
     const vera = { id: 'v', name: 'Vera', aliases: [], voices: {} };
     const add = state.find.mock.calls[0]![8] as (people: unknown[]) => Promise<void>;
-    // The reader added Sam meanwhile.
-    await act(async () => add([vera, { ...sam, id: 's2' }]));
+    // The reader added Sam meanwhile, and the search sees that.
+    expect(state.find.mock.calls[0]![4]()).toEqual([sam]);
+    await act(async () => add([vera]));
     expect(state.characters).toEqual([sam, vera]);
     await act(async () =>
       finish.resolve({ count: 1, genders: new Map(), speaking: new Set(['v']) }),
@@ -303,7 +305,7 @@ describe('finding who speaks in the chapter being read', () => {
     state.characters = [{ id: 'a', name: 'Anna', aliases: [], voices: {} }];
     await act(async () => finish.resolve({ count: 1, genders: new Map(), speaking: new Set() }));
     await waitFor(() => expect(state.find).toHaveBeenCalledTimes(2));
-    expect(state.find.mock.calls[1]![4]).toBe(state.characters);
+    expect(state.find.mock.calls[1]![4]()).toBe(state.characters);
   });
 
   test('cancelled, it asks about no more chapters', async () => {

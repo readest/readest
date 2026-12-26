@@ -8,7 +8,6 @@ import { loadSpeakers } from '@/services/tts/speakerStore';
 import type { findSpeakers } from '@/services/tts/speakers';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import type { TTSCharacter, TTSVoicesGroup } from '@/services/tts/types';
-import { xrayKey } from '@/services/xray/snapshot';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { speechLangCode } from '@/utils/lang';
@@ -85,12 +84,10 @@ export const useSpeakerSearch = (
 
   const addPeople = async (people: TTSCharacter[]) => {
     const { enabled, characters } = getRoles() ?? { enabled: false, characters: [] };
-    // The reader can have added the same ones meanwhile.
-    const names = new Set(characters.map(({ name }) => xrayKey(name)));
     await saveTTSRoles(envConfig, bookKey, {
       // The first one turns it on.
       enabled: enabled || !characters.length,
-      characters: [...characters, ...people.filter(({ name }) => !names.has(xrayKey(name)))],
+      characters: [...characters, ...people],
     });
   };
 
@@ -115,16 +112,16 @@ export const useSpeakerSearch = (
         if (!paragraphs) return setStatus(undefined);
         signal.throwIfAborted();
         const known = scope === 'book' && (await loadSpeakers(appService, book.hash));
-        const characters = getRoles()?.characters ?? [];
+        const getCharacters = () => getRoles()?.characters ?? [];
         const result =
-          known && isSearched(paragraphs, characters, known[each])
+          known && isSearched(paragraphs, getCharacters(), known[each])
             ? { count: 0, genders: new Map(), speaking: speakersIn(paragraphs, known[each]) }
             : await findSpeakers(
                 appService,
                 book,
                 each,
                 paragraphs,
-                characters,
+                getCharacters,
                 ai,
                 signal,
                 (done, total) => scope === 'chapter' && say(`${done} / ${total}`),
