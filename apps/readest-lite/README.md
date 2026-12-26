@@ -7,31 +7,38 @@ Kobos, where nobody has tried it yet; [PORTING.md](PORTING.md) says what another
 scripted by QuickJS-NG and painted by cairo; Tauri's commands, plugins, events and IPC run
 unchanged.
 
+Readest Lite is the name of this architecture in the code. For its users it is Readest, as everywhere
+else: in menus, folders, files and downloads.
+
 Status: a baseline. readest-app's Tauri export reaches its library page on the host in about 1.2 s
 (debug build). On an emulated armv7 (QEMU, 512 MB) the same page took 25–28 s on 2026-11-07,
 nearly all of it QuickJS running Readest's startup JS. Performance work comes next.
 
 ## Download (beta)
 
-Nightly builds, and releases after 0.12.26, come with Lite for three kinds of devices:
+Nightly builds, and releases after 0.12.26, come with Readest for three kinds of e-readers:
 
-- **Kindle**, jailbroken and with KUAL: unpack `Readest-Lite-<version>-beta-kindle.zip` onto the
-  Kindle's USB drive, which adds `extensions/readest-lite` there. Then open Readest Lite in KUAL.
+- **Kindle**, jailbroken and with KUAL: unpack `Readest_<version>_beta-kindle.zip` onto the Kindle's
+  USB drive, which adds `extensions/readest` there. Then open Readest in KUAL.
 - **Kobo** from 2015 or later, with [NickelMenu](https://pgaskin.net/NickelMenu/): unpack
-  `Readest-Lite-<version>-beta-kobo.zip` onto the Kobo's USB drive, which adds files to the hidden
-  folder `.adds` there. Then open Readest Lite in NickelMenu's menu. It hasn't run on a real Kobo yet:
+  `Readest_<version>_beta-kobo.zip` onto the Kobo's USB drive, which adds files to the hidden
+  folder `.adds` there. Then open Readest in NickelMenu's menu. It hasn't run on a real Kobo yet:
   if it doesn't start or gets stuck, hold the power button until the Kobo restarts.
 - **reMarkable Paper Pro and Paper Pro Move**, with AppLoad: with the tablet on USB, run the command
-  below, tap Reload in AppLoad, and open Readest Lite.
+  below, tap Reload in AppLoad, and open Readest.
 
   ```sh
-  ssh root@10.11.99.1 'tar -xzf - -C /home/root/xovi/exthome/appload' < Readest-Lite-<version>-beta-remarkable-paper-pro.tar.gz
+  ssh root@10.11.99.1 'tar -xzf - -C /home/root/xovi/exthome/appload' < Readest_<version>_beta-remarkable-paper-pro.tar.gz
   ```
 
-Lite doesn't update itself. Close it and install a newer one the same way: the library and the settings
-stay. A nightly's files are in `https://download.readest.com/nightly/<version>/`, and
+It doesn't update itself. Close it and install a newer one the same way: the library and the settings
+stay. The first builds were called Readest Lite. Their library and settings move over at the first start;
+the old app stays in the menu until its folder is deleted: `extensions/readest-lite` on a Kindle,
+`/home/root/xovi/exthome/appload/readest-lite` on a reMarkable.
+
+A nightly's files are in `https://download.readest.com/nightly/<version>/`, and
 [latest.json](https://download.readest.com/nightly/latest.json) there names the newest version.
-[Below](#on-a-kindle) is what each device needs and where Lite keeps its files.
+[Below](#on-a-kindle) is what each device needs and where Readest keeps its files.
 
 ## Layout
 
@@ -73,13 +80,13 @@ After editing anything under `vendor/`, `scripts/vendor.sh diff` rewrites `patch
 A jailbroken Kindle with KUAL; tried on a Voyage (firmware 5.13.6). `scripts/build-static.sh armv7`
 builds one static binary; `KINDLE_FONTS=DIR devices/kindle/deploy.sh BINARY` installs it
 with the KUAL menu and `run.sh` beside it and the fonts in DIR as
-`/mnt/us/extensions/readest-lite`, over KOReader's SSH server; `devices/kindle/package.sh BINARY OUT.zip`
-packs the same for the USB drive. Start it from KUAL: Readest Lite.
+`/mnt/us/extensions/readest`, over KOReader's SSH server; `devices/kindle/package.sh BINARY OUT.zip`
+packs the same for the USB drive. Start it from KUAL: Readest.
 It is a full-screen window on the Kindle's X server at scale 2, in Readest's e-ink mode, with
 Readest's own on-screen keyboard (`READEST_LITE_NO_KEYBOARD`, set by the build). Chinese, Japanese
 and Korean are drawn in the Kindle's own fonts, read from `/usr/java/lib/fonts`. The library stays
-in `/mnt/us/readest-lite`, Import starts in `/mnt/us/documents`, the log is
-`/mnt/us/readest-lite/readest-lite.log`, and Readest's close button quits. A Voyage's page
+in `/mnt/us/readest`, Import starts in `/mnt/us/documents`, the log is
+`/mnt/us/readest/readest.log`, and Readest's close button quits. A Voyage's page
 buttons turn pages as Page Up and Page Down: the Kindle's window manager sends them to a window with
 `WT:true` in its title. An Oasis's take the same way (not tried).
 
@@ -98,7 +105,7 @@ sleep (`power.sh`); the page stays, with a moon in the corner. The front light k
 Wi-Fi stays as it was until the first sleep, which turns it off: only Nickel turns it on again. To
 connect the Kobo to a computer, close Lite first.
 
-The library, settings and `readest-lite.log` are in `.adds/readest-lite/data`, Import starts at the
+The library, settings and `readest.log` are in `.adds/readest/data`, Import starts at the
 drive's root, and fonts in the drive's `fonts` folder are used too, for example for Chinese, Japanese
 and Korean.
 
@@ -108,13 +115,13 @@ A reMarkable Paper Pro or Paper Pro Move in developer mode with
 [AppLoad](https://github.com/asivery/rm-appload) 0.6.0, which runs apps in windows of the tablet's own
 interface. `scripts/build-static.sh arm64` builds one static binary; `REMARKABLE_FONTS=DIR
 devices/remarkable/package.sh BINARY OUT.tar.gz` packs it with the fonts in DIR as an app of AppLoad, to
-unpack in `/home/root/xovi/exthome/appload`. Then tap Reload in AppLoad, and Readest Lite.
+unpack in `/home/root/xovi/exthome/appload`. Then tap Reload in AppLoad, and Readest.
 
 It takes a finger, the pen, and the arrow keys, Space and Page Up/Down of a keyboard cover, and starts
 with color highlights. A pull down from the top edge stays AppLoad's: it shows the bar with its close
 button, which ends Lite at once, so wait two seconds after a page turn or the place isn't saved. Lite
-leaves Wi-Fi and sleep to the tablet. The library and `readest-lite.log` are in
-`/home/root/readest-lite`, and Import starts in `Import` there.
+leaves Wi-Fi and sleep to the tablet. The library and `readest.log` are in
+`/home/root/readest`, and Import starts in `Import` there.
 
 The port is timj91's [Readest Lite for reMarkable](https://github.com/timj91/Readest-Lite-reMarkable),
 brought in step by step.

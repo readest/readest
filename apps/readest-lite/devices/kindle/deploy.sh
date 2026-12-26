@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs Readest Lite as a KUAL extension (/mnt/us/extensions/readest-lite) on a jailbroken
+# Installs Readest Lite as a KUAL extension (/mnt/us/extensions/readest) on a jailbroken
 # Kindle, over SSH, as package.sh packs it. KOReader's SSH server (empty root password) is enough;
 # KINDLE_HOST and KINDLE_PORT pick the device. scp is unreliable against its dropbear, so a tarball is
 # streamed.
@@ -18,8 +18,8 @@ unzip -q "$stage/lite.zip" -d "$stage"
 printf '#!/bin/sh\necho\n' > "$stage/askpass"
 chmod +x "$stage/askpass"
 
-tar -C "$stage/extensions" -czf - readest-lite |
+tar -C "$stage/extensions" -czf - readest |
 	DISPLAY=none SSH_ASKPASS="$stage/askpass" SSH_ASKPASS_REQUIRE=force \
 		ssh -o PreferredAuthentications=password -o StrictHostKeyChecking=no -p "$port" "root@$host" \
-		'rm -rf /mnt/us/extensions/readest-lite && tar -xzf - -C /mnt/us/extensions &&
-		 ls -l /mnt/us/extensions/readest-lite /mnt/us/extensions/readest-lite/bin'
+		'rm -rf /mnt/us/extensions/readest && tar -xzf - -C /mnt/us/extensions &&
+		 ls -l /mnt/us/extensions/readest /mnt/us/extensions/readest/bin'
