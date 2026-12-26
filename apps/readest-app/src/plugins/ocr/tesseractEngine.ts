@@ -519,7 +519,8 @@ export class TesseractOcrEngine {
       if (this.#segmentation !== segmentation) {
         await worker.setParameters({
           tessedit_pageseg_mode: segmentation,
-          preserve_interword_spaces: '1',
+          // Preserving layout spaces can join the last two words of an RTL line.
+          preserve_interword_spaces: isRightToLeft(...this.#languages) ? '0' : '1',
         });
         signal?.throwIfAborted();
         this.#segmentation = segmentation;
