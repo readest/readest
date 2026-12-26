@@ -557,7 +557,8 @@ export class WebAppService extends BaseAppService {
     const db = await WebDatabaseService.open(opfsName, opts);
     const { migrate } = await import('./database/migrate');
     const { getMigrations } = await import('./database/migrations');
-    await migrate(db, getMigrations(schema));
+    // Tabs restored together open a database together: one at a time upgrades it.
+    await navigator.locks.request(`migrate:${opfsName}`, () => migrate(db, getMigrations(schema)));
     return db;
   }
 

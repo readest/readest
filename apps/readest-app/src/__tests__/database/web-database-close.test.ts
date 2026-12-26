@@ -92,3 +92,37 @@ describe('WebDatabaseService.close', () => {
     await closing;
   });
 });
+
+describe('WebDatabaseService in several tabs', () => {
+  // Another tab with a long transaction.
+  const holdFile = async () => {
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => {
+      void navigator.locks.request('database:test.db', () => {
+        resolve();
+        return new Promise<void>((done) => {
+          letGo = done;
+        });
+      });
+      new BroadcastChannel('readest-database-turns').postMessage('test.db');
+    });
+    await settle();
+    pending.shift()?.();
+    await held;
+    return () => letGo();
+  };
+
+  test('gives up after a while when another tab keeps the database, and tries again next time', async () => {
+    const db = await WebDatabaseService.open('test.db');
+    const letGo = await holdFile();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort(new Error('timeout')));
+    await expect(db.execute('PRAGMA first')).rejects.toThrow('timeout');
+    letGo();
+    await expect(db.execute('PRAGMA second')).resolves.toMatchObject({ rowsAffected: 1 });
+    expect(log).toContain('PRAGMA second');
+    const closing = db.close();
+    await settle();
+    pending.shift()!();
+    await closing;
+  });
+});
