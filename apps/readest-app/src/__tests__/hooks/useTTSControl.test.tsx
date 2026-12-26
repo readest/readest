@@ -770,6 +770,29 @@ describe('useTTSControl pausing while a start is still initializing', () => {
   };
   const shown = () => [hookApi!.isPlaying, hookApi!.isPaused];
 
+  it('keeps showing as playing while the start sets the speed', async () => {
+    const { controller, voicesReady, takesOverPaused } = await begin();
+    await voicesReady();
+    const listeners = (
+      controller as unknown as {
+        addEventListener: { mock: { calls: [string, (event: Event) => void][] } };
+      }
+    ).addEventListener.mock.calls.filter(([name]) => name === 'tts-state-change');
+    const report = (state: string) =>
+      act(() => {
+        for (const [, listener] of listeners) {
+          listener(new CustomEvent('tts-state-change', { detail: { state } }));
+        }
+      });
+    // setRate() on a controller that is not playing yet.
+    report('setrate-paused');
+    expect(shown()).toEqual([true, false]);
+
+    takesOverPaused();
+    report('paused');
+    expect(shown()).toEqual([false, true]);
+  });
+
   describe.each([
     ['the button', () => act(() => hookApi!.handleTogglePlay())],
     [
