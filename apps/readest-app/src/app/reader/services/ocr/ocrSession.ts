@@ -49,6 +49,14 @@ interface PendingOcrPage {
 const sameImage = (a: PageImage, b: PageImage | null) =>
   b && a.source === b.source && a.width === b.width && a.height === b.height;
 
+// Below 600 px even the recognizer's 3x enlargement cannot reach 1800 px.
+const scanDocument = ({ source, width, height }: PageImage) =>
+  typeof source !== 'string' && Math.max(width, height) < 600 ? source.ownerDocument : null;
+
+// Zoom can replace the canvas while recognition reads a separate PDF scan.
+const matchesTask = ({ image, scan }: PendingOcrPage, current: PageImage | null) =>
+  scan && current ? scanDocument(image) === scanDocument(current) : sameImage(image, current);
+
 const hasOcrTextLayer = (doc: Document, pageIndex: number): boolean =>
   doc.querySelector(OCR_TEXT_LAYER_SELECTOR)?.getAttribute('data-readest-ocr-page-index') ===
   String(pageIndex);
@@ -123,7 +131,7 @@ export class OcrSession {
       return null;
     }
     let task = this.#pending.get(pageIndex);
-    if (!task || !sameImage(task.image, image)) {
+    if (!task || !matchesTask(task, image)) {
       this.#cancel(pageIndex);
       removeOcrTextLayer(doc);
       let finish!: PendingOcrPage['resolve'];
@@ -181,9 +189,8 @@ export class OcrSession {
 
   async #readImage(task: PendingOcrPage, pageIndex: number, signal: AbortSignal) {
     const { source, width, height } = task.image;
-    // Below 600 px even the recognizer's 3x enlargement cannot reach 1800 px.
     // A page turn can interrupt recognition and leave this same scan queued.
-    if (typeof source !== 'string' && Math.max(width, height) < 600) {
+    if (scanDocument(task.image)) {
       task.scan ??= await this.options.renderPdfPage?.(pageIndex, 1600).catch(() => null);
     }
     signal.throwIfAborted();
@@ -221,7 +228,7 @@ export class OcrSession {
       const { signal } = controller;
       const currentDocument = () => {
         const doc = this.#documents.get(pageIndex)?.doc;
-        return !signal.aborted && doc && sameImage(task.image, getPageImage(doc)) ? doc : null;
+        return !signal.aborted && doc && matchesTask(task, getPageImage(doc)) ? doc : null;
       };
       let page: OcrPage | null = null;
       try {
@@ -235,7 +242,16 @@ export class OcrSession {
         mountOcrTextLayer(doc, page, comic);
         this.options.onPageRecognized?.(page);
       } catch (error) {
-        if (currentDocument()) this.options.onError?.(error, pageIndex);
+        const doc = currentDocument();
+        if (!doc) continue;
+        const image = getPageImage(doc);
+        if (!page && image && !sameImage(task.image, image)) {
+          // A zoom would have started a fresh read. Keep that retry if the shared scan fails.
+          task.image = image;
+          controller.abort();
+        } else {
+          this.options.onError?.(error, pageIndex);
+        }
       } finally {
         this.#active = undefined;
         if (!signal.aborted) {
