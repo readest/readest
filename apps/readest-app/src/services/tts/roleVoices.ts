@@ -46,8 +46,9 @@ const findSpeech = (text: string): Span[] => {
 const LISTENER_NEXT =
   /(?:[向对對朝问問叫命劝勸骂罵与與和同跟]|(?:^|[^这這那一两兩几幾])回|告[诉訴]|[指拉携攜][着著了]?)$/;
 
-// 不等黛玉说话: someone else speaks.
+// 不等黛玉说话: someone else speaks. 待黛玉喊道：“…”: she does.
 const WAITED_FOR_NEXT = /[等待]$/;
+const SAYS = /^\p{sc=Han}?[道说說]\s*[:：]\s*$/u;
 
 /**
  * Who says each span: the one character its tag names, else the one the
@@ -76,6 +77,9 @@ const findSpeakers = (
     const after = narration.slice(index + name.length);
     return /\p{sc=Han}$/u.test(before) && /^\s*[:：,，]\s*$/.test(after);
   };
+  const isWaitedFor = (narration: string, { 0: name, index }: RegExpExecArray) =>
+    WAITED_FOR_NEXT.test(narration.slice(0, index)) &&
+    !SAYS.test(narration.slice(index + name.length));
   // Who is named, and for each time whether as the one it is said to.
   const named = (...narrations: string[]) => {
     const found = new Map<TTSCharacter, boolean[]>();
@@ -83,7 +87,7 @@ const findSpeakers = (
       for (const match of narration.matchAll(pattern)) {
         if (!startsWord(narration, match)) continue;
         const spokenTo = isSpokenTo(narration, match);
-        if (!spokenTo && WAITED_FOR_NEXT.test(narration.slice(0, match.index))) continue;
+        if (!spokenTo && isWaitedFor(narration, match)) continue;
         for (const character of byName.get(match[0].replace(/\s+/g, ' ')) ?? []) {
           const times = found.get(character) ?? [];
           found.set(character, [...times, spokenTo]);
