@@ -1435,6 +1435,20 @@ describe('TTSPlayerSheet', () => {
       expect(saved()).toEqual(pulled);
     });
 
+    test('so does one added in this player', async () => {
+      const { readWith } = await open();
+      fireEvent.click(screen.getByText('Add Character'));
+      type('Name', 'Anna');
+      back();
+      fireEvent.click(await screen.findByText('Anna'));
+      type('Name', 'Annie');
+      const pulled = { enabled: true, characters: [tom], updatedAt: Date.now() + 5 };
+      viewSettings['ttsRoles'] = pulled;
+      readWith('ava');
+      back();
+      expect(saved()).toEqual(pulled);
+    });
+
     test('a change is later than what it changes, from a device whose clock is ahead too', async () => {
       const updatedAt = Date.now() + 60_000;
       viewSettings['ttsRoles'] = { enabled: true, characters: [tom], updatedAt };

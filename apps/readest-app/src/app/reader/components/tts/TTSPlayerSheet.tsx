@@ -486,6 +486,7 @@ const TTSPlayerSheet = ({
   const saveRole = (character: TTSCharacter) => {
     // Removed on another device while it was open here.
     if (!savedRole && character.id !== addedRoleId.current) return;
+    addedRoleId.current = undefined;
     saveRoles(
       savedRole
         ? { ...roles, characters: roles.characters.map((c) => (c === savedRole ? character : c)) }
