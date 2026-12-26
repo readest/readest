@@ -46,6 +46,25 @@ describe('askGenders', () => {
     });
   });
 
+  it('asks about a long list in parts, and keeps the answers of the others when one fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const people = Array.from({ length: 45 }, (_, i) => person(`P${i}`));
+    h.generate.mockImplementation(async (_translator, { prompt }) => {
+      const { characters } = JSON.parse(prompt) as { characters: { name: string }[] };
+      if (characters[0]!.name === 'P20') throw new Error('too long');
+      const entities = characters.map(({ name }) => ({ name, gender: 'male' }));
+      return JSON.stringify({ entities });
+    });
+    const genders = await askGenders(people);
+    expect(h.generate).toHaveBeenCalledTimes(3);
+    expect([genders.size, genders.has('P19'), genders.has('P20'), genders.has('P44')]).toEqual([
+      25,
+      true,
+      false,
+      true,
+    ]);
+  });
+
   it('knows none when the AI can’t be asked', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     h.generate.mockRejectedValue(new Error('offline'));

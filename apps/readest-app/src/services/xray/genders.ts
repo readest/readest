@@ -9,6 +9,9 @@ Tell whether each is female or male, from the names, titles and family words in 
 Return only valid JSON with this shape:
 {"entities": [{"name": "the name as given", "gender": "female|male|unknown"}]}`;
 
+// What an on-device model holds with its answer, and Readest Cloud takes at once.
+const PEOPLE_PER_REQUEST = 20;
+
 /**
  * The genders of characters whose X-Ray is from before it kept them, by name,
  * from X-Ray's AI service. Those it can't tell are left out.
@@ -17,24 +20,25 @@ export const askGenders = async (
   entities: readonly XRayEntity[],
 ): Promise<Map<string, 'female' | 'male'>> => {
   const genders = new Map<string, 'female' | 'male'>();
-  try {
-    const translator = await getAITranslator('xray');
-    if (!translator) return genders;
-    const characters = entities.map(({ name, aliases, description }) => ({
-      name,
-      aliases,
-      description,
-    }));
-    const { signal } = new AbortController();
-    const text = await ask(translator, GENDER_PROMPT, JSON.stringify({ characters }), signal);
-    const answers = (await parseReply(stripReasoning(text)))?.reply['entities'];
-    for (const answer of Array.isArray(answers) ? answers : []) {
-      const gender = genderOf(answer ?? {});
-      const entity = entities.find(({ name }) => xrayKey(name) === xrayKey(`${answer?.name}`));
-      if (entity && gender) genders.set(entity.name, gender);
+  for (let i = 0; i < entities.length; i += PEOPLE_PER_REQUEST) {
+    const people = entities.slice(i, i + PEOPLE_PER_REQUEST);
+    try {
+      const translator = await getAITranslator('xray');
+      if (!translator) return genders;
+      const characters = people.map(({ name, aliases, description }) => {
+        return { name, aliases, description };
+      });
+      const { signal } = new AbortController();
+      const text = await ask(translator, GENDER_PROMPT, JSON.stringify({ characters }), signal);
+      const answers = (await parseReply(stripReasoning(text)))?.reply['entities'];
+      for (const answer of Array.isArray(answers) ? answers : []) {
+        const gender = genderOf(answer ?? {});
+        const person = people.find(({ name }) => xrayKey(name) === xrayKey(`${answer?.name}`));
+        if (person && gender) genders.set(person.name, gender);
+      }
+    } catch (err) {
+      console.warn('[XRay] could not ask for genders', err);
     }
-  } catch (err) {
-    console.warn('[XRay] could not ask for genders', err);
   }
   return genders;
 };

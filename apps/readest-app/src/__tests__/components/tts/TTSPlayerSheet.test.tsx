@@ -1519,7 +1519,8 @@ describe('TTSPlayerSheet', () => {
       ];
       ai.xray = [olga, vera, ivan];
       // An X-Ray from before it told genders: those are asked for.
-      ai.askGenders.mockResolvedValueOnce(new Map([['Olga', 'female']]));
+      let answer = (_genders: Map<string, 'female' | 'male'>) => {};
+      ai.askGenders.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
       const voices = ['jen', 'kim'].map((id) => ({
         ...voiceGroups[0]!.voices[0]!,
         id,
@@ -1533,15 +1534,53 @@ describe('TTSPlayerSheet', () => {
           each['name'],
           (each['voices'] as Record<string, string>)['en'],
         ]);
-      // At once for those it knows; nobody gets just any voice.
-      expect(voicesOf()).toEqual([
-        ['Olga', undefined],
-        ['Vera', 'jen'],
-        ['Ivan', 'guy'],
-      ]);
-      await waitFor(() => expect(voicesOf()?.[0]).toEqual(['Olga', 'kim']));
+      // Those it knows don't wait; nobody gets just any voice.
+      await waitFor(() =>
+        expect(voicesOf()).toEqual([
+          ['Olga', undefined],
+          ['Vera', 'jen'],
+          ['Ivan', 'guy'],
+        ]),
+      );
+      await act(async () => answer(new Map([['Olga', 'female']])));
+      expect(voicesOf()?.[0]).toEqual(['Olga', 'kim']);
       expect(ai.askGenders).toHaveBeenCalledWith([olga]);
       expect(saved()?.characters[0]).toMatchObject({ gender: 'female', assigned: { en: 'kim' } });
+    });
+
+    test('gives X-Ray’s characters voices that load later, by what is chosen by then', async () => {
+      const people = ['Olga', 'Ivan', 'Oleg'];
+      ai.xray = people.map((name) => ({ name, type: 'character', aliases: [] }));
+      let answer = (_genders: Map<string, 'female' | 'male'>) => {};
+      ai.askGenders.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      const max = { ...voiceGroups[0]!.voices[1]!, id: 'max', name: 'Max' };
+      const groups = [{ ...voiceGroups[0]!, voices: [...voiceGroups[0]!.voices, max] }];
+      let load = () => {};
+      const onGetVoices = vi.fn((_lang: string, engineOnly: boolean) =>
+        engineOnly
+          ? new Promise((resolve) => (load = () => resolve(groups)))
+          : Promise.resolve(groups),
+      );
+      const onGetVoiceId = vi.fn(() => 'ava');
+      await open({ onGetVoices, onGetVoiceId });
+      fireEvent.click(await screen.findByText('Add Characters from X-Ray'));
+      await act(async () => load());
+      // While it asks, the reader keeps Ivan on the reading voice and picks another one for that.
+      const now = saved()!;
+      const ivan = { ...now.characters[1]! };
+      viewSettings['ttsRoles'] = {
+        ...now,
+        characters: now.characters.map((each, i) => (i === 1 ? ivan : each)),
+      };
+      onGetVoiceId.mockReturnValue('guy');
+      await act(async () => answer(new Map(people.map((name) => [name, 'male']))));
+      await act(async () => load());
+      expect(saved()?.characters.map((each) => [each['name'], each['voices']])).toEqual([
+        ['Olga', { en: 'max' }],
+        ['Ivan', {}],
+        ['Oleg', {}],
+      ]);
+      expect(saved()?.characters[1]).toMatchObject({ gender: 'male' });
     });
 
     test('offers someone who only shares another name with a character', async () => {

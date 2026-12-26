@@ -26,7 +26,7 @@ import { TbArrowBarToRight } from 'react-icons/tb';
 import { BookCoverImage } from '@/components/BookCoverImage';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { TTSVoice, TTSVoicesGroup } from '@/services/tts';
-import { assignVoices } from '@/services/tts/assignVoices';
+import { assignVoices, withGenders } from '@/services/tts/assignVoices';
 import type { Speech } from '@/services/tts/roleVoices';
 import { pickSpeaker } from '@/services/tts/speakerStore';
 import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
@@ -502,57 +502,55 @@ const TTSPlayerSheet = ({
     setView('role');
   };
 
-  const assign = (
-    characters: TTSCharacter[],
-    isMeant?: (character: TTSCharacter) => boolean,
-  ): TTSCharacter[] =>
+  const assigned =
     view === 'roles' && hasRoleVoices
-      ? assignVoices(
-          characters,
-          roleLang,
-          voiceGroups,
-          [selectedVoice, voiceId, TTSUtils.getDefaultVoice(roleLang)?.voiceId],
-          isMeant,
-        )
-      : characters;
-  const assigned = assign(roles.characters);
+      ? assignVoices(roles.characters, roleLang, voiceGroups, [
+          selectedVoice,
+          voiceId,
+          TTSUtils.getDefaultVoice(roleLang)?.voiceId,
+        ])
+      : roles.characters;
 
   const addFromXRay = async () => {
-    const ids = new Map(xrayCharacters.map(({ name }) => [name, uniqueId()]));
-    // Each a voice of their gender: one that may not suit them waits for Assign.
-    const give = (characters: TTSCharacter[]) =>
-      assign(characters, ({ id, gender }) => !!gender && [...ids.values()].includes(id));
+    const added = xrayCharacters.map(({ name, aliases, gender }): TTSCharacter => {
+      return { id: uniqueId(), name, aliases, voices: {}, ...(gender && { gender }) };
+    });
     saveRoles({
       enabled: roles.enabled || !roles.characters.length,
-      characters: give([
-        ...roles.characters,
-        ...xrayCharacters.map(({ name, aliases, gender }) => ({
-          id: ids.get(name)!,
-          name,
-          aliases,
-          voices: {},
-          ...(gender && { gender }),
-        })),
-      ]),
+      characters: [...roles.characters, ...added],
     });
+    // Each a voice of their gender: one that may not suit them waits for Assign.
+    const give = async (genders: ReadonlyMap<string, 'female' | 'male'> = new Map()) => {
+      const groups = await onGetVoices(voiceLanguage || ttsLang, true);
+      // As it all is now: the reader can change it while this waits.
+      const now = getViewSettings(bookKey)?.ttsRoles;
+      if (!now) return;
+      const untouched = new Set(
+        now.characters.filter((c) => added.includes(c)).map(({ id }) => id),
+      );
+      const known = withGenders(now.characters, genders);
+      const characters = assignVoices(
+        known,
+        roleLang,
+        groups,
+        [onGetVoiceId(), TTSUtils.getDefaultVoice(roleLang)?.voiceId],
+        ({ id, gender }) => !!gender && untouched.has(id),
+      );
+      if (characters !== now.characters) saveRoles({ ...now, characters });
+    };
+    await give();
     const unknown = xrayCharacters.filter(({ gender }) => !gender);
     if (!unknown.length) return;
     const { askGenders } = await import('@/services/xray/genders');
-    const genders = new Map(
-      [...(await askGenders(unknown))].map(([name, gender]) => [ids.get(name), gender]),
-    );
-    // As they are now: they can be edited while it asks.
-    const now = getViewSettings(bookKey)?.ttsRoles;
-    if (!genders.size || !now) return;
-    saveRoles({
-      ...now,
-      characters: give(
-        now.characters.map((character) => {
-          const gender = character.gender ?? genders.get(character.id);
-          return gender ? { ...character, gender } : character;
+    const genders = await askGenders(unknown);
+    await give(
+      new Map(
+        added.flatMap(({ id, name }) => {
+          const gender = genders.get(name);
+          return gender ? [[id, gender]] : [];
         }),
       ),
-    });
+    );
   };
 
   const openVoices = () => {
