@@ -357,7 +357,7 @@ export const useProgressSync = (bookKey: string) => {
     if (target < 0) return false;
     if (!from) return true;
     const current = indexOf(from);
-    if (current < 0) return false;
+    if (current < 0) return true;
     return current === target ? CFI.compare(from, to) < 0 : current < target;
   };
 

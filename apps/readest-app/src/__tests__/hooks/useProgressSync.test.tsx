@@ -267,6 +267,21 @@ describe('feed progress', () => {
     expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi);
   });
 
+  test('follows an article on this device after one that is missing here', async () => {
+    h.config.location = monday.cfi;
+    h.state.syncedConfigs = [
+      { bookHash: 'h1', location: article('wednesday').cfi, updatedAt: 1500 },
+    ];
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.view.goTo).not.toHaveBeenCalled();
+
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: tuesday.cfi, updatedAt: 2000 }];
+    rerender();
+    await advance(0);
+    expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi);
+  });
+
   test.each([
     ['an earlier article', monday.cfi],
     ['an article missing from this device', article('wednesday').cfi],
