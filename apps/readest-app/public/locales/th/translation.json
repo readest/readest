@@ -2471,6 +2471,7 @@
   "Reset to Default": "รีเซ็ตเป็นค่าเริ่มต้น",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "เพิ่มบริการแปลด้วยคีย์ API ของคุณเอง และพรอมต์ที่บอกตัวแปลภาษา AI ว่าควรแปลอย่างไร",
   "Prompts": "พรอมต์",
+  "Could not save translations to the local cache.": "บันทึกคำแปลลงในแคชในเครื่องไม่ได้",
   "Check the API key for {{name}}": "ตรวจสอบคีย์ API ของ {{name}}",
   "Translation Prompt": "พรอมต์การแปล",
   "App only": "เฉพาะแอป",

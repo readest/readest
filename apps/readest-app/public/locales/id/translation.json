@@ -2471,6 +2471,7 @@
   "Reset to Default": "Atur Ulang ke Default",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Tambahkan layanan terjemahan dengan kunci API Anda sendiri, serta prompt yang memberi tahu penerjemah AI cara menerjemahkan.",
   "Prompts": "Prompt",
+  "Could not save translations to the local cache.": "Terjemahan tidak dapat disimpan di cache lokal.",
   "Check the API key for {{name}}": "Periksa kunci API untuk {{name}}",
   "Translation Prompt": "Prompt Terjemahan",
   "App only": "Hanya di aplikasi",

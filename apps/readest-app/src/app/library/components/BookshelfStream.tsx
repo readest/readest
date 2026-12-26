@@ -52,6 +52,8 @@ interface StreamProps {
   navigationBottomInset?: number;
   /** Identifies the shelf view; its scroll state survives remounts (open a book, come back). */
   scrollKey?: string;
+  /** Called once the first shelf rows are actually mounted (used to release the e-ink launch placeholder). */
+  onRendered?: () => void;
   /** Remounts the scroller when it changes (into or out of a group), so each view restores its own position. */
   navigationKey?: string;
 }
@@ -319,6 +321,7 @@ interface VirtuosoShelfProps {
   setStart: (atTop: boolean) => void;
   setEnd: (atBottom: boolean) => void;
   renderRowContent: (row: StreamRow) => ReactNode;
+  onRendered?: () => void;
 }
 const VirtuosoShelf = ({
   scrollKey,
@@ -333,6 +336,7 @@ const VirtuosoShelf = ({
   setStart,
   setEnd,
   renderRowContent,
+  onRendered,
 }: VirtuosoShelfProps) => {
   const virtuoso = useRef<VirtuosoHandle>(null);
   // When the rows changed while away (a new column count, a book added), the
@@ -385,7 +389,10 @@ const VirtuosoShelf = ({
         components={COMPONENTS}
         scrollerRef={handleScrollerRef}
         itemsRendered={(items) => {
-          if (items.length > 0) setRenderedRows(rows);
+          if (items.length > 0) {
+            setRenderedRows(rows);
+            if (renderedRows !== rows) onRendered?.();
+          }
         }}
         atTopStateChange={setStart}
         atBottomStateChange={setEnd}
@@ -413,6 +420,7 @@ export default function BookshelfStream({
   navigationBottomInset = 0,
   scrollKey,
   navigationKey,
+  onRendered,
 }: StreamProps) {
   const _ = useTranslation();
   const root = useRef<HTMLDivElement>(null);
@@ -552,6 +560,7 @@ export default function BookshelfStream({
           setStart={setStart}
           setEnd={setEnd}
           renderRowContent={renderRowContent}
+          onRendered={onRendered}
         />
         {pageNavigation && !hidePageButtons && (
           <nav

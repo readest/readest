@@ -11,6 +11,9 @@
 
 @custom-variant eink (html[data-eink='true'] &);
 @custom-variant not-eink (html:not([data-eink='true']) &);
+/* An Android e-ink launch, while native loading dots show behind the page: see
+   utils/launchReady.ts. After `eink`, to win over it. */
+@custom-variant launching (html[data-launching] &);
 /* Theme names are `${color}-light` / `${color}-dark` (see themeStore
    applyDataTheme). Tailwind's built-in `dark:` follows prefers-color-scheme,
    which does not track the in-app theme, so branch on the attribute. */
@@ -343,7 +346,7 @@
   /* Android's navigation buttons (#9231), set by useTheme. A page is laid out
      beside them: `contain` makes the body the box of its fixed dialogs, sheets
      and popups too. */
-  :root[data-navigation-bar='beside'] {
+  :root[data-navigation-bar='beside']:not([data-launching]) {
     background: var(--navigation-bar-color);
   }
 

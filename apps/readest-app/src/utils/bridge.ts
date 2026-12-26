@@ -218,7 +218,8 @@ export async function installPackage(
 }
 
 export async function setSystemUIVisibility(
-  request: SetSystemUIVisibilityRequest,
+  // `launchReady` alone ends the loading dots of an Android e-ink launch.
+  request: SetSystemUIVisibilityRequest | { launchReady: true },
 ): Promise<SetSystemUIVisibilityResponse> {
   const result = await invoke<SetSystemUIVisibilityResponse>(
     'plugin:native-bridge|set_system_ui_visibility',

@@ -2537,6 +2537,7 @@
   "Reset to Default": "Återställ till standard",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Lägg till översättningstjänster med din egen API-nyckel och prompter som berättar för AI-översättare hur de ska översätta.",
   "Prompts": "Prompter",
+  "Could not save translations to the local cache.": "Det gick inte att spara översättningarna i den lokala cachen.",
   "Check the API key for {{name}}": "Kontrollera API-nyckeln för {{name}}",
   "Translation Prompt": "Översättningsprompt",
   "App only": "Endast i appen",

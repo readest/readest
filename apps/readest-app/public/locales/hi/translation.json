@@ -2537,6 +2537,7 @@
   "Reset to Default": "डिफ़ॉल्ट पर रीसेट करें",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "अपनी API कुंजी के साथ अनुवाद सेवाएँ जोड़ें, और ऐसे प्रॉम्प्ट जोड़ें जो AI अनुवादकों को बताएँ कि अनुवाद कैसे करना है।",
   "Prompts": "प्रॉम्प्ट",
+  "Could not save translations to the local cache.": "अनुवादों को स्थानीय कैश में सहेजा नहीं जा सका।",
   "Check the API key for {{name}}": "{{name}} के लिए API कुंजी जाँचें",
   "Translation Prompt": "अनुवाद प्रॉम्प्ट",
   "App only": "केवल ऐप में",

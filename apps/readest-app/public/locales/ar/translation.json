@@ -2801,6 +2801,7 @@
   "Reset to Default": "إعادة التعيين إلى الافتراضي",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "أضف خدمات ترجمة بمفتاح API الخاص بك، ومطالبات تخبر مترجمي الذكاء الاصطناعي بكيفية الترجمة.",
   "Prompts": "المطالبات",
+  "Could not save translations to the local cache.": "تعذّر حفظ الترجمات في ذاكرة التخزين المؤقت المحلية.",
   "Check the API key for {{name}}": "تحقق من مفتاح API الخاص بـ {{name}}",
   "Translation Prompt": "مطالبة الترجمة",
   "App only": "في التطبيق فقط",

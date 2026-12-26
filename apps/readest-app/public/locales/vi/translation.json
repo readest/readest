@@ -2471,6 +2471,7 @@
   "Reset to Default": "Đặt lại về mặc định",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "Thêm dịch vụ dịch với khóa API của riêng bạn, cùng các lời nhắc chỉ cho trình dịch AI cách dịch.",
   "Prompts": "Lời nhắc",
+  "Could not save translations to the local cache.": "Không thể lưu bản dịch vào bộ nhớ đệm cục bộ.",
   "Check the API key for {{name}}": "Kiểm tra khóa API của {{name}}",
   "Translation Prompt": "Lời nhắc dịch",
   "App only": "Chỉ trên ứng dụng",

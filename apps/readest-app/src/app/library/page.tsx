@@ -89,6 +89,8 @@ import {
   useFileSelector,
 } from '@/hooks/useFileSelector';
 import { lockScreenOrientation, selectDirectory, showFilePicker } from '@/utils/bridge';
+import { isLaunching, notifyLaunchReady } from '@/utils/launchReady';
+import { useAppShellVisible } from '@/context/AppShellContext';
 import { useAndroidPickedBooks } from '@/hooks/useAndroidFilePicker';
 import { requestStoragePermission } from '@/utils/permission';
 import { SUPPORTED_BOOK_EXTS } from '@/services/constants';
@@ -242,6 +244,7 @@ const LibraryPageWithSearchParams = () => {
 const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchParams | null }) => {
   const router = useAppRouter();
   const { envConfig, appService } = useEnv();
+  const appShellVisible = useAppShellVisible();
   const { token, user } = useAuth();
   const {
     library: libraryBooks,
@@ -337,6 +340,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // immediately. This prevents `showBookshelf` from briefly being false on
   // remount, which used to flash a placeholder before `initLibrary` finished.
   const [libraryLoaded, setLibraryLoaded] = useState(() => libraryBooks.length > 0);
+  // An e-ink launch keeps the page hidden until its shelves are up, so the
+  // loading dots give way to the whole library at once, not to its header.
+  const [shelfRendered, setShelfRendered] = useState(false);
+  const handleShelfRendered = useCallback(() => {
+    if (isLaunching()) setShelfRendered(true);
+  }, []);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [isSelectAll, setIsSelectAll] = useState(false);
   const [isSelectNone, setIsSelectNone] = useState(false);
@@ -2070,17 +2079,30 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
   const isWebPwa = appService?.appPlatform === 'web' && appService.hasSafeAreaInset;
   const libraryBgClass = viewSettings?.isEink ? 'bg-base-100' : 'bg-base-200';
+  const isLibraryReady =
+    !!appService &&
+    !!insets &&
+    !checkOpenWithBooks &&
+    !checkLastOpenBooks &&
+    !checkPendingLaunchLink;
 
-  if (
-    !appService ||
-    !insets ||
-    checkOpenWithBooks ||
-    checkLastOpenBooks ||
-    checkPendingLaunchLink
-  ) {
+  useEffect(() => {
+    if (isLibraryReady && shelfRendered && appShellVisible) notifyLaunchReady();
+  }, [isLibraryReady, shelfRendered, appShellVisible]);
+
+  useEffect(() => {
+    if (!isLibraryReady || !libraryLoaded || shelfRendered || !isLaunching()) return;
+    const timer = setTimeout(handleShelfRendered, 1500);
+    return () => clearTimeout(timer);
+  }, [isLibraryReady, libraryLoaded, shelfRendered, handleShelfRendered]);
+
+  if (!isLibraryReady) {
     return (
       <div
-        className={clsx('full-height bg-base-200 eink:bg-base-100', isWebPwa && 'fixed inset-0')}
+        className={clsx(
+          'full-height bg-base-200 eink:bg-base-100 launching:bg-transparent',
+          isWebPwa && 'fixed inset-0',
+        )}
       />
     );
   }
@@ -2127,7 +2149,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       ref={pageRef}
       aria-label={_('Your Library')}
       className={clsx(
-        'library-page text-base-content full-height flex select-none flex-col overflow-hidden',
+        // Not `invisible`: the shelf takes focus as it mounts, for a remote's arrow keys.
+        'library-page text-base-content full-height flex select-none flex-col overflow-hidden launching:opacity-0',
         libraryBgClass,
         isWebPwa && 'fixed inset-0',
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
@@ -2275,6 +2298,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               >
                 <DropIndicator />
                 <Bookshelf
+                  onRendered={handleShelfRendered}
                   libraryBooks={libraryBooks}
                   isSelectMode={isSelectMode}
                   isSelectAll={isSelectAll}
@@ -2454,7 +2478,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
 const LibraryPage = () => {
   return (
-    <Suspense fallback={<div className='full-height bg-base-200 eink:bg-base-100' />}>
+    <Suspense
+      fallback={
+        <div className='full-height bg-base-200 eink:bg-base-100 launching:bg-transparent' />
+      }
+    >
       <LibraryPageWithSearchParams />
     </Suspense>
   );

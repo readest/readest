@@ -18,6 +18,7 @@ import { openM4bAudiobookSession } from '@/services/audiobook/openM4bAudiobook';
 import { BookOrbitAuthError } from '@/services/bookorbit/client';
 import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { useEnv } from '@/context/EnvContext';
+import { useAppShellVisible } from '@/context/AppShellContext';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useLibrary } from '@/hooks/useLibrary';
@@ -28,6 +29,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useThemeStore } from '@/store/themeStore';
 import { isAudiobook } from '@/utils/audiobook';
 import { getHorizontalInsetStyle } from '@/utils/insets';
+import { notifyLaunchReady } from '@/utils/launchReady';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
 import { showToastAfterNavigation, Toast } from '@/components/Toast';
 import Spinner from '@/components/Spinner';
@@ -52,6 +54,11 @@ const PlayerRoute = () => {
   const { safeAreaInsets, isRoundedWindow, isIPhoneDuo } = useThemeStore();
   const _ = useTranslation();
   useTheme({ systemUIVisible: false });
+  // The player, or the spinner of one still opening.
+  const appShellVisible = useAppShellVisible();
+  useEffect(() => {
+    if (appShellVisible) notifyLaunchReady();
+  }, [appShellVisible]);
 
   const id = searchParams?.get('id') ?? '';
 
@@ -479,7 +486,7 @@ const PlayerRoute = () => {
 
 const PlayerPage = () => {
   return (
-    <Suspense fallback={<div className='full-height bg-base-100' />}>
+    <Suspense fallback={<div className='full-height bg-base-100 launching:bg-transparent' />}>
       <PlayerRoute />
     </Suspense>
   );

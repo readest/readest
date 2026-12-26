@@ -2471,6 +2471,7 @@
   "Reset to Default": "恢复默认",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "使用自己的 API 密钥添加翻译服务，以及指导 AI 翻译器如何翻译的提示词。",
   "Prompts": "提示词",
+  "Could not save translations to the local cache.": "无法将译文保存到本地缓存。",
   "Check the API key for {{name}}": "请检查 {{name}} 的 API 密钥",
   "Translation Prompt": "翻译提示词",
   "App only": "仅限应用",

@@ -2537,6 +2537,7 @@
   "Reset to Default": "ნაგულისხმევზე დაბრუნება",
   "Add translation services with your own API key, and prompts that tell AI translators how to translate.": "დაამატეთ თარგმანის სერვისები თქვენი საკუთარი API გასაღებით და პრომპტები, რომლებიც AI მთარგმნელებს ეუბნება, როგორ თარგმნონ.",
   "Prompts": "პრომპტები",
+  "Could not save translations to the local cache.": "თარგმანები ადგილობრივ ქეშში ვერ შეინახა.",
   "Check the API key for {{name}}": "შეამოწმეთ API გასაღები: {{name}}",
   "Translation Prompt": "თარგმანის პრომპტი",
   "App only": "მხოლოდ აპში",
