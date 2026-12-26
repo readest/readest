@@ -366,8 +366,11 @@ describe('Android narration handover to the next file', () => {
     await client.stop();
   });
 
-  test('takes back the next section, and queues it again when offered', async () => {
-    const { a, b } = await start({ isIOSApp: true });
+  test.each([
+    ['Android', { isAndroidApp: true }],
+    ['iOS', { isIOSApp: true }],
+  ])('takes back the next section on %s, and queues it again when offered', async (_, platform) => {
+    const { a, b } = await start(platform);
     const { rest } = await playLastStanzaOfA(a, b);
     await client.withdrawSection();
     expect(native.items.map(file)).toEqual(['poem1.mp3']);
@@ -377,6 +380,23 @@ describe('Android narration handover to the next file', () => {
     expect(calls).toEqual(['queue poem2.mp3']);
     rollOver(100);
     await rest;
+  });
+
+  test('on Android, a next section already playing is not taken back', async () => {
+    const { a, b } = await start();
+    const { rest } = await playLastStanzaOfA(a, b);
+    // The page has not heard of the rollover yet.
+    rollOver(300, { deliverEvent: false });
+    await client.withdrawSection();
+    expect(native.items.map(file)).toEqual(['poem1.mp3', 'poem2.mp3']);
+    await rest;
+
+    calls = [];
+    client.setSection(b);
+    const gen = client.speak(b.ssmlForBlock(0)!, new AbortController().signal);
+    await gen.next();
+    expect(calls).toEqual([]);
+    await client.stop();
   });
 
   test("taking back the next section leaves this section's own next file queued", async () => {
