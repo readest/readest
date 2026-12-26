@@ -95,6 +95,13 @@ const POPULAR_CATALOGS: OPDSCatalog[] = [
     description: _('Free public-domain books, comics, magazines and puzzles'),
     icon: '🔥',
   },
+  {
+    id: 'redlectern',
+    name: 'RedLectern',
+    url: 'https://redlectern.com/opds',
+    description: _('Free classic books in 22 languages'),
+    icon: '🏮',
+  },
 ];
 
 async function validateOPDSCatalog(

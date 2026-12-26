@@ -45,6 +45,7 @@ describe('CatalogManager popular catalogs', () => {
       'Over 50,000 free ebooks',
       'Free ebooks from authors who have "unglued" their books',
       'Free public-domain books, comics, magazines and puzzles',
+      'Free classic books in 22 languages',
     ]) {
       expect(await screen.findByText(`[fr] ${description}`)).toBeTruthy();
     }
