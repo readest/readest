@@ -3506,5 +3506,6 @@
   "Narration unavailable, reading with another voice": "Озвучка недоступна, читает другой голос",
   "Playing the audiobook without text highlighting": "Аудиокнига воспроизводится без выделения текста",
   "The audiobook's length doesn't match this book's narration": "Длительность аудиокниги не совпадает с озвучкой этой книги",
-  "The audiobook's format can't be played on this device": "Формат аудиокниги не воспроизводится на этом устройстве"
+  "The audiobook's format can't be played on this device": "Формат аудиокниги не воспроизводится на этом устройстве",
+  "Turn Page While Selecting": "Перелистывать при выделении"
 }

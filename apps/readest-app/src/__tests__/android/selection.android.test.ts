@@ -15,6 +15,7 @@ import {
   locateWord,
   longPressWord,
   openFixtureBook,
+  patchGlobalViewSettings,
   SelectionTargets,
   waitFor,
 } from './helpers/reader';
@@ -40,8 +41,10 @@ if (!env) {
 describe.runIf(env)('Android text selection over CDP (#1553)', () => {
   let page: CdpPage;
   let targets: SelectionTargets;
+  let savedViewSettings: Record<string, unknown> | undefined;
 
   beforeAll(async () => {
+    savedViewSettings = await patchGlobalViewSettings({ turnPageWhileSelecting: true });
     page = await openFixtureBook(FIXTURE);
     // Start the search in the book's main text — front matter rarely has
     // full hyphenated paragraphs. Hyphenation itself is forced by the
@@ -50,8 +53,9 @@ describe.runIf(env)('Android text selection over CDP (#1553)', () => {
     targets = await findSelectionTargets(page);
   }, 120_000);
 
-  afterAll(() => {
+  afterAll(async () => {
     page?.close();
+    if (savedViewSettings) await patchGlobalViewSettings(savedViewSettings);
   });
 
   beforeEach(async () => {

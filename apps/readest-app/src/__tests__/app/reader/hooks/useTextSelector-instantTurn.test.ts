@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
   },
   appService: { isAndroidApp: false, isMobile: false },
   osPlatform: 'macos',
-  viewSettings: { scrolled: false } as { scrolled: boolean; vertical?: boolean },
+  viewSettings: { scrolled: false, turnPageWhileSelecting: true },
   instant: {
     move: vi.fn(() => true),
     cancel: vi.fn(),
@@ -134,7 +134,7 @@ beforeEach(() => {
   document.body.appendChild(cell);
   h.appService = { isAndroidApp: false, isMobile: false };
   h.osPlatform = 'macos';
-  h.viewSettings = { scrolled: false };
+  h.viewSettings = { scrolled: false, turnPageWhileSelecting: true };
   h.view.renderer.scrollLocked = false;
   h.instant.move.mockImplementation(() => true);
 });
@@ -182,7 +182,7 @@ describe('useTextSelector cross-page instant highlight (corner auto-turn)', () =
   });
 
   test('does not auto-turn in scrolled mode', async () => {
-    h.viewSettings = { scrolled: true };
+    h.viewSettings = { scrolled: true, turnPageWhileSelecting: true };
     const { result } = setup();
     engageAndMoveTo(result, 970, 970);
     await advance();

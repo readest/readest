@@ -142,7 +142,8 @@ export const keyboardTurnDirection = (
   return null;
 };
 
-// The corner-dwell auto page-turn (#1354), decoupled from the DOM selection so
+// The corner-dwell auto page-turn (#1354), off unless Turn Page While Selecting
+// is on (#9750), decoupled from the DOM selection so
 // any drag/keyboard gesture can drive it: native selection, instant highlight,
 // the range editors. A fed signal that rests in the bottom-right / top-left
 // corner for AUTO_TURN_DWELL_MS turns one page (logical next/prev so RTL turns
@@ -203,6 +204,7 @@ export const useAutoPageTurn = (bookKey: string, contentInsets: Insets = ZERO_IN
   // arms the dwell; once the signal is no longer in the engaged corner it
   // disengages so a re-entry can turn again.
   const noteCorner = (corner: Corner | null, isInCorner: (corner: Corner) => boolean) => {
+    if (!getViewSettings(bookKey)?.turnPageWhileSelecting) return;
     isInCornerRef.current = isInCorner;
     if (isAutoTurning.current) return;
     if (corner) {

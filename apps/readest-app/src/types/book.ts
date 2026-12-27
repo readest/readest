@@ -441,6 +441,8 @@ export interface ViewConfig {
   showCurrentBatteryStatus: boolean;
   showBatteryPercentage: boolean;
   showPaginationButtons: boolean;
+  /** Resting a selection's end in a page corner turns the page. */
+  turnPageWhileSelecting: boolean;
   stablePageNumbers: boolean;
   progressStyle: 'percentage' | 'fraction' | 'reference';
   referencePageCount: number;

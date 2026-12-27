@@ -587,6 +587,7 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
   showBatteryPercentage: true,
   use24HourClock: false,
   showPaginationButtons: false,
+  turnPageWhileSelecting: false,
   stablePageNumbers: true,
   progressStyle: 'fraction',
   referencePageCount: 0,

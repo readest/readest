@@ -535,6 +535,12 @@ const controlPanelItems = [
     section: 'Pagination',
   },
   {
+    id: 'settings.control.turnPageWhileSelecting',
+    labelKey: _('Turn Page While Selecting'),
+    keywords: ['turn', 'page', 'select', 'selection', 'highlight', 'auto', 'corner', 'drag'],
+    section: 'Pagination',
+  },
+  {
     id: 'settings.control.stablePageNumbers',
     labelKey: _('Stable Page Numbers'),
     keywords: [
