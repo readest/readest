@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 vi.mock('@/libs/document', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/document')>()),
   DocumentLoader: vi.fn(function () {
-    const book = { metadata: { title: 'Rain' }, sections: [], toc: [] };
+    const rendition = { layout: 'pre-paginated' };
+    const metadata = { title: 'Rain', series: 'Weather' };
+    const book = { metadata, sections: [], toc: [], rendition };
     return { open: async () => ({ book, format: 'EPUB' }) };
   }),
 }));
@@ -24,10 +26,15 @@ import type { SystemSettings } from '@/types/settings';
 const FIRST = 'rain-1';
 const SECOND = 'rain-2';
 let onDisk: BookConfig;
+// A comic looks up the zoom of another volume of its series while it opens.
+let onLookup: (() => void) | undefined;
 const appService = {
   loadBookContent: async () => ({ file: new File([], 'rain.epub') }),
   resolveNativeBookFilePath: async () => null,
-  loadBookConfig: async () => structuredClone(onDisk),
+  loadBookConfig: async ({ hash }: Book) => {
+    if (hash === 'snow') onLookup?.();
+    return structuredClone(onDisk);
+  },
   saveBookConfig: async (_book: Book, config: BookConfig) => {
     onDisk = structuredClone(config);
   },
@@ -51,8 +58,9 @@ describe('two panes of a book', () => {
     const viewSettings = { isGlobal: false, defaultFontSize: 16 } as ViewSettings;
     onDisk = { viewSettings, updatedAt: 1 } as BookConfig;
     useSettingsStore.setState({ settings: { globalViewSettings: {} } as SystemSettings });
-    const book = { hash: 'rain', format: 'EPUB', title: 'Rain', metaHash: 'm' } as Book;
-    useLibraryStore.getState().setLibrary([book]);
+    const metadata = { title: 'Rain', series: 'Weather' };
+    const book = { hash: 'rain', format: 'EPUB', title: 'Rain', metaHash: 'm', metadata } as Book;
+    useLibraryStore.getState().setLibrary([book, { ...book, hash: 'snow', progress: [1, 9] }]);
     useBookDataStore.setState({ booksData: {} });
     useReaderStore.setState({ viewStates: {}, bookKeys: [FIRST, SECOND] });
     const { initViewState } = useReaderStore.getState();
@@ -117,6 +125,23 @@ describe('two panes of a book', () => {
     expect(viewOf(key).ttsRoles?.characters).toEqual([vera]);
     const config = useBookDataStore.getState().getConfig(key)!;
     expect(config.viewSettings!.ttsRoles?.characters).toEqual([vera]);
+  });
+
+  test('a pane that loads misses nothing changed until it is there', async () => {
+    const { setViewSettings, initViewState } = useReaderStore.getState();
+    const ttsRoles = { enabled: true, characters: [vera] };
+    onLookup = () => setViewSettings(FIRST, { ...viewOf(FIRST), ttsRoles });
+    await initViewState(envConfig, 'rain', 'rain-3', false).finally(() => (onLookup = undefined));
+    expect(viewOf('rain-3').ttsRoles).toEqual(ttsRoles);
+  });
+
+  test('a change in the second is the book’s at once, though the first is loading', async () => {
+    useReaderStore.getState().recreateViewer(envConfig, FIRST);
+    const ttsRoles = { enabled: true, characters: [vera] };
+    useReaderStore.getState().setViewSettings(SECOND, { ...viewOf(SECOND), ttsRoles });
+    const { viewSettings } = useBookDataStore.getState().getConfig(FIRST)!;
+    expect(viewSettings).toMatchObject({ ttsRoles, defaultFontSize: 16 });
+    await vi.waitFor(() => expect(viewOf(FIRST)).toBeTruthy());
   });
 
   test('a change of its look in the second says nothing about the book', async () => {

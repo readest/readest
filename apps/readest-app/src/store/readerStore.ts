@@ -164,12 +164,15 @@ interface ReaderStore {
   recreateViewer: (envConfig: EnvConfigType, key: string) => void;
 }
 
-/** Writes a primary view's settings to its book's config. False when the book isn't loaded. */
+/** Writes a view's settings to its book's config: a primary view's all, another's only what is
+ * about the book. False when the book isn't loaded. */
 function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: ViewSettings) {
   const id = key.split('-')[0]!;
   const bookData = useBookDataStore.getState().booksData[id];
   if (!bookData) return false;
-  if (viewState.isPrimary) {
+  const saved = bookData.config?.viewSettings;
+  const { isPrimary } = viewState;
+  if (isPrimary || BOOK_SETTINGS.some((name) => saved?.[name] !== viewSettings[name])) {
     useBookDataStore.setState((state) => ({
       booksData: {
         ...state.booksData,
@@ -180,10 +183,9 @@ function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: V
             updatedAt: Date.now(),
             // The sidebar tab is written to the book config only, so keep
             // it rather than the live copy's stale value (#6836).
-            viewSettings: {
-              ...viewSettings,
-              sideBarTab: bookData.config?.viewSettings?.sideBarTab ?? viewSettings.sideBarTab,
-            },
+            viewSettings: isPrimary
+              ? { ...viewSettings, sideBarTab: saved?.sideBarTab ?? viewSettings.sideBarTab }
+              : { ...saved, ...pickBookSettings(viewSettings) },
           },
         },
       },
@@ -495,15 +497,15 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
 
       const isFixedLayout =
         bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(book.format);
+      if (isFixedLayout && !config.location) {
+        Object.assign(config.viewSettings!, await getSeriesFit(book, appService, settings));
+      }
       // Another pane of the book may have changed these while this one was loading.
       const other = Object.keys(get().viewStates).find(
         (k) => k !== key && k.split('-')[0] === id && get().viewStates[k]!.viewSettings,
       );
       const shared = other ? pickBookSettings(get().viewStates[other]!.viewSettings!) : null;
       Object.assign(config.viewSettings!, shared);
-      if (isFixedLayout && !config.location) {
-        Object.assign(config.viewSettings!, await getSeriesFit(book, appService, settings));
-      }
       const newBookData: BookData = {
         id,
         book,
@@ -594,9 +596,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       viewStates[other] = { ...viewStates[other]!, viewSettings: settings };
     }
     set({ viewStates });
-    for (const other of others) {
-      saveBookViewSettings(other, viewStates[other]!, viewStates[other]!.viewSettings!);
-    }
   },
   // Read Aloud's position moves on with every sentence, and nothing on screen
   // shows it. It goes into the view settings the reader holds and the book's

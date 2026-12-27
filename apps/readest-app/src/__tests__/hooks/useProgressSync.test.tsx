@@ -805,6 +805,8 @@ describe('useProgressSync', () => {
   });
 
   test('saves what the store made of them: a second pane’s look isn’t the book’s', async () => {
+    const before = h.config;
+    h.config = { ...before, viewSettings: { defaultFontSize: 16 } } as typeof h.config;
     h.state.viewSettings = { proofreadRules: [], defaultFontSize: 30 } as never;
     h.state.syncedConfigs = [
       {
@@ -816,8 +818,8 @@ describe('useProgressSync', () => {
     renderHook(() => useProgressSync('h1-view2'));
     await advance(0);
     const saved = (h.saveConfigMock.mock.calls as unknown[][])[0]![2];
-    expect(saved).toMatchObject({ location: h.config.location });
-    expect(saved).not.toHaveProperty('viewSettings.defaultFontSize');
+    expect(saved).toMatchObject({ viewSettings: { defaultFontSize: 16 } });
+    h.config = before;
   });
 
   test('saves them on the config as it is by then', async () => {
