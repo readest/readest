@@ -3288,7 +3288,12 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
   return (
     <div ref={containerRef} role='toolbar' tabIndex={-1}>
-      <PageTurnHint bookKey={bookKey} contentInsets={contentInsets} hint={turnHint} />
+      <PageTurnHint
+        bookKey={bookKey}
+        contentInsets={contentInsets}
+        rtl={!!viewSettings?.rtl}
+        hint={turnHint}
+      />
       <PositionFollowers
         bookKey={bookKey}
         annotationIndex={annotationIndex}

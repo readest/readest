@@ -466,6 +466,8 @@
   "Minimum Font Size": "Minsta teckenstorlek",
   "Font Weight": "Typsnittsvikt",
   "CJK Font": "CJK-typsnitt",
+  "Fallback Fonts": "Reservtypsnitt",
+  "Used in this order for missing characters": "Används i den här ordningen för tecken som saknas",
   "Monospace Font": "Monospace-typsnitt",
   "Interface Language": "Gränssnittsspråk",
   "Translation": "Översättning",

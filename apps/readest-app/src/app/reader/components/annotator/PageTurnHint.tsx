@@ -7,13 +7,14 @@ import { AUTO_TURN_DWELL_MS, TurnHint, getReadingAreaRect } from '../../hooks/us
 interface PageTurnHintProps {
   bookKey: string;
   contentInsets: Insets;
+  rtl: boolean;
   hint: TurnHint | null;
 }
 
-// Marks the page edge a selection drag has armed, and runs a bar along it for
-// the length of the dwell, so holding there reads as "keep holding to turn"
+// Marks the page corner a selection drag is held in, and runs a bar along its
+// edges for the length of the dwell, so holding there reads as "keep holding to turn"
 // rather than as nothing happening. Nothing else advertises the gesture.
-const PageTurnHint: React.FC<PageTurnHintProps> = ({ bookKey, contentInsets, hint }) => {
+const PageTurnHint: React.FC<PageTurnHintProps> = ({ bookKey, contentInsets, rtl, hint }) => {
   const [grown, setGrown] = useState(false);
 
   useEffect(() => {
@@ -33,13 +34,14 @@ const PageTurnHint: React.FC<PageTurnHintProps> = ({ bookKey, contentInsets, hin
   // renders, so there the armed edge is simply drawn solid.
   const isEink = document.documentElement.getAttribute('data-eink') === 'true';
   const forward = hint.corner === 'br';
+  const atRight = forward !== rtl;
   const filled = isEink || hint.turned || grown;
-  // Physical sides on purpose: the corners come from screen coordinates
-  // (cornerOf), so a logical `end-0` would put the bar on the wrong edge in RTL.
+  // Physical sides on purpose: the corner follows the book's direction, and a
+  // logical `end-0` would follow the interface's.
   const style = (horizontal: boolean): React.CSSProperties => ({
     opacity: isEink ? 1 : hint.turned ? 0.75 : 0.35,
     transform: `scale${horizontal ? 'X' : 'Y'}(${filled ? 1 : 0})`,
-    transformOrigin: forward ? (horizontal ? 'right' : 'bottom') : horizontal ? 'left' : 'top',
+    transformOrigin: horizontal ? (atRight ? 'right' : 'left') : forward ? 'bottom' : 'top',
     transitionProperty: 'transform',
     transitionTimingFunction: 'linear',
     transitionDuration: `${hint.turned ? 120 : AUTO_TURN_DWELL_MS}ms`,
@@ -54,7 +56,7 @@ const PageTurnHint: React.FC<PageTurnHintProps> = ({ bookKey, contentInsets, hin
       <div
         className={clsx(
           'bg-base-content absolute inset-y-0 rounded-full',
-          forward ? 'right-0' : 'left-0',
+          atRight ? 'right-0' : 'left-0',
         )}
         style={{ width: 3, ...style(false) }}
       />

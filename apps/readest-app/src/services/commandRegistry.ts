@@ -197,6 +197,12 @@ const fontPanelItems = [
     section: 'CJK Font',
   },
   {
+    id: 'settings.font.fallbackFonts',
+    labelKey: _('Fallback Fonts'),
+    keywords: ['font', 'fallback', 'missing', 'rare', 'characters', 'glyph', 'cjk'],
+    section: 'CJK Font',
+  },
+  {
     id: 'settings.font.serifFont',
     labelKey: _('Serif Font'),
     keywords: ['font', 'serif', 'family', 'typeface', 'override', 'publisher'],

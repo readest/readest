@@ -224,6 +224,8 @@
   "Minimum Font Size": "সর্বনিম্ন ফন্ট সাইজ",
   "Font Weight": "ফন্ট ওয়েট",
   "CJK Font": "CJK ফন্ট",
+  "Fallback Fonts": "বিকল্প ফন্ট",
+  "Used in this order for missing characters": "অনুপস্থিত অক্ষরের জন্য এই ক্রমে ব্যবহৃত হয়",
   "Monospace Font": "মনোস্পেস ফন্ট",
   "Language": "ভাষা",
   "Interface Language": "ইন্টারফেস ভাষা",

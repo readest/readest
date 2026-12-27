@@ -136,6 +136,8 @@
   "Minimum Font Size": "Minimale lettergrootte",
   "Font Weight": "Letterdikte",
   "CJK Font": "CJK lettertype",
+  "Fallback Fonts": "Reservelettertypen",
+  "Used in this order for missing characters": "In deze volgorde gebruikt voor ontbrekende tekens",
   "Override Book Font": "Boek lettertype overschrijven",
   "Monospace Font": "Monospace lettertype",
   "Scrolled Mode": "Scroll-modus",

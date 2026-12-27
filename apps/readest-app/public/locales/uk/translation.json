@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} година",
   "{{value}} hours": "{{value}} години",
   "CJK Font": "CJK шрифт",
+  "Fallback Fonts": "Запасні шрифти",
+  "Used in this order for missing characters": "Використовуються в цьому порядку для відсутніх символів",
   "Clear Search": "Очистити пошук",
   "Header & Footer": "Заголовок і нижній колонтитул",
   "A new version of Readest is available!": "Доступна нова версія Readest!",
