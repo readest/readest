@@ -346,6 +346,7 @@ export const useFileSync = (bookKey: string) => {
     if (!config || !book) return;
 
     const pushedKinds: FileSyncBackendKind[] = [];
+    let isWaiting = false;
     for (const { kind, engine } of engines) {
       if (!allowsPush(kind)) continue;
       const ps = sliceFor(kind);
@@ -353,7 +354,10 @@ export const useFileSync = (bookKey: string) => {
       const wantNotes = ps?.syncNotes ?? true;
       if (!wantProgress && !wantNotes) continue;
       // It would go over a place there that couldn't be read.
-      if (allowsPull(kind) && !pulledRef.current.has(engine) && isFirstOpenPage(config)) continue;
+      if (allowsPull(kind) && !pulledRef.current.has(engine) && isFirstOpenPage(config)) {
+        isWaiting = true;
+        continue;
+      }
       try {
         await engine.pushBookConfig(book, config, ensureDeviceId(kind));
         recordFlow({ ...flowOf(kind, wantProgress), direction: 'push', bookTitle: book.title });
@@ -372,7 +376,7 @@ export const useFileSync = (bookKey: string) => {
       }
     }
     if (pushedKinds.length > 0) {
-      dirtyRef.current = false;
+      dirtyRef.current = isWaiting;
       await updateLastSyncedAt(pushedKinds, Date.now());
     }
   }, [

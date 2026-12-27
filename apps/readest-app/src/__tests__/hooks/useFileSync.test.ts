@@ -713,6 +713,16 @@ describe('a book opened here for the first time', () => {
     await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
   });
 
+  test('sends it there too after a backend that worked at once', async () => {
+    routing.backends = ['webdav', 'gdrive'];
+    readBookConfig.mockRejectedValueOnce(new Error('offline'));
+    renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(saveSettingsMock).toHaveBeenCalled());
+    expect(pushBookConfig).toHaveBeenCalledTimes(1);
+    await act(async () => void eventDispatcher.dispatch('pull-file-sync', { bookKey: 'h1-view1' }));
+    await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(3));
+  });
+
   test('does not send it before the place it has read is merged', async () => {
     routing.backends = ['webdav', 'gdrive'];
     const elsewhere = 'epubcfi(/6/16!/4,/2,/8)';
