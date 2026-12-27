@@ -126,6 +126,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # The CEF runtime instead of wry (see src-tauri/Cargo.toml).
   buildFeatures = [ "cef" ];
   buildNoDefaultFeatures = true;
+  # Tauri starts in src-tauri here and takes the turso plugin for the frontend
+  # folder, so it compares that plugin's @tauri-apps/api with our tauri crate.
+  tauriBuildFlags = [ "--ignore-version-mismatches" ];
   # The test binaries link libcef.so, which the build sandbox cannot load; the
   # Rust unit tests run in the pull-request workflow (`pnpm test:rust`).
   doCheck = false;
