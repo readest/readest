@@ -1221,6 +1221,32 @@ describe('useProgressSync', () => {
   });
 });
 
+describe('a feed purged on another device (#9348)', () => {
+  beforeEach(() => {
+    h.book.url = buildFeedBookUrl('https://example.org/feed.xml');
+  });
+
+  // What purgeCloudBookData leaves in the cloud.
+  const purged = { bookHash: 'h1', location: null, xpointer: null, progress: null };
+
+  test('starts over instead of bringing the old position back', async () => {
+    h.state.syncedConfigs = [{ ...purged, updatedAt: 3000 }];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.view.goToFraction).toHaveBeenCalledWith(0);
+  });
+
+  test.each([
+    ['read here since the purge', { ...purged, updatedAt: 500 }],
+    ['a row with a position', { ...purged, progress: [2, 100], updatedAt: 3000 }],
+  ])('keeps the position: %s', async (_name, row) => {
+    h.state.syncedConfigs = [row];
+    renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    expect(h.view.goToFraction).not.toHaveBeenCalled();
+  });
+});
+
 describe('useProgressSync — duplicate copies (#7092)', () => {
   const exact = (updatedAt = 2000) => ({
     bookHash: 'h1',
