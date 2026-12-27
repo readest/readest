@@ -4,6 +4,7 @@ import { EnvConfigType } from '@/services/environment';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { BOOK_SETTINGS } from '@/utils/bookSettings';
 import { applyTranslationStyle, getStyles } from '@/utils/style';
 
 /**
@@ -53,14 +54,6 @@ export const getBackgroundTextureSettings = (
   };
 };
 
-// What is about the book, not about how a pane shows it: all its panes share it.
-const BOOK_OWN: readonly (keyof ViewSettings)[] = [
-  'ttsRoles',
-  'proofreadRules',
-  'referencePageCount',
-  'xraySpoilerFree',
-];
-
 export const saveViewSettings = async <K extends keyof ViewSettings>(
   envConfig: EnvConfigType,
   bookKey: string,
@@ -88,7 +81,8 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
         applyTranslationStyle(viewSettings);
       }
       const config = getConfig(bookKey);
-      if (viewState?.isPrimary && config) {
+      const isBookSetting = (BOOK_SETTINGS as readonly string[]).includes(key);
+      if ((viewState?.isPrimary || isBookSetting) && config) {
         await saveConfig(envConfig, bookKey, config, settings);
       }
     }
@@ -119,11 +113,6 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
     ]);
   } else if (bookKey) {
     await applyViewSettings(bookKey);
-    // The book's first pane, which saves it, is one of them.
-    const id = bookKey.split('-')[0];
-    for (const other of BOOK_OWN.includes(key) ? bookKeys : []) {
-      if (other !== bookKey && other.split('-')[0] === id) await applyViewSettings(other);
-    }
   }
 };
 

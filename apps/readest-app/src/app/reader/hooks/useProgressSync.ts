@@ -403,15 +403,9 @@ export const useProgressSync = (bookKey: string) => {
     if (ttsRoles) updatedViewSettings = { ...updatedViewSettings, ttsRoles };
     if (updatedViewSettings !== localViewSettings) {
       setViewSettings(bookKey, updatedViewSettings);
-      // The first pane of a book takes them in as well, and saves its settings.
-      if (useReaderStore.getState().getViewState(bookKey)?.isPrimary) {
-        await saveConfig(
-          envConfig,
-          bookKey,
-          { ...config, viewSettings: updatedViewSettings, updatedAt: Date.now() },
-          settings,
-        );
-      }
+      // What the store made of it: a second pane's look isn't the book's.
+      const updatedConfig = { ...getConfig(bookKey)!, updatedAt: Date.now() };
+      await saveConfig(envConfig, bookKey, updatedConfig, settings);
       // Refresh a live view so merged rules take effect immediately; a
       // not-yet-rendered view picks them up from viewSettings on first
       // render. Skip while previewing a deep-link target. Only a rule

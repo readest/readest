@@ -33,6 +33,7 @@ import {
   getPrimaryLanguage,
   parseSeriesPosition,
 } from '@/utils/book';
+import { BOOK_SETTINGS, pickBookSettings } from '@/utils/bookSettings';
 import { getBaseFilename } from '@/utils/path';
 import { SUPPORTED_LANGNAMES } from '@/services/constants';
 import { useSettingsStore } from './settingsStore';
@@ -276,7 +277,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     const booksData = useBookDataStore.getState().booksData;
     const bookData = booksData[id];
     // Only the first pane of a book has its look saved with the book.
-    const ownLook = reload && !isPrimary && get().viewStates[key]?.viewSettings;
+    const ownLook = reload && !isPrimary ? get().viewStates[key]?.viewSettings : null;
     set((state) => ({
       viewStates: {
         ...state.viewStates,
@@ -494,6 +495,12 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
 
       const isFixedLayout =
         bookDoc.rendition?.layout === 'pre-paginated' || FIXED_LAYOUT_FORMATS.has(book.format);
+      // Another pane of the book may have changed these while this one was loading.
+      const other = Object.keys(get().viewStates).find(
+        (k) => k !== key && k.split('-')[0] === id && get().viewStates[k]!.viewSettings,
+      );
+      const shared = other ? pickBookSettings(get().viewStates[other]!.viewSettings!) : null;
+      Object.assign(config.viewSettings!, shared);
       if (isFixedLayout && !config.location) {
         Object.assign(config.viewSettings!, await getSeriesFit(book, appService, settings));
       }
@@ -534,7 +541,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             syncing: false,
             gridInsets: null,
             previewMode: false,
-            viewSettings: ownLook || { ...globalViewSettings, ...configViewSettings },
+            viewSettings: { ...globalViewSettings, ...configViewSettings, ...ownLook, ...shared },
           },
         },
       }));
@@ -571,15 +578,25 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     if (!key) return;
     const viewState = get().viewStates[key];
     if (!viewState || !saveBookViewSettings(key, viewState, viewSettings)) return;
-    set((state) => ({
-      viewStates: {
-        ...state.viewStates,
-        [key]: {
-          ...state.viewStates[key]!,
-          viewSettings,
-        },
-      },
-    }));
+    const viewStates = { ...get().viewStates };
+    viewStates[key] = { ...viewStates[key]!, viewSettings };
+    // The book's other panes share what is about the book.
+    const id = key.split('-')[0];
+    const others = Object.keys(viewStates).filter((other) => {
+      const settings = other.split('-')[0] === id && viewStates[other]!.viewSettings;
+      return settings && BOOK_SETTINGS.some((name) => settings[name] !== viewSettings[name]);
+    });
+    for (const other of others) {
+      const settings = Object.assign(
+        viewStates[other]!.viewSettings!,
+        pickBookSettings(viewSettings),
+      );
+      viewStates[other] = { ...viewStates[other]!, viewSettings: settings };
+    }
+    set({ viewStates });
+    for (const other of others) {
+      saveBookViewSettings(other, viewStates[other]!, viewStates[other]!.viewSettings!);
+    }
   },
   // Read Aloud's position moves on with every sentence, and nothing on screen
   // shows it. It goes into the view settings the reader holds and the book's

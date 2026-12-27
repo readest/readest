@@ -87,6 +87,44 @@ describe('two panes of a book', () => {
     expect(viewOf(SECOND).proofreadRules).toMatchObject([{ id, enabled: false }]);
   });
 
+  test('share what comes in by sync to either', async () => {
+    const { setViewSettings } = useReaderStore.getState();
+    const came = (name: string) => ({ enabled: true, characters: [{ ...vera, name }] });
+    for (const [key, other] of [
+      [FIRST, SECOND],
+      [SECOND, FIRST],
+    ] as const) {
+      setViewSettings(key, { ...viewOf(key), ttsRoles: came(key) });
+      expect(viewOf(other).ttsRoles).toEqual(came(key));
+      expect(useBookDataStore.getState().getConfig(key)!.viewSettings!.ttsRoles).toEqual(came(key));
+    }
+  });
+
+  test('the later change stays, though the one before it is still being saved', async () => {
+    const saving = saveViewSettings(envConfig, FIRST, 'referencePageCount', 300, true, false);
+    await saveViewSettings(envConfig, SECOND, 'referencePageCount', 320, true, false);
+    await saving;
+    expect([FIRST, SECOND].map((key) => viewOf(key).referencePageCount)).toEqual([320, 320]);
+  });
+
+  test.each([
+    [FIRST, SECOND],
+    [SECOND, FIRST],
+  ])('%s, while it loads again, misses nothing changed in %s', async (key, other) => {
+    useReaderStore.getState().recreateViewer(envConfig, key);
+    await saveTTSRoles(envConfig, other, { enabled: true, characters: [vera] });
+    await vi.waitFor(() => expect(viewOf(key)).toBeTruthy());
+    expect(viewOf(key).ttsRoles?.characters).toEqual([vera]);
+    const config = useBookDataStore.getState().getConfig(key)!;
+    expect(config.viewSettings!.ttsRoles?.characters).toEqual([vera]);
+  });
+
+  test('a change of its look in the second says nothing about the book', async () => {
+    const before = useBookDataStore.getState().getConfig(FIRST);
+    await saveViewSettings(envConfig, SECOND, 'defaultFontSize', 30);
+    expect(useBookDataStore.getState().getConfig(FIRST)).toBe(before);
+  });
+
   test('keep a look of their own, and the first one’s is the book’s', async () => {
     await saveViewSettings(envConfig, SECOND, 'defaultFontSize', 30);
     expect(viewOf(FIRST).defaultFontSize).toBe(16);

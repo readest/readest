@@ -54,7 +54,6 @@ const h = vi.hoisted(() => {
       goToFraction: vi.fn(),
     },
     state: {
-      isPrimary: true,
       syncedConfigs: [] as unknown[] | null,
       progress: { location: 'cfi-loc' } as { location: string; fraction?: number } | null,
       viewSettings: { proofreadRules: [] } as {
@@ -109,7 +108,7 @@ vi.mock('@/store/readerStore', () => ({
     setViewSettings: h.setViewSettingsMock,
     recreateViewer: h.recreateViewerMock,
     setHoveredBookKey: vi.fn(),
-    getViewState: () => ({ previewMode: false, isPrimary: h.state.isPrimary }),
+    getViewState: () => ({ previewMode: false }),
   }),
 }));
 
@@ -805,12 +804,20 @@ describe('useProgressSync', () => {
     expect(h.recreateViewerMock).not.toHaveBeenCalled();
   });
 
-  test('takes them in a second pane too, whose look isn’t the book’s to save', async () => {
-    h.state.isPrimary = false;
-    const roles = { enabled: true, characters: [tom], updatedAt: 200 };
-    await pullRoles(undefined, roles).finally(() => (h.state.isPrimary = true));
-    expect(h.setViewSettingsMock.mock.calls[0]![1]).toMatchObject({ ttsRoles: roles });
-    expect(h.saveConfigMock).not.toHaveBeenCalled();
+  test('saves what the store made of them: a second pane’s look isn’t the book’s', async () => {
+    h.state.viewSettings = { proofreadRules: [], defaultFontSize: 30 } as never;
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        updatedAt: 500,
+        viewSettings: { ttsRoles: { enabled: true, characters: [tom], updatedAt: 200 } },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view2'));
+    await advance(0);
+    const saved = (h.saveConfigMock.mock.calls as unknown[][])[0]![2];
+    expect(saved).toMatchObject({ location: h.config.location });
+    expect(saved).not.toHaveProperty('viewSettings.defaultFontSize');
   });
 
   test('saves them on the config as it is by then', async () => {
