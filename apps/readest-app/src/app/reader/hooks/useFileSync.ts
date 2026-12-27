@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useEnv } from '@/context/EnvContext';
 import { useBookDataStore } from '@/store/bookDataStore';
-import { shareStylesheets } from '@/helpers/settings';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -10,7 +9,6 @@ import { useQuotaStats } from '@/hooks/useQuotaStats';
 import { useTranslation } from '@/hooks/useTranslation';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
-import { getStyles } from '@/utils/style';
 import { pickNewerTTSRoles } from '@/utils/ttsRoles';
 import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
 import type { BookNote } from '@/types/book';
@@ -569,16 +567,11 @@ export const useFileSync = (bookKey: string) => {
       liveViewSettings &&
       pickNewerTTSRoles(liveViewSettings.ttsRoles, working.viewSettings?.ttsRoles);
     if (liveViewSettings && (stylesheets || ttsRoles)) {
-      const viewSettings = {
+      setViewSettings(bookKey, {
         ...liveViewSettings,
         ...stylesheets,
         ...(ttsRoles && { ttsRoles }),
-      };
-      setViewSettings(bookKey, viewSettings);
-      if (stylesheets) {
-        getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings));
-        shareStylesheets(bookKey, stylesheets);
-      }
+      });
     }
     setConfig(bookKey, working);
     // Parity with the native cloud sync (and KOSync): a merged remote position

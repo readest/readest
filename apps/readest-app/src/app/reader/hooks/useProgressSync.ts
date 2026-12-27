@@ -7,7 +7,6 @@ import { useSync } from '@/hooks/useSync';
 import { BookConfig, FIXED_LAYOUT_FORMATS } from '@/types/book';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
-import { shareStylesheets } from '@/helpers/settings';
 import { useReaderStore } from '@/store/readerStore';
 import { getBookProgress, useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -15,7 +14,6 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { mergeProofreadRules } from '@/utils/proofread';
 import { resolveReferencePageCount } from '@/utils/progress';
 import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
-import { getStyles } from '@/utils/style';
 import { serializeConfig } from '@/utils/serializer';
 import { CFI } from '@/libs/document';
 import { debounce } from '@/utils/debounce';
@@ -404,7 +402,6 @@ export const useProgressSync = (bookKey: string) => {
     if (ttsRoles) updatedViewSettings = { ...updatedViewSettings, ttsRoles };
     if (updatedViewSettings !== localViewSettings) {
       setViewSettings(bookKey, updatedViewSettings);
-      if (stylesheets) shareStylesheets(bookKey, stylesheets);
       // What the store made of it: a second pane's look isn't the book's.
       const updatedConfig = { ...getConfig(bookKey)!, updatedAt: Date.now() };
       await saveConfig(envConfig, bookKey, updatedConfig, settings);
@@ -417,8 +414,6 @@ export const useProgressSync = (bookKey: string) => {
       const isPreview = useReaderStore.getState().getViewState(bookKey)?.previewMode;
       if (rulesChanged && getView(bookKey) && !isPreview) {
         recreateViewer(envConfig, bookKey);
-      } else if (stylesheets) {
-        getView(bookKey)?.renderer.setStyles?.(getStyles(updatedViewSettings));
       }
     }
   };
@@ -584,6 +579,14 @@ export const useProgressSync = (bookKey: string) => {
           if (view && !isPreviewing()) {
             eventDispatcher.dispatch('hint', { bookKey, message: _('Sync failed') });
           }
+        } else if (
+          isFeedBook(book) &&
+          !exactConfig.progress &&
+          (exactConfig.updatedAt ?? 0) > localSavedAt
+        ) {
+          // Only a purge leaves a row with no position at all. Start over, or
+          // this device's old position goes back to the one that purged (#9348).
+          if (view && !isPreviewing()) view.goToFraction(0);
         }
       }
       await applyRemoteViewSettings(syncedConfig);

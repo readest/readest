@@ -10,7 +10,9 @@ import android.view.MotionEvent
 import android.webkit.WebView
 import android.net.Uri
 import android.util.Log
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.app.ActivityManager
@@ -391,6 +393,49 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
         null
     }
 
+    // The launcher entries live on activity aliases so e-ink hardware uses the
+    // monochrome icon while other devices keep the color application icon. The
+    // enabled state persists, so only the first exit on a device writes it. Call it
+    // when the user backs out of Readest, not while it is open: Android closes the
+    // task of an alias that is disabled, and the launcher starts Readest through one.
+    private fun syncEinkLauncherAlias() {
+        val pkg = packageName
+        val defaultAlias = ComponentName(pkg, "$pkg.LauncherDefault")
+        val einkAlias = ComponentName(pkg, "$pkg.LauncherEink")
+        val wantEink = isEinkDevice()
+        try {
+            val pm = packageManager
+            val defaultState = pm.getComponentEnabledSetting(defaultAlias)
+            val einkState = pm.getComponentEnabledSetting(einkAlias)
+            val switchingToEink = wantEink &&
+                (einkState != PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                    defaultState != PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+            val restoringDefault = !wantEink &&
+                (defaultState == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+                    einkState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+            if (!switchingToEink && !restoringDefault) return
+            val enableAlias = if (wantEink) einkAlias else defaultAlias
+            val disableAlias = if (wantEink) defaultAlias else einkAlias
+            pm.setComponentEnabledSetting(
+                enableAlias,
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                PackageManager.DONT_KILL_APP
+            )
+            pm.setComponentEnabledSetting(
+                disableAlias,
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP
+            )
+            Log.i(
+                "MainActivity",
+                "Switched launcher alias to ${enableAlias.shortClassName} " +
+                    "(default=$defaultState, eink=$einkState)"
+            )
+        } catch (e: Exception) {
+            Log.w("MainActivity", "Failed to sync launcher alias", e)
+        }
+    }
+
     override fun setLaunchBackgroundColor(color: Int) {
         runOnUiThread {
             if (isEinkDevice() && !launchContentReady) {
@@ -474,6 +519,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
                             null
                         )
                     } else {
+                        syncEinkLauncherAlias()
                         finish()
                     }
                 }
@@ -490,6 +536,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
                             null
                         )
                     } else {
+                        syncEinkLauncherAlias()
                         isEnabled = false
                         onBackPressedDispatcher.onBackPressed()
                     }

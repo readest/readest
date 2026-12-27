@@ -1,5 +1,6 @@
 import * as React from 'react';
 import clsx from 'clsx';
+import { MdChevronRight } from 'react-icons/md';
 import { PiBooks } from 'react-icons/pi';
 
 import { useEnv } from '@/context/EnvContext';
@@ -40,13 +41,17 @@ const LibraryEmptyState: React.FC<LibraryEmptyStateProps> = ({ onImport }) => {
             <button
               type='button'
               className={clsx(
-                'text-base-content/70 hover:text-base-content mt-1 py-2 text-sm font-medium',
-                'underline underline-offset-4',
-                'focus-visible:text-base-content focus-visible:outline-hidden',
+                'text-base-content min-h-11 text-balance rounded-lg px-4 py-2 text-sm font-medium',
+                'hover:bg-base-300/50 transition-colors duration-150',
+                'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
               )}
               onClick={() => navigateToLogin(router)}
             >
               {_('Sign in to sync your library')}
+              <MdChevronRight
+                aria-hidden
+                className='text-base-content/60 inline size-4.5 align-[-0.3em] rtl:-scale-x-100'
+              />
             </button>
           )}
         </div>

@@ -2638,7 +2638,6 @@
   "Previous Match": "Padanan sebelumnya",
   "Extend Selection": "Luaskan pilihan",
   "Pattern not found: {{term}}": "Corak tidak ditemui: {{term}}",
-  "Ignore publisher font names": "Abaikan nama fon penerbit",
   "Automatic": "Automatik",
   "Couldn't play this voice": "Tidak dapat memainkan suara ini",
   "Female": "Perempuan",
@@ -2797,6 +2796,10 @@
   "Its reading time moves to the other book on all your devices. This can’t be undone.": "Masa membacanya akan dipindahkan ke buku lain pada semua peranti anda. Tindakan ini tidak boleh dibuat asal.",
   "Its reading time moves to the other book on this device. This can’t be undone.": "Masa membacanya akan dipindahkan ke buku lain pada peranti ini. Tindakan ini tidak boleh dibuat asal.",
   "Merge": "Gabung",
+  "Merge EPUBs in selection order": "Gabungkan EPUB mengikut urutan pilihan",
+  "Failed to merge EPUBs": "Gagal menggabungkan EPUB",
+  "Protected EPUBs cannot be merged": "EPUB yang dilindungi tidak boleh digabungkan",
+  "Choose EPUBs of the same version": "Pilih EPUB dengan versi yang sama",
   "Merge Statistics": "Gabungkan Statistik",
   "No other books have reading statistics": "Tiada buku lain yang mempunyai statistik membaca",
   "Remove {{voice}} from favorites": "Alih keluar {{voice}} daripada kegemaran",
@@ -3257,5 +3260,12 @@
   "Skips chapters already searched": "Melangkau bab yang sudah dicari",
   "Reading Voice": "Suara Bacaan",
   "Change Speaker": "Tukar Penutur",
-  "Installing…": "Memasang…"
+  "Installing…": "Memasang…",
+  "Narration unavailable, reading with another voice": "Narasi tidak tersedia, dibaca dengan suara lain",
+  "Playing the audiobook without text highlighting": "Memainkan buku audio tanpa penonjolan teks",
+  "The audiobook's length doesn't match this book's narration": "Tempoh buku audio tidak sepadan dengan narasi buku ini",
+  "The audiobook's format can't be played on this device": "Format buku audio tidak dapat dimainkan pada peranti ini",
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} lagi",
+  "Highlights with notes are kept": "Serlahan dengan nota dikekalkan",
+  "{{count}} highlights deleted_other": "{{count}} serlahan dipadam"
 }
