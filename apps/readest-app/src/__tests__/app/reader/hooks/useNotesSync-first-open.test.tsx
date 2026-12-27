@@ -64,6 +64,8 @@ vi.mock('@/store/readerStore', () => ({
   }),
 }));
 
+vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveChanged: () => {} }));
+
 import { useNotesSync } from '@/app/reader/hooks/useNotesSync';
 
 describe('useNotesSync on the first open of a book', () => {

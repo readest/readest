@@ -26,7 +26,12 @@ import {
   pickFresherCover,
   pickFresherMetadata,
 } from '@/app/library/utils/libraryUtils';
-import { getBookChangedAt, getPrimaryLanguage, pickFresherGroup } from '@/utils/book';
+import {
+  getBookChangedAt,
+  getCoverFilename,
+  getPrimaryLanguage,
+  pickFresherGroup,
+} from '@/utils/book';
 import { isAudiobook, parseAbsFilePath } from '@/utils/audiobook';
 
 export const useBooksSync = () => {
@@ -93,7 +98,7 @@ export const useBooksSync = () => {
       .map(({ filePath: _filePath, altFilePaths: _altFilePaths, ...rest }): Book => {
         // Feed covers can be edited offline. Keep the hash for local thumbnails
         // but don't ask other devices to fetch a file that isn't in storage.
-        if (isFeedBook(rest) && !rest.coverDownloadedAt) {
+        if (isFeedBook(rest) && rest.coverHash && !rest.coverDownloadedAt) {
           delete rest.coverHash;
           delete rest.coverUpdatedAt;
         }
@@ -312,6 +317,16 @@ export const useBooksSync = () => {
         }
         mergedBook.coverHash = cover.coverHash;
         mergedBook.coverUpdatedAt = cover.coverUpdatedAt;
+        // Purged on another device: the custom cover here goes too, and the feed
+        // gets its generated one when it is subscribed to again (#9348).
+        if (appService && isFeedBook(oldBook) && !cover.coverHash) {
+          if (oldBook.coverHash) {
+            await appService.deleteFile(getCoverFilename(oldBook), 'Books').catch(() => {});
+          }
+          if (!mergedBook.deletedAt && (oldBook.coverHash || oldBook.deletedAt)) {
+            mergedBook.coverImageUrl = await ensureFeedBookCover(appService, mergedBook);
+          }
+        }
         // The metadata group merges on its own metadataUpdatedAt clock so a
         // metadata edit survives losing whole-row LWW to page-turn progress
         // (issue #5438). Null means neither side is fresher — the row-level

@@ -64,6 +64,8 @@ vi.mock('@/store/readerStore', () => ({
   useReaderStore: h.makeStore({ getView: () => null, getViewsById: () => [] }),
 }));
 
+vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveChanged: () => {} }));
+
 import { useNotesSync } from '@/app/reader/hooks/useNotesSync';
 
 // #6762: a highlight made within a few seconds of the previous sync was never

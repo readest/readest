@@ -1,4 +1,4 @@
-import type { Book, BookLookupIndex } from '@/types/book';
+import type { Book, BookLookupIndex, BookNote } from '@/types/book';
 import type { AppService, OsPlatform } from '@/types/system';
 import type { SystemSettings } from '@/types/settings';
 import { transferManager } from '@/services/transferManager';
@@ -35,6 +35,8 @@ export interface IngestFileOptions {
   /** Collection to place the book in. */
   groupId?: string;
   groupName?: string;
+  /** Notes a new book starts with, such as those of the books it was merged from. */
+  booknotes?: BookNote[];
   /** Tag parsed from a Send-to-Readest email subject (`#scifi`). */
   subjectTag?: string;
   /** Upload to the cloud even when the user has turned off book sync. */
@@ -209,6 +211,7 @@ export async function ingestFile(
     retired: opts.retired,
     transient: opts.transient,
     inPlace,
+    booknotes: opts.booknotes,
   });
   if (!book) return null;
 

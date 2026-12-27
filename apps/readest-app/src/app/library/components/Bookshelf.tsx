@@ -119,6 +119,7 @@ interface BookshelfProps {
   isSelectNone: boolean;
   onScrollerRef: (el: HTMLDivElement | null) => void;
   handleImportBooks: (anchor: HTMLElement) => void;
+  onMergeBooks?: (books: Book[]) => void;
   handleBookDownload: (
     book: Book,
     options?: { redownload?: boolean; queued?: boolean; silent?: boolean },
@@ -149,6 +150,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   isSelectNone,
   onScrollerRef,
   handleImportBooks,
+  onMergeBooks,
   handleBookUpload,
   handleBookDownload,
   handleBookDelete,
@@ -273,6 +275,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   const updateBooks = useLibraryStore((s) => s.updateBooks);
   const setSelectedBooks = useLibraryStore((s) => s.setSelectedBooks);
   const getSelectedBooks = useLibraryStore((s) => s.getSelectedBooks);
+  const getBookByHash = useLibraryStore((s) => s.getBookByHash);
   const toggleSelectedBook = useLibraryStore((s) => s.toggleSelectedBook);
   // The raw Set from the store: its identity only changes when the selection
   // does, so memos keyed on it stay stable across unrelated re-renders
@@ -1001,6 +1004,13 @@ const Bookshelf: React.FC<BookshelfProps> = ({
 
   const selectedBooks = useMemo(() => Array.from(selectedBookSet), [selectedBookSet]);
 
+  const selectedEpubs =
+    isSelectMode && selectedBooks.length > 1
+      ? selectedBooks
+          .map(getBookByHash)
+          .filter((book): book is Book => book?.format === 'EPUB' && !book.deletedAt)
+      : [];
+
   // Bulk download (#5244): a selected group stands in for every book it shows,
   // which is how a 300-book folder gets onto a new device in one action. Only
   // worth computing while the select-mode bar is up.
@@ -1481,9 +1491,10 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           onStatus={showStatusSelection}
           onDownload={downloadSelectedBooks}
           onOfflineAudio={audioSelection.length ? openOfflineAudio : undefined}
-          audioPremium={!canDownloadAudio}
           onSend={sendSelectedBook}
           onPack={handlePackSelectedBooks}
+          onMerge={onMergeBooks && (() => onMergeBooks(selectedEpubs))}
+          canMerge={selectedEpubs.length > 1 && selectedEpubs.length === selectedBooks.length}
           onDelete={deleteSelectedBooks}
           onCancel={() => handleSetSelectMode(false)}
         />

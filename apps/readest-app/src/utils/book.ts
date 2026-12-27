@@ -9,6 +9,7 @@ import {
   WritingMode,
 } from '@/types/book';
 import { SUPPORTED_LANGS } from '@/services/constants';
+import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { getLocale, getUserLang, makeSafeFilename } from './misc';
 import { getStorageType } from './storage';
 import { getDirFromLanguage } from './rtl';
@@ -453,7 +454,7 @@ export const setBookGroup = (
 
 /**
  * Stamp a delete so every device hides the book, erasing its reading progress
- * and status when the caller asks for a purge.
+ * and status, and a feed's custom cover, when the caller asks for a purge.
  *
  * `updatedAt` is bumped on purpose here, unlike the group/metadata/cover clocks
  * (#6414): the cloud merge is whole-row last-write-wins, and a delete used to
@@ -482,6 +483,12 @@ export const markBookDeleted = (book: Book, deletedAt: number, purge: boolean) =
     // or the cloud row hands it back.
     book.readingStatus = undefined;
     book.readingStatusUpdatedAt = Math.max(deletedAt, (book.readingStatusUpdatedAt ?? 0) + 1);
+    // A feed has no file to take its cover from again, so the custom one goes
+    // too. It merges on its own clock as well (#9348).
+    if (isFeedBook(book)) {
+      book.coverHash = null;
+      book.coverUpdatedAt = Math.max(deletedAt, (book.coverUpdatedAt ?? 0) + 1);
+    }
   }
 };
 

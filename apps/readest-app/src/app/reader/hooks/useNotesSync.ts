@@ -13,6 +13,7 @@ import { getCFIFromPageText, needsPageTextAnchor } from '@/utils/pageTextAnchor'
 import { incomingNoteWins, latestChangeAt, nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { removeBookNoteOverlays } from '../utils/annotatorUtil';
+import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 export const useNotesSync = (bookKey: string) => {
   const { user } = useAuth();
@@ -293,6 +294,11 @@ export const useNotesSync = (bookKey: string) => {
     handleAutoSync();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasLocation, hasView, config?.booknotes, handleAutoSync]);
+
+  // Another device can have made or changed notes while this one was away.
+  useWindowActiveChanged((isActive) => {
+    if (isActive && hasLocation && user && useSyncInited) handleAutoSync();
+  });
 
   useEffect(() => {
     // A local copy that won the merge still takes the reply's xpointers and
