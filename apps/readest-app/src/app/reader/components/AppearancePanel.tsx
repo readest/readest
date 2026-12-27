@@ -57,7 +57,11 @@ const StepSlider: React.FC<StepSliderProps> = ({
         // `disabled` would drop the focus, and the next Space would turn the page.
         aria-disabled={isDisabled}
         className='touch-target btn btn-circle btn-sm eink-bordered shrink-0 aria-disabled:opacity-40'
-        onClick={() => !isDisabled && onChange(Number((value + direction * step).toFixed(1)))}
+        onClick={() => {
+          if (isDisabled) return;
+          const next = Number((value + direction * step).toFixed(1));
+          onChange(Math.min(max, Math.max(min, next)));
+        }}
       >
         {direction < 0 ? <FiMinus className='h-4 w-4' /> : <FiPlus className='h-4 w-4' />}
       </button>
@@ -112,7 +116,7 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
   const view = getView(bookKey);
   const viewSettings = getViewSettings(bookKey)!;
 
-  const selectedThemeRef = useRef<HTMLButtonElement>(null);
+  const selectedThemeRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     selectedThemeRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }, []);
@@ -134,23 +138,18 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
   // A system font is chosen in Settings, and is listed here while it is in use.
   const fonts = [...new Set([...getFontFamilies(), ...builtInFonts, selectedFont])];
 
-  const handleFontChange = async (font: string) => {
+  const handleFontChange = (font: string) => {
     if (isCJK) {
-      await saveViewSettings(envConfig, bookKey, 'defaultCJKFont', font);
+      saveViewSettings(envConfig, bookKey, 'defaultCJKFont', font);
       return;
     }
     // A custom font has no category of its own and takes the current one.
     const toSerif = SERIF_FONTS.includes(font) || (isSerif && !SANS_SERIF_FONTS.includes(font));
-    await saveViewSettings(envConfig, bookKey, toSerif ? 'serifFont' : 'sansSerifFont', font);
+    // Not awaited: after a slow save, the category would undo a font picked meanwhile.
+    saveViewSettings(envConfig, bookKey, toSerif ? 'serifFont' : 'sansSerifFont', font);
     if (toSerif !== isSerif) {
-      await saveViewSettings(envConfig, bookKey, 'defaultFont', toSerif ? 'Serif' : 'Sans-serif');
+      saveViewSettings(envConfig, bookKey, 'defaultFont', toSerif ? 'Serif' : 'Sans-serif');
     }
-  };
-
-  const handleMarginChange = (gapPercent: number) => {
-    saveViewSettings(envConfig, bookKey, 'gapPercent', gapPercent, false, false);
-    view?.renderer.setAttribute('gap', `${gapPercent}%`);
-    if (viewSettings.scrolled) view?.renderer.setAttribute('flow', 'scrolled');
   };
 
   const handleOpenSettings = () => {
@@ -170,35 +169,39 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
       <div
         role='radiogroup'
         aria-label={_('Theme Color')}
-        className='no-scrollbar flex gap-2 overflow-x-auto px-4 sm:grid sm:grid-cols-4'
+        className='no-scrollbar -my-0.5 flex gap-2 overflow-x-auto px-4 py-0.5 sm:grid sm:grid-cols-4'
       >
         {allThemes.map(({ name, label, colors }) => {
           const palette = isDarkMode ? colors.dark : colors.light;
           const selected = themeColor === name;
           return (
-            <button
+            <label
               key={name}
-              ref={selected ? selectedThemeRef : undefined}
-              type='button'
-              role='radio'
-              aria-checked={selected}
-              onClick={() => setThemeColor(name)}
               className={clsx(
-                'flex h-14 w-18 shrink-0 flex-col items-center justify-center rounded-lg px-1 sm:w-auto',
-                'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
+                'relative flex h-14 w-18 shrink-0 flex-col items-center justify-center rounded-lg px-1 sm:w-auto',
+                'has-focus-visible:ring-base-content/15 has-focus-visible:ring-2',
                 selected
                   ? 'border-2 border-current'
                   : 'border-base-300 eink:border-base-content border',
               )}
               style={{ backgroundColor: palette['base-100'], color: palette['base-content'] }}
             >
+              {/* Over the whole card, so that focus scrolls all of it into view. */}
+              <input
+                ref={selected ? selectedThemeRef : undefined}
+                type='radio'
+                name='appearance-theme-color'
+                checked={selected}
+                onChange={() => setThemeColor(name)}
+                className='absolute inset-0 cursor-pointer appearance-none opacity-0'
+              />
               <span aria-hidden='true' className='font-serif text-lg leading-6'>
                 Aa
               </span>
               <span dir='auto' className='max-w-full truncate text-xs'>
                 {_(label)}
               </span>
-            </button>
+            </label>
           );
         })}
       </div>
@@ -237,7 +240,9 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
             valueLabel={`${viewSettings.gapPercent}%`}
             min={0}
             max={30}
-            onChange={handleMarginChange}
+            onChange={(value) =>
+              saveViewSettings(envConfig, bookKey, 'gapPercent', value, false, false)
+            }
           />
         </>
       )}

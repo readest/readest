@@ -69,6 +69,8 @@ export function useSpatialNavigation(
     if (!isVisible || !wasKeyboardActivated.current) return;
     const container = containerRef.current;
     if (!container) return;
+    // A closed sheet gave the focus back to its button: it stays there.
+    if (document.activeElement?.closest('.header-bar, .footer-bar')) return;
     const timer = setTimeout(() => {
       // A dialog may have opened since the bar showed: it keeps the focus (#9396).
       if (!hasReaderModal()) focusFirstButton(container);

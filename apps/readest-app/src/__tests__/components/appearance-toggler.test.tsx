@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AppearanceToggler from '@/app/reader/components/AppearanceToggler';
+import Dropdown from '@/components/Dropdown';
 import { DropdownProvider } from '@/context/DropdownContext';
 import { saveViewSettings } from '@/helpers/settings';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -29,7 +30,6 @@ const { storeHook, theme, reader } = vi.hoisted(() => ({
     viewSettings: {} as Record<string, unknown>,
     isCJK: false,
     isFixedLayout: false,
-    setAttribute: vi.fn(),
     setHoveredBookKey: vi.fn(),
   },
 }));
@@ -50,10 +50,7 @@ vi.mock('@/store/bookDataStore', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: storeHook(() => ({
     viewStates: reader.viewStates,
-    getView: () => ({
-      language: { isCJK: reader.isCJK },
-      renderer: { setAttribute: reader.setAttribute },
-    }),
+    getView: () => ({ language: { isCJK: reader.isCJK } }),
     getViewSettings: () => reader.viewSettings as unknown as ViewSettings,
     setHoveredBookKey: reader.setHoveredBookKey,
   })),
@@ -61,14 +58,25 @@ vi.mock('@/store/readerStore', () => ({
 
 const onToggle = vi.fn();
 
-const open = (width = 1280) => {
+const setWidth = (width: number) =>
   Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
-  render(
-    <DropdownProvider>
-      <AppearanceToggler bookKey='book-1' onToggle={onToggle} />
-    </DropdownProvider>,
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+
+const toolbar = () => (
+  <DropdownProvider>
+    <AppearanceToggler bookKey='book-1' onToggle={onToggle} />
+    <Dropdown label='View Options' toggleButton={<span>⋮</span>}>
+      <div>view menu</div>
+    </Dropdown>
+  </DropdownProvider>
+);
+
+const appearanceButton = () => screen.getByRole('button', { name: 'Appearance' });
+
+const open = (width = 1280) => {
+  setWidth(width);
+  const view = render(toolbar());
+  fireEvent.click(appearanceButton());
+  return view;
 };
 
 const saved = () => vi.mocked(saveViewSettings).mock.calls.map(([, , key, value]) => [key, value]);
@@ -116,6 +124,38 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
     expect(reader.setHoveredBookKey).toHaveBeenCalledWith('');
   });
 
+  it('opens the sheet on a narrow window after another menu took the place of its own', () => {
+    const { rerender } = open(1280);
+    const viewOptions = screen.getByRole('button', { name: 'View Options' });
+    fireEvent.click(viewOptions);
+    fireEvent.click(viewOptions);
+    setWidth(390);
+    rerender(toolbar());
+    fireEvent.click(appearanceButton());
+    expect(document.querySelector('dialog')).not.toBeNull();
+  });
+
+  it('gives the focus back from the sheet to a keyboard user, and shows the bar', () => {
+    setWidth(390);
+    render(toolbar());
+    appearanceButton().focus();
+    fireEvent.click(appearanceButton());
+    document.querySelector('dialog')!.focus();
+    fireEvent.keyDown(document.querySelector('dialog')!, { key: 'Escape' });
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(appearanceButton());
+    expect(reader.setHoveredBookKey).toHaveBeenLastCalledWith('book-1');
+  });
+
+  // Space on the hidden button would open the sheet again, not turn the page.
+  it('keeps the focus off the hidden bar when the sheet was opened with a tap', () => {
+    open(390);
+    fireEvent.keyDown(document.querySelector('dialog')!, { key: 'Escape' });
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    expect(reader.setHoveredBookKey).toHaveBeenLastCalledWith('');
+  });
+
   it('steps the font size, line spacing and page margin', () => {
     open();
     const step = (name: string, button: string) =>
@@ -130,7 +170,6 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
       ['lineHeight', 1.3],
       ['gapPercent', 6],
     ]);
-    expect(reader.setAttribute).toHaveBeenCalledWith('gap', '6%');
   });
 
   it('does not shrink a font size set above the range in Settings', () => {
@@ -141,6 +180,27 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
     expect(saved()).toEqual([]);
     fireEvent.click(group.getByRole('button', { name: 'Decrease' }));
     expect(saved()).toEqual([['defaultFontSize', 59]]);
+  });
+
+  it('does not step below a minimum font size between two steps', () => {
+    Object.assign(reader.viewSettings, { minimumFontSize: 8.5, defaultFontSize: 9 });
+    open();
+    const group = within(screen.getByRole('group', { name: 'Font Size' }));
+    fireEvent.click(group.getByRole('button', { name: 'Decrease' }));
+    expect(saved()).toEqual([['defaultFontSize', 8.5]]);
+  });
+
+  // The category saved after a slow save would undo a font picked meanwhile.
+  it('saves the font and its category without waiting in between', () => {
+    vi.mocked(saveViewSettings).mockReturnValueOnce(new Promise(() => {}));
+    open();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Font' }), {
+      target: { value: 'Open Sans' },
+    });
+    expect(saved()).toEqual([
+      ['sansSerifFont', 'Open Sans'],
+      ['defaultFont', 'Sans-serif'],
+    ]);
   });
 
   it('switches the font category with the font', async () => {
@@ -169,6 +229,19 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
     open();
     fireEvent.click(screen.getByRole('radio', { name: 'Sepia' }));
     expect(theme.setThemeColor).toHaveBeenCalledWith('sepia');
+  });
+
+  // The browser moves between them with the arrow keys, with one Tab stop.
+  it('makes the theme colors one group of radio inputs', () => {
+    open();
+    const radios = within(
+      screen.getByRole('radiogroup', { name: 'Theme Color' }),
+    ).getAllByRole<HTMLInputElement>('radio');
+    expect(radios.length).toBeGreaterThan(1);
+    expect(new Set(radios.map((radio) => `${radio.type} ${radio.name}`)).size).toBe(1);
+    expect(radios[0]!.type).toBe('radio');
+    expect(radios[0]!.name).not.toBe('');
+    expect(radios.filter((radio) => radio.checked)).toHaveLength(1);
   });
 
   it('leaves out the text settings a fixed layout cannot follow', () => {

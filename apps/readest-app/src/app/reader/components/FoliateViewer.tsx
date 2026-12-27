@@ -1880,6 +1880,17 @@ const FoliateViewer: React.FC<{
     viewSettings?.showCurrentBatteryStatus,
   ]);
 
+  // Page Margin can be set for all open books from the settings of one. Apart
+  // from the effect above, where each attribute lays the page out again.
+  useEffect(() => {
+    const renderer = viewRef.current?.renderer;
+    const gap = `${viewSettings?.gapPercent}%`;
+    if (!renderer || !viewSettings || renderer.getAttribute('gap') === gap) return;
+    renderer.setAttribute('gap', gap);
+    if (viewSettings.scrolled) renderer.setAttribute('flow', 'scrolled');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewSettings?.gapPercent]);
+
   return (
     <>
       <ImageContextMenu bookKey={bookKey} />

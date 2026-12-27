@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { PiTextAa } from 'react-icons/pi';
 
 import { useReaderStore } from '@/store/readerStore';
@@ -13,11 +13,21 @@ import AppearancePanel from './AppearancePanel';
 
 interface AppearanceMenuProps {
   bookKey: string;
+  onShownChange: (isShown: boolean) => void;
   setIsDropdownOpen?: (open: boolean) => void;
 }
 
-const AppearanceMenu: React.FC<AppearanceMenuProps> = ({ bookKey, setIsDropdownOpen }) => {
+const AppearanceMenu: React.FC<AppearanceMenuProps> = ({
+  bookKey,
+  onShownChange,
+  setIsDropdownOpen,
+}) => {
   const close = () => setIsDropdownOpen?.(false);
+  // Another toolbar menu opening closes this one without the Dropdown's onToggle.
+  useEffect(() => {
+    onShownChange(true);
+    return () => onShownChange(false);
+  }, [onShownChange]);
   return (
     <Menu
       className='appearance-menu dropdown-content dropdown-right no-triangle border-base-300 z-20 mt-2.5 w-80 border! p-0! shadow-2xl'
@@ -40,21 +50,30 @@ const AppearanceToggler: React.FC<AppearanceTogglerProps> = ({ bookKey, onToggle
   const iconSize20 = useResponsiveSize(20);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const keyboardOpenerRef = useRef<HTMLButtonElement | null>(null);
   // Whichever is open stays as the window is resized, so it closes the way it opened.
   const isSheet = isSheetOpen || (!isMenuOpen && window.innerWidth < 640);
+
+  const openSheet = ({ currentTarget }: React.MouseEvent<HTMLButtonElement>) => {
+    keyboardOpenerRef.current = currentTarget.matches(':focus-visible') ? currentTarget : null;
+    // The page shows the changes, so the bars get out of its way.
+    setHoveredBookKey('');
+    setIsSheetOpen(true);
+  };
+
+  const closeSheet = () => {
+    setIsSheetOpen(false);
+    // After a tap the focus stays off the hidden button: Space there would open
+    // the sheet again instead of turning the page.
+    if (!keyboardOpenerRef.current) return;
+    setHoveredBookKey(bookKey);
+    keyboardOpenerRef.current.focus();
+  };
 
   if (isSheet) {
     return (
       <>
-        <Button
-          icon={<PiTextAa size={iconSize20} />}
-          label={_('Appearance')}
-          onClick={() => {
-            // The page shows the changes, so the bars get out of its way.
-            setHoveredBookKey('');
-            setIsSheetOpen(true);
-          }}
-        />
+        <Button icon={<PiTextAa size={iconSize20} />} label={_('Appearance')} onClick={openSheet} />
         {isSheetOpen && (
           <ModalPortal showOverlay={false}>
             {/* React passes the sheet's focus up through the portal to the toolbar,
@@ -67,9 +86,9 @@ const AppearanceToggler: React.FC<AppearanceTogglerProps> = ({ bookKey, onToggle
                 bgClassName='bg-transparent!'
                 boxClassName='border-base-300 border-t'
                 contentClassName='px-0! my-0!'
-                onClose={() => setIsSheetOpen(false)}
+                onClose={closeSheet}
               >
-                <AppearancePanel bookKey={bookKey} onClose={() => setIsSheetOpen(false)} />
+                <AppearancePanel bookKey={bookKey} onClose={closeSheet} />
               </Dialog>
             </div>
           </ModalPortal>
@@ -85,12 +104,9 @@ const AppearanceToggler: React.FC<AppearanceTogglerProps> = ({ bookKey, onToggle
       className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
       buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0'
       toggleButton={<PiTextAa size={iconSize20} />}
-      onToggle={(isOpen) => {
-        setIsMenuOpen(isOpen);
-        onToggle(isOpen);
-      }}
+      onToggle={onToggle}
     >
-      <AppearanceMenu bookKey={bookKey} />
+      <AppearanceMenu bookKey={bookKey} onShownChange={setIsMenuOpen} />
     </Dropdown>
   );
 };

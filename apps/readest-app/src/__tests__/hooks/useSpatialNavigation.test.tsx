@@ -94,6 +94,16 @@ describe('useToolbarKeyNavigation', () => {
       expect(document.activeElement).not.toBe(document.querySelector('[data-testid="btn-1"]'));
     });
 
+    // A sheet opened from the toolbar gives the focus back to its button (#5296).
+    it('leaves the focus on a toolbar button that has it as the bars show', async () => {
+      const { rerender, getByTestId } = render(<TestHeaderFooter isVisible={false} />);
+      simulateKeyboardActivation();
+      getByTestId('header-btn-2').focus();
+      rerender(<TestHeaderFooter isVisible={true} />);
+      await waitForAutoFocus();
+      expect(document.activeElement).toBe(getByTestId('header-btn-2'));
+    });
+
     it('leaves the focus in a dialog that opens after the toolbar shows', async () => {
       simulateKeyboardActivation();
       render(<TestToolbar isVisible={true} />);
