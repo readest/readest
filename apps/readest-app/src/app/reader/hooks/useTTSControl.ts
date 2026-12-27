@@ -1295,8 +1295,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         ttsController.bookKey = bookKey;
         ttsController.pairedAudiobook = bookData.config?.audiobook;
         const { book } = bookData;
-        ttsController.loadOverlayRecording = () =>
-          loadOverlayRecording(appService, book, view.book, bookData.config?.audiobook);
+        ttsController.loadOverlayRecording = (askServer) =>
+          loadOverlayRecording(appService, book, view.book, bookData.config?.audiobook, askServer);
         ttsControllerRef.current = ttsController;
         setTtsController(ttsController);
         ttsSessionManager.claim(bookKey, ttsController, {

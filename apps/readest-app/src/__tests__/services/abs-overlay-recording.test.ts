@@ -401,19 +401,26 @@ describe('loadOverlayRecording', () => {
   // The server was first asked while playing: about 10 s of silence, then Read
   // Aloud stopped without a reason (#9711).
   describe('an audiobook paired by hand, streamed from a server', () => {
-    const paired = (source: PairedAudiobook['source']) =>
-      loadOverlayRecording({} as AppService, { hash: 'h2', format: 'EPUB' } as Book, bookDoc, {
-        version: 1,
-        files: [{ id: 'f', name: 'Two Chapters', path: 'stream://8', duration: 30 }],
-        chapters: [],
-        mappings: [],
-        createdAt: 1,
-        source,
-      });
+    const paired = (source: PairedAudiobook['source'], askServer = true) =>
+      loadOverlayRecording(
+        {} as AppService,
+        { hash: 'h2', format: 'EPUB' } as Book,
+        bookDoc,
+        {
+          version: 1,
+          files: [{ id: 'f', name: 'Two Chapters', path: 'stream://8', duration: 30 }],
+          chapters: [],
+          mappings: [],
+          createdAt: 1,
+          source,
+        },
+        askServer,
+      );
     const tracks = [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/1' }];
-    const fromAbs = () =>
-      paired({ kind: 'audiobookshelf', serverId: 'srv1', itemId: 'item2', tracks });
-    const fromBookOrbit = () => paired({ kind: 'bookorbit', bookId: 8, tracks });
+    const fromAbs = (askServer?: boolean) =>
+      paired({ kind: 'audiobookshelf', serverId: 'srv1', itemId: 'item2', tracks }, askServer);
+    const fromBookOrbit = (askServer?: boolean) =>
+      paired({ kind: 'bookorbit', bookId: 8, tracks }, askServer);
 
     it('says whether Audiobookshelf is unreachable or refuses the sign-in', async () => {
       getItemExpanded.mockRejectedValue(new Error('offline'));
@@ -427,6 +434,17 @@ describe('loadOverlayRecording', () => {
       expect(await fromBookOrbit()).toBe('bookorbit-unreachable');
       getManifest.mockRejectedValue(new BookOrbitAuthError());
       expect(await fromBookOrbit()).toBe('bookorbit-sign-in');
+    });
+
+    // Another voice reads this book, so it must not wait for the server. The
+    // narrator stays in the voice list.
+    it('leaves the server alone when the narrator will not read', async () => {
+      expect(await fromAbs(false)).toMatchObject({ href: 'stream://8' });
+      expect(await fromBookOrbit(false)).toMatchObject({ href: 'stream://8' });
+      expect(getItemExpanded).not.toHaveBeenCalled();
+      expect(getManifest).not.toHaveBeenCalled();
+      createBookOrbitClient.mockReturnValue(null);
+      expect(await fromBookOrbit(false)).toBe('bookorbit-sign-in');
     });
 
     // The pairing holds the tracks, so they play whatever the manifest looks like.

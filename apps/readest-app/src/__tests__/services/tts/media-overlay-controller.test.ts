@@ -1946,6 +1946,22 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
     expect(controller.narrationProblem).toBe('not-loaded');
   });
 
+  test('asks the server for the recording only when the narrator is to read, or on a retry', async () => {
+    const appService = { openFile: vi.fn() } as unknown as AppService;
+    const controller = new TTSController(appService, makeStrippedPairedView());
+    const load = vi.fn(async (_askServer: boolean) => null);
+    controller.loadOverlayRecording = load;
+
+    controller.useNarration = false;
+    await controller.init();
+    controller.useNarration = true;
+    await controller.init();
+    controller.useNarration = false;
+    await controller.retryNarration();
+
+    expect(load.mock.calls).toEqual([[false], [true], [true]]);
+  });
+
   test('a recording that fails to load is a problem, but not for a reader who chose another voice', async () => {
     const controller = new TTSController(null, makeStrippedPairedView());
     controller.loadOverlayRecording = async () => {

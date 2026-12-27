@@ -87,21 +87,24 @@ const absProblem = (error: unknown): OverlayProblem => {
 
 /**
  * Why a pairing can't be streamed from its server now, or null when it can.
- * Asked before reading starts: once it has, another voice can't take over.
+ * Asked before the narrator starts: once it has, another voice can't take over.
  */
 const findStreamProblem = async (
   appService: AppService,
   source: NonNullable<PairedAudiobook['source']>,
+  askServer: boolean,
 ): Promise<OverlayProblem | null> => {
   if (source.kind === 'audiobookshelf') {
     const server = findABSServerById(source.serverId);
     if (!server || server.deletedAt) return 'abs-removed';
+    if (!askServer) return null;
     return createAbsClient(appService, server)
       .getItemExpanded(source.itemId)
       .then(() => null, absProblem);
   }
   const client = createBookOrbitClient();
   if (!client) return 'bookorbit-sign-in';
+  if (!askServer) return null;
   try {
     await client.getManifest(source.bookId);
   } catch (error) {
@@ -122,6 +125,7 @@ const loadPairedRecording = async (
   appService: AppService,
   bookDoc: BookDoc,
   { files, chapters, source, narrator }: PairedAudiobook,
+  askServer: boolean,
 ): Promise<OverlayRecording | OverlayProblem | null> => {
   if (source?.kind === 'audiobookshelf') {
     const downloaded = await loadDownloadedRecording(
@@ -133,7 +137,7 @@ const loadPairedRecording = async (
     );
     if (downloaded) return downloaded;
   }
-  const streamProblem = source && (await findStreamProblem(appService, source));
+  const streamProblem = source && (await findStreamProblem(appService, source, askServer));
   if (streamProblem) return streamProblem;
   const localTracks = !source && files.length > 1;
   if (localTracks && !files.every((file) => webViewPlays(file.path))) return 'codec';
@@ -172,12 +176,15 @@ const loadPairedRecording = async (
  * The audiobook an audio-stripped ebook's Media Overlays are a recording of:
  * the one paired with it, or else its Audiobookshelf item's. Null when there is
  * none, and the reason when there is one that can't be played here and now.
+ * `askServer` is false when another voice is to read: a pairing is then taken
+ * to be on its server, so that the voice doesn't wait for the answer.
  */
 export const loadOverlayRecording = async (
   appService: AppService | null,
   book: Book,
   bookDoc: BookDoc,
   paired?: PairedAudiobook,
+  askServer = true,
 ): Promise<OverlayRecording | OverlayProblem | null> => {
   if (!appService || !hasMediaOverlays(bookDoc)) return null;
   const parsed = isAbsEbook(book) ? parseAbsFilePath(book.filePath) : null;
@@ -188,7 +195,7 @@ export const loadOverlayRecording = async (
     paired.source.serverId === parsed?.serverId &&
     paired.source.itemId === parsed?.itemId;
   if (paired && !(parsed?.companion && ownItem)) {
-    return loadPairedRecording(appService, bookDoc, paired);
+    return loadPairedRecording(appService, bookDoc, paired, askServer);
   }
   if (!parsed?.companion) return null;
   const downloaded = await loadDownloadedRecording(

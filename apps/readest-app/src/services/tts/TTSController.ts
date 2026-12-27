@@ -435,7 +435,10 @@ export class TTSController extends EventTarget {
   #embeddedNarration = false;
   // Finds a recording to stream for a book that came without its own audio.
   // Supplied by the reader, like setCustomTTSServices; asked by init().
-  loadOverlayRecording: (() => Promise<OverlayRecording | OverlayProblem | null>) | null = null;
+  // `askServer`: the narrator is to read now, so check that it can.
+  loadOverlayRecording:
+    | ((askServer: boolean) => Promise<OverlayRecording | OverlayProblem | null>)
+    | null = null;
   #overlayRecording: OverlayRecording | null = null;
   #overlayProblem: OverlayProblem | null = null;
   #pairedAudiobook: PairedAudiobook | null = null;
@@ -793,7 +796,7 @@ export class TTSController extends EventTarget {
     const availableClients: TTSClient[] = [];
     this.#availableClients = availableClients;
     const embeddedNarration = withinEngineTimeout(hasEmbeddedNarration(this.view?.book), false);
-    const overlayFound = this.#findOverlayRecording(embeddedNarration);
+    const overlayFound = this.#findOverlayRecording(embeddedNarration, this.#useNarration);
     // Started together: each can take seconds (Edge synthesizes a probe
     // sentence, system TTS waits for its voices), and play waits on them all.
     // Results are still taken in priority order.
@@ -857,10 +860,13 @@ export class TTSController extends EventTarget {
     }
   }
 
-  async #findOverlayRecording(embeddedNarration: Promise<boolean>): Promise<void> {
+  async #findOverlayRecording(
+    embeddedNarration: Promise<boolean>,
+    askServer: boolean,
+  ): Promise<void> {
     const found = await withinEngineTimeout<OverlayRecording | OverlayProblem | null>(
       embeddedNarration.then((embedded) =>
-        embedded ? null : (this.loadOverlayRecording?.() ?? null),
+        embedded ? null : (this.loadOverlayRecording?.(askServer) ?? null),
       ),
       'not-loaded',
     );
@@ -878,7 +884,7 @@ export class TTSController extends EventTarget {
   // Looks for the recording again. The voice reading now goes on: once this is
   // true, setVoice() can switch to the narrator.
   async retryNarration(): Promise<boolean> {
-    await this.#findOverlayRecording(Promise.resolve(false));
+    await this.#findOverlayRecording(Promise.resolve(false), true);
     if (!this.#overlayRecording || !this.#attached) return false;
     this.#attachNarrationSource(this.view.book);
     return true;

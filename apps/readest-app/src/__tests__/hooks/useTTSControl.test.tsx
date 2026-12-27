@@ -3886,15 +3886,16 @@ describe('useTTSControl overlay recording', () => {
       await p;
     });
     const controller = ttsControllerInstances[0] as {
-      loadOverlayRecording: () => Promise<unknown>;
+      loadOverlayRecording: (askServer: boolean) => Promise<unknown>;
     };
-    await controller.loadOverlayRecording();
+    await controller.loadOverlayRecording(false);
 
     expect(mockLoadOverlayRecording).toHaveBeenCalledWith(
       expect.anything(),
       mockBookData.book,
       mockView.book,
       audiobook,
+      false,
     );
   });
 });
