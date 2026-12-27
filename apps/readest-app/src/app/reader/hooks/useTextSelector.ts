@@ -156,6 +156,8 @@ export const useTextSelector = (
   // WebKit selection handle drag delivers moves without a matching down.
   const pointerDragActive = useRef(false);
   const selectionDragging = useRef(false);
+  // Whether that drag feeds the page turn (see noteSelectionDrag).
+  const selectionFeedsTurn = useRef(false);
   // Where this gesture's pointer travel is measured from — the first move of the
   // gesture, for the same reason.
   const dragOriginRef = useRef<Point | null>(null);
@@ -813,6 +815,7 @@ export const useTextSelector = (
   const endSelectionDrag = () => {
     pointerDragActive.current = false;
     selectionDragging.current = false;
+    selectionFeedsTurn.current = false;
     dragOriginRef.current = null;
     cancelAutoTurn();
   };
@@ -1519,7 +1522,6 @@ export const useTextSelector = (
   // pointer and never the selection's end, which rests at the last character of
   // the page whenever a selection stops there (#9750). Returns whether such a
   // drag is under way.
-  const selectionFeedsTurn = useRef(false);
   const noteSelectionDrag = (doc: Document): boolean => {
     const sel = doc.getSelection();
     const dragging =

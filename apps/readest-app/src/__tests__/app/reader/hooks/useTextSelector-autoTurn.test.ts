@@ -436,6 +436,25 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
     expect(h.view.next).toHaveBeenCalledTimes(1);
   });
 
+  test('so does one that goes straight there after a drag of the selection', async () => {
+    const { result } = setup();
+    setSelection(true);
+    const dpr = window.devicePixelRatio || 1;
+    result.current.handleTouchStart();
+    result.current.handleNativeTouchMove(500 * dpr, 500 * dpr, doc);
+    result.current.handleNativeTouchMove(600 * dpr, 500 * dpr, doc);
+    result.current.handleSelectionchange(doc, 0);
+    result.current.handleNativeTouchMove(650 * dpr, 500 * dpr, doc);
+    result.current.handleTouchEnd();
+
+    result.current.handleTouchStart();
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
+    result.current.handleNativeTouchMove(995 * dpr, 995 * dpr, doc);
+    await advance();
+
+    expect(h.view.next).toHaveBeenCalledTimes(1);
+  });
+
   test('a caret parked in the corner by a long-press does not turn', async () => {
     const { result } = setup();
     caretMove(result, 995, 995);
