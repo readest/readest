@@ -1481,7 +1481,6 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           onStatus={showStatusSelection}
           onDownload={downloadSelectedBooks}
           onOfflineAudio={audioSelection.length ? openOfflineAudio : undefined}
-          audioPremium={!canDownloadAudio}
           onSend={sendSelectedBook}
           onPack={handlePackSelectedBooks}
           onDelete={deleteSelectedBooks}
