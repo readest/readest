@@ -1379,14 +1379,12 @@ const FoliateViewer: React.FC<{
       const overrideLocation = !currentCfi && cfiParam && primaryId === thisId ? cfiParam : null;
 
       let lastLocation = currentCfi ?? overrideLocation ?? config.location;
-      // A feed's position can be in an article this device can't get. Loaded
-      // again, it stays at its page.
-      if (
-        lastLocation &&
-        isFeedBook(getBookData(bookKey)?.book ?? {}) &&
-        bookDoc.resolveCFI?.(lastLocation)?.index === -1
-      ) {
-        lastLocation = getBookProgress(bookKey)?.location;
+      // A feed's position can be in an article this device can't get. Then it
+      // opens at the page last read here; loaded again, it stays at its page.
+      const isHere = (cfi?: string) => !!cfi && bookDoc.resolveCFI?.(cfi)?.index !== -1;
+      if (lastLocation && isFeedBook(getBookData(bookKey)?.book ?? {}) && !isHere(lastLocation)) {
+        const own = [getBookProgress(bookKey)?.location, config.positionTime?.location];
+        lastLocation = own.find(isHere);
       }
       if (lastLocation) {
         await view.init({ lastLocation });

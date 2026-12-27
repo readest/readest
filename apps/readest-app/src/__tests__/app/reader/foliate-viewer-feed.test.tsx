@@ -158,6 +158,17 @@ describe('a feed synced from another device (#9348)', () => {
     expect(view.goToFraction).toHaveBeenCalledWith(0);
   });
 
+  it('opens at the page last read here when the synced article is not here', async () => {
+    const positionTime = { location: monday.cfi, at: 1 };
+    await openFeed({ location: tuesday.cfi, positionTime });
+    expect(view.init).toHaveBeenCalledWith({ lastLocation: monday.cfi });
+  });
+
+  it('opens at the start when neither is here', async () => {
+    await openFeed({ location: tuesday.cfi, positionTime: { location: tuesday.cfi, at: 1 } });
+    expect(view.goToFraction).toHaveBeenCalledWith(0);
+  });
+
   it('loads again at the page on show when the synced article is not here', async () => {
     setBookProgress('feed-1', { location: monday.cfi } as BookProgress);
     await openFeed({ location: tuesday.cfi });
