@@ -148,8 +148,12 @@ export const planGlosses = (
   const cap = opts.maxOccurrences ?? DEFAULT_CAP;
   const tokens = tokenize(text, opts);
 
-  const marks = opts.vocabulary && expandMarks(opts.vocabulary, source);
-  const phrases = marks ? planPhrases(text, tokens, marks, source, opts) : [];
+  const { vocabulary } = opts;
+  const marks =
+    vocabulary && (vocabulary.learning.size || vocabulary.mastered.size)
+      ? expandMarks(vocabulary, source)
+      : undefined;
+  const phrases = marks?.learning.size ? planPhrases(text, tokens, marks, source, opts) : [];
   const occurrences: GlossOccurrence[] = [];
   let p = 0;
   for (const t of tokens) {
