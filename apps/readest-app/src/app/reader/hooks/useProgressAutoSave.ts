@@ -101,8 +101,10 @@ export const useProgressAutoSave = (bookKey: string) => {
         lastSavedLocationRef.current = config.location ?? null;
         // Before a setting or a note saved in this session moves updatedAt.
         const { location, updatedAt } = config;
-        if (location && getPositionTime(config) === undefined && !isAway(location)) {
-          setConfig(bookKey, { positionTime: { location, at: updatedAt } });
+        if (location && !getPositionTime(config) && !isAway(location)) {
+          const isFirst = isFirstOpenPage(config);
+          const positionTime = { location, at: updatedAt, ...(isFirst && { isFirst }) };
+          setConfig(bookKey, { positionTime });
         }
       }
     }

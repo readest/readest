@@ -399,6 +399,16 @@ test('gives the first page no time until it is saved', async () => {
   expect(h.state.config.positionTime?.isFirst).toBe(true);
 });
 
+// A setting saved, or the book closed, right after it opened.
+test('gives a first page saved without a time the time of its config', () => {
+  const location = 'epubcfi(/6/2!/4,/2,/6)';
+  const positionTime = { location, at: 0, isFirst: true } as const;
+  h.state.config = { updatedAt: 1000, location, positionTime };
+  h.state.progress = { location };
+  renderHook(() => useProgressAutoSave('h1-view1'));
+  expect(h.state.config.positionTime).toEqual({ location, at: 1000, isFirst: true });
+});
+
 test('saves that the mark is off when the reader is back on the saved page', async () => {
   const first = 'epubcfi(/6/2!/4,/2,/6)';
   h.state.config = { updatedAt: 0 };
