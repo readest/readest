@@ -8,11 +8,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 const SCRIPT = path.resolve(__dirname, '../../../scripts/nightly-testflight.sh');
 
 // A git hook (pre-push runs this suite) exports GIT_DIR and friends, which
-// would point every command below at the real repository. NEXT_RELEASE is set
+// would point every command below at the real repository. NEXT_READEST_VERSION is set
 // on the Mac that runs the nightly.
 const baseEnv = Object.fromEntries(
   Object.entries(process.env).filter(
-    ([name]) => !name.startsWith('GIT_') && name !== 'NEXT_RELEASE',
+    ([name]) => !name.startsWith('GIT_') && name !== 'NEXT_READEST_VERSION',
   ),
 ) as NodeJS.ProcessEnv;
 
@@ -117,11 +117,11 @@ describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', () => {
     expect(git(repo, 'status', '--porcelain', '--', 'apps')).toBe('');
   });
 
-  it('goes under NEXT_RELEASE until main reaches it', () => {
+  it('goes under NEXT_READEST_VERSION until main reaches it', () => {
     const { run, releases, origin } = setup();
-    expect(run({ NEXT_RELEASE: '1.2.10' }).status).toBe(0);
+    expect(run({ NEXT_READEST_VERSION: '1.2.10' }).status).toBe(0);
     git(origin, 'commit', '-q', '--allow-empty', '-m', 'second');
-    expect(run({ NEXT_RELEASE: '1.2.3' }).status).toBe(0);
+    expect(run({ NEXT_READEST_VERSION: '1.2.3' }).status).toBe(0);
     const versions = releases().map(({ args }) => JSON.parse(args[2]).version);
     expect(versions).toEqual(['1.2.10', '1.2.4']);
   });
