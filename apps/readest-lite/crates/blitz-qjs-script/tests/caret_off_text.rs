@@ -167,6 +167,23 @@ fn a_point_below_the_text_of_a_column_is_a_caret_at_the_end_of_that_text() {
     assert_eq!(pages("direction:rtl;", "at", xs, "[215, 235]"), [below, below]);
 }
 
+// foliate-js shifts the root past the blank page before a section that starts on a spread's second
+// page. (On the root's own padding, the second row here, Chromium takes the column that would be
+// there unshifted.)
+#[test]
+fn a_point_below_the_text_of_a_shifted_column_is_a_caret_at_the_end_of_that_text() {
+    let below = "a.t8 4, a.t12 4, a.t12 4, b.t0 4, b.t0 4, c.t0 4";
+    assert_eq!(
+        pages("transform:translateX(240px);", "at", "[478, 540, 695, 760, 940, 980]", "[215, 235]"),
+        [below, below]
+    );
+    let below = "c.t0 4, b.t0 4, b.t0 4, a.t12 4, a.t12 4, a.t8 4";
+    assert_eq!(
+        pages("direction:rtl; transform:translateX(-240px);", "at", "[60, 280, 460, 520, 660, 800]", "[215, 235]"),
+        [below, below]
+    );
+}
+
 #[test]
 fn a_point_above_the_text_of_a_column_is_a_caret_at_the_start_of_that_text() {
     let xs = "[60, 238, 252, 455, 485, 700, 740, 900]";

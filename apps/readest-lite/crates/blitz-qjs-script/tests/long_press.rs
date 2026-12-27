@@ -276,18 +276,17 @@ fn a_drag_after_a_long_press_that_selected_pans_nothing() {
 // corner of the page, which turns it, was let go of there: the page stayed, and no popup opened as
 // the finger lifted. A browser leaves a touch with what it landed on until it lifts, and selects up
 // to the caret nearest the finger.
-#[test]
-fn a_selection_dragged_out_of_its_frame_goes_on_until_the_finger_lifts() {
+fn dragged_out_of_its_frame(frame_style: &str) -> Vec<String> {
     let config = DocumentConfig {
         viewport: Some(Viewport::new(400, 300, 1.0, ColorScheme::Light)),
         ..DocumentConfig::default()
     };
-    let mut doc = QjsDocument::from_html(
+    let html = format!(
         "<!DOCTYPE html><html><body style='margin: 0; height: 300px'>\
-         <iframe style='position: absolute; left: 10px; top: 20px; border: 0; width: 180px; height: 100px'\
-         srcdoc=\"<body style='margin: 0; font: 16px/20px Bullet'>•• ◦◦◦ ▪▪</body>\"></iframe></body></html>",
-        config,
+         <iframe style='position: absolute; left: 10px; top: 20px; border: 0; {frame_style}'\
+         srcdoc=\"<body style='margin: 0; font: 16px/20px Bullet'>•• ◦◦◦ ▪▪</body>\"></iframe></body></html>"
     );
+    let mut doc = QjsDocument::from_html(&html, config);
     doc.inner_mut().resolve(0.0);
     doc.eval(
         "globalThis.Intl = { Segmenter: class {
@@ -303,25 +302,45 @@ fn a_selection_dragged_out_of_its_frame_goes_on_until_the_finger_lifts() {
              });",
         "test",
     );
-    let mut drag = |held: u64| {
-        doc.take_messages();
-        doc.handle_ui_event(finger(14.0, 30.0, Some(true)));
-        std::thread::sleep(Duration::from_millis(held));
-        doc.run_due_timers();
-        doc.handle_ui_event(finger(210.0, 220.0, None));
-        doc.handle_ui_event(finger(210.0, 220.0, Some(false)));
-        doc.eval("console.log('selected ' + selected())", "test");
-        assert_eq!(doc.take_js_errors(), Vec::<String>::new());
-        let logs = doc.take_messages();
-        logs.iter().map(|m| m.trim_start_matches("log: ").to_owned()).collect::<Vec<_>>()
-    };
+    doc.take_messages();
+    doc.handle_ui_event(finger(24.0, 36.0, Some(true)));
+    std::thread::sleep(Duration::from_millis(600));
+    doc.run_due_timers();
+    doc.handle_ui_event(finger(210.0, 220.0, None));
+    doc.handle_ui_event(finger(210.0, 220.0, Some(false)));
+    doc.eval("console.log('selected ' + selected())", "test");
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+    let logs = doc.take_messages();
+    logs.iter().map(|m| m.trim_start_matches("log: ").to_owned()).collect()
+}
+
+#[test]
+fn a_selection_dragged_out_of_its_frame_goes_on_until_the_finger_lifts() {
     assert_eq!(
-        drag(600),
+        dragged_out_of_its_frame("width: 180px; height: 100px"),
         [
             "frame pointermove 200,200",
             "frame touchmove 200,200",
             "frame pointerup 200,200",
             "frame touchend 200,200",
+            "selected •• ◦◦◦ ▪▪",
+        ]
+    );
+}
+
+// foliate-js scales the frame of a fixed-layout page to fit.
+#[test]
+fn a_selection_dragged_out_of_a_scaled_frame_is_told_the_point_in_its_page() {
+    assert_eq!(
+        dragged_out_of_its_frame(
+            "width: 90px; height: 50px; border: 2px solid; padding: 3px; \
+             transform: scale(2); transform-origin: 0 0"
+        ),
+        [
+            "frame pointermove 95,95",
+            "frame touchmove 95,95",
+            "frame pointerup 95,95",
+            "frame touchend 95,95",
             "selected •• ◦◦◦ ▪▪",
         ]
     );

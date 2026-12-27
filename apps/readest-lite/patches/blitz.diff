@@ -1367,7 +1367,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      }
  
      /// The first element in tree order with the given tag name. The root element and
-@@ -2661,6 +3384,152 @@
+@@ -2661,6 +3384,150 @@
          Some((inline_root.id, byte_offset))
      }
  
@@ -1378,14 +1378,14 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
 +    /// the last, down to an inline root: between two blocks that is the start of the one below,
 +    /// under all the text its end. In the root's columns, the same goes for each column's text.
 +    fn caret_text_position(&self, x: f32, y: f32) -> Option<(NodeId, usize)> {
++        let scale = self.viewport().scale_f64();
 +        // How far above and below the point its column's part of the flow starts and ends.
 +        let (above, below) = self
 +            .nodes
 +            .columns()
 +            .and_then(|c| {
 +                let root = self.get_node(c.root)?;
-+                let (at, by) = (root.final_layout().location, root.scroll_offset());
-+                let (x, y) = (x - at.x + by.x as f32, y - at.y + by.y as f32);
++                let (x, y) = root.point_in_box(x, y, scale);
 +                let ((start, end), (_, y)) = (c.shown_at(x), c.to_flow(x, y));
 +                Some((start - y, end - y))
 +            })
@@ -1402,9 +1402,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
 +            // Past the root's box: the root, as Chromium's hit test gives it.
 +            None => {
 +                let root = self.try_root_element()?;
-+                let l = root.final_layout();
-+                let x = x - l.location.x + root.scroll_offset().x as f32;
-+                let y = y - l.location.y + root.scroll_offset().y as f32;
++                let (x, y) = root.point_in_box(x, y, scale);
 +                let (x, y) = match root.tree().columns().filter(|c| c.root == root.id) {
 +                    Some(c) => c.to_flow(x, y),
 +                    None => (x, y),
@@ -1520,7 +1518,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Set the text selection range (creates a new selection from anchor to focus)
      pub fn set_text_selection(
          &mut self,
-@@ -2685,6 +3554,52 @@
+@@ -2685,6 +3552,52 @@
          }
      }
  
@@ -1573,7 +1571,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Get the parent ID and sibling index for a node if it's an anonymous block.
      /// Returns (None, None) for non-anonymous blocks.
      fn anonymous_block_location(&self, node_id: NodeId) -> (Option<NodeId>, Option<usize>) {
-@@ -2724,6 +3639,13 @@
+@@ -2724,6 +3637,13 @@
      }
  
      /// Clear the text selection
@@ -1587,7 +1585,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      pub fn clear_text_selection(&mut self) {
          self.text_selection.clear();
      }
-@@ -2944,6 +3866,66 @@
+@@ -2944,6 +3864,66 @@
  /// Snap a CSSOM geometry value to a 1/64px grid (the precision of Blink's `LayoutUnit`).
  /// Layout values are accumulated in `f32`, so e.g. seven `55/7`-wide flex items would
  /// otherwise end at `55.0000005` and appear to overflow their 55px container.
@@ -1654,7 +1652,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
  fn snap_to_layout_unit(value: f64) -> f64 {
      (value * 64.0).round() / 64.0
  }
-@@ -3508,6 +4490,58 @@
+@@ -3508,6 +4488,58 @@
  }
  
  #[cfg(test)]
@@ -1713,7 +1711,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
  mod inline_with_only_block_children_tests {
      use super::*;
      use crate::qual_name;
-@@ -3781,3 +4815,7 @@
+@@ -3781,3 +4813,7 @@
          );
      }
  }
@@ -5157,7 +5155,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
          }
  
          #[cfg(feature = "writing-mode")]
-@@ -1421,6 +1461,66 @@
+@@ -1421,6 +1461,78 @@
          self.hit_inner(x, y, scale, &mut None)
      }
  
@@ -5221,13 +5219,29 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
 +        }
 +    }
 +
++    /// A point in the coordinates of this box's `location`, in those of the box itself, as they are
++    /// without its scroll offset and transform.
++    pub(crate) fn point_in_box(&self, x: f32, y: f32, scale: f64) -> (f32, f32) {
++        let x = x - self.final_layout().location.x + self.scroll_offset().x as f32;
++        let y = y - self.final_layout().location.y + self.scroll_offset().y as f32;
++        let Some(t) = self.transform().as_deref() else {
++            return (x, y);
++        };
++        let p = t.inverse() * kurbo::Point::new(x as f64 * scale, y as f64 * scale);
++        ((p.x / scale) as f32, (p.y / scale) as f32)
++    }
++
      /// [`hit`](Self::hit), also resolving the innermost overlay scrollbar
      /// thumb under the point into `scrollbar` during the same descent (so
      /// thumb hit-testing shares the exact coordinate handling — transforms
-@@ -1460,6 +1560,29 @@
-             y = (p.y / scale) as f32;
-         }
+@@ -1451,13 +1563,29 @@
+             .primary_styles()
+             .is_some_and(|style| style.clone_pointer_events() == PointerEvents::None);
  
+-        let mut x = x - self.final_layout().location.x + self.scroll_offset().x as f32;
+-        let mut y = y - self.final_layout().location.y + self.scroll_offset().y as f32;
++        let (mut x, mut y) = self.point_in_box(x, y, scale);
++
 +        // In the root's columns, the point in the column under it -> the same point in the flow.
 +        if let Some(c) = self.tree().columns().filter(|c| c.root == self.id) {
 +            let on_root = y - (self.scroll_offset().y as f32) < self.final_layout().size.height;
@@ -5242,19 +5256,21 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
 +                });
 +            }
 +        }
-+
+ 
+-        if let Some(t) = self.transform().as_deref() {
+-            let p = t.inverse() * kurbo::Point::new(x as f64 * scale, y as f64 * scale);
+-            x = (p.x / scale) as f32;
+-            y = (p.y / scale) as f32;
 +        // Outside its clip-path, neither the element nor its descendants are hit.
 +        if !self.in_clip_path(
 +            x - self.scroll_offset().x as f32,
 +            y - self.scroll_offset().y as f32,
 +        ) {
 +            return None;
-+        }
-+
+         }
+ 
          let size = self.final_layout().size;
-         let matches_self = !(x < self.scroll_offset().x as f32
-             || x > size.width + self.scroll_offset().x as f32
-@@ -1523,6 +1646,16 @@
+@@ -1523,6 +1651,16 @@
              return None;
          }
  
@@ -5271,7 +5287,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
          // Descendants overwrite, so the innermost scroll container's thumb
          // wins. Thumb coords are border-box relative (unscrolled).
          if matches_self
-@@ -1567,7 +1700,9 @@
+@@ -1567,7 +1705,9 @@
          }
  
          // Call `.hit()` on each child in turn. If any return `Some` then return that value. Else return `Some(self.id).
@@ -5282,7 +5298,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
              let Some(child) = self.tree().get(*child_id) else {
                  continue;
              };
-@@ -1587,6 +1722,12 @@
+@@ -1587,6 +1727,12 @@
                      child_y -= viewport_scroll.y as f32;
                  }
              } else if let Some(offset) = child.lifted_paint_offset(self.id) {
@@ -5295,7 +5311,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
                  child_x -= offset.x;
                  child_y -= offset.y;
              }
-@@ -1613,7 +1754,7 @@
+@@ -1613,7 +1759,7 @@
          }
  
          // Inline children
@@ -5304,7 +5320,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
              let x = x - content_box_offset.x;
              let y = y - content_box_offset.y;
              let element_data = &self.element_data().unwrap();
-@@ -1655,6 +1796,61 @@
+@@ -1655,6 +1801,61 @@
          None
      }
  
@@ -5366,7 +5382,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      /// Find the inline root ancestor of this node (or self if this is an inline root).
      /// Returns None if no inline root ancestor exists.
      pub fn inline_root_ancestor(&self) -> Option<&Node> {
-@@ -1708,6 +1904,53 @@
+@@ -1708,6 +1909,53 @@
          Some(offset)
      }
  
@@ -5420,7 +5436,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      /// Whether this node is a non-atomic inline element: one that has no layout box of its
      /// own because it is flattened into the containing inline root's text layout as a style
      /// span.
-@@ -1787,103 +2030,24 @@
+@@ -1787,103 +2035,24 @@
      ///
      /// Returns `None` for nodes that have their own layout box.
      pub fn inline_fragment_boxes(&self) -> Option<impl Iterator<Item = taffy::Rect<f32>> + '_> {
@@ -5534,7 +5550,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      }
  
      /// CSSOM View's `offsetLeft`/`offsetTop`: the offset of this node's border box from the
-@@ -1962,6 +2126,15 @@
+@@ -1962,6 +2131,15 @@
  
      fn cssom_scroll_size(&self) -> taffy::Size<f32> {
          let layout = self.final_layout();
@@ -5550,7 +5566,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
          if self.primary_styles().is_none() {
              return taffy::Size {
                  width: self.client_width() + layout.scroll_width(),
-@@ -2211,3 +2384,105 @@
+@@ -2211,3 +2389,105 @@
          );
      }
  }

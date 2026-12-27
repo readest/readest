@@ -3082,21 +3082,30 @@
   function captured(type, init) {
     // A browser leaves every touch with what it landed on; here, one that selects.
     const landed = press?.word && init.pointerType === 'touch' ? press.target : null;
-    if (!(landed ? /^(pointer|touch)(move|up|end|cancel)$/ : /^pointer(move|up|cancel)$/).test(type))
+    if (
+      !(landed ? /^(pointer|touch)(move|up|end|cancel)$/ : /^pointer(move|up|cancel)$/).test(type)
+    )
       return null;
     const el = captures.get(init.pointerId || 1) ?? landed;
     if (!el?.isConnected) return null;
     // screenX/Y are the window's client coordinates; an iframe's document starts at its frame's
-    // content box.
-    let x = init.screenX;
-    let y = init.screenY;
-    for (let f = el.ownerDocument.defaultView?.frameElement; f; ) {
+    // content box, and foliate-js scales the frame of a fixed-layout page.
+    const pointIn = (doc) => {
+      const f = doc.defaultView?.frameElement;
+      if (!f) return [init.screenX, init.screenY];
+      const [x, y] = pointIn(f.ownerDocument);
       const r = f.getBoundingClientRect();
       const s = getComputedStyle(f);
-      x -= r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
-      y -= r.top + parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop);
-      f = f.ownerDocument.defaultView?.frameElement;
-    }
+      return [
+        (x - r.left) / (r.width / f.offsetWidth || 1) -
+          parseFloat(s.borderLeftWidth) -
+          parseFloat(s.paddingLeft),
+        (y - r.top) / (r.height / f.offsetHeight || 1) -
+          parseFloat(s.borderTopWidth) -
+          parseFloat(s.paddingTop),
+      ];
+    };
+    const [x, y] = pointIn(el.ownerDocument);
     const path = [];
     for (let e = el; e; e = e.parentNode) path.push(e);
     path.push(el.ownerDocument.defaultView ?? window);
