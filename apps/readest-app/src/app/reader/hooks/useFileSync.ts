@@ -15,6 +15,9 @@ import { pickNewerTTSRoles } from '@/utils/ttsRoles';
 import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
 import type { BookNote } from '@/types/book';
 import { recordFlow } from '@/services/sync/dataFlow/log';
+import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { lacksArticle } from '@/services/rss/feedReader';
+import { awaitsFeedUpdate, showFeedUpdate } from '../utils/feedUpdate';
 import { FileSyncEngine } from '@/services/sync/file/engine';
 import { configChanged, mergeBookConfig } from '@/services/sync/file/merge';
 import type { RemoteBookConfig } from '@/services/sync/file/wire';
@@ -465,6 +468,9 @@ export const useFileSync = (bookKey: string) => {
     const book = getBookData(bookKey)?.book;
     if (!book || !getConfig(bookKey)) return false;
 
+    const bookDoc = isFeedBook(book) ? getBookData(bookKey)?.bookDoc : undefined;
+    const isMissing = (location?: string) =>
+      !!bookDoc && !!location && lacksArticle(bookDoc, location);
     const reportPullError = (kind: FileSyncBackendKind, wantProgress: boolean, error: unknown) => {
       recordFlow({
         ...flowOf(kind, wantProgress),
@@ -501,6 +507,16 @@ export const useFileSync = (bookKey: string) => {
         pulled.map(({ kind }) => kind),
         Date.now(),
       );
+    // A position in a feed article that an update can still bring here waits for
+    // it. A book that loads again pulls from its new viewer.
+    if (
+      bookDoc &&
+      pulled.some(({ remote }) => isMissing(remote?.config.location)) &&
+      awaitsFeedUpdate(bookKey, bookDoc) &&
+      !(await showFeedUpdate(envConfig, bookKey))
+    ) {
+      return true;
+    }
     const config = getConfig(bookKey);
     if (!config) return false;
 
@@ -512,8 +528,9 @@ export const useFileSync = (bookKey: string) => {
       try {
         if (remote) {
           const { config: merged, notes } = mergeBookConfig(before, remote);
-          // Mask opt-outs before the next backend can inherit their data.
-          if (!wantProgress) {
+          // Mask opt-outs before the next backend can inherit their data, and a
+          // position in a feed article this device can't get.
+          if (!wantProgress || isMissing(merged.location)) {
             merged.progress = before.progress;
             merged.location = before.location;
             merged.xpointer = before.xpointer;

@@ -21,7 +21,7 @@ import {
   openPseStreamBook,
   parsePseStreamFileName,
 } from '@/services/opds/pseStream';
-import type { AppService, FileSystem } from '@/types/system';
+import type { AppService } from '@/types/system';
 import type { SystemSettings } from '@/types/settings';
 import { isFeedBookUrl, parseFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { openFeedBookDoc } from '@/services/rss/feedReader';
@@ -352,7 +352,10 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         known: config.widePages,
         onFound: (ids) => useBookDataStore.getState().setConfig(id, { widePages: ids }),
       });
-      if (!bookDoc || (!isPseStream && !isFeed && !file) || reload) {
+      // A closed feed has gathered articles since; views of an open one share it.
+      const isFeedReopened =
+        isFeed && !Object.keys(get().viewStates).some((k) => k !== key && k.split('-')[0] === id);
+      if (!bookDoc || (!isPseStream && !isFeed && !file) || isFeedReopened || reload) {
         console.log('Loading book', key);
         if (isPseStream) {
           const data = parsePseStreamFileName(book.url!);
@@ -361,9 +364,15 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           file = null;
         } else if (isFeed) {
           const { feedUrl } = parseFeedBookUrl(book.url!);
-          // AppService publicly exposes the readFile/writeFile/exists surface of FileSystem.
-          const fs = appService as unknown as FileSystem;
-          bookDoc = await openFeedBookDoc(fs, book.hash, feedUrl, book.title);
+          bookDoc = await openFeedBookDoc(appService, book.hash, feedUrl, book.title, {
+            reload,
+            location: (await configPromise).location,
+            quoteOf: (cfi) =>
+              useBookDataStore
+                .getState()
+                .getConfig(id)
+                ?.booknotes?.find((note) => note.cfi === cfi)?.text,
+          });
           file = null;
         } else {
           // An EPUB keeps what its first open parsed from its package and

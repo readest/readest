@@ -89,7 +89,9 @@ export function useHandwriting(bookKey: string) {
   const { getView, getViewSettings } = useReaderStore();
   const { settings } = useSettingsStore();
   const { envConfig } = useEnv();
-  const isFixedLayout = !!useBookData(bookKey)?.isFixedLayout;
+  const bookData = useBookData(bookKey);
+  const isFixedLayout = !!bookData?.isFixedLayout;
+  const bookDoc = bookData?.bookDoc ?? undefined;
   // Scrolled views show several pages at once; strokes are routed per page.
   const scrolled = !!getViewSettings(bookKey)?.scrolled;
   // Each tool keeps its own color and width; the dock shows the active one's.
@@ -102,6 +104,8 @@ export function useHandwriting(bookKey: string) {
   const editorRef = useRef<HandwritingEditor | null>(null);
   // The booknotes as this hook last wrote or read them.
   const booknotesRef = useRef<BookNote[] | undefined>(undefined);
+  // The sections it filed their ink under: a feed gets more while it is open.
+  const sectionsRef = useRef(bookDoc?.sections);
   const serviceRef = useRef<HandwritingService | null>(null);
   const [cellEl, setCellEl] = useState<HTMLDivElement | null>(null);
   const cellElRef = useRef(cellEl);
@@ -132,8 +136,9 @@ export function useHandwriting(bookKey: string) {
   const loadEditor = useCallback(() => {
     const booknotes = getConfig(bookKey)?.booknotes;
     booknotesRef.current = booknotes;
-    editorRef.current = loadInkEditor(booknotes ?? [], isFixedLayout);
-  }, [bookKey, getConfig, isFixedLayout]);
+    sectionsRef.current = bookDoc?.sections;
+    editorRef.current = loadInkEditor(booknotes ?? [], isFixedLayout, bookDoc);
+  }, [bookKey, getConfig, isFixedLayout, bookDoc]);
 
   if (!editorRef.current) loadEditor();
 
@@ -173,9 +178,11 @@ export function useHandwriting(bookKey: string) {
   // An ink annotation deleted from the sidebar, or ink pulled by sync,
   // changes the notes without this hook; pick it up.
   const booknotes = useBookConfig(bookKey)?.booknotes;
+  const sections = bookDoc?.sections;
   useEffect(() => {
-    if (!sameInkNotes(booknotes, booknotesRef.current)) reload();
-  }, [booknotes, reload]);
+    if (sections !== sectionsRef.current || !sameInkNotes(booknotes, booknotesRef.current))
+      reload();
+  }, [booknotes, sections, reload]);
 
   // Write to the store on every committed edit, and to disk shortly after, so
   // ink survives the app being killed before the next page turn.

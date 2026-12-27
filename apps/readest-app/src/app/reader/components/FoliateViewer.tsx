@@ -88,7 +88,8 @@ import { useVocabularyStore } from '@/store/vocabularyStore';
 import { vocabularyLang } from '@/services/vocabulary/entry';
 import { initVocabularySync } from '@/services/vocabulary/vocabularySync';
 import { getBookDirFromLanguage, getBookDirFromWritingMode } from '@/utils/book';
-import { getIndexFromCfi } from '@/utils/cfi';
+import { getSectionIndex } from '@/utils/cfi';
+import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { useUICSS } from '@/hooks/useUICSS';
 import {
   handleKeydown,
@@ -789,14 +790,15 @@ const FoliateViewer: React.FC<{
 
       setTimeout(() => {
         const sectionIndex = detail.index;
-        const booknotes = config.booknotes || [];
+        // Read here, not captured: a sync can have deleted some since the book opened.
+        const booknotes = getBookData(bookKey)?.config?.booknotes || [];
         booknotes
           .filter(
             (item) =>
               !item.deletedAt &&
               item.type === 'annotation' &&
               item.style &&
-              getIndexFromCfi(item.cfi) === sectionIndex,
+              getSectionIndex(bookDoc, item.cfi) === sectionIndex,
           )
           .map((annotation) => {
             try {
@@ -1371,7 +1373,12 @@ const FoliateViewer: React.FC<{
       const overrideLocation = !currentCfi && cfiParam && primaryId === thisId ? cfiParam : null;
 
       const lastLocation = currentCfi ?? overrideLocation ?? config.location;
-      if (lastLocation) {
+      // A feed's position can be in an article this device can't get.
+      const isArticleMissing =
+        !!lastLocation &&
+        isFeedBook(getBookData(bookKey)?.book ?? {}) &&
+        bookDoc.resolveCFI?.(lastLocation)?.index === -1;
+      if (lastLocation && !isArticleMissing) {
         await view.init({ lastLocation });
       } else {
         await view.goToFraction(0);

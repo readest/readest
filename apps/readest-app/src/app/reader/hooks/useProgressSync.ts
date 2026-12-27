@@ -24,6 +24,8 @@ import { DEFAULT_BOOK_SEARCH_CONFIG, SYNC_PROGRESS_INTERVAL_SEC } from '@/servic
 import { getCFIFromXPointer, getXPointerFromCFI } from '@/utils/xcfi';
 import { getIndexFromCfi, isMalformedLocationCfi } from '@/utils/cfi';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { lacksArticle } from '@/services/rss/feedReader';
+import { awaitsFeedUpdate, showFeedUpdate } from '../utils/feedUpdate';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 // Backoff schedule for the first-pull retry on book open. After these
@@ -46,6 +48,9 @@ const getConfigFraction = (config: BookConfig): number | undefined => {
 // the same book (same metaHash, different book_hash) doesn't ping-pong the
 // reader on every open (#5859).
 const SIBLING_FORWARD_EPSILON = 0.002;
+
+// Books that loaded again before their reader moved or a place was pulled.
+const unmoved = new Set<string>();
 
 export const useProgressSync = (bookKey: string) => {
   const _ = useTranslation();
@@ -90,6 +95,8 @@ export const useProgressSync = (bookKey: string) => {
   // A row coming back with neither is news from another device (#8129).
   const cloudConfig = useRef<BookConfig | undefined>(undefined);
   const pushedUpdatedAts = useRef(new Set<number>());
+  // Its position is in a feed article that an update can still bring here.
+  const awaitsArticle = useRef(false);
 
   const clearPendingPullRetry = () => {
     if (pullRetryTimer.current !== null) {
@@ -127,7 +134,15 @@ export const useProgressSync = (bookKey: string) => {
 
   const pullConfig = async (bookKey: string) => {
     const book = getBookData(bookKey)?.book;
-    if (!user || !book) return;
+    if (!book) return;
+    if (isFeedBook(book)) {
+      // This is also what shows a feed's new articles, signed in or not. Only a
+      // position in one of them waits: a late pull would move a reader who has
+      // gone back since. A book that loads again pulls from its new viewer.
+      const shown = showFeedUpdate(envConfig, bookKey);
+      if (awaitsArticle.current && !(await shown)) return;
+    }
+    if (!user) return;
     const bookHash = bookKey.split('-')[0]!;
     const metaHash = book.metaHash;
     await syncConfigs([], bookHash, metaHash, 'pull');
@@ -314,9 +329,16 @@ export const useProgressSync = (bookKey: string) => {
   // Writing-direction detection can stamp updatedAt before the first relocate.
   useEffect(() => {
     const config = getConfig(bookKey);
-    if (config && !config.updatedAt) {
+    const loadedAgain = unmoved.delete(bookKey);
+    const book = getBookData(bookKey)?.book;
+    // Opening a feed for the first time stamps its config before this runs.
+    const isNewFeed = !!book && isFeedBook(book) && !config?.location;
+    if (config && (!config.updatedAt || isNewFeed || loadedAgain)) {
       initialPullConfig.current = { location: config.location, updatedAt: 0 };
     }
+    return () => {
+      if (initialPullConfig.current) unmoved.add(bookKey);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKey]);
 
@@ -564,7 +586,15 @@ export const useProgressSync = (bookKey: string) => {
         // separately just after; other config fields remain device-local.
         // TODO: general config sync via a more robust profile-based solution.
         if (remoteCFILocation) {
-          const remoteIsAhead = isAhead(configCFI, remoteCFILocation);
+          // A feed's first page is no place to keep: articles another device
+          // synced can go in before it (#9348).
+          const isBeforeFirstPage =
+            isFeedBook(book) &&
+            !!configCFI &&
+            configCFI === initialConfig?.location &&
+            isAhead(undefined, remoteCFILocation) &&
+            isAhead(remoteCFILocation, configCFI);
+          const remoteIsAhead = isAhead(configCFI, remoteCFILocation) || isBeforeFirstPage;
           // While previewing a deep-link target, do NOT yank the view to the
           // remote position — the user came here to look at a specific
           // annotation. The local config still gets updated; the next open
@@ -618,6 +648,16 @@ export const useProgressSync = (bookKey: string) => {
       }
       if (updatedAt < (getConfig(bookKey)?.updatedAt ?? 0)) handleAutoSync();
     } else if (!configPulled.current) {
+      // Get the article first, and push nothing meanwhile: the retry pulls again.
+      const { book, bookDoc } = getBookData(bookKey) ?? {};
+      awaitsArticle.current =
+        !!cloud?.location &&
+        !!book &&
+        isFeedBook(book) &&
+        !!bookDoc &&
+        lacksArticle(bookDoc, cloud.location) &&
+        awaitsFeedUpdate(bookKey, bookDoc);
+      if (awaitsArticle.current) return;
       configPulled.current = true;
       // Pull succeeded — cancel any in-flight retry chain and reset the
       // attempt counter so a future sync-book-progress event starts clean.

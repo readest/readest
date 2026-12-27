@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
+import * as CFI from 'foliate-js/epubcfi.js';
+import { slotForArticleId } from '@/services/rss/feedManifest';
+import type { BookDoc } from '@/libs/document';
 import {
+  getSectionIndex,
   isCfiInLocation,
   findNearestCfi,
   isMalformedLocationCfi,
@@ -178,11 +182,34 @@ describe('isMalformedLocationCfi', () => {
     expect(isMalformedLocationCfi('epubcfi(/6/24!/4,/18/1:0,)')).toBe(true);
   });
 
+  it('does not flag a page that starts at the block it ends in', () => {
+    expect(isMalformedLocationCfi('epubcfi(/6/24!/4/370,,/4/1:17)')).toBe(false);
+  });
+
   it('does not flag a well-formed range CFI', () => {
     expect(isMalformedLocationCfi('epubcfi(/6/6!/4/4/54,/1:4,/1:15)')).toBe(false);
   });
 
   it('does not flag a point CFI', () => {
     expect(isMalformedLocationCfi('epubcfi(/6/24!/4/20/1:58)')).toBe(false);
+  });
+});
+
+describe('getSectionIndex', () => {
+  const bookOf = (length: number, index = 0) =>
+    ({ sections: Array.from({ length }), resolveCFI: () => ({ index }) }) as unknown as BookDoc;
+
+  it('is the spine step of an ordinary book', () => {
+    expect(getSectionIndex(bookOf(20, 99), 'epubcfi(/6/24!/4/2:5)')).toBe(11);
+  });
+
+  it("is where the book puts a feed article, whose step is the article's slot", () => {
+    const cfi = CFI.fake.fromIndex(slotForArticleId('post-1'));
+    expect(getSectionIndex(bookOf(20, 3), cfi)).toBe(3);
+    expect(getSectionIndex(bookOf(20, -1), cfi)).toBe(-1);
+  });
+
+  it('is null for what is not a CFI', () => {
+    expect(getSectionIndex(bookOf(20), 'nope')).toBeNull();
   });
 });
