@@ -1519,10 +1519,15 @@ export const useTextSelector = (
   // pointer and never the selection's end, which rests at the last character of
   // the page whenever a selection stops there (#9750). Returns whether such a
   // drag is under way.
+  const selectionFeedsTurn = useRef(false);
   const noteSelectionDrag = (doc: Document): boolean => {
     const sel = doc.getSelection();
     const dragging =
       !!sel && isValidSelection(sel) && pointerDragActive.current && selectionDragging.current;
+    // Readest's own handles feed the turn themselves, and their moves arrive here
+    // too: leave the turn alone unless this drag is the one that feeds it.
+    if (!dragging && !selectionFeedsTurn.current) return false;
+    selectionFeedsTurn.current = dragging;
     const finger = pointerPos.current;
     const { x, y } = grabOffset.current;
     noteAutoTurnPoint(
