@@ -275,13 +275,19 @@ export const useBooksSync = () => {
     const syncedByHash = new Map(cloudBooks.map((book) => [book.hash, book]));
     const liveLibrary = useLibraryStore.getState().library;
     // The downloader writes coverDownloadedAt. Keep the rendered snapshot intact.
-    const downloads = new Map<Book, Book>();
+    const downloads = new Map<string, Book>();
     for (const book of liveLibrary) {
       const synced = syncedByHash.get(book.hash);
-      if (synced && needsCoverRefresh(book, synced)) downloads.set(book, { ...book });
+      if (
+        synced &&
+        needsCoverRefresh(book, synced) &&
+        (!book.deletedAt || !downloads.has(book.hash))
+      ) {
+        downloads.set(book.hash, { ...book });
+      }
     }
 
-    const processOldBook = async (oldBook: Book) => {
+    const processOldBook = (oldBook: Book) => {
       const matchingBook = syncedByHash.get(oldBook.hash);
       if (matchingBook) {
         // A newer local copy holds a change the cloud row lacks (an upload
@@ -292,10 +298,12 @@ export const useBooksSync = () => {
           matchingBook.updatedAt >= oldBook.updatedAt
             ? { ...oldBook, ...matchingBook, syncedAt: Date.now() }
             : { ...matchingBook, ...oldBook, syncedAt: null };
-        const download = downloads.get(oldBook);
+        const download = needsCoverRefresh(oldBook, matchingBook)
+          ? downloads.get(oldBook.hash)
+          : undefined;
         if (download) {
           mergedBook.coverDownloadedAt = download.coverDownloadedAt;
-          mergedBook.coverImageUrl = await appService?.generateCoverImageUrl(download);
+          mergedBook.coverImageUrl = download.coverImageUrl;
         }
         // Status is resolved by its own timestamp, independent of the row's
         // updatedAt (which page-turn progress dominates) — see #4634.
@@ -364,11 +372,20 @@ export const useBooksSync = () => {
       });
     }
 
-    const updatedLibrary = await Promise.all(liveLibrary.map(processOldBook));
+    await Promise.all(
+      oldBooksNeedsDownload.map(async (book) => {
+        book.coverImageUrl = await appService?.generateCoverImageUrl(book);
+      }),
+    );
+
+    // A reader can turn a page while another book's cover is downloading.
+    const updatedLibrary = useLibraryStore.getState().library.map(processOldBook);
     setLibrary(updatedLibrary);
-    const save = async () => {
+    const save = async (books: Book[]) => {
       try {
-        await appService?.saveLibraryBooks(updatedLibrary, { throwOnFailure: true });
+        await appService?.saveLibraryBooks(books, {
+          throwOnFailure: true,
+        });
         return true;
       } catch (error) {
         console.error('Error saving the synced library:', error);
@@ -376,9 +393,9 @@ export const useBooksSync = () => {
       }
     };
     // One after another, so that the last one, with every book, is what stays.
-    let saved = save();
+    let saved = save(updatedLibrary);
 
-    const bookHashesInLibrary = new Set(updatedLibrary.map((book) => book.hash));
+    const bookHashesInLibrary = useLibraryStore.getState().hashIndex;
     // `uploadedAt` gates adoption so a peer never shelves a book whose file it
     // cannot fetch. A feed book has no file to fetch — it is rebuilt from
     // `metadata.feedUrl` — so it would never pass that gate and the
@@ -418,7 +435,7 @@ export const useBooksSync = () => {
         newBook.primaryLanguage = getPrimaryLanguage(newBook.metadata.language);
       }
       newBook.syncedAt = Date.now();
-      updatedLibrary.push(newBook);
+      return newBook;
     };
 
     if (newBooks.length > 0) {
@@ -431,11 +448,22 @@ export const useBooksSync = () => {
         await appService?.downloadBookCovers(batch).catch((error) => {
           console.warn('Cover download failed; continuing library sync:', error);
         });
-        await Promise.all(batch.map(processNewBook));
+        const additions = await Promise.all(batch.map(processNewBook));
         const progress = Math.min((i + batchSize) / newBooks.length, 1);
         setSyncProgress(progress);
-        setLibrary([...updatedLibrary]);
-        saved = saved.then(save);
+        const { library, hashIndex } = useLibraryStore.getState();
+        const next = library.slice();
+        for (const book of additions) {
+          const index = hashIndex.get(book.hash);
+          if (index === undefined) next.push(book);
+          else {
+            // An import during the download still needs the pulled fields.
+            downloads.set(book.hash, book);
+            next[index] = processOldBook(next[index]!);
+          }
+        }
+        setLibrary(next);
+        saved = saved.then(() => save(next));
       }
     } catch (err) {
       console.error('Error updating new books:', err);

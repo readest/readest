@@ -102,6 +102,58 @@ afterEach(() => {
 });
 
 describe('useBooksSync auto-sync with an in-flight sync', () => {
+  it.each([
+    'existing',
+    'new',
+    'imported during sync',
+    'reload before save',
+  ])('keeps a page turn while fetching the cover of a book (%s)', async (kind) => {
+    const alice = makeBook({
+      hash: 'c3fb0267501e739bcaba03de24d1d974',
+      title: "Alice's Adventures in Wonderland",
+      author: 'Lewis Carroll',
+      progress: [1, 42],
+    });
+    const war = makeBook({
+      hash: '046e4ee8a0495b4337266284184209a8',
+      format: 'MOBI',
+      title: 'War and Peace',
+      author: 'Leo Tolstoy',
+    });
+    const { setLibrary, updateBookProgress } = useLibraryStore.getState();
+    let finishSave!: () => void;
+    if (kind === 'reload before save') {
+      appService.saveLibraryBooks.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishSave = resolve;
+          }),
+      );
+    }
+    setLibrary(kind === 'existing' ? [alice, war] : [alice]);
+    syncState.syncedBooks = [{ ...war, uploadedAt: 3000, groupId: 'novels', groupUpdatedAt: 3000 }];
+    appService.downloadBookCovers.mockImplementationOnce(async () => {
+      if (kind === 'imported during sync') setLibrary([alice, { ...war, updatedAt: 4000 }]);
+      updateBookProgress(alice.hash, [3, 42], 'reading');
+    });
+
+    renderHook(() => useBooksSync());
+    await flush();
+
+    const expected = [
+      expect.objectContaining({ hash: alice.hash, progress: [3, 42] }),
+      expect.objectContaining({ hash: war.hash, groupId: 'novels', coverImageUrl: 'blob:cover' }),
+    ];
+    expect(useLibraryStore.getState().library).toEqual(expected);
+    if (kind === 'reload before save') {
+      // Closing the reader window reloads the library from disk before the queued save.
+      act(() => setLibrary([alice]));
+      finishSave();
+      await flush();
+    }
+    expect(appService.saveLibraryBooks).toHaveBeenLastCalledWith(expected, expect.anything());
+  });
+
   it('re-pushes a book whose uploadedAt landed while a sync was in flight', async () => {
     // Every 'both' sync stays in flight until the test resolves it; pulls
     // resolve immediately.
