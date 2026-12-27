@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { readFlowState } from '@/services/sync/dataFlow/log';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Book } from '@/types/book';
 import type { OPDSCatalog } from '@/types/opds';
 import type { AppService } from '@/types/system';
@@ -826,6 +826,169 @@ describe('OPDS auto-download orchestrator', () => {
     // Third strike: permanently skipped, not queued for a fourth attempt.
     expect(savedState.failedEntries.map((fe) => fe.entryId)).not.toContain('urn:shelf:doomed');
     expect(savedState.knownEntryIds).toContain('urn:shelf:doomed');
+  });
+
+  // iOS gives a background refresh about 30 seconds, then cuts it off (#9378).
+  describe('when the check is cut off', () => {
+    const catalog: OPDSCatalog = {
+      id: 'cat-1',
+      name: 'Shelf',
+      url: 'https://shelf.example.com/opds',
+      autoDownload: true,
+    };
+    const item = (id: string): PendingItem => ({
+      entryId: `urn:shelf:${id}`,
+      title: `Book ${id}`,
+      acquisitionHref: `/dl/${id}.epub`,
+      mimeType: 'application/epub+zip',
+      baseURL: catalog.url,
+    });
+    const lastState = () =>
+      vi.mocked(saveSubscriptionState).mock.calls.at(-1)![1] as OPDSSubscriptionState;
+
+    /** The first download finishes, then time runs out for the others. */
+    const cutOffAfterFirst = () => {
+      const controller = new AbortController();
+      vi.mocked(downloadFile).mockImplementation(async ({ url, signal }) => {
+        if (url?.includes('/first.')) return { 'content-disposition': '' };
+        controller.abort();
+        signal?.throwIfAborted();
+        return { 'content-disposition': '' };
+      });
+      return controller.signal;
+    };
+
+    beforeEach(() => {
+      vi.mocked(saveSubscriptionState).mockResolvedValue(undefined);
+      freshStatePerLoad();
+    });
+    afterEach(() => {
+      vi.mocked(probeAuth).mockResolvedValue(null);
+    });
+
+    it('keeps the finished books and uses up no attempt for the others', async () => {
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([item('first'), item('b'), item('c')]);
+      const onBooksImported = vi.fn(async () => {});
+
+      const result = await syncSubscribedCatalogs(
+        [catalog],
+        appService,
+        [],
+        onBooksImported,
+        cutOffAfterFirst(),
+      );
+
+      expect(result.totalNewBooks).toBe(1);
+      expect(onBooksImported).toHaveBeenCalledTimes(1);
+      expect(lastState().knownEntryIds).toEqual(['urn:shelf:first']);
+      expect(lastState().failedEntries).toEqual([]);
+    });
+
+    it('still counts a download that had failed before the time ran out', async () => {
+      const signal = cutOffAfterFirst();
+      const download = vi.mocked(downloadFile).getMockImplementation()!;
+      vi.mocked(downloadFile).mockImplementation(async (params) => {
+        if (params.url?.includes('/gone.')) throw new Error('404');
+        await Promise.resolve();
+        await Promise.resolve();
+        return download(params);
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([item('gone'), item('b')]);
+
+      await syncSubscribedCatalogs([catalog], appService, [], undefined, signal);
+
+      expect(lastState().failedEntries.map((fe) => [fe.entryId, fe.attempts])).toEqual([
+        ['urn:shelf:gone', 1],
+      ]);
+    });
+
+    it('cuts off the cover of a finished book too', async () => {
+      const signal = cutOffAfterFirst();
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([
+        { ...item('first'), coverHref: '/covers/first.jpg' },
+      ]);
+
+      await syncSubscribedCatalogs([catalog], appService, [], undefined, signal);
+
+      expect(applyOPDSCover).toHaveBeenCalledWith(expect.objectContaining({ signal }));
+    });
+
+    it('leaves a failed entry it did not get to as it was', async () => {
+      const failed = {
+        entryId: 'urn:shelf:retry',
+        href: '/dl/retry.epub',
+        title: 'Book retry',
+        attempts: MAX_RETRY_ATTEMPTS - 1,
+        lastAttemptAt: 0,
+      };
+      vi.mocked(loadSubscriptionState).mockImplementation(async (_appService, catalogId) => ({
+        catalogId,
+        lastCheckedAt: 0,
+        knownEntryIds: [],
+        failedEntries: [failed],
+      }));
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([item('first')]);
+
+      await syncSubscribedCatalogs([catalog], appService, [], undefined, cutOffAfterFirst());
+
+      expect(lastState().knownEntryIds).toEqual(['urn:shelf:first']);
+      expect(lastState().failedEntries).toEqual([failed]);
+    });
+
+    it.each(['book', 'cover'])('is not held up by a sign-in probe for a %s', async (what) => {
+      vi.mocked(downloadFile).mockResolvedValue({ 'content-disposition': '' });
+      const controller = new AbortController();
+      // The server answers for the first book only.
+      vi.mocked(probeAuth).mockImplementation(async (url, ...args) => {
+        if (!url.includes(what === 'book' ? '/b.' : '/covers/')) return null;
+        const signal = args[5];
+        return new Promise((_, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('Request cancelled')));
+        });
+      });
+      vi.mocked(checkFeedForNewItems).mockResolvedValue(
+        what === 'book'
+          ? [item('first'), item('b')]
+          : [{ ...item('first'), coverHref: '/covers/first.jpg' }],
+      );
+      if (what === 'cover') {
+        const { applyOPDSCover: real } =
+          await vi.importActual<typeof import('@/services/opds/cover')>('@/services/opds/cover');
+        vi.mocked(applyOPDSCover).mockImplementationOnce(real);
+      }
+
+      const check = syncSubscribedCatalogs(
+        [{ ...catalog, username: 'user', password: 'pass' }],
+        appService,
+        [],
+        undefined,
+        controller.signal,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      controller.abort();
+      const heldUp = new Promise((resolve) => setTimeout(resolve, 500, 'held up'));
+
+      expect(await Promise.race([check, heldUp])).toMatchObject({ totalNewBooks: 1 });
+      expect(lastState().knownEntryIds).toEqual(['urn:shelf:first']);
+    });
+
+    it('starts no further batch or catalog', async () => {
+      vi.mocked(checkFeedForNewItems).mockResolvedValue([
+        item('first'),
+        ...Array.from({ length: PERSIST_BATCH_SIZE * 2 }, (_, i) => item(`${i}`)),
+      ]);
+
+      await syncSubscribedCatalogs(
+        [catalog, { ...catalog, id: 'cat-2' }],
+        appService,
+        [],
+        undefined,
+        cutOffAfterFirst(),
+      );
+
+      expect(checkFeedForNewItems).toHaveBeenCalledTimes(1);
+      expect(saveSubscriptionState).toHaveBeenCalledTimes(1);
+    });
   });
 
   // Auto-download imports a BookOrbit entry the same way the catalog's

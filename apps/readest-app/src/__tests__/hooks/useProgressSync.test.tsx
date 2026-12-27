@@ -67,6 +67,7 @@ const h = vi.hoisted(() => {
       bookDoc: {} as unknown,
     },
     globalViewSettings: { userStylesheet: '', userUIStylesheet: '' },
+    bookKeys: ['h1-view1'],
     eventListeners: new Map<string, Set<(e: CustomEvent) => void | Promise<void>>>(),
   };
 });
@@ -105,6 +106,7 @@ vi.mock('@/store/readerStore', () => ({
     getView: () => h.view,
     getProgress: () => h.state.progress,
     getViewSettings: () => h.state.viewSettings,
+    bookKeys: h.bookKeys,
     setViewSettings: h.setViewSettingsMock,
     recreateViewer: h.recreateViewerMock,
     setHoveredBookKey: vi.fn(),
@@ -802,6 +804,42 @@ describe('useProgressSync', () => {
     await pullRoles(roles, none);
     expect(h.setViewSettingsMock.mock.calls[1]![1]).toMatchObject({ ttsRoles: none });
     expect(h.recreateViewerMock).not.toHaveBeenCalled();
+  });
+
+  test('gives the CSS of a pull to the book’s other pane before it saves the book', async () => {
+    const css = {
+      userStylesheet: 'img { display: none; }',
+      userUIStylesheet: '',
+      userStylesheetsUpdatedAt: 200,
+    };
+    h.state.syncedConfigs = [{ bookHash: 'h1', updatedAt: 500, viewSettings: css }];
+    h.bookKeys.push('h1-view2');
+    renderHook(() => useProgressSync('h1-view2'));
+    await advance(0);
+    h.bookKeys.pop();
+    const first = h.setViewSettingsMock.mock.calls.findIndex(([key]) => key === 'h1-view1');
+    expect(h.setViewSettingsMock.mock.calls[first]?.[1]).toMatchObject(css);
+    expect(h.setViewSettingsMock.mock.invocationCallOrder[first]!).toBeLessThan(
+      h.saveConfigMock.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  test('saves what the store made of them: a second pane’s look isn’t the book’s', async () => {
+    const before = h.config;
+    h.config = { ...before, viewSettings: { defaultFontSize: 16 } } as typeof h.config;
+    h.state.viewSettings = { proofreadRules: [], defaultFontSize: 30 } as never;
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        updatedAt: 500,
+        viewSettings: { ttsRoles: { enabled: true, characters: [tom], updatedAt: 200 } },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view2'));
+    await advance(0);
+    const saved = (h.saveConfigMock.mock.calls as unknown[][])[0]![2];
+    expect(saved).toMatchObject({ viewSettings: { defaultFontSize: 16 } });
+    h.config = before;
   });
 
   test('saves them on the config as it is by then', async () => {

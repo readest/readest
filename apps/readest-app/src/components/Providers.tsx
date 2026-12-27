@@ -51,6 +51,9 @@ import { useAppLockStore } from '@/store/appLockStore';
 import { initSettingsSync } from '@/services/sync/replicaSettingsSync';
 
 const OnScreenKeyboard = dynamic(() => import('@/components/OnScreenKeyboard'), { ssr: false });
+const OPDSBackgroundRefresh = dynamic(() => import('@/components/OPDSBackgroundRefresh'), {
+  ssr: false,
+});
 
 // One-time, on first launch after this feature ships, decide how to handle
 // PostHog telemetry for the current install:
@@ -298,6 +301,7 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
                 {showAppLockScreen && <AppLockScreen />}
                 <WindowOutline />
                 {!appService.hasKeyboard && <OnScreenKeyboard />}
+                {appService.isIOSApp && <OPDSBackgroundRefresh />}
               </CommandPaletteProvider>
             </DropdownProvider>
           </SyncProvider>

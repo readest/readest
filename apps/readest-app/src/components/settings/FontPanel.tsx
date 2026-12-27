@@ -26,6 +26,7 @@ import { isCJKStr } from '@/utils/lang';
 import { isTauriAppPlatform } from '@/services/environment';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { saveViewSettings } from '@/helpers/settings';
+import { mountAdditionalFonts } from '@/styles/fonts';
 import type { ViewSettings } from '@/types/book';
 import { SettingsPanelPanelProp } from './SettingsDialog';
 import {
@@ -204,6 +205,11 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     setSansSerifFont(viewSettings.sansSerifFont);
     setMonospaceFont(viewSettings.monospaceFont);
   }, [viewSettings.serifFont, viewSettings.sansSerifFont, viewSettings.monospaceFont]);
+
+  // The lists show each font in its own letters.
+  useEffect(() => {
+    mountAdditionalFonts(document);
+  }, []);
 
   useEffect(() => {
     if (isTauriAppPlatform() && appService && !appService.isAndroidApp) {

@@ -8,6 +8,8 @@ use crate::models::*;
 
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_native_bridge);
+#[cfg(target_os = "ios")]
+tauri::swift_rs::swift!(pub(crate) fn register_background_refresh());
 
 // initializes the Kotlin or Swift plugin classes
 pub fn init<R: Runtime, C: DeserializeOwned>(

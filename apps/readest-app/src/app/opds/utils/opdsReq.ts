@@ -270,6 +270,7 @@ export const probeAuth = async (
   useProxy = false,
   customHeaders: CustomHeaders = {},
   allowSelfSignedCert = false,
+  signal?: AbortSignal,
 ): Promise<string | null> => {
   const {
     url: cleanUrl,
@@ -296,7 +297,18 @@ export const probeAuth = async (
 
   // Probe with HEAD request
   const fetch = isTauriAppPlatform() ? tauriFetch : window.fetch;
-  const res = await tlsFetch(fetch, fetchURL, { method: 'HEAD', headers }, allowSelfSignedCert);
+  signal?.throwIfAborted();
+  // Not `signal` itself: the HTTP plugin listens to it after the request is
+  // done, and an abort then fails where nobody can catch it.
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  const res = await tlsFetch(
+    fetch,
+    fetchURL,
+    { method: 'HEAD', headers, signal: controller.signal },
+    allowSelfSignedCert,
+  ).finally(() => signal?.removeEventListener('abort', abort));
 
   // Check if authentication is required
   if (res.status === 401 || res.status === 403) {
