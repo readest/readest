@@ -136,6 +136,8 @@ interface BookshelfProps {
   contentSearch: ContentSearchRequest | null;
   onSearchContents: () => void;
   onSearchProgress?: (value: number | null) => void;
+  /** Called when the first shelf content (rows or empty state) has mounted. */
+  onRendered?: () => void;
 }
 
 const DEFAULT_FOOTER_HEIGHT = 34;
@@ -160,6 +162,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
   contentSearch,
   onSearchContents,
   onSearchProgress,
+  onRendered,
 }) => {
   const _ = useTranslation();
   const router = useRouter();
@@ -444,6 +447,14 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     manualGroupName,
     _,
   ]);
+  const searchResultsActive = !!contentSearch?.query.trim() && !!appService;
+  // An empty library or a shelf set with no rows renders no stream rows, so
+  // signal readiness here as well; non-empty shelves signal from the stream.
+  useEffect(() => {
+    if (!visibleBooks.length || sections.length === 0 || searchResultsActive) {
+      onRendered?.();
+    }
+  }, [visibleBooks.length, sections.length, searchResultsActive, onRendered]);
   const sortedBookshelfItems = useMemo(
     () => sections.flatMap((section) => section.items),
     [sections],
@@ -1425,6 +1436,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
               importTile={importTile}
               renderItem={renderBookshelfItem}
               onScrollerRef={handleScrollerRef}
+              onRendered={onRendered}
             />
           </BookshelfDragDrop>
           {isSelectMode && (

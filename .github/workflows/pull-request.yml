@@ -97,12 +97,6 @@ jobs:
           toolchain: stable
           override: true
           components: rustfmt, clippy
-      - name: Cache apt packages
-        if: steps.changes.outputs.tauri == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/apt/archives
-          key: apt-rust-lint-${{ runner.os }}
       - name: Install system dependencies
         if: steps.changes.outputs.tauri == 'true'
         run: |
@@ -367,13 +361,6 @@ jobs:
         working-directory: apps/readest-app
         run: pnpm build-browser-ext
 
-      - name: cache apt packages
-        if: steps.changes.outputs.koplugin == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/apt/archives
-          key: apt-test-koplugin-${{ runner.os }}
-
       - name: install LuaJIT + busted (for koplugin lint + tests)
         if: steps.changes.outputs.koplugin == 'true'
         run: |
@@ -522,12 +509,6 @@ jobs:
           cache-all-crates: 'true'
           cache-workspace-crates: 'true'
 
-      - name: Cache apt packages
-        if: steps.changes.outputs.tauri == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /var/cache/apt/archives
-          key: apt-tauri-${{ runner.os }}
       - name: install system dependencies
         if: steps.changes.outputs.tauri == 'true'
         run: |

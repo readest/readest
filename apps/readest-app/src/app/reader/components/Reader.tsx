@@ -21,7 +21,6 @@ import { useKeepOffline } from '@/hooks/useKeepOffline';
 import { useReplicaPull } from '@/hooks/useReplicaPull';
 import { eventDispatcher } from '@/utils/event';
 import { interceptWindowOpen } from '@/utils/open';
-import { mountAdditionalFonts } from '@/styles/fonts';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getSysFontsList, setSystemUIVisibility } from '@/utils/bridge';
 import { AboutWindow } from '@/components/AboutWindow';
@@ -86,7 +85,6 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   useReplicaPull({ kinds: ['dictionary', 'font', 'texture'] });
 
   useEffect(() => {
-    mountAdditionalFonts(document);
     interceptWindowOpen();
     if (isTauriAppPlatform()) {
       setTimeout(getSysFontsList, 3000);
@@ -168,13 +166,20 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   return libraryLoaded && settings.globalReadSettings ? (
     <div
       className={clsx(
-        'reader-page bg-base-100 text-base-content full-height select-none overflow-hidden',
+        'reader-page bg-base-100 launching:bg-transparent text-base-content full-height select-none overflow-hidden',
         isWebPwa && 'fixed inset-0',
         appService?.hasRoundedWindow && isRoundedWindow && 'window-border rounded-window',
       )}
     >
       <Suspense
-        fallback={<div className={clsx('full-height bg-base-100', isWebPwa && 'fixed inset-0')} />}
+        fallback={
+          <div
+            className={clsx(
+              'full-height bg-base-100 launching:bg-transparent',
+              isWebPwa && 'fixed inset-0',
+            )}
+          />
+        }
       >
         <ReaderContent ids={ids} settings={settings} />
         <AboutWindow />
@@ -187,7 +192,12 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
       </Suspense>
     </div>
   ) : (
-    <div className={clsx('full-height bg-base-100', isWebPwa && 'fixed inset-0')}></div>
+    <div
+      className={clsx(
+        'full-height bg-base-100 launching:bg-transparent',
+        isWebPwa && 'fixed inset-0',
+      )}
+    ></div>
   );
 };
 

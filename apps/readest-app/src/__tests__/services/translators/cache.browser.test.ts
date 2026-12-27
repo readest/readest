@@ -75,3 +75,19 @@ test('the newest translation survives when it fits the remaining cache budget', 
   expect(await getFromCache('賈夫人仙逝揚州城', ...pair)).toBeNull();
   expect(await getFromCache('冷子興演說榮國府', ...pair)).toBe('冷子兴演说荣国府');
 });
+
+test('an aborted save leaves the translation available in memory', async () => {
+  const put = IDBObjectStore.prototype.put;
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (
+    this: IDBObjectStore,
+    value,
+  ) {
+    const request = put.call(this, value);
+    request.onsuccess = () => this.transaction.abort();
+    return request;
+  });
+
+  const pair = ['en', 'fr', 'deepl'] as const;
+  expect(await storeInCache('The Pool of Tears', 'La mare aux larmes', ...pair)).toBe(false);
+  expect(await getFromCache('The Pool of Tears', ...pair)).toBe('La mare aux larmes');
+});

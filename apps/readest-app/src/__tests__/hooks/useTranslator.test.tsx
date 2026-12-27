@@ -43,6 +43,7 @@ vi.mock('@/services/sync/replicaPublish', () => ({
 
 import { useTranslator } from '@/hooks/useTranslator';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
+import { eventDispatcher } from '@/utils/event';
 import {
   getTranslatorDisplayLabel,
   getTranslators,
@@ -110,6 +111,31 @@ describe('custom translators in the registry and useTranslator', () => {
     expect(generateTextMock.mock.calls[0]![0].system).toContain('Candide');
     const cacheKey = storeInCacheMock.mock.calls[0]![4] as string;
     expect(cacheKey).toMatch(/^custom:llm#/);
+  });
+
+  it('returns translations it could not save, and warns once', async () => {
+    generateTextMock.mockResolvedValue({ text: 'Bonjour' });
+    storeInCacheMock.mockResolvedValue(false);
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    // The popup mounts the hook again for every lookup.
+    for (const text of ['Hello', 'Hi']) {
+      const { result, unmount } = renderHook(() =>
+        useTranslator({ provider: 'custom:llm', targetLang: 'fr' }),
+      );
+      await waitFor(() => expect(result.current.translator?.name).toBe('custom:llm'));
+      let out: string[] = [];
+      await act(async () => {
+        out = await result.current.translate([text]);
+      });
+      expect(out).toEqual(['Bonjour']);
+      expect(result.current.loading).toBe(false);
+      unmount();
+    }
+    const warnings = dispatch.mock.calls.filter(([event]) => event === 'toast');
+    dispatch.mockRestore();
+    expect(warnings).toEqual([
+      ['toast', { message: 'Could not save translations to the local cache.', type: 'warning' }],
+    ]);
   });
 
   it('falls back to a built-in translator when the custom one is missing', async () => {

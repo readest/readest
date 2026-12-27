@@ -8,6 +8,7 @@ import { useEnv } from '@/context/EnvContext';
 import { PIN_LENGTH, verifyPin } from '@/libs/crypto/applock';
 import { useAppLockStore } from '@/store/appLockStore';
 import { useTranslation } from '@/hooks/useTranslation';
+import { notifyLaunchReady } from '@/utils/launchReady';
 import {
   authenticateWithBiometrics,
   getBiometricStatus,
@@ -36,6 +37,10 @@ export default function AppLockScreen() {
   const biometricAttemptedRef = useRef(false);
   const biometricInFlightRef = useRef(false);
   const autoFocusEnabled = !appService?.isMobile;
+
+  useEffect(() => {
+    if (!biometricBusy) notifyLaunchReady();
+  }, [biometricBusy]);
 
   const runBiometric = async () => {
     if (biometricInFlightRef.current) return;
@@ -70,6 +75,13 @@ export default function AppLockScreen() {
         return;
       }
       setBiometryLabel(_(getBiometryLabelKey(biometryType)));
+      // iOS can start the app in the background (#9378), where the sheet fails.
+      if (document.visibilityState === 'hidden') {
+        await new Promise((resolve) =>
+          document.addEventListener('visibilitychange', resolve, { once: true }),
+        );
+        if (cancelled) return;
+      }
       // Already attempted (the effect can re-run): leave `biometricBusy`
       // to `runBiometric`'s own finally so a re-run can't reveal the PIN
       // while the first attempt's native sheet is still in flight.
@@ -133,7 +145,7 @@ export default function AppLockScreen() {
 
   return (
     <div
-      className='bg-base-100 full-height inset-0 z-[200] flex flex-col items-center justify-center px-6'
+      className='bg-base-100 launching:bg-transparent full-height inset-0 z-[200] flex flex-col items-center justify-center px-6'
       style={{ paddingBottom: kbInset || undefined }}
       role='dialog'
       aria-modal='true'

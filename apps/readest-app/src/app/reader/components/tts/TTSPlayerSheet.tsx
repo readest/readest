@@ -61,6 +61,7 @@ import {
 import SubPageHeader from '@/components/settings/SubPageHeader';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { TTSUtils } from '@/services/tts/TTSUtils';
+import { countBookMentions } from '@/services/xray/xrayService';
 import { getBookLanguages } from '@/utils/book';
 import { isSameLang, speechLangCode } from '@/utils/lang';
 import { uniqueId } from '@/utils/misc';
@@ -526,7 +527,15 @@ const TTSPlayerSheet = ({
     genderOf: (character: TTSCharacter) => 'female' | 'male' | undefined,
     isMeant: (character: TTSCharacter) => boolean,
   ) => {
-    const groups = await onGetVoices(voiceLanguage || ttsLang, true);
+    const cast = getViewSettings(bookKey)?.ttsRoles?.characters ?? [];
+    const [groups, mentions] = await Promise.all([
+      onGetVoices(voiceLanguage || ttsLang, true),
+      // Who speaks most is hardly ever someone else.
+      countBookMentions(bookKey, cast).catch((err) => {
+        console.warn('[TTS] could not count the mentions', err);
+        return undefined;
+      }),
+    ]);
     // As it all is now: the reader can change it while this waits.
     const { ttsRoles: now, ttsVoice } = getViewSettings(bookKey) ?? {};
     if (!now) return;
@@ -543,6 +552,7 @@ const TTSPlayerSheet = ({
       // One just picked for reading takes a while to be the one it reads with.
       [ttsVoice, onGetVoiceId(), TTSUtils.getDefaultVoice(roleLang)?.voiceId],
       isMeant,
+      mentions,
     );
     if (characters !== now.characters) saveRoles({ ...now, characters });
   };

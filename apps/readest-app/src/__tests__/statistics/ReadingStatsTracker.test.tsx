@@ -178,6 +178,59 @@ describe('ReadingStatsTracker while TTS plays', () => {
     ]);
   });
 
+  // Page 1 is left after 10 s for `awayMs`; pages 2 and 3 are turned 20 s apart.
+  const readPagesWithBlur = async (blurred: 'app' | 'page', awayMs: number, away: boolean) => {
+    const doc = new Window().document as unknown as Document;
+    const page = 'word '.repeat(80);
+    const text = doc.createTextNode(page.repeat(3));
+    doc.body.append(text);
+    const openPage = (current: number) => {
+      setPage(current);
+      const range = doc.createRange();
+      range.setStart(text, current * page.length);
+      range.setEnd(text, (current + 1) * page.length - 1);
+      mocks.progress = { ...mocks.progress!, index: 0, range };
+    };
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    openPage(0);
+    const { rerender, unmount } = mount();
+    await settle(10_000);
+    hasFocus.mockReturnValue(!away);
+    if (blurred === 'app') window.dispatchEvent(new window.Event('blur'));
+    else doc.defaultView!.dispatchEvent(new (doc.defaultView as typeof window).Event('blur'));
+    await settle(awayMs);
+    hasFocus.mockReturnValue(true);
+    for (const current of [1, 2]) {
+      openPage(current);
+      rerender(<ReadingStatsTracker bookKey={BOOK_KEY} />);
+      await settle(20_000);
+    }
+    unmount();
+    await settle();
+    const saved = mocks.db.recordEvents.mock.calls.flatMap(([, events]) => events);
+    return {
+      paces: saved.flatMap((e) => e.speed ?? []).map((s) => [s.count, s.durationMs]),
+      seconds: saved.map((e) => e.duration),
+    };
+  };
+
+  it.each([
+    'app',
+    'page',
+  ] as const)("leaves a page out of the reading speed when the %s's window loses focus to another one (#9681)", async (blurred) => {
+    const { paces, seconds } = await readPagesWithBlur(blurred, 40_000, true);
+    expect(paces).toEqual([[80, 20_000]]);
+    expect(seconds).toEqual([50, 20, 20]);
+  });
+
+  it('keeps timing a page when focus only moves within the window', async () => {
+    const { paces } = await readPagesWithBlur('app', 10_000, false);
+    expect(paces).toEqual([
+      [80, 20_000],
+      [80, 20_000],
+    ]);
+  });
+
   it('keeps each sample a page carries, with its own start', async () => {
     // An idle pause saved page 1 before midnight, so page 2 carries page 1's
     // sample with its own, which starts after midnight.

@@ -71,6 +71,20 @@ export interface InkStroke {
   shape?: InkShape;
   /** A margin note: how far the text's edge on its side was from its anchor, in line heights. */
   edge?: number;
+  /**
+   * A line or arrow (`link`): what its far end is on, as `anchor` is what its
+   * near one is on. `at` is that end from the content's box and `ends` are both
+   * as `points` has them; in a margin, `edge` is as above and the end goes with
+   * the note bound to the same character. An arrow's head has the `slant` its
+   * line came to it at: the angle from the straight way between the ends.
+   */
+  to?: {
+    anchor: string;
+    edge?: number;
+    at: InkPoint;
+    ends: [InkPoint, InkPoint];
+    slant?: number;
+  };
   /** Fixed layout: the page (section index) the stroke is drawn on. */
   page?: number;
   /**

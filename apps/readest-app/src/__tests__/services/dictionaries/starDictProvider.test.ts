@@ -1,11 +1,16 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
 
 import { createStarDictProvider } from '@/services/dictionaries/providers/starDictProvider';
+import { StarDictReader } from '@/services/dictionaries/stardictReader';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import type { ImportedDictionary } from '@/services/dictionaries/types';
 import type { BaseDir } from '@/types/system';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 // ---------------------------------------------------------------------------
 // Minimal StarDict fixture builder for edge-case tests.
@@ -207,6 +212,84 @@ describe('starDictProvider', () => {
     expect(outcome.ok).toBe(true);
     expect(container.querySelector('h1')?.textContent).toBe('apple');
     expect(container.querySelector('pre')?.textContent).toBe('a fruit');
+  });
+
+  describe('a word with several entries (#9701)', () => {
+    const texts = async (files: typeof bundleFiles, word: string) => {
+      const provider = createStarDictProvider({ dict: buildDict(files), fs: makeFs(files) });
+      const container = document.createElement('div');
+      const outcome = await provider.lookup(word, {
+        signal: new AbortController().signal,
+        container,
+      });
+      return {
+        headword: outcome.ok ? outcome.headword : outcome.reason,
+        entries: [...container.querySelectorAll('pre')].map((pre) => pre.textContent),
+      };
+    };
+
+    it('shows them all, in the order of the dictionary', async () => {
+      const files = buildBundle([
+        { word: 'apple', text: 'a fruit' },
+        { word: 'bow', text: 'a weapon' },
+        { word: 'bow', text: 'a knot' },
+        { word: 'bow', text: 'to bend' },
+        { word: 'cherry', text: 'a small red fruit' },
+      ]);
+      expect(await texts(files, 'bow')).toEqual({
+        headword: 'bow',
+        entries: ['a weapon', 'a knot', 'to bend'],
+      });
+      expect((await texts(files, 'apple')).entries).toEqual(['a fruit']);
+      expect((await texts(files, 'cherry')).entries).toEqual(['a small red fruit']);
+    });
+
+    it('starts with the spelling that was looked up', async () => {
+      const files = buildBundle([
+        { word: 'Polish', text: 'from Poland' },
+        { word: 'polish', text: 'to make shiny' },
+      ]);
+      expect(await texts(files, 'polish')).toEqual({
+        headword: 'polish',
+        entries: ['to make shiny', 'from Poland'],
+      });
+      expect(await texts(files, 'Polish')).toEqual({
+        headword: 'Polish',
+        entries: ['from Poland', 'to make shiny'],
+      });
+    });
+
+    it('stops reading them once the lookup is cancelled', async () => {
+      const files = buildBundle([
+        { word: 'bow', text: 'a weapon' },
+        { word: 'bow', text: 'a knot' },
+      ]);
+      const abort = new AbortController();
+      const read = vi.spyOn(StarDictReader.prototype, 'read').mockImplementation(async () => {
+        abort.abort();
+        return new Uint8Array([1]);
+      });
+      const container = document.createElement('div');
+      const provider = createStarDictProvider({ dict: buildDict(files), fs: makeFs(files) });
+      await provider.lookup('bow', { signal: abort.signal, container });
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(container.childElementCount).toBe(0);
+    });
+
+    it('shows every entry a synonym points to, and each only once', async () => {
+      const files = buildBundle(
+        [
+          { word: 'depart', text: 'to go away' },
+          { word: 'leave', text: 'to go away from' },
+        ],
+        [
+          { word: 'left', idxIndex: 0 },
+          { word: 'left', idxIndex: 1 },
+          { word: 'left', idxIndex: 1 },
+        ],
+      );
+      expect((await texts(files, 'left')).entries).toEqual(['to go away', 'to go away from']);
+    });
   });
 
   it.each([

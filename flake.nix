@@ -63,7 +63,9 @@
           ];
 
           commonNativeBuildInupts = with pkgs; [
-            pnpm
+            # pnpm 12 runs the version in package.json as a prebuilt binary, which
+            # doesn't start on NixOS. pnpm 11 runs it on the Node from Nix.
+            pnpm_11
             nodejs_24
             clang
             rust-analyzer-nightly

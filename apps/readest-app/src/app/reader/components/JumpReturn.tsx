@@ -87,8 +87,13 @@ export default function JumpReturn({
         bottom: gridInsets.bottom / 4 + Math.max(footer, player) + 56,
       }}
     >
-      <div className='bg-base-200 eink-bordered pointer-events-auto flex min-w-0 items-center rounded-xl shadow-lg'>
-        <button type='button' onClick={move} className='btn btn-ghost min-w-0 shrink gap-0 px-3'>
+      <div className='bg-base-200 eink-bordered pointer-events-auto flex min-w-0 items-center rounded-full pe-2 shadow-lg'>
+        {/* Plain text, not a `btn`: a hover box would fill only part of the bar. */}
+        <button
+          type='button'
+          onClick={move}
+          className='flex h-12 min-w-0 cursor-pointer items-center rounded-full ps-5 pe-3 text-sm font-semibold focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-base-content'
+        >
           <span className='max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre'>
             {chapter ? `${label} · ` : label}
           </span>
@@ -103,7 +108,7 @@ export default function JumpReturn({
           type='button'
           aria-label={_('Close')}
           onClick={hide}
-          className='btn btn-ghost shrink-0 px-2'
+          className='btn btn-ghost btn-circle touch-target hover:bg-base-300 ms-1.5 h-8 min-h-8 w-8 shrink-0 p-0'
         >
           <MdClose size={18} />
         </button>

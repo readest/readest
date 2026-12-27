@@ -120,6 +120,18 @@ describe('translation cache', () => {
       expect(result).toBe('bonjour');
     });
 
+    test('reports a failed save only where there is a database to save to', async () => {
+      const args = ['hello', 'bonjour', 'en', 'fr', 'google'] as const;
+      expect(await storeInCache(...args)).toBe(false);
+
+      // Readest Lite has no IndexedDB: memory is the whole cache there.
+      vi.stubGlobal('indexedDB', undefined);
+      const saved = await storeInCache(...args);
+      vi.unstubAllGlobals();
+      expect(saved).toBeUndefined();
+      expect(await getFromCache('hello', 'en', 'fr', 'google')).toBe('bonjour');
+    });
+
     test('returns null for cache miss', async () => {
       const result = await getFromCache('missing', 'en', 'fr', 'google');
       expect(result).toBeNull();

@@ -127,6 +127,24 @@ describe('giving characters voices', () => {
     expect(given.map(({ voices }) => voices['en'])).toEqual(['Guy', undefined, 'Eric']);
   });
 
+  test('those who are heard most first, while the list stays as it is', () => {
+    const cast = [who('Ivan', 'male'), who('Sasha'), who('Tom', 'male'), who('Max', 'male')];
+    const voices = [group(voice('Guy', 'male'), voice('Eric', 'male'))];
+    const heard = new Map([
+      ['Ivan', 1],
+      ['Sasha', 9],
+      ['Max', 7],
+    ]);
+    const given = assignVoices(cast, 'en', voices, [], () => true, heard);
+    // Sasha of unknown gender still takes what the others leave.
+    expect(given.map(({ name, voices }) => [name, voices['en']])).toEqual([
+      ['Ivan', 'Eric'],
+      ['Sasha', undefined],
+      ['Tom', undefined],
+      ['Max', 'Guy'],
+    ]);
+  });
+
   test('favorites first', () => {
     const cast = [who('Anna', 'female'), who('Tom', 'male')];
     TTSUtils.toggleFavoriteVoice('edge-tts', 'Jenny');
