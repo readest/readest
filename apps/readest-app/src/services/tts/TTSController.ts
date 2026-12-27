@@ -83,6 +83,7 @@ import {
   MediaOverlayTTS,
   MEDIA_OVERLAY_VOICE_ID,
   type OverlayLocalTrack,
+  type OverlayProblem,
   type OverlayRecording,
   paragraphRangeOf,
 } from './mediaOverlay';
@@ -185,6 +186,13 @@ const isSameRange = (a: Range, b: Range) =>
   a.startContainer.ownerDocument === b.startContainer.ownerDocument &&
   a.compareBoundaryPoints(Range.START_TO_START, b) === 0 &&
   a.compareBoundaryPoints(Range.END_TO_END, b) === 0;
+
+const SERVER_PROBLEMS: (OverlayProblem | null)[] = [
+  'abs-removed',
+  'abs-sign-in',
+  'abs-unreachable',
+  'bookorbit-sign-in',
+];
 
 // An engine that does not answer in time (a server that never replies, a
 // voice list that never loads) is unavailable for this session: one stuck
@@ -424,8 +432,9 @@ export class TTSController extends EventTarget {
   #embeddedNarration = false;
   // Finds a recording to stream for a book that came without its own audio.
   // Supplied by the reader, like setCustomTTSServices; asked by init().
-  loadOverlayRecording: (() => Promise<OverlayRecording | null>) | null = null;
+  loadOverlayRecording: (() => Promise<OverlayRecording | OverlayProblem | null>) | null = null;
   #overlayRecording: OverlayRecording | null = null;
+  #overlayProblem: OverlayProblem | null = null;
   #pairedAudiobook: PairedAudiobook | null = null;
 
   ttsLang: string = '';
@@ -781,12 +790,7 @@ export class TTSController extends EventTarget {
     const availableClients: TTSClient[] = [];
     this.#availableClients = availableClients;
     const embeddedNarration = withinEngineTimeout(hasEmbeddedNarration(this.view?.book), false);
-    const overlayRecording = withinEngineTimeout(
-      embeddedNarration.then((embedded) =>
-        embedded ? null : (this.loadOverlayRecording?.() ?? null),
-      ),
-      null,
-    );
+    const overlayFound = this.#findOverlayRecording(embeddedNarration);
     // Started together: each can take seconds (Edge synthesizes a probe
     // sentence, system TTS waits for its voices), and play waits on them all.
     // Results are still taken in priority order.
@@ -841,13 +845,40 @@ export class TTSController extends EventTarget {
     // voice for this book) is what overrides it. Deliberately last, so it wins
     // over the globally remembered preferred client.
     this.#embeddedNarration = await embeddedNarration;
-    this.#overlayRecording = await overlayRecording;
+    await overlayFound;
     if (this.narrationAvailable) {
       this.#attachNarrationSource(this.view.book);
       if (this.useNarration && (await this.ttsMediaOverlayClient.init())) {
         this.ttsClient = this.ttsMediaOverlayClient;
       }
     }
+  }
+
+  async #findOverlayRecording(embeddedNarration: Promise<boolean>): Promise<void> {
+    const found = await withinEngineTimeout<OverlayRecording | OverlayProblem | null>(
+      embeddedNarration.then((embedded) =>
+        embedded ? null : (this.loadOverlayRecording?.() ?? null),
+      ),
+      'not-loaded',
+    );
+    const failed = typeof found === 'string';
+    this.#overlayRecording = failed ? null : found;
+    this.#overlayProblem = failed ? found : null;
+  }
+
+  // Why the book's narration isn't what plays, or plays without highlights.
+  // Null when nothing is wrong, or the reader chose another voice (#9711).
+  get narrationProblem(): OverlayProblem | null {
+    return this.#useNarration ? this.#overlayProblem : null;
+  }
+
+  // Looks for the recording again. The voice reading now goes on: once this is
+  // true, setVoice() can switch to the narrator.
+  async retryNarration(): Promise<boolean> {
+    await this.#findOverlayRecording(Promise.resolve(false));
+    if (!this.#overlayRecording || !this.#attached) return false;
+    this.#attachNarrationSource(this.view.book);
+    return true;
   }
 
   get narrationAvailable(): boolean {
@@ -886,6 +917,8 @@ export class TTSController extends EventTarget {
       this.appService &&
       book &&
       this.#pairedAudiobook &&
+      // Its chapters stream from the server the recording couldn't be had from.
+      !SERVER_PROBLEMS.includes(this.#overlayProblem) &&
       findPairedAudiobookSection(book, this.#pairedAudiobook, 0, 1) >= 0
     );
   }

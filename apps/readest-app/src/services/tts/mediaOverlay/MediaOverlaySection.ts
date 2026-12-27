@@ -64,6 +64,16 @@ export interface OverlayRecording {
   narrator?: string;
 }
 
+// Why the recording a book should have can't be used here and now.
+export type OverlayProblem =
+  | 'abs-removed'
+  | 'abs-sign-in'
+  | 'abs-unreachable'
+  | 'bookorbit-sign-in'
+  | 'codec'
+  | 'not-loaded'
+  | 'other-length';
+
 const SSML_NS = 'http://www.w3.org/2001/10/synthesis';
 
 // Blocks are foliate's, so paragraph-level navigation lands on the same units it

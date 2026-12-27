@@ -3339,5 +3339,9 @@
   "Skips chapters already searched": "Slaat al doorzochte hoofdstukken over",
   "Reading Voice": "Voorleesstem",
   "Change Speaker": "Spreker wijzigen",
-  "Installing…": "Installeren…"
+  "Installing…": "Installeren…",
+  "Narration unavailable, reading with another voice": "Vertelstem niet beschikbaar, een andere stem leest voor",
+  "Playing the audiobook without text highlighting": "Luisterboek speelt af zonder tekstmarkering",
+  "The audiobook's length doesn't match this book's narration": "De lengte van het luisterboek komt niet overeen met de vertelstem van dit boek",
+  "The audiobook's format can't be played on this device": "De indeling van het luisterboek kan niet op dit apparaat worden afgespeeld"
 }

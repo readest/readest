@@ -22,6 +22,7 @@ import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording
 import { getTTSTargetLang } from '@/services/translators/utils';
 import { DEFAULT_PARAGRAPH_GAP_SEC, TTSLoopState } from '@/services/tts/TTSController';
 import { scaleGapForRate } from '@/services/tts/gap';
+import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import { eventDispatcher } from '@/utils/event';
 import { MEDIA_HIGHLIGHT_KEY } from '@/utils/shortcutKeys';
 import { genSSMLRaw, parseSSMLLang } from '@/utils/ssml';
@@ -52,6 +53,11 @@ import {
   placesScrolledFollow,
   showsPagesAround,
 } from '../utils/followRange';
+import {
+  getNarrationProblemMessage,
+  isLastingNarrationProblem,
+  isPassingNarrationProblem,
+} from '../utils/narrationProblem';
 
 interface UseTTSControlProps {
   bookKey: string;
@@ -62,6 +68,10 @@ interface UseTTSControlProps {
 // one sentence is sounding. Fine enough that the turn is not noticeably late,
 // coarse enough to cost nothing next to the audio clock it reads.
 const PAGE_FOLLOW_INTERVAL_MS = 200;
+
+// The lasting narration problems told since the app started, by book, pairing
+// and problem: a reader who leaves the book as it is hears of one once.
+const toldNarrationProblems = new Set<string>();
 
 // A wheel tick's scroll starts within a frame or two, even under load.
 const WHEEL_SCROLL_MS = 300;
@@ -1153,6 +1163,34 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     [appService],
   );
 
+  // The book's narration can't be used, and another voice has started (#9711).
+  const tellNarrationProblem = (ttsController: TTSController) => {
+    const problem = ttsController.narrationProblem;
+    if (!problem) return;
+    if (isLastingNarrationProblem(problem)) {
+      const { book, config } = getBookData(bookKey) ?? {};
+      const told = `${book?.hash}-${config?.audiobook?.createdAt}-${problem}`;
+      if (toldNarrationProblems.has(told)) return;
+      toldNarrationProblems.add(told);
+    }
+    const canRetry = isPassingNarrationProblem(problem) && !ttsController.narrationActive;
+    eventDispatcher.dispatch('toast', {
+      type: 'warning',
+      message: getNarrationProblemMessage(_, problem, ttsController.narrationActive),
+      ...(canRetry
+        ? { action: { label: _('Retry'), onClick: () => retryNarration(ttsController) } }
+        : {}),
+    });
+  };
+
+  const retryNarration = async (ttsController: TTSController) => {
+    const found = await ttsController.retryNarration();
+    // Stopped, or the book closed, meanwhile.
+    if (ttsControllerRef.current !== ttsController || !ttsController.isViewAttached) return;
+    if (found) handleSetVoice(MEDIA_OVERLAY_VOICE_ID, ttsController.ttsLang);
+    else tellNarrationProblem(ttsController);
+  };
+
   // handleTTSSpeak / handleTTSStop (plain functions, registered once at mount via closure)
   const handleTTSSpeak = async (event: CustomEvent) => {
     const { bookKey: ttsBookKey, range, index, oneTime = false } = event.detail;
@@ -1360,6 +1398,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             },
           );
           ttsController.setTargetLang(getTTSTargetLang(getViewSettings(bookKey), bookData.book));
+          tellNarrationProblem(ttsController);
         } else {
           // Nothing to speak: roll back the optimistic playing state.
           setIsPlaying(false);

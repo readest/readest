@@ -6,13 +6,19 @@
 import type { BookDoc } from '@/libs/document';
 import { buildAbsPairingSource } from '@/services/audiobook/absPairing';
 import { createBookOrbitClient } from '@/services/bookorbit/createClient';
-import { audioType, hasMediaOverlays, type OverlayRecording } from '@/services/tts/mediaOverlay';
+import {
+  audioType,
+  hasMediaOverlays,
+  type OverlayProblem,
+  type OverlayRecording,
+} from '@/services/tts/mediaOverlay';
 import { findABSServerById } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { ABSTrack } from '@/types/audiobookshelf';
 import type { Book, PairedAudiobook } from '@/types/book';
 import type { AppService } from '@/types/system';
 import { isAbsEbook, makeAbsFilePath, parseAbsFilePath } from '@/utils/audiobook';
+import { ABSAuthError } from './client';
 import { createAbsClient } from './createClient';
 import { loadAbsOfflineManifest } from './offline';
 import { audiobookStarts, loadOverlayTimeline, matchesAudiobook } from './overlayTimeline';
@@ -82,7 +88,7 @@ const loadPairedRecording = async (
   appService: AppService,
   bookDoc: BookDoc,
   { files, chapters, source, narrator }: PairedAudiobook,
-): Promise<OverlayRecording | null> => {
+): Promise<OverlayRecording | OverlayProblem | null> => {
   if (source?.kind === 'audiobookshelf') {
     const downloaded = await loadDownloadedRecording(
       appService,
@@ -93,11 +99,11 @@ const loadPairedRecording = async (
     );
     if (downloaded) return downloaded;
     const server = findABSServerById(source.serverId);
-    if (!server || server.deletedAt) return null;
+    if (!server || server.deletedAt) return 'abs-removed';
   }
-  if (source?.kind === 'bookorbit' && !createBookOrbitClient()) return null;
+  if (source?.kind === 'bookorbit' && !createBookOrbitClient()) return 'bookorbit-sign-in';
   const localTracks = !source && files.length > 1;
-  if (localTracks && !files.every((file) => webViewPlays(file.path))) return null;
+  if (localTracks && !files.every((file) => webViewPlays(file.path))) return 'codec';
   const fileStarts = new Map<string, number>();
   let duration = 0;
   for (const file of files) {
@@ -109,7 +115,8 @@ const loadPairedRecording = async (
     ...chapters.map((chapter) => (fileStarts.get(chapter.fileId) ?? 0) + chapter.start),
     ...(source?.tracks ?? []).map((track) => track.startOffset),
   ]);
-  if (!timeline || !matchesAudiobook(timeline, duration)) return null;
+  if (!timeline) return null;
+  if (!matchesAudiobook(timeline, duration)) return 'other-length';
   return {
     href: files[0]!.path,
     offsets: timeline.offsets,
@@ -131,14 +138,14 @@ const loadPairedRecording = async (
 /**
  * The audiobook an audio-stripped ebook's Media Overlays are a recording of:
  * the one paired with it, or else its Audiobookshelf item's. Null when there is
- * none, the two are different recordings, or it can't be played here and now.
+ * none, and the reason when there is one that can't be played here and now.
  */
 export const loadOverlayRecording = async (
   appService: AppService | null,
   book: Book,
   bookDoc: BookDoc,
   paired?: PairedAudiobook,
-): Promise<OverlayRecording | null> => {
+): Promise<OverlayRecording | OverlayProblem | null> => {
   if (!appService || !hasMediaOverlays(bookDoc)) return null;
   const parsed = isAbsEbook(book) ? parseAbsFilePath(book.filePath) : null;
   // A pairing with the item's own audiobook is read from the server below,
@@ -160,16 +167,19 @@ export const loadOverlayRecording = async (
   );
   if (downloaded) return downloaded;
   const server = findABSServerById(parsed.serverId);
-  if (!server || server.deletedAt) return null;
+  if (!server || server.deletedAt) return 'abs-removed';
   try {
     const item = await createAbsClient(appService, server).getItemExpanded(parsed.itemId);
-    if (!canDecode(item.media.tracks ?? [])) return null;
+    // Its audio was deleted since: the ebook keeps the path it had.
+    if (!item.media.tracks?.length) return null;
+    if (!canDecode(item.media.tracks)) return 'codec';
     const { source, files, narrator } = buildAbsPairingSource(item, server.id);
     const timeline = await loadOverlayTimeline(bookDoc, audiobookStarts(item.media));
-    if (!timeline || !matchesAudiobook(timeline, item.media.duration ?? 0)) return null;
+    if (!timeline) return null;
+    if (!matchesAudiobook(timeline, item.media.duration ?? 0)) return 'other-length';
     return { href: files[0]!.path, offsets: timeline.offsets, source, narrator };
   } catch (error) {
     console.warn('No Audiobookshelf recording for this ebook', error);
-    return null;
+    return error instanceof ABSAuthError ? 'abs-sign-in' : 'abs-unreachable';
   }
 };

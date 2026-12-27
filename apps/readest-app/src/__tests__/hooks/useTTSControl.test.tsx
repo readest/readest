@@ -266,6 +266,9 @@ vi.mock('@/services/tts', () => ({
       terminated: false,
       isViewAttached: true,
       narrationActive: narrationState.active,
+      narrationProblem: narrationState.problem,
+      retryNarration: vi.fn().mockResolvedValue(false),
+      ttsLang: 'en',
       state: 'idle',
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
@@ -294,7 +297,9 @@ vi.mock('@/libs/mediaSession', () => ({
   getMediaSession: vi.fn(() => null),
 }));
 
-const { narrationState } = vi.hoisted(() => ({ narrationState: { active: false } }));
+const { narrationState } = vi.hoisted(() => ({
+  narrationState: { active: false, problem: null as string | null },
+}));
 
 const { mockSessionManager } = vi.hoisted(() => ({
   mockSessionManager: {
@@ -3886,6 +3891,152 @@ describe('useTTSControl overlay recording', () => {
       mockView.book,
       audiobook,
     );
+  });
+});
+
+describe('useTTSControl narration that cannot be used (#9711)', () => {
+  interface NarrationToast {
+    message: string;
+    type: string;
+    action?: { label: string; onClick: () => void };
+  }
+  interface FakeController {
+    narrationProblem: string | null;
+    isViewAttached: boolean;
+    retryNarration: ReturnType<typeof vi.fn>;
+    setVoice: ReturnType<typeof vi.fn>;
+    speak: ReturnType<typeof vi.fn>;
+  }
+  let toasts: NarrationToast[];
+  const onToast = (event: CustomEvent) => {
+    toasts.push(event.detail as NarrationToast);
+  };
+
+  beforeEach(() => {
+    ttsControllerInstances.length = 0;
+    pendingInitResolvers.length = 0;
+    mockSessionManager.getSessionByHash.mockReturnValue(null);
+    mockSessionManager.getActiveSession.mockReturnValue(null);
+    toasts = [];
+    eventDispatcher.on('toast', onToast);
+  });
+
+  afterEach(() => {
+    eventDispatcher.off('toast', onToast);
+    narrationState.problem = null;
+    narrationState.active = false;
+    delete (mockBookData as { config?: unknown }).config;
+    cleanup();
+  });
+
+  const start = async () => {
+    await act(async () => {
+      const p = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+      await p;
+    });
+    return ttsControllerInstances.at(-1) as FakeController;
+  };
+  const stop = () =>
+    act(async () => {
+      await eventDispatcher.dispatch('tts-stop', { bookKey: 'book-1' });
+    });
+  const pressRetry = () =>
+    act(async () => {
+      toasts.at(-1)!.action!.onClick();
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    });
+
+  it('starts with another voice and says why', async () => {
+    narrationState.problem = 'bookorbit-sign-in';
+    render(<Harness />);
+    const controller = await start();
+
+    expect(controller.speak).toHaveBeenCalled();
+    expect(toasts).toEqual([
+      {
+        type: 'warning',
+        message:
+          'Narration unavailable, reading with another voice\nCould not sign in to BookOrbit for audiobooks',
+      },
+    ]);
+  });
+
+  it('says nothing for a book with nothing wrong', async () => {
+    render(<Harness />);
+    await start();
+    expect(toasts).toEqual([]);
+  });
+
+  it('says that the audiobook plays without highlights when its chapters are mapped', async () => {
+    narrationState.problem = 'not-loaded';
+    narrationState.active = true;
+    render(<Harness />);
+    await start();
+    // The chapters are what plays now, so there is no voice to switch from.
+    expect(toasts).toEqual([
+      { type: 'warning', message: 'Playing the audiobook without text highlighting' },
+    ]);
+  });
+
+  // The device's own player plays the chapters of a format the web view can't.
+  it('does not call the format unplayable while the audiobook plays', async () => {
+    narrationState.problem = 'codec';
+    narrationState.active = true;
+    render(<Harness />);
+    await start();
+    expect(toasts[0]!.message).toBe('Playing the audiobook without text highlighting');
+  });
+
+  it('switches to the narration when a retry finds it, and says so again when it does not', async () => {
+    narrationState.problem = 'abs-unreachable';
+    render(<Harness />);
+    const controller = await start();
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]!.action?.label).toBe('Retry');
+
+    await pressRetry();
+    expect(controller.setVoice).not.toHaveBeenCalled();
+    expect(toasts).toHaveLength(2);
+
+    controller.retryNarration.mockResolvedValue(true);
+    await pressRetry();
+    expect(controller.setVoice).toHaveBeenCalledWith('media-overlay', 'en');
+    expect(toasts).toHaveLength(2);
+  });
+
+  it('drops a retry once Read Aloud was stopped or the book closed', async () => {
+    narrationState.problem = 'abs-unreachable';
+    render(<Harness />);
+    const closed = await start();
+    closed.retryNarration.mockResolvedValue(true);
+    closed.isViewAttached = false;
+    await pressRetry();
+    expect(closed.setVoice).not.toHaveBeenCalled();
+
+    closed.isViewAttached = true;
+    await stop();
+    await pressRetry();
+    expect(closed.setVoice).not.toHaveBeenCalled();
+    expect(toasts).toHaveLength(1);
+  });
+
+  // No retry can fix these, and the reader may well leave the book as it is.
+  it('says once that the audiobook does not fit the book, and again for another audiobook', async () => {
+    narrationState.problem = 'other-length';
+    render(<Harness />);
+    await start();
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]!.action).toBeUndefined();
+    await stop();
+    await start();
+    expect(toasts).toHaveLength(1);
+
+    await stop();
+    (mockBookData as { config?: unknown }).config = { audiobook: { createdAt: 2 } };
+    await start();
+    expect(toasts).toHaveLength(2);
   });
 });
 
