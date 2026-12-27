@@ -13,7 +13,7 @@ import { DictReader } from '../dictReader';
 const renderEntry = (container: HTMLElement, word: string, text: string): void => {
   const h1 = document.createElement('h1');
   h1.textContent = word;
-  h1.className = 'text-lg font-bold';
+  h1.className = 'text-lg font-bold not-first:mt-4';
   container.appendChild(h1);
 
   const pre = document.createElement('pre');
@@ -82,17 +82,18 @@ export const createDictProvider = ({
       if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
 
       try {
-        const entry = await r.lookup(word);
+        const found: { word: string; text: string }[] = [];
+        for (const entry of await r.lookup(word)) {
+          if (ctx.signal.aborted) break;
+          const text = await r.readText(entry);
+          if (text) found.push({ word: entry.word, text });
+        }
         if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
-        if (!entry) return { ok: false, reason: 'empty' };
-
-        const text = await r.readText(entry);
-        if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
-        if (!text) return { ok: false, reason: 'empty' };
-        renderEntry(ctx.container, entry.word, text);
+        if (!found.length) return { ok: false, reason: 'empty' };
+        for (const { word, text } of found) renderEntry(ctx.container, word, text);
         return {
           ok: true,
-          headword: entry.word,
+          headword: found[0]!.word,
           sourceLabel: r.info.label || dict.name,
         };
       } catch (err) {
