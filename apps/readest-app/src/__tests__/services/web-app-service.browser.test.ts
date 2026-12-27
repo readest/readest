@@ -1,6 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { cdp } from 'vitest/browser';
+import * as CFI from 'foliate-js/epubcfi.js';
+import { withFormValue } from '@/app/reader/utils/formFields';
+import { type BookDoc, DocumentLoader } from '@/libs/document';
+import { ingestFile } from '@/services/ingestService';
+import { mergeEpubs } from '@/services/mergeEpubs';
+import type { BookNote } from '@/types/book';
 import environmentConfig from '@/services/environment';
 import { readWebCover } from '@/services/webBookCovers';
 import { WebAppService } from '@/services/webAppService';
@@ -335,6 +341,220 @@ describe('WebAppService', () => {
         await getBookData(key)?.bookDoc?.destroy?.();
         clearBookData(book.hash);
       }
+    });
+
+    it('merges EPUBs in selection order and keeps nested chapter links working', async ({
+      onTestFinished,
+    }) => {
+      const alice = await getBookFile('sample-alice.epub');
+      const files = unzipSync(new Uint8Array(await alice.arrayBuffer()));
+      files['OPS/main?#0.xml'] = files['OPS/main0.xml']!;
+      delete files['OPS/main0.xml'];
+      const opf = strFromU8(files['OPS/fb.opf']!).replaceAll('main0.xml', 'main%3F%230.xml');
+      files['OPS/fb.opf'] = strToU8(
+        opf.replace(/<dc:title>.*?<\/dc:title>/, '<dc:title>Alice II</dc:title>'),
+      );
+      files['OPS/fb.ncx'] = strToU8(
+        strFromU8(files['OPS/fb.ncx']!).replace('main0.xml', 'main%3F%230.xml#chapter_458'),
+      );
+      const second = new File([zipSync(files)], 'second.epub');
+      const a = (await service.importBook(alice, []))!;
+      const b = (await service.importBook(second, []))!;
+      // Named as on the shelf, where a book can have been renamed.
+      const renamed = { ...a, title: 'Alice I' };
+      const merged = await mergeEpubs(service, [b, renamed], await service.loadSettings());
+      const { book } = await new DocumentLoader(merged.file).open();
+      onTestFinished(() => book.destroy?.());
+
+      expect(book.metadata.title).toBe('Alice II + Alice I');
+      expect(book.toc?.map((item) => item.label)).toEqual(['Alice II', 'Alice I']);
+      const chapter = (i: number) =>
+        book.toc![i]!.subitems!.find((item) => item.label.includes('Rabbit Hole'))!;
+      const [path, anchor] = book.splitTOCHref(chapter(0).href);
+      const section = book.sections.find((s) => s.id === path);
+      expect(section).toBeDefined();
+      const doc = await section!.createDocument();
+      expect(doc.getElementById(String(anchor))?.textContent).toContain('Alice was beginning');
+      const css = doc.querySelector('link[rel="stylesheet"]')!.getAttribute('href')!;
+      expect(await book.loadText!(section!.resolveHref!(css))).toBe(
+        strFromU8(files['OPS/css/main.css']!),
+      );
+      expect(await book.loadText!(chapter(1).href)).toContain('Alice was beginning');
+    });
+
+    it('keeps the bookmarks, highlights, drawings and form answers of merged EPUBs', async () => {
+      const settings = await service.loadSettings();
+      const alice = await getBookFile('sample-alice.epub');
+      const files = unzipSync(new Uint8Array(await alice.arrayBuffer()));
+      files['OPS/fb.opf'] = strToU8(
+        strFromU8(files['OPS/fb.opf']!)
+          .replace(/<dc:title>.*?<\/dc:title>/, '<dc:title>Alice II</dc:title>')
+          // An itemref's id goes in the CFIs of its section.
+          .replace(/<itemref (?=[^>]*"main0")/, '<itemref id="ref0" '),
+      );
+      const a = (await service.importBook(alice, []))!;
+      const b = (await service.importBook(new File([zipSync(files)], 'second.epub'), []))!;
+
+      // The text a CFI covers, and the file of its section without the book's folder.
+      const read = async (doc: BookDoc, cfi: string) => {
+        const { index, anchor } = doc.resolveCFI!(cfi)!;
+        const section = doc.sections[index]!;
+        const range = anchor!(await section.createDocument()) as Range;
+        return [section.id.split('/').pop(), range.toString()];
+      };
+      const stamps = { createdAt: 1000, updatedAt: 2000 };
+      const expected: unknown[] = [];
+      for (const source of [b, a]) {
+        const { book: doc } = await new DocumentLoader(
+          (await service.loadBookContent(source)).file,
+        ).open();
+        const cfiOf = async (file: string, paragraph: number, length: number) => {
+          const section = doc.sections.find((s) => s.id.endsWith(file))!;
+          const text = (await section.createDocument()).querySelectorAll('p')[paragraph]!;
+          const range = text.ownerDocument.createRange();
+          range.setStart(text.firstChild!, 0);
+          range.setEnd(text.firstChild!, length);
+          return CFI.joinIndir(section.cfi!, CFI.fromRange(range));
+        };
+        const bookmark = await cfiOf('main0.xml', 1, 0);
+        const highlight = await cfiOf('main1.xml', 2, 12);
+        const drawing = await cfiOf('main2.xml', 3, 8);
+        const field = doc.sections[3]!.cfi!.replace(/\)$/, '!/4/2)');
+        const note = { note: '', ...stamps };
+        const booknotes: BookNote[] = [
+          // The copies of a book can share a note, by its id.
+          { ...note, id: 'shared', type: 'bookmark', cfi: bookmark, text: 'mark' },
+          {
+            ...note,
+            id: 'highlight',
+            type: 'annotation',
+            cfi: highlight,
+            text: 'words',
+            style: 'underline',
+            color: 'green',
+            note: `from ${source.title}`,
+            page: 7,
+            bookHash: source.hash,
+            metaHash: source.metaHash,
+            xpointer0: '/body/DocFragment[5]/body/p[3]/text().0',
+            xpointer1: '/body/DocFragment[5]/body/p[3]/text().12',
+            crosspoint: { spine: 4, start_offset: 0, end_offset: 12 },
+          },
+          {
+            ...note,
+            id: 'drawing',
+            type: 'ink',
+            cfi: drawing,
+            ink: [{ id: 's1', color: '#1a1a1a', width: 0.006, anchor: drawing, points: [[0, 1]] }],
+          },
+          ...withFormValue([], field, 'an answer', 1000),
+          { ...note, id: 'gone', type: 'annotation', cfi: highlight, deletedAt: 3000 },
+          { ...note, id: 'notebook', type: 'notebook', cfi: bookmark, note: '# Notes' },
+        ];
+        await service.saveBookConfig(source, { updatedAt: 1000, booknotes }, settings);
+        expected.push(
+          ['bookmark', 'mark', undefined, ...(await read(doc, bookmark))],
+          ['annotation', 'words', 'green', ...(await read(doc, highlight))],
+          ['ink', undefined, undefined, ...(await read(doc, drawing))],
+          ['form', undefined, undefined, ...(await read(doc, field))],
+        );
+        await doc.destroy?.();
+      }
+
+      const { file, booknotes } = await mergeEpubs(service, [b, a], settings);
+      const merged = (await ingestFile(
+        { file, booknotes, books: [] },
+        { appService: service, settings, isLoggedIn: false },
+      ))!;
+      const config = await service.loadBookConfig(merged, settings);
+      const { book: doc } = await new DocumentLoader(file).open();
+      const notes = config.booknotes!.toSorted(
+        (x, y) =>
+          doc.resolveCFI!(x.cfi)!.index - doc.resolveCFI!(y.cfi)!.index ||
+          CFI.compare(x.cfi, y.cfi),
+      );
+      const found = await Promise.all(
+        notes.map(async (n) => [n.type, n.text, n.color, ...(await read(doc, n.cfi))]),
+      );
+      const byPlace = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).toSorted();
+      expect(byPlace(found)).toEqual(byPlace(expected));
+      // Every place is in its own book: the first four notes in the first half.
+      const half = doc.sections.length / 2;
+      expect(notes.map((n) => doc.resolveCFI!(n.cfi)!.index >= half)).toEqual([
+        ...Array(4).fill(false),
+        ...Array(4).fill(true),
+      ]);
+      expect(notes.filter((n) => n.type === 'annotation').map((n) => n.note)).toEqual([
+        'from Alice II',
+        `from ${a.title}`,
+      ]);
+
+      expect(new Set(notes.map((n) => n.id)).size).toBe(8);
+      for (const n of notes) {
+        expect([n.createdAt, n.updatedAt]).toEqual(n.type === 'form' ? [1000, 1000] : [1000, 2000]);
+        // What held in the source book only.
+        for (const key of ['page', 'bookHash', 'metaHash', 'xpointer0', 'xpointer1', 'crosspoint'])
+          expect(n[key as keyof BookNote], key).toBeUndefined();
+        if (n.ink) expect(n.ink[0]!.anchor).toBe(n.cfi);
+        // The reader finds the answer of a field by its place.
+        if (n.type === 'form') {
+          expect(withFormValue([n], n.cfi, 'changed', 5000)).toHaveLength(1);
+          const section = doc.sections[doc.resolveCFI!(n.cfi)!.index]!;
+          expect(n.cfi).toBe(section.cfi!.replace(/\)$/, '!/4/2)'));
+        }
+      }
+      // Old notes reach the other devices under the new book.
+      expect(config.lastSyncedAtNotes).toBe(0);
+      await doc.destroy?.();
+    });
+
+    it.each([
+      [
+        'lists a file it does not have',
+        (files: Record<string, Uint8Array>) => {
+          files['OPS/fb.opf'] = strToU8(
+            strFromU8(files['OPS/fb.opf']!).replace(
+              '</manifest>',
+              '<item id="gone" href="fonts/gone.ttf" media-type="application/x-font-ttf"/></manifest>',
+            ),
+          );
+        },
+      ],
+      [
+        'lists a file twice',
+        (files: Record<string, Uint8Array>) => {
+          files['OPS/fb.opf'] = strToU8(
+            strFromU8(files['OPS/fb.opf']!).replace(
+              '</manifest>',
+              '<item id="again" href="css/main.css" media-type="text/css"/></manifest>',
+            ),
+          );
+        },
+      ],
+      [
+        'has a heading without a link in its contents',
+        (files: Record<string, Uint8Array>) => {
+          files['OPS/fb.ncx'] = strToU8(
+            strFromU8(files['OPS/fb.ncx']!).replace('src="title.xml"', 'src=""'),
+          );
+        },
+      ],
+    ])('merges an EPUB that %s', async (_, change) => {
+      const alice = await getBookFile('sample-alice.epub');
+      const files = unzipSync(new Uint8Array(await alice.arrayBuffer()));
+      change(files);
+      const a = (await service.importBook(alice, []))!;
+      const b = (await service.importBook(new File([zipSync(files)], 'second.epub'), []))!;
+      const merged = await mergeEpubs(service, [b, a], await service.loadSettings());
+      const { book } = await new DocumentLoader(merged.file).open();
+      expect(book.toc![0]!.subitems!.map((item) => item.label)).toEqual(
+        book.toc![1]!.subitems!.map((item) => item.label),
+      );
+      const sections = book.sections.length / 2;
+      const text = async (i: number) => (await book.sections[i]!.createDocument()).body.textContent;
+      expect(await text(4)).toContain('Alice');
+      expect(await text(4)).toBe(await text(4 + sections));
+      book.destroy?.();
     });
 
     it('purges the sections an open kept for the next one', async () => {
