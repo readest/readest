@@ -6,7 +6,7 @@ import { useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
-import { getPositionTime, isStillOnPage } from '@/utils/positionTime';
+import { getPositionTime, isFirstOpenPage, isStillOnPage } from '@/utils/positionTime';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { lacksArticle } from '@/services/rss/feedReader';
 
@@ -58,10 +58,11 @@ export const useProgressAutoSave = (bookKey: string) => {
     let { positionTime } = config;
     if (
       currentLocation &&
-      !(positionTime && isStillOnPage(positionTime.location, currentLocation)) &&
+      !(positionTime?.at && isStillOnPage(positionTime.location, currentLocation)) &&
       !isAway(currentLocation)
     ) {
-      positionTime = { location: currentLocation, at: Date.now() };
+      const isFirst = isFirstOpenPage(config);
+      positionTime = { location: currentLocation, at: Date.now(), ...(isFirst && { isFirst }) };
       setConfig(bookKey, { positionTime });
     }
     await saveConfig(envConfig, bookKey, { ...config, positionTime }, settings);
@@ -100,8 +101,10 @@ export const useProgressAutoSave = (bookKey: string) => {
         lastSavedLocationRef.current = config.location ?? null;
         // Before a setting or a note saved in this session moves updatedAt.
         const { location, updatedAt } = config;
-        if (location && getPositionTime(config) === undefined && !isAway(location)) {
-          setConfig(bookKey, { positionTime: { location, at: updatedAt } });
+        if (location && !getPositionTime(config) && !isAway(location)) {
+          const isFirst = isFirstOpenPage(config);
+          const positionTime = { location, at: updatedAt, ...(isFirst && { isFirst }) };
+          setConfig(bookKey, { positionTime });
         }
       }
     }
@@ -109,6 +112,21 @@ export const useProgressAutoSave = (bookKey: string) => {
   }, [bookKey]);
 
   useEffect(() => {
+    // Mark the first page of a book never read here before a sync compares it,
+    // until another one is turned to. Its time is set when it is saved.
+    const { location, positionTime } = getConfig(bookKey) ?? {};
+    if (location && !positionTime && lastSavedLocationRef.current === null) {
+      setConfig(bookKey, { positionTime: { location, at: 0, isFirst: true } });
+    } else if (
+      location &&
+      positionTime?.isFirst &&
+      !isStillOnPage(positionTime.location, location) &&
+      !isAway(location)
+    ) {
+      setConfig(bookKey, { positionTime: { location, at: Date.now() } });
+      // Saved even when the reader is back on the page that was saved with it.
+      lastSavedLocationRef.current = '';
+    }
     saveBookConfig();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progress, bookKey]);
