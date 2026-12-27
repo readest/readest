@@ -76,9 +76,10 @@ class NativeInkPostModeTest {
             touch(MotionEvent.ACTION_UP, 180f, down)
             assertEquals("a mode for each frame of ink", List(3) { 0x01000001 }, EPDCDevice.modes.toList())
 
-            // The page has drawn the stroke by now, and the layer dropped its copy.
-            Thread.sleep(1000)
-            assertEquals("clearing keeps the device's own mode", 3, EPDCDevice.modes.size)
+            // A cancelled stroke clears the layer at once: one frame of ink, then the clear.
+            touch(MotionEvent.ACTION_DOWN, 100f, down)
+            touch(MotionEvent.ACTION_CANCEL, 100f, down)
+            assertEquals("clearing keeps the device's own mode", 4, EPDCDevice.modes.size)
         } finally {
             instrumentation.runOnMainSync {
                 ink.stop()
