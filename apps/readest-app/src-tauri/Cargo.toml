@@ -55,6 +55,12 @@ reqwest = { version = "0.12", default-features = false, features = [
   "json",
   "stream",
 ] }
+# Only selects the crypto provider: reqwest's default, ring, has no post-quantum
+# key exchange (see install_tls_provider in src/lib.rs).
+rustls = { version = "0.23", default-features = false, features = [
+  "aws_lc_rs",
+  "prefer-post-quantum",
+] }
 # `default-features = false` so the Linux CEF build (`pnpm tauri`) can pick
 # the webview runtime: tauri's defaults are spelled out here and `wry` (with
 # its `x11` and `dbus` options, which feat/cef's runtime-less tauri lacks)
