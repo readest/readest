@@ -64,6 +64,11 @@ describe('inkOnPath', () => {
 });
 
 describe('inkInBox', () => {
+  it('takes the mark of a folded note before the bracket it lies on', () => {
+    const strokes = [line('bracket', 0.5), line('note', 0.5, { folded: true }), line('last', 0.5)];
+    expect(inkInBox([{ rect: first, strokes }], box(150, 400, 150, 400))).toEqual(['note']);
+  });
+
   const layers: InkLayer[] = [
     {
       rect: first,

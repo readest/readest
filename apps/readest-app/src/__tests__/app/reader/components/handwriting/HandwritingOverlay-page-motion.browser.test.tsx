@@ -613,6 +613,8 @@ describe('ink while the page moves (#8635)', { timeout: 30000 }, () => {
   it.each([
     ['an underline', 'flow'],
     ['an arrow', 'link'],
+    ['a bracket', 'spanL'],
+    ['a bracket on the right', 'spanR'],
   ] as const)('shows %s that goes on over the page on both pages', async (_, shape) => {
     const { rerender } = await open({ attributes: NARROW, drawnOn: [] });
     const view = h.readerState.getView() as FoliateView;
@@ -635,10 +637,14 @@ describe('ink while the page moves (#8635)', { timeout: 30000 }, () => {
       [0.5 + (to.left - from.left) / height, 0.5 + (to.top - from.top) / height],
     ];
     const stroke =
-      shape === 'flow'
+      shape !== 'link'
         ? {
             anchor: view.getCFI(0, all),
-            points: Array.from({ length: 400 }, (_, i) => [i / 399, 1]),
+            points: {
+              flow: Array.from({ length: 400 }, (_, i) => [i / 399, 1]),
+              spanL: [0.5, -0.4, -0.4, 0.5].map((x, i) => [x, i < 2 ? 0 : 1]),
+              spanR: [-0.5, 0.4, 0.4, -0.5].map((x, i) => [x, i < 2 ? 0 : 1]),
+            }[shape],
           }
         : {
             anchor: view.getCFI(0, start),
@@ -658,15 +664,19 @@ describe('ink while the page moves (#8635)', { timeout: 30000 }, () => {
     };
     rerender(<HandwritingOverlay bookKey='book-1' gridInsets={INSETS} />);
     await inkSettled();
-    expect(inkOnPages().left, 'on the page it starts on').toBeLessThan(from.left + 12);
+    // The text is 148 px wide, and the last line on the next page much shorter.
+    const right = shape === 'spanR' ? 148 : 0;
+    const before = inkOnPages();
+    expect(before.left, 'on the page it starts on').toBeLessThan(from.left + right + 12);
+    expect(before.top, 'from its first line').toBeLessThan(from.top + height);
 
     await renderer.next();
     await inkSettled();
     const { left } = wordsOf(renderer, 0, next);
     expect(left, 'its other end is on this page').toBeLessThan(pages.right);
     const ink = inkOnPages();
-    expect(ink.left, 'and on this one').toBeLessThan(left + 12);
-    expect(ink.right, 'up to where it ends').toBeGreaterThan(left);
+    expect(ink.left, 'and on this one').toBeLessThan(left + right + 12);
+    expect(ink.right, 'up to where it ends').toBeGreaterThan(left + right);
   });
 
   it('leaves the ink where it is while a stroke is drawn', async () => {

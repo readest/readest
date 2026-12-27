@@ -20,7 +20,8 @@ export interface AnchorBox {
  *   its shape and topology.
  * - `spanL` / `spanR`: a bracket or bar beside a paragraph. Stretched
  *   vertically to the lines beside it, kept at its distance from the text's
- *   left or right edge.
+ *   left or right edge. Where they go on over the page it is cut in two, open
+ *   at the end of one and closed on the next.
  * - `noteL` / `noteR`: a margin note left or right of the text. Its strokes
  *   share one character and are laid out together from the text's edge, wrapped
  *   when the margin is narrower than they were written (see inkNotes.ts). An
@@ -269,21 +270,29 @@ export const closedPath = (strokes: InkPoint[][], reach: number) => {
  * A link whose far end is now at `target`: turned and stretched between its
  * ends. It bows no further than it was drawn. What doesn't go from one end to
  * the other, a side of an arrow's head, turns with its end and keeps its size.
+ * `slant` is the angle its line came to that end at, which gets smaller as a
+ * bowed line gets longer.
  */
 export const moveEnd = (
   ink: InkPoint[],
   [from, to]: [InkPoint, InkPoint],
   target: InkPoint,
+  slant = 0,
 ): InkPoint[] => {
   const [was, now] = [distance(from, to), distance(from, target)];
   if (!was || !now) return ink;
   const [fromGap, toGap] = [reachOf(ink, from), reachOf(ink, to)];
   const isWhole = Math.max(fromGap, toGap) < was / 10;
   const [base, moved] = !isWhole && toGap < fromGap ? [to, target] : [from, from];
-  const along = isWhole ? now / was : 1;
-  const across = Math.min(along, 1);
+  const longer = now / was;
+  const flatter = Math.min(longer, 1);
+  const [along, across] = isWhole ? [longer, flatter] : [1, 1];
+  const turned = isWhole
+    ? 0
+    : Math.atan2(Math.sin(slant) * flatter, Math.cos(slant) * longer) - slant;
+  const way = Math.atan2(target[1] - from[1], target[0] - from[0]) + turned;
   const [ux, uy] = [(to[0] - from[0]) / was, (to[1] - from[1]) / was];
-  const [vx, vy] = [(target[0] - from[0]) / now, (target[1] - from[1]) / now];
+  const [vx, vy] = [Math.cos(way), Math.sin(way)];
   return ink.map(([x, y, p]) => {
     const [dx, dy] = [x - base[0], y - base[1]];
     const [a, b] = [(dx * ux + dy * uy) * along, (dy * ux - dx * uy) * across];
@@ -323,16 +332,55 @@ export const toSpan = (
   );
 };
 
+/**
+ * Span back beside the current lines, given the text's edge and the lines' top
+ * and height in each column they are in; one polyline per column.
+ */
 export const fromSpan = (
   points: InkPoint[],
-  box: AnchorBox,
+  columns: { edge: number; top: number; height: number }[],
   lineHeight: number,
-  side: 'spanL' | 'spanR',
-): InkPoint[] => {
-  const edge = side === 'spanL' ? box.left : box.left + box.width;
-  return points.map(([u, v, p]) =>
-    withPressure([edge + u * lineHeight, box.top + v * box.height], p),
-  );
+): InkPoint[][] => {
+  const starts = columns.map((_, i) => columns.slice(0, i).reduce((sum, c) => sum + c.height, 0));
+  const total = columns.reduce((sum, { height }) => sum + height, 0);
+  // Cut where one column ends and the next begins.
+  const path = points.flatMap((point, i): InkPoint[] => {
+    const last = points[i - 1];
+    if (!last) return [point];
+    const [v0, v1] = [last[1], point[1]];
+    const cuts = starts
+      .slice(1)
+      .map((start) => (start / total - v0) / (v1 - v0))
+      .filter((f) => f > 0 && f < 1)
+      .sort((a, b) => a - b);
+    return [
+      ...cuts.map((f) =>
+        withPressure(
+          [last[0] + (point[0] - last[0]) * f, v0 + (v1 - v0) * f],
+          point[2] === undefined || last[2] === undefined
+            ? undefined
+            : last[2] + (point[2] - last[2]) * f,
+        ),
+      ),
+      point,
+    ];
+  });
+  const pieces: InkPoint[][] = [];
+  let current = -1;
+  for (let k = 1; k < path.length; k++) {
+    const middle = ((path[k - 1]![1] + path[k]![1]) / 2) * total;
+    const i = Math.max(
+      0,
+      starts.findLastIndex((start) => middle >= start),
+    );
+    const { edge, top } = columns[i]!;
+    const toColumn = ([u, v, p]: InkPoint) =>
+      withPressure([edge + u * lineHeight, top + v * total - starts[i]!], p);
+    if (i !== current) pieces.push([toColumn(path[k - 1]!)]);
+    pieces.at(-1)!.push(toColumn(path[k]!));
+    current = i;
+  }
+  return pieces;
 };
 
 /** A stroke bound to the content it marks. */

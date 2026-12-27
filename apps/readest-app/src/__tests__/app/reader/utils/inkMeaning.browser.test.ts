@@ -512,6 +512,39 @@ describe('a drawing keeps its meaning when the text is laid out again', () => {
     expect(shaft!.at(-1)![0], 'it leads to the one on the right').toBeGreaterThan(PAGE.width / 2);
   });
 
+  it('the head of a curved arrow that gets much longer', async () => {
+    const { layOut, boxOf, draw, shown } = await setup();
+    layOut(14, 20);
+    const [from, to] = [middleOf(boxOf('considering')), middleOf(boxOf('daisies'))];
+    const [across, down] = [to[0] - from[0], to[1] - from[1]];
+    // Bowed to one side by a third of its length.
+    const curve = Array.from({ length: 25 }, (_, i): Point => {
+      const [t, bow] = [i / 24, (4 / 3) * (i / 24) * (1 - i / 24)];
+      return [from[0] + across * t - down * bow, from[1] + down * t + across * bow];
+    });
+    draw(curve, ...arrow(curve.at(-4)!, to).slice(1));
+    /** How far each side of the head is turned from the line, in radians. */
+    const turns = () => {
+      const [shaft, ...head] = shown().map(([piece]) => piece!);
+      const tip = shaft!.at(-1)!;
+      const way = ([x, y]: Point) => Math.atan2(y - tip[1], x - tip[0]);
+      const back = way(shaft!.findLast((point) => far(point, tip) > 8)!);
+      return head.map((barb) => {
+        const turn = way(barb[0]!) - back;
+        return Math.atan2(Math.sin(turn), Math.cos(turn));
+      });
+    };
+    const drawn = turns();
+    const length = chordLength(shown()[0]![0]!);
+
+    layOut(25, 190);
+
+    expect(chordLength(shown()[0]![0]!), 'it is longer').toBeGreaterThan(length * 2);
+    turns().forEach((turn, i) =>
+      expect(Math.abs(turn - drawn[i]!), 'a side of the head turned').toBeLessThan(0.12),
+    );
+  });
+
   it('looks up no more text for a mark that almost closes', async () => {
     const { doc, boxOf, draw } = await setup();
     const { left, top } = boxOf('stupid');

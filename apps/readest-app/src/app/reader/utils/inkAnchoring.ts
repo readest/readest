@@ -177,6 +177,21 @@ const isHeadOf = (ink: InkPoint[], line: InkPoint[], lineHeight: number) =>
     );
   });
 
+/** The angle at which a line comes to its end at `head`, from the straight way between its ends. */
+const slantOf = (
+  line: InkPoint[],
+  head: InkPoint[],
+  [from, to]: [InkPoint, InkPoint],
+  lineHeight: number,
+) => {
+  const [start, end] = [line[0]!, line.at(-1)!];
+  const path = reachOf(head, start) < reachOf(head, end) ? line : [...line].reverse();
+  const tip = path[0]!;
+  const back = path.find((point) => chordOf([tip, point]) > lineHeight / 2) ?? path.at(-1)!;
+  const angle = (a: InkPoint, b: InkPoint) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  return Math.round((angle(back, tip) - angle(from, to)) * 1e3) / 1e3;
+};
+
 const isCharacter = (range: Range) =>
   range.startContainer === range.endContainer &&
   range.startContainer.nodeType === Node.TEXT_NODE &&
@@ -782,10 +797,13 @@ export const createInkAnchoring = (
       // Drawn at the line's end as it is now, which may have moved since the line was drawn.
       const end = farEndOf(to!);
       const far = end ? roundPoints(toAnchorBox([end], box))[0]! : to!.ends[1];
+      const ends: [InkPoint, InkPoint] = [to!.ends[0], far];
+      // It can be the other side of the head that was found, not the line.
+      const slant = to!.slant ?? slantOf(line.ink, ink, ends, lineHeight);
       return {
         anchor: anchor!,
         shape: 'link',
-        to: { ...to!, ends: [to!.ends[0], far] },
+        to: { ...to!, ends, slant },
         points: toAnchorBox(ink, box),
       };
     }
@@ -796,8 +814,10 @@ export const createInkAnchoring = (
     if (!pinned) return null;
     const { edge: _edge, ...rest } = shaft.stroke;
     const drawing = rest.session;
+    const to = pinned.to!;
     return {
       ...pinned,
+      to: { ...to, slant: slantOf(shaft.ink, ink, to.ends, lineHeight) },
       points: toAnchorBox(ink, endBoxOf(pinned.anchor)!),
       changes: [{ ...rest, ...pinned }],
       ...(drawing && { joins: { drawing, scale: 1 } }),
@@ -1029,6 +1049,30 @@ export const createInkAnchoring = (
     return [Math.max(least, Math.min(x, most)), frame.top + at[1] * frame.unit];
   };
 
+  /**
+   * The box of the range's lines in each column they are in, and the text's edge
+   * there on a bracket's side. A range over several paragraphs has their boxes too, which
+   * don't come in the order of the lines, so it is their place that tells which.
+   */
+  const spanColumns = (range: Range, side: 'spanL' | 'spanR') => {
+    const first = boxOf(range)!;
+    const edge = side === 'spanL' ? first.left : first.left + first.width;
+    const columns = new Map<number, { left: number; rects: AnchorBox[] }>();
+    for (const rect of [...range.getClientRects()].map(toWindowBox)) {
+      if (!rect.width && !rect.height) continue;
+      const at = columnAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      // Not told apart in vertical text, or while the page is zoomed.
+      if (!at) return [{ ...first, edge }];
+      const column = columns.get(at.column) ?? { left: at.left, rects: [] };
+      columns.set(at.column, { ...column, rects: [...column.rects, rect] });
+    }
+    const found = [...columns.values()];
+    return found.map(({ left, rects }) => {
+      // Its last line can be a short one, so the edge is as far from the column as in the first.
+      return { ...columnBox(rects)!, edge: edge + left - found[0]!.left };
+    });
+  };
+
   const place = (stroke: Pinned): InkPoint[][] | null => {
     const range = stroke.anchor ? resolve(stroke.anchor) : null;
     const lines = range ? linesOf(range) : [];
@@ -1042,14 +1086,14 @@ export const createInkAnchoring = (
         return [toPage(fitFromBox(stroke.points, box))];
       case 'spanL':
       case 'spanR':
-        return [toPage(fromSpan(stroke.points, box, lines[0]!.height, shape))];
+        return fromSpan(stroke.points, spanColumns(range!, shape), lines[0]!.height).map(toPage);
       case 'link': {
         const own = ownBoxOf(range!)!;
         const target = stroke.to && farEndOf(stroke.to);
         const ink = fromAnchorBox(stroke.points, own);
         if (!target) return [toPage(ink)];
         const ends = fromAnchorBox(stroke.to!.ends, own) as [InkPoint, InkPoint];
-        return [toPage(moveEnd(ink, ends, target))];
+        return [toPage(moveEnd(ink, ends, target, stroke.to!.slant))];
       }
       default:
         // As pinned: a note by the character's own box (see characterBox).
@@ -1163,7 +1207,9 @@ export const createInkAnchoring = (
           !other || (other.rect.left === own.rect.left && other.rect.top === own.rect.top);
         return isSame ? [own] : [own, other];
       }
-      const lines = shape === 'flow' ? flowLinesOf(resolve(anchor!)!) : [];
+      const range = resolve(anchor!)!;
+      const isSpan = shape === 'spanL' || shape === 'spanR';
+      const lines = shape === 'flow' ? flowLinesOf(range) : isSpan ? spanColumns(range, shape) : [];
       if (lines.length < 2) return [own];
       const { left, top, width, height } = boundsOf(toWindow(piece));
       const [x, y] = [left + width / 2, top + height / 2];
