@@ -136,7 +136,7 @@ vi.mock('@/app/reader/components/BrightnessOverlay', () => ({ default: () => nul
 vi.mock('@/app/reader/components/ImageViewer', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/TableViewer', () => ({ default: () => null }));
 
-// A viewer left mounted would react to the next test's settings too.
+// A viewer left mounted restyles through the shared `setStyles` when its loading timer fires.
 afterEach(cleanup);
 
 // `useFoliateEvents` binds its handlers once, when the view is created, so
