@@ -41,6 +41,7 @@ const createFeedArticleMatcher = (feed: RssFeed) => {
     if (itemBookHashes.has(book.hash)) return true;
     const identifier = book.metadata?.identifier;
     if (identifier && itemIdentifiers.has(identifier)) return true;
+    if (identifier) return false;
     const inFeedGroup =
       !!trimmedTitle && (book.groupId === feedGroupId || book.groupName === feed.title);
     if (inFeedGroup && book.title && itemTitles.has(book.title)) return true;
@@ -97,9 +98,10 @@ export async function removeFeedAndPurgeBooks(
   }
 
   const feedBooks = findBooksForFeed(feed, library);
-  const feedBookHashes = new Set(feedBooks.map((b) => b.hash));
+  const purgedBookHashes = new Set<string>();
 
   for (const book of feedBooks) {
+    let purged = true;
     if (appService) {
       try {
         if (isLoggedIn) {
@@ -114,20 +116,24 @@ export async function removeFeedAndPurgeBooks(
       } catch (error) {
         // One unreadable/undeletable article book must not strand the rest of
         // the removal (mirrors deleteAllBooks).
+        purged = false;
         console.error('Failed to purge feed book:', book.hash, error);
       }
     }
-    useBookDataStore.getState().clearBookData(book.hash);
+    if (purged) {
+      purgedBookHashes.add(book.hash);
+      useBookDataStore.getState().clearBookData(book.hash);
+    }
   }
 
-  if (feedBookHashes.size > 0) {
+  if (purgedBookHashes.size > 0) {
     const remaining = useLibraryStore
       .getState()
-      .library.filter((book) => !feedBookHashes.has(book.hash));
+      .library.filter((book) => !purgedBookHashes.has(book.hash));
     useLibraryStore.getState().setLibrary(remaining);
     if (appService) {
       try {
-        await appService.saveLibraryBooks(remaining, { replace: true });
+        await appService.saveLibraryBooks(remaining);
       } catch (error) {
         console.error('Failed to persist library after removing feed:', feedId, error);
       }

@@ -626,7 +626,10 @@ describe('newsletter purge and removal (#9348)', () => {
       expect(useFeedStore.getState().feeds).toHaveLength(0);
     });
     await waitFor(() => {
-      expect(useLibraryStore.getState().library.map((b) => b.hash)).toEqual([ownedBook.hash]);
+      expect(useLibraryStore.getState().library.map((b) => b.hash)).toEqual([
+        book1.hash,
+        ownedBook.hash,
+      ]);
     });
 
     expect(deleteBookSpy).toHaveBeenCalledWith(
@@ -964,5 +967,141 @@ describe('newsletter purge and removal (#9348)', () => {
     expect(survivingBConfig.progress).toEqual([3, 10]);
     expect(survivingBConfig.location).toBe('epubcfi(/6/6!/2/4)');
     expect(useBookDataStore.getState().getBookData(bookB.hash)).not.toBeNull();
+  });
+
+  test('title match does not purge a user-owned book with a mismatching identifier', async () => {
+    const fs = new MemoryFs();
+    const settings = makeSettings();
+    const feed = makeFeed();
+    const articleBook = makeArticleBook('11111111111111111111111111111111', feed);
+    const userBookSameTitle: Book = {
+      hash: '88888888888888888888888888888888',
+      format: 'EPUB',
+      title: feed.items[0]!.title,
+      author: 'Other Author',
+      groupId: md5Fingerprint(feed.title),
+      groupName: feed.title,
+      createdAt: 1000,
+      updatedAt: 1500,
+      downloadedAt: 1000,
+      uploadedAt: null,
+      deletedAt: null,
+      metadata: {
+        title: feed.items[0]!.title,
+        author: 'Other Author',
+        language: 'en',
+        identifier: 'isbn:9780143127741',
+      },
+    };
+
+    await seedBookFiles(fs, articleBook, settings);
+    await seedBookFiles(fs, userBookSameTitle, settings);
+
+    const service = new TestAppService(fs, [feed]);
+    useFeedStore.setState({ feeds: [feed], hydrated: true });
+    useLibraryStore.getState().setLibrary([articleBook, userBookSameTitle]);
+
+    expect(isFeedArticleBook(userBookSameTitle, [feed])).toBe(false);
+
+    await removeFeedAndPurgeBooks(feed.id, {
+      appService: service as unknown as AppService,
+      isLoggedIn: false,
+    });
+
+    expect(useLibraryStore.getState().getBookByHash(articleBook.hash)).toBeUndefined();
+    expect(useLibraryStore.getState().getBookByHash(userBookSameTitle.hash)).toBeDefined();
+    expect(await fs.exists(`${userBookSameTitle.hash}/config.json`, 'Books')).toBe(true);
+  });
+
+  test('a book whose purge fails retains its library row and bookData', async () => {
+    const fs = new MemoryFs();
+    const settings = makeSettings();
+    const feed = makeFeed({
+      items: [
+        {
+          id: 'post-1',
+          title: 'Article One',
+          link: 'https://example.substack.com/p/one',
+          read: true,
+        },
+        {
+          id: 'post-2',
+          title: 'Article Two',
+          link: 'https://example.substack.com/p/two',
+          read: true,
+        },
+      ],
+    });
+    const book1 = makeArticleBook('11111111111111111111111111111111', feed, {
+      title: 'Article One',
+    });
+    const book2 = makeArticleBook('22222222222222222222222222222222', feed, {
+      title: 'Article Two',
+    });
+    await seedBookFiles(fs, book1, settings);
+    await seedBookFiles(fs, book2, settings);
+
+    const service = new TestAppService(fs, [feed]);
+    const realDeleteBook = service.deleteBook.bind(service);
+    vi.spyOn(service, 'deleteBook').mockImplementation(async (book, action) => {
+      if (book.hash === book1.hash) throw new Error('EACCES: locked');
+      return realDeleteBook(book, action);
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    useFeedStore.setState({ feeds: [feed], hydrated: true });
+    useLibraryStore.getState().setLibrary([book1, book2]);
+    useBookDataStore.setState({
+      booksData: {
+        [book1.hash]: {
+          id: book1.hash,
+          book: book1,
+          file: null,
+          config: { progress: [8, 10], updatedAt: 2000 },
+          bookDoc: null,
+          isFixedLayout: false,
+        },
+        [book2.hash]: {
+          id: book2.hash,
+          book: book2,
+          file: null,
+          config: { progress: [5, 10], updatedAt: 2000 },
+          bookDoc: null,
+          isFixedLayout: false,
+        },
+      },
+    });
+
+    await removeFeedAndPurgeBooks(feed.id, {
+      appService: service as unknown as AppService,
+      isLoggedIn: false,
+    });
+
+    expect(useLibraryStore.getState().getBookByHash(book1.hash)).toBeDefined();
+    expect(useBookDataStore.getState().getBookData(book1.hash)).not.toBeNull();
+    expect(useLibraryStore.getState().getBookByHash(book2.hash)).toBeUndefined();
+    expect(useBookDataStore.getState().getBookData(book2.hash)).toBeNull();
+    errorSpy.mockRestore();
+  });
+
+  test('removeFeedAndPurgeBooks saves library using merge path instead of replace', async () => {
+    const fs = new MemoryFs();
+    const settings = makeSettings();
+    const feed = makeFeed();
+    const articleBook = makeArticleBook('11111111111111111111111111111111', feed);
+    await seedBookFiles(fs, articleBook, settings);
+
+    const service = new TestAppService(fs, [feed]);
+    useFeedStore.setState({ feeds: [feed], hydrated: true });
+    useLibraryStore.getState().setLibrary([articleBook]);
+
+    await removeFeedAndPurgeBooks(feed.id, {
+      appService: service as unknown as AppService,
+      isLoggedIn: false,
+    });
+
+    expect(service.savedLibraryCalls.length).toBeGreaterThan(0);
+    const lastCall = service.savedLibraryCalls[service.savedLibraryCalls.length - 1]!;
+    expect(lastCall.options?.replace).not.toBe(true);
   });
 });
