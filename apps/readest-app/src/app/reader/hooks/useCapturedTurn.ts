@@ -714,6 +714,19 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     schedulePreparedCaptureRef.current = schedulePreparedCapture;
     cancelPreparedCaptureScheduleRef.current = cancelPreparedCaptureSchedule;
 
+    // Whether a section can show on a captured page. Those are at most two pages
+    // from the one in view, which a preview scrolls away from.
+    const isInReach = (section: Element | null | undefined) => {
+      const cell = document.getElementById(`gridcell-${bookKey}`)?.getBoundingClientRect();
+      if (!section || !cell || isFixedLayout()) return true;
+      const { left, right } = section.getBoundingClientRect();
+      const { size, previewShift = 0 } = view.renderer;
+      const reach = size * 2 - 1;
+      return !(
+        left + previewShift >= cell.right + reach || right + previewShift <= cell.left - reach
+      );
+    };
+
     // Each turn redraws every highlight on the new page unchanged, so compare
     // the overlay markup rather than react to each draw. This also catches a
     // deleted highlight, which emits no event. Order matters: later children
@@ -727,7 +740,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
         const markup = markupOf(overlay);
         if (overlayMarkup.get(overlay) === markup) continue;
         overlayMarkup.set(overlay, markup);
-        changed = true;
+        changed ||= isInReach(overlay);
       }
       if (!changed) return;
       invalidatePagePixels();
@@ -759,7 +772,8 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     // swallow the swipe, so the first capture after the touch drops it instead.
     // `loadingdone` also fires when a font fails to load.
     const fontObservers = new Map<FontFaceSet, AbortController>();
-    const handleBookFontsSettled = () => {
+    const handleBookFontsSettled = (doc: Document) => {
+      if (!isInReach(doc.defaultView?.frameElement)) return;
       if (isLayeredTurnTouchActive(bookKey)) {
         fontsSettledUnderTouch = true;
         return;
@@ -777,7 +791,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
           if (!fontObservers.has(fonts)) {
             const observer = new AbortController();
             const { signal } = observer;
-            fonts.addEventListener('loadingdone', handleBookFontsSettled, { signal });
+            fonts.addEventListener('loadingdone', () => handleBookFontsSettled(doc), { signal });
             fontObservers.set(fonts, observer);
           }
         }
@@ -789,7 +803,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
         if (!overlay || overlayMarkup.has(overlay)) continue;
         overlayMarkup.set(overlay, markupOf(overlay));
         overlayObserver.observe(overlay, { childList: true });
-        drawn ||= overlay.querySelector(':scope > :not(defs)') !== null;
+        drawn ||= isInReach(overlay) && overlay.querySelector(':scope > :not(defs)') !== null;
       }
       for (const [fonts, observer] of fontObservers) {
         if (renderedFonts.has(fonts)) continue;
@@ -803,7 +817,13 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     // Coalesce the renderer's noisy lifecycle into one post-paint capture and
     // discard any result whose generation changed while native work ran.
     const handleCapturedSurfaceChange = (event: Event) => {
-      if (observeRenderedSurfaces() || event.type !== 'relocate') invalidatePagePixels();
+      const drawn = observeRenderedSurfaces();
+      // A section loaded in the background, away from the captured pages
+      if ((event as CustomEvent).detail?.samePages) {
+        schedulePreparedCapture();
+        return;
+      }
+      if (drawn || event.type !== 'relocate') invalidatePagePixels();
       invalidateAndSchedulePreparedCapture();
     };
     observeRenderedSurfaces();

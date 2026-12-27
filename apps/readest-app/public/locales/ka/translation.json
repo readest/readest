@@ -2709,7 +2709,6 @@
   "Previous Match": "წინა დამთხვევა",
   "Extend Selection": "მონიშვნის გაფართოება",
   "Pattern not found: {{term}}": "შაბლონი ვერ მოიძებნა: {{term}}",
-  "Ignore publisher font names": "გამომცემლის შრიფტების სახელების უგულებელყოფა",
   "Automatic": "ავტომატური",
   "Couldn't play this voice": "ამ ხმის დაკვრა ვერ მოხერხდა",
   "Female": "ქალი",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "გამოტოვებს უკვე მოძიებულ თავებს",
   "Reading Voice": "კითხვის ხმა",
   "Change Speaker": "მოსაუბრის შეცვლა",
-  "Installing…": "ინსტალირდება…"
+  "Installing…": "ინსტალირდება…",
+  "Narration unavailable, reading with another voice": "თხრობა მიუწვდომელია, იკითხება სხვა ხმით",
+  "Playing the audiobook without text highlighting": "აუდიოწიგნი უკრავს ტექსტის მარკირების გარეშე",
+  "The audiobook's length doesn't match this book's narration": "აუდიოწიგნის ხანგრძლივობა არ ემთხვევა ამ წიგნის თხრობას",
+  "The audiobook's format can't be played on this device": "აუდიოწიგნის ფორმატის დაკვრა ამ მოწყობილობაზე შეუძლებელია"
 }

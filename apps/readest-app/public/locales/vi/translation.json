@@ -2638,7 +2638,6 @@
   "Previous Match": "Kết quả trước",
   "Extend Selection": "Mở rộng vùng chọn",
   "Pattern not found: {{term}}": "Không tìm thấy mẫu: {{term}}",
-  "Ignore publisher font names": "Bỏ qua tên phông chữ của nhà xuất bản",
   "Automatic": "Tự động",
   "Couldn't play this voice": "Không thể phát giọng đọc này",
   "Female": "Nữ",
@@ -3257,5 +3256,9 @@
   "Skips chapters already searched": "Bỏ qua các chương đã tìm",
   "Reading Voice": "Giọng đọc chính",
   "Change Speaker": "Đổi người nói",
-  "Installing…": "Đang cài đặt…"
+  "Installing…": "Đang cài đặt…",
+  "Narration unavailable, reading with another voice": "Không có lời kể, đang đọc bằng giọng khác",
+  "Playing the audiobook without text highlighting": "Đang phát sách nói mà không tô sáng văn bản",
+  "The audiobook's length doesn't match this book's narration": "Thời lượng sách nói không khớp với lời kể của sách này",
+  "The audiobook's format can't be played on this device": "Không thể phát định dạng của sách nói trên thiết bị này"
 }

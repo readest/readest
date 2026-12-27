@@ -2709,7 +2709,6 @@
   "Previous Match": "முந்தைய பொருத்தம்",
   "Extend Selection": "தேர்வை நீட்டு",
   "Pattern not found: {{term}}": "வடிவம் கிடைக்கவில்லை: {{term}}",
-  "Ignore publisher font names": "பதிப்பாளரின் எழுத்துருப் பெயர்களைப் புறக்கணி",
   "Automatic": "தானியங்கி",
   "Couldn't play this voice": "இந்தக் குரலை இயக்க முடியவில்லை",
   "Female": "பெண்",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "ஏற்கனவே தேடிய அத்தியாயங்களைத் தவிர்க்கும்",
   "Reading Voice": "வாசிப்புக் குரல்",
   "Change Speaker": "பேசுபவரை மாற்று",
-  "Installing…": "நிறுவப்படுகிறது…"
+  "Installing…": "நிறுவப்படுகிறது…",
+  "Narration unavailable, reading with another voice": "விவரிப்பு கிடைக்கவில்லை, வேறு குரலில் வாசிக்கப்படுகிறது",
+  "Playing the audiobook without text highlighting": "உரை சிறப்பித்தல் இல்லாமல் ஆடியோபுக் இயங்குகிறது",
+  "The audiobook's length doesn't match this book's narration": "ஆடியோபுக்கின் நீளம் இந்தப் புத்தகத்தின் விவரிப்புடன் பொருந்தவில்லை",
+  "The audiobook's format can't be played on this device": "ஆடியோபுக்கின் வடிவத்தை இந்தச் சாதனத்தில் இயக்க முடியாது"
 }

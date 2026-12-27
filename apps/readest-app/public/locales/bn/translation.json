@@ -2709,7 +2709,6 @@
   "Previous Match": "পূর্ববর্তী মিল",
   "Extend Selection": "নির্বাচন বাড়ান",
   "Pattern not found: {{term}}": "প্যাটার্ন পাওয়া যায়নি: {{term}}",
-  "Ignore publisher font names": "প্রকাশকের ফন্টের নাম উপেক্ষা করুন",
   "Automatic": "স্বয়ংক্রিয়",
   "Couldn't play this voice": "এই কণ্ঠস্বরটি চালানো যায়নি",
   "Female": "মহিলা",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "আগে খোঁজা অধ্যায়গুলো বাদ দেয়",
   "Reading Voice": "পাঠের কণ্ঠ",
   "Change Speaker": "বক্তা পরিবর্তন করুন",
-  "Installing…": "ইনস্টল হচ্ছে…"
+  "Installing…": "ইনস্টল হচ্ছে…",
+  "Narration unavailable, reading with another voice": "বর্ণনা উপলব্ধ নেই, অন্য কণ্ঠস্বরে পড়া হচ্ছে",
+  "Playing the audiobook without text highlighting": "টেক্সট হাইলাইট ছাড়াই অডিওবুক চলছে",
+  "The audiobook's length doesn't match this book's narration": "অডিওবুকের দৈর্ঘ্য এই বইয়ের বর্ণনার সাথে মেলে না",
+  "The audiobook's format can't be played on this device": "এই ডিভাইসে অডিওবুকের ফরম্যাট চালানো যায় না"
 }

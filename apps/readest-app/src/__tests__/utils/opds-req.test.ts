@@ -466,6 +466,33 @@ describe('opdsReq', () => {
       expect(headers['Origin']).toBe('');
     });
 
+    it('lets the caller cut the HEAD probe off, but only while it runs', async () => {
+      const probe = (signal: AbortSignal) =>
+        probeAuth('https://opds.example.com/feed', 'alice', 's3cret', false, {}, false, signal);
+      const fetchSignal = () => (tauriFetchMock.mock.lastCall![1] as RequestInit).signal!;
+
+      const running = new AbortController();
+      tauriFetchMock.mockImplementationOnce(
+        (_url, { signal }) =>
+          new Promise((_, reject) => signal.addEventListener('abort', () => reject('cancelled'))),
+      );
+      const cutOff = probe(running.signal);
+      running.abort();
+      await expect(cutOff).rejects.toBe('cancelled');
+
+      // The HTTP plugin keeps listening after a request is done, and cancelling
+      // it then rejects where nobody can catch it.
+      const finished = new AbortController();
+      tauriFetchMock.mockResolvedValue(makeResponse({ status: 200 }));
+      await probe(finished.signal);
+      finished.abort();
+      expect(fetchSignal().aborted).toBe(false);
+
+      tauriFetchMock.mockClear();
+      await expect(probe(finished.signal)).rejects.toThrow();
+      expect(tauriFetchMock).not.toHaveBeenCalled();
+    });
+
     it('verifies TLS certificates unless the catalog allows self-signed ones', async () => {
       tauriFetchMock.mockResolvedValue(makeResponse({ status: 200, body: '<feed/>' }));
       const url = 'https://opds.example.com/feed';

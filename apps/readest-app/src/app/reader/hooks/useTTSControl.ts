@@ -22,6 +22,7 @@ import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording
 import { getTTSTargetLang } from '@/services/translators/utils';
 import { DEFAULT_PARAGRAPH_GAP_SEC, TTSLoopState } from '@/services/tts/TTSController';
 import { scaleGapForRate } from '@/services/tts/gap';
+import { MEDIA_OVERLAY_VOICE_ID } from '@/services/tts/mediaOverlay';
 import { eventDispatcher } from '@/utils/event';
 import { MEDIA_HIGHLIGHT_KEY } from '@/utils/shortcutKeys';
 import { genSSMLRaw, parseSSMLLang } from '@/utils/ssml';
@@ -52,6 +53,11 @@ import {
   placesScrolledFollow,
   showsPagesAround,
 } from '../utils/followRange';
+import {
+  getNarrationProblemMessage,
+  isLastingNarrationProblem,
+  isPassingNarrationProblem,
+} from '../utils/narrationProblem';
 
 interface UseTTSControlProps {
   bookKey: string;
@@ -62,6 +68,10 @@ interface UseTTSControlProps {
 // one sentence is sounding. Fine enough that the turn is not noticeably late,
 // coarse enough to cost nothing next to the audio clock it reads.
 const PAGE_FOLLOW_INTERVAL_MS = 200;
+
+// The lasting narration problems told since the app started, by book, pairing
+// and problem: a reader who leaves the book as it is hears of one once.
+const toldNarrationProblems = new Set<string>();
 
 // A wheel tick's scroll starts within a frame or two, even under load.
 const WHEEL_SCROLL_MS = 300;
@@ -122,6 +132,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // initializing when the user turns read aloud off is cancelled (and never
   // blocks the next start).
   const startGenerationRef = useRef(0);
+  // Counts the voices picked, so that a slow narration retry gives way to one.
+  const voicePickRef = useRef(0);
   // Whether the start under way is to wait for Play. The player shows before
   // the voices are ready, and there is nothing yet for the controller to pause.
   // null once it has the text, and without a start.
@@ -1153,6 +1165,39 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     [appService],
   );
 
+  // The book's narration can't be used, and another voice has started (#9711).
+  const tellNarrationProblem = (
+    ttsController: TTSController,
+    playsAudiobook = ttsController.narrationActive,
+  ) => {
+    const problem = ttsController.narrationProblem;
+    if (!problem) return;
+    if (isLastingNarrationProblem(problem)) {
+      const { book, config } = getBookData(bookKey) ?? {};
+      const told = `${book?.hash}-${config?.audiobook?.createdAt}-${problem}`;
+      if (toldNarrationProblems.has(told)) return;
+      toldNarrationProblems.add(told);
+    }
+    const canRetry = isPassingNarrationProblem(problem) && !playsAudiobook;
+    eventDispatcher.dispatch('toast', {
+      type: 'warning',
+      message: getNarrationProblemMessage(_, problem, playsAudiobook),
+      ...(canRetry
+        ? { action: { label: _('Retry'), onClick: () => retryNarration(ttsController) } }
+        : {}),
+    });
+  };
+
+  const retryNarration = async (ttsController: TTSController) => {
+    const voicePick = voicePickRef.current;
+    const found = await ttsController.retryNarration();
+    // Stopped, the book closed, or another voice picked, meanwhile.
+    if (ttsControllerRef.current !== ttsController || !ttsController.isViewAttached) return;
+    if (voicePickRef.current !== voicePick) return;
+    if (found) handleSetVoice(MEDIA_OVERLAY_VOICE_ID, ttsController.ttsLang);
+    tellNarrationProblem(ttsController, found);
+  };
+
   // handleTTSSpeak / handleTTSStop (plain functions, registered once at mount via closure)
   const handleTTSSpeak = async (event: CustomEvent) => {
     const { bookKey: ttsBookKey, range, index, oneTime = false } = event.detail;
@@ -1253,8 +1298,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         ttsController.bookKey = bookKey;
         ttsController.pairedAudiobook = bookData.config?.audiobook;
         const { book } = bookData;
-        ttsController.loadOverlayRecording = () =>
-          loadOverlayRecording(appService, book, view.book, bookData.config?.audiobook);
+        ttsController.loadOverlayRecording = (askServer) =>
+          loadOverlayRecording(appService, book, view.book, bookData.config?.audiobook, askServer);
         ttsControllerRef.current = ttsController;
         setTtsController(ttsController);
         ttsSessionManager.claim(bookKey, ttsController, {
@@ -1360,6 +1405,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             },
           );
           ttsController.setTargetLang(getTTSTargetLang(getViewSettings(bookKey), bookData.book));
+          tellNarrationProblem(ttsController);
         } else {
           // Nothing to speak: roll back the optimistic playing state.
           setIsPlaying(false);
@@ -1624,7 +1670,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // eslint-disable-next-line react-hooks/exhaustive-deps
   // `resume`: read on with the new voice even though reading is stopped (a
   // voice preview stopped it).
-  const handleSetVoice = useCallback(
+  const applyVoice = useCallback(
     throttle(async (voice: string, lang: string, resume?: boolean) => {
       const ttsController = ttsControllerRef.current;
       if (ttsController) {
@@ -1649,6 +1695,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     }, 3000),
     [],
   );
+
+  const handleSetVoice = (voice: string, lang: string, resume?: boolean) => {
+    // Counted now: the throttle may hold the change back for up to 3 s.
+    voicePickRef.current++;
+    applyVoice(voice, lang, resume);
+  };
 
   const handleGetVoices = async (
     lang: string,

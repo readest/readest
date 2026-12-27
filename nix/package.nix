@@ -24,6 +24,7 @@
 , fetchurl
 , runCommand
 , libglvnd
+, libayatana-appindicator
 ,
 }:
 let
@@ -106,7 +107,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     # Regenerate whenever pnpm-lock.yaml changes: the nix-deps-check workflow
     # fails on pull requests that change the lockfile and prints the expected
     # hash in its log.
-    hash = "sha256-J8MEP1O6yABKXad9xgH2BVHJ38IDQ4O5ekWCF4/Tktw=";
+    hash = "sha256-OJX5ltm+GO7DZzrm6w7S3eYICw/l+stq4QGZfmiTISs=";
     pnpmInstallFlags = [
       # Increase number of fetch attempts to work around timeout issues on slow
       # networks: "TimeoutError: The operation was aborted due to timeout".
@@ -126,6 +127,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # The CEF runtime instead of wry (see src-tauri/Cargo.toml).
   buildFeatures = [ "cef" ];
   buildNoDefaultFeatures = true;
+  # Tauri starts in src-tauri here and takes the turso plugin for the frontend
+  # folder, so it compares that plugin's @tauri-apps/api with our tauri crate.
+  tauriBuildFlags = [ "--ignore-version-mismatches" ];
   # The test binaries link libcef.so, which the build sandbox cannot load; the
   # Rust unit tests run in the pull-request workflow (`pnpm test:rust`).
   doCheck = false;
@@ -189,6 +193,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
     librsvg
     openssl
     glib-networking
+    # Tauri 2.13 also counts the tray icon of the Windows build here, and stops
+    # without this library.
+    libayatana-appindicator
   ] ++ linuxDependencies.cef ++ [
     # TTS
     gst_all_1.gstreamer

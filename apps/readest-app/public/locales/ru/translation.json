@@ -2851,7 +2851,6 @@
   "Previous Match": "Предыдущее совпадение",
   "Extend Selection": "Расширить выделение",
   "Pattern not found: {{term}}": "Шаблон не найден: {{term}}",
-  "Ignore publisher font names": "Игнорировать названия шрифтов издателя",
   "Automatic": "Автоматически",
   "Couldn't play this voice": "Не удалось воспроизвести этот голос",
   "Female": "Женский",
@@ -3503,5 +3502,9 @@
   "Skips chapters already searched": "Пропускает уже просмотренные главы",
   "Reading Voice": "Голос чтения",
   "Change Speaker": "Изменить говорящего",
-  "Installing…": "Установка…"
+  "Installing…": "Установка…",
+  "Narration unavailable, reading with another voice": "Озвучка недоступна, читает другой голос",
+  "Playing the audiobook without text highlighting": "Аудиокнига воспроизводится без выделения текста",
+  "The audiobook's length doesn't match this book's narration": "Длительность аудиокниги не совпадает с озвучкой этой книги",
+  "The audiobook's format can't be played on this device": "Формат аудиокниги не воспроизводится на этом устройстве"
 }

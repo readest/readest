@@ -2638,7 +2638,6 @@
   "Previous Match": "Kecocokan sebelumnya",
   "Extend Selection": "Perluas pilihan",
   "Pattern not found: {{term}}": "Pola tidak ditemukan: {{term}}",
-  "Ignore publisher font names": "Abaikan nama font penerbit",
   "Automatic": "Otomatis",
   "Couldn't play this voice": "Tidak dapat memutar suara ini",
   "Female": "Perempuan",
@@ -3257,5 +3256,9 @@
   "Skips chapters already searched": "Melewati bab yang sudah dicari",
   "Reading Voice": "Suara Pembaca",
   "Change Speaker": "Ubah Pembicara",
-  "Installing…": "Menginstal…"
+  "Installing…": "Menginstal…",
+  "Narration unavailable, reading with another voice": "Narasi tidak tersedia, dibacakan dengan suara lain",
+  "Playing the audiobook without text highlighting": "Memutar buku audio tanpa penyorotan teks",
+  "The audiobook's length doesn't match this book's narration": "Durasi buku audio tidak cocok dengan narasi buku ini",
+  "The audiobook's format can't be played on this device": "Format buku audio tidak dapat diputar di perangkat ini"
 }

@@ -2709,7 +2709,6 @@
   "Previous Match": "Oldingi moslik",
   "Extend Selection": "Tanlovni kengaytirish",
   "Pattern not found: {{term}}": "Namuna topilmadi: {{term}}",
-  "Ignore publisher font names": "Nashriyot shrift nomlarini e’tiborsiz qoldirish",
   "Automatic": "Avtomatik",
   "Couldn't play this voice": "Bu ovozni ijro etib boʻlmadi",
   "Female": "Ayol",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "Allaqachon qidirilgan boblarni oʻtkazib yuboradi",
   "Reading Voice": "Oʻqish ovozi",
   "Change Speaker": "Gapirayotganni oʻzgartirish",
-  "Installing…": "Oʻrnatilmoqda…"
+  "Installing…": "Oʻrnatilmoqda…",
+  "Narration unavailable, reading with another voice": "Ovozli oʻqish mavjud emas, boshqa ovozda oʻqilmoqda",
+  "Playing the audiobook without text highlighting": "Audiokitob matn belgilanmasdan ijro etilmoqda",
+  "The audiobook's length doesn't match this book's narration": "Audiokitob davomiyligi ushbu kitobning ovozli oʻqishiga mos kelmaydi",
+  "The audiobook's format can't be played on this device": "Audiokitob formatini ushbu qurilmada ijro etib boʻlmaydi"
 }

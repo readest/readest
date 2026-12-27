@@ -101,9 +101,12 @@ export class HandwritingEditor {
     return () => this.listeners.delete(fn);
   }
 
-  addStroke(page: string, stroke: InkStroke) {
+  /** Adds a stroke, and in the same step puts in the `changes` it makes to others on its page. */
+  addStroke(page: string, stroke: InkStroke, changes: InkStroke[] = []) {
     if (stroke.points.length === 0) return;
-    this.commit(new Map([[page, [...this.strokes(page), stroke]]]));
+    const changed = new Map(changes.map((change) => [change.id, change]));
+    const strokes = this.strokes(page).map((other) => changed.get(other.id) ?? other);
+    this.commit(new Map([[page, [...strokes, stroke]]]));
   }
 
   /** Gives strokes a color, on whichever pages they are; returns the pages changed. */

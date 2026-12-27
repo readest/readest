@@ -2709,7 +2709,6 @@
   "Previous Match": "مورد قبلی",
   "Extend Selection": "گسترش انتخاب",
   "Pattern not found: {{term}}": "الگو پیدا نشد: {{term}}",
-  "Ignore publisher font names": "نادیده گرفتن نام قلم‌های ناشر",
   "Automatic": "خودکار",
   "Couldn't play this voice": "پخش این صدا ممکن نشد",
   "Female": "زن",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "از فصل‌های جست‌وجوشده می‌گذرد",
   "Reading Voice": "صدای خواندن",
   "Change Speaker": "تغییر گوینده",
-  "Installing…": "در حال نصب…"
+  "Installing…": "در حال نصب…",
+  "Narration unavailable, reading with another voice": "روایت در دسترس نیست، با صدای دیگری خوانده می‌شود",
+  "Playing the audiobook without text highlighting": "کتاب صوتی بدون برجسته‌سازی متن پخش می‌شود",
+  "The audiobook's length doesn't match this book's narration": "مدت کتاب صوتی با روایت این کتاب مطابقت ندارد",
+  "The audiobook's format can't be played on this device": "قالب کتاب صوتی در این دستگاه قابل پخش نیست"
 }

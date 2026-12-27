@@ -2780,7 +2780,6 @@
   "Previous Match": "Potrivirea anterioară",
   "Extend Selection": "Extinde selecția",
   "Pattern not found: {{term}}": "Model negăsit: {{term}}",
-  "Ignore publisher font names": "Ignoră numele fonturilor editorului",
   "Automatic": "Automat",
   "Couldn't play this voice": "Vocea nu a putut fi redată",
   "Female": "Feminină",
@@ -3421,5 +3420,9 @@
   "Skips chapters already searched": "Omite capitolele deja căutate",
   "Reading Voice": "Vocea de citire",
   "Change Speaker": "Schimbă cine vorbește",
-  "Installing…": "Se instalează…"
+  "Installing…": "Se instalează…",
+  "Narration unavailable, reading with another voice": "Narațiunea nu este disponibilă, se citește cu altă voce",
+  "Playing the audiobook without text highlighting": "Se redă cartea audio fără evidențierea textului",
+  "The audiobook's length doesn't match this book's narration": "Durata cărții audio nu corespunde narațiunii acestei cărți",
+  "The audiobook's format can't be played on this device": "Formatul cărții audio nu poate fi redat pe acest dispozitiv"
 }

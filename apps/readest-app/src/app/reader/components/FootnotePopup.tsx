@@ -501,7 +501,11 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
         keepTextAlignment(doc);
         mountWhiteTransparencyFilter(doc);
         mountDarkMonochromeFilter(doc, getThemeCode().fg);
-        mountAdditionalFonts(doc, isCJKLang(bookData.book?.primaryLanguage));
+        mountAdditionalFonts(
+          doc,
+          isCJKLang(bookData.book?.primaryLanguage),
+          getViewSettings(bookKey)!,
+        );
         getLoadedFonts().forEach((font) => {
           mountCustomFont(doc, font);
         });

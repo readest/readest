@@ -2642,7 +2642,6 @@
   "Previous Match": "上一個符合項目",
   "Extend Selection": "擴展選取範圍",
   "Pattern not found: {{term}}": "找不到符合項目：{{term}}",
-  "Ignore publisher font names": "忽略出版方字型名稱",
   "Automatic": "自動",
   "Couldn't play this voice": "無法播放此語音",
   "Female": "女聲",
@@ -3257,5 +3256,9 @@
   "Skips chapters already searched": "略過已尋找過的章節",
   "Reading Voice": "朗讀聲音",
   "Change Speaker": "變更說話者",
-  "Installing…": "正在安裝…"
+  "Installing…": "正在安裝…",
+  "Narration unavailable, reading with another voice": "有聲朗讀無法使用，正在以其他語音朗讀",
+  "Playing the audiobook without text highlighting": "正在播放有聲書，不醒目標示文字",
+  "The audiobook's length doesn't match this book's narration": "有聲書的長度與本書的有聲朗讀不符",
+  "The audiobook's format can't be played on this device": "此裝置無法播放該有聲書的格式"
 }

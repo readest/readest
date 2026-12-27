@@ -2709,7 +2709,6 @@
   "Previous Match": "Föregående träff",
   "Extend Selection": "Utöka markering",
   "Pattern not found: {{term}}": "Mönstret hittades inte: {{term}}",
-  "Ignore publisher font names": "Ignorera utgivarens typsnittsnamn",
   "Automatic": "Automatisk",
   "Couldn't play this voice": "Det gick inte att spela upp rösten",
   "Female": "Kvinnlig",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "Hoppar över kapitel som redan sökts",
   "Reading Voice": "Uppläsningsröst",
   "Change Speaker": "Ändra vem som talar",
-  "Installing…": "Installerar…"
+  "Installing…": "Installerar…",
+  "Narration unavailable, reading with another voice": "Berättarrösten är inte tillgänglig, en annan röst läser upp",
+  "Playing the audiobook without text highlighting": "Ljudboken spelas upp utan textmarkering",
+  "The audiobook's length doesn't match this book's narration": "Ljudbokens längd stämmer inte med bokens inspelade uppläsning",
+  "The audiobook's format can't be played on this device": "Ljudbokens format kan inte spelas upp på den här enheten"
 }
