@@ -166,6 +166,7 @@ export const reconcileBookOrbitBooks = (input: {
 }): {
   upserts: Book[];
   tombstoneHashes: string[];
+  refreshed: Set<string>;
   replacedPairs: Array<{ from: Book; to: Book }>;
 } => {
   const { cards, library, now } = input;
@@ -181,6 +182,7 @@ export const reconcileBookOrbitBooks = (input: {
   }
 
   const upserts: Book[] = [];
+  const refreshed = new Set<string>();
   const tombstoneHashes: string[] = [];
   const seenBookIds = new Set<number>();
   const matchedHashes = new Set<string>();
@@ -245,8 +247,26 @@ export const reconcileBookOrbitBooks = (input: {
       const title = keepMetadata ? existing.title : serverTitle;
       const author = keepMetadata ? existing.author : serverAuthor;
       const tags = keepMetadata ? existing.tags : serverTags;
-      const progress = existing.progress ?? serverProgress;
-      const nextStatus = existing.readingStatus ?? readingStatus;
+      // A removed download has downloadedAt: null and can still have local progress.
+      const catalogOnly =
+        existing.metadata?.bookOrbitSource === source &&
+        isBookOrbitOnly(existing) &&
+        existing.downloadedAt === undefined &&
+        !existing.filePath &&
+        !existing.readingStatusUpdatedAt;
+      const reset =
+        card.readingProgress === 0 ||
+        (card.readingProgress === null && card.readStatus?.status === 'unread');
+      const progress =
+        catalogOnly && (serverProgress || reset)
+          ? serverProgress
+          : (existing.progress ?? serverProgress);
+      const nextStatus =
+        existing.readingStatusUpdatedAt && !existing.deletedAt
+          ? existing.readingStatus
+          : catalogOnly
+            ? (readingStatus ?? existing.readingStatus)
+            : (existing.readingStatus ?? readingStatus);
 
       const sameSubject = Array.isArray(existing.metadata?.subject)
         ? stringArrayEqual(existing.metadata.subject, serverSubjects)
@@ -260,12 +280,16 @@ export const reconcileBookOrbitBooks = (input: {
       const nextFormat = existing.downloadedAt ? existing.format : format;
       const audiobookFlagChanged =
         Boolean(existing.metadata?.bookOrbitHasAudiobook) !== hasAudiobook;
+      const readingChanged =
+        existing.progress?.[0] !== progress?.[0] ||
+        existing.progress?.[1] !== progress?.[1] ||
+        existing.readingStatus !== nextStatus;
+      if (catalogOnly && readingChanged) refreshed.add(hash);
       const rowChanged =
         existing.title !== title ||
         existing.author !== author ||
         existing.format !== nextFormat ||
-        existing.progress !== progress ||
-        existing.readingStatus !== nextStatus ||
+        readingChanged ||
         (existing.deletedAt ?? null) !== null ||
         existing.metadata?.bookOrbitSource !== source ||
         existing.metadata?.bookOrbitFileHash !== fileHash;
@@ -361,7 +385,7 @@ export const reconcileBookOrbitBooks = (input: {
     ({ from, to }) => !matchedHashes.has(from.hash) && from.hash !== to.hash,
   );
 
-  return { upserts, tombstoneHashes, replacedPairs };
+  return { upserts, tombstoneHashes, replacedPairs, refreshed };
 };
 
 export const downloadBookOrbitCover = async (
@@ -474,17 +498,26 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     }
   }
 
+  // Another window may have downloaded and read a catalog entry since this shelf loaded.
+  const saved = initial.refreshed.size ? await appService.loadLibraryBooks() : [];
   const latestBo = useSettingsStore.getState().settings.bookorbit;
   if (gen !== syncGeneration || !latestBo?.enabled || !latestBo.syncLibrary) return;
 
   const live = useLibraryStore.getState();
   if (!live.libraryLoaded) return;
+  const merged = new Map(live.library.map((book) => [book.hash, book]));
+  for (const book of saved) {
+    if (!initial.refreshed.has(book.hash)) continue;
+    const local = merged.get(book.hash);
+    if (local && isBookOrbitOnly(local) && book.updatedAt > local.updatedAt) {
+      merged.set(book.hash, book);
+    }
+  }
   const { upserts, tombstoneHashes, replacedPairs } = reconcileBookOrbitBooks({
     cards,
-    library: live.library,
+    library: saved.length ? Array.from(merged.values()) : live.library,
     now,
   });
-  const merged = new Map(live.library.map((book) => [book.hash, book]));
   for (const book of upserts) merged.set(book.hash, { ...book, ...coverMap.get(book.hash) });
   for (const hash of tombstoneHashes) {
     const existing = merged.get(hash);

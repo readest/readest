@@ -97,6 +97,44 @@ const makeCard = (overrides: Partial<BookOrbitBookCard> = {}): BookOrbitBookCard
 });
 
 describe('BookOrbit bookshelf sync', () => {
+  it('refreshes progress only while the book is an untouched catalog entry', () => {
+    const card = makeCard({
+      title: "Alice's Adventures in Wonderland",
+      authors: ['Lewis Carroll'],
+      files: [
+        { id: 101, format: 'epub', role: 'primary', fileHash: 'c3fb0267501e739bcaba03de24d1d974' },
+      ],
+      readingProgress: 0,
+      readStatus: { status: 'unread' },
+    });
+    const sync = (library: Book[]) =>
+      reconcileBookOrbitBooks({ cards: [card], library, now: 3000 }).upserts;
+    const initial = sync([]);
+    card.readingProgress = 60;
+    card.readStatus = { status: 'reading' };
+    const reading = sync(initial);
+    expect(reading[0]).toMatchObject({ progress: [60, 100], readingStatus: 'reading' });
+    expect(sync(reading)).toEqual([]);
+
+    card.readingProgress = 75;
+    expect(sync(reading)[0]?.progress).toEqual([75, 100]);
+    delete card.readingProgress;
+    expect(sync(reading)).toEqual([]);
+
+    card.readStatus = { status: 'unread' };
+    card.readingProgress = null;
+    expect(sync(reading)[0]).toMatchObject({ progress: undefined, readingStatus: 'unread' });
+    card.readingProgress = 0;
+    expect(sync(reading)[0]).toMatchObject({ progress: undefined, readingStatus: 'unread' });
+    expect(sync([{ ...reading[0]!, downloadedAt: null }])).toEqual([]);
+    card.readStatus = { status: 'reading' };
+    const cleared = { ...reading[0]!, readingStatus: undefined, readingStatusUpdatedAt: 2000 };
+    expect(sync([cleared])).toEqual([]);
+    expect(
+      sync([{ ...cleared, deletedAt: 2000, downloadedAt: null, progress: null }])[0]?.readingStatus,
+    ).toBe('reading');
+  });
+
   it('round-trips ebook source identifiers and ignores invalid strings', () => {
     const src = makeBookOrbitEbookSource(12, 34);
     expect(parseBookOrbitEbookSource(src)).toEqual({ bookId: 12, fileId: 34 });
@@ -379,6 +417,7 @@ describe('BookOrbit bookshelf sync against the store', () => {
   const makeAppService = () =>
     ({
       exists: vi.fn(async () => true),
+      loadLibraryBooks: vi.fn(async () => []),
       saveLibraryBooks: vi.fn(async () => {}),
       saveSettings: vi.fn(async () => {}),
     }) as unknown as AppService;
@@ -392,6 +431,35 @@ describe('BookOrbit bookshelf sync against the store', () => {
       } as SystemSettings,
     });
   };
+
+  it('keeps progress saved by another window after it downloaded the book', async () => {
+    enableSync();
+    const hash = 'c3fb0267501e739bcaba03de24d1d974';
+    const stub = makeBook({
+      hash,
+      title: "Alice's Adventures in Wonderland",
+      author: 'Lewis Carroll',
+      progress: [5, 100],
+      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101', bookOrbitFileHash: hash }),
+    });
+    useLibraryStore.setState({ library: [stub], libraryLoaded: true });
+    server.cards = [
+      makeCard({
+        title: stub.title,
+        authors: [stub.author],
+        readingProgress: 12,
+        files: [{ id: 101, format: 'epub', role: 'primary', fileHash: hash }],
+      }),
+    ];
+    const app = makeAppService();
+    app.loadLibraryBooks = async () => [
+      { ...stub, downloadedAt: 150, updatedAt: 200, progress: [37, 100] },
+    ];
+    await syncBookOrbitLibrary(app);
+    expect(app.saveLibraryBooks).toHaveBeenCalledWith([
+      expect.objectContaining({ downloadedAt: 150, progress: [37, 100] }),
+    ]);
+  });
 
   it('keys a new entry by the file hash from the catalog, so a local copy is not listed twice', async () => {
     enableSync();
