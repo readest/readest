@@ -3,9 +3,9 @@ import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 
-const DWELL_MS = 500;
-// The mocked reading frame is 1000x1000; the corner zone is capped at 50px, so
-// (970,970) sits in the bottom-right and (30,30) in the top-left.
+const DWELL_MS = 1000;
+// The mocked page is 1000x1000 with no margins, where the outer 16px of the
+// corner count: (990,990) is in the bottom-right one and (10,10) in the top-left.
 const VW = 1000;
 
 const h = vi.hoisted(() => ({
@@ -98,6 +98,8 @@ const doc = {
 const setSelection = (valid: boolean) => {
   const node = document.createTextNode('selected text');
   currentSel = {
+    anchorNode: node,
+    anchorOffset: 0,
     focusNode: node,
     focusOffset: 0,
     isCollapsed: !valid,
@@ -159,7 +161,7 @@ afterEach(() => {
 describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
   test('turns to the next page when a signal dwells in the bottom-right corner', async () => {
     const { result } = setup();
-    pointerMove(result, 970, 970);
+    pointerMove(result, 990, 990);
     await advance();
 
     expect(h.view.next).toHaveBeenCalledTimes(1);
@@ -168,7 +170,7 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
 
   test('turns to the previous page (not goLeft) in the top-left corner', async () => {
     const { result } = setup();
-    pointerMove(result, 30, 30);
+    pointerMove(result, 10, 10);
     await advance();
 
     expect(h.view.prev).toHaveBeenCalledTimes(1);
@@ -187,7 +189,7 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
 
   test('does not turn until the dwell has elapsed', async () => {
     const { result } = setup();
-    pointerMove(result, 970, 970);
+    pointerMove(result, 990, 990);
     await vi.advanceTimersByTimeAsync(DWELL_MS - 100);
 
     expect(h.view.next).not.toHaveBeenCalled();
@@ -195,7 +197,7 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
 
   test('cancels the turn if the pointer leaves the corner before the dwell', async () => {
     const { result } = setup();
-    pointerMove(result, 970, 970); // arms
+    pointerMove(result, 990, 990); // arms
     pointerMove(result, 500, 500); // leaves the corner -> disengage
     await advance();
 
@@ -204,12 +206,12 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
 
   test('turns one page per engagement and does not repeat while held', async () => {
     const { result } = setup();
-    pointerMove(result, 970, 970);
+    pointerMove(result, 990, 990);
     await advance();
     expect(h.view.next).toHaveBeenCalledTimes(1);
 
     // Still held in the same corner: no travel, so no disengage and no re-arm.
-    result.current.handlePointerMove(doc, 0, { clientX: 970, clientY: 970 } as PointerEvent);
+    result.current.handlePointerMove(doc, 0, { clientX: 990, clientY: 990 } as PointerEvent);
     result.current.handleSelectionchange(doc, 0);
     await advance();
     expect(h.view.next).toHaveBeenCalledTimes(1);
@@ -217,12 +219,12 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
 
   test('re-arms after the pointer leaves the corner and returns', async () => {
     const { result } = setup();
-    pointerMove(result, 970, 970);
+    pointerMove(result, 990, 990);
     await advance();
     expect(h.view.next).toHaveBeenCalledTimes(1);
 
     pointerMove(result, 500, 500); // leave
-    pointerMove(result, 970, 970); // return
+    pointerMove(result, 990, 990); // return
     await advance();
     expect(h.view.next).toHaveBeenCalledTimes(2);
   });
@@ -236,20 +238,21 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
     expect(h.view.next).not.toHaveBeenCalled();
   });
 
-  test('a drag into the page margin turns the page', async () => {
+  test('a drag that slips past the end of a line keeps the page', async () => {
     const { result } = setup({ top: 20, right: 20, bottom: 20, left: 20 });
     pointerMove(result, 990, 500);
     await advance();
 
-    expect(h.view.next).toHaveBeenCalledTimes(1);
+    expect(h.view.next).not.toHaveBeenCalled();
+    expect(result.current.turnHint).toBe(null);
   });
 
   test('a mouse only turns the page while a button is held', async () => {
     const { result } = setup();
     pointerMove(result, 500, 500);
     result.current.handlePointerMove(doc, 0, {
-      clientX: 970,
-      clientY: 970,
+      clientX: 990,
+      clientY: 990,
       pointerType: 'mouse',
       buttons: 0,
     } as PointerEvent);
@@ -257,8 +260,8 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
     expect(h.view.next).not.toHaveBeenCalled();
 
     result.current.handlePointerMove(doc, 0, {
-      clientX: 970,
-      clientY: 970,
+      clientX: 990,
+      clientY: 990,
       pointerType: 'mouse',
       buttons: 1,
     } as PointerEvent);
@@ -274,11 +277,11 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
     const { result } = setup();
     result.current.handleTouchStart();
     setSelection(true);
-    caretRect = { left: 970, right: 970, top: 965, bottom: 975 };
+    caretRect = { left: 990, right: 990, top: 985, bottom: 995 };
     result.current.handleNativeTouchMove(930, 930, doc);
-    result.current.handleNativeTouchMove(970, 970, doc);
+    result.current.handleNativeTouchMove(990, 990, doc);
     result.current.handleSelectionchange(doc, 0);
-    result.current.handleNativeTouchMove(970, 970, doc);
+    result.current.handleNativeTouchMove(990, 990, doc);
     // The browser takes the gesture over for scrolling while the finger keeps
     // dragging into the corner.
     result.current.handlePointerCancel(doc, 0, {} as PointerEvent);
@@ -289,7 +292,7 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
 
   test('pointercancel off Android ends the gesture: no turn, no mark left behind', async () => {
     const { result } = setup();
-    pointerMove(result, 970, 970);
+    pointerMove(result, 990, 990);
     // On web the browser fires pointercancel + touchcancel and never pointerup
     // or touchend, so this is the only chance to drop the pending turn.
     result.current.handlePointerCancel(doc, 0, {} as PointerEvent);
@@ -313,8 +316,8 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
       buttons: 1,
     } as PointerEvent);
     result.current.handlePointerMove(doc, 0, {
-      clientX: 970,
-      clientY: 970,
+      clientX: 990,
+      clientY: 990,
       pointerType: 'mouse',
       buttons: 1,
     } as PointerEvent);
@@ -325,7 +328,7 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
 
   test('releasing the pointer drops a pending turn', async () => {
     const { result } = setup();
-    pointerMove(result, 970, 970);
+    pointerMove(result, 990, 990);
     await vi.advanceTimersByTimeAsync(DWELL_MS - 100);
     await result.current.handlePointerUp(doc, 0);
     await advance();
@@ -336,7 +339,7 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
   test('does not auto-turn in scrolled mode', async () => {
     h.viewSettings = { scrolled: true };
     const { result } = setup();
-    pointerMove(result, 970, 970);
+    pointerMove(result, 990, 990);
     await advance();
 
     expect(h.view.next).not.toHaveBeenCalled();
@@ -348,23 +351,23 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
     result.current.handlePointerDown(doc, 0, {
       pointerType: 'touch',
       button: 0,
-      clientX: 970,
-      clientY: 970,
+      clientX: 990,
+      clientY: 990,
     } as PointerEvent);
     // Finger drift during the hold, before the long press produces a selection.
     // A pointermove is not a drag; travelling past the slop is.
     result.current.handlePointerMove(doc, 0, {
-      clientX: 969,
-      clientY: 969,
+      clientX: 989,
+      clientY: 989,
       pointerType: 'touch',
     } as PointerEvent);
     setSelection(true);
-    caretRect = { left: 970, right: 970, top: 965, bottom: 975 };
+    caretRect = { left: 990, right: 990, top: 985, bottom: 995 };
     result.current.handleSelectionchange(doc, 0);
     // The finger now just rests where the long press left it.
     result.current.handlePointerMove(doc, 0, {
-      clientX: 970,
-      clientY: 970,
+      clientX: 990,
+      clientY: 990,
       pointerType: 'touch',
     } as PointerEvent);
     await advance();
@@ -378,8 +381,8 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
     // The long-press that made the selection, then a finger that just sits
     // there: moves, but no selectionchange while dragging.
     result.current.handleSelectionchange(doc, 0);
-    result.current.handlePointerMove(doc, 0, { clientX: 970, clientY: 970 } as PointerEvent);
-    result.current.handlePointerMove(doc, 0, { clientX: 970, clientY: 970 } as PointerEvent);
+    result.current.handlePointerMove(doc, 0, { clientX: 990, clientY: 990 } as PointerEvent);
+    result.current.handlePointerMove(doc, 0, { clientX: 990, clientY: 990 } as PointerEvent);
     await advance();
 
     expect(h.view.next).not.toHaveBeenCalled();
@@ -393,10 +396,21 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
     expect(h.view.next).not.toHaveBeenCalled();
   });
 
-  test('the selection caret is also an engagement signal', async () => {
+  test('a selection that reaches the corner does not turn while the pointer is elsewhere', async () => {
     const { result } = setup();
     pointerMove(result, 500, 500); // a drag is under way
-    caretMove(result, 970, 970); // and its caret reaches the corner
+    caretMove(result, 990, 990); // and its end is at the last character
+    await advance();
+
+    expect(h.view.next).not.toHaveBeenCalled();
+  });
+
+  test('turns when the selection follows a pointer that already rests in the corner', async () => {
+    const { result } = setup();
+    setSelection(true);
+    result.current.handlePointerMove(doc, 0, { clientX: 900, clientY: 900 } as PointerEvent);
+    result.current.handlePointerMove(doc, 0, { clientX: 990, clientY: 990 } as PointerEvent);
+    result.current.handleSelectionchange(doc, 0);
     await advance();
 
     expect(h.view.next).toHaveBeenCalledTimes(1);
@@ -404,31 +418,18 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
 
   test('a caret parked in the corner by a long-press does not turn', async () => {
     const { result } = setup();
-    caretMove(result, 970, 970);
+    caretMove(result, 990, 990);
     await advance();
 
     expect(h.view.next).not.toHaveBeenCalled();
-  });
-
-  test('measures corners against the content-inset reading area', async () => {
-    // A 100px inset shrinks the frame to [100,900]: (770,770) is 130px in from
-    // that corner and stays mid-text, while (870,870) is inside the inset corner.
-    const { result } = setup({ top: 100, right: 100, bottom: 100, left: 100 });
-    pointerMove(result, 770, 770);
-    await advance();
-    expect(h.view.next).not.toHaveBeenCalled();
-
-    pointerMove(result, 870, 870);
-    await advance();
-    expect(h.view.next).toHaveBeenCalledTimes(1);
   });
 
   test('maps the pointer through the iframe offset (multi-column page)', async () => {
-    // The iframe is scrolled into a later column: a pointer at clientX=1670 maps
-    // to window x=970 (1670-700), landing in the bottom-right corner.
+    // The iframe is scrolled into a later column: a pointer at clientX=1690 maps
+    // to window x=990 (1690-700), landing in the bottom-right corner.
     frameOffset = { left: -700, top: 0 };
     const { result } = setup();
-    pointerMove(result, 1670, 970);
+    pointerMove(result, 1690, 990);
     await advance();
 
     expect(h.view.next).toHaveBeenCalledTimes(1);
@@ -436,10 +437,10 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
 });
 
 describe('iPadOS native handle drag (#6226)', () => {
-  const startDrag = () => {
+  const startDrag = (insets = ZERO_INSETS) => {
     h.appService = { isAndroidApp: false, isIOSApp: true, isMobile: true };
     h.osPlatform = 'ios';
-    const hook = setup();
+    const hook = setup(insets);
     // WebKit delivers the start, then withholds DOM moves AND the end.
     hook.result.current.handleTouchStart();
     setSelection(true);
@@ -447,29 +448,54 @@ describe('iPadOS native handle drag (#6226)', () => {
     return hook;
   };
 
-  const dragToEdge = (result: Handlers, x = 990) => {
+  const dragToCorner = (result: Handlers, x = 990, y = 990) => {
     // Native coordinates are device pixels; iPad's CSS viewport is scaled.
     const dpr = window.devicePixelRatio;
     result.current.handleNativeTouchMove(500 * dpr, 500 * dpr, doc);
-    result.current.handleNativeTouchMove(x * dpr, 500 * dpr, doc);
+    result.current.handleNativeTouchMove(x * dpr, y * dpr, doc);
     result.current.handleSelectionchange(doc, 0);
-    result.current.handleNativeTouchMove(x * dpr, 500 * dpr, doc);
+    result.current.handleNativeTouchMove(x * dpr, y * dpr, doc);
   };
 
-  test('keeps the edge dwell through WebKit pointer cancellation', async () => {
+  test('keeps the corner dwell through WebKit pointer cancellation', async () => {
     vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
-    areaRect = { left: 20, top: 20, right: 980, bottom: 980, width: 960, height: 960 };
     const { result } = startDrag();
-    dragToEdge(result);
+    dragToCorner(result);
     result.current.handlePointerCancel(doc, 0, {} as PointerEvent);
     await advance();
     expect(h.view.next).toHaveBeenCalledTimes(1);
   });
 
+  // A handle hangs off its line, so the finger holding one is below the text it
+  // selects: near the page corner while the selection ends at the last character.
+  const handleHeldAt = async (belowLine: number, x: number, y: number) => {
+    areaRect = { left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844 };
+    const { result } = startDrag({ top: 64, right: 18, bottom: 44, left: 18 });
+    caretRect = { left: 200, right: 200, top: 390, bottom: 410 };
+    const dpr = window.devicePixelRatio;
+    result.current.handleNativeTouchMove(203 * dpr, (400 + belowLine) * dpr, doc);
+    result.current.handleNativeTouchMove(x * dpr, y * dpr, doc);
+    result.current.handleSelectionchange(doc, 0);
+    result.current.handleNativeTouchMove(x * dpr, y * dpr, doc);
+    await advance();
+    return h.view.next.mock.calls.length;
+  };
+
+  test('a handle held on the last character keeps the page', async () => {
+    expect(await handleHeldAt(25, 374, 808)).toBe(0);
+  });
+
+  test('a handle dragged on into the corner turns it', async () => {
+    expect(await handleHeldAt(25, 382, 838)).toBe(1);
+  });
+
+  test('a finger that starts away from the old selection is not on its handle', async () => {
+    expect(await handleHeldAt(300, 382, 830)).toBe(1);
+  });
+
   test('native release cancels the dwell even without a DOM touchend', async () => {
-    areaRect = { left: 20, top: 20, right: 980, bottom: 980, width: 960, height: 960 };
     const { result } = startDrag();
-    dragToEdge(result);
+    dragToCorner(result);
     result.current.handleTouchEnd();
     await advance();
     expect(h.view.next).not.toHaveBeenCalled();
@@ -477,9 +503,8 @@ describe('iPadOS native handle drag (#6226)', () => {
   });
 
   test('native cancellation cancels the dwell', async () => {
-    areaRect = { left: 20, top: 20, right: 980, bottom: 980, width: 960, height: 960 };
     const { result } = startDrag();
-    dragToEdge(result);
+    dragToCorner(result);
     result.current.handleTouchCancel();
     await advance();
     expect(h.view.next).not.toHaveBeenCalled();
@@ -498,10 +523,10 @@ describe('iPadOS native handle drag (#6226)', () => {
 
   test('native long-press jitter does not turn the page', async () => {
     const { result } = startDrag();
-    caretRect = { left: 970, right: 970, top: 965, bottom: 975 };
-    result.current.handleNativeTouchMove(969, 969, doc);
+    caretRect = { left: 990, right: 990, top: 985, bottom: 995 };
+    result.current.handleNativeTouchMove(989, 989, doc);
     result.current.handleSelectionchange(doc, 0);
-    result.current.handleNativeTouchMove(970, 970, doc);
+    result.current.handleNativeTouchMove(990, 990, doc);
     await advance();
     expect(h.view.next).not.toHaveBeenCalled();
   });

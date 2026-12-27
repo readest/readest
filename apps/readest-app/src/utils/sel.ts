@@ -1005,23 +1005,25 @@ export const isHyphenHandleBugProneRange = (range: Range, vertical = false): boo
   return blockHasGeneratedHyphens(block, vertical);
 };
 
-// Window-coordinate position of the selection focus (caret), or null. The book
+// Window-coordinate position of the caret at a DOM point, or null. The book
 // content lives in a (possibly very wide, multi-column) iframe translated by the
 // pagination offset, so map the caret from iframe space via the iframe element's
-// on-screen rect. Used by the corner auto page-turn (the caret is an engagement
-// signal) and the keyboard turn-on-cross check.
-export const focusCaretWindowPos = (doc: Document, sel: Selection): Point | null => {
-  const focusNode = sel.focusNode;
+// on-screen rect.
+export const caretWindowPos = (
+  doc: Document,
+  node: Node | null,
+  caretOffset: number,
+): Point | null => {
   const win = doc.defaultView;
-  if (!focusNode || !win) return null;
+  if (!node || !win) return null;
   let rect: DOMRect;
   try {
     const range = doc.createRange();
     const offset =
-      focusNode.nodeType === Node.TEXT_NODE
-        ? Math.min(sel.focusOffset, (focusNode.textContent ?? '').length)
-        : sel.focusOffset;
-    range.setStart(focusNode, offset);
+      node.nodeType === Node.TEXT_NODE
+        ? Math.min(caretOffset, (node.textContent ?? '').length)
+        : caretOffset;
+    range.setStart(node, offset);
     range.collapse(true);
     rect = range.getBoundingClientRect();
   } catch {
@@ -1035,6 +1037,10 @@ export const focusCaretWindowPos = (doc: Document, sel: Selection): Point | null
     y: (rect.top + rect.bottom) / 2 + (feRect?.top ?? 0),
   };
 };
+
+// The same for the selection focus, for the keyboard turn-on-cross check.
+export const focusCaretWindowPos = (doc: Document, sel: Selection): Point | null =>
+  caretWindowPos(doc, sel.focusNode, sel.focusOffset);
 
 // Rebuild a selection range between a known-good anchor and the caret at a
 // point (in `doc` viewport coordinates) — used to restore the range a
