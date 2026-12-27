@@ -162,6 +162,7 @@ const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadat
 export const reconcileBookOrbitBooks = (input: {
   cards: BookOrbitBookCard[];
   library: Book[];
+  newerSaved?: Set<Book>;
   now: number;
 }): {
   upserts: Book[];
@@ -257,12 +258,14 @@ export const reconcileBookOrbitBooks = (input: {
       const reset =
         card.readingProgress === 0 ||
         (card.readingProgress === null && card.readStatus?.status === 'unread');
-      const progress =
-        catalogOnly && (serverProgress || reset)
+      const keepReading = input.newerSaved?.has(existing);
+      const progress = keepReading
+        ? existing.progress
+        : catalogOnly && (serverProgress || reset)
           ? serverProgress
           : (existing.progress ?? serverProgress);
       const nextStatus =
-        existing.readingStatusUpdatedAt && !existing.deletedAt
+        keepReading || (existing.readingStatusUpdatedAt && !existing.deletedAt)
           ? existing.readingStatus
           : catalogOnly
             ? (readingStatus ?? existing.readingStatus)
@@ -506,17 +509,23 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
 
   const live = useLibraryStore.getState();
   if (!live.libraryLoaded) return;
-  const merged = new Map(live.library.map((book) => [book.hash, book]));
+  const merged = new Map<string, Book>();
+  for (const book of live.library) {
+    if (!book.deletedAt || !merged.has(book.hash)) merged.set(book.hash, book);
+  }
+  const newerSaved = new Set<Book>();
   for (const book of saved) {
     if (!initial.checkSaved.has(book.hash)) continue;
     const local = merged.get(book.hash);
     if (local && isBookOrbitOnly(local) && book.updatedAt > local.updatedAt) {
       merged.set(book.hash, book);
+      newerSaved.add(book);
     }
   }
   const { upserts, tombstoneHashes, replacedPairs } = reconcileBookOrbitBooks({
     cards,
-    library: saved.length ? Array.from(merged.values()) : live.library,
+    library: newerSaved.size ? Array.from(merged.values()) : live.library,
+    newerSaved,
     now,
   });
   for (const book of upserts) merged.set(book.hash, { ...book, ...coverMap.get(book.hash) });
