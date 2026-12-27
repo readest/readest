@@ -87,10 +87,14 @@ it('follows a CJK family of a font folder that another one replaced', () => {
   h.customFonts = { ...h.customFonts, getFontFamilies: () => ['一号书宋'] };
   const panel = <FontPanel bookKey='book' onRegisterReset={vi.fn()} />;
   const { rerender } = render(panel);
-  expect(screen.getAllByText('一号书宋').length).toBeGreaterThan(0);
+  // The other menus list the custom fonts too.
+  const cjkMenu = () =>
+    within(document.querySelector<HTMLElement>('[data-setting-id="settings.font.cjkFont"]')!);
+  expect(cjkMenu().queryAllByText('一号书宋')).not.toEqual([]);
 
   h.customFonts = { ...h.customFonts, folderFonts: {}, getFontFamilies: () => ['一号黑体'] };
   rerender(<FontPanel bookKey='book' onRegisterReset={vi.fn()} />);
-  expect(screen.queryAllByText('一号书宋')).toEqual([]);
+  expect(cjkMenu().queryAllByText('一号书宋')).toEqual([]);
+  expect(cjkMenu().queryAllByText('一号黑体')).not.toEqual([]);
   vi.unstubAllGlobals();
 });

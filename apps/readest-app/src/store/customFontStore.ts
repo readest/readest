@@ -112,7 +112,9 @@ const keepListedFonts = (loaded: CustomFont[], folderFonts: FontStoreState['fold
     );
     if (!listed) {
       URL.revokeObjectURL(font.blobUrl!);
-      document.getElementById(`custom-font-${font.id}`)?.remove();
+      // Not the preview of a file that replaced it at the same path.
+      const style = document.getElementById(`custom-font-${font.id}`);
+      if (style?.textContent?.includes(font.blobUrl!)) style.remove();
     }
     return listed;
   });
@@ -475,14 +477,14 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
   },
 
   loadFolderFonts: async (appService, families) => {
-    const wanted = Object.values(get().folderFonts)
-      .flatMap((fonts) => fonts ?? [])
-      .filter(
-        (font) =>
-          families.includes(font.family || font.name) &&
-          !loadingFolderFonts.has(font.id) &&
-          !get().loadedFolderFonts.some((loaded) => loaded.id === font.id),
-      );
+    const listed = Object.values(get().folderFonts).flatMap((fonts) => fonts ?? []);
+    // One folder can be inside another.
+    const wanted = [...new Map(listed.map((font) => [font.id, font])).values()].filter(
+      (font) =>
+        families.includes(font.family || font.name) &&
+        !loadingFolderFonts.has(font.id) &&
+        !get().loadedFolderFonts.some((loaded) => loaded.id === font.id),
+    );
     wanted.forEach((font) => loadingFolderFonts.add(font.id));
     const loaded = await Promise.all(
       wanted.map(async (font) => {
@@ -498,7 +500,7 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
             folderFonts: Object.fromEntries(
               Object.entries(folderFonts).map(([folder, fonts]) => [
                 folder,
-                fonts && fonts.filter((listed) => listed !== font),
+                fonts && fonts.filter(({ id }) => id !== font.id),
               ]),
             ),
           }));

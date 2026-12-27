@@ -827,6 +827,36 @@ describe('font folders', () => {
     expect(store().getLoadedFonts()).toEqual([b, expect.objectContaining({ byteSize: 2 })]);
   });
 
+  test('keeps the preview of a file that replaced the one being loaded', async () => {
+    const { appService, openFile, sizes } = createFolderService({ [folder]: ['A.ttf'] });
+    await scan(appService, [folder]);
+    let finish!: (file: File) => void;
+    openFile.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const loading = store().loadFolderFonts(appService, ['Liberation Sans']);
+    sizes['A.ttf'] = 2;
+    await scan(appService, [folder]);
+    finish(new File([await readFile(sans)], 'A.ttf'));
+    await loading;
+    expect(store().getLoadedFonts()).toEqual([]);
+    expect(document.head.textContent).toContain('asset://localhost/');
+  });
+
+  test('reads a font that two folders list only once', async () => {
+    const { appService, openFile } = createFolderService({
+      [folder]: ['Sub/A.ttf'],
+      [folder + '/Sub']: ['A.ttf'],
+    });
+    await scan(appService, [folder, folder + '/Sub']);
+    openFile.mockClear();
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    expect(openFile).toHaveBeenCalledOnce();
+    expect(store().getLoadedFonts()).toHaveLength(1);
+
+    // It stays while one of them still lists it.
+    await scan(appService, [folder]);
+    expect(store().getLoadedFonts()).toHaveLength(1);
+  });
+
   test('keeps a book in its font while the drive is unplugged', async () => {
     const drive = '/Volumes/Unplugged';
     const files: Record<string, string[]> = { [drive]: ['A.ttf'], [folder]: ['B.ttf'] };
