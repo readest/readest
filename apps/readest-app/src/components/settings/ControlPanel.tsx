@@ -792,7 +792,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
         />
         <SettingsSwitchRow
           label={_('Erase Highlights with Pen')}
-          description={_('With the eraser, or the side button on Android')}
+          description={_('Eraser, or side button on Android')}
           checked={penErasesHighlights}
           onChange={() => setPenErasesHighlights(!penErasesHighlights)}
           data-setting-id='settings.control.penErasesHighlights'
