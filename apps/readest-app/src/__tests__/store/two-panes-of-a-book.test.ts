@@ -1,0 +1,110 @@
+// Parallel Read can show one book in two panes. Each has its own look, and the
+// first one's is the book's; what is about the book itself they share.
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+
+vi.mock('@/libs/document', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/document')>()),
+  DocumentLoader: vi.fn(function () {
+    const book = { metadata: { title: 'Rain' }, sections: [], toc: [] };
+    return { open: async () => ({ book, format: 'EPUB' }) };
+  }),
+}));
+
+import { saveTTSRoles } from '@/app/reader/components/tts/saveTTSRoles';
+import { saveViewSettings } from '@/helpers/settings';
+import type { EnvConfigType } from '@/services/environment';
+import { useBookDataStore } from '@/store/bookDataStore';
+import { useLibraryStore } from '@/store/libraryStore';
+import { useProofreadStore } from '@/store/proofreadStore';
+import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import type { Book, BookConfig, ViewSettings } from '@/types/book';
+import type { SystemSettings } from '@/types/settings';
+
+const FIRST = 'rain-1';
+const SECOND = 'rain-2';
+let onDisk: BookConfig;
+const appService = {
+  loadBookContent: async () => ({ file: new File([], 'rain.epub') }),
+  resolveNativeBookFilePath: async () => null,
+  loadBookConfig: async () => structuredClone(onDisk),
+  saveBookConfig: async (_book: Book, config: BookConfig) => {
+    onDisk = structuredClone(config);
+  },
+  getBookFileStamp: async () => null,
+  loadBookCache: async () => null,
+  saveBookCache: async () => {},
+  loadBookNav: async () => null,
+  saveBookNav: async () => {},
+  saveLibraryBooks: async () => {},
+};
+const envConfig = { getAppService: async () => appService } as unknown as EnvConfigType;
+const viewOf = (key: string) => useReaderStore.getState().getViewSettings(key)!;
+const vera = { id: 'v', name: 'Vera', aliases: [], voices: {} };
+const correct = (key: string) =>
+  useProofreadStore
+    .getState()
+    .addRule(envConfig, key, { scope: 'book', pattern: 'teh', replacement: 'the' });
+
+describe('two panes of a book', () => {
+  beforeEach(async () => {
+    const viewSettings = { isGlobal: false, defaultFontSize: 16 } as ViewSettings;
+    onDisk = { viewSettings, updatedAt: 1 } as BookConfig;
+    useSettingsStore.setState({ settings: { globalViewSettings: {} } as SystemSettings });
+    const book = { hash: 'rain', format: 'EPUB', title: 'Rain', metaHash: 'm' } as Book;
+    useLibraryStore.getState().setLibrary([book]);
+    useBookDataStore.setState({ booksData: {} });
+    useReaderStore.setState({ viewStates: {}, bookKeys: [FIRST, SECOND] });
+    const { initViewState } = useReaderStore.getState();
+    await initViewState(envConfig, 'rain', FIRST, true);
+    await initViewState(envConfig, 'rain', SECOND, false);
+  });
+
+  test('share the characters, wherever they are added', async () => {
+    await saveTTSRoles(envConfig, SECOND, { enabled: true, characters: [vera] });
+    expect(viewOf(FIRST).ttsRoles?.characters).toEqual([vera]);
+    expect(onDisk.viewSettings?.ttsRoles?.characters).toEqual([vera]);
+    // The first pane's next change writes all of its settings.
+    await saveViewSettings(envConfig, FIRST, 'scrolled', true);
+    expect(onDisk.viewSettings?.ttsRoles?.characters).toEqual([vera]);
+  });
+
+  test.each([
+    ['referencePageCount', 320],
+    ['xraySpoilerFree', false],
+  ] as const)('share %s, which is the book’s', async (key, value) => {
+    await saveViewSettings(envConfig, SECOND, key, value, true, false);
+    expect(viewOf(FIRST)[key]).toBe(value);
+    expect(onDisk.viewSettings?.[key]).toBe(value);
+  });
+
+  test('share the proofreading rules, wherever they are made', async () => {
+    const { id } = await correct(SECOND);
+    expect(viewOf(FIRST).proofreadRules).toMatchObject([{ id, enabled: true }]);
+    await saveViewSettings(envConfig, FIRST, 'scrolled', true);
+    expect(onDisk.viewSettings?.proofreadRules).toMatchObject([{ id, enabled: true }]);
+    await useProofreadStore.getState().toggleRule(envConfig, FIRST, id);
+    expect(viewOf(SECOND).proofreadRules).toMatchObject([{ id, enabled: false }]);
+  });
+
+  test('keep a look of their own, and the first one’s is the book’s', async () => {
+    await saveViewSettings(envConfig, SECOND, 'defaultFontSize', 30);
+    expect(viewOf(FIRST).defaultFontSize).toBe(16);
+    await correct(SECOND);
+    expect(onDisk.viewSettings?.defaultFontSize).toBe(16);
+    await saveViewSettings(envConfig, FIRST, 'defaultFontSize', 20);
+    expect(onDisk.viewSettings?.defaultFontSize).toBe(20);
+    expect(viewOf(SECOND).defaultFontSize).toBe(30);
+  });
+
+  test('the second, loaded again, is still the second and looks the same', async () => {
+    await saveViewSettings(envConfig, SECOND, 'removeBlankLines', true);
+    useReaderStore.getState().recreateViewer(envConfig, SECOND);
+    await vi.waitFor(() => expect(viewOf(SECOND)).toBeTruthy());
+    expect(useReaderStore.getState().getViewState(SECOND)!.isPrimary).toBe(false);
+    expect(viewOf(SECOND).removeBlankLines).toBe(true);
+    useReaderStore.getState().recreateViewer(envConfig, FIRST);
+    await vi.waitFor(() => expect(viewOf(FIRST)).toBeTruthy());
+    expect(useReaderStore.getState().getViewState(FIRST)!.isPrimary).toBe(true);
+  });
+});

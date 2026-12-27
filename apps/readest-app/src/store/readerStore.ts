@@ -275,6 +275,8 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   ) => {
     const booksData = useBookDataStore.getState().booksData;
     const bookData = booksData[id];
+    // Only the first pane of a book has its look saved with the book.
+    const ownLook = reload && !isPrimary && get().viewStates[key]?.viewSettings;
     set((state) => ({
       viewStates: {
         ...state.viewStates,
@@ -532,7 +534,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             syncing: false,
             gridInsets: null,
             previewMode: false,
-            viewSettings: { ...globalViewSettings, ...configViewSettings },
+            viewSettings: ownLook || { ...globalViewSettings, ...configViewSettings },
           },
         },
       }));
@@ -724,7 +726,8 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     set((state) => withViewState(state, key, { previewMode: previewMode })),
 
   recreateViewer: (envConfig: EnvConfigType, key: string) => {
-    if (!key || get().viewStates[key]?.key !== key) return;
+    const viewState = get().viewStates[key];
+    if (!key || viewState?.key !== key) return;
     const id = key.split('-')[0]!;
     // `initViewState` already mints a fresh `viewerKey` when the reload lands,
     // which is what remounts <FoliateViewer>. Minting a second one here
@@ -734,6 +737,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     // transform chain twice. A twice-transformed stylesheet lost all its
     // font-family declarations, and the book fell back to the app font
     // (readest#5277).
-    void get().initViewState(envConfig, id, key, true, true);
+    void get().initViewState(envConfig, id, key, viewState.isPrimary, true);
   },
 }));

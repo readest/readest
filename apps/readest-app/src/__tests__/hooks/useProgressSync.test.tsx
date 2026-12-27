@@ -54,6 +54,7 @@ const h = vi.hoisted(() => {
       goToFraction: vi.fn(),
     },
     state: {
+      isPrimary: true,
       syncedConfigs: [] as unknown[] | null,
       progress: { location: 'cfi-loc' } as { location: string; fraction?: number } | null,
       viewSettings: { proofreadRules: [] } as {
@@ -108,7 +109,7 @@ vi.mock('@/store/readerStore', () => ({
     setViewSettings: h.setViewSettingsMock,
     recreateViewer: h.recreateViewerMock,
     setHoveredBookKey: vi.fn(),
-    getViewState: () => ({ previewMode: false }),
+    getViewState: () => ({ previewMode: false, isPrimary: h.state.isPrimary }),
   }),
 }));
 
@@ -802,6 +803,14 @@ describe('useProgressSync', () => {
     await pullRoles(roles, none);
     expect(h.setViewSettingsMock.mock.calls[1]![1]).toMatchObject({ ttsRoles: none });
     expect(h.recreateViewerMock).not.toHaveBeenCalled();
+  });
+
+  test('takes them in a second pane too, whose look isn’t the book’s to save', async () => {
+    h.state.isPrimary = false;
+    const roles = { enabled: true, characters: [tom], updatedAt: 200 };
+    await pullRoles(undefined, roles).finally(() => (h.state.isPrimary = true));
+    expect(h.setViewSettingsMock.mock.calls[0]![1]).toMatchObject({ ttsRoles: roles });
+    expect(h.saveConfigMock).not.toHaveBeenCalled();
   });
 
   test('saves them on the config as it is by then', async () => {
