@@ -329,13 +329,15 @@ describe('useCapturedTurn scroll-lock gate', () => {
     }
   });
 
-  // Pages of 300 px, with the one in view at 0
+  // Pages of 300 px, with the one on screen at 0. A preview moves the views.
   test.each([
-    ['four pages ahead', 1200, 0],
-    ['two pages ahead', 600, 1],
-    ['just before the page', -900, 1],
-    ['far before the page', -2400, 0],
-  ])('looks at fonts and highlights of a section %s (#9719)', async (_, left, drops) => {
+    ['three pages ahead', 900, 0, 0],
+    ['two pages ahead', 600, 0, 1],
+    ['just before the page', -900, 0, 1],
+    ['far before the page', -2400, 0, 0],
+    ['three pages ahead, previewing the next page', 600, 300, 0],
+    ['two pages ahead, previewing the page before', 900, -300, 1],
+  ])('looks at fonts and highlights of a section %s (#9719)', async (_, left, shift, drops) => {
     vi.resetModules();
     const { useCapturedTurn: useFreshCapturedTurn } = await import(
       '@/app/reader/hooks/useCapturedTurn'
@@ -343,7 +345,7 @@ describe('useCapturedTurn scroll-lock gate', () => {
     const { NativePageTurn } = await import('@/app/reader/utils/nativePageTurn');
     h.android = true;
     h.renderer.getPageTurnKey = () => 'same-page';
-    Object.assign(h.renderer, { size: 300 });
+    Object.assign(h.renderer, { size: 300, previewShift: shift });
     const cell = document.createElement('div');
     cell.id = 'gridcell-book-1';
     cell.getBoundingClientRect = () => new DOMRect(0, 0, 300, 500);
@@ -366,7 +368,7 @@ describe('useCapturedTurn scroll-lock gate', () => {
     } finally {
       unmount();
       drop.mockRestore();
-      Object.assign(h.renderer, { size: undefined });
+      Object.assign(h.renderer, { size: undefined, previewShift: undefined });
     }
   });
 

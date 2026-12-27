@@ -715,13 +715,16 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     cancelPreparedCaptureScheduleRef.current = cancelPreparedCaptureSchedule;
 
     // Whether a section can show on a captured page. Those are at most two pages
-    // away, and the view is a page off while a preview is taken.
+    // from the one in view, which a preview scrolls away from.
     const isInReach = (section: Element | null | undefined) => {
       const cell = document.getElementById(`gridcell-${bookKey}`)?.getBoundingClientRect();
       if (!section || !cell || isFixedLayout()) return true;
       const { left, right } = section.getBoundingClientRect();
-      const reach = view.renderer.size * 3;
-      return !(left >= cell.right + reach || right <= cell.left - reach);
+      const { size, previewShift = 0 } = view.renderer;
+      const reach = size * 2 - 1;
+      return !(
+        left + previewShift >= cell.right + reach || right + previewShift <= cell.left - reach
+      );
     };
 
     // Each turn redraws every highlight on the new page unchanged, so compare
