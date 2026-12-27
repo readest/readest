@@ -38,7 +38,6 @@ interface SelectModeActionsProps {
   // Queues every cloud-only book in the selection, groups included (#5244).
   onDownload: () => void;
   onOfflineAudio?: () => void;
-  audioPremium?: boolean;
   // The macOS / iPad share popover is anchored to the selected book's
   // cover (located via its data-book-hash attribute), not to this
   // button — the user's visual focus is on the cover they just tapped.
@@ -70,7 +69,6 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
   onStatus,
   onDownload,
   onOfflineAudio,
-  audioPremium,
   onSend,
   sendNearbyEnabled = false,
   onSendNearby,
@@ -189,7 +187,6 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
           >
             <TbMusicDown />
             <div>{_('Audio')}</div>
-            {audioPremium && <span className='badge badge-sm'>{_('Premium')}</span>}
           </button>
         )}
         {sendEnabled && (
