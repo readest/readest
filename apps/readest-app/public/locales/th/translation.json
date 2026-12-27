@@ -1708,7 +1708,7 @@
   "Reading aloud": "กำลังอ่านออกเสียง",
   "Open Book": "เปิดหนังสือ",
   "Stop reading aloud": "หยุดอ่านออกเสียง",
-  "Enter at least two words": "ป้อนอย่างน้อยสองคำ",
+  "Enter at least two different words": "ป้อนคำที่ต่างกันอย่างน้อยสองคำ",
   "Search failed": "การค้นหาล้มเหลว",
   "Search with regex": "ค้นหาด้วยนิพจน์ปกติ",
   "Words to find near each other": "คำที่ต้องการค้นหาให้อยู่ใกล้กัน",

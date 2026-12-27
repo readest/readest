@@ -1813,7 +1813,7 @@
   "Reading aloud": "Branje na glas",
   "Open Book": "Odpri knjigo",
   "Stop reading aloud": "Ustavi branje na glas",
-  "Enter at least two words": "Vnesite vsaj dve besedi",
+  "Enter at least two different words": "Vnesite vsaj dve različni besedi",
   "Search failed": "Iskanje ni uspelo",
   "Search with regex": "Iskanje z regularnim izrazom",
   "Words to find near each other": "Besede, ki naj bodo blizu skupaj",

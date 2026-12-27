@@ -1708,7 +1708,7 @@
   "Reading aloud": "음성 읽기 중",
   "Open Book": "책 열기",
   "Stop reading aloud": "음성 읽기 중지",
-  "Enter at least two words": "단어를 두 개 이상 입력하세요",
+  "Enter at least two different words": "서로 다른 단어를 두 개 이상 입력하세요",
   "Search failed": "검색에 실패했습니다",
   "Search with regex": "정규식으로 검색",
   "Words to find near each other": "서로 가까이에서 찾을 단어",

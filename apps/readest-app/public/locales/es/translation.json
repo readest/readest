@@ -1778,7 +1778,7 @@
   "Reading aloud": "Leyendo en voz alta",
   "Open Book": "Abrir libro",
   "Stop reading aloud": "Detener la lectura en voz alta",
-  "Enter at least two words": "Introduce al menos dos palabras",
+  "Enter at least two different words": "Introduce al menos dos palabras diferentes",
   "Search failed": "Búsqueda fallida",
   "Search with regex": "Buscar con regex",
   "Words to find near each other": "Palabras que deben aparecer cerca unas de otras",

@@ -1813,7 +1813,7 @@
   "Reading aloud": "Чтение вслух",
   "Open Book": "Открыть книгу",
   "Stop reading aloud": "Остановить чтение вслух",
-  "Enter at least two words": "Введите не менее двух слов",
+  "Enter at least two different words": "Введите не менее двух разных слов",
   "Search failed": "Не удалось выполнить поиск",
   "Search with regex": "Поиск по регулярному выражению",
   "Words to find near each other": "Слова, которые нужно найти рядом",

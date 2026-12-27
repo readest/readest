@@ -1743,7 +1743,7 @@
   "Reading aloud": "Felolvasás folyamatban",
   "Open Book": "Könyv megnyitása",
   "Stop reading aloud": "Felolvasás leállítása",
-  "Enter at least two words": "Adjon meg legalább két szót",
+  "Enter at least two different words": "Adjon meg legalább két különböző szót",
   "Search failed": "A keresés sikertelen",
   "Search with regex": "Keresés regexszel",
   "Words to find near each other": "Egymáshoz közel keresendő szavak",
