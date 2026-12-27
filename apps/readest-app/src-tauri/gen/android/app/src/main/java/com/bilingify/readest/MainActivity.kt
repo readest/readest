@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.ActionMode
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -86,6 +87,10 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
     // is an evaluateJavascript round-trip into the WebView.
     private val touchMoveThrottleMs = 100L
     private var lastTouchMoveTime = 0L
+    // The last throttled touchmove, sent late unless another touch event follows:
+    // a finger that stops sends no more of them, and the page has to know where
+    // it is.
+    private val lateTouchMoveHandler = Handler(Looper.getMainLooper())
     // #3297: on Android 14+ the window can gain focus before the WebView has
     // loaded/painted its first frame, leaving a blank screen. Force a single
     // repaint as soon as both the window has focus and the WebView exists —
@@ -217,21 +222,20 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
 
         // touchmove fires continuously; throttle its dispatch to ~10/s (each one
         // is an evaluateJavascript round-trip). down/up/cancel always go through.
-        val throttledMove = action == "touchmove" &&
-            event.eventTime - lastTouchMoveTime < touchMoveThrottleMs
+        val sinceLastMove = event.eventTime - lastTouchMoveTime
+        val throttledMove = action == "touchmove" && sinceLastMove < touchMoveThrottleMs
         if (action == "touchmove" && !throttledMove) {
             lastTouchMoveTime = event.eventTime
         }
 
-        action?.takeIf { !throttledMove }?.let { eventType ->
+        action?.let { eventType ->
             val pointerIndex = event.actionIndex
             val pointerId = event.getPointerId(pointerIndex)
             val x = event.getX(pointerIndex)
             val y = event.getY(pointerIndex)
             val pressure = event.getPressure(pointerIndex)
 
-            wv?.evaluateJavascript(
-                """
+            val script = """
                 try {
                     if (window.onNativeTouch) {
                         window.onNativeTouch({
@@ -247,9 +251,17 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
                 } catch (err) {
                     console.error('Native touch error:', err);
                 }
-                """.trimIndent(),
-                null
-            )
+                """.trimIndent()
+            lateTouchMoveHandler.removeCallbacksAndMessages(null)
+            if (throttledMove) {
+                val sendLate = Runnable {
+                    lastTouchMoveTime = SystemClock.uptimeMillis()
+                    wv?.evaluateJavascript(script, null)
+                }
+                lateTouchMoveHandler.postDelayed(sendLate, touchMoveThrottleMs - sinceLastMove)
+            } else {
+                wv?.evaluateJavascript(script, null)
+            }
         }
 
         val startsPinch = pinchRestart.startsPinch(event)
