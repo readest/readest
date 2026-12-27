@@ -50,12 +50,17 @@ vi.mock('@/app/reader/hooks/useInstantAnnotation', () => ({
     cancelInstantAnnotation: vi.fn(),
   }),
 }));
+vi.mock('@/utils/sel', async (importActual) => ({
+  ...(await importActual<typeof import('@/utils/sel')>()),
+  trimSelectionToPage: vi.fn(() => false),
+}));
 vi.mock('@/utils/misc', async (importActual) => {
   const actual = await importActual<typeof import('@/utils/misc')>();
   return { ...actual, getOSPlatform: () => h.osPlatform };
 });
 
 import { useTextSelector } from '@/app/reader/hooks/useTextSelector';
+import { trimSelectionToPage } from '@/utils/sel';
 
 type Handlers = ReturnType<typeof setup>['result'];
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -432,6 +437,65 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
     await advance();
 
     expect(h.view.next).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a drag that ends past the page on screen', () => {
+  // jsdom has no layout: the page ends after 13 characters. The rule itself is
+  // tested in sel-end-on-page.browser.test.ts.
+  const TEXT = '缘溪行，忘路之远近。忽逢桃花林，夹岸数百步。';
+  const dragPastPage = () => {
+    const p = document.createElement('p');
+    p.textContent = TEXT;
+    document.getElementById('gridcell-book-1')!.append(p);
+    const node = p.firstChild!;
+    currentSel = document.getSelection()!;
+    currentSel.setBaseAndExtent(node, 4, node, 20);
+    vi.mocked(trimSelectionToPage).mockImplementation((sel) => {
+      sel.setBaseAndExtent(node, 4, node, 13);
+      return true;
+    });
+  };
+  const SHOWN = TEXT.slice(4, 13);
+  afterEach(() => void vi.mocked(trimSelectionToPage).mockImplementation(() => false));
+
+  test('selects up to the end of the page when the mouse is released', async () => {
+    const { result } = setup();
+    pointerMove(result, 500, 500);
+    dragPastPage();
+    await result.current.handlePointerUp(doc, 0);
+    expect(currentSel!.toString()).toBe(SHOWN);
+  });
+
+  test('and when the finger is lifted', async () => {
+    h.appService = { isAndroidApp: false, isIOSApp: true, isMobile: true };
+    h.osPlatform = 'ios';
+    const { result } = setup();
+    result.current.handleTouchStart();
+    pointerMove(result, 500, 500);
+    dragPastPage();
+    result.current.handleSelectionchange(doc, 0);
+    result.current.handleTouchEnd();
+    expect(currentSel!.toString()).toBe(SHOWN);
+  });
+
+  test("and when Android's own selection handle is let go", async () => {
+    h.appService = { isAndroidApp: true, isIOSApp: false, isMobile: true };
+    h.osPlatform = 'android';
+    const { result } = setup();
+    dragPastPage();
+    result.current.handleSelectionHandleDrag(true);
+    result.current.handleSelectionchange(doc, 0);
+    result.current.handleSelectionHandleDrag(false);
+    expect(currentSel!.toString()).toBe(SHOWN);
+  });
+
+  test('a selection made without dragging keeps its end', async () => {
+    // A triple click selects the paragraph, also where it runs on.
+    const { result } = setup();
+    dragPastPage();
+    await result.current.handlePointerUp(doc, 0);
+    expect(currentSel!.toString()).toBe(TEXT.slice(4, 20));
   });
 });
 

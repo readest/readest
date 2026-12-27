@@ -23,6 +23,7 @@ import {
   rangeFromAnchorToPoint,
   repairJumpedSelectionRange,
   splitsChineseByCharacter,
+  trimSelectionToPage,
   TextSelection,
   trimNoteMarkersFromWordRange,
   trimRangeWhitespaceAroundPoint,
@@ -812,6 +813,18 @@ export const useTextSelector = (
     cancelAutoTurn();
   };
 
+  // The release of a drag: text on a page that isn't shown must not stay selected
+  // unseen. Returns whether the selection was cut.
+  const endDragOnShownPage = (doc: Document): boolean => {
+    if (!selectionDragging.current && !isHandleDragging.current) return false;
+    const sel = doc.getSelection();
+    if (isAutoTurning.current || !sel || !isValidSelection(sel)) return false;
+    if (!trimSelectionToPage(sel)) return false;
+    guardProgrammaticSelection();
+    releaseProgrammaticSelection();
+    return true;
+  };
+
   // Opens Readest's image menu for the image at the event's point, if any.
   const openImageMenu = (
     event: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>,
@@ -1211,6 +1224,7 @@ export const useTextSelector = (
     mouseSelectionAtPointerDown.current = null;
     cancelImageHold();
     doc.documentElement.classList.remove(LINK_TOUCH_HOLD_CLASS);
+    if (!crossDocRef.current) endDragOnShownPage(doc);
     endSelectionDrag();
     const mouseDoubleClick = mouseDoubleClickRef.current;
     mouseDoubleClickRef.current = null;
@@ -1350,7 +1364,12 @@ export const useTextSelector = (
   };
   // Publishes a page's selection after a selectionchange, or dismisses the
   // toolbar once the selection is gone.
-  const publishSelectionChange = (sel: Selection, index: number, wordGesture: boolean) => {
+  const publishSelectionChange = (
+    sel: Selection,
+    index: number,
+    wordGesture: boolean,
+    handlesSuppressed = false,
+  ) => {
     if (isValidSelection(sel)) {
       if (selectionPosition.current === null) {
         // Save the absolute container scroll, not `renderer.start` — the
@@ -1359,7 +1378,7 @@ export const useTextSelector = (
         // section (#873-related Android regression).
         selectionPosition.current = view?.renderer?.containerPosition ?? null;
       }
-      makeSelection(sel, index, false, false, null, wordGesture);
+      makeSelection(sel, index, false, handlesSuppressed, null, wordGesture);
     } else {
       // Selection cleared (e.g. clicking outside the selection).
       // Dismiss immediately on all platforms; invalidate pending text extraction.
@@ -1440,12 +1459,15 @@ export const useTextSelector = (
     isTouchStarted.current = false;
     isPointerDown.current = false;
     cancelInstantHold();
-    endSelectionDrag();
     const pending = pendingTouchSelection.current;
+    const cut = !!pending && endDragOnShownPage(pending.doc);
+    endSelectionDrag();
     pendingTouchSelection.current = null;
     if (!pending) return;
     const sel = pending.doc.getSelection() as Selection;
-    publishSelectionChange(sel, pending.index, isTouchWordSelection(sel));
+    // Android shows no handles of its own on a selection set from script.
+    const handlesSuppressed = cut && !!appService?.isAndroidApp;
+    publishSelectionChange(sel, pending.index, isTouchWordSelection(sel), handlesSuppressed);
   };
 
   // Android sends no touch for a drag of the WebView's own selection handles
@@ -1457,8 +1479,8 @@ export const useTextSelector = (
       isHandleDragging.current = true;
       handleTouchStart();
     } else if (!dragging && isHandleDragging.current) {
-      isHandleDragging.current = false;
       handleTouchEnd();
+      isHandleDragging.current = false;
     }
   };
 

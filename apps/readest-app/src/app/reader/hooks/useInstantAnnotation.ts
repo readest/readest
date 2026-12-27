@@ -1,6 +1,12 @@
 import { useCallback, useRef } from 'react';
 import { BookNote } from '@/types/book';
-import { Point, TextSelection, getWordRangeFromPoint, snapRangeToWords } from '@/utils/sel';
+import {
+  Point,
+  TextSelection,
+  endDragOnPage,
+  getWordRangeFromPoint,
+  snapRangeToWords,
+} from '@/utils/sel';
 import { getPdfCaretPosition, getPdfCfiRange, type PdfDrag } from '@/utils/pdfText';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
@@ -208,7 +214,7 @@ export const useInstantAnnotation = ({
       // page's text layer, detaching the start; neither can extend the range.
       if (!endPos || !startPos || !doc.body?.contains(endPos.node)) return null;
       if (!doc.body.contains(startPos.node)) return null;
-      return rangeFromPositions(doc, startPos, endPos);
+      return rangeFromPositions(doc, startPos, endDragOnPage(doc, startPos, endPos));
     },
     [bookKey, getBookData, findPositionAtPoint, rangeFromPositions],
   );

@@ -6,6 +6,7 @@ import {
   type PdfDrag,
 } from '@/utils/pdfText';
 import { findZhWord, isJiebaReady } from '@/utils/jieba';
+import { isCJKStr } from '@/utils/lang';
 
 export interface Frame {
   top: number;
@@ -638,6 +639,90 @@ export const snapRangeToWords = (range: Range): void => {
   range.setEnd(endContainer, snap(endContainer, endOffset, !isReversed));
 };
 
+type Caret = { node: Node; offset: number };
+
+// The page on screen in the coordinates of `doc`, or null in scrolled mode and in
+// fixed-layout books, where no text lies on a hidden page.
+const getPageRect = (doc: Document): DOMRect | null => {
+  const frame = doc.defaultView?.frameElement;
+  const root = frame?.getRootNode();
+  const paginator = root instanceof ShadowRoot ? root.host : null;
+  if (!frame || paginator?.localName !== 'foliate-paginator') return null;
+  if (paginator.getAttribute('flow') === 'scrolled') return null;
+  const { left, top } = frame.getBoundingClientRect();
+  const page = paginator.getBoundingClientRect();
+  return new DOMRect(page.left - left, page.top - top, page.width, page.height);
+};
+
+// Where a drag from `anchor` to `focus` ends on the page on screen. Beside a line,
+// or just past the last one, the browser finds text of the next page, which would
+// be selected unseen (#9750).
+export const endDragOnPage = (doc: Document, anchor: Caret, focus: Caret): Caret => {
+  const page = getPageRect(doc);
+  if (!page) return focus;
+  const char = doc.createRange();
+  const isShown = (text: Text, at: number) => {
+    char.setStart(text, at);
+    char.setEnd(text, at + 1);
+    const rect = char.getBoundingClientRect();
+    const x = (rect.left + rect.right) / 2;
+    const y = (rect.top + rect.bottom) / 2;
+    return x > page.left && x < page.right && y > page.top && y < page.bottom;
+  };
+
+  const range = doc.createRange();
+  range.setStart(anchor.node, anchor.offset);
+  const forward = range.comparePoint(focus.node, focus.offset) >= 0;
+  if (forward) range.setEnd(focus.node, focus.offset);
+  else range.setStart(focus.node, focus.offset);
+  // Nearly always; spares a drag the walk below on every move
+  const last = forward ? focus.offset - 1 : focus.offset;
+  if (focus.node.nodeType === Node.TEXT_NODE && focus.node.textContent![last]?.trim()) {
+    if (isShown(focus.node as Text, last)) return focus;
+  }
+
+  const texts: Text[] = [];
+  const walker = doc.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  for (let node: Node | null = walker.currentNode; node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE && range.intersectsNode(node)) texts.push(node as Text);
+  }
+  if (forward) texts.reverse();
+  // From the end of the drag back to the first character on the page
+  let passed = false;
+  for (const text of texts) {
+    const from = text === range.startContainer ? range.startOffset : 0;
+    const to = text === range.endContainer ? range.endOffset : text.length;
+    for (let i = from; i < to; i++) {
+      const at = forward ? to - 1 - (i - from) : i;
+      if (!text.data[at]!.trim()) continue;
+      if (isShown(text, at)) return passed ? { node: text, offset: forward ? at + 1 : at } : focus;
+      passed = true;
+    }
+  }
+  return focus;
+};
+
+// End a dragged selection on the page on screen. A word that the end of the page
+// cuts stays whole, except in Chinese and Japanese, where characters are picked
+// one by one. Returns whether the selection was cut.
+export const trimSelectionToPage = (sel: Selection): boolean => {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = sel;
+  const doc = anchorNode?.ownerDocument;
+  if (!doc || !focusNode) return false;
+  const focus = { node: focusNode, offset: focusOffset };
+  const { node, offset } = endDragOnPage(doc, { node: anchorNode, offset: anchorOffset }, focus);
+  if (node === focusNode && offset === focusOffset) return false;
+  const word = doc.createRange();
+  word.selectNodeContents(node);
+  const { endContainer, endOffset } = sel.getRangeAt(0);
+  const forward = endContainer === focusNode && endOffset === focusOffset;
+  if (forward) word.setEnd(node, offset);
+  else word.setStart(node, offset);
+  if (!isCJKStr(node.textContent![forward ? offset - 1 : offset]!)) snapRangeToWords(word);
+  sel.setBaseAndExtent(anchorNode, anchorOffset, node, forward ? word.endOffset : word.startOffset);
+  return true;
+};
+
 // Android ships ICU without its Chinese dictionary, so Intl.Segmenter and the
 // WebView's own long-press split Chinese into single characters (#8018).
 export const splitsChineseByCharacter = (): boolean =>
@@ -1077,6 +1162,10 @@ export const rangeFromAnchorToPoint = (
   if (!pointNode) return null;
   const range = doc.createRange();
   try {
+    const anchor = { node: anchorNode, offset: anchorOffset };
+    const end = endDragOnPage(doc, anchor, { node: pointNode, offset: pointOffset });
+    pointNode = end.node;
+    pointOffset = end.offset;
     const anchorPoint = doc.createRange();
     anchorPoint.setStart(anchorNode, anchorOffset);
     anchorPoint.collapse(true);
