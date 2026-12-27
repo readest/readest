@@ -80,7 +80,7 @@ type FontSettings = Pick<
 
 const getNamedFonts = (document: Document) => {
   const names = Array.from(
-    document.querySelectorAll<HTMLElement>('[style*="font"]'),
+    document.querySelectorAll<HTMLElement>('[style*="font" i]'),
     (element) => element.style.fontFamily,
   );
   const readRules = (rules: CSSRuleList) => {
