@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} hora",
   "{{value}} hours": "{{value}} horas",
   "CJK Font": "Fonte CJK",
+  "Fallback Fonts": "Fontes alternativas",
+  "Used in this order for missing characters": "Usadas por esta ordem para os caracteres em falta",
   "Clear Search": "Limpar Pesquisa",
   "Header & Footer": "Cabeçalho e Rodapé",
   "A new version of Readest is available!": "Uma nova versão do Readest está disponível!",

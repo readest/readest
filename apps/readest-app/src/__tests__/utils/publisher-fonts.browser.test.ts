@@ -3,7 +3,7 @@
 // font was never reached. With the category's switch on, the list resolves to
 // the reader's font; with it off, the book's list renders as before.
 import { afterEach, describe, expect, it } from 'vitest';
-import { getStyles, transformStylesheet } from '@/utils/style';
+import { addFallbackFonts, getStyles, transformStylesheet } from '@/utils/style';
 import { styleTransformer } from '@/services/transformers/style';
 import {
   DEFAULT_BOOK_FONT,
@@ -27,6 +27,14 @@ const BOOK_CSS = `
   #decorative { font-family: Decorative, fantasy; }
   #quoted { font-family: "Decorative, serif, ornaments", fantasy; }
   #commented { font-family: PublisherSerif, /* fallback */ serif; }
+  @font-face { font-family: Embedded; src: url("embedded.ttf"); }
+  #embedded { font-family: Embedded !important; }
+  #unset { font-family: Embedded; font-family: inherit; }
+  #invalid { font-family: Embedded; }
+  #invalid { font-family: 3D Songti; }
+  p[title=" font-family: x;"] { letter-spacing: 3px; }
+  #selector::before { content: " font-family: x;"; } /* It's: font-family: x; */
+  #after-string { font-family: Embedded; }
   #mixed { font-family: PublisherMixed, serif, monospace; }
   #mixed-short { font: 16px PublisherMixed, serif, monospace; }
 `;
@@ -38,25 +46,27 @@ const BODY =
   '<p id="inline-font" style=\'font: bold 1em "Inline Sans", sans-serif\'>f</p>' +
   '<p id="plain">g</p><p id="quoted">i</p><p id="commented">j</p>' +
   '<p id="mixed">k</p><p id="mixed-short">l</p>' +
-  '<p id="commented-inline" style="font-family: PublisherSerif, /* fallback */ serif">m</p>';
+  '<p id="commented-inline" style="font-family: PublisherSerif, /* fallback */ serif">m</p>' +
+  '<p id="embedded">n</p><p id="unset">o</p><p id="invalid">p</p>' +
+  '<p id="inline-only" style="font-family: 宋体 !important">q</p>' +
+  '<p id="selector" title=" font-family: x;">r</p><p id="after-string">t</p>' +
+  '<style>#block { font-family: Block; }</style><p id="block">s</p>';
 
-const render = async () => {
+const render = async (fallbackFonts?: string[]) => {
+  const viewSettings = { vertical: false, fallbackFonts } as ViewSettings;
   const frame = document.createElement('iframe');
   document.body.append(frame);
   frames.push(frame);
   const doc = frame.contentDocument!;
   const book = doc.createElement('style');
   // Transformed twice: a stylesheet can pass through the transform again (#5277).
-  book.textContent = transformStylesheet(
-    transformStylesheet(BOOK_CSS, 800, 600, false),
-    800,
-    600,
-    false,
-  );
+  const transform = (css: string) =>
+    addFallbackFonts(transformStylesheet(css, 800, 600, false), viewSettings);
+  book.textContent = transform(transform(BOOK_CSS));
   doc.head.append(book);
   doc.body.innerHTML = await styleTransformer.transform({
     bookKey: 'book',
-    viewSettings: { vertical: false } as ViewSettings,
+    viewSettings,
     userLocale: 'en',
     isFixedLayout: false,
     width: 800,
@@ -80,7 +90,7 @@ const render = async () => {
   };
   const style = (id: string) => frame.contentWindow!.getComputedStyle(doc.getElementById(id)!);
   const font = (id: string) => style(id).fontFamily;
-  return { apply, font, style };
+  return { apply, book, font, style };
 };
 
 const IDS = ['serif', 'sans', 'mono', 'decorative', 'inline', 'apostrophe', 'inline-font', 'plain'];
@@ -158,5 +168,88 @@ describe('Override Book Font for one category', () => {
     const baseline = IDS.map(font);
     apply({ overrideFont: true, ignorePublisherFonts: ['serif', 'sans-serif', 'monospace'] });
     expect(IDS.map(font)).toEqual(baseline);
+  });
+});
+
+// A book that names its own fonts without a generic never reached the reader's
+// fonts, so a character those lack was a box whatever the reader had chosen.
+describe('fallback fonts', () => {
+  const ALL = [
+    ...IDS,
+    'quoted',
+    'commented',
+    'mixed',
+    'mixed-short',
+    'commented-inline',
+    'embedded',
+    'unset',
+    'invalid',
+    'inline-only',
+    'block',
+  ];
+
+  it('follow the fonts a book names', async () => {
+    const { apply, font } = await render(['Plane 2']);
+    apply({ fallbackFonts: ['Plane 2', 'Plane 3'] });
+    expect(font('embedded')).toMatch(/^Embedded, (sans-)?serif, "Plane 2", "Plane 3"$/);
+    expect(font('inline-only')).toMatch(/^宋体, (sans-)?serif, "Plane 2", "Plane 3"$/);
+    expect(font('decorative')).toBe('Decorative, fantasy, "Plane 2", "Plane 3"');
+    expect(font('inline')).toBe('"Inline Serif", serif, "Plane 2", "Plane 3"');
+    expect(font('sans')).toBe('PublisherSans, sans-serif, "Plane 2", "Plane 3"');
+    expect(font('mono')).toMatch(/^PublisherMono, ReaderMono, .*monospace, "Plane 2", "Plane 3"/);
+    for (const id of ALL) expect(font(id)).toContain('"Plane 2", "Plane 3"');
+  });
+
+  // The first fallback font has Latin letters, which the browser's standard font
+  // draws when a book's font isn't installed.
+  it('draw only what is missing when the font a book names is missing too', async () => {
+    const { apply, style } = await render(['Inter Fallback']);
+    const doc = document.querySelector('iframe')!.contentDocument!;
+    const face = new FontFace('Inter Fallback', 'url(/fonts/InterVariable.woff2)');
+    doc.fonts.add(await face.load());
+    const width = (id: string) => {
+      const range = doc.createRange();
+      const element = doc.getElementById(id)!;
+      element.textContent = 'Latin abc 0123';
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().width / parseFloat(style(id).fontSize);
+    };
+    apply({});
+    const ids = ['embedded', 'inline-only', 'inline', 'sans'];
+    const before = ids.map(width);
+    apply({ fallbackFonts: ['Inter Fallback'] });
+    const after = ids.map(width);
+    after.forEach((value, i) => expect(value).toBeCloseTo(before[i]!, 3));
+    // The font is there, and as wide as none of those.
+    apply({ serifFont: 'Inter Fallback' });
+    for (const value of before) expect(width('plain')).not.toBeCloseTo(value, 1);
+  });
+
+  it('leave the rest of the stylesheet as the book wrote it', async () => {
+    const { apply, book, font, style } = await render(['Plane 2']);
+    apply({ fallbackFonts: ['Plane 2'] });
+    const rules = Array.from(book.sheet!.cssRules, (rule) => rule.cssText);
+    expect(rules.find((rule) => rule.startsWith('@font-face'))).toContain('font-family: Embedded;');
+    expect(font('unset')).toBe(font('plain'));
+    // A name that isn't valid CSS still leaves the earlier rule in charge.
+    expect(font('invalid')).toMatch(/^Embedded, .*"Plane 2"$/);
+    // Neither is text that only reads like a declaration one.
+    expect(style('selector').letterSpacing).toBe('3px');
+    expect(rules.find((rule) => rule.includes('::before'))).toContain('" font-family: x;"');
+    expect(font('after-string')).toMatch(/^Embedded, .*"Plane 2"$/);
+  });
+
+  it('go away again, live', async () => {
+    const without = await render();
+    without.apply({});
+    // All that stays until the book is laid out again is the standard font's name.
+    const before = ALL.map(without.font);
+    const named = (families: string) =>
+      families.replace(/^(Embedded|宋体|Block), (sans-)?serif$/, '$1');
+    const { apply, font } = await render(['Plane 2']);
+    apply({ fallbackFonts: ['Plane 2'] });
+    for (const id of ALL) expect(font(id)).toContain('"Plane 2"');
+    apply({ fallbackFonts: [] });
+    expect(ALL.map((id) => named(font(id)))).toEqual(before);
   });
 });

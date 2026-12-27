@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}}ཆུ་ཚོད།",
   "{{value}} hours": "{{value}}ཆུ་ཚོད།",
   "CJK Font": "རྒྱ་ཡིག་གི་ཡིག་གཟུགས།",
+  "Fallback Fonts": "ཚབ་བྱེད་ཡིག་གཟུགས།",
+  "Used in this order for missing characters": "མེད་པའི་ཡིག་འབྲུའི་ཆེད་དུ་གོ་རིམ་འདི་ལྟར་སྤྱོད།",
   "Clear Search": "འཚོལ་བཤེར་བསལ་བ།",
   "Header & Footer": "ཤོག་ངོས་ཀྱི་མགོ་དང་མཇུག",
   "A new version of Readest is available!": "Readest ཐོན་རིམ་གསར་པ་བསྐྱར་བརྗེ་བྱ་རྒྱུ་ཡོད།",

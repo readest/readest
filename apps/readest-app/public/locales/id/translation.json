@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} jam",
   "{{value}} hours": "{{value}} jam",
   "CJK Font": "Font CJK",
+  "Fallback Fonts": "Font Cadangan",
+  "Used in this order for missing characters": "Digunakan dalam urutan ini untuk karakter yang tidak ada",
   "Clear Search": "Hapus Pencarian",
   "Header & Footer": "Header & Footer",
   "A new version of Readest is available!": "Versi baru Readest Tersedia!",

@@ -50,6 +50,7 @@ import { grimmoryProgressProvider } from '../hooks/grimmoryProgressProvider';
 import { useKOSync } from '../hooks/useKOSync';
 import { useFileSync } from '../hooks/useFileSync';
 import {
+  addFallbackFonts,
   applyEinkModeAttribute,
   applyOrientationMedia,
   applyViewportUnits,
@@ -600,14 +601,12 @@ const FoliateViewer: React.FC<{
           const type = normalizeMediaType(detail.type);
           // the loader reads the type after the data resolves
           detail.type = section ? getSectionDocumentType(type) : type;
-          if (viewSettings && detail.type === 'text/css')
-            return transformStylesheet(
-              data,
-              width,
-              height,
-              viewSettings.vertical,
-              bookData?.isFixedLayout,
-            );
+          if (viewSettings && detail.type === 'text/css') {
+            const { vertical } = viewSettings;
+            const isFixedLayout = bookData?.isFixedLayout;
+            const css = transformStylesheet(data, width, height, vertical, isFixedLayout);
+            return isFixedLayout ? css : addFallbackFonts(css, viewSettings);
+          }
           if (detail.type === 'image/svg+xml' && !viewSettings?.allowScript) {
             return sanitizeSvg(data);
           }
@@ -1712,6 +1711,7 @@ const FoliateViewer: React.FC<{
     viewSettings?.serifFont,
     viewSettings?.sansSerifFont,
     viewSettings?.defaultCJKFont,
+    viewSettings?.fallbackFonts,
     viewSettings?.userStylesheet,
     viewSettings?.userUIStylesheet,
   ]);

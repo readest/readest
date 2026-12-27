@@ -887,6 +887,8 @@
   "Minimum Font Size": "גודל גופן מינימלי",
   "Font Weight": "עובי גופן",
   "CJK Font": "גופן CJK (סינית/יפנית/קוריאנית)",
+  "Fallback Fonts": "גופנים חלופיים",
+  "Used in this order for missing characters": "בשימוש לפי הסדר הזה עבור תווים חסרים",
   "Monospace Font": "גופן ברוחב קבוע (Monospace)",
   "Source and Translated": "מקור ומתורגם",
   "Translated Only": "מתורגם בלבד",

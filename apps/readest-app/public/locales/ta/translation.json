@@ -224,6 +224,8 @@
   "Minimum Font Size": "குறைந்தபட்ச எழுத்துரு அளவு",
   "Font Weight": "எழுத்துரு எடை",
   "CJK Font": "CJK எழுத்துரு",
+  "Fallback Fonts": "மாற்று எழுத்துருக்கள்",
+  "Used in this order for missing characters": "விடுபட்ட எழுத்துகளுக்கு இந்த வரிசையில் பயன்படுத்தப்படும்",
   "Monospace Font": "Monospace எழுத்துரு",
   "Language": "மொழி",
   "Interface Language": "இடைமுக மொழி",
