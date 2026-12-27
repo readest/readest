@@ -284,6 +284,19 @@ describe('saveViewSettings', () => {
     );
   });
 
+  test('an open book that can’t be saved doesn’t keep the others from it', async () => {
+    bookKeys = ['book-1', 'book-2'];
+    getViewSettingsMock.mockImplementation(() => ({ isGlobal: true }));
+    getViewStateMock.mockReturnValue({ isPrimary: true });
+    getConfigMock.mockReturnValue({});
+    saveConfigMock.mockRejectedValueOnce(new Error('disk full'));
+
+    const saving = saveViewSettings(envConfig, 'book-1', 'defaultFontSize', 24);
+
+    await expect(saving).rejects.toThrow('disk full');
+    expect((saveConfigMock.mock.calls as unknown[][]).map(([, key]) => key)).toEqual(bookKeys);
+  });
+
   test('refreshes the translation styles of the app document', async () => {
     getViewSettingsMock.mockImplementation(
       () => ({ isGlobal: false, hideEmbeddedTranslation: false }) as Partial<ViewSettings>,

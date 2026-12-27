@@ -87,11 +87,13 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
     }
     // A book's file leaves out what equals the settings for all books. Compared with those from
     // before this change, or before every open book has it, the change would go in as its own.
-    for (const bookKey of toSave) {
-      const config = getConfig(bookKey);
-      const { settings } = useSettingsStore.getState();
-      if (config) await saveConfig(envConfig, bookKey, config, settings);
-    }
+    const { settings } = useSettingsStore.getState();
+    await Promise.all(
+      toSave.map((bookKey) => {
+        const config = getConfig(bookKey);
+        return config && saveConfig(envConfig, bookKey, config, settings);
+      }),
+    );
   };
 
   const isSettingsGlobal = isGlobal ?? getViewSettings(bookKey)?.isGlobal ?? true;
