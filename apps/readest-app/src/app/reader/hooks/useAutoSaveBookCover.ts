@@ -25,8 +25,11 @@ export const useBookCoverAutoSave = (bookKey: string) => {
           const savedBookHash = settings.savedBookCoverForLockScreen;
           const savedCoverPath = settings.savedBookCoverForLockScreenPath;
           // A cover the user picked (nothing else sets `coverUpdatedAt`) is saved
-          // again, also for the last book (#9772).
-          const coverId = book?.coverUpdatedAt ? `${book.hash}:${book.coverUpdatedAt}` : book?.hash;
+          // again, also for the last book (#9772). Its picture can arrive after
+          // the edit does, from another device.
+          const coverId = book?.coverUpdatedAt
+            ? `${book.hash}:${book.coverUpdatedAt}:${book.coverDownloadedAt ?? ''}`
+            : book?.hash;
           if (appService && book && coverId && savedBookHash && savedBookHash !== coverId) {
             try {
               const lastCoverFilename = 'last-book-cover.png';

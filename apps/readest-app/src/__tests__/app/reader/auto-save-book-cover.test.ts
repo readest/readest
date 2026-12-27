@@ -20,6 +20,7 @@ const h = vi.hoisted(() => {
     title: 'A Book Without Cover',
     author: 'Jane Doe',
     coverUpdatedAt: undefined as number | undefined,
+    coverDownloadedAt: undefined as number | null | undefined,
   };
   return {
     fallbackBytes,
@@ -69,6 +70,7 @@ describe('useBookCoverAutoSave', () => {
     h.isTauri = false;
     h.book.format = 'TXT';
     h.book.coverUpdatedAt = undefined;
+    h.book.coverDownloadedAt = undefined;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -159,5 +161,18 @@ describe('useBookCoverAutoSave', () => {
     expect(h.appService.copyFile).toHaveBeenCalledTimes(1);
     await runAutoSave();
     expect(h.appService.copyFile).toHaveBeenCalledTimes(1);
+  });
+
+  // Sync names the new cover also when its download failed, and tries again later.
+  test('a cover that arrives after its download failed is saved too', async () => {
+    h.book.coverUpdatedAt = 1000;
+    h.book.coverDownloadedAt = null;
+    h.appService.exists.mockResolvedValue(true);
+
+    await runAutoSave();
+    expect(h.appService.copyFile).toHaveBeenCalledTimes(1);
+    h.book.coverDownloadedAt = 2000;
+    await runAutoSave();
+    expect(h.appService.copyFile).toHaveBeenCalledTimes(2);
   });
 });
