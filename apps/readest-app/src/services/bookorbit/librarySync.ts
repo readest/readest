@@ -255,13 +255,11 @@ export const reconcileBookOrbitBooks = (input: {
         existing.downloadedAt === undefined &&
         !existing.filePath &&
         !existing.readingStatusUpdatedAt;
-      const reset =
-        card.readingProgress === 0 ||
-        (card.readingProgress === null && card.readStatus?.status === 'unread');
       const keepReading = input.newerSaved?.has(existing);
+      // The server sends null once progress is cleared, whatever the status.
       const progress = keepReading
         ? existing.progress
-        : catalogOnly && (serverProgress || reset)
+        : catalogOnly && card.readingProgress !== undefined
           ? serverProgress
           : (existing.progress ?? serverProgress);
       const nextStatus =

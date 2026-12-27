@@ -135,6 +135,24 @@ describe('BookOrbit bookshelf sync', () => {
     ).toBe('reading');
   });
 
+  // BookOrbit deletes the progress row when progress is cleared or a reread starts, whatever the status.
+  it.each([
+    ['rereading', 'reading'],
+    ['read', 'finished'],
+    ['want_to_read', 'unread'],
+  ] as const)('drops progress the server cleared from a %s book', (status, readingStatus) => {
+    const card = makeCard({ readingProgress: 100, readStatus: { status: 'read' } });
+    const sync = (library: Book[]) =>
+      reconcileBookOrbitBooks({ cards: [card], library, now: 3000 }).upserts;
+    const [finished] = sync([]);
+    expect(finished!.progress).toEqual([100, 100]);
+
+    card.readingProgress = null;
+    card.readStatus = { status };
+    expect(sync([finished!])[0]).toMatchObject({ progress: undefined, readingStatus });
+    expect(sync([{ ...finished!, downloadedAt: 50 }])).toEqual([]);
+  });
+
   it('round-trips ebook source identifiers and ignores invalid strings', () => {
     const src = makeBookOrbitEbookSource(12, 34);
     expect(parseBookOrbitEbookSource(src)).toEqual({ bookId: 12, fileId: 34 });
