@@ -354,6 +354,7 @@ describe('narration selection', () => {
 
       expect(ready).toBe(true);
       expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+      expect(controller.narrationProblem).toBe('not-loaded');
     } finally {
       vi.useRealTimers();
     }
@@ -367,6 +368,7 @@ describe('narration selection', () => {
 
     expect(controller.narrationActive).toBe(true);
     expect(load).not.toHaveBeenCalled();
+    expect(controller.narrationProblem).toBeNull();
   });
 
   test('a book that lost only some of its narration audio keeps its narrator', async () => {
@@ -389,12 +391,14 @@ describe('narration selection', () => {
       const view = makeView([true]);
       Object.assign(view.book, { loadText: () => new Promise(() => {}) });
       const controller = new TTSController(null, view);
+      controller.loadOverlayRecording = async () => null;
       let ready = false;
       void controller.init().then(() => (ready = true));
       await vi.advanceTimersByTimeAsync(60_000);
 
       expect(ready).toBe(true);
       expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+      expect(controller.narrationProblem).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -1880,7 +1884,7 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
     } as unknown as AppService;
     const controller = new TTSController(appService, view);
     controller.pairedAudiobook = PAIRED_AUDIOBOOK;
-    controller.loadOverlayRecording = async () => null;
+    controller.loadOverlayRecording = async () => 'other-length';
 
     await controller.init();
     await controller.initViewTTS(1);
@@ -1888,6 +1892,7 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
     expect(controller.narrationActive).toBe(true);
     expect(controller.ttsClient.getCapabilities().textHighlight).toBe(false);
     expect(controller.usesAudioTransport()).toBe(true);
+    expect(controller.narrationProblem).toBe('other-length');
   });
 
   test('falls back to synthetic voice when SMIL timelines do not match and paired audiobook has no chapter mappings', async () => {
@@ -1897,13 +1902,121 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
     } as unknown as AppService;
     const controller = new TTSController(appService, view);
     controller.pairedAudiobook = { ...BOOKORBIT_PAIRED_AUDIOBOOK, mappings: [] };
-    controller.loadOverlayRecording = async () => null;
+    controller.loadOverlayRecording = async () => 'other-length';
 
     await controller.init();
 
     expect(controller.narrationAvailable).toBe(false);
     expect(controller.narrationActive).toBe(false);
     expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    expect(controller.narrationProblem).toBe('other-length');
+  });
+
+  // The chapters stream from the same server, so they can't play either. They
+  // were tried, and Read Aloud stopped without reading anything (#9711).
+  test.each([
+    'bookorbit-sign-in',
+    'bookorbit-unreachable',
+    'abs-sign-in',
+    'abs-removed',
+    'abs-unreachable',
+    'not-loaded',
+  ] as const)('a synthetic voice reads, not the mapped chapters, on %s', async (problem) => {
+    const appService = { openFile: vi.fn() } as unknown as AppService;
+    const controller = new TTSController(appService, makeStrippedPairedView());
+    controller.pairedAudiobook = BOOKORBIT_PAIRED_AUDIOBOOK;
+    controller.loadOverlayRecording = async () => problem;
+
+    await controller.init();
+
+    expect(controller.narrationAvailable).toBe(false);
+    expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+    expect(controller.narrationProblem).toBe(problem);
+  });
+
+  test('the mapped chapters of files on the device play when the recording fails to load', async () => {
+    const appService = { openFile: vi.fn() } as unknown as AppService;
+    const controller = new TTSController(appService, makeStrippedPairedView());
+    controller.pairedAudiobook = PAIRED_AUDIOBOOK;
+    controller.loadOverlayRecording = async () => 'not-loaded';
+
+    await controller.init();
+
+    expect(controller.narrationActive).toBe(true);
+    expect(controller.narrationProblem).toBe('not-loaded');
+  });
+
+  test('asks the server for the recording only when the narrator is to read, or on a retry', async () => {
+    const appService = { openFile: vi.fn() } as unknown as AppService;
+    const controller = new TTSController(appService, makeStrippedPairedView());
+    const load = vi.fn(async (_askServer: boolean) => null);
+    controller.loadOverlayRecording = load;
+
+    controller.useNarration = false;
+    await controller.init();
+    controller.useNarration = true;
+    await controller.init();
+    controller.useNarration = false;
+    await controller.retryNarration();
+
+    expect(load.mock.calls).toEqual([[false], [true], [true]]);
+  });
+
+  test('a recording that fails to load is a problem, but not for a reader who chose another voice', async () => {
+    const controller = new TTSController(null, makeStrippedPairedView());
+    controller.loadOverlayRecording = async () => {
+      throw new Error('unreadable');
+    };
+    await controller.init();
+    expect(controller.narrationProblem).toBe('not-loaded');
+
+    controller.useNarration = false;
+    expect(controller.narrationProblem).toBeNull();
+  });
+
+  test('a retry finds the recording, and picking the narrator then plays it with the text highlighted', async () => {
+    const controller = new TTSController(null, makeStrippedPairedView());
+    const setSection = vi.spyOn(controller.ttsMediaOverlayClient, 'setSection');
+    controller.loadOverlayRecording = async () => 'abs-unreachable';
+    await controller.init();
+    await controller.initViewTTS(1);
+    expect(await controller.retryNarration()).toBe(false);
+    expect(controller.narrationProblem).toBe('abs-unreachable');
+
+    controller.loadOverlayRecording = async () => ({
+      href: 'bookorbit://8',
+      offsets: new Map([['OEBPS/ch.mp3', 20]]),
+      narrator: 'BookOrbit Narrator',
+      source: BOOKORBIT_SOURCE,
+    });
+    expect(await controller.retryNarration()).toBe(true);
+    expect(controller.narrationProblem).toBeNull();
+    expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
+
+    await controller.setVoice(MEDIA_OVERLAY_VOICE_ID, 'en');
+    expect(controller.narrationActive).toBe(true);
+    expect(controller.ttsClient.getCapabilities().textHighlight).toBe(true);
+    expect((await controller.getVoices('en'))[0]!.voices[0]!.name).toBe('BookOrbit Narrator');
+    expect(setSection.mock.calls.at(-1)![0]!.pars.map((p) => p.clipBegin)).toEqual([20, 23]);
+  });
+
+  test('a retry plays the mapped chapters when the audiobook has another length', async () => {
+    const appService = { openFile: vi.fn() } as unknown as AppService;
+    const controller = new TTSController(appService, makeStrippedPairedView());
+    const attachSource = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+    controller.pairedAudiobook = BOOKORBIT_PAIRED_AUDIOBOOK;
+    controller.loadOverlayRecording = async () => 'bookorbit-unreachable';
+    await controller.init();
+    await controller.initViewTTS(1);
+    expect(attachSource).not.toHaveBeenCalled();
+
+    controller.loadOverlayRecording = async () => 'other-length';
+    expect(await controller.retryNarration()).toBe(true);
+    expect(attachSource).toHaveBeenCalledWith(expect.objectContaining({ textHighlight: false }));
+
+    await controller.setVoice(MEDIA_OVERLAY_VOICE_ID, 'en');
+    expect(controller.narrationActive).toBe(true);
+    expect(controller.narrationProblem).toBe('other-length');
   });
 
   test('uses loopback media proxy for multi-file local tracks on desktop Tauri only when all tracks resolve', async () => {

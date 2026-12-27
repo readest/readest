@@ -3258,6 +3258,10 @@
   "Reading Voice": "朗讀聲音",
   "Change Speaker": "變更說話者",
   "Installing…": "正在安裝…",
+  "Narration unavailable, reading with another voice": "有聲朗讀無法使用，正在以其他語音朗讀",
+  "Playing the audiobook without text highlighting": "正在播放有聲書，不醒目標示文字",
+  "The audiobook's length doesn't match this book's narration": "有聲書的長度與本書的有聲朗讀不符",
+  "The audiobook's format can't be played on this device": "此裝置無法播放該有聲書的格式",
   "Edit Crop Area": "編輯裁切區域",
   "Mirror Odd/Even Pages": "奇偶頁對稱"
 }

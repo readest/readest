@@ -29,6 +29,17 @@ describe('a toast with an action', () => {
     expect(screen.queryByText('5 books changed')).toBeNull();
   });
 
+  // The button is still there while the toast fades out.
+  it('runs the action once for a double click', async () => {
+    const onClick = vi.fn();
+    await show({ message: 'Changed', action: { label: 'Undo', onClick } });
+    const button = screen.getByRole('button', { name: 'Undo' });
+    fireEvent.click(button);
+    await pass(150);
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
   it('stays 8 seconds, and as long as the keyboard is on the action', async () => {
     const action = { label: 'Undo', onClick: vi.fn() };
     await show({ message: 'Changed', action });
