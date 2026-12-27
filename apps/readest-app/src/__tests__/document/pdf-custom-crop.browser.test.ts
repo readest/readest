@@ -157,7 +157,8 @@ it('feeds the chosen crop into Split Wide Pages on a wide two-page scan', async 
     bindSplitPages(v, 'wide-scan');
     await v.renderer.goTo({ index: 0 });
 
-    const { doc } = v.renderer.getContents()[0]!;
+    // A lone page has an empty one beside it.
+    const { doc } = v.renderer.getContents().find((content) => content.index === 0)!;
     const viewport = () => doc.querySelector<HTMLMetaElement>('meta[name="viewport"]')!.content;
     // Half of the 400×240 cropped spread is 200×240.
     expect(viewport()).toBe('width=200,height=240');

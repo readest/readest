@@ -452,14 +452,9 @@ describe('ViewMenu custom PDF crop (#4021)', () => {
       true,
       false,
     );
-    expect(mockSaveViewSettings).toHaveBeenCalledWith(
-      {},
-      'book-1',
-      'trimPDFMargins',
-      false,
-      true,
-      false,
-    );
+    // Of two saves at once, the first could end last and bring trimming back.
+    expect(mockSaveViewSettings).toHaveBeenCalledOnce();
+    expect(currentViewSettings.trimPDFMargins).toBe(false);
   });
 });
 

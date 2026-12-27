@@ -225,11 +225,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
     eventDispatcher.dispatch('open-pdf-crop', { bookKey });
   };
 
-  const turnOffPDFCrop = () => {
-    if (pdfCrop?.enabled)
-      saveViewSettings(envConfig, bookKey, 'pdfCrop', { ...pdfCrop, enabled: false }, true, false);
-  };
-
   const handleShare = () => {
     setIsDropdownOpen?.(false);
     if (!bookData?.book) return;
@@ -632,14 +627,14 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
               buttonClass='min-h-11'
               toggled={!!viewSettings[trimKey] || !!pdfCrop?.enabled}
               onClick={() => {
-                const isOn = !!viewSettings[trimKey] || !!pdfCrop?.enabled;
-                if (isOn) {
-                  turnOffPDFCrop();
-                  if (viewSettings[trimKey]) {
-                    saveViewSettings(envConfig, bookKey, trimKey, false, true, false);
-                  }
+                if (pdfCrop?.enabled) {
+                  // Saved along with the crop: two saves at once could end in either order.
+                  viewSettings[trimKey] = false;
+                  const crop = { ...pdfCrop, enabled: false };
+                  saveViewSettings(envConfig, bookKey, 'pdfCrop', crop, true, false);
                 } else {
-                  saveViewSettings(envConfig, bookKey, trimKey, true, true, false);
+                  const trim = !viewSettings[trimKey];
+                  saveViewSettings(envConfig, bookKey, trimKey, trim, true, false);
                 }
               }}
               siblings={

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookDoc } from '@/libs/document';
 import type { PageInsets, PDFCrop } from '@/types/book';
@@ -28,21 +28,6 @@ vi.mock('@/store/themeStore', () => ({
 }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
-}));
-vi.mock('@/hooks/useKeyDownActions', () => ({
-  useKeyDownActions: ({
-    onCancel,
-    onConfirm,
-  }: {
-    onCancel?: () => void;
-    onConfirm?: () => void;
-  }) => {
-    window.onkeydown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel?.();
-      if (e.key === 'Enter') onConfirm?.();
-    };
-    return { current: null };
-  },
 }));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
@@ -98,7 +83,6 @@ describe('PDFCropOverlay (#4021)', () => {
 
   afterEach(() => {
     cleanup();
-    window.onkeydown = null;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -153,14 +137,7 @@ describe('PDFCropOverlay (#4021)', () => {
     expect(saved.enabled).toBe(true);
     expect(saved.left).toBeCloseTo(0.2);
     expect(saved.right).toBeCloseTo(0.1);
-    expect(mockSaveViewSettings).toHaveBeenCalledWith(
-      {},
-      'book-1',
-      'trimPDFMargins',
-      false,
-      true,
-      false,
-    );
+    expect(mockViewSettings.trimPDFMargins).toBe(false);
   });
 
   it('resets the box without closing, and cancels without saving', async () => {
@@ -235,6 +212,77 @@ describe('PDFCropOverlay (#4021)', () => {
 
     await waitFor(() => expect(mockMeasurePreviewInsets).toHaveBeenCalledOnce());
     expect(screen.getByTestId('pdf-crop-frame').style.left).toBe('15%');
+  });
+
+  // A preview read as slowly as the test needs.
+  const slowBitmap = () => {
+    let finish!: () => void;
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(() => new Promise((resolve) => (finish = () => resolve(mockBitmap)))),
+    );
+    return () => act(async () => finish());
+  };
+
+  it('offers Auto Detect again when a page turn overtakes it', async () => {
+    renderOverlay({ pages: 5 });
+    const autoDetect = screen.getByRole<HTMLButtonElement>('button', { name: 'Auto Detect' });
+    await waitFor(() => expect(autoDetect.disabled).toBe(false));
+
+    const finish = slowBitmap();
+    fireEvent.click(autoDetect);
+    expect(autoDetect.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }));
+    await finish();
+    await waitFor(() => expect(autoDetect.disabled).toBe(false));
+  });
+
+  it.each([
+    ['Reset', () => fireEvent.click(screen.getByRole('button', { name: 'Reset' })), '0%'],
+    [
+      'an edit',
+      () =>
+        fireEvent.keyDown(document.querySelector('[data-handle="w"]')!, {
+          key: 'ArrowRight',
+          shiftKey: true,
+        }),
+      '5%',
+    ],
+  ])('keeps %s made while the margins are being detected', async (_name, change, left) => {
+    const finish = slowBitmap();
+    renderOverlay();
+    await waitFor(() => expect(createImageBitmap).toHaveBeenCalledOnce());
+    change();
+    await finish();
+
+    expect(screen.getByTestId('pdf-crop-frame').style.left).toBe(left);
+    const autoDetect = screen.getByRole<HTMLButtonElement>('button', { name: 'Auto Detect' });
+    expect(autoDetect.disabled).toBe(false);
+  });
+
+  it('shows the whole page after Reset, also when margins were trimmed', async () => {
+    mockViewSettings.trimPDFMargins = true;
+    renderOverlay();
+    await waitFor(() => expect(mockMeasurePreviewInsets).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(mockSaveViewSettings.mock.calls[0]![3]).toMatchObject({ enabled: false });
+    expect(mockViewSettings.trimPDFMargins).toBe(false);
+  });
+
+  // Each save writes the whole config: of two at once, the first could end last.
+  it('saves the crop and the end of trimming at once', async () => {
+    mockViewSettings.trimPDFMargins = true;
+    renderOverlay();
+    await waitFor(() => expect(mockMeasurePreviewInsets).toHaveBeenCalledOnce());
+    let trimmed = true;
+    mockSaveViewSettings.mockImplementationOnce(async () => {
+      trimmed = mockViewSettings.trimPDFMargins;
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(trimmed).toBe(false);
+    expect(mockSaveViewSettings.mock.calls.map((c) => c[2])).toEqual(['pdfCrop']);
   });
 
   it('pads horizontal safe-area insets on iPhone Duo only (#6307)', () => {

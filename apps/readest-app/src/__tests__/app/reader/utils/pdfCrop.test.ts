@@ -79,6 +79,7 @@ describe('cropKey (#4021)', () => {
     const key = cropKey(crop);
     expect(key).not.toBe('');
     expect(cropKey({ ...crop, top: 0.11 })).not.toBe(key);
+    expect(cropKey({ ...crop, top: 0.10004 })).not.toBe(key);
     expect(cropKey({ ...crop, mirror: true })).not.toBe(key);
   });
 });

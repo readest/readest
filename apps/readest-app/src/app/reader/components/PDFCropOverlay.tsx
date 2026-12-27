@@ -141,6 +141,13 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
     return true;
   }, []);
 
+  // Margins found later must not replace what the reader has set by now.
+  const stopDetecting = () => {
+    ++detectTokenRef.current;
+    needsAutoDetectRef.current = false;
+    setDetecting(false);
+  };
+
   useEffect(() => {
     const el = areaRef.current;
     if (!el) return;
@@ -158,6 +165,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
     previewBlobRef.current = null;
     setPreviewUrl(null);
     setNatural(null);
+    setDetecting(needsAutoDetectRef.current);
 
     const finishFallback = () => {
       setNatural(FALLBACK_PAGE_SIZE);
@@ -206,9 +214,8 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
       stored.right < EPSILON &&
       stored.bottom < EPSILON &&
       stored.left < EPSILON;
-    if (!isFullPage && viewSettings?.trimPDFMargins) {
-      saveViewSettings(envConfig, bookKey, 'trimPDFMargins', false, true, false);
-    }
+    // Saved along with the crop: two saves at once could end in either order.
+    if (viewSettings) viewSettings.trimPDFMargins = false;
     saveViewSettings(
       envConfig,
       bookKey,
@@ -218,7 +225,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
       false,
     );
     onClose();
-  }, [bookKey, box, envConfig, mirror, onClose, pageIndex, viewSettings?.trimPDFMargins]);
+  }, [bookKey, box, envConfig, mirror, onClose, pageIndex, viewSettings]);
 
   const dialogRef = useKeyDownActions({ onCancel: onClose, onConfirm: handleApply });
 
@@ -233,6 +240,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
     e.preventDefault();
     e.stopPropagation();
     e.currentTarget.setPointerCapture?.(e.pointerId);
+    stopDetecting();
     dragRef.current = {
       mode,
       startX: e.clientX,
@@ -275,6 +283,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
     if (!move) return;
     e.preventDefault();
     e.stopPropagation();
+    stopDetecting();
     setBox((prev) => applyDelta(prev, handle, move[0], move[1]));
   };
 
@@ -361,7 +370,10 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
             type='button'
             aria-label={_('Reset')}
             title={_('Reset')}
-            onClick={() => setBox(ZERO_INSETS)}
+            onClick={() => {
+              stopDetecting();
+              setBox(ZERO_INSETS);
+            }}
             className={PILL_BTN}
           >
             <MdRefresh size={18} />
@@ -445,7 +457,8 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
                 onPointerMove={handlePointerMove}
                 onPointerUp={endDrag}
                 onPointerCancel={endDrag}
-                onKeyDown={(e) => handleKeyDown(id, e)}
+                // On the way down: the dialog's own key handler lets no key come back up.
+                onKeyDownCapture={(e) => handleKeyDown(id, e)}
               >
                 <span className='eink-bordered bg-primary border-base-100 pointer-events-none h-3.5 w-3.5 rounded-xs border-2' />
               </button>

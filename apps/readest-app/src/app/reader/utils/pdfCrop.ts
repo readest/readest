@@ -39,8 +39,7 @@ export const toCrop = (width: number, height: number, insets: PageInsets): Crop 
 /** Changes whenever the pages would be cropped differently. */
 export const cropKey = (crop: PDFCrop | undefined) =>
   crop?.enabled
-    ? [crop.top, crop.right, crop.bottom, crop.left].map((v) => v.toFixed(4)).join(',') +
-      (crop.mirror ? ',m' : '')
+    ? [crop.top, crop.right, crop.bottom, crop.left].join(',') + (crop.mirror ? ',m' : '')
     : '';
 
 /** Where the content of a page preview is, as Trim White Margins finds it, to start the
