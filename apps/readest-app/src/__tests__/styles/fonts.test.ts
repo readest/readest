@@ -450,6 +450,8 @@ describe('mountAdditionalFonts', () => {
       serifFont: 'Bitter',
       sansSerifFont: 'Roboto',
       defaultCJKFont: 'LXGW WenKai GB Screen',
+      userStylesheet: '',
+      userUIStylesheet: '',
     };
     const chapter = (body = '<p>\u5317\u4eac</p>', css = '') => {
       const iframe = document.createElement('iframe');
@@ -504,7 +506,8 @@ describe('mountAdditionalFonts', () => {
 
     it("mounts a font the book's own styles name", async () => {
       const doc = chapter(
-        '<p style="font-family: LXGW WenKai TC">\u5317</p>',
+        `<p style="font-family: LXGW WenKai TC">\u5317</p>
+         <p style="font: 16px 'GuanKiapTsingKhai-T'">\u5317</p>`,
         '@media screen { .a { font-family: "noto serif jp", serif; } } .b { color: red; }',
       );
       await mountAdditionalFonts(doc, true, settings);
@@ -513,6 +516,23 @@ describe('mountAdditionalFonts', () => {
         'LXGW WenKai GB Screen',
         'LXGW WenKai TC',
         'Noto Serif JP',
+        'GuanKiapTsingKhai-T',
+      ]);
+    });
+
+    it("mounts a font the reader's own CSS names", async () => {
+      const doc = chapter();
+      await mountAdditionalFonts(doc, true, settings);
+      await mountAdditionalFonts(doc, true, {
+        ...settings,
+        userStylesheet: 'html { --mine: "Huiwen-MinchoGBK"; } p { font-family: var(--mine); }',
+        userUIStylesheet: 'body { font-family: "Noto Sans SC"; }',
+      });
+      expect(cjkFonts(doc)).toEqual([
+        'MiSans L3',
+        'LXGW WenKai GB Screen',
+        'Noto Sans SC',
+        'Huiwen-MinchoGBK',
       ]);
     });
 
@@ -527,6 +547,28 @@ describe('mountAdditionalFonts', () => {
       await mountAdditionalFonts(doc, true, settings);
       doc.head.querySelector('link[href*="lxgwwenkaigbscreen"]')!.dispatchEvent(new Event('error'));
       expect(cjkFonts(doc)).toEqual(Object.keys(families));
+    });
+
+    it('tries a stylesheet that could not be loaded again the next time', async () => {
+      const doc = chapter();
+      const lxgw = () => doc.head.querySelectorAll('link[href*="lxgwwenkaigbscreen"]').length;
+      // Offline, every stylesheet fails.
+      const fail = () => {
+        const links = Array.from(doc.head.querySelectorAll('link:not([data-seen])'));
+        for (const link of links) {
+          link.setAttribute('data-seen', '');
+          link.dispatchEvent(new Event('error'));
+        }
+        return links.length;
+      };
+      await mountAdditionalFonts(doc, true, settings);
+      let rounds = 0;
+      while (fail() && rounds < 10) rounds++;
+      expect(rounds).toBeLessThan(10);
+
+      const before = lxgw();
+      await mountAdditionalFonts(doc, true, settings);
+      expect(lxgw()).toBe(before + 1);
     });
 
     it('mounts all of them without settings, and each only once', async () => {

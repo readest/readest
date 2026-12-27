@@ -1693,7 +1693,8 @@ const FoliateViewer: React.FC<{
     vocabularyMarksSignature,
   ]);
 
-  // A font picked in Settings has to reach the chapters that are already open.
+  // A font picked in Settings, or named in the CSS there, has to reach the
+  // chapters that are already open.
   useEffect(() => {
     if (!viewSettings) return;
     mountAdditionalFonts(document, false, viewSettings);
@@ -1703,7 +1704,13 @@ const FoliateViewer: React.FC<{
       .getContents()
       .forEach(({ doc }) => mountAdditionalFonts(doc, isCJK, viewSettings));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewSettings?.serifFont, viewSettings?.sansSerifFont, viewSettings?.defaultCJKFont]);
+  }, [
+    viewSettings?.serifFont,
+    viewSettings?.sansSerifFont,
+    viewSettings?.defaultCJKFont,
+    viewSettings?.userStylesheet,
+    viewSettings?.userUIStylesheet,
+  ]);
 
   useEffect(() => {
     const mountCustomFonts = async () => {

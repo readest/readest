@@ -73,11 +73,14 @@ const getCJKFontUrls = (): Record<string, string> => {
   };
 };
 
-type FontSettings = Pick<ViewSettings, 'serifFont' | 'sansSerifFont' | 'defaultCJKFont'>;
+type FontSettings = Pick<
+  ViewSettings,
+  'serifFont' | 'sansSerifFont' | 'defaultCJKFont' | 'userStylesheet' | 'userUIStylesheet'
+>;
 
 const getNamedFonts = (document: Document) => {
   const names = Array.from(
-    document.querySelectorAll<HTMLElement>('[style*="font-family"]'),
+    document.querySelectorAll<HTMLElement>('[style*="font"]'),
     (element) => element.style.fontFamily,
   );
   const readRules = (rules: CSSRuleList) => {
@@ -93,18 +96,20 @@ const getNamedFonts = (document: Document) => {
       // A stylesheet from another site can't be read.
     }
   }
-  return names.join().toLowerCase();
+  return names.join();
 };
 
 // Each CJK family is 100 to 600 @font-face rules, and a document is slower to
 // lay out with every one of them (#9714). It gets the families that can draw
 // its text: the selected ones, the next in the list for what those lack, and
-// the ones the book names.
+// the ones that the book or the reader's own CSS names.
 const isCJKFontUsed = (document: Document, fonts: FontSettings) => {
   const { serifFont, sansSerifFont, defaultCJKFont } = fonts;
   const used = [serifFont, sansSerifFont, defaultCJKFont, ...FALLBACK_FONTS];
   if (defaultCJKFont !== COMPLETE_CJK_FONT) used.push(COMPLETE_CJK_FONT, ...CJK_SANS_SERIF_FONTS);
-  const named = getNamedFonts(document);
+  const named = [getNamedFonts(document), fonts.userStylesheet, fonts.userUIStylesheet]
+    .join()
+    .toLowerCase();
   // Any family in the list can be the one with a character this rare.
   const hasRareCharacters = /[\u{20000}-\u{3FFFF}]/u.test(document.body?.textContent ?? '');
   return (family: string) =>
@@ -208,12 +213,16 @@ export const mountAdditionalFonts = async (
 
   const mountStylesheet = (href: string, onError?: () => void) => {
     const links = Array.from(document.head.querySelectorAll('link'));
-    if (links.some((link) => link.getAttribute('href') === href)) return;
+    if (links.some((link) => link.getAttribute('href') === href && !link.dataset['failed'])) return;
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = href;
     link.crossOrigin = 'anonymous';
-    if (onError) link.addEventListener('error', onError);
+    link.addEventListener('error', () => {
+      onError?.();
+      // The next mount tries it again.
+      link.dataset['failed'] = 'true';
+    });
     keepGoogleFontsCssOffline(document, link);
     document.head.appendChild(link);
   };
@@ -229,7 +238,7 @@ export const mountAdditionalFonts = async (
   }
   const isUsed = fonts ? isCJKFontUsed(document, fonts) : () => true;
   // The other families are on other hosts, so they stand in for a blocked one.
-  const mountAll = () => mountAdditionalFonts(document, isCJK);
+  const mountAll = fonts && (() => mountAdditionalFonts(document, isCJK));
   for (const [family, url] of Object.entries(getCJKFontUrls())) {
     if (isUsed(family)) mountStylesheet(url, mountAll);
   }
