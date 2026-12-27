@@ -13,8 +13,6 @@ trap 'osascript -e "display notification \"The build was not uploaded.\" with ti
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 WORKTREE="$(dirname "$ROOT")/readest-nightly-testflight"
 UPLOADED=refs/nightly/testflight
-# Update after a release. Once main reaches it, builds go one patch above main.
-NEXT_RELEASE=0.12.36
 
 cd "$ROOT/apps/readest-app"
 git fetch -q origin main
@@ -40,10 +38,11 @@ STAMP="$(TZ=Asia/Shanghai date +%Y%m%d%H)"
 npm pkg set version="$BASE-$STAMP"
 
 # App Store Connect takes no more builds for a version that is live, so these go
-# under a later one. 0.0.<stamp> sorts below that version's release build, whose
-# build number is the version itself.
+# under a later one: NEXT_RELEASE from the environment (~/.zshrc), or one patch
+# above main if that is unset or main has reached it. 0.0.<stamp> sorts below
+# that version's release build, whose build number is the version itself.
 IFS=. read -r MAJOR MINOR PATCH <<<"$BASE"
-VERSION="$(printf '%s\n' "$MAJOR.$MINOR.$((PATCH + 1))" "$NEXT_RELEASE" | sort -V | tail -1)"
+VERSION="$(printf '%s\n' "$MAJOR.$MINOR.$((PATCH + 1))" "${NEXT_RELEASE:-}" | sort -V | tail -1)"
 CONFIG="{\"version\":\"$VERSION\",\"bundle\":{\"iOS\":{\"bundleVersion\":\"0.0.$STAMP\"}}}"
 echo "Building $SHA as $BASE-$STAMP: $CONFIG"
 caffeinate -i pnpm release-ios-appstore --config "$CONFIG"
