@@ -725,6 +725,58 @@ describe('Android native page-turn pipeline', () => {
     }
   });
 
+  // The touch starts the capture of the page on screen, and the turn needs that
+  // page as well. Taking it again made the curl start late (#9718).
+  describe('a turn that starts while the page on screen is captured', () => {
+    const start = async (
+      touch: boolean,
+      forward: boolean,
+      during: NativePaperCommand['op'] = 'capture',
+    ) => {
+      const f = fixture();
+      let release!: (result: NativePaperResult) => void;
+      const baseCall = f.call.getMockImplementation()!;
+      f.call.mockImplementation(async (args) => {
+        if (args.op === during && !release) {
+          f.events.push(args.op);
+          return await new Promise<NativePaperResult>((resolve) => {
+            release = resolve;
+          });
+        }
+        return baseCall(args);
+      });
+      try {
+        if (touch) f.controller.retainPreparedCapture();
+        const warming = f.controller.prepareCapture('curl');
+        await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+
+        const dragging = f.controller.beginDrag(forward, false, 'curl');
+        release({ ready: true });
+        await warming;
+        expect(await dragging).toBe(true);
+        const captures = f.call.mock.calls.flatMap(([args]) =>
+          args.op === 'capture' ? [args.key] : args.op === 'abortCapture' ? ['abort'] : [],
+        );
+        await f.controller.endDrag(true);
+        return captures;
+      } finally {
+        f.controller.dispose();
+      }
+    };
+
+    it('uses the capture that the touch started', async () => {
+      expect(await start(true, true)).toEqual(['1', '2']);
+    });
+
+    it('uses the capture of an idle warm-up, which previews no page before the turn', async () => {
+      expect(await start(false, false)).toEqual(['1', '0']);
+    });
+
+    it('still stops a warm-up that is past that page', async () => {
+      expect(await start(false, false, 'cover')).toEqual(['1', '0']);
+    });
+  });
+
   it('binds data-native-turn-frozen strictly to the turning host cell during start..settling and thaws on navigate/error', async () => {
     const f = fixture();
     const frozenAtOp: Record<string, string | undefined> = {};
