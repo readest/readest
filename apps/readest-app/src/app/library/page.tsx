@@ -9,7 +9,7 @@ import { useState, useRef, useEffect, Suspense, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { ReadonlyURLSearchParams, useSearchParams } from 'next/navigation';
 
-import { Book, BooksGroup, type LibrarySearchConfig } from '@/types/book';
+import { Book, type BookNote, BooksGroup, type LibrarySearchConfig } from '@/types/book';
 import { AppService, DeleteAction } from '@/types/system';
 import {
   buildBookLookupIndex,
@@ -30,7 +30,7 @@ import type { LibrarySearchTarget } from '@/types/book';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
 import { splitLibraryOpenIds } from '@/utils/audiobook';
 import { listFormater, markBookDeleted } from '@/utils/book';
-import { getImportErrorMessage } from '@/services/errors';
+import { BookFileNotFoundError, getImportErrorMessage, ImportError } from '@/services/errors';
 import { ingestFile } from '@/services/ingestService';
 import { saveBookMetadataEdit } from '@/services/bookMetadataEdit';
 import { eventDispatcher } from '@/utils/event';
@@ -240,6 +240,8 @@ const LibraryPageWithSearchParams = () => {
   const searchParams = useSearchParams();
   return <LibraryPageContent searchParams={searchParams} />;
 };
+
+type ImportFile = SelectedFile & { booknotes?: BookNote[] };
 
 const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchParams | null }) => {
   const router = useAppRouter();
@@ -1002,7 +1004,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   }, [demoBooks, libraryLoaded]);
 
   const importBooks = (
-    files: SelectedFile[],
+    files: ImportFile[],
     groupId?: string,
     options: { silent?: boolean; skipped?: string[] } = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> =>
@@ -1012,7 +1014,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     enqueueImportRun(() => importBooksRun(files, groupId, options));
 
   const importBooksRun = async (
-    files: SelectedFile[],
+    files: ImportFile[],
     groupId?: string,
     options: { silent?: boolean; skipped?: string[] } = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> => {
@@ -1052,7 +1054,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
     // A pack expands into its books, which land in their own groups unless the
     // import already targets a group.
-    const effectiveFiles: (SelectedFile & { packGroupName?: string })[] = [];
+    const effectiveFiles: (ImportFile & { packGroupName?: string })[] = [];
     for (const selectedFile of files) {
       const fileName = selectedFile.name || selectedFile.file?.name || selectedFile.path || '';
       if (appService && isReadestPackFile(fileName)) {
@@ -1125,6 +1127,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             retired,
             groupId: resolvedGroupId,
             groupName: resolvedGroupName,
+            booknotes: selectedFile.booknotes,
           },
           { appService, settings: liveSettings, isLoggedIn: !!user, appBooksPrefix },
         );
@@ -1489,6 +1492,28 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     setIsSelectMode(false);
     const { importedCount } = await importBooks([{ file }], getImportTargetGroupId());
     return importedCount > 0;
+  };
+
+  const handleMergeBooks = async (books: Book[]) => {
+    if (!appService || loading) return;
+    setLoading(true);
+    try {
+      const { mergeEpubs } = await import('@/services/mergeEpubs');
+      const merged = await mergeEpubs(appService, books, useSettingsStore.getState().settings);
+      const { importedCount } = await importBooks([merged], getImportTargetGroupId());
+      if (importedCount) handleSetSelectMode(false);
+    } catch (error) {
+      console.error('Failed to merge EPUBs:', error);
+      const message =
+        error instanceof BookFileNotFoundError
+          ? _('Book file is not available locally')
+          : error instanceof ImportError
+            ? _(error.message)
+            : _('Failed to merge EPUBs');
+      eventDispatcher.dispatch('toast', { type: 'error', message });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleImportComicFolder = async (file: File, isReconnect: boolean) => {
@@ -2305,6 +2330,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                   isSelectNone={isSelectNone}
                   onScrollerRef={setScroller}
                   handleImportBooks={setImportMenuAnchor}
+                  onMergeBooks={handleMergeBooks}
                   handleBookUpload={handleBookUpload}
                   handleBookDownload={handleBookDownload}
                   handleBookDelete={handleBookDelete('both')}
