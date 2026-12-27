@@ -20,9 +20,9 @@ import {
 } from './helpers/reader';
 
 // End-to-end coverage for issue #1553 (Blink paints touch-selection bounds on
-// generated hyphen fragments): the app must repair corrupted long-press drags,
-// replace the native handles with its own for prone selections, and keep
-// everything else native.
+// generated hyphen fragments): the app must repair corrupted long-press drags
+// and replace the native handles with its own, as it does for every selection
+// (#9768).
 //
 // The fixture is a plain English book; the harness discovers a hyphenated,
 // on-screen paragraph at runtime and derives all gesture targets from live
@@ -200,15 +200,14 @@ describe.runIf(env)('Android text selection over CDP (#1553)', () => {
     ).toEqual([]);
   });
 
-  it('keeps native selection handles for mid-paragraph selections', async () => {
+  it('shows the app handles for mid-paragraph selections too', async () => {
     await longPressWord(page, targets.prefix, targets.midWord);
+    await waitFor(async () => (await getCustomHandles(page)).length === 2, {
+      label: 'app handles',
+    });
+
     const sel = await getSelectionState(page);
     expect(sel.text).toBe(targets.midWord.word);
-
-    // Give the app a moment to (wrongly) mount its handles, then assert the
-    // native flow was left alone.
-    await new Promise((r) => setTimeout(r, 1200));
-    expect((await getCustomHandles(page)).length).toBe(0);
   });
 
   it('keeps the previous page selected across a corner-dwell auto page turn', async () => {
