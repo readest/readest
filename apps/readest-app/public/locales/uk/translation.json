@@ -3024,6 +3024,10 @@
   "Its reading time moves to the other book on all your devices. This can’t be undone.": "Час читання цієї книги буде перенесено до іншої книги на всіх ваших пристроях. Цю дію неможливо скасувати.",
   "Its reading time moves to the other book on this device. This can’t be undone.": "Час читання цієї книги буде перенесено до іншої книги на цьому пристрої. Цю дію неможливо скасувати.",
   "Merge": "Об’єднати",
+  "Merge EPUBs in selection order": "Об’єднати EPUB у порядку вибору",
+  "Failed to merge EPUBs": "Не вдалося об’єднати EPUB",
+  "Protected EPUBs cannot be merged": "Захищені файли EPUB не можна об’єднати",
+  "Choose EPUBs of the same version": "Виберіть файли EPUB однієї версії",
   "Merge Statistics": "Об’єднати статистику",
   "No other books have reading statistics": "Інші книги не мають статистики читання",
   "Remove {{voice}} from favorites": "Видалити {{voice}} з обраного",
@@ -3506,5 +3510,9 @@
   "Narration unavailable, reading with another voice": "Озвучення недоступне, читає інший голос",
   "Playing the audiobook without text highlighting": "Аудіокнига відтворюється без виділення тексту",
   "The audiobook's length doesn't match this book's narration": "Тривалість аудіокниги не збігається з озвученням цієї книги",
-  "The audiobook's format can't be played on this device": "Формат аудіокниги не відтворюється на цьому пристрої"
+  "The audiobook's format can't be played on this device": "Формат аудіокниги не відтворюється на цьому пристрої",
+  "{{title}} + {{count}} more_one": "{{title}} + ще {{count}}",
+  "{{title}} + {{count}} more_few": "{{title}} + ще {{count}}",
+  "{{title}} + {{count}} more_many": "{{title}} + ще {{count}}",
+  "{{title}} + {{count}} more_other": "{{title}} + ще {{count}}"
 }

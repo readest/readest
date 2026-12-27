@@ -617,6 +617,14 @@ export const useProgressSync = (bookKey: string) => {
           if (view && !isPreviewing()) {
             eventDispatcher.dispatch('hint', { bookKey, message: _('Sync failed') });
           }
+        } else if (
+          isFeedBook(book) &&
+          !exactConfig.progress &&
+          (exactConfig.updatedAt ?? 0) > localSavedAt
+        ) {
+          // Only a purge leaves a row with no position at all. Start over, or
+          // this device's old position goes back to the one that purged (#9348).
+          if (view && !isPreviewing()) view.goToFraction(0);
         }
       }
       await applyRemoteViewSettings(syncedConfig);

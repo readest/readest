@@ -3024,6 +3024,10 @@
   "Its reading time moves to the other book on all your devices. This can’t be undone.": "Čas branja bo na vseh vaših napravah prenesen na drugo knjigo. Tega ni mogoče razveljaviti.",
   "Its reading time moves to the other book on this device. This can’t be undone.": "Čas branja bo na tej napravi prenesen na drugo knjigo. Tega ni mogoče razveljaviti.",
   "Merge": "Združi",
+  "Merge EPUBs in selection order": "Združi datoteke EPUB po vrstnem redu izbire",
+  "Failed to merge EPUBs": "Datotek EPUB ni bilo mogoče združiti",
+  "Protected EPUBs cannot be merged": "Zaščitenih datotek EPUB ni mogoče združiti",
+  "Choose EPUBs of the same version": "Izberite datoteke EPUB iste različice",
   "Merge Statistics": "Združi statistiko",
   "No other books have reading statistics": "Nobena druga knjiga nima statistike branja",
   "Remove {{voice}} from favorites": "Odstrani {{voice}} iz priljubljenih",
@@ -3506,5 +3510,9 @@
   "Narration unavailable, reading with another voice": "Pripovedovanje ni na voljo, bere drug glas",
   "Playing the audiobook without text highlighting": "Zvočna knjiga se predvaja brez označevanja besedila",
   "The audiobook's length doesn't match this book's narration": "Dolžina zvočne knjige se ne ujema s pripovedovanjem te knjige",
-  "The audiobook's format can't be played on this device": "Oblike zvočne knjige ni mogoče predvajati v tej napravi"
+  "The audiobook's format can't be played on this device": "Oblike zvočne knjige ni mogoče predvajati v tej napravi",
+  "{{title}} + {{count}} more_one": "{{title}} + še {{count}}",
+  "{{title}} + {{count}} more_two": "{{title}} + še {{count}}",
+  "{{title}} + {{count}} more_few": "{{title}} + še {{count}}",
+  "{{title}} + {{count}} more_other": "{{title}} + še {{count}}"
 }

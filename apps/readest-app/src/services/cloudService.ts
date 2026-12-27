@@ -129,7 +129,12 @@ export async function deleteBook(
     void purgeCloudBookData(book.hash);
   }
   // A feed never sets uploadedAt, but its custom cover can be in storage (#9096).
-  if ((deleteAction === 'cloud' || deleteAction === 'both') && isFeedBook(book) && book.coverHash) {
+  // A purge has cleared its hash by now, and left the stamp (#9348).
+  if (
+    (deleteAction === 'cloud' || deleteAction === 'both') &&
+    isFeedBook(book) &&
+    (book.coverHash || book.coverUpdatedAt)
+  ) {
     await deleteCloudFile(`${CLOUD_BOOKS_SUBDIR}/${getCoverFilename(book)}`);
   }
 }

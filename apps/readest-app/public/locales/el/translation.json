@@ -2872,6 +2872,10 @@
   "Its reading time moves to the other book on all your devices. This can’t be undone.": "Ο χρόνος ανάγνωσής του θα μεταφερθεί στο άλλο βιβλίο σε όλες τις συσκευές σας. Η ενέργεια δεν αναιρείται.",
   "Its reading time moves to the other book on this device. This can’t be undone.": "Ο χρόνος ανάγνωσής του θα μεταφερθεί στο άλλο βιβλίο σε αυτήν τη συσκευή. Η ενέργεια δεν αναιρείται.",
   "Merge": "Συγχώνευση",
+  "Merge EPUBs in selection order": "Συγχώνευση EPUB με τη σειρά επιλογής",
+  "Failed to merge EPUBs": "Η συγχώνευση των EPUB απέτυχε",
+  "Protected EPUBs cannot be merged": "Δεν είναι δυνατή η συγχώνευση προστατευμένων EPUB",
+  "Choose EPUBs of the same version": "Επιλέξτε EPUB της ίδιας έκδοσης",
   "Merge Statistics": "Συγχώνευση στατιστικών",
   "No other books have reading statistics": "Κανένα άλλο βιβλίο δεν έχει στατιστικά ανάγνωσης",
   "Remove {{voice}} from favorites": "Αφαίρεση του {{voice}} από τα αγαπημένα",
@@ -3342,5 +3346,7 @@
   "Narration unavailable, reading with another voice": "Η αφήγηση δεν είναι διαθέσιμη, η ανάγνωση γίνεται με άλλη φωνή",
   "Playing the audiobook without text highlighting": "Αναπαραγωγή του ηχητικού βιβλίου χωρίς επισήμανση κειμένου",
   "The audiobook's length doesn't match this book's narration": "Η διάρκεια του ηχητικού βιβλίου δεν ταιριάζει με την αφήγηση αυτού του βιβλίου",
-  "The audiobook's format can't be played on this device": "Η μορφή του ηχητικού βιβλίου δεν μπορεί να αναπαραχθεί σε αυτήν τη συσκευή"
+  "The audiobook's format can't be played on this device": "Η μορφή του ηχητικού βιβλίου δεν μπορεί να αναπαραχθεί σε αυτήν τη συσκευή",
+  "{{title}} + {{count}} more_one": "{{title}} + {{count}} ακόμη",
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} ακόμη"
 }
