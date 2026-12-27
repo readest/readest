@@ -210,4 +210,20 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     expect(pushed?.coverUpdatedAt).toBeUndefined();
     expect(feed.coverHash).toBe('local');
   });
+
+  it('pushes an explicit cover reset (coverHash: null) to the cloud', async () => {
+    const feed = { ...makeFeedBook(), coverHash: null, coverUpdatedAt: 2000 };
+    useLibraryStore.getState().setLibrary([feed]);
+    useLibraryStore.setState({ libraryLoaded: true });
+
+    const { result } = renderHook(() => useBooksSync());
+    await result.current.pushLibrary();
+
+    const pushed = syncState.syncBooks.mock.calls
+      .flatMap((call) => (call[0] ?? []) as Book[])
+      .find((book) => book.hash === feed.hash);
+    expect(pushed).toBeDefined();
+    expect(pushed?.coverHash).toBeNull();
+    expect(pushed?.coverUpdatedAt).toBe(2000);
+  });
 });

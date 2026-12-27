@@ -126,10 +126,10 @@ export const useFeedStore = create<FeedState>((set, get) => ({
         !!trimmedTitle && (book.groupId === feedGroupId || book.groupName === feed.title);
       let feedChanged = false;
       const items = feed.items.map((item) => {
-        const matches =
-          (item.bookHash && item.bookHash === book.hash) ||
-          (bookIdentifier && item.link && bookIdentifier === stableIdentifier(item.link)) ||
-          (inFeedGroup && item.title === book.title);
+        const matches = item.bookHash
+          ? item.bookHash === book.hash
+          : (bookIdentifier && item.link && bookIdentifier === stableIdentifier(item.link)) ||
+            (inFeedGroup && item.title === book.title);
         if (!matches || (!item.read && !item.bookHash)) return item;
         feedChanged = true;
         changed = true;

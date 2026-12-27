@@ -60,4 +60,28 @@ describe('feedStore', () => {
     });
     expect(useFeedStore.getState().feeds[0]!.errorMessage).toBe('boom');
   });
+
+  it('resetItemForBook only resets the item matching bookHash when two items share a title', async () => {
+    const feed = await useFeedStore.getState().addFeed('https://s.example.com/feed', async () => ({
+      title: 'Blog',
+      siteUrl: 'https://s.example.com',
+      items: [
+        { id: 'a', title: 'Same Title', link: 'https://s.example.com/a', read: false },
+        { id: 'b', title: 'Same Title', link: 'https://s.example.com/b', read: false },
+      ],
+    }));
+    useFeedStore.getState().markItemRead(feed.id, 'a', true, 'hash-a');
+    useFeedStore.getState().markItemRead(feed.id, 'b', true, 'hash-b');
+
+    const changed = useFeedStore.getState().resetItemForBook({
+      hash: 'hash-a',
+      title: 'Same Title',
+      groupName: 'Blog',
+    });
+
+    expect(changed).toBe(true);
+    const items = useFeedStore.getState().feeds[0]!.items;
+    expect(items.find((i) => i.id === 'a')).toMatchObject({ read: false, bookHash: undefined });
+    expect(items.find((i) => i.id === 'b')).toMatchObject({ read: true, bookHash: 'hash-b' });
+  });
 });

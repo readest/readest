@@ -93,7 +93,7 @@ export const useBooksSync = () => {
       .map(({ filePath: _filePath, altFilePaths: _altFilePaths, ...rest }): Book => {
         // Feed covers can be edited offline. Keep the hash for local thumbnails
         // but don't ask other devices to fetch a file that isn't in storage.
-        if (isFeedBook(rest) && !rest.coverDownloadedAt) {
+        if (isFeedBook(rest) && !rest.coverDownloadedAt && rest.coverHash !== null) {
           delete rest.coverHash;
           delete rest.coverUpdatedAt;
         }
