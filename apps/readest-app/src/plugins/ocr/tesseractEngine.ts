@@ -160,9 +160,11 @@ const prepareMangaImage = async (
   image: OcrCanvas | ImageBitmap | string,
   page: OcrImagePage,
   mangaMode: boolean,
+  signal?: AbortSignal,
 ): Promise<PreparedMangaImage> => {
   const source = typeof image === 'string' ? await loadMangaImage(image) : image;
   try {
+    signal?.throwIfAborted();
     const size = getOcrSize(source.width, source.height);
     const unchanged = size.width === source.width && size.height === source.height;
     // Comics read pixels back for detection. Request a CPU canvas on the first
@@ -216,7 +218,7 @@ export class TesseractOcrEngine {
     signal?: AbortSignal,
   ): Promise<OcrPage> {
     signal?.throwIfAborted();
-    const prepared = await prepareMangaImage(image, page, this.#mangaMode);
+    const prepared = await prepareMangaImage(image, page, this.#mangaMode, signal);
     this.#checkActive(signal);
     if (!this.#mangaMode && !this.#lineReader) {
       const canvas = prepared.image;
