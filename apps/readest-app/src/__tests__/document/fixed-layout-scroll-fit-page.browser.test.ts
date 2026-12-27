@@ -182,7 +182,8 @@ describe('Fit Page in vertical scrolling', () => {
   });
 
   // Real wheel input: the browser holds events back while the page is busy, and
-  // merges them. 250 ms is a PDF page that takes a moment to draw.
+  // merges them. It plays the gesture itself, since a test that sends the events
+  // is as busy as the page. 250 ms is a PDF page that takes a moment to draw.
   it.each([250, 600])('turns one page for a wheel gesture while busy for %i ms', async (busy) => {
     await mount();
     renderer.addEventListener(
@@ -192,14 +193,12 @@ describe('Fit Page in vertical scrolling', () => {
       },
       { once: true },
     );
-    const at = pointInWindow(WIDTH / 2, HEIGHT / 2);
-    const sent = [];
-    for (let i = 0; i < 40; i++) {
-      const event = { type: 'mouseWheel', ...at, deltaX: 0, deltaY: 60 - i } as const;
-      sent.push(cdp().send('Input.dispatchMouseEvent', event));
-      await pause(16);
-    }
-    await Promise.all(sent);
+    await cdp().send('Input.synthesizeScrollGesture', {
+      ...pointInWindow(WIDTH / 2, HEIGHT / 2),
+      yDistance: -1600,
+      speed: 1600,
+      gestureSourceType: 'mouse',
+    });
     await settle();
     expect(shown()).toEqual(wholePage(1));
   });
