@@ -109,10 +109,18 @@ export const useProgressAutoSave = (bookKey: string) => {
   }, [bookKey]);
 
   useEffect(() => {
-    // Mark the first page of a book never read here before a sync compares it.
+    // Mark the first page of a book never read here before a sync compares it,
+    // until another one is turned to.
     const { location, positionTime } = getConfig(bookKey) ?? {};
     if (location && !positionTime && lastSavedLocationRef.current === null) {
       setConfig(bookKey, { positionTime: { location, at: Date.now(), isFirst: true } });
+    } else if (
+      location &&
+      positionTime?.isFirst &&
+      !isStillOnPage(positionTime.location, location) &&
+      !isAway(location)
+    ) {
+      setConfig(bookKey, { positionTime: { location, at: Date.now() } });
     }
     saveBookConfig();
     // eslint-disable-next-line react-hooks/exhaustive-deps

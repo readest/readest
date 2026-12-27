@@ -146,8 +146,8 @@ export const useFileSync = (bookKey: string) => {
   /** Last successful pull timestamp; gates window-focus and open-book pulls. */
   const lastPulledAtRef = useRef(0);
   const hasPulledOnce = useRef(false);
-  /** Backends whose config this instance has read. */
-  const pulledRef = useRef(new Set<FileSyncBackendKind>());
+  /** Engines whose config is merged here; another server makes another engine. */
+  const pulledRef = useRef(new WeakSet<FileSyncEngine>());
   /** Backends whose book binary this instance already pushed. */
   const fileSyncedRef = useRef(new Set<FileSyncBackendKind>());
   /** Backends whose cover this instance already pushed. */
@@ -165,7 +165,6 @@ export const useFileSync = (bookKey: string) => {
   const activeKindsKey = activeKinds.join(',');
   useEffect(() => {
     hasPulledOnce.current = false;
-    pulledRef.current.clear();
     fileSyncedRef.current.clear();
     coverSyncedRef.current.clear();
     lastPulledAtRef.current = 0;
@@ -354,7 +353,7 @@ export const useFileSync = (bookKey: string) => {
       const wantNotes = ps?.syncNotes ?? true;
       if (!wantProgress && !wantNotes) continue;
       // It would go over a place there that couldn't be read.
-      if (allowsPull(kind) && !pulledRef.current.has(kind) && isFirstOpenPage(config)) continue;
+      if (allowsPull(kind) && !pulledRef.current.has(engine) && isFirstOpenPage(config)) continue;
       try {
         await engine.pushBookConfig(book, config, ensureDeviceId(kind));
         recordFlow({ ...flowOf(kind, wantProgress), direction: 'push', bookTitle: book.title });
@@ -487,6 +486,7 @@ export const useFileSync = (bookKey: string) => {
     };
     const pulled: {
       kind: FileSyncBackendKind;
+      engine: FileSyncEngine;
       wantProgress: boolean;
       wantNotes: boolean;
       remote: RemoteBookConfig | null;
@@ -500,9 +500,8 @@ export const useFileSync = (bookKey: string) => {
       try {
         const remote = await engine.readBookConfig(book);
         lastPulledAtRef.current = Date.now();
-        pulledRef.current.add(kind);
         authNotifiedRef.current.delete(kind);
-        pulled.push({ kind, wantProgress, wantNotes, remote });
+        pulled.push({ kind, engine, wantProgress, wantNotes, remote });
       } catch (error) {
         reportPullError(kind, wantProgress, error);
       }
@@ -519,7 +518,7 @@ export const useFileSync = (bookKey: string) => {
     let working = config;
     let applied = false;
     let mergedNotes: BookNote[] | undefined;
-    for (const { kind, wantProgress, wantNotes, remote } of pulled) {
+    for (const { kind, engine, wantProgress, wantNotes, remote } of pulled) {
       const before = working;
       try {
         if (remote) {
@@ -535,6 +534,7 @@ export const useFileSync = (bookKey: string) => {
           working = merged;
           applied = true;
         }
+        pulledRef.current.add(engine);
         recordFlow({
           ...flowOf(kind, wantProgress),
           direction: 'pull',
@@ -673,6 +673,13 @@ export const useFileSync = (bookKey: string) => {
     debouncedPush();
   }, [debouncedPush]);
 
+  // A first page waits for a pull that works (see pushNow). When no place came
+  // with it, the page goes out now: nothing else would send it.
+  const pullAgain = useCallback(async () => {
+    await syncRefs.current.pullNow();
+    if (dirtyRef.current && isFirstOpenPage(getConfig(bookKey))) await syncRefs.current.pushNow();
+  }, [bookKey, getConfig]);
+
   // Pull once on book open (waiting for a known location), then push if the
   // remote was empty so the per-book directory is created on first use. The
   // book-file/cover uploads ride along on the same trigger.
@@ -740,7 +747,7 @@ export const useFileSync = (bookKey: string) => {
       if (event.detail?.bookKey && event.detail.bookKey !== bookKey) return;
       lastPulledAtRef.current = 0;
       hasPulledOnce.current = false;
-      syncRefs.current.pullNow();
+      void pullAgain();
     };
     eventDispatcher.on('push-file-sync', handlePush);
     eventDispatcher.on('pull-file-sync', handlePull);
@@ -750,14 +757,14 @@ export const useFileSync = (bookKey: string) => {
       eventDispatcher.off('pull-file-sync', handlePull);
       eventDispatcher.off('flush-file-sync', handlePush);
     };
-  }, [bookKey, debouncedPush]);
+  }, [bookKey, debouncedPush, pullAgain]);
 
   // Window blur ⇒ push pending changes. Window focus ⇒ pull (cooldown-gated).
   useWindowActiveChanged((isActive) => {
     if (!isReady) return;
     if (isActive) {
       if (Date.now() - lastPulledAtRef.current < PULL_COOLDOWN_MS) return;
-      syncRefs.current.pullNow();
+      void pullAgain();
     } else if (dirtyRef.current) {
       debouncedPush.flush();
     }

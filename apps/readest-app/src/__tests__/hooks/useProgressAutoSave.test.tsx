@@ -367,3 +367,17 @@ test('marks the page a book never read here opens at, until another one is turne
     expect(h.state.config.positionTime).toEqual({ location, at: expect.any(Number) });
   }
 });
+
+test('takes that mark off when the reader turns away and back before a save', async () => {
+  const first = 'epubcfi(/6/2!/4,/2,/6)';
+  h.state.config = { updatedAt: 0 };
+  h.state.progress = null;
+  const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+  for (const location of [first, 'epubcfi(/6/2!/4,/8,/12)', first]) {
+    h.state.config = { ...h.state.config, location };
+    h.state.progress = { location };
+    rerender();
+  }
+  await flushDebouncedSave();
+  expect(h.state.config.positionTime).toEqual({ location: first, at: expect.any(Number) });
+});

@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor as waitForWithOptions } from '@testin
 import type { Book, BookConfig, BookNote } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 import type { FileSyncBackendKind } from '@/services/sync/file/providerRegistry';
+import { FileSyncEngine } from '@/services/sync/file/engine';
 import { FileSyncError } from '@/services/sync/file/provider';
 import { buildRemotePayload, type RemoteBookConfig } from '@/services/sync/file/wire';
 import { eventDispatcher } from '@/utils/event';
@@ -701,5 +702,42 @@ describe('a book opened here for the first time', () => {
   test('sends its first page when no other device has a place', async () => {
     renderHook(() => useFileSync('h1-view1'));
     await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
+  });
+
+  test('sends it after a later pull finds no other place either', async () => {
+    readBookConfig.mockRejectedValueOnce(new Error('offline'));
+    renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(pushBookCover).toHaveBeenCalled());
+    expect(pushBookConfig).not.toHaveBeenCalled();
+    await act(async () => void eventDispatcher.dispatch('pull-file-sync', { bookKey: 'h1-view1' }));
+    await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
+  });
+
+  test('does not send it before the place it has read is merged', async () => {
+    routing.backends = ['webdav', 'gdrive'];
+    const elsewhere = 'epubcfi(/6/16!/4,/2,/8)';
+    const second = Promise.withResolvers<null>();
+    readBookConfig
+      .mockResolvedValueOnce(remoteConfig({ updatedAt: 2000, location: elsewhere }))
+      .mockReturnValueOnce(second.promise);
+    const { result } = renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(readBookConfig).toHaveBeenCalledTimes(2));
+    await act(async () => result.current.pushNow());
+    expect(pushBookConfig).not.toHaveBeenCalled();
+
+    second.resolve(null);
+    await waitFor(() => expect(bookDataState.config.location).toBe(elsewhere));
+  });
+
+  test('does not send it to another server before reading that one', async () => {
+    const { result, rerender } = renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
+    const { settings } = settingsState;
+    const webdav = { ...settings.webdav, serverUrl: 'https://other.example' };
+    settingsState.settings = { ...settings, webdav };
+    rerender();
+    await waitFor(() => expect(FileSyncEngine).toHaveBeenCalledTimes(2));
+    await act(async () => result.current.pushNow());
+    expect(pushBookConfig).toHaveBeenCalledTimes(1);
   });
 });

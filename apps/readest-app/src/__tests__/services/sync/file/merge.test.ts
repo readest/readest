@@ -152,6 +152,13 @@ describe('mergeBookConfig (LWW scalars + CRDT notes)', () => {
       expect(config).toMatchObject({ location: elsewhere, progress: [40, 90], updatedAt: 100 });
     });
 
+    test('keeps a page count entered here since', () => {
+      const viewSettings = { referencePageCount: 400 };
+      const other = { ...remote(elsewhere), referencePageCount: 350 };
+      const { config } = mergeBookConfig({ ...local(), viewSettings }, other);
+      expect(config).toMatchObject({ location: elsewhere, viewSettings });
+    });
+
     test('stays when the other device has no place', () => {
       expect(mergeBookConfig(local(), remote()).config).toMatchObject(local());
     });

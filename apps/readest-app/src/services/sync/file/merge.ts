@@ -86,12 +86,12 @@ export const mergeBookConfig = (
   const remoteConfigUpdated = remote.config.updatedAt ?? remote.updatedAt;
   // The page a book only opened at here gives way to any place read to.
   const isUnread = !!remote.config.location && isFirstOpenPage(local);
-  const localConfigUpdated = isUnread ? 0 : (local.updatedAt ?? 0);
+  const localConfigUpdated = local.updatedAt ?? 0;
   const filteredRemote = Object.fromEntries(
     Object.entries(remote.config).filter(([, v]) => v !== null && v !== undefined),
   ) as Partial<BookConfig>;
   const merged: BookConfig =
-    remoteConfigUpdated >= localConfigUpdated
+    isUnread || remoteConfigUpdated >= localConfigUpdated
       ? ({ ...local, ...filteredRemote } as BookConfig)
       : ({ ...filteredRemote, ...local } as BookConfig);
   const notes = mergeNotes(local.booknotes ?? [], remote.booknotes ?? []);
