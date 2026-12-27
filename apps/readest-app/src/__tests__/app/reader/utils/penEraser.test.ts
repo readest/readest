@@ -107,6 +107,11 @@ describe('watchPenEraser', () => {
   test.each([
     ['the pen hovers', 'pointermove', { ...ERASER, button: -1, buttons: 0 }],
     ['the pen touches again', 'pointerdown', { ...ERASER, button: 0, buttons: 1 }],
+    [
+      'a mouse is pressed',
+      'pointerdown',
+      { pointerType: 'mouse', button: 0, buttons: 1, pointerId: 1 },
+    ],
   ])('a stroke whose lift got lost ends once %s', (_name, type, init) => {
     fire(page.doc, 'pointerdown', 10, 110);
     fire(page.doc, 'pointermove', 390, 110);
