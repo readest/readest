@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
   },
   appService: { isAndroidApp: false, isIOSApp: false, isMobile: false },
   osPlatform: 'macos',
-  viewSettings: { scrolled: false, turnPageWhileSelecting: true },
+  viewSettings: { scrolled: false } as { scrolled: boolean },
 }));
 
 vi.mock('@/context/EnvContext', () => ({
@@ -144,7 +144,7 @@ beforeEach(() => {
   document.body.appendChild(cell);
   h.appService = { isAndroidApp: false, isIOSApp: false, isMobile: false };
   h.osPlatform = 'macos';
-  h.viewSettings = { scrolled: false, turnPageWhileSelecting: true };
+  h.viewSettings = { scrolled: false };
   h.view.renderer.containerPosition = 100;
 });
 
@@ -334,7 +334,7 @@ describe('useTextSelector auto page-turn on corner dwell (#1354)', () => {
   });
 
   test('does not auto-turn in scrolled mode', async () => {
-    h.viewSettings = { scrolled: true, turnPageWhileSelecting: true };
+    h.viewSettings = { scrolled: true };
     const { result } = setup();
     pointerMove(result, 970, 970);
     await advance();

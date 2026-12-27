@@ -61,9 +61,6 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const [showPaginationButtons, setShowPaginationButtons] = useState(
     viewSettings.showPaginationButtons,
   );
-  const [turnPageWhileSelecting, setTurnPageWhileSelecting] = useState(
-    viewSettings.turnPageWhileSelecting,
-  );
   const [stablePageNumbers, setStablePageNumbers] = useState(
     viewSettings.stablePageNumbers ?? true,
   );
@@ -249,7 +246,6 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
       scrollingOverlap: setScrollingOverlap,
       hideScrollbar: setHideScrollbar,
       showPaginationButtons: setShowPaginationButtons,
-      turnPageWhileSelecting: setTurnPageWhileSelecting,
       stablePageNumbers: setStablePageNumbers,
       disableClick: setIsDisableClick,
       disableSwipe: setIsDisableSwipe,
@@ -344,19 +340,6 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showPaginationButtons]);
-
-  useEffect(() => {
-    if (turnPageWhileSelecting === viewSettings.turnPageWhileSelecting) return;
-    saveViewSettings(
-      envConfig,
-      bookKey,
-      'turnPageWhileSelecting',
-      turnPageWhileSelecting,
-      false,
-      false,
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [turnPageWhileSelecting]);
 
   useEffect(() => {
     if (stablePageNumbers === (viewSettings.stablePageNumbers ?? true)) return;
@@ -735,12 +718,6 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           checked={showPaginationButtons}
           onChange={() => setShowPaginationButtons(!showPaginationButtons)}
           data-setting-id='settings.control.showPaginationButtons'
-        />
-        <SettingsSwitchRow
-          label={_('Turn Page While Selecting')}
-          checked={turnPageWhileSelecting}
-          onChange={() => setTurnPageWhileSelecting(!turnPageWhileSelecting)}
-          data-setting-id='settings.control.turnPageWhileSelecting'
         />
         <SettingsSwitchRow
           label={_('Stable Page Numbers')}

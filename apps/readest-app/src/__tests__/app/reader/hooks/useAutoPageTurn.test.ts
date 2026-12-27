@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
     prev: vi.fn(),
     renderer: { containerPosition: 100 },
   },
-  viewSettings: { rtl: false, turnPageWhileSelecting: true },
+  viewSettings: { rtl: false } as { rtl: boolean },
 }));
 
 vi.mock('@/store/readerStore', () => ({
@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   areaRect = { left: 0, top: 0, right: VW, bottom: VW, width: VW, height: VW };
-  h.viewSettings = { rtl: false, turnPageWhileSelecting: true };
+  h.viewSettings = { rtl: false };
   const cell = document.createElement('div');
   cell.id = 'gridcell-book-1';
   const fv = document.createElement('foliate-view');
@@ -67,16 +67,6 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
     expect(h.view.next).toHaveBeenCalledTimes(1);
     expect(h.view.prev).not.toHaveBeenCalled();
-  });
-
-  test('keeps the page, and shows no mark, unless Turn Page While Selecting is on', async () => {
-    h.viewSettings.turnPageWhileSelecting = false;
-    const { result } = setup();
-    act(() => result.current.noteAutoTurnPoint({ x: 970, y: 970 }));
-    expect(result.current.turnHint).toBeNull();
-    await advance();
-
-    expect(h.view.next).not.toHaveBeenCalled();
   });
 
   test('turns to the previous page when a point dwells in the top-left corner', async () => {
@@ -311,7 +301,7 @@ describe('an RTL book ends its page at the bottom-left, and reads that as forwar
 
   beforeEach(() => {
     areaRect = inset;
-    h.viewSettings = { rtl: true, turnPageWhileSelecting: true };
+    h.viewSettings = { rtl: true };
   });
 
   test('past the left edge turns to the next page', async () => {
