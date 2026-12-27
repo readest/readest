@@ -55,7 +55,11 @@ vi.mock('@/store/readerProgressStore', () => {
 });
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
 vi.mock('@/app/reader/utils/inkAnchoring', () => ({
-  createInkAnchoring: () => ({ place: h.place, noteFrameOf: () => null, screenOf: () => null }),
+  createInkAnchoring: (_view: unknown, index: number) => ({
+    place: (stroke: { id: string }) => h.place(index, stroke.id),
+    noteFrameOf: () => null,
+    screenOf: () => null,
+  }),
 }));
 vi.stubGlobal(
   'ResizeObserver',
@@ -71,11 +75,15 @@ afterEach(cleanup);
 it('shows ink once its article is in the open feed (#9348)', async () => {
   // Another editor has no undo history and no stroke under the pen.
   const setEditor = vi.spyOn(HandwritingService.prototype, 'setEditor');
-  const frameElement = document.createElement('div');
-  const doc = { documentElement: { lang: 'en', dir: 'ltr' }, defaultView: { frameElement } };
-  const renderer = Object.assign(document.createElement('div'), {
-    getContents: () => [{ index: 2, doc }],
+  const contentAt = (index: number) => ({
+    index,
+    doc: {
+      documentElement: { lang: 'en', dir: 'ltr' },
+      defaultView: { frameElement: document.createElement('div') },
+    },
   });
+  const contents = [contentAt(1), contentAt(2)];
+  const renderer = Object.assign(document.createElement('div'), { getContents: () => contents });
   const view = Object.assign(document.createElement('div'), { renderer });
   h.reader.getView = () => view;
   h.bookDoc.sections = [monday];
@@ -106,5 +114,8 @@ it('shows ink once its article is in the open feed (#9348)', async () => {
   rerender();
   expect(setEditor).toHaveBeenCalledOnce();
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-  expect(h.place).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }));
+  // Only in Tuesday's document, not in Wednesday's, which is rendered too.
+  expect(new Set(h.place.mock.calls.map(([index, id]) => `${id} in ${index}`))).toEqual(
+    new Set(['s1 in 2']),
+  );
 });
