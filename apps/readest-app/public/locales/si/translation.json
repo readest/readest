@@ -2709,7 +2709,6 @@
   "Previous Match": "පෙර ගැළපීම",
   "Extend Selection": "තේරීම දිගු කරන්න",
   "Pattern not found: {{term}}": "රටාව හමු නොවීය: {{term}}",
-  "Ignore publisher font names": "ප්‍රකාශකයාගේ අකුරු රටා නම් නොසලකා හරින්න",
   "Automatic": "ස්වයංක්‍රීය",
   "Couldn't play this voice": "මෙම හඬ වාදනය කළ නොහැකි විය",
   "Female": "ස්ත්‍රී",
@@ -2873,6 +2872,10 @@
   "Its reading time moves to the other book on all your devices. This can’t be undone.": "එහි කියවීමේ කාලය ඔබගේ සියලු උපාංගවල අනෙක් පොතට ගෙන යනු ලැබේ. මෙය අහෝසි කළ නොහැක.",
   "Its reading time moves to the other book on this device. This can’t be undone.": "එහි කියවීමේ කාලය මෙම උපාංගයේ අනෙක් පොතට ගෙන යනු ලැබේ. මෙය අහෝසි කළ නොහැක.",
   "Merge": "ඒකාබද්ධ කරන්න",
+  "Merge EPUBs in selection order": "තෝරාගත් අනුපිළිවෙළට EPUB ගොනු ඒකාබද්ධ කරන්න",
+  "Failed to merge EPUBs": "EPUB ගොනු ඒකාබද්ධ කිරීමට නොහැකි විය",
+  "Protected EPUBs cannot be merged": "ආරක්ෂිත EPUB ගොනු ඒකාබද්ධ කළ නොහැක",
+  "Choose EPUBs of the same version": "එකම අනුවාදයේ EPUB ගොනු තෝරන්න",
   "Merge Statistics": "සංඛ්‍යාලේඛන ඒකාබද්ධ කරන්න",
   "No other books have reading statistics": "වෙනත් කිසිදු පොතකට කියවීමේ සංඛ්‍යාලේඛන නැත",
   "Remove {{voice}} from favorites": "{{voice}} ප්‍රියතමයෙන් ඉවත් කරන්න",
@@ -3339,5 +3342,11 @@
   "Skips chapters already searched": "දැනටමත් සෙවූ පරිච්ඡේද මඟහරියි",
   "Reading Voice": "කියවන හඬ",
   "Change Speaker": "කථිකයා වෙනස් කරන්න",
-  "Installing…": "ස්ථාපනය වෙමින්…"
+  "Installing…": "ස්ථාපනය වෙමින්…",
+  "Narration unavailable, reading with another voice": "ආඛ්‍යානය ලබා ගත නොහැක, වෙනත් හඬකින් කියවමින්",
+  "Playing the audiobook without text highlighting": "පෙළ ඉස්මතු කිරීමකින් තොරව ශ්‍රව්‍ය පොත වාදනය වේ",
+  "The audiobook's length doesn't match this book's narration": "ශ්‍රව්‍ය පොතේ දිග මෙම පොතේ ආඛ්‍යානයට නොගැළපේ",
+  "The audiobook's format can't be played on this device": "ශ්‍රව්‍ය පොතේ ආකෘතිය මෙම උපාංගයේ වාදනය කළ නොහැක",
+  "{{title}} + {{count}} more_one": "{{title}} + තවත් {{count}}ක්",
+  "{{title}} + {{count}} more_other": "{{title}} + තවත් {{count}}ක්"
 }

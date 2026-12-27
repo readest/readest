@@ -46,11 +46,12 @@ self.onmessage = (event) => {
   const { id, sectionKey, text, query, mode, fuzzyOptions, nearbyOptions, limit } =
     event.data.payload;
   try {
-    const section = getSection(sectionKey, text);
+    // Keep the existing eviction order once a nearby words search has populated the cache.
+    const section = mode === 'fuzzy' && sections.size === 0 ? null : getSection(sectionKey, text);
     const state = {};
     const matches =
       mode === 'fuzzy'
-        ? findFuzzyMatches(section.text, query, fuzzyOptions, limit, state)
+        ? findFuzzyMatches(text, query, fuzzyOptions, limit, state)
         : findNearbyMatches(
             section.text,
             query,

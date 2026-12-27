@@ -167,4 +167,31 @@ describe('Toast layout', () => {
     expect(button.right).toBeLessThanOrEqual(box.right);
     expect(button.left).toBeGreaterThanOrEqual(box.left);
   });
+
+  // The bottom is where the Read Aloud player sits, with its pause button.
+  it.each([
+    [390, 'ltr'],
+    [390, 'rtl'],
+    [1024, 'ltr'],
+  ])('puts a warning with an action under the top bar (%i px, %s)', async (width, dir) => {
+    await page.viewport(width, 844);
+    document.documentElement.setAttribute('dir', dir);
+    const message = 'Narration unavailable, reading with another voice';
+    const toast = await showToast({
+      type: 'warning',
+      message,
+      action: { label: 'Retry', onClick: () => {} },
+    });
+    const box = toast.querySelector('.alert')!.getBoundingClientRect();
+
+    expect(box.top).toBe(TOP_BAR + TOAST_GAP);
+    expect(box.left).toBeGreaterThanOrEqual(TOAST_GAP);
+    expect(box.right).toBeLessThanOrEqual(width - TOAST_GAP);
+    expect(toast.querySelector('svg')).toBeTruthy();
+    for (const name of ['Retry', 'Dismiss']) {
+      const button = screen.getByRole('button', { name }).getBoundingClientRect();
+      expect(button.left).toBeGreaterThanOrEqual(box.left);
+      expect(button.right).toBeLessThanOrEqual(box.right);
+    }
+  });
 });

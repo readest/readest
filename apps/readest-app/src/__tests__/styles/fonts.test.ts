@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@/utils/misc', () => ({ isCJKEnv: vi.fn(() => false) }));
+vi.mock('@/utils/misc', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/misc')>()),
+  isCJKEnv: vi.fn(() => false),
+}));
 vi.mock('@/utils/path', () => ({
   getFilename: vi.fn((path: string) => path.split('/').pop() || path),
 }));
@@ -438,6 +441,146 @@ describe('mountAdditionalFonts', () => {
 
     const styles = document.head.querySelectorAll('style');
     expect(styles.length).toBeGreaterThanOrEqual(1);
+  });
+
+  // Every bundled CJK family is hundreds of @font-face rules, and all of them
+  // went into the app and into each chapter (#9714).
+  describe('only the CJK fonts a document uses (#9714)', () => {
+    const settings = {
+      serifFont: 'Bitter',
+      sansSerifFont: 'Roboto',
+      defaultCJKFont: 'LXGW WenKai GB Screen',
+      userStylesheet: '',
+      userUIStylesheet: '',
+    };
+    const chapter = (body = '<p>\u5317\u4eac</p>', css = '') => {
+      const iframe = document.createElement('iframe');
+      document.body.replaceChildren(iframe);
+      const doc = iframe.contentDocument!;
+      doc.body.innerHTML = body;
+      const style = doc.createElement('style');
+      style.textContent = css;
+      doc.head.append(style);
+      return doc;
+    };
+    const families = {
+      'MiSans L3': 'misans-l3',
+      'LXGW WenKai GB Screen': 'lxgwwenkaigbscreen',
+      'LXGW WenKai TC': 'LXGW%20WenKai%20TC',
+      'Noto Sans SC': 'Noto%20Sans%20SC',
+      'Noto Sans TC': 'Noto%20Sans%20TC',
+      'Noto Serif JP': 'Noto%20Serif%20JP',
+      'Huiwen-MinchoGBK': 'Huiwen-MinchoGBK',
+      KingHwa_OldSong: 'KingHwa_OldSong',
+      'Source Han Serif CN': 'Source%20Han%20Serif%20CN',
+      'GuanKiapTsingKhai-T': 'GuanKiapTsingKhai-T',
+    };
+    const cjkFonts = (doc: Document) => {
+      const hrefs = Array.from(doc.head.querySelectorAll('link'), (link) => link.href);
+      return Object.entries(families)
+        .filter(([, part]) => hrefs.some((href) => href.includes(part)))
+        .map(([family]) => family);
+    };
+
+    it('mounts the selected font and the one for rare characters', async () => {
+      const doc = chapter();
+      await mountAdditionalFonts(doc, true, settings);
+      expect(cjkFonts(doc)).toEqual(['MiSans L3', 'LXGW WenKai GB Screen']);
+    });
+
+    it('keeps the next fonts in the list when the selected one may lack characters', async () => {
+      const doc = chapter();
+      await mountAdditionalFonts(doc, true, { ...settings, defaultCJKFont: 'PingFang SC' });
+      const fallbacks = ['MiSans L3', 'LXGW WenKai GB Screen', 'Noto Sans SC', 'Noto Sans TC'];
+      expect(cjkFonts(doc)).toEqual(fallbacks);
+
+      await mountAdditionalFonts(doc, true, { ...settings, defaultCJKFont: 'KingHwa_OldSong' });
+      expect(cjkFonts(doc)).toEqual([...fallbacks, 'KingHwa_OldSong']);
+    });
+
+    it('mounts a font selected as the serif font', async () => {
+      const doc = chapter();
+      await mountAdditionalFonts(doc, true, { ...settings, serifFont: 'Huiwen-MinchoGBK' });
+      expect(cjkFonts(doc)).toContain('Huiwen-MinchoGBK');
+    });
+
+    it("mounts a font the book's own styles name", async () => {
+      const doc = chapter(
+        `<p style="font-family: LXGW WenKai TC">\u5317</p>
+         <p style="font: 16px 'GuanKiapTsingKhai-T'">\u5317</p>`,
+        '@media screen { .a { font-family: "noto serif jp", serif; } } .b { color: red; }',
+      );
+      await mountAdditionalFonts(doc, true, settings);
+      expect(cjkFonts(doc)).toEqual([
+        'MiSans L3',
+        'LXGW WenKai GB Screen',
+        'LXGW WenKai TC',
+        'Noto Serif JP',
+        'GuanKiapTsingKhai-T',
+      ]);
+    });
+
+    it("mounts a font the reader's own CSS names", async () => {
+      const doc = chapter();
+      await mountAdditionalFonts(doc, true, settings);
+      await mountAdditionalFonts(doc, true, {
+        ...settings,
+        userStylesheet: 'html { --mine: "Huiwen-MinchoGBK"; } p { font-family: var(--mine); }',
+        userUIStylesheet: 'body { font-family: "Noto Sans SC"; }',
+      });
+      expect(cjkFonts(doc)).toEqual([
+        'MiSans L3',
+        'LXGW WenKai GB Screen',
+        'Noto Sans SC',
+        'Huiwen-MinchoGBK',
+      ]);
+    });
+
+    it('mounts all of them for rare characters, which any of them can draw', async () => {
+      const doc = chapter('<p>\u{20089}</p>');
+      await mountAdditionalFonts(doc, true, settings);
+      expect(cjkFonts(doc)).toEqual(Object.keys(families));
+    });
+
+    it('mounts all of them when one cannot be loaded', async () => {
+      const doc = chapter();
+      await mountAdditionalFonts(doc, true, settings);
+      doc.head.querySelector('link[href*="lxgwwenkaigbscreen"]')!.dispatchEvent(new Event('error'));
+      expect(cjkFonts(doc)).toEqual(Object.keys(families));
+    });
+
+    it('tries a stylesheet that could not be loaded again the next time', async () => {
+      const doc = chapter();
+      const lxgw = () => doc.head.querySelectorAll('link[href*="lxgwwenkaigbscreen"]').length;
+      // Offline, every stylesheet fails.
+      const fail = () => {
+        const links = Array.from(doc.head.querySelectorAll('link:not([data-seen])'));
+        for (const link of links) {
+          link.setAttribute('data-seen', '');
+          link.dispatchEvent(new Event('error'));
+        }
+        return links.length;
+      };
+      await mountAdditionalFonts(doc, true, settings);
+      let rounds = 0;
+      while (fail() && rounds < 10) rounds++;
+      expect(rounds).toBeLessThan(10);
+
+      const before = lxgw();
+      await mountAdditionalFonts(doc, true, settings);
+      expect(lxgw()).toBe(before + 1);
+    });
+
+    it('mounts all of them without settings, and each only once', async () => {
+      const doc = chapter();
+      await mountAdditionalFonts(doc, true);
+      expect(cjkFonts(doc)).toEqual(Object.keys(families));
+
+      const mounted = doc.head.children.length;
+      await mountAdditionalFonts(doc, true);
+      await mountAdditionalFonts(doc, true, settings);
+      expect(doc.head.children.length).toBe(mounted);
+    });
   });
 
   // Offline, a Google Fonts stylesheet stops loading once the WebView's cached

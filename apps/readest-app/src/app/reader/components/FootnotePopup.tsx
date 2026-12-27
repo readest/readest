@@ -187,6 +187,7 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
     (s) => s.booksData[bookKey.split('-')[0]!]?.book?.primaryLanguage,
   );
   const vocabularyMarksSignature = useVocabularyStore((s) => {
+    if (!viewSettings?.wordLensEnabled) return;
     const { learning, mastered } = s.getLearningAndMastered(vocabularyLang(bookLang));
     return JSON.stringify([[...learning], [...mastered]]);
   });
@@ -501,7 +502,11 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
         keepTextAlignment(doc);
         mountWhiteTransparencyFilter(doc);
         mountDarkMonochromeFilter(doc, getThemeCode().fg);
-        mountAdditionalFonts(doc, isCJKLang(bookData.book?.primaryLanguage));
+        mountAdditionalFonts(
+          doc,
+          isCJKLang(bookData.book?.primaryLanguage),
+          getViewSettings(bookKey)!,
+        );
         getLoadedFonts().forEach((font) => {
           mountCustomFont(doc, font);
         });

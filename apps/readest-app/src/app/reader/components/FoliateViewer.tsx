@@ -710,7 +710,7 @@ const FoliateViewer: React.FC<{
         }
         const view = viewRef.current;
         if (view) applyViewportUnits(detail.doc, view.clientWidth, view.clientHeight, newVertical);
-        mountAdditionalFonts(detail.doc, isCJKLang(bookData.book?.primaryLanguage));
+        mountAdditionalFonts(detail.doc, isCJKLang(bookData.book?.primaryLanguage), viewSettings);
       }
 
       getLoadedFonts().forEach((font) => {
@@ -879,6 +879,7 @@ const FoliateViewer: React.FC<{
   // Re-render hints when this language's Learning / Mastered marks change, not
   // on every lookup the vocabulary records.
   const vocabularyMarksSignature = useVocabularyStore((s) => {
+    if (!viewSettings?.wordLensEnabled) return;
     const { learning, mastered } = s.getLearningAndMastered(
       vocabularyLang(getBookData(bookKey)?.book?.primaryLanguage),
     );
@@ -891,7 +892,7 @@ const FoliateViewer: React.FC<{
       .load(appService)
       .then(() => initVocabularySync());
   }, [appService]);
-  const buildWordLensCtx = (bookLang?: string | null) => {
+  const buildWordLensCtx = (settings: ViewSettings, bookLang?: string | null) => {
     // Read the live setting (not the first-render `settings` snapshot closed over
     // by the empty-deps `stabilizedHandler`) so toggling Auto-download mid-session
     // takes effect on the next section refresh.
@@ -903,7 +904,9 @@ const FoliateViewer: React.FC<{
       bookLang,
       appLang: getLocale(),
       allowDownload,
-      vocabulary: useVocabularyStore.getState().getLearningAndMastered(vocabularyLang(bookLang)),
+      vocabulary: settings.wordLensEnabled
+        ? useVocabularyStore.getState().getLearningAndMastered(vocabularyLang(bookLang))
+        : undefined,
       onGlossesChanged: () => eventDispatcher.dispatch('wordlens-glosses-changed', { bookKey }),
       keepPosition: (doc: Document, change: () => void) => {
         const renderer = viewRef.current?.renderer;
@@ -954,7 +957,7 @@ const FoliateViewer: React.FC<{
           relayoutWarichu(doc);
         }
         if (vs && appService && !isFixedLayout) {
-          void refreshSectionGlosses(doc, vs, buildWordLensCtx(bookLang));
+          void refreshSectionGlosses(doc, vs, buildWordLensCtx(vs, bookLang));
         }
       }
     }
@@ -1624,6 +1627,7 @@ const FoliateViewer: React.FC<{
     viewSettings?.contrast,
     viewSettings?.hideScrollbar,
     viewSettings?.isEink,
+    viewSettings?.userStylesheet,
   ]);
 
   // A finger on the margins around the pages scrolls the book too.
@@ -1682,7 +1686,7 @@ const FoliateViewer: React.FC<{
       if (!doc) continue;
       whenSelectionClears(doc, () => {
         const latest = getViewSettings(bookKey);
-        if (latest) void refreshSectionGlosses(doc, latest, buildWordLensCtx(bookLang));
+        if (latest) void refreshSectionGlosses(doc, latest, buildWordLensCtx(latest, bookLang));
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1691,6 +1695,25 @@ const FoliateViewer: React.FC<{
     viewSettings?.wordLensLevel,
     viewSettings?.wordLensHintLang,
     vocabularyMarksSignature,
+  ]);
+
+  // A font picked in Settings, or named in the CSS there, has to reach the
+  // chapters that are already open.
+  useEffect(() => {
+    if (!viewSettings) return;
+    mountAdditionalFonts(document, false, viewSettings);
+    if (bookDoc.rendition?.layout === 'pre-paginated') return;
+    const isCJK = isCJKLang(bookData?.book?.primaryLanguage);
+    viewRef.current?.renderer
+      .getContents()
+      .forEach(({ doc }) => mountAdditionalFonts(doc, isCJK, viewSettings));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    viewSettings?.serifFont,
+    viewSettings?.sansSerifFont,
+    viewSettings?.defaultCJKFont,
+    viewSettings?.userStylesheet,
+    viewSettings?.userUIStylesheet,
   ]);
 
   useEffect(() => {

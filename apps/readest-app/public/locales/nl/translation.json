@@ -2709,7 +2709,6 @@
   "Previous Match": "Vorige overeenkomst",
   "Extend Selection": "Selectie uitbreiden",
   "Pattern not found: {{term}}": "Patroon niet gevonden: {{term}}",
-  "Ignore publisher font names": "Lettertypenamen van de uitgever negeren",
   "Automatic": "Automatisch",
   "Couldn't play this voice": "Kan deze stem niet afspelen",
   "Female": "Vrouwelijk",
@@ -2873,6 +2872,10 @@
   "Its reading time moves to the other book on all your devices. This can’t be undone.": "De leestijd gaat op al je apparaten naar het andere boek. Dit kan niet ongedaan worden gemaakt.",
   "Its reading time moves to the other book on this device. This can’t be undone.": "De leestijd gaat op dit apparaat naar het andere boek. Dit kan niet ongedaan worden gemaakt.",
   "Merge": "Samenvoegen",
+  "Merge EPUBs in selection order": "EPUBs samenvoegen in de volgorde van selectie",
+  "Failed to merge EPUBs": "EPUBs samenvoegen is mislukt",
+  "Protected EPUBs cannot be merged": "Beveiligde EPUBs kunnen niet worden samengevoegd",
+  "Choose EPUBs of the same version": "Kies EPUBs van dezelfde versie",
   "Merge Statistics": "Statistieken samenvoegen",
   "No other books have reading statistics": "Geen andere boeken hebben leesstatistieken",
   "Remove {{voice}} from favorites": "{{voice}} verwijderen uit favorieten",
@@ -3339,5 +3342,11 @@
   "Skips chapters already searched": "Slaat al doorzochte hoofdstukken over",
   "Reading Voice": "Voorleesstem",
   "Change Speaker": "Spreker wijzigen",
-  "Installing…": "Installeren…"
+  "Installing…": "Installeren…",
+  "Narration unavailable, reading with another voice": "Vertelstem niet beschikbaar, een andere stem leest voor",
+  "Playing the audiobook without text highlighting": "Luisterboek speelt af zonder tekstmarkering",
+  "The audiobook's length doesn't match this book's narration": "De lengte van het luisterboek komt niet overeen met de ingesproken vertelling van dit boek",
+  "The audiobook's format can't be played on this device": "De indeling van het luisterboek kan niet op dit apparaat worden afgespeeld",
+  "{{title}} + {{count}} more_one": "{{title}} + {{count}} meer",
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} meer"
 }

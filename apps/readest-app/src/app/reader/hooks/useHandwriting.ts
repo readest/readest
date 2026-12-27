@@ -21,7 +21,7 @@ import type { FoliateView } from '@/types/view';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { isCJKLang } from '@/utils/lang';
 import { isCJKEnv } from '@/utils/misc';
-import { createInkAnchoring } from '../utils/inkAnchoring';
+import { createInkAnchoring, expandToWords } from '../utils/inkAnchoring';
 import { viewPagination } from './usePagination';
 import { InkNotes, foldMark, roomOf, type MarginNote, type PlacedNote } from '../utils/inkNotes';
 import { originalPageRect, originalPageRects } from '../utils/pageMargins';
@@ -41,7 +41,10 @@ const describeInk = (view: FoliateView, cfi: string): string => {
     const { index, anchor } = view.resolveCFI(cfi);
     const doc = view.renderer.getContents().find((c) => c.index === index)?.doc;
     if (!doc || !cfi.includes('!')) return '';
-    return anchor(doc).toString().replace(/\s+/g, ' ').trim().slice(0, 200);
+    const range = anchor(doc).cloneRange();
+    // An arrow, tick or letter is bound to one character of what it is on.
+    expandToWords(range);
+    return range.toString().replace(/\s+/g, ' ').trim().slice(0, 200);
   } catch {
     return '';
   }
@@ -393,13 +396,23 @@ export function useHandwriting(bookKey: string) {
     const kept = placedRef.current.get(frame);
     if (kept?.key.every((value, i) => value === key[i])) return kept.strokes;
     const margin = kept?.margin ?? new InkNotes();
-    const anchoring = createInkAnchoring(view, index, cellRect, doc);
+    const anchoring = createInkAnchoring(view, index, cellRect, doc, margin);
     if (!anchoring) return [];
     // Ink with no text to pin it to stays where it was drawn on the page; a
     // scrolled view has no such place.
     const fallback = unanchored && !scrolled;
     const marginNotes = new Map<string, MarginNote>();
+    const show = (stroke: InkStroke) => {
+      const at = stroke.anchor ? anchoring.place(stroke) : fallback ? [stroke.points] : null;
+      return (at ?? []).flatMap((points) =>
+        (stroke.anchor ? anchoring.screensOf(stroke, points) : [null]).map(
+          (screen): PlacedStroke => ({ ...stroke, points, ...(screen && { screen }) }),
+        ),
+      );
+    };
     const placed = strokes.flatMap((stroke): PlacedStroke[] => {
+      // A line can lead to a margin note, which has no place yet.
+      if (stroke.to) return [];
       const id = stroke.session!;
       const note = marginNotes.get(id);
       const noteFrame = note ? note.frame : anchoring.noteFrameOf(stroke);
@@ -408,9 +421,7 @@ export function useHandwriting(bookKey: string) {
         else marginNotes.set(id, { id, strokes: [stroke], frame: noteFrame, wrap: wrapOf(id) });
         return [];
       }
-      const at = stroke.anchor ? anchoring.place(stroke) : fallback ? [stroke.points] : null;
-      const screen = at && anchoring.screenOf(stroke);
-      return (at ?? []).map((points) => ({ ...stroke, points, ...(screen && { screen }) }));
+      return show(stroke);
     });
     const toCell = (points: InkPoint[]) =>
       points.map(([x, y, p]): InkPoint => {
@@ -436,6 +447,7 @@ export function useHandwriting(bookKey: string) {
         });
       }
     }
+    placed.push(...strokes.filter(({ to }) => to).flatMap(show));
     placedRef.current.set(frame, { key, strokes: placed, margin, notes });
     return placed;
   };

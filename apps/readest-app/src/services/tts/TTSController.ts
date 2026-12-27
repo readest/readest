@@ -83,6 +83,7 @@ import {
   MediaOverlayTTS,
   MEDIA_OVERLAY_VOICE_ID,
   type OverlayLocalTrack,
+  type OverlayProblem,
   type OverlayRecording,
   paragraphRangeOf,
 } from './mediaOverlay';
@@ -185,6 +186,16 @@ const isSameRange = (a: Range, b: Range) =>
   a.startContainer.ownerDocument === b.startContainer.ownerDocument &&
   a.compareBoundaryPoints(Range.START_TO_START, b) === 0 &&
   a.compareBoundaryPoints(Range.END_TO_END, b) === 0;
+
+// With these, a streamed audiobook can't be had from its server at all.
+const SERVER_PROBLEMS: (OverlayProblem | null)[] = [
+  'abs-removed',
+  'abs-sign-in',
+  'abs-unreachable',
+  'bookorbit-sign-in',
+  'bookorbit-unreachable',
+  'not-loaded',
+];
 
 // An engine that does not answer in time (a server that never replies, a
 // voice list that never loads) is unavailable for this session: one stuck
@@ -424,8 +435,12 @@ export class TTSController extends EventTarget {
   #embeddedNarration = false;
   // Finds a recording to stream for a book that came without its own audio.
   // Supplied by the reader, like setCustomTTSServices; asked by init().
-  loadOverlayRecording: (() => Promise<OverlayRecording | null>) | null = null;
+  // `askServer`: the narrator is to read now, so check that it can.
+  loadOverlayRecording:
+    | ((askServer: boolean) => Promise<OverlayRecording | OverlayProblem | null>)
+    | null = null;
   #overlayRecording: OverlayRecording | null = null;
+  #overlayProblem: OverlayProblem | null = null;
   #pairedAudiobook: PairedAudiobook | null = null;
 
   ttsLang: string = '';
@@ -534,12 +549,12 @@ export class TTSController extends EventTarget {
     return this.view?.tts ?? this.#tts;
   }
 
-  #terminate(reason: 'ended' | 'error') {
+  #terminate(reason: 'ended' | 'error', message?: string) {
     if (this.#terminated) return;
     this.#terminated = true;
     stopAudioKeepAlive();
     queueMicrotask(() => {
-      this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason } }));
+      this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason, message } }));
     });
   }
 
@@ -781,12 +796,7 @@ export class TTSController extends EventTarget {
     const availableClients: TTSClient[] = [];
     this.#availableClients = availableClients;
     const embeddedNarration = withinEngineTimeout(hasEmbeddedNarration(this.view?.book), false);
-    const overlayRecording = withinEngineTimeout(
-      embeddedNarration.then((embedded) =>
-        embedded ? null : (this.loadOverlayRecording?.() ?? null),
-      ),
-      null,
-    );
+    const overlayFound = this.#findOverlayRecording(embeddedNarration, this.#useNarration);
     // Started together: each can take seconds (Edge synthesizes a probe
     // sentence, system TTS waits for its voices), and play waits on them all.
     // Results are still taken in priority order.
@@ -841,13 +851,43 @@ export class TTSController extends EventTarget {
     // voice for this book) is what overrides it. Deliberately last, so it wins
     // over the globally remembered preferred client.
     this.#embeddedNarration = await embeddedNarration;
-    this.#overlayRecording = await overlayRecording;
+    await overlayFound;
     if (this.narrationAvailable) {
       this.#attachNarrationSource(this.view.book);
       if (this.useNarration && (await this.ttsMediaOverlayClient.init())) {
         this.ttsClient = this.ttsMediaOverlayClient;
       }
     }
+  }
+
+  async #findOverlayRecording(
+    embeddedNarration: Promise<boolean>,
+    askServer: boolean,
+  ): Promise<void> {
+    const found = await withinEngineTimeout<OverlayRecording | OverlayProblem | null>(
+      embeddedNarration.then((embedded) =>
+        embedded ? null : (this.loadOverlayRecording?.(askServer) ?? null),
+      ),
+      'not-loaded',
+    );
+    const failed = typeof found === 'string';
+    this.#overlayRecording = failed ? null : found;
+    this.#overlayProblem = failed ? found : null;
+  }
+
+  // Why the book's narration isn't what plays, or plays without highlights.
+  // Null when nothing is wrong, or the reader chose another voice (#9711).
+  get narrationProblem(): OverlayProblem | null {
+    return this.#useNarration ? this.#overlayProblem : null;
+  }
+
+  // Looks for the recording again. The voice reading now goes on: once this is
+  // true, setVoice() can switch to the narrator, or to the mapped chapters.
+  async retryNarration(): Promise<boolean> {
+    await this.#findOverlayRecording(Promise.resolve(false), true);
+    if (!this.narrationAvailable) return false;
+    this.#attachNarrationSource(this.view.book);
+    return true;
   }
 
   get narrationAvailable(): boolean {
@@ -886,6 +926,7 @@ export class TTSController extends EventTarget {
       this.appService &&
       book &&
       this.#pairedAudiobook &&
+      !(this.#pairedAudiobook.source && SERVER_PROBLEMS.includes(this.#overlayProblem)) &&
       findPairedAudiobookSection(book, this.#pairedAudiobook, 0, 1) >= 0
     );
   }
@@ -2812,6 +2853,7 @@ export class TTSController extends EventTarget {
           signal,
         );
         let lastCode;
+        let lastMessage: string | undefined;
         // A step mode switched on mid-paragraph still has to stop where the
         // sentence now sounding ends: on its 'end' (engines that speak mark by
         // mark), or else at the next sentence's boundary.
@@ -2828,7 +2870,7 @@ export class TTSController extends EventTarget {
         // waits on the network; the next paragraphs should not).
         const preloadTimer = setTimeout(preloadNext, PRELOAD_NEXT_AFTER_MS);
         signal.addEventListener('abort', () => clearTimeout(preloadTimer), { once: true });
-        for await (const { code, mark } of iter) {
+        for await (const { code, mark, message } of iter) {
           // Anything the iterator yields means the client is done waiting:
           // 'boundary' is the first audible chunk, 'end'/'error' resolve the
           // wait the other way.
@@ -2838,6 +2880,7 @@ export class TTSController extends EventTarget {
             return;
           }
           lastCode = code;
+          lastMessage = message;
           // A system voice plays out a sentence paused near its end.
           const endedPaused = code === 'end' && (this.state as TTSState) === 'paused';
           if (oneTime || (this.state !== 'playing' && !endedPaused)) continue;
@@ -2912,7 +2955,7 @@ export class TTSController extends EventTarget {
           // Stop cleanly rather than skip to the end of the book or leave the
           // controls wedged in 'playing'.
           resolve();
-          this.#terminate('error');
+          this.#terminate('error', lastMessage);
           await this.stop();
         }
         resolve();
