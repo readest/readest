@@ -104,6 +104,38 @@ describe('watchPenEraser', () => {
     expect(touch.defaultPrevented).toBe(true);
   });
 
+  test.each([
+    ['the pen hovers', 'pointermove', { ...ERASER, button: -1, buttons: 0 }],
+    ['the pen touches again', 'pointerdown', { ...ERASER, button: 0, buttons: 1 }],
+  ])('a stroke whose lift got lost ends once %s', (_name, type, init) => {
+    fire(page.doc, 'pointerdown', 10, 110);
+    fire(page.doc, 'pointermove', 390, 110);
+    fire(page.doc, type, 10, 300, init);
+    expect(onPage.mock.calls.flat()).toEqual([type]);
+    expect(onErase).not.toHaveBeenCalled();
+  });
+
+  test('a stroke whose lift got lost costs a finger one tap at most', () => {
+    const finger = { pointerType: 'touch', button: 0, buttons: 1, pointerId: 9 };
+    const tap = () => {
+      fire(page.doc, 'pointerdown', 10, 300, finger);
+      fire(page.doc, 'touchstart', 10, 300, { touches: [{}] });
+      fire(page.doc, 'pointerup', 10, 300, finger);
+      fire(page.doc, 'touchend', 10, 300, { touches: [] });
+    };
+    fire(page.doc, 'pointerdown', 10, 110);
+    tap();
+    onPage.mockClear();
+    tap();
+    expect(onPage.mock.calls.flat()).toEqual([
+      'pointerdown',
+      'touchstart',
+      'pointerup',
+      'touchend',
+    ]);
+    expect(onErase).not.toHaveBeenCalled();
+  });
+
   test('with the setting off, the page gets the stroke as before', () => {
     isEnabled = false;
     const down = fire(page.doc, 'pointerdown', 10, 110);

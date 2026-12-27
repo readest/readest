@@ -291,6 +291,16 @@ describe('erasing highlights with the pen', () => {
     expect(h.saveConfig).toHaveBeenCalledTimes(3);
   });
 
+  test('Undo leaves alone a passage highlighted again meanwhile', () => {
+    act(() => h.erase!([CFI, OTHER_CFI]));
+    h.config.booknotes = [...h.config.booknotes, highlight('again', CFI)];
+
+    act(() => toasts[0]!.action!.onClick());
+
+    const live = h.config.booknotes.filter((n) => !n.deletedAt);
+    expect(live.map((n) => n.text)).toEqual(['noted', 'again', 'two']);
+  });
+
   test('follows the setting while the book is open', () => {
     expect(h.isEnabled!()).toBe(false);
     h.viewSettings.penErasesHighlights = true;

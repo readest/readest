@@ -29,6 +29,13 @@ const GESTURE_EVENTS = [
 const isEraserContact = (ev: PointerEvent) =>
   ev.pointerType === 'pen' && (ev.button === 5 || (ev.buttons & 32) !== 0);
 
+// Whether the pen can't be on the page any more. The page may have missed the
+// lift itself, and must not stay blocked by a stroke that never ends.
+const isPenUp = (ev: PointerEvent & Partial<TouchEvent>) =>
+  (ev.type === 'pointerdown' && ev.pointerType === 'pen') ||
+  (ev.type === 'pointermove' && ev.buttons === 0) ||
+  ((ev.type === 'touchend' || ev.type === 'touchcancel') && ev.touches?.length === 0);
+
 /**
  * Reports the overlays that a stroke of the pen's eraser crossed on a page, once
  * the pen lifts. The page sees nothing of such a stroke, so it can't also select
@@ -77,6 +84,7 @@ export const watchPenEraser = (
 
   const handleEvent = (event: Event) => {
     const ev = event as PointerEvent;
+    if (stroke && isPenUp(ev)) stroke = null;
     if (!stroke && (ev.type === 'pointerdown' || ev.type === 'pointermove')) {
       isErasing = ev.type === 'pointerdown' && isEraserContact(ev) && isEnabled();
       if (isErasing) {

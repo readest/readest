@@ -3113,15 +3113,22 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const undo = () => {
       const config = getConfig(bookKey);
       if (!config) return;
+      const { booknotes: notes = [] } = config;
+      // The reader may have highlighted a passage again meanwhile.
+      const highlighted = new Set(
+        notes.filter((n) => n.type === 'annotation' && n.style && !n.deletedAt).map((n) => n.cfi),
+      );
       const now = Date.now();
-      const restored = erased.map((annotation) => ({
-        ...annotation,
-        id: uniqueId(),
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: null,
-      }));
-      saveNotes([...(config.booknotes ?? []), ...restored]);
+      const restored = erased
+        .filter(({ cfi }) => !highlighted.has(cfi))
+        .map((annotation) => ({
+          ...annotation,
+          id: uniqueId(),
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        }));
+      saveNotes([...notes, ...restored]);
       getViewsById(bookKey.split('-')[0]!).forEach((view) => {
         restored.forEach((annotation) => {
           view?.addAnnotation(annotation);
