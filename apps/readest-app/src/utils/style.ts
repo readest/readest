@@ -409,14 +409,16 @@ const getColorStyles = (
     .flatMap((black) => [`color: ${black}`, `color:${black}`])
     .map((color) => {
       if (isDarkMode) return `*[style*="${color}"]`;
+      const starts = [';', ' ', '\\9 ', '\\a ']; // CSS escapes for tab and newline
       const exact = [
-        `[style="${color}"], [style$=";${color}"], [style$=" ${color}"]`,
-        ...[';', ' ', '!'].map(
-          (end) =>
-            `[style^="${color}${end}"], [style*=";${color}${end}"], [style*=" ${color}${end}"]`,
-        ),
+        `[style="${color}"]`,
+        ...starts.map((start) => `[style$="${start}${color}"]`),
+        ...[';', ' ', '!'].flatMap((end) => [
+          `[style^="${color}${end}"]`,
+          ...starts.map((start) => `[style*="${start}${color}${end}"]`),
+        ]),
       ];
-      // :where() rules most elements out before the twelve exact checks
+      // :where() rules most elements out before the exact checks
       return `:where([style*="${color}"]):is(${exact.join(', ')})`;
     })
     .join(', ');

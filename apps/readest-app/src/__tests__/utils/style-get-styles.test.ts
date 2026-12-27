@@ -1324,6 +1324,10 @@ describe('inline black text override (via getStyles)', () => {
     'background-color: white; color: black',
     'border-color:#000;color:#000',
     'border-color: black; color: rgb(0, 0, 0);',
+    // a MOBI's sections are parsed as HTML, which keeps these as they are
+    'background-color:#fff;\ncolor:#000;',
+    'background-color:#fff;\tcolor:#000',
+    '\n\tcolor:black;',
   ])('gives the black text of "%s" the theme text color', (style) => {
     expect(takesThemeColor(style, false)).toBe(true);
     expect(takesThemeColor(style, true)).toBe(true);
