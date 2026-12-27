@@ -256,6 +256,11 @@
   sub-document's container isn't focused this way. With nothing focused, key events go to the
   body, not the root element. Readest's dialogs and dropdown toggles stop the Escape aimed at
   them; Lite sent every key to the root, where the window's handlers saw it too.
+- `blitz-dom` events/pointer: a click goes to the nearest element that holds both where the press
+  began and where it ended (UI Events), not to what lies under the pointer as it lifts, and moves no
+  focus: the press did. daisyUI's open dropdown makes its button `pointer-events: none`; a press
+  there closes the list by taking the focus, the button then took the click, and the font lists in
+  Readest's settings opened again.
 - `blitz-dom` stylo, document, events/driver, node: `:focus-visible` matches a focus that shows
   (`ElementState::FOCUSRING`), as Chromium decides it: after a key press without Alt, Ctrl or
   Meta (which also shows the focus already there), not after a pointer press; a text input's

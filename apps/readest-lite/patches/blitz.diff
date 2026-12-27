@@ -1945,10 +1945,11 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
  pub(crate) fn handle_pointerup<F: FnMut(DomEvent)>(
      doc: &mut BaseDocument,
      target: NodeId,
-@@ -598,6 +667,14 @@
+@@ -598,8 +667,25 @@
          }
      }
  
+-    // Dispatch a click event
 +    // A tap (finger or pen) fires the compatibility mouse events before its click
 +    if do_click && event.button == MouseEventButton::Main && !event.is_mouse() {
 +        let mut down = event.clone();
@@ -1957,10 +1958,31 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
 +        dispatch_event(DomEvent::new(target, DomEventData::MouseUp(event.clone())));
 +    }
 +
-     // Dispatch a click event
++    // Dispatch a click event, to the nearest element that holds both where the press began and where
++    // it ended (UI Events)
      if do_click && event.button == MouseEventButton::Main {
++        let pressed = doc.mousedown_node_id.map(|id| doc.node_chain(id));
++        let target = pressed
++            .and_then(|pressed| {
++                doc.node_chain(target)
++                    .into_iter()
++                    .find(|id| pressed.contains(id))
++            })
++            .unwrap_or(target);
          dispatch_event(DomEvent::new(target, DomEventData::Click(event.clone())));
-@@ -804,6 +881,11 @@
+     }
+ 
+@@ -621,7 +707,8 @@
+     let double_click_event = event.clone();
+ 
+     let mut maybe_node_id = Some(target);
+-    let matched = 'matched: {
++    // A click moves no focus of its own: the press did (`focus_on_press`).
++    let _ = 'matched: {
+         while let Some(node_id) = maybe_node_id {
+             let maybe_element = {
+                 let node = &mut doc.nodes[node_id];
+@@ -804,6 +891,11 @@
                  _ => {}
              }
  
@@ -1972,6 +1994,18 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
              // No match. Recurse up to parent.
              maybe_node_id = doc.nodes[node_id].parent;
          }
+@@ -812,11 +904,6 @@
+         false
+     };
+ 
+-    // If nothing is matched then clear focus
+-    if !matched {
+-        generate_focus_events(doc, &mut |doc| doc.clear_focus(), dispatch_event);
+-    }
+-
+     // Dispatch double-click event if this is the second click in quick succession
+     // (click_count was already computed in handle_mousedown)
+     if doc.click_count == 2 {
 diff -ruN blitz/packages/blitz-dom/src/form.rs blitz/packages/blitz-dom/src/form.rs
 --- blitz/packages/blitz-dom/src/form.rs
 +++ blitz/packages/blitz-dom/src/form.rs
