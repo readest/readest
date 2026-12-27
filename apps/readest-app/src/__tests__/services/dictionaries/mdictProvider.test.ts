@@ -82,6 +82,29 @@ describe('mdictProvider', () => {
     expect(shadowText.length).toBeGreaterThan(0);
   });
 
+  // Words are stored in blocks; these are the last words of the sample's three.
+  it.each([
+    'follow through',
+    'rat',
+    'zoom out',
+  ])('finds the last word of a block: %s', async (word) => {
+    const provider = createMdictProvider({ dict: buildDict(false), fs: makeFs() });
+    const container = document.createElement('div');
+    const outcome = await provider.lookup(word, {
+      signal: new AbortController().signal,
+      container,
+    });
+    expect(outcome).toMatchObject({ ok: true, headword: word });
+    // The whole definition, as when all blocks are read at once.
+    const { MDX } = await import('js-mdict');
+    const { definition } = await (await MDX.create(await readMdxFile())).lookup(word);
+    const expected = document.createElement('div');
+    expected.innerHTML = definition!;
+    const body = getMdictShadow(container).querySelector('[data-dict-kind]');
+    expect(body!.textContent).toBe(expected.textContent);
+    expect(expected.textContent!.length).toBeGreaterThan(100);
+  });
+
   it('returns empty for an unknown headword', async () => {
     const provider = createMdictProvider({ dict: buildDict(false), fs: makeFs() });
     const container = document.createElement('div');
