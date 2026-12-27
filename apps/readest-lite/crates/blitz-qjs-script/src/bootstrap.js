@@ -567,7 +567,8 @@
       layer.remove();
     };
     const onKey = (e) => {
-      if (e.key !== 'Escape' || !layer.isConnected) return;
+      if (!layer.isConnected) return close();
+      if (e.key !== 'Escape') return;
       e.stopImmediatePropagation();
       close();
     };
@@ -578,6 +579,8 @@
     layer.addEventListener('click', (e) => e.target === layer && close());
 
     const chosen = select.selectedIndex;
+    const { direction } = getComputedStyle(select);
+    list.style.direction = direction;
     options.forEach((option, i) => {
       if (option.hidden) return;
       const group = option.closest('optgroup');
@@ -601,8 +604,10 @@
       if (off) return;
       row.addEventListener('click', () => {
         close();
-        if (i === chosen) return;
-        select.selectedIndex = i;
+        // The page may have changed the options meanwhile.
+        const now = [...select.options].indexOf(option);
+        if (now < 0 || now === select.selectedIndex) return;
+        select.selectedIndex = now;
         for (const type of ['input', 'change'])
           select.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
       });
@@ -613,10 +618,9 @@
     const [dx, dy] = frameOrigin(select);
     const view = layer.getBoundingClientRect();
     const at = { left: from.left + dx - view.left, top: from.top + dy - view.top };
-    list.style.minWidth = `${from.width}px`;
+    list.style.minWidth = `${Math.min(from.width, view.width - 2 * LIST_MARGIN)}px`;
     const { width, height } = list.getBoundingClientRect();
-    const rtl = getComputedStyle(select).direction === 'rtl';
-    const x = rtl ? at.left : at.left + from.width - width;
+    const x = direction === 'rtl' ? at.left : at.left + from.width - width;
     const below = at.top + from.height;
     const y = below + height + LIST_MARGIN <= view.height ? below : at.top - height;
     const within = (v, size) => Math.max(LIST_MARGIN, Math.min(v, size - LIST_MARGIN));

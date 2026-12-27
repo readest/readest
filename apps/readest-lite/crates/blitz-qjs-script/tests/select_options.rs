@@ -141,6 +141,33 @@ fn a_disabled_select_stays_closed() {
     assert_eq!(rows(&mut doc), 0.0);
 }
 
+/// Readest fills some lists from a server, which can answer while the list is open.
+#[test]
+fn an_option_is_itself_after_the_options_have_changed() {
+    let mut doc = page(SELECT);
+    tap(&mut doc, ON_SELECT);
+    doc.eval("document.querySelector('option').remove();", "changed");
+    let four = row(&mut doc, 3);
+    tap(&mut doc, four);
+    assert_eq!(doc.take_messages(), ["log: input s=d", "log: change s=d"]);
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+}
+
+/// In a right-to-left select the list starts at its left side, and the tick is on the right.
+#[test]
+fn a_list_reads_as_its_select_does() {
+    let mut doc = page(&SELECT.replace("style='position", "dir='rtl' style='position"));
+    tap(&mut doc, ON_SELECT);
+    assert_eq!(list(&mut doc)[0], 200.0);
+    let two = row(&mut doc, 1);
+    doc.eval(
+        "globalThis.tick = () => { const r = rows()[1].firstElementChild.getBoundingClientRect(); return r.x + r.width / 2; };",
+        "tick",
+    );
+    let tick = doc.call_global("tick", ()).unwrap() as f32;
+    assert!(tick > two.0 + 40.0, "{tick} in a row around {}", two.0);
+}
+
 /// Thirty languages at the bottom of a small screen: the list stays on it and shows the choice.
 #[test]
 fn a_long_list_fits_the_screen_and_shows_the_choice() {
@@ -159,6 +186,17 @@ fn a_long_list_fits_the_screen_and_shows_the_choice() {
     assert!(right <= 392.0, "{right}");
     let (_, y) = row(&mut doc, 20);
     assert!((8.0..492.0).contains(&y), "{y}");
+}
+
+#[test]
+fn a_select_as_wide_as_the_screen_has_a_list_that_fits_it() {
+    let mut doc = page(&SELECT.replace(
+        "left:200px; top:20px; width:150px",
+        "left:0; top:20px; width:400px",
+    ));
+    tap(&mut doc, ON_SELECT);
+    let [left, _, right, _] = list(&mut doc);
+    assert_eq!((left, right), (8.0, 392.0));
 }
 
 /// A form in a book: the list opens over the app's page, at the select's place on the screen.
