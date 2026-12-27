@@ -254,6 +254,49 @@ describe('saveViewSettings', () => {
     );
   });
 
+  // What equals the global settings is left out of a book's file. Compared with
+  // those from before the change, it was written there as the book's own.
+  test('a change for all books is written to no open book as its own', async () => {
+    bookKeys = ['book-1'];
+    getViewSettingsMock.mockReturnValue({ isGlobal: true });
+    getViewStateMock.mockReturnValue({ isPrimary: true });
+    getConfigMock.mockReturnValue({});
+
+    await saveViewSettings(envConfig, 'book-1', 'defaultFontSize', 24);
+
+    const [, , , settings] = saveConfigMock.mock.calls[0] as unknown as unknown[];
+    expect(settings).toMatchObject({ globalViewSettings: { defaultFontSize: 24 } });
+  });
+
+  // A second change can start meanwhile. A book still without the first one would then be saved
+  // with the old value, as its own.
+  test('a change for all books is in every open book before the first is saved', () => {
+    bookKeys = ['book-1', 'book-2'];
+    getViewSettingsMock.mockImplementation(() => ({ isGlobal: true }));
+    getViewStateMock.mockReturnValue({ isPrimary: true });
+    getConfigMock.mockReturnValue({});
+    saveConfigMock.mockReturnValue(new Promise(() => {}));
+
+    void saveViewSettings(envConfig, 'book-1', 'defaultFontSize', 24);
+
+    expect(setViewSettingsMock.mock.calls).toEqual(
+      bookKeys.map((key) => [key, { isGlobal: true, defaultFontSize: 24 }]),
+    );
+  });
+
+  test('an open book that can’t be saved doesn’t keep the others from it', async () => {
+    bookKeys = ['book-1', 'book-2'];
+    getViewSettingsMock.mockImplementation(() => ({ isGlobal: true }));
+    getViewStateMock.mockReturnValue({ isPrimary: true });
+    getConfigMock.mockReturnValue({});
+    saveConfigMock.mockRejectedValueOnce(new Error('disk full'));
+
+    const saving = saveViewSettings(envConfig, 'book-1', 'defaultFontSize', 24);
+
+    await expect(saving).rejects.toThrow('disk full');
+    expect((saveConfigMock.mock.calls as unknown[][]).map(([, key]) => key)).toEqual(bookKeys);
+  });
+
   test('refreshes the translation styles of the app document', async () => {
     getViewSettingsMock.mockImplementation(
       () => ({ isGlobal: false, hideEmbeddedTranslation: false }) as Partial<ViewSettings>,

@@ -112,3 +112,65 @@ describe('FontDropdown font search', () => {
     expect(document.querySelector('input[type="search"]')).toBeNull();
   });
 });
+
+describe('FontDropdown Override Book Font entry', () => {
+  const openMenu = async (override?: React.ComponentProps<typeof FontDropdown>['override']) => {
+    render(
+      <div style={{ padding: 500 }}>
+        <FontDropdown
+          family='serif'
+          selected='Font 1'
+          options={Array.from({ length: 10 }, (_, i) => ({ option: `Font ${i + 1}` }))}
+          moreOptions={[{ option: 'Arial' }]}
+          onSelect={() => {}}
+          onGetFontFamily={(option) => option}
+          override={override}
+        />
+      </div>,
+    );
+    await page.elementLocator(document.querySelector('button.btn')!).click();
+    return document.querySelector<HTMLElement>('.dropdown-content')!;
+  };
+
+  // The menu opens upward, so a taller one pushes the search field out of the
+  // settings panel.
+  it('makes the menu taller by no more than its separator', async () => {
+    const plain = (await openMenu()).getBoundingClientRect();
+    cleanup();
+    const menu = (
+      await openMenu({ checked: true, disabled: false, onToggle: () => {} })
+    ).getBoundingClientRect();
+    expect(menu.width).toBe(plain.width);
+    expect(menu.height).toBeLessThanOrEqual(plain.height + 9);
+  });
+
+  it('looks like an ordinary font of the list', async () => {
+    const menu = await openMenu({ checked: true, disabled: false, onToggle: () => {} });
+    const layout = (entry: Element) => ({
+      mark: entry.querySelector('svg')!.getBoundingClientRect().left,
+      label: entry.querySelector('span:last-child')!.getBoundingClientRect().left,
+      height: entry.getBoundingClientRect().height,
+    });
+    expect(layout(menu.querySelector('[role=checkbox]')!)).toEqual(
+      layout(menu.querySelector('[aria-label="Font 1"]')!),
+    );
+  });
+
+  it('is set apart from the fonts by a separator', async () => {
+    const menu = await openMenu({ checked: false, disabled: false, onToggle: () => {} });
+    const separator = menu.querySelector('hr')!.getBoundingClientRect();
+    const systemFonts = menu.querySelector('[aria-haspopup=listbox]')!.getBoundingClientRect();
+    const entry = menu.querySelector('[role=checkbox]')!.getBoundingClientRect();
+    expect(separator.top).toBeGreaterThan(systemFonts.bottom);
+    expect(separator.bottom).toBeLessThan(entry.top);
+    expect(separator.width).toBe(entry.width);
+  });
+
+  it('keeps the menu open while it is used', async () => {
+    const onToggle = vi.fn();
+    const menu = await openMenu({ checked: false, disabled: false, onToggle });
+    await page.getByText('Override Book Font').click();
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(visible(menu)).toBe(true);
+  });
+});
