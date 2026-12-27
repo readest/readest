@@ -684,11 +684,11 @@ export const createMdictProvider = ({
           redirectScratch.innerHTML = def;
           const text = (redirectScratch.textContent ?? '').trim();
           if (!text.startsWith('@@@LINK=')) return null;
-          // Stop at the first whitespace / control char so trailing NULs
-          // or carriage returns embedded in the redirect line are dropped.
+          // Stop at the end of the line, which can be a carriage return or a
+          // NUL. A space belongs to the target: `@@@LINK=take off`.
           const target = text
             .slice('@@@LINK='.length)
-            .split(/[\s\u0000]/)[0]!
+            .split(/[\r\n\u0000]/)[0]!
             .trim();
           return target || null;
         };

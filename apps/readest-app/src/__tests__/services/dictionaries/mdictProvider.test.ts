@@ -1008,6 +1008,42 @@ describe('mdictProvider', () => {
     }
   });
 
+  it.each([
+    '@@@LINK=take off\r\n\u0000',
+    '<div>@@@LINK=take off</div>',
+  ])('follows a @@@LINK= redirect to an expression of several words: %j', async (redirect) => {
+    const jsmdict = await import('js-mdict');
+    const origMDXCreate = jsmdict.MDX.create.bind(jsmdict.MDX);
+    type FakeMDX = Awaited<ReturnType<typeof origMDXCreate>>;
+    const entries = new Map([
+      ['took off', redirect],
+      ['take', '<p>to get hold of</p>'],
+      ['take off', '<p>to leave the ground</p>'],
+    ]);
+    jsmdict.MDX.create = async () =>
+      ({
+        meta: { encrypt: 0 },
+        header: {},
+        lookup: async (word: string) => ({
+          keyText: word,
+          definition: entries.get(word) ?? null,
+        }),
+      }) as unknown as FakeMDX;
+
+    try {
+      const provider = createMdictProvider({ dict: buildDict(false), fs: makeFs() });
+      const container = document.createElement('div');
+      const outcome = await provider.lookup('took off', {
+        signal: new AbortController().signal,
+        container,
+      });
+      expect(outcome).toMatchObject({ ok: true, headword: 'take off' });
+      expect(getMdictShadow(container).textContent).toContain('to leave the ground');
+    } finally {
+      jsmdict.MDX.create = origMDXCreate;
+    }
+  });
+
   it('caps @@@LINK= chains at 5 hops to avoid infinite loops', async () => {
     const jsmdict = await import('js-mdict');
     const origMDXCreate = jsmdict.MDX.create.bind(jsmdict.MDX);
