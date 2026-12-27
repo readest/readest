@@ -1104,4 +1104,42 @@ describe('newsletter purge and removal (#9348)', () => {
     const lastCall = service.savedLibraryCalls[service.savedLibraryCalls.length - 1]!;
     expect(lastCall.options?.replace).not.toBe(true);
   });
+
+  test('purged feed books are saved with deletion tombstones so a later merge save cannot resurrect them', async () => {
+    const fs = new MemoryFs();
+    const settings = makeSettings();
+    const feed = makeFeed();
+    const articleBook = makeArticleBook('11111111111111111111111111111111', feed);
+    await seedBookFiles(fs, articleBook, settings);
+
+    const service = new TestAppService(fs, [feed]);
+    useFeedStore.setState({ feeds: [feed], hydrated: true });
+    useLibraryStore.getState().setLibrary([articleBook]);
+    await service.saveLibraryBooks([articleBook]);
+
+    await removeFeedAndPurgeBooks(feed.id, {
+      appService: service as unknown as AppService,
+      isLoggedIn: false,
+    });
+
+    // Saved library carries a tombstone row rather than merely omitting the book.
+    const lastCall = service.savedLibraryCalls[service.savedLibraryCalls.length - 1]!;
+    const savedTombstone = lastCall.books.find((b) => b.hash === articleBook.hash);
+    expect(savedTombstone).toBeDefined();
+    expect(savedTombstone?.deletedAt).toEqual(expect.any(Number));
+    expect(savedTombstone?.progress).toBeNull();
+    expect(savedTombstone?.readingStatus).toBeUndefined();
+
+    // On-disk library carries the tombstone.
+    const onDiskAfterPurge = await service.loadLibraryBooks();
+    const diskTombstone = onDiskAfterPurge.find((b) => b.hash === articleBook.hash);
+    expect(diskTombstone?.deletedAt).toEqual(expect.any(Number));
+
+    // A later merge save from another window with the stale pre-purge row cannot resurrect it.
+    await service.saveLibraryBooks([articleBook]);
+    const onDiskAfterMerge = await service.loadLibraryBooks();
+    const diskAfterMerge = onDiskAfterMerge.find((b) => b.hash === articleBook.hash);
+    expect(diskAfterMerge?.deletedAt).toEqual(expect.any(Number));
+    expect(diskAfterMerge?.deletedAt).toBe(diskTombstone?.deletedAt);
+  });
 });

@@ -5,6 +5,7 @@ import { purgeCloudBookData } from '@/services/purgeCloudBookData';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useFeedStore } from '@/store/feedStore';
 import { useLibraryStore } from '@/store/libraryStore';
+import { markBookDeleted } from '@/utils/book';
 import { md5Fingerprint } from '@/utils/md5';
 import type { Book } from '@/types/book';
 import type { RssFeed } from '@/types/rss';
@@ -127,13 +128,19 @@ export async function removeFeedAndPurgeBooks(
   }
 
   if (purgedBookHashes.size > 0) {
-    const remaining = useLibraryStore
-      .getState()
-      .library.filter((book) => !purgedBookHashes.has(book.hash));
+    const deletedAt = Date.now();
+    const currentLibrary = useLibraryStore.getState().library;
+    const updatedLibrary = currentLibrary.map((book) => {
+      if (!purgedBookHashes.has(book.hash)) return book;
+      const tombstoned = { ...book };
+      markBookDeleted(tombstoned, deletedAt, true);
+      return tombstoned;
+    });
+    const remaining = updatedLibrary.filter((book) => !purgedBookHashes.has(book.hash));
     useLibraryStore.getState().setLibrary(remaining);
     if (appService) {
       try {
-        await appService.saveLibraryBooks(remaining);
+        await appService.saveLibraryBooks(updatedLibrary);
       } catch (error) {
         console.error('Failed to persist library after removing feed:', feedId, error);
       }
