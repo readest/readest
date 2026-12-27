@@ -400,15 +400,25 @@ const getColorStyles = (
   // ink over the page color Override Book Color paints behind them. Invert
   // Image In Dark Mode inverts them like every other image instead.
   const darkInk = isDarkMode && !invertImgColorInDark;
-  // The hex value has to end there, or `#000` also matches the start of a
-  // book's navy `#00007f`. Dark mode keeps matching the start: a color that
-  // close to black is unreadable on a dark page.
-  const inlineBlackHex = ['color: #000', 'color:#000', 'color: #000000', 'color:#000000']
-    .flatMap((color) =>
-      isDarkMode
-        ? `*[style*="${color}"]`
-        : [`*[style$="${color}"]`, ...[';', ' ', '!'].map((end) => `*[style*="${color}${end}"]`)],
-    )
+  // In light mode this has to be the `color` property itself, or the white text
+  // on a book's black box (`background-color:#000`) turns dark too, and the
+  // value has to end there, or `#000` also matches the start of a navy
+  // `#00007f`. Dark mode matches both: the theme text color is readable on a
+  // black box, and a color that close to black isn't on a dark page.
+  const inlineBlackText = ['#000', '#000000', 'black', 'rgb(0,0,0)', 'rgb(0, 0, 0)']
+    .flatMap((black) => [`color: ${black}`, `color:${black}`])
+    .map((color) => {
+      if (isDarkMode) return `*[style*="${color}"]`;
+      const exact = [
+        `[style="${color}"], [style$=";${color}"], [style$=" ${color}"]`,
+        ...[';', ' ', '!'].map(
+          (end) =>
+            `[style^="${color}${end}"], [style*=";${color}${end}"], [style*=" ${color}${end}"]`,
+        ),
+      ];
+      // :where() rules most elements out before the twelve exact checks
+      return `:where([style*="${color}"]):is(${exact.join(', ')})`;
+    })
     .join(', ');
   const colorStyles = `
     html {
@@ -585,9 +595,7 @@ const getColorStyles = (
     /* override inline hardcoded text color */
     font[color="#000000"], font[color="#000"], font[color="black"],
     font[color="rgb(0,0,0)"], font[color="rgb(0, 0, 0)"],
-    *[style*="color: rgb(0,0,0)"], *[style*="color: rgb(0, 0, 0)"], *[style*="color: black"],
-    *[style*="color:rgb(0,0,0)"], *[style*="color:rgb(0, 0, 0)"], *[style*="color:black"],
-    ${inlineBlackHex} {
+    ${inlineBlackText} {
       color: ${fg} !important;
     }
     ${isDarkMode && !overrideColor ? getDarkModeLightBackgroundOverrides(bg) : ''}

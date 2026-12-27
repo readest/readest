@@ -1304,4 +1304,28 @@ describe('inline black text override (via getStyles)', () => {
     // near-black colors would be unreadable there
     expect(takesThemeColor(style, true)).toBe(true);
   });
+
+  it.each([
+    'background-color:#000;color:#fff',
+    'background-color: #000000; color: #ffffff;',
+    'color:#fff;background-color:#000',
+    'background-color:black;color:white',
+    'background-color: rgb(0, 0, 0); color: white',
+    'background-color:rgb(0,0,0);color:#fff',
+    'border-color:#000;color:#cc0000',
+  ])('keeps the text color of "%s" on a light page', (style) => {
+    expect(takesThemeColor(style, false)).toBe(false);
+    // the light theme text color is readable on black, so nothing changes there
+    expect(takesThemeColor(style, true)).toBe(true);
+  });
+
+  it.each([
+    'background-color:#fff;color:#000',
+    'background-color: white; color: black',
+    'border-color:#000;color:#000',
+    'border-color: black; color: rgb(0, 0, 0);',
+  ])('gives the black text of "%s" the theme text color', (style) => {
+    expect(takesThemeColor(style, false)).toBe(true);
+    expect(takesThemeColor(style, true)).toBe(true);
+  });
 });
