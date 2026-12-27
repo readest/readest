@@ -153,6 +153,10 @@ describe('useBooksSync cover download failures', () => {
 
     await waitFor(() => expect(useLibraryStore.getState().library[0]?.title).toBe('Updated title'));
     expect(useLibraryStore.getState().library[0]?.coverDownloadedAt).toBeFalsy();
+    expect(useLibraryStore.getState().library[0]).toMatchObject({
+      coverHash: 'old-cover',
+      coverUpdatedAt: 100,
+    });
     expect(appService.saveLibraryBooks).toHaveBeenCalled();
 
     appService.downloadBookCovers.mockImplementationOnce(async (books) => {
@@ -162,6 +166,10 @@ describe('useBooksSync cover download failures', () => {
     rerender();
     await waitFor(() => expect(useLibraryStore.getState().library[0]?.coverDownloadedAt).toBe(300));
     expect(appService.downloadBookCovers).toHaveBeenCalledTimes(2);
+    expect(useLibraryStore.getState().library[0]).toMatchObject({
+      coverHash: 'new-cover',
+      coverUpdatedAt: 200,
+    });
   });
 
   it('adds new books and continues later batches when a cover batch fails', async () => {

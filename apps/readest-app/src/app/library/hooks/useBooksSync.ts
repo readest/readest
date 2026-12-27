@@ -19,6 +19,7 @@ import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { ensureFeedBookCover } from '@/services/rss/feedBook';
 import { fetchAbsBookCover } from '@/services/audiobookshelf/librarySync';
+import { mergeBookMetadata, shouldApplyRemoteBookMetadata } from '@/services/sync/file/merge';
 import { runFileLibrarySyncPass } from '@/services/sync/file/runLibrarySync';
 import {
   pickFresherReadingStatus,
@@ -283,7 +284,7 @@ export const useBooksSync = () => {
         needsCoverRefresh(book, synced) &&
         (!book.deletedAt || !downloads.has(book.hash))
       ) {
-        downloads.set(book.hash, { ...book });
+        downloads.set(book.hash, { ...book, coverDownloadedAt: null });
       }
     }
 
@@ -318,10 +319,10 @@ export const useBooksSync = () => {
         // Cover is likewise resolved by its own coverUpdatedAt, independent of
         // the row's updatedAt — issue #4544.
         let cover = pickFresherCover(oldBook, matchingBook);
-        if (download && isFeedBook(oldBook)) {
-          cover = download.coverDownloadedAt
-            ? { coverHash: download.coverHash, coverUpdatedAt: matchingBook.coverUpdatedAt }
-            : oldBook;
+        if (download && !download.coverDownloadedAt) {
+          cover = oldBook;
+        } else if (download && isFeedBook(oldBook)) {
+          cover = { coverHash: download.coverHash, coverUpdatedAt: matchingBook.coverUpdatedAt };
         }
         mergedBook.coverHash = cover.coverHash;
         mergedBook.coverUpdatedAt = cover.coverUpdatedAt;
@@ -446,9 +447,28 @@ export const useBooksSync = () => {
     if (newBooks.length > 0) {
       setIsSyncing(true);
     }
+    let published = updatedLibrary;
+    // A reader window can reload the shelf from disk before a queued save finishes.
+    const reconcileReload = () => {
+      const { library, hashIndex } = useLibraryStore.getState();
+      if (library === published) return library;
+      let next = library;
+      for (const book of published) {
+        const index = hashIndex.get(book.hash);
+        if (index === undefined) {
+          if (bookHashesInLibrary.has(book.hash) || !syncedByHash.has(book.hash)) continue;
+          if (next === library) next = library.slice();
+          next.push(book);
+        } else {
+          const current = library[index]!;
+          if (current === book || !shouldApplyRemoteBookMetadata(current, book)) continue;
+          if (next === library) next = library.slice();
+          next[index] = mergeBookMetadata(current, book);
+        }
+      }
+      return next;
+    };
     try {
-      const added: Book[] = [];
-      let published = updatedLibrary;
       const batchSize = 10;
       for (let i = 0; i < newBooks.length; i += batchSize) {
         const batch = newBooks.slice(i, i + batchSize);
@@ -459,18 +479,12 @@ export const useBooksSync = () => {
         const progress = Math.min((i + batchSize) / newBooks.length, 1);
         setSyncProgress(progress);
         const { library, hashIndex } = useLibraryStore.getState();
-        const next = library.slice();
-        if (library !== published) {
-          // A reload can predate a queued save. Keep live edits and deletions.
-          for (const book of added) {
-            if (!hashIndex.has(book.hash)) next.push(book);
-          }
-        }
+        const restored = reconcileReload();
+        const next = restored === library ? library.slice() : restored;
         for (const book of additions) {
           const index = hashIndex.get(book.hash);
           if (index === undefined) {
             next.push(book);
-            added.push(book);
           } else {
             // An import during the download still needs the pulled fields.
             downloads.set(book.hash, book);
@@ -489,7 +503,11 @@ export const useBooksSync = () => {
         setIsSyncing(false);
       }
     }
-    if (await saved) finishBooksPull(syncedBooks);
+    if (await saved) {
+      const restored = reconcileReload();
+      if (restored !== useLibraryStore.getState().library) setLibrary(restored);
+      finishBooksPull(syncedBooks);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncedBooks]);
 

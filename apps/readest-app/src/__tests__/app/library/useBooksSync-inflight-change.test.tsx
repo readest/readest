@@ -157,13 +157,14 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
       act(() => setLibrary([alice]));
       finishSave();
       await flush();
+      expect(useLibraryStore.getState().library).toEqual(expected);
     }
     expect(appService.saveLibraryBooks).toHaveBeenLastCalledWith(expected, expect.anything());
   });
 
   it('keeps the first batch on the shelf when an older library reloads during the second', async () => {
-    // Project Gutenberg editions of the Divine Comedy, 1001 through 1011.
-    const books = Array.from({ length: 11 }, (_, i) =>
+    // Project Gutenberg editions of the Divine Comedy, 1001 through 1012.
+    const books = Array.from({ length: 12 }, (_, i) =>
       makeBook({
         hash: `pg${1001 + i}`,
         title: 'Divine Comedy',
@@ -171,15 +172,21 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
         uploadedAt: 3000,
       }),
     );
-    syncState.syncedBooks = books;
+    const earlier: Book = {
+      ...books[0]!,
+      progress: [1, 42],
+      coverDownloadedAt: 1000,
+    };
+    syncState.syncedBooks = [{ ...earlier, updatedAt: 3000, progress: [3, 42] }, ...books.slice(1)];
     const { setLibrary } = useLibraryStore.getState();
-    setLibrary([]);
+    setLibrary([earlier]);
     appService.downloadBookCovers
       .mockImplementationOnce(async () => {})
       .mockImplementationOnce(async () => {
-        const [first, second] = useLibraryStore.getState().library;
+        const [, first, second] = useLibraryStore.getState().library;
         setLibrary([
-          { ...first!, progress: [3, 42] },
+          earlier,
+          { ...first!, updatedAt: 4000, progress: [6, 42] },
           { ...second!, deletedAt: 4000 },
         ]);
       });
@@ -191,7 +198,8 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
     const { library } = useLibraryStore.getState();
     expect(library.map((book) => book.hash)).toEqual(books.map((book) => book.hash));
     expect(library[0]?.progress).toEqual([3, 42]);
-    expect(library[1]?.deletedAt).toBe(4000);
+    expect(library[1]?.progress).toEqual([6, 42]);
+    expect(library[2]?.deletedAt).toBe(4000);
     expect(appService.saveLibraryBooks).toHaveBeenLastCalledWith(library, expect.anything());
   });
 
