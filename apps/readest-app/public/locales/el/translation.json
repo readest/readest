@@ -1743,7 +1743,7 @@
   "Reading aloud": "Ανάγνωση σε εξέλιξη",
   "Open Book": "Άνοιγμα βιβλίου",
   "Stop reading aloud": "Διακοπή ανάγνωσης",
-  "Enter at least two words": "Εισαγάγετε τουλάχιστον δύο λέξεις",
+  "Enter at least two different words": "Εισαγάγετε τουλάχιστον δύο διαφορετικές λέξεις",
   "Search failed": "Η αναζήτηση απέτυχε",
   "Search with regex": "Αναζήτηση με regex",
   "Words to find near each other": "Λέξεις που πρέπει να βρίσκονται κοντά η μία στην άλλη",

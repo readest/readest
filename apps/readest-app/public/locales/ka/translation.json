@@ -880,7 +880,7 @@
   "Book Menu": "წიგნის მენიუ",
   "Unpin Sidebar": "გვერდითი პანელის ჩამაგრების მოხსნა",
   "Pin Sidebar": "გვერდითი პანელის ჩამაგრება",
-  "Enter at least two words": "შეიყვანეთ მინიმუმ ორი სიტყვა",
+  "Enter at least two different words": "შეიყვანეთ მინიმუმ ორი განსხვავებული სიტყვა",
   "Search query is too long": "საძებნი მოთხოვნა ძალიან გრძელია",
   "Search failed": "ძებნა ვერ შესრულდა",
   "Search with regex": "ძებნა regex-ით",

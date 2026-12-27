@@ -1883,7 +1883,7 @@
   "Reading aloud": "جارٍ القراءة بصوت عالٍ",
   "Open Book": "فتح الكتاب",
   "Stop reading aloud": "إيقاف القراءة بصوت عالٍ",
-  "Enter at least two words": "أدخل كلمتين على الأقل",
+  "Enter at least two different words": "أدخل كلمتين مختلفتين على الأقل",
   "Search failed": "فشل البحث",
   "Search with regex": "البحث بالتعابير النمطية",
   "Words to find near each other": "كلمات يُبحث عنها بالقرب من بعضها",

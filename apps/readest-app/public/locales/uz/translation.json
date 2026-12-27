@@ -1743,7 +1743,7 @@
   "Reading aloud": "Ovoz chiqarib oʻqilmoqda",
   "Open Book": "Kitobni ochish",
   "Stop reading aloud": "Ovoz chiqarib oʻqishni toʻxtatish",
-  "Enter at least two words": "Kamida ikkita soʻz kiriting",
+  "Enter at least two different words": "Kamida ikkita har xil soʻz kiriting",
   "Search failed": "Qidirib boʻlmadi",
   "Search with regex": "Regex bilan qidirish",
   "Words to find near each other": "Bir-biriga yaqin qidiriladigan soʻzlar",

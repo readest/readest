@@ -1723,7 +1723,7 @@
   "Reading aloud": "朗讀中",
   "Open Book": "打開書籍",
   "Stop reading aloud": "停止朗讀",
-  "Enter at least two words": "請至少輸入兩個單詞",
+  "Enter at least two different words": "請至少輸入兩個不同的單詞",
   "Search failed": "搜尋失敗",
   "Search with regex": "使用正規表示式搜尋",
   "Words to find near each other": "要就近尋找的單詞",

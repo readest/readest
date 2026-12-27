@@ -1747,7 +1747,7 @@
   "Reading aloud": "Sesli okuma",
   "Open Book": "Kitabı Aç",
   "Stop reading aloud": "Sesli okumayı durdur",
-  "Enter at least two words": "En az iki kelime girin",
+  "Enter at least two different words": "En az iki farklı kelime girin",
   "Search failed": "Arama başarısız oldu",
   "Search with regex": "Regex ile ara",
   "Words to find near each other": "Birbirine yakın aranacak kelimeler",

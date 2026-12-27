@@ -1743,7 +1743,7 @@
   "Reading aloud": "Läser upp",
   "Open Book": "Öppna bok",
   "Stop reading aloud": "Sluta läsa upp",
-  "Enter at least two words": "Ange minst två ord",
+  "Enter at least two different words": "Ange minst två olika ord",
   "Search failed": "Sökningen misslyckades",
   "Search with regex": "Sök med regex",
   "Words to find near each other": "Ord som ska hittas nära varandra",

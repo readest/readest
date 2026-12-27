@@ -1743,7 +1743,7 @@
   "Reading aloud": "Vorlesen läuft",
   "Open Book": "Buch öffnen",
   "Stop reading aloud": "Vorlesen stoppen",
-  "Enter at least two words": "Mindestens zwei Wörter eingeben",
+  "Enter at least two different words": "Mindestens zwei verschiedene Wörter eingeben",
   "Search failed": "Suche fehlgeschlagen",
   "Search with regex": "Mit Regex suchen",
   "Words to find near each other": "Wörter, die nahe beieinander stehen sollen",

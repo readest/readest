@@ -1743,7 +1743,7 @@
   "Reading aloud": "उच्च स्वर में पढ़ा जा रहा है",
   "Open Book": "पुस्तक खोलें",
   "Stop reading aloud": "उच्च स्वर में पढ़ना रोकें",
-  "Enter at least two words": "कम से कम दो शब्द दर्ज करें",
+  "Enter at least two different words": "कम से कम दो अलग-अलग शब्द दर्ज करें",
   "Search failed": "खोज विफल रही",
   "Search with regex": "रेगुलर एक्सप्रेशन से खोजें",
   "Words to find near each other": "एक-दूसरे के पास खोजे जाने वाले शब्द",

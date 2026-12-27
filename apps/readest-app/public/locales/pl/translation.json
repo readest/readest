@@ -1813,7 +1813,7 @@
   "Reading aloud": "Czytanie na głos",
   "Open Book": "Otwórz książkę",
   "Stop reading aloud": "Zatrzymaj czytanie na głos",
-  "Enter at least two words": "Wpisz co najmniej dwa słowa",
+  "Enter at least two different words": "Wpisz co najmniej dwa różne słowa",
   "Search failed": "Wyszukiwanie nie powiodło się",
   "Search with regex": "Szukaj z użyciem wyrażenia regularnego",
   "Words to find near each other": "Słowa do znalezienia blisko siebie",

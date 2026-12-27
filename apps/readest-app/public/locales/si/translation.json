@@ -1743,7 +1743,7 @@
   "Reading aloud": "පවසා කියවමින්",
   "Open Book": "පොත විවෘත කරන්න",
   "Stop reading aloud": "පවසා කියවීම නවත්වන්න",
-  "Enter at least two words": "අවම වශයෙන් වචන දෙකක් ඇතුළත් කරන්න",
+  "Enter at least two different words": "අවම වශයෙන් වෙනස් වචන දෙකක් ඇතුළත් කරන්න",
   "Search failed": "සෙවීම අසාර්ථක විය",
   "Search with regex": "regex සමඟ සොයන්න",
   "Words to find near each other": "එකිනෙකට ආසන්නව සෙවීමට වචන",
