@@ -182,6 +182,15 @@ const ELEVENLABS_VOICES: ListedVoice[] = [
   { name: '8dEUmyPMdDdK91vboYih', label: 'Sawyer - Midnight Storyteller' },
 ];
 
+// The premade voices this list offered before, each with ElevenLabs' own
+// replacement. Used only when the old voice is no longer offered.
+const ELEVENLABS_REPLACEMENTS: Record<string, string> = {
+  EXAVITQu4vr4xnSDxMaL: 'OZ0L6eISlOejga3XjDFt',
+  JBFqnCBsd6RMkjVDRZzb: '6WwXjDDEMyNmFG95zycZ',
+  Xb7hH8MSUJpSbSDYk0k2: 'BFd5oBc2DDna33pSi4Gf',
+  nPczCjzI2devNBz1zQrb: '8dEUmyPMdDdK91vboYih',
+};
+
 const standardVoices = (service: CustomTTSService) =>
   isElevenLabsService(service) ? ELEVENLABS_VOICES : STANDARD_VOICES;
 
@@ -437,6 +446,13 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
       literalName: true,
       voices: voices.filter((voice) => voice.id.startsWith(`${service.id}:`)),
     }));
+  }
+
+  replacementVoiceId(voiceId: string): string | undefined {
+    const resolved = this.#resolve(voiceId);
+    if (!resolved || !isElevenLabsService(resolved.service)) return undefined;
+    const replacement = ELEVENLABS_REPLACEMENTS[resolved.voice];
+    return replacement && customVoiceId(resolved.service.id, replacement);
   }
 
   cacheScope(req: SpeechSynthesisRequest): string {
