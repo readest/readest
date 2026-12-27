@@ -75,17 +75,23 @@ const getCJKFontUrls = (): Record<string, string> => {
 
 type FontSettings = Pick<
   ViewSettings,
-  'serifFont' | 'sansSerifFont' | 'defaultCJKFont' | 'userStylesheet' | 'userUIStylesheet'
+  | 'serifFont'
+  | 'sansSerifFont'
+  | 'defaultCJKFont'
+  | 'fallbackFonts'
+  | 'userStylesheet'
+  | 'userUIStylesheet'
 >;
 
+// A `font` shorthand with var() in it (see addFallbackFonts) has no fontFamily.
 const getNamedFonts = (document: Document) => {
   const names = Array.from(
     document.querySelectorAll<HTMLElement>('[style*="font" i]'),
-    (element) => element.style.fontFamily,
+    ({ style }) => style.fontFamily || style.font,
   );
   const readRules = (rules: CSSRuleList) => {
     for (const rule of Array.from(rules) as (CSSStyleRule & CSSGroupingRule)[]) {
-      if (rule.selectorText) names.push(rule.style.fontFamily);
+      if (rule.selectorText) names.push(rule.style.fontFamily || rule.style.font);
       if (rule.cssRules) readRules(rule.cssRules);
     }
   };
@@ -104,8 +110,8 @@ const getNamedFonts = (document: Document) => {
 // its text: the selected ones, the next in the list for what those lack, and
 // the ones that the book or the reader's own CSS names.
 const isCJKFontUsed = (document: Document, fonts: FontSettings) => {
-  const { serifFont, sansSerifFont, defaultCJKFont } = fonts;
-  const used = [serifFont, sansSerifFont, defaultCJKFont, ...FALLBACK_FONTS];
+  const { serifFont, sansSerifFont, defaultCJKFont, fallbackFonts = [] } = fonts;
+  const used = [serifFont, sansSerifFont, defaultCJKFont, ...fallbackFonts, ...FALLBACK_FONTS];
   if (defaultCJKFont !== COMPLETE_CJK_FONT) used.push(COMPLETE_CJK_FONT, ...CJK_SANS_SERIF_FONTS);
   const named = [getNamedFonts(document), fonts.userStylesheet, fonts.userUIStylesheet]
     .join()

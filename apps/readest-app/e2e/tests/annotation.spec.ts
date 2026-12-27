@@ -314,6 +314,45 @@ test.describe('Annotation', () => {
     await expect(reader.annotationItems).toHaveCount(1);
   });
 
+  test("a stroke of the pen's eraser deletes the highlight, and Undo brings it back", async ({
+    page,
+    openBook,
+  }) => {
+    const reader = await openBook();
+    await reader.selectText();
+    await reader.highlightSelection();
+    await reader.dismissPopup();
+    const highlights = reader.foliateView.locator('svg g path');
+    await expect(highlights).not.toHaveCount(0);
+    const location = await reader.locationFraction();
+
+    await reader.strokeHighlight('eraser');
+
+    await expect(page.getByText('1 highlight deleted')).toBeVisible();
+    await expect(highlights).toHaveCount(0);
+    await expect(reader.annotationPopup).toBeHidden();
+    expect(await reader.locationFraction()).toBe(location);
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(highlights).not.toHaveCount(0);
+    await reader.openAnnotationsTab();
+    await expect(reader.annotationItems).toHaveCount(1);
+  });
+
+  test('the same stroke with the nib turns the page', async ({ openBook }) => {
+    const reader = await openBook();
+    await reader.selectText();
+    await reader.highlightSelection();
+    await reader.dismissPopup();
+    const location = await reader.locationFraction();
+
+    await reader.strokeHighlight('nib');
+
+    await expect.poll(() => reader.locationFraction()).toBeGreaterThan(location);
+    await reader.openAnnotationsTab();
+    await expect(reader.annotationItems).toHaveCount(1);
+  });
+
   test('adds a note to the selected text', async ({ openBook }) => {
     const reader = await openBook();
     const noteText = 'A note added by the e2e suite';

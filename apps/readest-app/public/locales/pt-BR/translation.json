@@ -1110,6 +1110,8 @@
   "Minimum Font Size": "Tamanho mínimo da fonte",
   "Font Weight": "Peso da fonte",
   "CJK Font": "Fonte CJK",
+  "Fallback Fonts": "Fontes alternativas",
+  "Used in this order for missing characters": "Usadas nesta ordem para caracteres ausentes",
   "Monospace Font": "Fonte monoespaçada",
   "Source and Translated": "Fonte e traduzido",
   "Translated Only": "Apenas traduzido",
@@ -3431,5 +3433,9 @@
   "The audiobook's format can't be played on this device": "O formato do audiolivro não pode ser reproduzido neste dispositivo",
   "{{title}} + {{count}} more_one": "{{title}} + {{count}} outro",
   "{{title}} + {{count}} more_many": "{{title}} + {{count}} outros",
-  "{{title}} + {{count}} more_other": "{{title}} + {{count}} outros"
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} outros",
+  "Highlights with notes are kept": "Os destaques com notas são mantidos",
+  "{{count}} highlights deleted_one": "{{count}} destaque excluído",
+  "{{count}} highlights deleted_many": "{{count}} destaques excluídos",
+  "{{count}} highlights deleted_other": "{{count}} destaques excluídos"
 }

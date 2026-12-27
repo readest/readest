@@ -395,6 +395,8 @@ export interface BookFont {
   ignorePublisherFonts: ('serif' | 'sans-serif' | 'monospace')[];
   defaultFont: string;
   defaultCJKFont: string;
+  // Tried in order for a character that the fonts above don't have.
+  fallbackFonts?: string[];
   defaultFontSize: number;
   minimumFontSize: number;
   fontWeight: number;

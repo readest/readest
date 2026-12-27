@@ -87,6 +87,9 @@ export interface SpeechProvider {
   // Engine-specific default-voice policy for a language's candidate list
   // (already filtered and sorted); return undefined to accept the first.
   pickDefaultVoice?(voices: TTSVoice[]): string | undefined;
+  // The voice that takes over from one the provider no longer offers, so a
+  // choice saved under the old id follows it. Undefined when there is none.
+  replacementVoiceId?(voiceId: string): string | undefined;
   // The order the picker lists a language's voices in. Absent: the reader's
   // locale first, then by name.
   compareVoices?(a: TTSVoice, b: TTSVoice): number;

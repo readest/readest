@@ -7,12 +7,15 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
 import { getPositionTime, isStillOnPage } from '@/utils/positionTime';
+import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { lacksArticle } from '@/services/rss/feedReader';
 
 export const useProgressAutoSave = (bookKey: string) => {
   const { envConfig } = useEnv();
   const getConfig = useBookDataStore((s) => s.getConfig);
   const setConfig = useBookDataStore((s) => s.setConfig);
   const saveConfig = useBookDataStore((s) => s.saveConfig);
+  const getBookData = useBookDataStore((s) => s.getBookData);
   // Reactive subscription so the effect below fires the debounced save
   // whenever this book's progress changes. Reads from readerProgressStore.
   const progress = useBookProgress(bookKey);
@@ -25,6 +28,13 @@ export const useProgressAutoSave = (bookKey: string) => {
   // overwrites the server's progress with the stale local one (issue #4222).
   const lastSavedLocationRef = useRef<string | null>(null);
   const initializedRef = useRef(false);
+
+  // A synced position in a feed article that isn't here is no page read here:
+  // the feed still opens at that one (#9348).
+  const isAway = (location: string) => {
+    const { book, bookDoc } = getBookData(bookKey) ?? {};
+    return !!book && isFeedBook(book) && !!bookDoc && lacksArticle(bookDoc, location);
+  };
 
   // The actual disk write for this book's reading position. Guarded so the
   // initial relocate and no-op saves don't bump config.updatedAt (#4222).
@@ -48,7 +58,8 @@ export const useProgressAutoSave = (bookKey: string) => {
     let { positionTime } = config;
     if (
       currentLocation &&
-      !(positionTime && isStillOnPage(positionTime.location, currentLocation))
+      !(positionTime && isStillOnPage(positionTime.location, currentLocation)) &&
+      !isAway(currentLocation)
     ) {
       positionTime = { location: currentLocation, at: Date.now() };
       setConfig(bookKey, { positionTime });
@@ -89,7 +100,7 @@ export const useProgressAutoSave = (bookKey: string) => {
         lastSavedLocationRef.current = config.location ?? null;
         // Before a setting or a note saved in this session moves updatedAt.
         const { location, updatedAt } = config;
-        if (location && getPositionTime(config) === undefined) {
+        if (location && getPositionTime(config) === undefined && !isAway(location)) {
           setConfig(bookKey, { positionTime: { location, at: updatedAt } });
         }
       }

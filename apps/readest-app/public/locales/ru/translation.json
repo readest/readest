@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} час",
   "{{value}} hours": "{{value}} часа",
   "CJK Font": "CJK Шрифт",
+  "Fallback Fonts": "Запасные шрифты",
+  "Used in this order for missing characters": "Используются в этом порядке для недостающих символов",
   "Clear Search": "Очистить поиск",
   "Header & Footer": "Заголовок и нижний колонтитул",
   "A new version of Readest is available!": "Доступна новая версия Readest!",
@@ -3514,5 +3516,10 @@
   "{{title}} + {{count}} more_one": "{{title}} + ещё {{count}}",
   "{{title}} + {{count}} more_few": "{{title}} + ещё {{count}}",
   "{{title}} + {{count}} more_many": "{{title}} + ещё {{count}}",
-  "{{title}} + {{count}} more_other": "{{title}} + ещё {{count}}"
+  "{{title}} + {{count}} more_other": "{{title}} + ещё {{count}}",
+  "Highlights with notes are kept": "Выделения с заметками сохраняются",
+  "{{count}} highlights deleted_one": "Удалено {{count}} выделение",
+  "{{count}} highlights deleted_few": "Удалено {{count}} выделения",
+  "{{count}} highlights deleted_many": "Удалено {{count}} выделений",
+  "{{count}} highlights deleted_other": "Удалено {{count}} выделения"
 }
