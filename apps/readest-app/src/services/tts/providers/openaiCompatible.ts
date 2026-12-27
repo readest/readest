@@ -171,14 +171,15 @@ const parseVoiceList = (body: unknown): ListedVoice[] => {
 
 const STANDARD_VOICES: ListedVoice[] = OPENAI_TTS_VOICES.map((name) => ({ name }));
 
-// ElevenLabs knows none of OpenAI's names; its premade voices speak for any
-// account, so they stand in when its list can't be read (a key without access
-// to voices, offline).
+// ElevenLabs knows none of OpenAI's names, so these stand in when its list
+// can't be read (a key without access to voices, offline). They replace the
+// premade Sarah, George, Alice and Brian, which expire on December 31, 2026,
+// and need a paid plan.
 const ELEVENLABS_VOICES: ListedVoice[] = [
-  { name: 'EXAVITQu4vr4xnSDxMaL', label: 'Sarah - Mature, Reassuring, Confident' },
-  { name: 'JBFqnCBsd6RMkjVDRZzb', label: 'George - Warm, Captivating Storyteller' },
-  { name: 'Xb7hH8MSUJpSbSDYk0k2', label: 'Alice - Clear, Engaging Educator' },
-  { name: 'nPczCjzI2devNBz1zQrb', label: 'Brian - Deep, Resonant and Comforting' },
+  { name: 'OZ0L6eISlOejga3XjDFt', label: 'Talia - Warm Soft Guide' },
+  { name: '6WwXjDDEMyNmFG95zycZ', label: 'Eldrin - Crisp British Baritone' },
+  { name: 'BFd5oBc2DDna33pSi4Gf', label: 'Alicia - Polished Global Anchor' },
+  { name: '8dEUmyPMdDdK91vboYih', label: 'Sawyer - Midnight Storyteller' },
 ];
 
 const standardVoices = (service: CustomTTSService) =>
