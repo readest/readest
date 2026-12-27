@@ -307,7 +307,7 @@ The live index (MEMORY.md) keeps only feedback rules, security items, and open/u
 - [No mock-only platform tests](feedback-no-mock-only-platform-tests.md) · [No config-mirror tests](feedback-no-config-mirror-tests.md) validate via `cargo check`
 - i18n: [match the locale's established term](i18n-match-established-locale-terms.md) grep `Highlights`/`Notes` before inventing a synonym; audit case-folded + stemmed
 - i18n: [en plurals manual](feedback_en_plurals_manual.md) · [i18n:extract prunes keys](i18n-extract-prunes-keys.md) · [label rename = key rename](i18n-label-rename-workflow.md)
-- [Dependabot transitive fixes](dependabot-pnpm-overrides.md) `overrides:` · [deps security](deps-security-overrides-workflow.md) #5335+#5518+#6573; pnpm 11 default 1-day release age; temp-override dedupe trick · [gstack upgrade](feedback_gstack_upgrade.md) project-local
+- [Dependabot transitive fixes](dependabot-pnpm-overrides.md) `overrides:` · [deps security](deps-security-overrides-workflow.md) #5335+#5518+#6573; pnpm 11 default 1-day release age; temp-override dedupe trick · [gstack upgrade](feedback_gstack_upgrade.md) global only since 12-28
 - [Reserved route filenames under src/app/](nextjs-app-dir-reserved-route-filenames.md) `layout.ts` helper = route layout; build-only failure
 - [Annotations hub verify needs 60+ notes](verify-annotations-hub-needs-long-list.md) `pnpm dev-web` dies silently on a busy port 3000; short lists give FALSE PASSES; seed config.json from /library, never with the book open
 - [dev-web serves STALE locales](verify-dev-web-serwist-stale-locales.md) serwist `offline-cache` beats the dev server; new i18n keys render in English until you clear `caches`
