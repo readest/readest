@@ -323,7 +323,15 @@ describe('an article that arrives while the book is open', () => {
     const entry = { ...feedOf([post(1)]).items[0]!, slot, contentHtml: undefined };
     const manifest = { feedUrl: URL, title: 'Weekly', entries: [entry], lastFetchedAt: 1 };
     device.files.set(`${HASH}/feed-manifest.json`, JSON.stringify(manifest));
-    device.files.set(`${HASH}/articles/post-1.html`, page('old text'));
+    const kept = `${HASH}/articles/post-1.html`;
+    device.files.set(kept, page('old text'));
+    // The update can move it as soon as the book has read it.
+    const { readFile } = device.appService;
+    device.appService.readFile = async (path, ...rest) => {
+      const text = await readFile(path, ...rest);
+      if (path === kept) device.files.delete(path);
+      return text;
+    };
     const doc = await open(device, [], [cloud.destination]);
     expect(await textOf(doc, 'post-1')).toContain('old text');
     expect(lacksArticle(doc, cfiOf(1))).toBe(false);

@@ -135,22 +135,22 @@ export async function refreshFeedManifest(
   return updated;
 }
 
-// The text of an article, also one an earlier version kept; null when fetching it failed.
-const loadHtml = async (appService: AppService, feedHash: string, { articles }: Feed, id: string) =>
-  articles.get(id)?.html ??
-  (await loadArticleCache(manifestFs(appService), feedHash, id).catch(() => null));
-
 const buildFeedBookDoc = (
   appService: AppService,
   feedHash: string,
-  feed: Feed,
+  { manifest, articles }: Feed,
   quoteOf: OpenFeedDeps['quoteOf'],
+  empty: Set<string>,
 ): Promise<BookDoc> =>
   makeFeedBook(
-    feed.manifest,
-    async ({ id }) =>
-      (await loadHtml(appService, feedHash, feed, id)) ??
-      '<p>Article content unavailable offline.</p>',
+    manifest,
+    async ({ id, slot }) => {
+      const html =
+        articles.get(id)?.html ??
+        (await loadArticleCache(manifestFs(appService), feedHash, id).catch(() => null));
+      if (html === null) empty.add(String(slot));
+      return html ?? '<p>Article content unavailable offline.</p>';
+    },
     quoteOf,
   );
 
@@ -305,11 +305,8 @@ export async function openFeedBookDoc(
   const update = () =>
     refreshes.get(feedHash) ?? startUpdate(appService, feedHash, feedUrl, title, deps);
   const build = async (feed: Feed) => {
-    const bookDoc = await buildFeedBookDoc(appService, feedHash, feed, deps.quoteOf);
     const empty = new Set<string>();
-    for (const { id, slot } of feed.manifest.entries) {
-      if ((await loadHtml(appService, feedHash, feed, id)) === null) empty.add(String(slot));
-    }
+    const bookDoc = await buildFeedBookDoc(appService, feedHash, feed, deps.quoteOf, empty);
     sources.set(bookDoc, {
       feedHash,
       builtAt: Date.now(),
