@@ -104,6 +104,25 @@ describe('useToolbarKeyNavigation', () => {
       expect(document.activeElement).toBe(getByTestId('header-btn-2'));
     });
 
+    it("takes the focus from another book's hidden toolbar", async () => {
+      const books = (isVisible: boolean) => (
+        <>
+          <div id='gridcell-a' className='header-bar'>
+            <button data-testid='other-book'>Other</button>
+          </div>
+          <div id='gridcell-b'>
+            <TestHeaderFooter isVisible={isVisible} />
+          </div>
+        </>
+      );
+      const { rerender, getByTestId } = render(books(false));
+      simulateKeyboardActivation();
+      getByTestId('other-book').focus();
+      rerender(books(true));
+      await waitForAutoFocus();
+      expect(document.activeElement).toBe(getByTestId('footer-btn-1'));
+    });
+
     it('leaves the focus in a dialog that opens after the toolbar shows', async () => {
       simulateKeyboardActivation();
       render(<TestToolbar isVisible={true} />);

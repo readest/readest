@@ -19,6 +19,8 @@ if (typeof document !== 'undefined') {
   );
 }
 
+const bookCellOf = (bar: Element) => bar.closest('[id^="gridcell-"]');
+
 function getButtons(container: HTMLElement): HTMLButtonElement[] {
   return Array.from(container.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
 }
@@ -69,8 +71,9 @@ export function useSpatialNavigation(
     if (!isVisible || !wasKeyboardActivated.current) return;
     const container = containerRef.current;
     if (!container) return;
-    // A closed sheet gave the focus back to its button: it stays there.
-    if (document.activeElement?.closest('.header-bar, .footer-bar')) return;
+    // A closed sheet gave the focus back to its button in this book's bars: it stays there.
+    const focusedBar = document.activeElement?.closest('.header-bar, .footer-bar');
+    if (focusedBar && bookCellOf(focusedBar) === bookCellOf(container)) return;
     const timer = setTimeout(() => {
       // A dialog may have opened since the bar showed: it keeps the focus (#9396).
       if (!hasReaderModal()) focusFirstButton(container);

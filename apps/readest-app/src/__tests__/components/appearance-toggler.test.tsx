@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AppearanceToggler from '@/app/reader/components/AppearanceToggler';
@@ -58,8 +58,16 @@ vi.mock('@/store/readerStore', () => ({
 
 const onToggle = vi.fn();
 
+// Media queries follow happy-dom's own viewport. It takes one to be false until
+// the first resize, so there is one at the old width before the change.
 const setWidth = (width: number) =>
-  Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+  act(() => {
+    window.dispatchEvent(new Event('resize'));
+    const { happyDOM } = window as unknown as {
+      happyDOM: { setViewport: (viewport: { width: number }) => void };
+    };
+    happyDOM.setViewport({ width });
+  });
 
 const toolbar = () => (
   <DropdownProvider>
@@ -74,9 +82,8 @@ const appearanceButton = () => screen.getByRole('button', { name: 'Appearance' }
 
 const open = (width = 1280) => {
   setWidth(width);
-  const view = render(toolbar());
+  render(toolbar());
   fireEvent.click(appearanceButton());
-  return view;
 };
 
 const saved = () => vi.mocked(saveViewSettings).mock.calls.map(([, , key, value]) => [key, value]);
@@ -125,12 +132,11 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
   });
 
   it('opens the sheet on a narrow window after another menu took the place of its own', () => {
-    const { rerender } = open(1280);
+    open(1280);
     const viewOptions = screen.getByRole('button', { name: 'View Options' });
     fireEvent.click(viewOptions);
     fireEvent.click(viewOptions);
     setWidth(390);
-    rerender(toolbar());
     fireEvent.click(appearanceButton());
     expect(document.querySelector('dialog')).not.toBeNull();
   });
@@ -145,6 +151,28 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
     expect(document.querySelector('dialog')).toBeNull();
     expect(document.activeElement).toBe(appearanceButton());
     expect(reader.setHoveredBookKey).toHaveBeenLastCalledWith('book-1');
+  });
+
+  it('follows the window across the breakpoint while it is closed', () => {
+    setWidth(390);
+    render(toolbar());
+    setWidth(1280);
+    fireEvent.click(appearanceButton());
+    expect(document.querySelector('.dropdown-content')).not.toBeNull();
+    expect(document.querySelector('dialog')).toBeNull();
+  });
+
+  it('gives the focus back to the button of a window widened under the sheet', () => {
+    setWidth(390);
+    render(toolbar());
+    appearanceButton().focus();
+    fireEvent.click(appearanceButton());
+    setWidth(1280);
+    const sheet = document.querySelector('dialog')!;
+    sheet.focus();
+    fireEvent.keyDown(sheet, { key: 'Escape' });
+    expect(appearanceButton().getAttribute('aria-haspopup')).toBe('menu');
+    expect(document.activeElement).toBe(appearanceButton());
   });
 
   // Space on the hidden button would open the sheet again, not turn the page.

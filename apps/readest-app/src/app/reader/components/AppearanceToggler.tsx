@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PiTextAa } from 'react-icons/pi';
+import { useMediaQuery } from 'react-responsive';
 
 import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -50,29 +51,34 @@ const AppearanceToggler: React.FC<AppearanceTogglerProps> = ({ bookKey, onToggle
   const iconSize20 = useResponsiveSize(20);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const keyboardOpenerRef = useRef<HTMLButtonElement | null>(null);
+  const isNarrow = useMediaQuery({ maxWidth: 639 });
+  const rootRef = useRef<HTMLDivElement>(null);
+  const returnsFocusRef = useRef(false);
   // Whichever is open stays as the window is resized, so it closes the way it opened.
-  const isSheet = isSheetOpen || (!isMenuOpen && window.innerWidth < 640);
+  const isSheet = isSheetOpen || (!isMenuOpen && isNarrow);
+
+  // Once the sheet is gone: a window widened meanwhile has another button by then.
+  useLayoutEffect(() => {
+    if (isSheetOpen || !returnsFocusRef.current) return;
+    returnsFocusRef.current = false;
+    setHoveredBookKey(bookKey);
+    rootRef.current?.querySelector('button')?.focus();
+  }, [isSheetOpen, bookKey, setHoveredBookKey]);
 
   const openSheet = ({ currentTarget }: React.MouseEvent<HTMLButtonElement>) => {
-    keyboardOpenerRef.current = currentTarget.matches(':focus-visible') ? currentTarget : null;
+    // After a tap the focus stays off the hidden button: Space there would open
+    // the sheet again instead of turning the page.
+    returnsFocusRef.current = currentTarget.matches(':focus-visible');
     // The page shows the changes, so the bars get out of its way.
     setHoveredBookKey('');
     setIsSheetOpen(true);
   };
 
-  const closeSheet = () => {
-    setIsSheetOpen(false);
-    // After a tap the focus stays off the hidden button: Space there would open
-    // the sheet again instead of turning the page.
-    if (!keyboardOpenerRef.current) return;
-    setHoveredBookKey(bookKey);
-    keyboardOpenerRef.current.focus();
-  };
+  const closeSheet = () => setIsSheetOpen(false);
 
   if (isSheet) {
     return (
-      <>
+      <div ref={rootRef} className='flex'>
         <Button icon={<PiTextAa size={iconSize20} />} label={_('Appearance')} onClick={openSheet} />
         {isSheetOpen && (
           <ModalPortal showOverlay={false}>
@@ -93,21 +99,23 @@ const AppearanceToggler: React.FC<AppearanceTogglerProps> = ({ bookKey, onToggle
             </div>
           </ModalPortal>
         )}
-      </>
+      </div>
     );
   }
 
   return (
-    <Dropdown
-      label={_('Appearance')}
-      containerClassName='h-8'
-      className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
-      buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0'
-      toggleButton={<PiTextAa size={iconSize20} />}
-      onToggle={onToggle}
-    >
-      <AppearanceMenu bookKey={bookKey} onShownChange={setIsMenuOpen} />
-    </Dropdown>
+    <div ref={rootRef} className='flex'>
+      <Dropdown
+        label={_('Appearance')}
+        containerClassName='h-8'
+        className='exclude-title-bar-mousedown dropdown-bottom dropdown-end'
+        buttonClassName='btn btn-ghost h-8 min-h-8 w-8 p-0'
+        toggleButton={<PiTextAa size={iconSize20} />}
+        onToggle={onToggle}
+      >
+        <AppearanceMenu bookKey={bookKey} onShownChange={setIsMenuOpen} />
+      </Dropdown>
+    </div>
   );
 };
 
