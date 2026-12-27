@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useEnv } from '@/context/EnvContext';
 import { useBookDataStore } from '@/store/bookDataStore';
+import { shareStylesheets } from '@/helpers/settings';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -574,7 +575,10 @@ export const useFileSync = (bookKey: string) => {
         ...(ttsRoles && { ttsRoles }),
       };
       setViewSettings(bookKey, viewSettings);
-      if (stylesheets) getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings));
+      if (stylesheets) {
+        getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings));
+        shareStylesheets(bookKey, stylesheets);
+      }
     }
     setConfig(bookKey, working);
     // Parity with the native cloud sync (and KOSync): a merged remote position

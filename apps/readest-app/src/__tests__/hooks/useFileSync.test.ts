@@ -140,6 +140,7 @@ vi.mock('@/store/bookDataStore', () => {
 });
 
 const readerState = vi.hoisted(() => ({
+  bookKeys: ['h1-view1'],
   viewSettings: null as Record<string, unknown> | null,
   view: null as { renderer: { setStyles: (styles: unknown) => void } } | null,
 }));
@@ -153,6 +154,7 @@ vi.mock('@/store/readerStore', () => {
     getViewsById: () => [],
     getViewState: () => ({ previewMode: false }),
     getViewSettings: () => readerState.viewSettings,
+    bookKeys: readerState.bookKeys,
     setViewSettings: setViewSettingsMock,
   };
   const useReaderStore = <R>(selector?: (s: typeof state) => R) =>
@@ -571,6 +573,24 @@ describe('useFileSync book stylesheets (#8245)', () => {
       userStylesheetsUpdatedAt: 200,
     });
     expect(setStyles).toHaveBeenCalledWith('styles:img { display: none; }');
+  });
+
+  test('a pulled book CSS reaches the book’s other pane too', async () => {
+    routing.backends = ['webdav'];
+    readerState.viewSettings = { userStylesheet: '', userUIStylesheet: '' };
+    const css = {
+      userStylesheet: 'img { display: none; }',
+      userUIStylesheet: '',
+      userStylesheetsUpdatedAt: 200,
+    };
+    readBookConfig.mockResolvedValueOnce(
+      remoteConfig({ updatedAt: 2, viewSettings: css } as BookConfig),
+    );
+    readerState.bookKeys.push('h1-view2');
+    renderHook(() => useFileSync('h1-view2'));
+    await waitFor(() =>
+      expect(setViewSettingsMock).toHaveBeenCalledWith('h1-view1', expect.objectContaining(css)),
+    ).finally(() => readerState.bookKeys.pop());
   });
 
   test('a pull that brings a page count with the CSS keeps both in the stored config', async () => {

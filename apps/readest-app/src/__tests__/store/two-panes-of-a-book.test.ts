@@ -13,7 +13,7 @@ vi.mock('@/libs/document', async (importOriginal) => ({
 }));
 
 import { saveTTSRoles } from '@/app/reader/components/tts/saveTTSRoles';
-import { saveViewSettings } from '@/helpers/settings';
+import { saveViewSettings, shareStylesheets } from '@/helpers/settings';
 import type { EnvConfigType } from '@/services/environment';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -106,6 +106,29 @@ describe('two panes of a book', () => {
       expect(viewOf(other).ttsRoles).toEqual(came(key));
       expect(useBookDataStore.getState().getConfig(key)!.viewSettings!.ttsRoles).toEqual(came(key));
     }
+  });
+
+  test('share the CSS a pull for either of them brought', () => {
+    const { setViewSettings } = useReaderStore.getState();
+    const css = (at: number) => ({
+      userStylesheet: `p { margin: ${at}px }`,
+      userUIStylesheet: '',
+      userStylesheetsUpdatedAt: at,
+    });
+    for (const [key, other, at] of [
+      [SECOND, FIRST, 200],
+      [FIRST, SECOND, 300],
+    ] as const) {
+      setViewSettings(key, { ...viewOf(key), ...css(at) });
+      shareStylesheets(key, css(at));
+      expect(viewOf(other)).toMatchObject(css(at));
+      const { viewSettings } = useBookDataStore.getState().getConfig(key)!;
+      expect(viewSettings).toMatchObject({ ...css(at), defaultFontSize: 16 });
+    }
+    // One applied in a pane since then is newer than what the pull brought.
+    setViewSettings(FIRST, { ...viewOf(FIRST), ...css(500) });
+    shareStylesheets(SECOND, css(400));
+    expect(viewOf(FIRST)).toMatchObject(css(500));
   });
 
   test('the later change stays, though the one before it is still being saved', async () => {

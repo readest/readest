@@ -7,6 +7,7 @@ import { useSync } from '@/hooks/useSync';
 import { BookConfig, FIXED_LAYOUT_FORMATS } from '@/types/book';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
+import { shareStylesheets } from '@/helpers/settings';
 import { useReaderStore } from '@/store/readerStore';
 import { getBookProgress, useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -403,6 +404,7 @@ export const useProgressSync = (bookKey: string) => {
     if (ttsRoles) updatedViewSettings = { ...updatedViewSettings, ttsRoles };
     if (updatedViewSettings !== localViewSettings) {
       setViewSettings(bookKey, updatedViewSettings);
+      if (stylesheets) shareStylesheets(bookKey, stylesheets);
       // What the store made of it: a second pane's look isn't the book's.
       const updatedConfig = { ...getConfig(bookKey)!, updatedAt: Date.now() };
       await saveConfig(envConfig, bookKey, updatedConfig, settings);
