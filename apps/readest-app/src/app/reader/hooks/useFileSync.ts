@@ -2,19 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { useEnv } from '@/context/EnvContext';
 import { useBookDataStore } from '@/store/bookDataStore';
-import { shareStylesheets } from '@/helpers/settings';
 import { useReaderStore } from '@/store/readerStore';
-import { useBookProgress } from '@/store/readerProgressStore';
+import { getBookProgress, useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useQuotaStats } from '@/hooks/useQuotaStats';
 import { useTranslation } from '@/hooks/useTranslation';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
-import { getStyles } from '@/utils/style';
 import { pickNewerTTSRoles } from '@/utils/ttsRoles';
 import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
 import type { BookNote } from '@/types/book';
 import { recordFlow } from '@/services/sync/dataFlow/log';
+import { isFeedBook } from '@/services/rss/feedBookUrl';
+import { lacksArticle } from '@/services/rss/feedReader';
+import { awaitsFeedUpdate, showFeedUpdate } from '../utils/feedUpdate';
 import { FileSyncEngine } from '@/services/sync/file/engine';
 import { configChanged, mergeBookConfig } from '@/services/sync/file/merge';
 import type { RemoteBookConfig } from '@/services/sync/file/wire';
@@ -465,6 +466,9 @@ export const useFileSync = (bookKey: string) => {
     const book = getBookData(bookKey)?.book;
     if (!book || !getConfig(bookKey)) return false;
 
+    const bookDoc = isFeedBook(book) ? getBookData(bookKey)?.bookDoc : undefined;
+    const isMissing = (location?: string) =>
+      !!bookDoc && !!location && lacksArticle(bookDoc, location);
     const reportPullError = (kind: FileSyncBackendKind, wantProgress: boolean, error: unknown) => {
       recordFlow({
         ...flowOf(kind, wantProgress),
@@ -569,34 +573,45 @@ export const useFileSync = (bookKey: string) => {
       liveViewSettings &&
       pickNewerTTSRoles(liveViewSettings.ttsRoles, working.viewSettings?.ttsRoles);
     if (liveViewSettings && (stylesheets || ttsRoles)) {
-      const viewSettings = {
+      setViewSettings(bookKey, {
         ...liveViewSettings,
         ...stylesheets,
         ...(ttsRoles && { ttsRoles }),
-      };
-      setViewSettings(bookKey, viewSettings);
-      if (stylesheets) {
-        getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings));
-        shareStylesheets(bookKey, stylesheets);
-      }
+      });
     }
     setConfig(bookKey, working);
+    // A position in a feed article that isn't here is kept for the other devices
+    // (see setProgress), so the view can be elsewhere. It goes there once an
+    // update brings the article; a book that loads again opens there.
+    const { location } = working;
+    const isPrimary = useReaderStore.getState().getViewState(bookKey)?.isPrimary;
+    const shown = bookDoc && isPrimary && getBookProgress(bookKey)?.location;
+    const isElsewhere = !!shown && shown !== config.location;
+    if (
+      bookDoc &&
+      isMissing(location) &&
+      awaitsFeedUpdate(bookKey, bookDoc) &&
+      !(await showFeedUpdate(envConfig, bookKey))
+    ) {
+      return true;
+    }
+    const hasTurned = getConfig(bookKey)?.location !== location;
     // Parity with the native cloud sync (and KOSync): a merged remote position
     // has to move the LIVE view, not just the stored config. Writing the config
     // alone left the reader on the old page until the book was closed and
     // reopened, while the hint below already claimed the progress had been
     // applied (#5883). `working` is masked per backend, so this is skipped when
     // every pulling backend opted out of progress.
-    if (remoteProgressApplied(config.location, working.location)) {
+    if (remoteProgressApplied(config.location, location) || isElsewhere) {
       const view = getView(bookKey);
       // Don't yank the view while previewing a deep-link target — the user came
       // here to look at a specific annotation. The merged config is already
       // stored, so the next open resolves to the synced position normally.
       const previewing = useReaderStore.getState().getViewState(bookKey)?.previewMode;
-      if (view && !previewing) {
+      if (view && !previewing && !hasTurned && !isMissing(location)) {
         // `view.goTo` swallows its own resolution failures, so an unresolvable
         // remote CFI leaves the reader where it is instead of throwing here.
-        await view.goTo(working.location!);
+        await view.goTo(location!);
         // Announce only once the position is actually on screen, so the hint
         // never lies about what the user is looking at.
         eventDispatcher.dispatch('hint', {

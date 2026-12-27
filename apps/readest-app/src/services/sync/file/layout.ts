@@ -45,6 +45,8 @@ export const SYNC_BOOK_XRAY_DIR = 'xray';
 export const SYNC_BOOK_TRANSLATIONS_DIR = 'translations';
 // Who speaks in the book, for Read Aloud, additive the same way.
 export const SYNC_BOOK_SPEAKERS_DIR = 'speakers';
+// A feed's article batches (#9348), additive the same way.
+export const SYNC_BOOK_ARTICLES_DIR = 'articles';
 // Custom fonts (#7793): `fonts.json` lists them, each file sits in
 // `fonts/<contentId>/`. Also additive: older clients never read either.
 export const SYNC_FONTS_FILE = 'fonts.json';

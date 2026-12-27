@@ -8,12 +8,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
-import {
-  TagSelectionState,
-  applyBookTagEdits,
-  getLibraryTags,
-  getTagSelectionState,
-} from '../utils/libraryUtils';
+import { applyBookTagEdits, getLibraryTags, getTagSelectionStates } from '../utils/libraryUtils';
 
 interface TaggingModalProps {
   libraryBooks: Book[];
@@ -38,10 +33,11 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
 
   const [libraryTags] = useState(() => getLibraryTags(libraryBooks));
   const [initialStates] = useState(() => {
-    const selected = libraryBooks.filter((book) => bookHashes.includes(book.hash));
-    return Object.fromEntries(
-      libraryTags.map((tag) => [tag, getTagSelectionState(selected, tag)]),
-    ) as Record<string, TagSelectionState>;
+    const selected = new Set(bookHashes);
+    return getTagSelectionStates(
+      libraryBooks.filter((book) => selected.has(book.hash)),
+      libraryTags,
+    );
   });
   const [states, setStates] = useState(initialStates);
   const [createdTags, setCreatedTags] = useState<string[]>([]);

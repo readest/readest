@@ -150,7 +150,7 @@ This project is a monorepo. The code for the `readest-app` is in the `apps/reade
 
 #### VS Code
 
-Upon opening the project, you will be prompted to install the following recommended extensions:
+Recommended extensions:
 
 - JavaScript and TypeScript Nightly (`ms-vscode.vscode-typescript-next`)
 - VS Code ESLint extension (`dbaeumer.vscode-eslint`)

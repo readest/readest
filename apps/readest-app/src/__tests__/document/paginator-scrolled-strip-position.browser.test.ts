@@ -36,7 +36,12 @@ const section = (vertical: boolean, title: string, paragraphs: number) =>
 
 // A book whose first section (front matter) runs in the other writing mode
 // from its chapters, as EBPAJ books do.
-const open = (vertical: boolean, frontMatterVertical = !vertical, chapters = 3) => {
+const open = (
+  vertical: boolean,
+  frontMatterVertical = !vertical,
+  chapters = 3,
+  paragraphs = 80,
+) => {
   unloaded = [];
   paginator = document.createElement('foliate-paginator') as Paginator;
   Object.assign(paginator.style, {
@@ -50,7 +55,7 @@ const open = (vertical: boolean, frontMatterVertical = !vertical, chapters = 3) 
   document.body.append(paginator);
   const modes = [frontMatterVertical, ...Array<boolean>(chapters).fill(vertical)];
   const sections = modes.map((v, i) => {
-    const html = section(v, i ? `Chapter ${i}` : 'Front matter', i ? 80 : 3);
+    const html = section(v, i ? `Chapter ${i}` : 'Front matter', i ? paragraphs : 3);
     return {
       id: `s${i}`,
       linear: 'yes',
@@ -604,5 +609,157 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
     await resize(vertical, `#${id}{padding-block-end:900px}`);
 
     expect(Math.abs(inView('p40', vertical) - alone)).toBeLessThanOrEqual(1);
+  });
+
+  // iOS scrolls to where the finger is: an offset a script sets while it is down
+  // holds for one frame. A chapter that comes into the strip before the text, or
+  // leaves it, then moves the text by its whole size.
+  describe.runIf(server.browser === 'webkit')('while a finger scrolls', () => {
+    const touch = (index: number, type: string) => {
+      const doc = paginator.getContents().find((c) => c.index === index)!.doc;
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      const point = { screenX: 300, screenY: 300, clientX: 300, clientY: 300 };
+      Object.defineProperties(event, {
+        touches: { value: type === 'touchend' ? [] : [point] },
+        changedTouches: { value: [point] },
+      });
+      doc.body.dispatchEvent(event);
+    };
+    // Moves the page along with the finger, over some frames.
+    const follow = async (from: number, to: number, vertical: boolean, count = 30) => {
+      for (let i = 1; i <= count; i++) {
+        scrollTo(from + ((to - from) * i) / count, vertical);
+        await frames(1);
+      }
+    };
+
+    it.each([
+      ['vertical', true],
+      ['horizontal', false],
+    ])('loads an earlier %s chapter only once the page rests', async (_, vertical) => {
+      open(vertical, vertical, 6);
+      await paginator.goTo({ index: 4, anchor: 0 });
+      await settle();
+      expect(loaded()).toContain(3);
+      expect(loaded()).not.toContain(2);
+
+      const before = position(4, 'p20', vertical);
+      const from = scrollStart(vertical);
+      touch(4, 'touchstart');
+      await follow(from, from + 200, vertical);
+      // The finger rests on the page, then goes on
+      await pause(400);
+      await follow(from + 200, from + 300, vertical);
+      const moved = position(4, 'p20', vertical) - before;
+      expect(moved, 'text moved by more than the finger did').toBe(vertical ? 300 : -300);
+
+      const lifted = position(4, 'p20', vertical);
+      touch(4, 'touchend');
+      await waitFor(() => loaded().includes(2), 'chapter 2 to load after the finger lifted');
+      await settle();
+      const after = Math.abs(position(4, 'p20', vertical) - lifted);
+      expect(after, 'text moved when chapter 2 loaded').toBeLessThanOrEqual(1);
+    });
+
+    // iOS sends no touch events for a finger that catches a gliding page, and
+    // `scrollend` only once that finger lifts.
+    it('waits for a finger that caught the page as it glided', async () => {
+      open(false, false, 6);
+      await paginator.goTo({ index: 4, anchor: 0 });
+      await settle();
+      expect(loaded()).not.toContain(2);
+
+      const hold = (e: Event) => e.stopImmediatePropagation();
+      paginator.shadowRoot!.addEventListener('scrollend', hold, true);
+      const before = position(4, 'p20', false);
+      const from = scrollStart(false);
+      touch(4, 'touchstart');
+      await follow(from, from + 100, false);
+      touch(4, 'touchend');
+      await follow(from + 100, from + 200, false);
+      // The finger rests on the page, then goes on
+      await pause(400);
+      await follow(from + 200, from + 300, false);
+      const moved = position(4, 'p20', false) - before;
+      expect(moved, 'text moved by more than the finger did').toBe(-300);
+
+      const lifted = position(4, 'p20', false);
+      paginator.shadowRoot!.removeEventListener('scrollend', hold, true);
+      container().dispatchEvent(new Event('scrollend'));
+      await waitFor(() => loaded().includes(2), 'chapter 2 to load after the finger lifted');
+      await settle();
+      const after = Math.abs(position(4, 'p20', false) - lifted);
+      expect(after, 'text moved when chapter 2 loaded').toBeLessThanOrEqual(1);
+    });
+
+    it.each([
+      ['vertical', true],
+      ['horizontal', false],
+    ])('releases a %s chapter far behind only once the page rests', async (_, vertical) => {
+      // With 80 paragraphs, ten pages are almost exactly some whole chapters
+      open(vertical, vertical, 8, 90);
+      await paginator.goTo({ index: 1, anchor: 0 });
+      await settle();
+      // Chapters more than ten pages behind are released as the reader enters
+      // the next one. Read up to the end of the last that keeps chapter 1.
+      const page = container().getBoundingClientRect()[vertical ? 'width' : 'height'];
+      let at = 2;
+      while (viewStart(at, vertical) - viewStart(2, vertical) <= page * 10) {
+        scrollTo(viewStart(at, vertical) + 1, vertical);
+        await settle();
+        at++;
+      }
+      scrollTo(viewStart(at, vertical) - 100, vertical);
+      await settle();
+      expect(loaded()).toContain(1);
+
+      const before = position(at, 'p20', vertical);
+      const from = scrollStart(vertical);
+      touch(at, 'touchstart');
+      await follow(from, from + 300, vertical);
+      await pause(400);
+      await follow(from + 300, from + 400, vertical);
+      const moved = position(at, 'p20', vertical) - before;
+      expect(moved, 'text moved by more than the finger did').toBe(vertical ? 400 : -400);
+
+      const lifted = position(at, 'p20', vertical);
+      touch(at, 'touchend');
+      await waitFor(() => !loaded().includes(1), 'chapter 1 to be released');
+      await settle();
+      const after = Math.abs(position(at, 'p20', vertical) - lifted);
+      expect(after, 'text moved when chapter 1 was released').toBeLessThanOrEqual(1);
+    });
+
+    // Auto Scroll moves the page from script and never pauses. A tap resumes it.
+    // A swipe at the edge changes its speed: the app takes that touch over, and
+    // stops its end before the paginator's own listeners.
+    it.each([
+      ['vertical', 'a tap', true, false],
+      ['horizontal', 'a tap', false, false],
+      ['horizontal', 'a swipe the app took over', false, true],
+    ])('releases a %s chapter far behind as Auto Scroll runs on after %s', async (_, __, vertical, taken) => {
+      open(vertical, vertical, 8);
+      if (taken)
+        paginator.addEventListener('load', (e) =>
+          (e as CustomEvent<{ doc: Document }>).detail.doc.addEventListener(
+            'touchend',
+            (end) => end.stopImmediatePropagation(),
+            true,
+          ),
+        );
+      await paginator.goTo({ index: 1, anchor: 0 });
+      await settle();
+      expect(loaded()).toContain(1);
+
+      touch(1, 'touchstart');
+      touch(1, 'touchend');
+      const page = container().getBoundingClientRect()[vertical ? 'width' : 'height'];
+      const end = scrollStart(vertical) + page * 18;
+      while (scrollStart(vertical) < end && loaded().includes(1)) {
+        paginator.containerPosition += vertical ? -40 : 40;
+        await frames(1);
+      }
+      expect(loaded(), 'chapter 1 is still loaded 18 pages on').not.toContain(1);
+    });
   });
 });

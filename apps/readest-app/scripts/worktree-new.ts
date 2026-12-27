@@ -7,7 +7,6 @@ import { shareCargoTargets } from './worktree-share-target';
 
 // Submodules skipped during worktree setup (shared via symlinks or pre-built)
 const SKIPPED_SUBMODULES = [
-  'apps/readest-app/.claude/skills/gstack', // shared via .claude symlink
   'packages/simplecc-wasm', // committed dist/web is copied in below
 ];
 

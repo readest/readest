@@ -5,6 +5,7 @@ import type { TransformContext } from '@/services/transformers/types';
 // --- Mocks ---
 
 vi.mock('@/utils/style', () => ({
+  addFallbackFonts: (css: string) => css,
   transformStylesheet: vi.fn(
     (_css: string, _vw: number, _vh: number, _vertical: boolean) => 'transformed-css',
   ),

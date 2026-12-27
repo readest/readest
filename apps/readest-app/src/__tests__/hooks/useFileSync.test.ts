@@ -140,21 +140,15 @@ vi.mock('@/store/bookDataStore', () => {
 });
 
 const readerState = vi.hoisted(() => ({
-  bookKeys: ['h1-view1'],
   viewSettings: null as Record<string, unknown> | null,
-  view: null as { renderer: { setStyles: (styles: unknown) => void } } | null,
 }));
 const setViewSettingsMock = vi.fn();
-vi.mock('@/utils/style', () => ({
-  getStyles: (viewSettings: { userStylesheet?: string }) => `styles:${viewSettings.userStylesheet}`,
-}));
 vi.mock('@/store/readerStore', () => {
   const state = {
-    getView: () => readerState.view,
+    getView: () => null,
     getViewsById: () => [],
     getViewState: () => ({ previewMode: false }),
     getViewSettings: () => readerState.viewSettings,
-    bookKeys: readerState.bookKeys,
     setViewSettings: setViewSettingsMock,
   };
   const useReaderStore = <R>(selector?: (s: typeof state) => R) =>
@@ -200,7 +194,6 @@ beforeEach(() => {
   bookDataState.config = { updatedAt: 1, location: 'local-loc', booknotes: [] };
   progressState.location = 'local-loc';
   readerState.viewSettings = null;
-  readerState.view = null;
   pushBookConfig.mockResolvedValue(undefined);
   readBookConfig.mockResolvedValue(null);
   pushBookFile.mockResolvedValue({ uploaded: true });
@@ -548,10 +541,8 @@ describe('useFileSync review fixes', () => {
 // so a pull that only rewrote the config left the old CSS on screen and let the
 // next settings change write it back.
 describe('useFileSync book stylesheets (#8245)', () => {
-  test('a pulled book CSS restyles the open book', async () => {
+  test('a pulled book CSS reaches the open book', async () => {
     routing.backends = ['webdav'];
-    const setStyles = vi.fn();
-    readerState.view = { renderer: { setStyles } };
     readerState.viewSettings = { defaultFontSize: 14, userStylesheet: '', userUIStylesheet: '' };
     readBookConfig.mockResolvedValueOnce(
       remoteConfig({
@@ -572,30 +563,10 @@ describe('useFileSync book stylesheets (#8245)', () => {
       userStylesheet: 'img { display: none; }',
       userStylesheetsUpdatedAt: 200,
     });
-    expect(setStyles).toHaveBeenCalledWith('styles:img { display: none; }');
-  });
-
-  test('a pulled book CSS reaches the book’s other pane too', async () => {
-    routing.backends = ['webdav'];
-    readerState.viewSettings = { userStylesheet: '', userUIStylesheet: '' };
-    const css = {
-      userStylesheet: 'img { display: none; }',
-      userUIStylesheet: '',
-      userStylesheetsUpdatedAt: 200,
-    };
-    readBookConfig.mockResolvedValueOnce(
-      remoteConfig({ updatedAt: 2, viewSettings: css } as BookConfig),
-    );
-    readerState.bookKeys.push('h1-view2');
-    renderHook(() => useFileSync('h1-view2'));
-    await waitFor(() =>
-      expect(setViewSettingsMock).toHaveBeenCalledWith('h1-view1', expect.objectContaining(css)),
-    ).finally(() => readerState.bookKeys.pop());
   });
 
   test('a pull that brings a page count with the CSS keeps both in the stored config', async () => {
     routing.backends = ['webdav'];
-    readerState.view = { renderer: { setStyles: vi.fn() } };
     readerState.viewSettings = { userStylesheet: '', userUIStylesheet: '' };
     bookDataState.config = {
       ...bookDataState.config,
@@ -666,8 +637,6 @@ describe('useFileSync characters of Read Aloud', () => {
 
   test('those a peer set up reach the open book, and stay in the stored config', async () => {
     routing.backends = ['webdav'];
-    const setStyles = vi.fn();
-    readerState.view = { renderer: { setStyles } };
     readerState.viewSettings = { defaultFontSize: 14 };
     readBookConfig.mockResolvedValueOnce(
       remoteConfig({ updatedAt: 0, viewSettings: { ttsRoles } } as unknown as BookConfig),
@@ -681,8 +650,6 @@ describe('useFileSync characters of Read Aloud', () => {
       ttsRoles,
     });
     expect(bookDataState.config.viewSettings).toMatchObject({ ttsRoles });
-    // Nothing on the page changes.
-    expect(setStyles).not.toHaveBeenCalled();
   });
 
   test('changing them pushes them without a page turn', async () => {

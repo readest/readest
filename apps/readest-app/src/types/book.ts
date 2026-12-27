@@ -109,6 +109,8 @@ export interface ImportBookOptions {
    * hold other rows than `books` by the time the import is done.
    */
   retired?: Book[];
+  /** Notes a new book starts with, such as those of the books it was merged from. */
+  booknotes?: BookNote[];
 }
 
 export interface Book {
@@ -411,6 +413,8 @@ export interface BookFont {
   ignorePublisherFonts: ('serif' | 'sans-serif' | 'monospace')[];
   defaultFont: string;
   defaultCJKFont: string;
+  // Tried in order for a character that the fonts above don't have.
+  fallbackFonts?: string[];
   defaultFontSize: number;
   minimumFontSize: number;
   fontWeight: number;

@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { EPUB } from 'foliate-js/epub.js';
@@ -24,7 +24,7 @@ const { readerState, openGate, bookDataState, fontState } = vi.hoisted(() => {
       setProgress: vi.fn(),
       getProgress: () => null,
       getViewState: () => ({}),
-      getViewSettings: () => ({ writingMode: 'auto' }),
+      getViewSettings: (): object => ({ writingMode: 'auto' }),
       setView: vi.fn(),
       setViewInited: vi.fn(),
     },
@@ -215,10 +215,11 @@ it('leaves no closed view in the store while a trim toggle reopens a comic', asy
 // Manifest media types are hand-written; a section must not dodge the
 // sanitizers through casing, parameters, or an XML type that still renders
 // as an active document.
-async function transform(type: string, name: string, data: unknown) {
+async function transform(type: string, name: string, data: unknown, isFixedLayout = false) {
   openGate.pending = null;
   const { live, props, transformTarget } = setup();
   bookDataState.bookData = {
+    isFixedLayout,
     bookDoc: { sections: [{ id: 'OPS/chapter.xml' }, { id: 'OPS/cover.svg' }] },
   };
   render(<FoliateViewer {...props} />);
@@ -242,6 +243,24 @@ it('serves an XML section as plain text', async () => {
   const { result, type } = await transform('text/xml', 'OPS/chapter.xml', blob);
   expect(type).toBe('text/plain');
   expect(result).toBe(blob);
+});
+
+it('adds the fallback fonts to the stylesheets of a reflowable book only', async () => {
+  const css = 'p { font-family: Songti; }';
+  const settings = readerState.getViewSettings;
+  readerState.getViewSettings = () => ({ ...settings(), fallbackFonts: ['Plane 2'] });
+  vi.stubGlobal('CSS', { supports: () => true }); // Not in jsdom.
+  try {
+    const reflowable = await transform('text/css', 'OPS/style.css', css);
+    expect(reflowable.result).toMatch(/Songti, .*var\(--fallback-fonts, \)/);
+    cleanup();
+    // Laid out for its own fonts, a fixed page is left as the book wrote it (#5649).
+    const fixed = await transform('text/css', 'OPS/style.css', css, true);
+    expect(fixed.result).toBe(css);
+  } finally {
+    readerState.getViewSettings = settings;
+    vi.unstubAllGlobals();
+  }
 });
 
 it('leaves the type of a non-section resource alone apart from normalizing it', async () => {

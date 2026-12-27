@@ -67,6 +67,18 @@ describe('LibraryEmptyState', () => {
     expect(screen.queryByRole('button', { name: 'Sign in to sync your library' })).toBeNull();
   });
 
+  it('marks the sign-in link with a chevron that stays out of its name, and opens sign-in', () => {
+    useEnvMock.mockReturnValue({ appService: { isMobile: false } });
+    useAuthMock.mockReturnValue({ user: null });
+    render(<LibraryEmptyState onImport={vi.fn()} />);
+
+    const signIn = screen.getByRole('button', { name: 'Sign in to sync your library' });
+    expect(signIn.querySelector('svg[aria-hidden]')).not.toBeNull();
+
+    fireEvent.click(signIn);
+    expect(navigateToLoginMock).toHaveBeenCalledExactlyOnceWith(routerStub);
+  });
+
   it('calls onImport when the Import Books button is clicked', () => {
     useEnvMock.mockReturnValue({ appService: { isMobile: false } });
     useAuthMock.mockReturnValue({ user: null });

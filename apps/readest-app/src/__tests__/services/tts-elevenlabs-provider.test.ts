@@ -82,15 +82,15 @@ describe('ElevenLabs in Custom TTS', () => {
     ]);
   });
 
-  it('offers premade voices, not OpenAI’s names, when the list can’t be read', async () => {
+  it('offers ElevenLabs voices, not OpenAI’s names, when the list can’t be read', async () => {
     // A key without access to voices.
     fetchMock.mockResolvedValue(new Response('missing_permissions', { status: 401 }));
     const voices = await provider.getAllVoices();
     expect(voices.map((v) => [v.id, v.name])).toEqual([
-      ['el:EXAVITQu4vr4xnSDxMaL', 'Sarah - Mature, Reassuring, Confident'],
-      ['el:JBFqnCBsd6RMkjVDRZzb', 'George - Warm, Captivating Storyteller'],
-      ['el:Xb7hH8MSUJpSbSDYk0k2', 'Alice - Clear, Engaging Educator'],
-      ['el:nPczCjzI2devNBz1zQrb', 'Brian - Deep, Resonant and Comforting'],
+      ['el:OZ0L6eISlOejga3XjDFt', 'Talia - Warm Soft Guide'],
+      ['el:6WwXjDDEMyNmFG95zycZ', 'Eldrin - Crisp British Baritone'],
+      ['el:BFd5oBc2DDna33pSi4Gf', 'Alicia - Polished Global Anchor'],
+      ['el:8dEUmyPMdDdK91vboYih', 'Sawyer - Midnight Storyteller'],
     ]);
   });
 

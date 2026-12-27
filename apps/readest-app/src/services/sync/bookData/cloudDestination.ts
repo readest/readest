@@ -10,7 +10,10 @@ import type { BookDataDestination } from './types';
 const OUTBOX_DIR = 'book-data-outbox';
 const INBOX_DIR = 'book-data-inbox';
 
-export const createReadestCloudDestination = (appService: AppService): BookDataDestination => {
+export const createReadestCloudDestination = (
+  appService: AppService,
+  forFeed = false,
+): BookDataDestination => {
   const cloudPathOf = (bookHash: string, kind: string, name: string) =>
     `${CLOUD_BOOKS_SUBDIR}/${bookHash}/${kind}/${name}`;
   // An outbox file stays until its upload succeeds, so the files a cut-off
@@ -22,7 +25,7 @@ export const createReadestCloudDestination = (appService: AppService): BookDataD
     id: 'readest',
     // One listing of all the book's files. Null when the book file itself is
     // not in Readest Cloud: `uploadedAt` is also set for a book that only a
-    // file-sync backend holds (#5084). Throws on a failed listing, so push
+    // file-sync backend holds (#5084). A feed has none. Throws on a failed listing, so push
     // skips Readest Cloud instead of uploading everything again.
     async list(bookHash, kind) {
       const folder = `/${bookHash}/${kind}/`;
@@ -49,7 +52,7 @@ export const createReadestCloudDestination = (appService: AppService): BookDataD
         if (!path.startsWith(prefix) || names.delete(path.slice(prefix.length))) continue;
         await appService.deleteFile(`${OUTBOX_DIR}/${path}`, 'Cache').catch(() => {});
       }
-      return hasBook ? names : null;
+      return hasBook || forFeed ? names : null;
     },
     async read(bookHash, kind, name) {
       const lfp = `${INBOX_DIR}/${name}`;
