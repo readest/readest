@@ -702,16 +702,17 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           config.progress?.[1] === progress[1]
         )
           return state;
-        // A synced position in a feed article this device can't get stays, for
-        // the other devices, until a page is turned here.
+        // A synced position the view couldn't go to, in a feed article that isn't
+        // here, stays for the other devices until a page is turned.
         const { book, bookDoc } = existing;
         if (
           config?.location &&
           book &&
           isFeedBook(book) &&
           bookDoc &&
-          lacksArticle(bookDoc, config.location) &&
-          (!shown || isStillOnPage(shown, location))
+          (shown
+            ? isStillOnPage(shown, location) && !isStillOnPage(config.location, location)
+            : lacksArticle(bookDoc, config.location))
         )
           return state;
         return {

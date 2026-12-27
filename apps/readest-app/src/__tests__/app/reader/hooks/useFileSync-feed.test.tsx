@@ -27,6 +27,8 @@ const h = vi.hoisted(() => {
     showFeedUpdate: vi.fn(async () => true),
     awaitsFeedUpdate: vi.fn(() => false),
     view: { goTo: vi.fn(async () => {}), addAnnotation: vi.fn() },
+    shown: undefined as string | undefined,
+    viewState: { previewMode: false, isPrimary: true },
     store,
     pushBookConfig: vi.fn(),
     readBookConfig: vi.fn(),
@@ -49,7 +51,7 @@ vi.mock('@/store/readerStore', () => {
   const state = {
     getViewsById: () => [],
     getView: () => h.view,
-    getViewState: () => ({ previewMode: false }),
+    getViewState: () => h.viewState,
     getViewSettings: () => null,
   };
   return {
@@ -60,6 +62,7 @@ vi.mock('@/store/readerStore', () => {
 });
 vi.mock('@/store/readerProgressStore', () => ({
   useBookProgress: () => ({ location: h.data.config.location }),
+  getBookProgress: () => ({ location: h.shown }),
 }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: Object.assign(() => h.store, { getState: () => h.store }),
@@ -110,6 +113,8 @@ describe('a feed article another device read first (#9348)', () => {
     localStorage.clear();
     h.book.url = buildFeedBookUrl('https://example.org/feed.xml');
     h.data.config = { booknotes: [], location: monday.cfi };
+    h.shown = monday.cfi;
+    h.viewState.isPrimary = true;
     h.bookDoc.sections = [monday];
     h.pushBookConfig.mockReset().mockResolvedValue(undefined);
     h.readBookConfig.mockReset().mockResolvedValue(remoteConfig(tuesday.cfi));
@@ -144,12 +149,42 @@ describe('a feed article another device read first (#9348)', () => {
     expect(h.data.config.location).toBe(tuesday.cfi);
   });
 
+  test('keeps the position from the start of the wait, whatever is pushed meanwhile', async () => {
+    let finish!: (shown: boolean) => void;
+    h.showFeedUpdate.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    h.awaitsFeedUpdate.mockReturnValueOnce(true);
+    renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(h.awaitsFeedUpdate).toHaveBeenCalled());
+    await eventDispatcher.dispatch('push-file-sync', { bookKey: 'h1-view1' });
+    await waitFor(() => expect(h.pushBookConfig).toHaveBeenCalled());
+    expect(h.pushBookConfig.mock.lastCall![1].location).toBe(tuesday.cfi);
+    expect(h.view.goTo).not.toHaveBeenCalled();
+
+    finish(await arrive());
+    await waitFor(() => expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi));
+  });
+
+  test('leaves a reader alone who turned a page during the wait', async () => {
+    const own = monday.cfi.replace(')', '!/4,/6,/8)');
+    h.showFeedUpdate.mockImplementation(async () => {
+      h.data.config.location = own;
+      return arrive();
+    });
+    h.awaitsFeedUpdate.mockReturnValueOnce(true);
+    renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(h.data.saveConfig).toHaveBeenCalled());
+    expect(h.view.goTo).not.toHaveBeenCalled();
+    expect(h.data.config.location).toBe(own);
+  });
+
   test('leaves the rest to the new viewer when the book loads again', async () => {
     h.showFeedUpdate.mockResolvedValue(false);
     h.awaitsFeedUpdate.mockReturnValueOnce(true);
     renderHook(() => useFileSync('h1-view1'));
     await waitFor(() => expect(h.pushBookCover).toHaveBeenCalled());
-    expect(h.data.config.location).toBe(monday.cfi);
+    // It opens there.
+    expect(h.data.config.location).toBe(tuesday.cfi);
+    expect(h.view.goTo).not.toHaveBeenCalled();
     expect(h.pushBookConfig).not.toHaveBeenCalled();
   });
 
@@ -164,11 +199,22 @@ describe('a feed article another device read first (#9348)', () => {
     expect(h.pushBookConfig.mock.lastCall![1].location).toBe(tuesday.cfi);
   });
 
+  // Its page is never the book's place.
+  test('leaves a second pane where it is when nothing is new', async () => {
+    h.viewState.isPrimary = false;
+    h.bookDoc.sections = [monday, tuesday];
+    h.shown = tuesday.cfi;
+    h.readBookConfig.mockResolvedValue(remoteConfig(monday.cfi));
+    renderHook(() => useFileSync('h1-view2'));
+    await waitFor(() => expect(h.data.saveConfig).toHaveBeenCalled());
+    expect(h.view.goTo).not.toHaveBeenCalled();
+  });
+
   test('goes to the kept position once a later update brings its article', async () => {
     renderHook(() => useFileSync('h1-view1'));
     await waitFor(() => expect(h.data.saveConfig).toHaveBeenCalled());
-    h.showFeedUpdate.mockImplementation(arrive);
-    h.awaitsFeedUpdate.mockReturnValueOnce(true);
+    // Another sync of this book had it brought in.
+    await arrive();
     await eventDispatcher.dispatch('pull-file-sync', { bookKey: 'h1-view1' });
     await waitFor(() => expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi));
   });

@@ -1182,6 +1182,7 @@ const FoliateViewer: React.FC<{
       }
 
       const trimPDF = bookData?.book?.format === 'PDF' && viewSettings.trimPDFMargins;
+      const { sections } = bookDoc;
       await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view) : bookDoc);
       // make sure we can listen renderer events after opening book
       if (cancelled) {
@@ -1194,6 +1195,8 @@ const FoliateViewer: React.FC<{
         bindSplitPages(view, hash);
       }
       setFoliateView(bookKey, view);
+      // Another pane of this feed took in new articles meanwhile.
+      if (bookDoc.sections !== sections) await view.extend();
 
       const { book } = view;
 

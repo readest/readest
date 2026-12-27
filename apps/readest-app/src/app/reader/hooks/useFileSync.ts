@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { useEnv } from '@/context/EnvContext';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
-import { useBookProgress } from '@/store/readerProgressStore';
+import { getBookProgress, useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useQuotaStats } from '@/hooks/useQuotaStats';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -478,9 +478,6 @@ export const useFileSync = (bookKey: string) => {
       });
       handleSyncError(kind, 'file sync pull failed', error);
     };
-    // Kept by an earlier pull, though the view couldn't go there.
-    const stored = getConfig(bookKey)?.location;
-    const unshown = isMissing(stored) ? stored : undefined;
     const pulled: {
       kind: FileSyncBackendKind;
       wantProgress: boolean;
@@ -508,16 +505,6 @@ export const useFileSync = (bookKey: string) => {
         pulled.map(({ kind }) => kind),
         Date.now(),
       );
-    // A position in a feed article that an update can still bring here waits for
-    // it. A book that loads again pulls from its new viewer.
-    if (
-      bookDoc &&
-      pulled.some(({ remote }) => isMissing(remote?.config.location)) &&
-      awaitsFeedUpdate(bookKey, bookDoc) &&
-      !(await showFeedUpdate(envConfig, bookKey))
-    ) {
-      return true;
-    }
     const config = getConfig(bookKey);
     if (!config) return false;
 
@@ -593,26 +580,38 @@ export const useFileSync = (bookKey: string) => {
       });
     }
     setConfig(bookKey, working);
+    // A position in a feed article that isn't here is kept for the other devices
+    // (see setProgress), so the view can be elsewhere. It goes there once an
+    // update brings the article; a book that loads again opens there.
+    const { location } = working;
+    const isPrimary = useReaderStore.getState().getViewState(bookKey)?.isPrimary;
+    const shown = bookDoc && isPrimary && getBookProgress(bookKey)?.location;
+    const isElsewhere = !!shown && shown !== config.location;
+    if (
+      bookDoc &&
+      isMissing(location) &&
+      awaitsFeedUpdate(bookKey, bookDoc) &&
+      !(await showFeedUpdate(envConfig, bookKey))
+    ) {
+      return true;
+    }
+    const hasTurned = getConfig(bookKey)?.location !== location;
     // Parity with the native cloud sync (and KOSync): a merged remote position
     // has to move the LIVE view, not just the stored config. Writing the config
     // alone left the reader on the old page until the book was closed and
     // reopened, while the hint below already claimed the progress had been
     // applied (#5883). `working` is masked per backend, so this is skipped when
     // every pulling backend opted out of progress.
-    // A position in a feed article this device can't get is kept for the others.
-    if (
-      remoteProgressApplied(config.location, working.location) ||
-      (unshown && unshown === working.location)
-    ) {
+    if (remoteProgressApplied(config.location, location) || isElsewhere) {
       const view = getView(bookKey);
       // Don't yank the view while previewing a deep-link target — the user came
       // here to look at a specific annotation. The merged config is already
       // stored, so the next open resolves to the synced position normally.
       const previewing = useReaderStore.getState().getViewState(bookKey)?.previewMode;
-      if (view && !previewing && !isMissing(working.location)) {
+      if (view && !previewing && !hasTurned && !isMissing(location)) {
         // `view.goTo` swallows its own resolution failures, so an unresolvable
         // remote CFI leaves the reader where it is instead of throwing here.
-        await view.goTo(working.location!);
+        await view.goTo(location!);
         // Announce only once the position is actually on screen, so the hint
         // never lies about what the user is looking at.
         eventDispatcher.dispatch('hint', {

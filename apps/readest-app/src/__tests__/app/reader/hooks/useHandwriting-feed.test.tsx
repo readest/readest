@@ -47,7 +47,7 @@ vi.mock('@/store/bookDataStore', () => ({
   })),
 }));
 vi.mock('@/store/readerProgressStore', () => {
-  const progress = { location: 'here', section: { current: 1 } };
+  const progress = { location: 'here', section: { current: 2 } };
   return {
     useBookProgressValue: (key: string | null, select: (p: typeof progress) => unknown) =>
       key ? select(progress) : undefined,
@@ -74,7 +74,7 @@ it('shows ink once its article is in the open feed (#9348)', async () => {
   const frameElement = document.createElement('div');
   const doc = { documentElement: { lang: 'en', dir: 'ltr' }, defaultView: { frameElement } };
   const renderer = Object.assign(document.createElement('div'), {
-    getContents: () => [{ index: 1, doc }],
+    getContents: () => [{ index: 2, doc }],
   });
   const view = Object.assign(document.createElement('div'), { renderer });
   h.reader.getView = () => view;
@@ -97,10 +97,12 @@ it('shows ink once its article is in the open feed (#9348)', async () => {
 
   h.bookDoc.sections = [monday, wednesday];
   rerender();
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(setEditor).not.toHaveBeenCalled();
+  expect(h.place).not.toHaveBeenCalled();
 
   h.bookDoc.sections = [monday, wednesday, tuesday];
-  h.bookDoc.resolveCFI = () => ({ index: 1 });
+  h.bookDoc.resolveCFI = () => ({ index: 2 });
   rerender();
   expect(setEditor).toHaveBeenCalledOnce();
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));

@@ -156,7 +156,7 @@ type Feed = Awaited<ReturnType<typeof loadFeed>>;
 interface FeedSource {
   feedHash: string;
   builtAt: number;
-  contents: [sectionId: string, html: string | undefined][];
+  contents: (string | undefined)[][];
   update: () => Promise<unknown>;
   load: () => Promise<Feed>;
   build: (feed: Feed) => Promise<BookDoc>;
@@ -168,8 +168,16 @@ const refreshes = new Map<string, Promise<unknown>>();
 // devices synced and what is new in the feed.
 const updates = new Map<string, { done: Promise<unknown>; at: number }>();
 
-const contentsOf = ({ manifest, articles }: Feed): FeedSource['contents'] =>
-  manifest.entries.map(({ id, slot }) => [String(slot), articles.get(id)?.html]);
+const contentsOf = ({ manifest, articles }: Feed) =>
+  manifest.entries.map(({ id, title, publishedAt }) => [
+    id,
+    title,
+    publishedAt,
+    articles.get(id)?.html,
+  ]);
+
+const textsOf = ({ sections }: BookDoc) =>
+  Promise.all(sections.map(({ loadText }) => loadText?.()));
 
 /** Whether a CFI points into an article the open feed doesn't have. */
 export const lacksArticle = (bookDoc: BookDoc, cfi: string): boolean => {
@@ -202,7 +210,7 @@ export const updatedFeedBookDoc = async (bookDoc: BookDoc): Promise<BookDoc | nu
   const [now, before] = [contentsOf(feed), source.contents];
   const isSame =
     now.length === before.length &&
-    now.every(([id, html], i) => id === before[i]![0] && html === before[i]![1]);
+    now.every((entry, i) => entry.every((value, j) => value === before[i]![j]));
   return isSame ? null : source.build(feed);
 };
 
@@ -229,19 +237,10 @@ export const trackNewArticles = (bookDoc: BookDoc) => {
  * Gives the open book the articles `updated` has after its own. False when it
  * can't: one goes between the others, or the text of one changed.
  */
-export const growFeedBookDoc = (bookDoc: BookDoc, updated: BookDoc): boolean => {
+export const growFeedBookDoc = async (bookDoc: BookDoc, updated: BookDoc): Promise<boolean> => {
+  const [before, now] = await Promise.all([textsOf(bookDoc), textsOf(updated)]);
   const { sections, toc } = updated;
-  const before = new Map(sources.get(bookDoc)?.contents);
-  const now = new Map(sources.get(updated)?.contents);
-  if (
-    !bookDoc.sections.every(
-      ({ id, size }, i) =>
-        id === sections[i]?.id &&
-        size === sections[i]?.size &&
-        // An edit can leave the size as it was.
-        (before.get(id) ?? now.get(id)) === now.get(id),
-    )
-  ) {
+  if (!bookDoc.sections.every(({ id }, i) => id === sections[i]?.id && before[i] === now[i])) {
     return false;
   }
   Object.assign(bookDoc, { sections, toc });

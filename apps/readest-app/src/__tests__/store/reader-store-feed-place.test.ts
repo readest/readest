@@ -47,6 +47,15 @@ test('a position in a feed article this device can’t get stays until a page is
   expect(stored()).toBe(tuesday.cfi);
   show(page('/2,/6'));
   expect(stored()).toBe(tuesday.cfi);
+  // Its article came in, and the view hasn't gone there yet.
+  bookDoc.sections.push(tuesday as never);
+  show(page('/2,/7'));
+  expect(stored()).toBe(tuesday.cfi);
   show(page('/6,/8'));
   expect(stored()).toBe(page('/6,/8'));
+
+  // A position on the page itself needs no keeping.
+  useBookDataStore.getState().setConfig('feed-1', { location: page('/7,/8') });
+  show(page('/6,/9'));
+  expect(stored()).toBe(page('/6,/9'));
 });

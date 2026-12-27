@@ -53,13 +53,13 @@ const makeCloud = () => {
   return { files, destination };
 };
 
-type Post = { id: string; day?: number; text?: string };
+type Post = { id: string; day?: number; text?: string; title?: string };
 const post = (n: number): Post => ({ id: `post-${n}`, day: n });
 const feedOf = (posts: Post[]): ParsedFeed => ({
   title: 'Weekly',
-  items: posts.map(({ id, day, text }) => ({
+  items: posts.map(({ id, day, text, title }) => ({
     id,
-    title: `T ${id}`,
+    title: title ?? `T ${id}`,
     link: `https://example.org/${id}`,
     read: false,
     publishedAt: day ? new Date(Date.UTC(2026, 0, day)).toISOString() : undefined,
@@ -236,7 +236,7 @@ describe('an article that arrives while the book is open', () => {
     expect(idsOf(doc)).toEqual(slotsOf(range(1, 3)));
     expect(placeOf(doc, 5)).toBe(-1);
 
-    expect(growFeedBookDoc(doc, (await updatedFeedBookDoc(doc))!)).toBe(true);
+    expect(await growFeedBookDoc(doc, (await updatedFeedBookDoc(doc))!)).toBe(true);
     expect(idsOf(doc)).toEqual(slotsOf(range(1, 6)));
     expect(doc.toc).toHaveLength(6);
     expect(placeOf(doc, 5)).toBe(4);
@@ -251,7 +251,7 @@ describe('an article that arrives while the book is open', () => {
 
   it('cannot go in behind the others when it belongs between them', async () => {
     const doc = await open(await deviceWith([post(1), post(3)]), range(1, 3), []);
-    expect(growFeedBookDoc(doc, (await updatedFeedBookDoc(doc))!)).toBe(false);
+    expect(await growFeedBookDoc(doc, (await updatedFeedBookDoc(doc))!)).toBe(false);
     expect(idsOf(doc)).toEqual(slotsOf([post(1), post(3)]));
   });
 
@@ -267,7 +267,7 @@ describe('an article that arrives while the book is open', () => {
     };
     await updatedFeedBookDoc(await open(device, [], [], offline));
     const doc = await open(device, [post(1)], []);
-    expect(growFeedBookDoc(doc, (await updatedFeedBookDoc(doc))!)).toBe(false);
+    expect(await growFeedBookDoc(doc, (await updatedFeedBookDoc(doc))!)).toBe(false);
   });
 
   it.each([
@@ -289,7 +289,42 @@ describe('an article that arrives while the book is open', () => {
     const updated = await updatedFeedBookDoc(doc);
     expect(updated).not.toBeNull();
     expect(await textOf(updated!, 'post-1')).toContain('teh words');
-    expect(growFeedBookDoc(doc, updated!)).toBe(false);
+    expect(await growFeedBookDoc(doc, updated!)).toBe(false);
+  });
+
+  it('is loaded again when only its title was another one', async () => {
+    const cloud = makeCloud();
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1000);
+    await open(makeDevice(), [{ ...post(1), title: 'Early' }], [cloud.destination]);
+    await settle(cloud, 1);
+    now.mockReturnValue(2000);
+    const device = makeDevice();
+    await updatedFeedBookDoc(await open(device, [{ ...post(1), title: 'Later' }], []));
+    now.mockRestore();
+    const doc = await open(device, [post(1)], [cloud.destination]);
+    expect(doc.toc![0]!.label).toBe('Later');
+    const updated = await updatedFeedBookDoc(doc);
+    expect(updated?.toc?.[0]?.label).toBe('Early');
+    expect(await growFeedBookDoc(doc, updated!)).toBe(false);
+  });
+
+  it('is loaded again when another device’s text replaces one an earlier version kept', async () => {
+    const page = (text: string) => `<p>${text} ${'x '.repeat(120)}</p>`;
+    const cloud = makeCloud();
+    await open(makeDevice(), [{ ...post(1), text: 'new text' }], [cloud.destination]);
+    await settle(cloud, 1);
+    const device = makeDevice();
+    const slot = slotForArticleId('post-1');
+    const entry = { ...feedOf([post(1)]).items[0]!, slot, contentHtml: undefined };
+    const manifest = { feedUrl: URL, title: 'Weekly', entries: [entry], lastFetchedAt: 1 };
+    device.files.set(`${HASH}/feed-manifest.json`, JSON.stringify(manifest));
+    device.files.set(`${HASH}/articles/post-1.html`, page('old text'));
+    const doc = await open(device, [], [cloud.destination]);
+    expect(await textOf(doc, 'post-1')).toContain('old text');
+    const updated = await updatedFeedBookDoc(doc);
+    expect(await textOf(updated!, 'post-1')).toContain('new text');
+    expect(await growFeedBookDoc(doc, updated!)).toBe(false);
   });
 
   it('is fetched for a position another device read on to, once', async () => {
@@ -306,7 +341,7 @@ describe('an article that arrives while the book is open', () => {
       expect(updateFeedAgain(doc)).toBe(true);
       // Still running, it may bring the article yet.
       expect(updateFeedAgain(doc)).toBe(true);
-      growFeedBookDoc(doc, (await updatedFeedBookDoc(doc))!);
+      await growFeedBookDoc(doc, (await updatedFeedBookDoc(doc))!);
       expect(lacksArticle(doc, cfiOf(4))).toBe(false);
     } finally {
       now.mockRestore();

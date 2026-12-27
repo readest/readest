@@ -665,6 +665,8 @@ export const useProgressSync = (bookKey: string) => {
       }
       if (updatedAt < (getConfig(bookKey)?.updatedAt ?? 0)) handleAutoSync();
     } else if (!configPulled.current) {
+      // The late answer to an earlier push doesn't end the wait for an article.
+      if (awaitsArticle.current && updatedAt < (seen?.updatedAt ?? 0)) return;
       // Get the article first, and push nothing meanwhile: the retry pulls again.
       awaitsArticle.current = isComing(cloud?.location);
       if (awaitsArticle.current) return;

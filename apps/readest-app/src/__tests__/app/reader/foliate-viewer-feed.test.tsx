@@ -9,13 +9,14 @@ import { slotForArticleId } from '@/services/rss/feedManifest';
 import { clearBookProgress, setBookProgress } from '@/store/readerProgressStore';
 import type { BookProgress } from '@/types/book';
 
-const { readerState, bookDataState, themeState, view } = vi.hoisted(() => {
+const { readerState, bookDataState, themeState, view, opening } = vi.hoisted(() => {
   return {
     bookDataState: {
       data: {} as object,
       getBookData: () => bookDataState.data,
     },
-    view: { init: vi.fn(), goToFraction: vi.fn(), addAnnotation: vi.fn() },
+    view: { init: vi.fn(), goToFraction: vi.fn(), addAnnotation: vi.fn(), extend: vi.fn() },
+    opening: { arrives: undefined as object | undefined },
     themeState: { isDarkMode: false },
     readerState: {
       setProgress: vi.fn(),
@@ -56,8 +57,9 @@ vi.mock('@/types/view', () => ({
   wrappedFoliateView: (element: HTMLElement & { book?: unknown }) => {
     const anyCall: object = new Proxy(() => anyCall, { get: () => anyCall, apply: () => anyCall });
     return Object.assign(element, view, {
-      open: async (book: unknown) => {
+      open: async (book: { sections: object[] }) => {
         element.book = book;
+        if (opening.arrives) book.sections = [...book.sections, opening.arrives];
       },
       renderer: anyCall,
     });
@@ -161,6 +163,16 @@ describe('a feed synced from another device (#9348)', () => {
     await openFeed({ location: tuesday.cfi });
     clearBookProgress('feed-1');
     expect(view.init).toHaveBeenCalledWith({ lastLocation: monday.cfi });
+  });
+
+  it('takes in an article that arrived while a pane was opening', async () => {
+    await openFeed({ location: monday.cfi });
+    expect(view.extend).not.toHaveBeenCalled();
+    cleanup();
+    view.init.mockReset();
+    opening.arrives = tuesday;
+    await openFeed({ location: monday.cfi }).finally(() => (opening.arrives = undefined));
+    expect(view.extend).toHaveBeenCalledOnce();
   });
 
   // The sync that deletes a highlight can finish before its article loads.

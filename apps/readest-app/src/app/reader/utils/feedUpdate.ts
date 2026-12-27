@@ -41,7 +41,7 @@ const show = async (envConfig: EnvConfigType, id: string): Promise<boolean> => {
   if (getBookData(id)?.bookDoc !== bookDoc) return false;
 
   const panes = getPanes();
-  if (!growFeedBookDoc(bookDoc, updated)) {
+  if (!(await growFeedBookDoc(bookDoc, updated))) {
     void reload(envConfig, id, panes);
     return false;
   }

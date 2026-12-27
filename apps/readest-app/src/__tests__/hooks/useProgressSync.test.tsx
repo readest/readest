@@ -1287,6 +1287,15 @@ describe('a feed article another device read first (#9348)', () => {
     expect(h.view.goTo).not.toHaveBeenCalled();
     expect(pushCallCount()).toBe(pushes);
 
+    // A late answer to an earlier push doesn't end the wait.
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: monday.cfi, updatedAt: 1500 }];
+    rerender();
+    await flushAutoSync();
+    h.state.progress = { location: 'next-page' };
+    rerender();
+    await flushAutoSync();
+    expect(pushCallCount()).toBe(pushes);
+
     bookDoc.sections = [monday, tuesday];
     finish(true);
     await advance(0);
