@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
 import type { ViewSettings } from '@/types/book';
 import type { Renderer } from '@/types/view';
 import { applyFixedlayoutStyles } from '@/utils/style';
 
 import 'foliate-js/fixed-layout.js';
+import { Overlayer } from 'foliate-js/overlayer.js';
 
 // Dragging a selection handle in a reflowable book shows a magnifier over the
 // text under the finger. A PDF had none, though the reader replaces Android's
@@ -78,7 +80,12 @@ afterEach(() => {
   renderer = null;
 });
 
-const open = async (sections: unknown[], attrs: Record<string, string> = {}, width = WIDTH) => {
+const open = async (
+  sections: unknown[],
+  attrs: Record<string, string> = {},
+  width = WIDTH,
+  onCreateOverlayer?: (event: Event) => void,
+) => {
   renderer = document.createElement('foliate-fxl') as Renderer & HTMLElement;
   Object.assign(renderer.style, {
     position: 'absolute',
@@ -88,6 +95,7 @@ const open = async (sections: unknown[], attrs: Record<string, string> = {}, wid
     height: `${HEIGHT}px`,
   });
   for (const [name, value] of Object.entries(attrs)) renderer.setAttribute(name, value);
+  if (onCreateOverlayer) renderer.addEventListener('create-overlayer', onCreateOverlayer);
   document.body.append(renderer);
   renderer.open({
     dir: 'ltr',
@@ -120,6 +128,23 @@ const shownColor = (doc: Document) => {
   const { width, height } = canvas;
   const data = canvas.getContext('2d')!.getImageData(width / 2, height / 2, 1, 1).data;
   return Array.from(data).slice(0, 3);
+};
+
+/** The colors on screen at some points in window coordinates. */
+const colorsAt = async (points: { x: number; y: number }[]) => {
+  const base64 = await page.screenshot({ element: renderer!, save: false });
+  const bitmap = await createImageBitmap(
+    await (await fetch(`data:image/png;base64,${base64}`)).blob(),
+  );
+  const canvas = document.createElement('canvas');
+  Object.assign(canvas, { width: bitmap.width, height: bitmap.height });
+  const ctx = canvas.getContext('2d')!;
+  ctx.drawImage(bitmap, 0, 0);
+  const { left, top, width } = renderer!.getBoundingClientRect();
+  const ratio = bitmap.width / width;
+  return points.map(({ x, y }) =>
+    Array.from(ctx.getImageData((x - left) * ratio, (y - top) * ratio, 1, 1).data.slice(0, 3)),
+  );
 };
 
 describe('magnifier over a fixed-layout page (readest#9730)', () => {
@@ -156,6 +181,52 @@ describe('magnifier over a fixed-layout page (readest#9730)', () => {
     view.showLoupe?.(frame.left + 150, frame.top + 150, options);
     const [r, g] = cellColor(0, 150, 150);
     expect(shownColor(doc)).toEqual([r, g, 50]);
+  });
+
+  // The highlights lie over the page's document, and the magnifier in it
+  it.each([
+    ['a PDF page', pdfSection(0), {}],
+    ['a PDF page zoomed in on', pdfSection(0), { zoom: '2' }],
+    ['a scaled EPUB page', epubSection(), {}],
+  ])('has no highlight over it, and keeps those around it (%s)', async (_, section, attrs) => {
+    const green = [0, 255, 0];
+    let overlayer: Overlayer | undefined;
+    const view = await open([section], attrs as Record<string, string>, WIDTH, (event) => {
+      const { doc, attach } = (event as CustomEvent).detail;
+      overlayer = new Overlayer(doc);
+      attach(overlayer);
+      const highlight = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      for (const [name, value] of [
+        ['width', '100%'],
+        ['height', '100%'],
+        ['fill', 'rgb(0 255 0)'],
+      ] as const)
+        highlight.setAttribute(name, value);
+      overlayer.element.append(highlight);
+    });
+    const doc = await docOf(0);
+    const host = view.getBoundingClientRect();
+    for (const y of [300, 200]) {
+      view.showLoupe?.(host.left + 150, host.top + y, options);
+      await frames();
+      const frame = rectOf(doc);
+      const scale = frame.width / doc.defaultView!.innerWidth;
+      const rect = loupeOf(doc)!.getBoundingClientRect();
+      const left = frame.left + rect.left * scale;
+      const right = frame.left + rect.right * scale;
+      const middle = frame.top + ((rect.top + rect.bottom) / 2) * scale;
+      const [before, first, last, after] = await colorsAt(
+        [left - 6, left + 6, right - 6, right + 6].map((x) => ({ x, y: middle })),
+      );
+      expect([before, after], 'the highlight beside the magnifier').toEqual([green, green]);
+      expect(first, 'the left end of the magnifier').not.toEqual(green);
+      expect(last, 'the right end of the magnifier').not.toEqual(green);
+      // A reference to an SVG clip path has all highlights drawn again on every
+      // move: 40 frames a second on an iPhone, in a PDF at 200%
+      expect(getComputedStyle(overlayer!.element).clipPath).toMatch(/^path\(/);
+    }
+    view.hideLoupe?.();
+    expect(getComputedStyle(overlayer!.element).clipPath).toBe('none');
   });
 
   it('moves to the page the handle is dragged to', async () => {
