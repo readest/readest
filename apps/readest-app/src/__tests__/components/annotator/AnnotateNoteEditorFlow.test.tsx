@@ -71,6 +71,7 @@ const h = vi.hoisted(() => ({
   views: [] as { addAnnotation: ReturnType<typeof vi.fn> }[],
   isSideBarVisible: false,
   isTextSelected: { current: true },
+  isAutoTurning: { current: false },
   // On for a test that lays the book cell and the selection out itself.
   realPopupGeometry: false,
   popupPlacement: null as null | { top: number; triangleY: number },
@@ -213,6 +214,7 @@ vi.mock('@/app/reader/hooks/useTextSelector', () => ({
   useTextSelector: () => ({
     isTextSelected: h.isTextSelected,
     isInstantAnnotating: { current: false },
+    isAutoTurning: h.isAutoTurning,
     handleScroll: vi.fn(),
     handleTouchStart: vi.fn(),
     handleTouchMove: vi.fn(),
@@ -570,6 +572,25 @@ describe('Annotate opens the note editor at the selection', () => {
     // Turning the page still closes it.
     relocate('epubcfi(/6/10!/4/2/2,/4/22/1:567,/4/40/1:120)');
     expect(screen.queryByTestId('note-editor-popup')).toBeNull();
+  });
+
+  // A highlight's handle held in the page corner turns the page, and goes on there.
+  test('closes nothing when a handle turns the page (#9787)', async () => {
+    const relocate = (cfi: string) =>
+      act(() => {
+        h.foliateEvents?.onRelocate?.(new CustomEvent('relocate', { detail: { cfi } }));
+      });
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    relocate('epubcfi(/6/10!/4/2/2,/2,/4/22/1:699)');
+    await selectText();
+    act(() => {
+      h.actions?.['onAnnotateSelection']?.();
+    });
+
+    h.isAutoTurning.current = true;
+    relocate('epubcfi(/6/10!/4/2/2,/4/22/1:699,/4/40/1:120)');
+    h.isAutoTurning.current = false;
+    expect(screen.getByTestId('note-editor-popup')).toBeTruthy();
   });
 
   test('drops the selection so the range handles cannot cover the editor (#5815)', async () => {

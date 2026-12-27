@@ -1743,6 +1743,7 @@ export const useTextSelector = (
     restoreSelectionRange,
     // The shared corner auto-turn feed/cancel/subscribe, re-exposed so the range
     // editors can drive the same machine from their overlay handle drags.
+    isAutoTurning,
     noteAutoTurnPoint,
     cancelAutoTurn,
     onAutoTurn: onAfterTurn,

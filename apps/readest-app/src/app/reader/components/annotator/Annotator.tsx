@@ -774,6 +774,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     dragSelectionTo,
     suppressNativeSelectionHandles,
     restoreSelectionRange,
+    isAutoTurning,
     noteAutoTurnPoint,
     cancelAutoTurn,
     onAutoTurn,
@@ -1149,7 +1150,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // over unrelated text. Same-position settle relocates (e.g. fractional
     // DPR snap adjustments after a tap) must not close a just-opened popup,
     // so only a real location change dismisses. Skip while a selection drag
-    // is in flight so cross page auto turns keep their popup flow intact.
+    // is in flight so cross page auto turns keep their popup flow intact, and
+    // for a page turned by a highlight's own handle, which goes on with it.
     // The page is compared by where it starts: when the text reflows after
     // the page is shown, the re-anchor that keeps the page moves only the
     // end of its range (#8060).
@@ -1159,7 +1161,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const moved = lastRelocateStartRef.current !== null && start !== lastRelocateStartRef.current;
     lastRelocateStartRef.current = start;
     if (!moved) return;
-    if (isTextSelected.current || isInstantAnnotating.current) return;
+    if (isTextSelected.current || isInstantAnnotating.current || isAutoTurning.current) return;
     handleDismissPopup();
   };
 
