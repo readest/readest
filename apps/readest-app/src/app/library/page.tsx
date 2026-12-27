@@ -180,6 +180,7 @@ const IMPORT_CHECKPOINT_INTERVAL_MS = 15 * 1000;
 // index over the same live library array, so overlapping runs re-import the
 // same files as duplicate rows (#5601).
 const enqueueImportRun = createSerialRunner();
+let importNeedsSave = false;
 const LIBRARY_SEARCH_MODES: LibrarySearchConfig['mode'][] = [
   'contains',
   'whole-words',
@@ -578,18 +579,25 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   useEffect(() => {
     if (appService?.hasWindow) {
       const currentWebview = getCurrentWebview();
-      const unlisten = currentWebview.listen('close-reader-window', async () => {
-        // Reader windows are independent Tauri webviews with their own
-        // libraryStore instance — progress / readingStatus / move-to-front
-        // updates from the reader window do NOT propagate to this main
-        // window's store. Reload from disk so the library reflects the
-        // changes the reader just persisted.
+      const reload = async () => {
+        // The reader saves progress in a separate window. If the import's
+        // final save failed, retry it before replacing the shelf from disk.
         const appService = await envConfig.getAppService();
         const settings = await appService.loadSettings();
+        if (importNeedsSave) {
+          await appService.saveLibraryBooks(useLibraryStore.getState().library);
+          importNeedsSave = false;
+        }
         const library = await appService.loadLibraryBooks();
         setSettings(settings);
         setLibrary(library);
-      });
+      };
+      // Imports show books before saving them. A reload must wait for both.
+      const unlisten = currentWebview.listen('close-reader-window', () =>
+        enqueueImportRun(reload).catch((error) =>
+          console.error('Failed to reload library:', error),
+        ),
+      );
       return () => {
         unlisten.then((fn) => fn());
       };
@@ -1009,14 +1017,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // Whole runs are serialized (see enqueueImportRun); the lookup index is
     // built inside the run so a queued run sees everything the previous one
     // imported.
-    enqueueImportRun(() => importBooksRun(files, groupId, options));
+    enqueueImportRun(() => {
+      setLoading(true);
+      return importBooksRun(files, groupId, options).finally(() => setLoading(false));
+    });
 
   const importBooksRun = async (
     files: SelectedFile[],
     groupId?: string,
     options: { silent?: boolean; skipped?: string[] } = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> => {
-    setLoading(true);
     const { library } = useLibraryStore.getState();
     // Build the lookup index ONCE per import batch so each book lookup is
     // O(1) instead of O(n) over the existing library. importBook also keeps
@@ -1168,7 +1178,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
     // Persist whatever the last checkpoint hasn't covered.
     if (successfulImports.length > 0) {
+      importNeedsSave = true;
       await checkpoint.flush();
+      importNeedsSave = false;
     }
 
     pushLibrary();
@@ -1199,7 +1211,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       });
     }
 
-    setLoading(false);
     return { failedPaths, importedCount: successfulImports.length };
   };
 
