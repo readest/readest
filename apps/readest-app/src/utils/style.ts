@@ -404,7 +404,7 @@ const getColorStyles = (
     html {
       --bg-texture-id: ${backgroundTextureId};
       --theme-bg-color: ${bg};
-      --theme-fg-color: ${fg};
+      --theme-fg-color: ${fg};${isDarkMode ? `\n      --dark-text-color: ${fg};` : ''}
       --theme-primary-color: ${primary};
       --override-color: ${overrideColor};${overrideBookTextColor ? `\n      --override-text-color: ${fg};` : ''}
       color-scheme: ${isDarkMode ? 'dark' : 'light'};
@@ -2023,13 +2023,13 @@ export const transformStylesheet = (
       return prefix + wrapPublisherFonts(families, true) + (important ? important[0] : '');
     })
     .replace(/([\s;])font-weight\s*:\s*normal/gi, '$1font-weight: var(--font-weight)')
-    .replace(/([\s;])color\s*:\s*black/gi, '$1color: var(--theme-fg-color)')
-    // the whole hex value, or `#000` would also match the start of `#0000FF` (#6858)
+    // getStyles sets --dark-text-color only in a dark theme, so a light page keeps
+    // the book's black. The whole hex value has to match, or `#000` would also
+    // match the start of `#0000FF` (#6858).
     .replace(
-      /([\s;])color\s*:\s*#(?:000f?|000000(?:ff)?)(?![0-9a-f])/gi,
-      '$1color: var(--theme-fg-color)',
-    )
-    .replace(/([\s;])color\s*:\s*rgb\(0,\s*0,\s*0\)/gi, '$1color: var(--theme-fg-color)');
+      /([\s;])color\s*:\s*(black|#(?:000f?|000000(?:ff)?)(?![0-9a-f])|rgb\(0,\s*0,\s*0\))/gi,
+      '$1color: var(--dark-text-color, $2)',
+    );
   css = wrapImportantColors(css);
 
   const { isDarkMode, bg } = getThemeCode();

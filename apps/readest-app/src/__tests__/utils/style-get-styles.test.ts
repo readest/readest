@@ -1298,4 +1298,14 @@ describe('hardcoded text colors (via getStyles)', () => {
     expect(takesThemeColor(style, false)).toBe(false);
     expect(takesThemeColor(style, true)).toBe(true);
   });
+
+  it('sets the color that replaces black in stylesheets on a dark page only', () => {
+    for (const overrides of [{}, { isEink: true }, { overrideColor: true }]) {
+      const vs = makeViewSettings(overrides);
+      expect(getStyles(vs, makeThemeCode())).not.toContain('--dark-text-color');
+      expect(getStyles(vs, makeThemeCode({ fg: '#eeeeee', isDarkMode: true }))).toContain(
+        '--dark-text-color: #eeeeee;',
+      );
+    }
+  });
 });
