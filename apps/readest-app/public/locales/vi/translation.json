@@ -2796,6 +2796,10 @@
   "Its reading time moves to the other book on all your devices. This can’t be undone.": "Thời gian đọc của sách này sẽ được chuyển sang sách kia trên tất cả thiết bị của bạn. Không thể hoàn tác thao tác này.",
   "Its reading time moves to the other book on this device. This can’t be undone.": "Thời gian đọc của sách này sẽ được chuyển sang sách kia trên thiết bị này. Không thể hoàn tác thao tác này.",
   "Merge": "Gộp",
+  "Merge EPUBs in selection order": "Gộp các tệp EPUB theo thứ tự đã chọn",
+  "Failed to merge EPUBs": "Không thể gộp các tệp EPUB",
+  "Protected EPUBs cannot be merged": "Không thể gộp các tệp EPUB được bảo vệ",
+  "Choose EPUBs of the same version": "Chọn các tệp EPUB cùng phiên bản",
   "Merge Statistics": "Gộp thống kê",
   "No other books have reading statistics": "Không có sách nào khác có thống kê đọc",
   "Remove {{voice}} from favorites": "Xóa {{voice}} khỏi yêu thích",
@@ -3261,6 +3265,7 @@
   "Playing the audiobook without text highlighting": "Đang phát sách nói mà không tô sáng văn bản",
   "The audiobook's length doesn't match this book's narration": "Thời lượng sách nói không khớp với lời kể của sách này",
   "The audiobook's format can't be played on this device": "Không thể phát định dạng của sách nói trên thiết bị này",
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} cuốn khác",
   "Highlights with notes are kept": "Các đánh dấu có ghi chú được giữ lại",
   "{{count}} highlights deleted_other": "Đã xóa {{count}} đánh dấu"
 }

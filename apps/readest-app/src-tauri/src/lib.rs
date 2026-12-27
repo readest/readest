@@ -540,6 +540,13 @@ type AppRuntime = tauri::Wry;
 #[cfg(desktop)]
 const SINGLE_INSTANCE_DBUS_ID: &str = "com.bilingify.readest";
 
+/// reqwest falls back to ring, which offers no post-quantum key exchange, so a
+/// server that accepts only X25519MLKEM768 refuses the handshake.
+fn install_tls_provider() {
+    // Err means a provider is already installed.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[cfg_attr(
     all(feature = "cef", target_os = "linux"),
@@ -557,6 +564,10 @@ pub fn run() {
 
     #[cfg(all(feature = "cef", target_os = "linux"))]
     linux_single_instance::forward_to_running_instance(SINGLE_INSTANCE_DBUS_ID);
+
+    // Before Sentry and the Tauri plugins: the first provider installed wins,
+    // and the websocket plugin installs ring if there is none.
+    install_tls_provider();
 
     // Initialize Sentry as early as possible so panics during startup are
     // captured. `None` DSN (unset SENTRY_DSN) => disabled, so local and fork
@@ -1234,7 +1245,53 @@ pub fn run() {
 
 #[cfg(all(test, desktop))]
 mod tests {
-    use super::{compute_updater_disabled, default_window_size, DEFAULT_WINDOW_SIZE};
+    use super::{
+        compute_updater_disabled, default_window_size, install_tls_provider, DEFAULT_WINDOW_SIZE,
+    };
+
+    #[test]
+    fn https_requests_offer_post_quantum_key_exchange() {
+        use std::io::Read;
+
+        // A process has one provider and LocalSend's tests may install ring
+        // first, so check in a process of our own.
+        const CHILD: &str = "READEST_TEST_TLS_PROVIDER";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tests::https_requests_offer_post_quantum_key_exchange",
+                ])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(stdout.contains("1 passed"), "{stdout}");
+            return;
+        }
+
+        install_tls_provider();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("https://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut header = [0; 5];
+            stream.read_exact(&mut header).unwrap();
+            let mut hello = vec![0; u16::from_be_bytes([header[3], header[4]]) as usize];
+            stream.read_exact(&mut hello).unwrap();
+            hello
+        });
+        // The server hangs up after the ClientHello, so the request itself fails.
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let _ = tauri::async_runtime::block_on(client.get(url).send());
+        // An X25519MLKEM768 key share: group 0x11ec, 1216 bytes long.
+        let key_share = [0x11, 0xec, 0x04, 0xc0];
+        assert!(server
+            .join()
+            .unwrap()
+            .windows(4)
+            .any(|bytes| bytes == key_share));
+    }
 
     #[test]
     fn monitor_with_room_keeps_the_shipped_default() {
