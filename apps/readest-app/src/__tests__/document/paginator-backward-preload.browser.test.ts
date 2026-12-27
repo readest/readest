@@ -618,35 +618,42 @@ describe('paginator loads the section before the page (browser)', () => {
       expect(swiped).toEqual(still);
     });
 
-    // A font that comes in late for the section before makes only that one
-    // longer, and moves the page after it, whichever way it was loaded
+    // A font that comes in late for the section before makes that one longer
+    // mid-swipe. Its text reflows at once and its pages are counted after the
+    // swipe, so look for its last line, not only at the page numbers.
     it.each([
-      ['loaded before the page', 1],
-      ['read through before it', 0],
-    ])('turns onto the last page of a section %s that gets longer mid-swipe', async (_, from) => {
-      const { el } = open([text('a', 40), text('b', 40)].map(makeSection));
+      ['loaded before the page', 2, 1, false],
+      ['loaded before the page', 2, 2, false],
+      ['read through before it', 1, 1, false],
+      ['read through before it', 1, 2, false],
+      ['read through before it', 1, 2, true],
+    ])('turns back to the end of a section that gets longer mid-swipe (%s, opened at %i, %i columns, others loading: %s)', async (_, from, columns, loading) => {
+      const sections = ['z', 'a', 'b', 'c'].map((name) => makeSection(text(name, 40)));
+      const others = loading ? [hold(sections[0]!), hold(sections[3]!)] : [];
+      const { el } = open(sections);
       el.setAttribute('animated', '');
-      el.setAttribute('max-column-count', '1');
+      el.setAttribute('max-column-count', `${columns}`);
       await el.goTo({ index: from });
-      for (let i = 0; i < 20 && el.primaryIndex < 1; i++) await el.next();
-      await vi.waitFor(() => expect(loaded(el)).toEqual(expect.arrayContaining([0, 1])));
+      for (let i = 0; i < 20 && el.primaryIndex < 2; i++)
+        await Promise.race([el.next(), sleep(700)]);
+      await vi.waitFor(() => expect(loaded(el)).toEqual(expect.arrayContaining([1, 2])));
       await sleep(400);
-      expect({ index: el.primaryIndex, page: el.page }).toEqual({ index: 1, page: 0 });
-      const landed = new Promise<{ page: number; pages: number }>((resolve) =>
-        el.addEventListener('relocate', (e) => {
-          if ((e as CustomEvent).detail.reason === 'snap' && el.primaryIndex === 0)
-            resolve({ page: el.page, pages: el.pages });
-        }),
-      );
-      const { doc } = el.getContents().find((c) => c.index === 0)!;
-      const a = doc.defaultView!.frameElement!;
-      const width = a.getBoundingClientRect().width;
+      expect({ index: el.primaryIndex, page: el.page }).toEqual({ index: 2, page: 0 });
+      const { doc } = el.getContents().find((c) => c.index === 1)!;
+      const frame = doc.defaultView!.frameElement!;
+      const width = frame.getBoundingClientRect().width;
       const style = doc.createElement('style');
       style.textContent = 'p { font-size: 24px; }';
       await swipe(el, -1, (i) => i === 1 && doc.head.append(style));
-      const { page, pages } = await landed;
-      expect(page, "a's last page").toBe(pages - 1);
-      await vi.waitFor(() => expect(a.getBoundingClientRect().width).toBeGreaterThan(width));
+      await vi.waitFor(() => expect(frame.getBoundingClientRect().width).toBeGreaterThan(width));
+      await sleep(400);
+      expect({ index: el.primaryIndex, page: el.page }).toEqual({ index: 1, page: el.pages - 1 });
+      const lines = [...doc.querySelectorAll('p')].at(-1)!.getClientRects();
+      const left = frame.getBoundingClientRect().left + lines[lines.length - 1]!.left;
+      const view = el.getBoundingClientRect();
+      expect(left, "a's last line").toBeGreaterThanOrEqual(view.left);
+      expect(left, "a's last line").toBeLessThan(view.right);
+      others.forEach((other) => other.release());
     });
 
     it('takes the section at the start of the page for the one read once a finger lifts', async () => {
