@@ -710,7 +710,7 @@ const FoliateViewer: React.FC<{
         }
         const view = viewRef.current;
         if (view) applyViewportUnits(detail.doc, view.clientWidth, view.clientHeight, newVertical);
-        mountAdditionalFonts(detail.doc, isCJKLang(bookData.book?.primaryLanguage));
+        mountAdditionalFonts(detail.doc, isCJKLang(bookData.book?.primaryLanguage), viewSettings);
       }
 
       getLoadedFonts().forEach((font) => {
@@ -1691,6 +1691,25 @@ const FoliateViewer: React.FC<{
     viewSettings?.wordLensLevel,
     viewSettings?.wordLensHintLang,
     vocabularyMarksSignature,
+  ]);
+
+  // A font picked in Settings, or named in the CSS there, has to reach the
+  // chapters that are already open.
+  useEffect(() => {
+    if (!viewSettings) return;
+    mountAdditionalFonts(document, false, viewSettings);
+    if (bookDoc.rendition?.layout === 'pre-paginated') return;
+    const isCJK = isCJKLang(bookData?.book?.primaryLanguage);
+    viewRef.current?.renderer
+      .getContents()
+      .forEach(({ doc }) => mountAdditionalFonts(doc, isCJK, viewSettings));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    viewSettings?.serifFont,
+    viewSettings?.sansSerifFont,
+    viewSettings?.defaultCJKFont,
+    viewSettings?.userStylesheet,
+    viewSettings?.userUIStylesheet,
   ]);
 
   useEffect(() => {

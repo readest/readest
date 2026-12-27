@@ -173,9 +173,40 @@ describe('span marks', () => {
     ];
     const stored = toSpan(bar, line(100, 500, 300, 100), 20, 'spanL');
     // Larger line height: the same lines now run 500..650, text starts at 120.
-    expect(fromSpan(stored, line(120, 500, 300, 150), 30, 'spanL')).toEqual([
-      [90, 500],
-      [90, 650],
+    expect(fromSpan(stored, [{ edge: 120, top: 500, height: 150 }], 30)).toEqual([
+      [
+        [90, 500],
+        [90, 650],
+      ],
+    ]);
+  });
+
+  it('is cut where the lines go on in the next column, open there and closed at its end', () => {
+    // A bracket from 0 to 1 beside 100 px of lines here, and 50 px of them there.
+    const bracket: InkPoint[] = [
+      [1, 0, 0.2],
+      [0, 0, 0.2],
+      [0, 1, 0.8],
+      [1, 1, 0.8],
+    ];
+    const columns = [
+      { edge: 200, top: 500, height: 100 },
+      { edge: 600, top: 40, height: 50 },
+    ];
+    const pieces = fromSpan(bracket, columns, 10);
+    expect(pieces).toHaveLength(2);
+    const [here, there] = pieces.map((piece) =>
+      piece.map((point) => point.map((n) => Math.round(n * 100) / 100)),
+    );
+    expect(here).toEqual([
+      [210, 500, 0.2],
+      [200, 500, 0.2],
+      [200, 600, 0.6],
+    ]);
+    expect(there).toEqual([
+      [600, 40, 0.6],
+      [600, 90, 0.8],
+      [610, 90, 0.8],
     ]);
   });
 });
