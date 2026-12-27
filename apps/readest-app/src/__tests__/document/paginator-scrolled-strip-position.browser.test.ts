@@ -729,5 +729,37 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
       const after = Math.abs(position(at, 'p20', vertical) - lifted);
       expect(after, 'text moved when chapter 1 was released').toBeLessThanOrEqual(1);
     });
+
+    // Auto Scroll moves the page from script and never pauses. A tap resumes it.
+    // A swipe at the edge changes its speed: the app takes that touch over, and
+    // stops its end before the paginator's own listeners.
+    it.each([
+      ['vertical', 'a tap', true, false],
+      ['horizontal', 'a tap', false, false],
+      ['horizontal', 'a swipe the app took over', false, true],
+    ])('releases a %s chapter far behind as Auto Scroll runs on after %s', async (_, __, vertical, taken) => {
+      open(vertical, vertical, 8);
+      if (taken)
+        paginator.addEventListener('load', (e) =>
+          (e as CustomEvent<{ doc: Document }>).detail.doc.addEventListener(
+            'touchend',
+            (end) => end.stopImmediatePropagation(),
+            true,
+          ),
+        );
+      await paginator.goTo({ index: 1, anchor: 0 });
+      await settle();
+      expect(loaded()).toContain(1);
+
+      touch(1, 'touchstart');
+      touch(1, 'touchend');
+      const page = container().getBoundingClientRect()[vertical ? 'width' : 'height'];
+      const end = scrollStart(vertical) + page * 18;
+      while (scrollStart(vertical) < end && loaded().includes(1)) {
+        paginator.containerPosition += vertical ? -40 : 40;
+        await frames(1);
+      }
+      expect(loaded(), 'chapter 1 is still loaded 18 pages on').not.toContain(1);
+    });
   });
 });
