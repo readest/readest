@@ -289,7 +289,7 @@ export const useBooksSync = () => {
     }
 
     const pendingCovers = new Set<string>();
-    const processOldBook = (oldBook: Book) => {
+    const processOldBook = async (oldBook: Book) => {
       const matchingBook = syncedByHash.get(oldBook.hash);
       if (matchingBook) {
         const refresh = needsCoverRefresh(oldBook, matchingBook);
@@ -384,8 +384,14 @@ export const useBooksSync = () => {
       }),
     );
 
-    // A reader can turn a page while another book's cover is downloading.
-    const updatedLibrary = useLibraryStore.getState().library.map(processOldBook);
+    // A reader can turn a page while another book's cover is downloading, or
+    // during the merge itself: merge again if the shelf changed under it.
+    let shelf: Book[];
+    let updatedLibrary: Book[];
+    do {
+      shelf = useLibraryStore.getState().library;
+      updatedLibrary = await Promise.all(shelf.map(processOldBook));
+    } while (shelf !== useLibraryStore.getState().library);
     setLibrary(updatedLibrary);
     const save = async (books: Book[]) => {
       try {
@@ -506,25 +512,29 @@ export const useBooksSync = () => {
         const additions = await Promise.all(batch.map(processNewBook));
         const progress = Math.min((i + batchSize) / newBooks.length, 1);
         setSyncProgress(progress);
-        const { library, hashIndex } = useLibraryStore.getState();
-        const restored = reconcileReload();
-        const next = restored === library ? library.slice() : restored;
-        for (const book of additions) {
-          const index = hashIndex.get(book.hash);
-          if (index === undefined) {
-            next.push(book);
-          } else {
-            // An import during the download still needs the pulled fields, and
-            // doesn't know that its file is in the cloud.
-            downloads.set(book.hash, book);
-            const imported = next[index]!;
-            next[index] = processOldBook(
-              imported.uploadedAt || imported.deletedAt
-                ? imported
-                : { ...imported, uploadedAt: book.uploadedAt },
-            );
+        let next: Book[];
+        do {
+          const { library, hashIndex } = useLibraryStore.getState();
+          shelf = library;
+          const restored = reconcileReload();
+          next = restored === library ? library.slice() : restored;
+          for (const book of additions) {
+            const index = hashIndex.get(book.hash);
+            if (index === undefined) {
+              next.push(book);
+            } else {
+              // An import during the download still needs the pulled fields, and
+              // doesn't know that its file is in the cloud.
+              downloads.set(book.hash, book);
+              const imported = next[index]!;
+              next[index] = await processOldBook(
+                imported.uploadedAt || imported.deletedAt
+                  ? imported
+                  : { ...imported, uploadedAt: book.uploadedAt },
+              );
+            }
           }
-        }
+        } while (shelf !== useLibraryStore.getState().library);
         published = next;
         setLibrary(next);
         saved = saved.then(() => save(next));

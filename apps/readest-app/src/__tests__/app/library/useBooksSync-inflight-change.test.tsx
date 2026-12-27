@@ -217,6 +217,35 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
     expect(appService.saveLibraryBooks).toHaveBeenLastCalledWith(library, expect.anything());
   });
 
+  it.each([
+    'existing',
+    'imported',
+  ])('keeps a page turned at any point while the pulled fields merge (%s)', async (kind) => {
+    const alice = makeBook({ hash: 'alice', progress: [1, 42] });
+    const war = makeBook({ hash: 'war' });
+    const { setLibrary, updateBookProgress } = useLibraryStore.getState();
+    for (let steps = 0; steps < 15; steps++) {
+      setLibrary(kind === 'existing' ? [alice, war] : [alice]);
+      syncState.syncedBooks = [{ ...war, uploadedAt: 3000 }];
+      appService.downloadBookCovers.mockImplementationOnce(async () => {
+        if (kind === 'imported') setLibrary([alice, { ...war, updatedAt: 4000 }]);
+        void (async () => {
+          for (let i = 0; i < steps; i++) await Promise.resolve();
+          updateBookProgress(alice.hash, [3, 42], 'reading');
+        })();
+      });
+      const { unmount } = renderHook(() => useBooksSync());
+      await flush();
+      await flush();
+      await flush();
+      expect(useLibraryStore.getState().library, `after ${steps} steps`).toEqual([
+        expect.objectContaining({ hash: 'alice', progress: [3, 42] }),
+        expect.objectContaining({ hash: 'war', uploadedAt: 3000 }),
+      ]);
+      unmount();
+    }
+  });
+
   // One pulled book was on the shelf, and an older copy of it reloads during the second batch.
   const reloadDuringSecondBatch = async (
     shelved: Book[],
