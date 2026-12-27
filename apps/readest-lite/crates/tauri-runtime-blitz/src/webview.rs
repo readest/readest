@@ -325,6 +325,8 @@ pub(crate) struct BlitzWebview {
     /// BLITZ_TAURI_EVAL=file.js, evaluated once BLITZ_TAURI_EVAL_MS (default 5000) after navigate.
     probe: Option<(Instant, String)>,
     pointers: Arc<atomic_refcell::AtomicRefCell<Vec<BlitzPointerEvent>>>,
+    /// Lifts of the finger that the display has sent and the page hasn't got yet.
+    lifts: Arc<std::sync::atomic::AtomicU32>,
     /// The window's visibility (shared with it): a hidden window runs its page but paints nothing,
     /// so an app with `"visible": false` shows its first frame when it calls `show()`.
     pub visible: Arc<std::sync::atomic::AtomicBool>,
@@ -367,9 +369,10 @@ impl BlitzWebview {
             .map(|t| t.trim().to_owned())
             .filter(|t| !t.is_empty())
             .collect();
+        let lifts = Arc::<std::sync::atomic::AtomicU32>::default();
         #[cfg(feature = "window")]
         let display = {
-            let (tx, webview) = (init.tx.clone(), init.id);
+            let (tx, webview, lifts) = (init.tx.clone(), init.id, lifts.clone());
             crate::display::Display::from_env(
                 w,
                 h,
@@ -385,6 +388,9 @@ impl BlitzWebview {
                             t_ms(),
                             unix_ms()
                         );
+                    }
+                    if let crate::display::Input::Pointer { down: false, .. } = input {
+                        lifts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
                     let _ = tx.send(match input {
                         crate::display::Input::Pointer { x, y, down } => Message::Pointer {
@@ -452,6 +458,7 @@ impl BlitzWebview {
             next_anim: None,
             probe: None,
             pointers: Default::default(),
+            lifts,
             visible: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             #[cfg(feature = "window")]
             display,
@@ -628,6 +635,11 @@ impl BlitzWebview {
                     self.paint();
                 }
             }
+        }
+        // The finger has left, while the page was busy: the page gets that before its timers run,
+        // of which one would take the tap for a long press.
+        if self.lifts.load(std::sync::atomic::Ordering::Relaxed) > 0 {
+            return;
         }
         let Some(doc) = self.doc.as_mut() else { return };
         doc.poll(None);
@@ -840,6 +852,11 @@ impl BlitzWebview {
     /// asks for it (a click that changes nothing paints nothing).
     #[cfg_attr(not(feature = "window"), allow(dead_code))]
     pub fn pointer(&mut self, x: f32, y: f32, down: bool) {
+        if !down {
+            use std::sync::atomic::Ordering::Relaxed;
+            let handled = |n: u32| n.checked_sub(1);
+            let _ = self.lifts.fetch_update(Relaxed, Relaxed, handled);
+        }
         let Some(doc) = self.doc.as_mut() else { return };
         let t0 = t_ms();
         let touch = if down { Touch::Down } else { Touch::Up };
@@ -1795,6 +1812,51 @@ mod tests {
         }
         std::fs::remove_dir_all(&dir).ok();
         assert_eq!(painted, ["start", "turned", "measured"]);
+    }
+
+    // A quick tap on a page busy with its press: the finger lifts before the long press's time, and
+    // its release waits for the page. On a Kindle a tap on the book's close button did nothing once:
+    // the page took 470 ms for the press, and then the timer made it a long press.
+    #[test]
+    fn a_tap_on_a_busy_page_is_not_a_long_press() {
+        let dir = std::env::temp_dir().join(format!("blitz-tap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tap.html");
+        std::fs::write(
+            &file,
+            "<!DOCTYPE html><html><body><button id='b' style='width: 200px; height: 100px'></button><p id='p'></p><script>
+            const b = document.getElementById('b');
+            for (const t of ['click', 'contextmenu'])
+                b.addEventListener(t, () => { document.getElementById('p').textContent += t; });
+            b.addEventListener('pointerdown', () => {
+                const t = Date.now();
+                while (Date.now() - t < 550) {}
+            });
+            </script></body></html>",
+        )
+        .unwrap();
+        let mut wv = BlitzWebview::new(WebviewInit {
+            id: 0,
+            label: "test".into(),
+            url: Arc::new(Mutex::new(String::new())),
+            protocols: Arc::new(HashMap::new()),
+            ipc: None,
+            init_scripts: Vec::new(),
+            page_load: None,
+            tx: std::sync::mpsc::channel().0,
+            data_dir: None,
+        });
+        wv.navigate(Url::from_file_path(&file).unwrap().as_str());
+        wv.tick();
+        wv.pointer(50.0, 50.0, true);
+        wv.lifts.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        wv.tick();
+        wv.pointer(50.0, 50.0, false);
+        wv.tick();
+        std::fs::remove_dir_all(&dir).ok();
+        let doc = wv.doc.as_ref().unwrap().inner();
+        let p = doc.get_element_by_id("p").unwrap();
+        assert_eq!(doc.get_node(p).unwrap().text_content(), "click");
     }
 
     // A task that changes the page and then runs on: a browser's next frame comes due while it
