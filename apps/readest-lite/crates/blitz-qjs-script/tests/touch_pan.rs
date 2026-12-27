@@ -263,5 +263,6 @@ fn a_glide_goes_on_after_a_slow_frame() {
 #[test]
 fn moves_that_arrive_at_once_do_not_fling_the_list_to_its_end() {
     let offsets = glide(1, 16);
+    assert!(offsets.last() > offsets.first(), "{offsets:?}");
     assert!(offsets.last().unwrap() < &4000.0, "{offsets:?}");
 }
