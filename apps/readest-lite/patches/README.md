@@ -395,6 +395,8 @@
 - `blitz-dom` events/pointer, document: a finger whose long press selected text
   (`start_touch_selection`, called by the runtime's long press) starts no pan when it moves: its
   drag extends the selection, as a touch selection takes the drag on Android and iOS.
+- `blitz-dom` scrolling: a user scroll leaves an axis it can't scroll where a script put it. It took
+  an `overflow: hidden` box to 0, and the pages of a book in foliate-js are one.
 - `blitz-dom` scrolling, events, resolve: a frame's document that can't take a user scroll (a
   pan, its fling, the wheel) records it (`outer_scroll`), and the document around the frame
   scrolls by it from the frame's parent after forwarding the event, or after resolving the frame

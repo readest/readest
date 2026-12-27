@@ -129,6 +129,33 @@ fn a_pan_on_a_frame_that_cannot_scroll_scrolls_the_scroller_around_it() {
     assert_eq!(swipe_on(frame, 40.0), (false, on_button.1));
 }
 
+// A finger can't scroll `overflow: hidden`, which a script can. The pages of a book are such a box in
+// foliate-js: a pan that got to it went back to its start, a chapter or more.
+#[test]
+fn a_pan_leaves_a_box_only_scripts_scroll_where_it_is() {
+    let html = "<!DOCTYPE html><html><body style='margin: 0'>\
+        <div id='s' style='width: 200px; height: 300px; overflow: auto'>\
+        <div id='h' style='width: 180px; height: 100px; overflow: hidden'>\
+        <div style='width: 5000px; height: 3000px'></div></div>\
+        <div style='height: 1000px'></div></div></body></html>";
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 500, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(html, config);
+    doc.inner_mut().resolve(0.0);
+    doc.eval("document.getElementById('h').scrollTo(1200, 700)", "test");
+    doc.handle_ui_event(finger(150.0, 80.0, Phase::Down));
+    for i in 1..=5 {
+        doc.handle_ui_event(finger(150.0 - 10.0 * i as f32, 80.0 - 10.0 * i as f32, Phase::Move));
+    }
+    doc.handle_ui_event(finger(100.0, 30.0, Phase::Up));
+    let d = doc.inner();
+    let at = |id| d.get_node(d.get_element_by_id(id).unwrap()).unwrap().scroll_offset();
+    assert_eq!((at("h").x, at("h").y), (1200.0, 700.0));
+    assert!(at("s").y > 0.0, "the scroller around it did not scroll");
+}
+
 /// Flicks a finger 40px up over `first` in a scroller (as [`swipe_on`], 8 ms a step): how far the
 /// scroller had scrolled when the finger lifted, and 5 frames later.
 fn flick_on(first: &str) -> (f64, f64) {
