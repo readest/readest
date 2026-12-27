@@ -147,6 +147,11 @@ export const readLines = async (
   const batches = Map.groupBy(crops.keys(), (index) => getLineWidth(crops[index]!));
   const results: Array<MangaRecognition | null> = crops.map(() => null);
   const threads = runtime.env.wasm.numThreads;
+  // A single CPU worker reads one line at a time. A proxy can transfer its buffer away.
+  const scratch =
+    !gpu && threads === 1 && !runtime.env.wasm.proxy
+      ? new Float32Array(3 * LINE_HEIGHT * Math.max(0, ...batches.keys()))
+      : undefined;
   let recognized = 0;
   for (const [width, indexes] of batches) {
     const scoreBytes = (width / STEP_WIDTH) * (characters.length + 1) * 4;
@@ -156,7 +161,7 @@ export const readLines = async (
         ? 1
         : BATCH_SIZE;
     const size = 3 * LINE_HEIGHT * width;
-    let pixels: Float32Array | undefined;
+    let pixels = scratch?.subarray(0, size);
     for (let start = 0; start < indexes.length; start += batchSize) {
       await yieldToCancellation(signal);
       checkRunning?.();
