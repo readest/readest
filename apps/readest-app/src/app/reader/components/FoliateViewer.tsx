@@ -1728,7 +1728,14 @@ const FoliateViewer: React.FC<{
   useEffect(() => {
     if (!appService || !viewSettings) return;
     const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
-    void loadFolderFonts(appService, [serifFont, sansSerifFont, monospaceFont, defaultCJKFont]);
+    const { fallbackFonts = [] } = viewSettings;
+    void loadFolderFonts(appService, [
+      serifFont,
+      sansSerifFont,
+      monospaceFont,
+      defaultCJKFont,
+      ...fallbackFonts,
+    ]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     appService,
@@ -1737,6 +1744,7 @@ const FoliateViewer: React.FC<{
     viewSettings?.sansSerifFont,
     viewSettings?.monospaceFont,
     viewSettings?.defaultCJKFont,
+    viewSettings?.fallbackFonts,
   ]);
 
   useEffect(() => {

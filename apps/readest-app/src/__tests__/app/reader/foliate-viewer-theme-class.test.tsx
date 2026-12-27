@@ -7,7 +7,12 @@ import { readDocBg } from '@/utils/aheadMask';
 
 const { readerState, bookDataState, themeState, rendererState, viewSettings, envState, fontState } =
   vi.hoisted(() => {
-    const viewSettings = { writingMode: 'auto', userStylesheet: '', serifFont: 'Bitter' };
+    const viewSettings = {
+      writingMode: 'auto',
+      userStylesheet: '',
+      serifFont: 'Bitter',
+      fallbackFonts: [] as string[],
+    };
     return {
       envState: {} as { appService?: object },
       fontState: {
@@ -242,6 +247,8 @@ it('asks for the folder fonts it uses and restyles the book once they are read',
   rerender(<FoliateViewer {...props} />);
   viewSettings.serifFont = 'Shared Serif';
   rerender(<FoliateViewer {...props} />);
+  viewSettings.fallbackFonts = ['Plane 2', 'Plane 3'];
+  rerender(<FoliateViewer {...props} />);
   const asked = (families: string[]) => [
     envState.appService,
     expect.arrayContaining<string>(families),
@@ -249,6 +256,7 @@ it('asks for the folder fonts it uses and restyles the book once they are read',
   expect(fontState.loadFolderFonts.mock.calls).toEqual([
     asked(['Bitter']),
     asked(['Shared Serif']),
+    asked(['Shared Serif', 'Plane 2', 'Plane 3']),
   ]);
 
   rendererState.setStyles.mockClear();
