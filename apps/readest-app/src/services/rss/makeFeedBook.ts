@@ -1,6 +1,7 @@
 import type { BookDoc, SectionItem } from '@/libs/document';
 import { CFI } from '@/libs/document';
 import { sanitizeHtml } from '@/utils/sanitize';
+import { findPageTextRange, normalizeText } from '@/utils/pageTextAnchor';
 import type { FeedManifest, FeedArticleEntry } from './feedManifest';
 
 const XHTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -25,9 +26,18 @@ const isExternalUri = (uri: string): boolean => /^(?:https?|mailto|tel):/i.test(
 
 type FeedSection = SectionItem & { load: () => string };
 
+// A highlight can come from a device that captured the article before or after
+// its publisher edited it. Where the text at its place is not the highlighted
+// text, the closest match is what it marks (#9348).
+const anchorQuote = (doc: Document, range: Range | null, quote: string): Range | null =>
+  range && normalizeText(range.toString()) === normalizeText(quote)
+    ? range
+    : (findPageTextRange(doc, quote, range) ?? range);
+
 export async function makeFeedBook(
   manifest: FeedManifest,
   loadArticleHtml: (entry: FeedArticleEntry) => Promise<string>,
+  quoteOf?: (cfi: string) => string | undefined,
 ): Promise<BookDoc> {
   // Sort entries by publishedAt ascending; entries without a date go last,
   // preserving their relative manifest order. Do NOT mutate manifest.entries.
@@ -80,6 +90,9 @@ export async function makeFeedBook(
 
   const toc = sortedEntries.map((e) => ({ label: e.title, href: String(e.slot) }));
 
+  // Asked of the book, whose articles change when it grows while open.
+  const indexOf = (slot: number) => book.sections.findIndex(({ id }) => id === String(slot));
+
   const book = {
     metadata: {
       title: manifest.title,
@@ -97,7 +110,7 @@ export async function makeFeedBook(
       const [a, b] = href.split('#');
       if (a) {
         const slot = Number(a);
-        const index = sections.findIndex((s) => s.id === String(slot));
+        const index = indexOf(slot);
         if (index < 0) return null;
         return { index, anchor: (doc: Document) => (b ? doc.getElementById(b) : null) };
       }
@@ -106,10 +119,21 @@ export async function makeFeedBook(
     resolveCFI: (cfi: string) => {
       const parts = CFI.parse(cfi);
       const slot = CFI.fake.toIndex((parts.parent ?? parts).shift());
-      const index = sections.findIndex((s) => s.id === String(slot));
+      // -1 for an article this device doesn't have: it has nowhere to go here.
+      const index = indexOf(slot);
+      const quote = quoteOf?.(cfi);
       return {
-        index: index >= 0 ? index : 0,
-        anchor: (doc: Document) => CFI.toRange(doc, parts),
+        index,
+        anchor: (doc: Document) => {
+          if (!quote) return CFI.toRange(doc, parts);
+          let range: Range | null = null;
+          try {
+            range = CFI.toRange(doc, parts);
+          } catch {
+            // Its place is gone from the edited article.
+          }
+          return anchorQuote(doc, range, quote);
+        },
       };
     },
     isExternal: (uri: string): boolean => isExternalUri(uri),

@@ -157,6 +157,16 @@ describe('Readest Cloud destination', () => {
     expect(await cloud().list('h', 'tts')).toBeNull();
   });
 
+  test('takes the articles of a feed, which has no book file (#9348)', async () => {
+    const forFeed = createReadestCloudDestination(appService as unknown as AppService, true);
+    listFilesMock.mockResolvedValue({ files: [] });
+    expect(await forFeed.list('h', 'articles')).toEqual(new Set());
+    listFilesMock.mockResolvedValue({
+      files: [{ file_key: 'u1/Readest/Books/h/articles/a.json' }],
+    });
+    expect(await forFeed.list('h', 'articles')).toEqual(new Set(['a.json']));
+  });
+
   test('a listing error throws instead of reading as an empty folder', async () => {
     listFilesMock.mockRejectedValue(new Error('List files failed'));
     await expect(cloud().list('h', 'tts')).rejects.toThrow('List files failed');

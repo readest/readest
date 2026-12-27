@@ -5,6 +5,8 @@ import { loadInkEditor, sameInkNotes, withInkNotes } from '@/services/handwritin
 import { HandwritingEditor } from '@/services/handwriting/editor';
 import type { InkPoint, InkStroke } from '@/services/handwriting/model';
 import type { BookNote } from '@/types/book';
+import type { BookDoc } from '@/libs/document';
+import { slotForArticleId } from '@/services/rss/feedManifest';
 
 const WORDS = 'epubcfi(/6/8!/4/2/10,/1:4,/1:9)';
 const OTHER = 'epubcfi(/6/8!/4/2/12,/1:0,/1:5)';
@@ -95,6 +97,34 @@ describe('ink notes', () => {
     expect(reloaded.strokes('sec:3')[0]).toMatchObject({ anchor: WORDS, session: 'ink-s1' });
     // Saving the reloaded editor changes nothing.
     expect(write(notes, reloaded, 200)).toEqual(notes);
+  });
+
+  it('shows the ink of a feed on its article, wherever that is in the list (#9348)', () => {
+    // Each article's CFIs start with a slot of its own, far above any index.
+    const words = (guid: string) =>
+      WORDS.replace('/6/8!', `/6/${(slotForArticleId(guid) + 1) * 2}!`);
+    const [monday, tuesday] = [words('monday'), words('tuesday')];
+    const feed = (...articles: string[]) =>
+      ({
+        sections: articles,
+        resolveCFI: (cfi: string) => ({ index: articles.indexOf(cfi) }),
+      }) as unknown as BookDoc;
+    const editor = new HandwritingEditor();
+    editor.addStroke('sec:0', stroke('a', 'ink-s1', monday));
+    editor.addStroke('sec:1', stroke('b', 'ink-s1', tuesday));
+    const notes = JSON.parse(JSON.stringify(write([], editor))) as BookNote[];
+
+    const newest = loadInkEditor(notes, false, feed(tuesday, monday));
+    expect(newest.strokes('sec:0').map((s) => s.id)).toEqual(['b']);
+    expect(newest.strokes('sec:1').map((s) => s.id)).toEqual(['a']);
+
+    // Ink in an article that isn't here shows nowhere, and an edit keeps it.
+    const without = loadInkEditor(notes, false, feed(tuesday));
+    expect(without.strokes('sec:0').map((s) => s.id)).toEqual(['b']);
+    without.addStroke('sec:0', stroke('c', 'ink-s1', tuesday));
+    const [note] = write(notes, without, 200);
+    expect(note!.ink!.map((s) => s.id).sort()).toEqual(['a', 'b', 'c']);
+    expect(note!.inkMeta?.erased).toBeUndefined();
   });
 
   it('round-trips fixed-layout pages', () => {

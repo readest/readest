@@ -124,6 +124,10 @@ export async function deleteBook(
     // and the next pull marks the book uploaded again (#8352).
     book.updatedAt = Math.max(Date.now(), book.updatedAt + 1);
   }
+  // The articles a feed synced are in storage too, with no uploadedAt (#9348).
+  if ((deleteAction === 'cloud' || deleteAction === 'both') && isFeedBook(book)) {
+    void purgeCloudBookData(book.hash);
+  }
   // A feed never sets uploadedAt, but its custom cover can be in storage (#9096).
   // A purge has cleared its hash by now, and left the stamp (#9348).
   if (
