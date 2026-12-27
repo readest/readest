@@ -124,12 +124,18 @@ export const useFeedStore = create<FeedState>((set, get) => ({
       const feedGroupId = trimmedTitle ? md5Fingerprint(trimmedTitle) : null;
       const inFeedGroup =
         !!trimmedTitle && (book.groupId === feedGroupId || book.groupName === feed.title);
+      const hasIdentifierMatch =
+        !!bookIdentifier &&
+        feed.items.some(
+          (item) => !item.bookHash && !!item.link && bookIdentifier === stableIdentifier(item.link),
+        );
       let feedChanged = false;
       const items = feed.items.map((item) => {
         const matches = item.bookHash
           ? item.bookHash === book.hash
-          : (bookIdentifier && item.link && bookIdentifier === stableIdentifier(item.link)) ||
-            (inFeedGroup && item.title === book.title);
+          : hasIdentifierMatch
+            ? !!bookIdentifier && !!item.link && bookIdentifier === stableIdentifier(item.link)
+            : inFeedGroup && item.title === book.title;
         if (!matches || (!item.read && !item.bookHash)) return item;
         feedChanged = true;
         changed = true;

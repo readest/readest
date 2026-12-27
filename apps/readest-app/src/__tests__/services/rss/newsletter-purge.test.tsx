@@ -452,7 +452,13 @@ describe('newsletter purge and removal (#9348)', () => {
       expect(useFeedStore.getState().feeds).toHaveLength(0);
     });
     await waitFor(() => {
-      expect(useLibraryStore.getState().getBookByHash(articleHash)).toBeUndefined();
+      expect(
+        useLibraryStore
+          .getState()
+          .getVisibleLibrary()
+          .find((b) => b.hash === articleHash),
+      ).toBeUndefined();
+      expect(useLibraryStore.getState().getBookByHash(articleHash)?.deletedAt).toBeTruthy();
     });
 
     // Local user data for the newsletter article is completely erased.
@@ -626,10 +632,12 @@ describe('newsletter purge and removal (#9348)', () => {
       expect(useFeedStore.getState().feeds).toHaveLength(0);
     });
     await waitFor(() => {
-      expect(useLibraryStore.getState().library.map((b) => b.hash)).toEqual([
-        book1.hash,
-        ownedBook.hash,
-      ]);
+      expect(
+        useLibraryStore
+          .getState()
+          .getVisibleLibrary()
+          .map((b) => b.hash),
+      ).toEqual([book1.hash, ownedBook.hash]);
     });
 
     expect(deleteBookSpy).toHaveBeenCalledWith(
@@ -770,7 +778,13 @@ describe('newsletter purge and removal (#9348)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove feed' }));
 
     await waitFor(() => {
-      expect(useLibraryStore.getState().getBookByHash(articleHash)).toBeUndefined();
+      expect(
+        useLibraryStore
+          .getState()
+          .getVisibleLibrary()
+          .find((b) => b.hash === articleHash),
+      ).toBeUndefined();
+      expect(useLibraryStore.getState().getBookByHash(articleHash)?.deletedAt).toBeTruthy();
     });
     expect(await fs.exists(`${articleHash}/config.json`, 'Books')).toBe(false);
     expect(await fs.exists(externalPath, 'None')).toBe(true);
@@ -844,7 +858,13 @@ describe('newsletter purge and removal (#9348)', () => {
     });
 
     expect(useFeedStore.getState().feeds).toHaveLength(0);
-    expect(useLibraryStore.getState().getBookByHash(articleBook.hash)).toBeUndefined();
+    expect(
+      useLibraryStore
+        .getState()
+        .getVisibleLibrary()
+        .find((b) => b.hash === articleBook.hash),
+    ).toBeUndefined();
+    expect(useLibraryStore.getState().getBookByHash(articleBook.hash)?.deletedAt).toBeTruthy();
     expect(await fs.exists(`${articleBook.hash}/config.json`, 'Books')).toBe(false);
     expect(useBookDataStore.getState().getBookData(articleBook.hash)).toBeNull();
 
@@ -952,7 +972,13 @@ describe('newsletter purge and removal (#9348)', () => {
     });
 
     expect(useFeedStore.getState().feeds.map((f) => f.id)).toEqual([feedB.id]);
-    expect(useLibraryStore.getState().getBookByHash(bookA.hash)).toBeUndefined();
+    expect(
+      useLibraryStore
+        .getState()
+        .getVisibleLibrary()
+        .find((b) => b.hash === bookA.hash),
+    ).toBeUndefined();
+    expect(useLibraryStore.getState().getBookByHash(bookA.hash)?.deletedAt).toBeTruthy();
     expect(await fs.exists(`${bookA.hash}/config.json`, 'Books')).toBe(false);
     expect(useBookDataStore.getState().getBookData(bookA.hash)).toBeNull();
 
@@ -1008,7 +1034,13 @@ describe('newsletter purge and removal (#9348)', () => {
       isLoggedIn: false,
     });
 
-    expect(useLibraryStore.getState().getBookByHash(articleBook.hash)).toBeUndefined();
+    expect(
+      useLibraryStore
+        .getState()
+        .getVisibleLibrary()
+        .find((b) => b.hash === articleBook.hash),
+    ).toBeUndefined();
+    expect(useLibraryStore.getState().getBookByHash(articleBook.hash)?.deletedAt).toBeTruthy();
     expect(useLibraryStore.getState().getBookByHash(userBookSameTitle.hash)).toBeDefined();
     expect(await fs.exists(`${userBookSameTitle.hash}/config.json`, 'Books')).toBe(true);
   });
@@ -1079,7 +1111,13 @@ describe('newsletter purge and removal (#9348)', () => {
 
     expect(useLibraryStore.getState().getBookByHash(book1.hash)).toBeDefined();
     expect(useBookDataStore.getState().getBookData(book1.hash)).not.toBeNull();
-    expect(useLibraryStore.getState().getBookByHash(book2.hash)).toBeUndefined();
+    expect(
+      useLibraryStore
+        .getState()
+        .getVisibleLibrary()
+        .find((b) => b.hash === book2.hash),
+    ).toBeUndefined();
+    expect(useLibraryStore.getState().getBookByHash(book2.hash)?.deletedAt).toBeTruthy();
     expect(useBookDataStore.getState().getBookData(book2.hash)).toBeNull();
     errorSpy.mockRestore();
   });
@@ -1129,6 +1167,12 @@ describe('newsletter purge and removal (#9348)', () => {
     expect(savedTombstone?.deletedAt).toEqual(expect.any(Number));
     expect(savedTombstone?.progress).toBeNull();
     expect(savedTombstone?.readingStatus).toBeUndefined();
+
+    // Live store keeps the tombstone in library while excluding it from visibleLibrary.
+    const storeState = useLibraryStore.getState();
+    const liveTombstone = storeState.library.find((b) => b.hash === articleBook.hash);
+    expect(liveTombstone?.deletedAt).toEqual(expect.any(Number));
+    expect(storeState.visibleLibrary.find((b) => b.hash === articleBook.hash)).toBeUndefined();
 
     // On-disk library carries the tombstone.
     const onDiskAfterPurge = await service.loadLibraryBooks();

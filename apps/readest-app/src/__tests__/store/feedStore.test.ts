@@ -84,4 +84,35 @@ describe('feedStore', () => {
     expect(items.find((i) => i.id === 'a')).toMatchObject({ read: false, bookHash: undefined });
     expect(items.find((i) => i.id === 'b')).toMatchObject({ read: true, bookHash: 'hash-b' });
   });
+
+  it('resetItemForBook only resets the identifier-matching legacy item when two items share a title', async () => {
+    const { stableIdentifier } = await import('@/services/send/conversion/convertToEpub');
+    const feed = await useFeedStore.getState().addFeed('https://s.example.com/feed', async () => ({
+      title: 'Blog',
+      siteUrl: 'https://s.example.com',
+      items: [
+        { id: 'a', title: 'Same Title', link: 'https://s.example.com/a', read: false },
+        { id: 'b', title: 'Same Title', link: 'https://s.example.com/b', read: false },
+      ],
+    }));
+    useFeedStore.getState().markItemRead(feed.id, 'a', true);
+    useFeedStore.getState().markItemRead(feed.id, 'b', true);
+
+    const changed = useFeedStore.getState().resetItemForBook({
+      hash: 'legacy-hash',
+      title: 'Same Title',
+      groupName: 'Blog',
+      metadata: {
+        title: 'Same Title',
+        author: 'Author',
+        language: 'en',
+        identifier: stableIdentifier('https://s.example.com/a'),
+      },
+    });
+
+    expect(changed).toBe(true);
+    const items = useFeedStore.getState().feeds[0]!.items;
+    expect(items.find((i) => i.id === 'a')).toMatchObject({ read: false, bookHash: undefined });
+    expect(items.find((i) => i.id === 'b')).toMatchObject({ read: true, bookHash: undefined });
+  });
 });

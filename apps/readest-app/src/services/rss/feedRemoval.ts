@@ -136,8 +136,7 @@ export async function removeFeedAndPurgeBooks(
       markBookDeleted(tombstoned, deletedAt, true);
       return tombstoned;
     });
-    const remaining = updatedLibrary.filter((book) => !purgedBookHashes.has(book.hash));
-    useLibraryStore.getState().setLibrary(remaining);
+    useLibraryStore.getState().setLibrary(updatedLibrary);
     if (appService) {
       try {
         await appService.saveLibraryBooks(updatedLibrary);
