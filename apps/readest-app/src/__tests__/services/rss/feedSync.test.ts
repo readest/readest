@@ -357,6 +357,40 @@ describe('an article that arrives while the book is open', () => {
     expect(idsOf(doc)).toEqual(slotsOf(range(1, 5)));
   });
 
+  it('holds up that open for the article, not for a silent feed', async () => {
+    const cloud = makeCloud();
+    const silent = {
+      fetchAndParse: () => new Promise<never>(() => {}),
+      getDestinations: async () => [cloud.destination],
+      location: cfiOf(5),
+    };
+    const openIn = (hash: string, deps: Partial<Parameters<typeof openFeedBookDoc>[4]>) =>
+      openFeedBookDoc(makeDevice().appService, hash, URL, 'Weekly', { ...silent, ...deps });
+    await openIn('silent-2', { fetchAndParse: async () => feedOf(range(1, 5)) });
+    await settle(cloud, 1);
+    const isOpen = vi.fn();
+    void openIn('silent-2', {}).then((doc) => isOpen(idsOf(doc)));
+    await vi.waitFor(() => expect(isOpen).toHaveBeenCalledWith(slotsOf(range(1, 5))));
+  });
+
+  it('holds up that open for no longer than half a minute when the feed is silent', async () => {
+    const device = await deviceWith(range(1, 3));
+    vi.useFakeTimers();
+    try {
+      const silent = { fetchAndParse: () => new Promise<never>(() => {}), location: cfiOf(5) };
+      const opened = openFeedBookDoc(device.appService, 'silent', URL, 'Weekly', {
+        getDestinations: async () => [],
+        ...silent,
+      });
+      const isOpen = vi.fn();
+      void opened.then(isOpen);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(isOpen).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('holds up that open for as long as the others take to get here', async () => {
     const cloud = makeCloud();
     await open(makeDevice(), range(1, 5), [cloud.destination]);

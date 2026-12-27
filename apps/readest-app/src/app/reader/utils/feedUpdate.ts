@@ -40,8 +40,9 @@ const show = async (envConfig: EnvConfigType, id: string): Promise<boolean> => {
   await updateToc(updated, sortedTOC ?? false, convertChineseVariant ?? 'none');
   if (getBookData(id)?.bookDoc !== bookDoc) return false;
 
+  const isGrown = await growFeedBookDoc(bookDoc, updated);
   const panes = getPanes();
-  if (!(await growFeedBookDoc(bookDoc, updated))) {
+  if (!isGrown) {
     void reload(envConfig, id, panes);
     return false;
   }

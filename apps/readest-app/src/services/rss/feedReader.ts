@@ -166,7 +166,7 @@ const sources = new WeakMap<BookDoc, FeedSource>();
 const refreshes = new Map<string, Promise<unknown>>();
 // Each feed's last update: over, at `at`, once this device has what other
 // devices synced and what is new in the feed.
-const updates = new Map<string, { done: Promise<unknown>; at: number }>();
+const updates = new Map<string, { pulled: Promise<unknown>; done: Promise<unknown>; at: number }>();
 
 const contentsOf = ({ manifest, articles }: Feed) =>
   manifest.entries.map(({ id, title, publishedAt }) => [
@@ -274,7 +274,7 @@ const startUpdate = (
     .finally(() => refreshes.delete(feedHash));
   const done = Promise.all([refreshed, Promise.race([pulled, sleep(ARTICLE_SYNC_LIMIT_MS)])]);
   refreshes.set(feedHash, refreshed);
-  const running = { done, at: Infinity };
+  const running = { pulled, done, at: Infinity };
   updates.set(feedHash, running);
   void done.then(async () => {
     running.at = Date.now();
@@ -315,10 +315,17 @@ export async function openFeedBookDoc(
     const refreshed = update();
     const { entries } = feed.manifest;
     const slot = deps.location && getIndexFromCfi(deps.location);
-    if (slot && !entries.some((entry) => entry.slot === slot)) {
-      // Opened without it, the first page would be saved over that position.
-      await updates.get(feedHash)?.done;
+    const lacksSlot = () => !feed.manifest.entries.some((entry) => entry.slot === slot);
+    if (slot && lacksSlot()) {
+      // Opened without it, the book would start at its first page.
+      const { pulled, done } = updates.get(feedHash)!;
+      const limit = sleep(ARTICLE_SYNC_LIMIT_MS);
+      await Promise.race([pulled, limit]);
       feed = await load();
+      if (lacksSlot()) {
+        await Promise.race([done, limit]);
+        feed = await load();
+      }
     } else if (!entries.length) {
       await refreshed;
       feed = await load();

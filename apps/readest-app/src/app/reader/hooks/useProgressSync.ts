@@ -181,6 +181,14 @@ export const useProgressSync = (bookKey: string) => {
       // protects the cross-device case (a stale local push with an older
       // updated_at will lose to a fresher server record).
       configPulled.current = true;
+      // It would win over the place that waited for its article, which a push
+      // names as seen: go there first.
+      if (awaitsArticle.current && cloudConfig.current) {
+        awaitsArticle.current = false;
+        applyRemoteProgress([cloudConfig.current]).catch((error) => {
+          console.error('Failed to apply remote progress', error);
+        });
+      }
       initialPullConfig.current = null;
       return;
     }

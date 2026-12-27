@@ -195,6 +195,14 @@ function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: V
   return true;
 }
 
+/** Whether the book's place is in a feed article that isn't here: kept for the other devices. */
+const isPlaceMissing = ({ book, bookDoc, config }: BookData) =>
+  !!book &&
+  isFeedBook(book) &&
+  !!bookDoc &&
+  !!config?.location &&
+  lacksArticle(bookDoc, config.location);
+
 /** Makes the page a view is at, and its settings, those of its book. */
 function saveAsBook(key: string, viewState: ViewState) {
   const { viewSettings, previewMode } = viewState;
@@ -203,7 +211,9 @@ function saveAsBook(key: string, viewState: ViewState) {
   // A previewed page isn't where the book was read.
   if (!at || previewMode) return;
   const { setConfig, booksData } = useBookDataStore.getState();
-  const { total } = booksData[key.split('-')[0]!]?.isFixedLayout ? at.section : at.pageinfo;
+  const bookData = booksData[key.split('-')[0]!];
+  if (bookData && isPlaceMissing(bookData)) return;
+  const { total } = bookData?.isFixedLayout ? at.section : at.pageinfo;
   setConfig(key, { location: at.location, progress: [at.page, total] });
 }
 
@@ -704,17 +714,11 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           return state;
         // A synced position the view couldn't go to, in a feed article that isn't
         // here, stays for the other devices until a page is turned.
-        const { book, bookDoc } = existing;
-        if (
-          config?.location &&
-          book &&
-          isFeedBook(book) &&
-          bookDoc &&
-          (shown
+        const isKept =
+          shown && config?.location && existing.book && isFeedBook(existing.book)
             ? isStillOnPage(shown, location) && !isStillOnPage(config.location, location)
-            : lacksArticle(bookDoc, config.location))
-        )
-          return state;
+            : isPlaceMissing(existing);
+        if (isKept) return state;
         return {
           booksData: {
             ...state.booksData,

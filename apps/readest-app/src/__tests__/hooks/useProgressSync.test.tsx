@@ -1306,6 +1306,23 @@ describe('a feed article another device read first (#9348)', () => {
     expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi);
   });
 
+  test('goes there though no pull answers any more, before anything is pushed', async () => {
+    h.showFeedUpdate.mockImplementation(async () => {
+      bookDoc.sections = [monday, tuesday];
+      return true;
+    });
+    h.awaitsFeedUpdate.mockReturnValueOnce(true);
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await advance(0);
+    bookDoc.sections = [monday];
+    h.state.syncedConfigs = readTuesday;
+    rerender();
+    // Every retry there is.
+    for (const wait of [2000, 5000, 11_000]) await advance(wait);
+    expect(pushCallCount()).toBe(0);
+    expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi);
+  });
+
   test('leaves the rest to the new viewer when the book loads again', async () => {
     h.showFeedUpdate.mockResolvedValue(false);
     h.awaitsFeedUpdate.mockReturnValueOnce(true);

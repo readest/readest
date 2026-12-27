@@ -79,6 +79,24 @@ describe('showing what a feed update brought in (#9348)', () => {
     expect(after.bookDoc).toBe(bookDoc);
   });
 
+  it('adds them to a pane that opened meanwhile', async () => {
+    const late = { extend: vi.fn() };
+    const setView = (view: object | null) =>
+      useReaderStore.setState(({ viewStates }) => ({
+        viewStates: { ...viewStates, 'feed-2': { ...viewStates['feed-2']!, view } as ViewState },
+      }));
+    setView(null);
+    update.book = await makeBook(1, 3, 4);
+    const [first] = bookDoc.sections;
+    const loadText = first!.loadText!;
+    first!.loadText = async () => {
+      setView(late);
+      return loadText();
+    };
+    expect(await showFeedUpdate(envConfig, 'feed-1')).toBe(true);
+    expect(late.extend).toHaveBeenCalledTimes(1);
+  });
+
   it('loads the book again when an article goes between the others', async () => {
     update.book = await makeBook(1, 2, 3);
     const saved = vi.fn();
