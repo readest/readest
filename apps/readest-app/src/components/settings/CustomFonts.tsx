@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import React, { useRef, useState } from 'react';
-import { MdLink, MdLinkOff, MdAdd, MdDelete, MdOutlineCloudDownload } from 'react-icons/md';
+import { MdAdd, MdDelete, MdOutlineCloudDownload, MdOutlineFolder } from 'react-icons/md';
 import { IoMdCloseCircleOutline } from 'react-icons/io';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
@@ -9,17 +9,18 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useTransferStore } from '@/store/transferStore';
 import { useFileSelector } from '@/hooks/useFileSelector';
-import { useSaveFontLinks } from '@/hooks/useCustomFonts';
-import { saveViewSettings } from '@/helpers/settings';
+import { isTauriAppPlatform } from '@/services/environment';
+import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { CustomFont, mountCustomFont } from '@/styles/fonts';
 import {
   queueReplicaBinaryDownload,
   queueReplicaBinaryUpload,
 } from '@/services/sync/replicaBinaryUpload';
 import { runFileFontDownload } from '@/services/sync/file/runLibrarySync';
-import { normalizeFilePathForIndex } from '@/services/bookService';
 import { eventDispatcher } from '@/utils/event';
-import { Tips } from './primitives';
+import { getFilename } from '@/utils/path';
+import { requestStoragePermission } from '@/utils/permission';
+import { BoxedList, Tips } from './primitives';
 import { useSettingsSubPageBack } from './settingsSubPageBack';
 
 interface CustomFontsProps {
@@ -32,33 +33,40 @@ type FontFamily = {
   fonts: CustomFont[];
 };
 
-const FontAction = ({
+/**
+ * Quiet outlined card matching the surrounding font family cards' visual weight
+ * (border-base-200 bg, hover lifts to base-200). eink-bordered keeps the
+ * boundary visible in eink.
+ */
+const AddCard: React.FC<{ icon: React.ElementType; label: string; onClick: () => void }> = ({
   icon: Icon,
-  children,
-  ...props
-}: React.ComponentProps<'button'> & { icon: React.ElementType }) => (
+  label,
+  onClick,
+}) => (
   <button
     type='button'
-    {...props}
+    onClick={onClick}
     className={clsx(
       'bg-base-100 eink-bordered group flex min-h-12 items-center justify-center gap-2 rounded-2xl px-2',
       'border-base-200 hover:border-base-300 hover:bg-base-300/40 border',
-      'text-base-content text-sm font-medium disabled:opacity-50',
-      'motion-safe:transition-colors motion-safe:duration-150',
+      'text-base-content text-sm font-medium',
+      'transition-colors duration-150',
       'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
     )}
   >
     <span
       className={clsx(
-        'eink-inverted flex h-5 w-5 shrink-0 items-center justify-center rounded-full',
+        // eink-inverted keeps the icon legible on its dark badge (#4454).
+        'eink-inverted',
+        'flex h-5 w-5 shrink-0 items-center justify-center rounded-full',
         'bg-base-200 text-base-content/60',
-        'motion-safe:transition-colors motion-safe:duration-150',
+        'transition-colors duration-150',
         'group-hover:bg-base-content group-hover:text-base-100',
       )}
     >
-      <Icon aria-hidden='true' className='h-3.5 w-3.5' />
+      <Icon className='h-3.5 w-3.5' />
     </span>
-    <span className='wrap-anywhere'>{children}</span>
+    <span className='line-clamp-2'>{label}</span>
   </button>
 );
 
@@ -71,8 +79,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
   const { settings } = useSettingsStore();
   const {
     fonts: customFonts,
-    linkedFonts,
-    savingLinks,
+    folderFonts,
     addFont,
     loadFont,
     removeFont,
@@ -100,26 +107,6 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
 
   const currentFontFamily =
     currentDefaultFont === 'serif' ? viewSettings.serifFont : viewSettings.sansSerifFont;
-
-  const saveLinks = useSaveFontLinks();
-
-  const linkFonts = async () => {
-    const { files } = await selectFiles({ type: 'fonts', multiple: true });
-    if (!files.length || !appService) return;
-    const normalize = (path: string) => normalizeFilePathForIndex(path, appService.osPlatform);
-    const managed = normalize(await appService.resolveFilePath('', 'Data')) + '/';
-    const paths = new Map(
-      useSettingsStore.getState().settings.linkedFontPaths?.map((path) => [normalize(path), path]),
-    );
-    for (const { path } of files) {
-      if (!path || normalize(path).startsWith(managed)) {
-        eventDispatcher.dispatch('toast', { type: 'error', message: _('Failed to load files') });
-        continue;
-      }
-      paths.set(normalize(path), path);
-    }
-    if (paths.size) saveLinks([...paths.values()]);
-  };
 
   const handleImportFont = () => {
     selectFiles({ type: 'fonts', multiple: true }).then(async (result) => {
@@ -164,6 +151,30 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
         setTimeout(() => setImportingFont(null), 0);
       }
     });
+  };
+
+  const fontFolders = settings.fontFolders ?? [];
+
+  const handleAddFolder = async () => {
+    if (!appService) return;
+    if (appService.isAndroidApp && !(await requestStoragePermission())) return;
+    const folder = await appService.selectDirectory('read');
+    const folders = useSettingsStore.getState().settings.fontFolders ?? [];
+    if (!folder || folders.includes(folder)) return;
+    await saveSysSettings(envConfig, 'fontFolders', [...folders, folder]);
+  };
+
+  const handleRemoveFolder = (folder: string) =>
+    saveSysSettings(
+      envConfig,
+      'fontFolders',
+      fontFolders.filter((f) => f !== folder),
+    );
+
+  const getFolderStatus = (folder: string) => {
+    const fonts = folderFonts[folder];
+    if (fonts === undefined) return _('Loading…');
+    return fonts ? _('{{count}} files', { count: fonts.length }) : _('Unavailable');
   };
 
   const handleDeleteFamily = (family: FontFamily) => {
@@ -302,44 +313,10 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
       </div>
 
       <div className='grid grid-cols-2 gap-4'>
-        <FontAction icon={MdAdd} onClick={handleImportFont}>
-          {_('Import Font')}
-        </FontAction>
-        {appService?.isDesktopApp && (
-          <FontAction icon={MdLink} onClick={linkFonts} disabled={savingLinks}>
-            {_('Use Fonts in Place')}
-          </FontAction>
+        <AddCard icon={MdAdd} label={_('Import Font')} onClick={handleImportFont} />
+        {isTauriAppPlatform() && (
+          <AddCard icon={MdOutlineFolder} label={_('Add Font Folder')} onClick={handleAddFolder} />
         )}
-        {linkedFonts.map((font) => (
-          <div
-            key={font.id}
-            className='border-base-200 eink-bordered col-span-2 flex items-center rounded-2xl border'
-          >
-            <button
-              type='button'
-              className='h-12 min-w-0 flex-1 truncate px-3 text-start'
-              disabled={!font.loaded}
-              title={font.path}
-              style={{ fontFamily: font.family }}
-              onClick={() => handleSelectFamily({ name: font.family || font.name, fonts: [font] })}
-            >
-              {font.name}
-              {font.unavailable && ' (' + _('Unavailable') + ')'}
-            </button>
-            <button
-              type='button'
-              className='btn btn-ghost h-12 w-12'
-              aria-label={_('Unlink') + ' ' + font.name}
-              disabled={savingLinks}
-              title={_('Unlink')}
-              onClick={() =>
-                saveLinks((settings.linkedFontPaths ?? []).filter((p) => p !== font.path))
-              }
-            >
-              <MdLinkOff className='h-5 w-5' />
-            </button>
-          </div>
-        ))}
 
         {importingFont && (
           <div className='card border-base-200 bg-base-100 h-12 border shadow-xs'>
@@ -432,6 +409,47 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
           );
         })}
       </div>
+
+      {fontFolders.length > 0 && (
+        <BoxedList
+          className='mt-6'
+          title={_('Font Folders')}
+          description={_('Readest uses the fonts in these folders without copying or syncing them')}
+        >
+          {fontFolders.map((folder) => (
+            <div key={folder} className='flex min-h-14 items-center gap-2 py-2 pe-2'>
+              <div className='min-w-0 flex-1'>
+                <div
+                  dir='auto'
+                  className='truncate font-medium [text-align:-webkit-match-parent] [text-align:match-parent]'
+                  title={folder}
+                >
+                  {getFilename(folder) || folder}
+                </div>
+                {/* A path reads left to right in an RTL UI too. */}
+                <div
+                  className='text-base-content/65 truncate text-[0.85em] rtl:text-right'
+                  dir='ltr'
+                >
+                  {folder}
+                </div>
+              </div>
+              <span className='text-base-content/65 shrink-0 text-[0.85em]'>
+                {getFolderStatus(folder)}
+              </span>
+              <button
+                type='button'
+                onClick={() => handleRemoveFolder(folder)}
+                className='btn btn-ghost btn-sm shrink-0 px-1'
+                aria-label={_('Remove')}
+                title={_('Remove')}
+              >
+                <IoMdCloseCircleOutline className='text-base-content/75 h-5 w-5' />
+              </button>
+            </div>
+          ))}
+        </BoxedList>
+      )}
 
       <Tips className='mt-6'>
         <li>{_('Supported font formats: .ttf, .otf, .woff, .woff2')}</li>

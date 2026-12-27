@@ -1,11 +1,7 @@
 import { render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import 'foliate-js/fixed-layout.js';
 import FoliateViewer from '@/app/reader/components/FoliateViewer';
-import { DocumentLoader } from '@/libs/document';
-import { useCustomFontStore } from '@/store/customFontStore';
-import type { FoliateView, Renderer } from '@/types/view';
 import '@/styles/globals.css';
 
 const { readerState, bookDataState, themeState, wipeCopy } = vi.hoisted(() => {
@@ -44,6 +40,10 @@ vi.mock('@/store/settingsStore', async (importOriginal) => ({
 vi.mock('@/store/themeStore', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useThemeStore: Object.assign(() => ({ ...themeState }), { getState: () => themeState }),
+}));
+vi.mock('@/store/customFontStore', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useCustomFontStore: () => ({ getLoadedFonts: () => [], getAvailableFonts: () => [] }),
 }));
 vi.mock('@/context/EnvContext', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -91,7 +91,7 @@ vi.mock('@/app/reader/hooks/useFoliateEvents', async (importOriginal) => ({
 }));
 vi.mock('@/app/reader/hooks/useBrightnessGesture', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useBrightnessGesture: () => ({ registerBrightnessListeners: vi.fn() }),
+  useBrightnessGesture: () => ({}),
 }));
 vi.mock('@/app/reader/hooks/useAutoScroll', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -99,7 +99,7 @@ vi.mock('@/app/reader/hooks/useAutoScroll', async (importOriginal) => ({
 }));
 vi.mock('@/app/reader/hooks/useAutoScrollSpeedGesture', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useAutoScrollSpeedGesture: () => ({ registerSpeedListeners: vi.fn() }),
+  useAutoScrollSpeedGesture: () => ({}),
 }));
 vi.mock('@/app/reader/hooks/useMiddleClickAutoscroll', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -219,62 +219,4 @@ it('paints no page-wipe layer over the scrollbar while no wipe is up', async () 
   await waitFor(() => expect(document.querySelector('foliate-view')).toBeTruthy(), {
     timeout: 10000,
   });
-});
-
-it('links and unlinks a font on both the visible and cached pages', async () => {
-  const url = new URL('../../fixtures/data/sample-metadata.cbz', import.meta.url);
-  const { book } = await new DocumentLoader(
-    new File([await (await fetch(url)).blob()], 'sample.cbz'),
-  ).open();
-  const renderer = document.createElement('foliate-fxl') as unknown as Renderer;
-  renderer.style.cssText = 'width: 300px; height: 500px';
-  document.body.append(renderer);
-  const blobUrl = URL.createObjectURL(await (await fetch('/fonts/InterVariable.woff2')).blob());
-  const font = {
-    id: 'linked-inter',
-    name: 'Inter',
-    path: '/fonts/Inter.woff2',
-    loaded: true,
-    blobUrl,
-  };
-  try {
-    const props = {
-      bookKey: 'comic',
-      bookDoc: book,
-      config: {},
-      gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
-      contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
-    } as ComponentProps<typeof FoliateViewer>;
-    const { container } = render(<FoliateViewer {...props} />);
-    const view = await waitFor(
-      () => {
-        const el = container.querySelector<FoliateView>('foliate-view');
-        expect(el?.book).toBe(book);
-        return el!;
-      },
-      { timeout: 10000 },
-    );
-    view.renderer = renderer;
-    const loaded = new Set<Document>();
-    renderer.addEventListener('load', (e) => loaded.add((e as CustomEvent).detail.doc));
-    await renderer.open(book);
-    await renderer.goTo({ index: 1 });
-    await waitFor(() => expect(loaded.size).toBeGreaterThan(renderer.getContents().length));
-    const visible = renderer.getContents().map(({ doc }) => doc);
-    const cached = [...loaded].filter((doc) => !visible.includes(doc));
-    expect(visible.length).toBeGreaterThan(0);
-    const mounted = (doc: Document) => !!doc.getElementById('custom-font-' + font.id);
-    useCustomFontStore.setState({ linkedFonts: [font] });
-    await waitFor(() => expect(visible.every(mounted)).toBe(true));
-    expect(cached.every(mounted)).toBe(true);
-    useCustomFontStore.setState({ linkedFonts: [] });
-    await waitFor(() => expect(visible.some(mounted)).toBe(false));
-    expect(cached.some(mounted)).toBe(false);
-  } finally {
-    useCustomFontStore.setState({ linkedFonts: [] });
-    URL.revokeObjectURL(blobUrl);
-    renderer.destroy();
-    renderer.remove();
-    await book.destroy?.();
-  }
 });

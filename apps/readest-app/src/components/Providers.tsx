@@ -16,7 +16,7 @@ import { initSystemThemeListener, loadDataTheme } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useSafeAreaInsets } from '@/hooks/useSafeAreaInsets';
-import { useLinkedFonts } from '@/hooks/useCustomFonts';
+import { useFontFolders } from '@/hooks/useFontFolders';
 import { useSettingsSync } from '@/hooks/useSettingsSync';
 import { useSystemSelectionMenu } from '@/hooks/useSystemSelectionMenu';
 import { useTrayMenuLabels } from '@/hooks/useTrayMenuLabels';
@@ -134,8 +134,8 @@ const Providers = ({ children }: { children: React.ReactNode }) => {
   const iconSize = useDefaultIconSize();
   const [showTelemetryConsent, setShowTelemetryConsent] = useState(false);
   useSafeAreaInsets(); // Initialize safe area insets
-  useLinkedFonts();
   useSettingsSync(); // Adopt global settings broadcast by other windows (#4580)
+  useFontFolders(); // List the fonts of the shared folders (#7461)
   useSystemSelectionMenu(); // Let iOS copy selected app text (#8045)
   useTrayMenuLabels(); // Translate the Windows tray menu (#8727)
 

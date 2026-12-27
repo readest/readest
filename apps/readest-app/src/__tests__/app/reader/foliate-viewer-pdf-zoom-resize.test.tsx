@@ -59,7 +59,11 @@ vi.mock('@/store/themeStore', () => ({
   useThemeStore: Object.assign(() => ({ ...themeState }), { getState: () => themeState }),
 }));
 vi.mock('@/store/customFontStore', () => ({
-  useCustomFontStore: () => ({ getLoadedFonts: () => [], getAvailableFonts: () => [] }),
+  useCustomFontStore: () => ({
+    getLoadedFonts: () => [],
+    getAvailableFonts: () => [],
+    loadFolderFonts: async () => {},
+  }),
 }));
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({

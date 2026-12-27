@@ -5,9 +5,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useReaderStore } from '@/store/readerStore';
 import { useCustomFontStore } from '@/store/customFontStore';
-import { useSaveFontLinks } from '@/hooks/useCustomFonts';
-import { eventDispatcher } from '@/utils/event';
-import { saveViewSettings } from '@/helpers/settings';
+import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { SettingsPanelType } from './SettingsDialog';
 import Menu from '@/components/Menu';
 import MenuItem from '@/components/MenuItem';
@@ -29,10 +27,9 @@ const DialogMenu: React.FC<DialogMenuProps> = ({
 }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
-  const { setFontPanelView } = useSettingsStore();
+  const { settings, setFontPanelView } = useSettingsStore();
   const { getViewSettings } = useReaderStore();
-  const saveLinks = useSaveFontLinks();
-  const { getAvailableFonts, removeFont, saveCustomFonts, savingLinks } = useCustomFontStore();
+  const { getAllFonts, removeFont, saveCustomFonts } = useCustomFontStore();
   const viewSettings = getViewSettings(bookKey);
   const isSettingsGlobal = viewSettings?.isGlobal ?? true;
 
@@ -54,18 +51,13 @@ const DialogMenu: React.FC<DialogMenuProps> = ({
   };
 
   const handleClearCustomFont = async () => {
-    if (!(await saveLinks([]))) return;
-    const fonts = getAvailableFonts();
-    for (const font of fonts) {
-      if (removeFont(font.id)) appService!.deleteFont(font);
-    }
-    if (fonts.length) {
-      try {
-        await saveCustomFonts(envConfig);
-      } catch {
-        eventDispatcher.dispatch('toast', { type: 'error', message: _('An error occurred') });
+    if (settings.fontFolders?.length) await saveSysSettings(envConfig, 'fontFolders', []);
+    getAllFonts().forEach((font) => {
+      if (removeFont(font.id)) {
+        appService!.deleteFont(font);
       }
-    }
+    });
+    saveCustomFonts(envConfig);
     setIsDropdownOpen?.(false);
   };
 
@@ -91,11 +83,7 @@ const DialogMenu: React.FC<DialogMenuProps> = ({
       <MenuItem label={resetLabel || _('Reset Settings')} onClick={handleResetToDefaults} />
       {activePanel === 'Font' && (
         <>
-          <MenuItem
-            label={_('Clear Custom Fonts')}
-            disabled={savingLinks}
-            onClick={handleClearCustomFont}
-          />
+          <MenuItem label={_('Clear Custom Fonts')} onClick={handleClearCustomFont} />
           <MenuItem label={_('Manage Custom Fonts')} onClick={handleManageCustomFont} />
         </>
       )}

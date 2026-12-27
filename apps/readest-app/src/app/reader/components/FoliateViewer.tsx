@@ -75,7 +75,7 @@ import { applyScrollableStyle, applyTableTouchScroll } from '@/utils/scrollable'
 import { type ClaimSwipe, watchSwipes } from '@/utils/swipePaging';
 import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
-import { mountAdditionalFonts, mountCustomFont, unmountCustomFont } from '@/styles/fonts';
+import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
@@ -223,8 +223,15 @@ const FoliateViewer: React.FC<{
     useThemeStore();
   const duoPose = useDuoPose();
   const { settings } = useSettingsStore();
-  const { linkedFonts, loadFont, loadCustomFonts, getLoadedFonts, getAvailableFonts } =
-    useCustomFontStore();
+  const {
+    folderFonts,
+    loadedFolderFonts,
+    loadFont,
+    loadFolderFonts,
+    loadCustomFonts,
+    getLoadedFonts,
+    getAvailableFonts,
+  } = useCustomFontStore();
   // Per-field selectors — see store/readerProgressStore.ts header for the
   // "destructure-subscribes-the-whole-store" rationale.
   const getView = useReaderStore((s) => s.getView);
@@ -1585,23 +1592,18 @@ const FoliateViewer: React.FC<{
     footnotePopupShown,
   ]);
 
-  const isFixedLayout = bookDoc.rendition?.layout === 'pre-paginated';
-  const getPageDocs = useCallback(() => {
-    const renderer = viewRef.current?.renderer;
-    if (!renderer) return [];
-    return isFixedLayout
-      ? getFixedLayoutDocs(renderer)
-      : renderer.getContents().map(({ doc }) => doc);
-  }, [isFixedLayout]);
-
   useEffect(() => {
     if (viewRef.current && viewRef.current.renderer) {
       const renderer = viewRef.current.renderer;
       const viewSettings = getViewSettings(bookKey)!;
       const pageSettings = getPageViewSettings(viewSettings);
       viewRef.current.renderer.setStyles?.(getStyles(viewSettings, undefined, getLoadedFonts()));
+      const isFixedLayout = bookDoc.rendition?.layout === 'pre-paginated';
+      const docs = isFixedLayout
+        ? getFixedLayoutDocs(renderer)
+        : renderer.getContents().map(({ doc }) => doc);
       // A section still loading has no body yet; its load handler stamps it.
-      getPageDocs().forEach((doc) => {
+      docs.forEach((doc) => {
         if (!doc.body) return;
         if (isFixedLayout) {
           applyFixedlayoutStyles(doc, pageSettings, undefined, bookData?.book?.format);
@@ -1620,8 +1622,7 @@ const FoliateViewer: React.FC<{
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    linkedFonts,
-    getPageDocs,
+    loadedFolderFonts,
     themeCode,
     isDarkMode,
     viewSettings?.scrolled,
@@ -1722,26 +1723,26 @@ const FoliateViewer: React.FC<{
   ]);
 
   useEffect(() => {
-    if (!linkedFonts?.length) return;
-    const apply = (update: typeof mountCustomFont) => {
-      const docs = getPageDocs();
-      for (const font of linkedFonts) {
-        if (font.loaded) docs.forEach((doc) => update(doc, font));
-      }
-    };
-    apply(mountCustomFont);
-    return () => apply(unmountCustomFont);
-  }, [linkedFonts, getPageDocs]);
+    if (!appService || !viewSettings) return;
+    const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
+    void loadFolderFonts(appService, [serifFont, sansSerifFont, monospaceFont, defaultCJKFont]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    appService,
+    folderFonts,
+    viewSettings?.serifFont,
+    viewSettings?.sansSerifFont,
+    viewSettings?.monospaceFont,
+    viewSettings?.defaultCJKFont,
+  ]);
 
   useEffect(() => {
     const mountCustomFonts = async () => {
       await loadCustomFonts(envConfig);
-      const fonts = getLoadedFonts();
-      if (!fonts.length) return;
-      const docs = getPageDocs();
-      fonts.forEach((font) => {
+      getLoadedFonts().forEach((font) => {
         mountCustomFont(document, font);
-        docs.forEach((doc) => mountCustomFont(doc, font));
+        const docs = viewRef.current?.renderer.getContents();
+        docs?.forEach(({ doc }) => mountCustomFont(doc, font));
       });
     };
     if (settings.customFonts) {

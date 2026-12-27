@@ -378,10 +378,6 @@ export function createCustomFont(
   };
 }
 
-export const unmountCustomFont = (document: Document, font: CustomFont) => {
-  document.getElementById(`custom-font-${font.id}`)?.remove();
-};
-
 export const mountCustomFont = (document: Document, font: CustomFont) => {
   // An SVG spine item has no <head> to mount into.
   if (!document.head) return;

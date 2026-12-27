@@ -1,15 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import {
-  act,
-  render,
-  renderHook,
-  cleanup,
-  fireEvent,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 
 /**
  * Synced custom fonts download on demand (issue #6654): a font pulled from
@@ -47,9 +38,8 @@ vi.mock('@/services/sync/replicaPublish', () => ({
   publishReplicaDelete: vi.fn(),
 }));
 
-import DialogMenu from '@/components/settings/DialogMenu';
-import { useLinkedFonts } from '@/hooks/useCustomFonts';
 import CustomFonts from '@/components/settings/CustomFonts';
+import DialogMenu from '@/components/settings/DialogMenu';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTransferStore } from '@/store/transferStore';
@@ -82,9 +72,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-  useCustomFontStore.setState({ linkedFonts: [] });
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
   env.appService = {};
   env.envConfig = {};
@@ -315,158 +303,6 @@ describe('CustomFonts download on demand', () => {
 });
 
 describe('CustomFonts import', () => {
-  it('restores saved links when an unlink fails and another unlink arrives', async () => {
-    const links = ['/fonts/Inter.ttf', '/fonts/Lora.ttf'];
-    const pending = Promise.withResolvers<void>();
-    const saveSettings = vi.fn(() => pending.promise);
-    env.appService = { isDesktopApp: true, saveSettings };
-    env.envConfig = { getAppService: async () => env.appService };
-    useSettingsStore.getState().settings.linkedFontPaths = links;
-    useCustomFontStore.setState({
-      fonts: [],
-      linkedFonts: links.map((path) => ({ id: path, path, name: path })),
-    });
-    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Unlink /fonts/Inter.ttf' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Unlink /fonts/Lora.ttf' }));
-    pending.reject(new Error('disk full'));
-    await waitFor(() =>
-      expect(useSettingsStore.getState().settings.linkedFontPaths).toEqual(links),
-    );
-    expect(saveSettings).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps linked and imported fonts when clearing the links fails', async () => {
-    const links = ['/fonts/Inter.woff2'];
-    useSettingsStore.getState().settings.linkedFontPaths = links;
-    const deleteFont = vi.fn();
-    env.appService = {
-      deleteFont,
-      saveSettings: vi.fn().mockRejectedValue(new Error('disk full')),
-    };
-    env.envConfig = { getAppService: async () => env.appService };
-    const imported = cloudFont();
-    useCustomFontStore.setState({ fonts: [imported] });
-    const toast = vi.spyOn(eventDispatcher, 'dispatch');
-    render(<DialogMenu bookKey='' activePanel='Font' onReset={vi.fn()} />);
-    fireEvent.click(screen.getByText('Clear Custom Fonts'));
-    await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith('toast', {
-        type: 'error',
-        message: 'Failed to save font links',
-      }),
-    );
-    expect(useSettingsStore.getState().settings.linkedFontPaths).toEqual(links);
-    expect(useCustomFontStore.getState().getAllFonts()).toEqual([imported]);
-    expect(deleteFont).not.toHaveBeenCalled();
-  });
-
-  it('counts timed out reads until they settle and retries failures on focus', async () => {
-    const paths = ['A', 'B', 'C', 'D', 'E'].map((name) => '/fonts/' + name + '.woff2');
-    const stalled = Promise.withResolvers<File>();
-    const openFile = vi.fn(() => stalled.promise);
-    env.appService = { isDesktopApp: true, openFile };
-    vi.stubGlobal(
-      'FontFace',
-      class {
-        async load() {}
-      },
-    );
-    const { settings, setSettings } = useSettingsStore.getState();
-    const linked = () => useCustomFontStore.getState().linkedFonts;
-    setSettings({ ...settings, linkedFontPaths: paths });
-    vi.useFakeTimers();
-    try {
-      renderHook(useLinkedFonts);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(15_000);
-      });
-      expect(linked().filter((f) => f.unavailable)).toHaveLength(4);
-      expect(openFile).toHaveBeenCalledTimes(4);
-      act(() => setSettings({ ...settings, linkedFontPaths: paths.slice(1) }));
-      fireEvent.focus(window);
-      expect(openFile).toHaveBeenCalledTimes(4);
-
-      openFile.mockRejectedValueOnce(new Error('offline'));
-      const file = new File([readFileSync('public/fonts/InterVariable.woff2')], 'Inter.woff2');
-      await act(async () => stalled.resolve(file));
-      expect(
-        linked()
-          .filter((f) => f.loaded)
-          .map((f) => f.path),
-      ).toEqual(paths.slice(1, 4));
-      expect(linked().at(-1)?.unavailable).toBe(true);
-      const retry = Promise.withResolvers<File>();
-      openFile.mockReturnValueOnce(retry.promise);
-      fireEvent.focus(window);
-      expect(openFile).toHaveBeenCalledTimes(6);
-      expect(linked().at(-1)?.unavailable).toBe(false);
-      await act(async () => retry.resolve(file));
-      expect(linked().every((f) => f.loaded)).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('keeps linked files separate from imports, including missing files and unusual paths', async () => {
-    const path = '/font\ncollection/Inter\nRegular.woff2';
-    const missing = '/fonts/Moved.ttf';
-    const file = new File([readFileSync('public/fonts/InterVariable.woff2')], 'Inter.woff2');
-    const deleteFont = vi.fn();
-    const shared = Promise.withResolvers<File>();
-    const openFile = vi.fn(async (name: string) => {
-      if (name === path) return file;
-      return shared.promise;
-    });
-    env.appService = {
-      isDesktopApp: true,
-      osPlatform: 'linux',
-      resolveFilePath: async () => '/data',
-      openFile,
-      deleteFont,
-      saveSettings: vi.fn(),
-    };
-    env.envConfig = { getAppService: async () => env.appService };
-    selectFiles.mockResolvedValue({ files: [{ path: missing }, { path }] });
-    vi.stubGlobal(
-      'FontFace',
-      class {
-        async load() {}
-      },
-    );
-    useCustomFontStore.setState({ fonts: [], linkedFonts: [] });
-    renderHook(useLinkedFonts);
-    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
-    fireEvent.click(screen.getByText('Use Fonts in Place'));
-    const store = useCustomFontStore.getState;
-    await waitFor(() => expect(store().getFontFamilies()).toEqual(['Inter Regular']));
-    expect(store().getLoadedFonts()[0]!.path).toBe(path);
-    shared.reject(new Error('missing'));
-    await screen.findByText('Moved.ttf (Unavailable)');
-    expect(store().linkedFonts.map((font) => font.path)).toEqual([missing, path]);
-    const revoke = vi.spyOn(URL, 'revokeObjectURL');
-    const url = store().getLoadedFonts()[0]!.blobUrl;
-    fireEvent.click(screen.getByRole('button', { name: 'Unlink Moved.ttf' }));
-    await waitFor(() => expect(store().linkedFonts).toHaveLength(1));
-    expect(store().getLoadedFonts()[0]!.blobUrl).toBe(url);
-    expect(revoke).not.toHaveBeenCalledWith(url);
-    expect(store().getAllFonts()).toEqual([]);
-
-    const loading = Promise.withResolvers<File>();
-    openFile.mockReturnValueOnce(loading.promise);
-    selectFiles.mockResolvedValue({ files: [{ path: '/fonts/Other.woff2' }] });
-    fireEvent.click(screen.getByText('Use Fonts in Place'));
-    await waitFor(() => expect(openFile).toHaveBeenCalledWith('/fonts/Other.woff2', 'None'));
-    render(<DialogMenu bookKey='' activePanel='Font' onReset={vi.fn()} />);
-    fireEvent.click(screen.getByText('Clear Custom Fonts'));
-    await waitFor(() => expect(revoke).toHaveBeenCalledWith(url));
-    await act(async () => loading.resolve(file));
-    expect(store().linkedFonts).toEqual([]);
-    expect(useSettingsStore.getState().settings.customFonts).toBeUndefined();
-    expect(useSettingsStore.getState().settings.linkedFontPaths).toEqual([]);
-    expect(deleteFont).not.toHaveBeenCalled();
-  });
-
   // Issue #7671: a replica pull starts by reloading the font store from
   // settings. Window focus triggers one, and closing the file picker
   // focuses the window, so a pull can land while a multi-file import is
@@ -518,5 +354,75 @@ describe('CustomFonts import', () => {
       ),
     );
     expect(useCustomFontStore.getState().fonts.map((f) => f.name)).toEqual(expected);
+  });
+});
+
+describe('CustomFonts folders', () => {
+  const folder = '/home/me/Fonts';
+  const saveSettings = vi.fn(async () => {});
+  const folders = () => useSettingsStore.getState().settings.fontFolders;
+
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
+    env.appService = { selectDirectory: vi.fn(async () => folder), saveSettings };
+    env.envConfig = { getAppService: async () => env.appService };
+    useCustomFontStore.setState({ fonts: [], folderFonts: {} });
+  });
+
+  it('adds a folder once', async () => {
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('Add Font Folder'));
+    await waitFor(() => expect(folders()).toEqual([folder]));
+    expect(await screen.findByText(folder)).not.toBeNull();
+    // Not read yet.
+    expect(screen.getByText('Loading…')).not.toBeNull();
+
+    fireEvent.click(screen.getByText('Add Font Folder'));
+    await waitFor(() => expect(env.appService['selectDirectory']).toHaveBeenCalledTimes(2));
+    expect(folders()).toEqual([folder]);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the folders when the picker is cancelled', async () => {
+    env.appService['selectDirectory'] = vi.fn(async () => null);
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('Add Font Folder'));
+    await waitFor(() => expect(env.appService['selectDirectory']).toHaveBeenCalled());
+    expect(folders()).toBeUndefined();
+    expect(screen.queryByText('Font Folders')).toBeNull();
+  });
+
+  it('says which folder it cannot read, and removes a folder', async () => {
+    useSettingsStore.getState().settings.fontFolders = [folder, '/Volumes/USB'];
+    useCustomFontStore.setState({ folderFonts: { [folder]: [], '/Volumes/USB': null } });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+    expect(screen.getByText('{{count}} files')).not.toBeNull();
+    expect(screen.getByText('Unavailable')).not.toBeNull();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[1]!);
+    await waitFor(() => expect(folders()).toEqual([folder]));
+    expect(screen.queryByText('Unavailable')).toBeNull();
+  });
+
+  it('is not offered on the web', () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+    expect(screen.queryByText('Add Font Folder')).toBeNull();
+  });
+
+  it('Clear Custom Fonts lets go of the folders and deletes only imported fonts', async () => {
+    const imported = cloudFont({ unavailable: undefined });
+    const deleteFont = vi.fn();
+    env.appService['deleteFont'] = deleteFont;
+    useSettingsStore.getState().settings.fontFolders = [folder];
+    useCustomFontStore.setState({
+      fonts: [imported],
+      folderFonts: { [folder]: [{ id: 'a', name: 'A', path: folder + '/A.ttf', loaded: true }] },
+    });
+    render(<DialogMenu bookKey='' activePanel='Font' onReset={vi.fn()} />);
+    fireEvent.click(screen.getByText('Clear Custom Fonts'));
+    await waitFor(() => expect(folders()).toEqual([]));
+    await waitFor(() => expect(deleteFont).toHaveBeenCalled());
+    expect(deleteFont.mock.calls).toEqual([[imported]]);
   });
 });
