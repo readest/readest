@@ -15,7 +15,7 @@
 import { liftDarkTextColors } from '@/utils/style';
 import type { DictionaryProvider, ImportedDictionary } from '../types';
 import type { DictionaryFileOpener } from './starDictProvider';
-import { SlobReader } from '../slobReader';
+import { SlobReader, type SlobBlob } from '../slobReader';
 
 const renderEntry = (
   container: HTMLElement,
@@ -31,7 +31,7 @@ const renderEntry = (
   if (ct === 'text/html' || ct === 'application/xhtml+xml') {
     const h1 = document.createElement('h1');
     h1.textContent = word;
-    h1.className = 'text-lg font-bold';
+    h1.className = 'text-lg font-bold not-first:mt-4';
     container.appendChild(h1);
     const div = document.createElement('div');
     // Strip <link rel="stylesheet"> tags pointing at slob-internal CSS;
@@ -44,7 +44,7 @@ const renderEntry = (
   if (ct === 'text/plain' || ct === '') {
     const h1 = document.createElement('h1');
     h1.textContent = word;
-    h1.className = 'text-lg font-bold';
+    h1.className = 'text-lg font-bold not-first:mt-4';
     container.appendChild(h1);
     const pre = document.createElement('pre');
     pre.textContent = text;
@@ -119,19 +119,27 @@ export const createSlobProvider = ({
         // We don't expose them as lookup hits.
         if (word.startsWith('~/')) return { ok: false, reason: 'empty' };
 
-        const ref = await r.findRef(word);
+        const refs = await r.findRefs(word);
+        const blobs: SlobBlob[] = [];
+        for (const ref of refs) {
+          if (ctx.signal.aborted) break;
+          blobs.push(await r.readBlob(ref));
+        }
         if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
-        if (!ref) return { ok: false, reason: 'empty' };
-        if (ref.key.startsWith('~/')) return { ok: false, reason: 'empty' };
-
-        const blob = await r.readBlob(ref);
-        if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
-        const outcome = renderEntry(ctx.container, ref.key, blob.contentType, blob.data);
+        let outcome: ReturnType<typeof renderEntry> = { ok: false, reason: 'empty' };
+        let headword = '';
+        for (const [i, { contentType, data }] of blobs.entries()) {
+          const { key } = refs[i]!;
+          const rendered = renderEntry(ctx.container, key, contentType, data);
+          if (outcome.ok) continue;
+          outcome = rendered;
+          headword = key;
+        }
         if (!outcome.ok) return outcome;
         if (ctx.isDarkMode) liftDarkTextColors(ctx.container);
         return {
           ok: true,
-          headword: ref.key,
+          headword,
           sourceLabel: r.header.tags['label']?.replace(/\0+$/u, '') || dict.name,
         };
       } catch (err) {
