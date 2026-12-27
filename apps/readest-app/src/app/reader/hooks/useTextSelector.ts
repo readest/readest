@@ -1362,18 +1362,18 @@ export const useTextSelector = (
       await sanitizeAndroidHyphenSelection(doc, index);
       await suppressNativeHandlesForPages();
 
-      // PDF.js text runs are absolutely positioned. On some Android WebViews
-      // native selection handles jump between runs while the finger drags.
-      // After the initial selection, use Readest's own SelectionRangeEditor
-      // handles for subsequent endpoint adjustments. Cross-page mode already
-      // replaces them; do not interfere with it or with a plain tap. An armed
-      // quick action has already run on this selection, and republishing it
-      // would run the action again, so those keep the native handles.
+      // The native selection handles are windows of their own: no touch on them
+      // reaches the page, so holding one at the edge can't turn it (#9768), and
+      // on some WebViews they jump between the text runs of a PDF. After the
+      // initial selection, use Readest's own SelectionRangeEditor handles for
+      // subsequent endpoint adjustments. Cross-page mode already replaces them;
+      // do not interfere with it or with a plain tap. An armed quick action has
+      // already run on this selection, and republishing it would run the action
+      // again, so those keep the native handles.
       const viewSettings = getViewSettings(bookKey);
       const quickActionArmed =
         !!viewSettings?.enableAnnotationQuickActions && !!viewSettings.annotationQuickAction;
       if (
-        bookData?.book?.format === 'PDF' &&
         !crossPageEnabled() &&
         !quickActionArmed &&
         gestureInitialRef.current &&
