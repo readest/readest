@@ -47,13 +47,17 @@ describe.runIf(root)('Android launcher icon switch', () => {
   let wanted: Alias;
   let other: Alias;
 
-  // Back in the library closes the app.
-  const leave = async () => {
-    await adbShell('input keyevent KEYCODE_BACK');
-    await waitFor(async () => !(await adbShell('dumpsys activity activities')).match(RESUMED), {
-      label: 'the app to close',
-    });
-  };
+  // Back in the library closes the app, but a dialog or a restored book takes the
+  // first one.
+  const leave = () =>
+    waitFor(
+      async () => {
+        await adbShell('input keyevent KEYCODE_BACK');
+        await sleep(1_000);
+        return !(await adbShell('dumpsys activity activities')).match(RESUMED);
+      },
+      { label: 'the app to close' },
+    );
 
   beforeAll(async () => {
     // Leaving the app once settles which icon this device wants.
