@@ -579,6 +579,9 @@ export interface AnnotatorConfig {
   // viewSettings it stays on this device, so a pen tablet can keep it while a
   // phone turns it off (#8675).
   showInstantDrawButton: boolean;
+  // A stroke of the pen's eraser deletes the highlights it crosses, on Android
+  // also one with the side button held (#9749). Off: the page handles it.
+  penErasesHighlights: boolean;
   // Hand the word back selected, with the toolbar, when an instant dictionary
   // lookup closes (#6213). Off: closing it returns straight to reading (#6454).
   keepSelectionAfterLookup: boolean;

@@ -161,5 +161,7 @@
   "Forward {{count}} Seconds_one": "Forward {{count}} Second",
   "Forward {{count}} Seconds_other": "Forward {{count}} Seconds",
   "{{count}} new_one": "{{count}} new",
-  "{{count}} new_other": "{{count}} new"
+  "{{count}} new_other": "{{count}} new",
+  "{{count}} highlights deleted_one": "{{count}} highlight deleted",
+  "{{count}} highlights deleted_other": "{{count}} highlights deleted"
 }

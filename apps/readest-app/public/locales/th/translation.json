@@ -3261,5 +3261,9 @@
   "Narration unavailable, reading with another voice": "ไม่มีการบรรยายให้ใช้ กำลังอ่านด้วยเสียงอื่น",
   "Playing the audiobook without text highlighting": "กำลังเล่นหนังสือเสียงโดยไม่ไฮไลต์ข้อความ",
   "The audiobook's length doesn't match this book's narration": "ความยาวของหนังสือเสียงไม่ตรงกับการบรรยายของหนังสือเล่มนี้",
-  "The audiobook's format can't be played on this device": "ไม่สามารถเล่นรูปแบบของหนังสือเสียงบนอุปกรณ์นี้ได้"
+  "The audiobook's format can't be played on this device": "ไม่สามารถเล่นรูปแบบของหนังสือเสียงบนอุปกรณ์นี้ได้",
+  "Highlights with notes are kept": "ไฮไลต์ที่มีบันทึกจะถูกเก็บไว้",
+  "{{count}} highlights deleted_other": "ลบไฮไลต์ {{count}} รายการแล้ว",
+  "Erase Highlights with Pen": "ลบไฮไลต์ด้วยปากกา",
+  "With the eraser, or the side button on Android": "ด้วยยางลบ หรือปุ่มด้านข้างบน Android"
 }

@@ -3343,5 +3343,10 @@
   "Narration unavailable, reading with another voice": "Erzählstimme nicht verfügbar, eine andere Stimme liest vor",
   "Playing the audiobook without text highlighting": "Hörbuch läuft ohne Texthervorhebung",
   "The audiobook's length doesn't match this book's narration": "Die Länge des Hörbuchs stimmt nicht mit der aufgenommenen Erzählung dieses Buches überein",
-  "The audiobook's format can't be played on this device": "Das Format des Hörbuchs kann auf diesem Gerät nicht abgespielt werden"
+  "The audiobook's format can't be played on this device": "Das Format des Hörbuchs kann auf diesem Gerät nicht abgespielt werden",
+  "Highlights with notes are kept": "Markierungen mit Notizen bleiben erhalten",
+  "{{count}} highlights deleted_one": "{{count}} Markierung gelöscht",
+  "{{count}} highlights deleted_other": "{{count}} Markierungen gelöscht",
+  "Erase Highlights with Pen": "Markierungen mit dem Stift löschen",
+  "With the eraser, or the side button on Android": "Mit dem Radierer oder unter Android mit der Seitentaste"
 }

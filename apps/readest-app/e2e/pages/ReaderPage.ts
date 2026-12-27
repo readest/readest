@@ -327,6 +327,21 @@ export class ReaderPage extends BasePage {
     await this.page.keyboard.press('Escape');
   }
 
+  /** Set "Erase Highlights with Pen" in Settings > Behavior > Annotation Tools. */
+  async setPenErasesHighlights(erases: boolean): Promise<void> {
+    await this.openSettings();
+    await this.page.locator('[data-tab="Control"]').click();
+
+    const toggle = this.page
+      .locator('[data-setting-id="settings.control.penErasesHighlights"]')
+      .getByRole('checkbox')
+      .first();
+    await toggle.waitFor({ state: 'visible' });
+    await toggle.setChecked(erases);
+
+    await this.page.keyboard.press('Escape');
+  }
+
   /**
    * Turn the in-page header band (the running section title) on or off from
    * the settings dialog. With it off the book text moves up to the compact top
@@ -686,6 +701,48 @@ export class ReaderPage extends BasePage {
         new MouseEvent('click', { clientX: x, clientY: y, bubbles: true }),
       );
     });
+  }
+
+  /**
+   * Swipes a pen held level across the first highlight on the page, from right to
+   * left, as an Android WebView reports it: a pointer and a touch for each step.
+   */
+  async strokeHighlight(tip: 'eraser' | 'nib'): Promise<void> {
+    const box = await this.foliateView.locator('svg g path').first().boundingBox();
+    if (!box) throw new Error('no highlight on the page');
+    const frame = await this.visibleSectionFrame();
+    const [button, buttons] = tip === 'eraser' ? [5, 32] : [0, 1];
+    await frame.locator('body').evaluate(
+      async (body, { box, button, buttons }) => {
+        const frameLeft = window.frameElement!.getBoundingClientRect().left;
+        const frameTop = window.frameElement!.getBoundingClientRect().top;
+        const y = box.y + Math.min(box.height / 2, 8) - frameTop;
+        const right = box.x + box.width - frameLeft - 4;
+        const target = document.elementFromPoint(right, y) ?? body;
+        const send = (step: 'down' | 'move' | 'up', x: number) => {
+          const at = { clientX: x, clientY: y, bubbles: true, cancelable: true };
+          const pen = { pointerId: 7, pointerType: 'pen', button, buttons };
+          target.dispatchEvent(new PointerEvent(`pointer${step}`, { ...at, ...pen }));
+          const touch = new Touch({ ...at, identifier: 7, target, screenX: x, screenY: y });
+          target.dispatchEvent(
+            new TouchEvent({ down: 'touchstart', move: 'touchmove', up: 'touchend' }[step], {
+              touches: step === 'up' ? [] : [touch],
+              targetTouches: step === 'up' ? [] : [touch],
+              changedTouches: [touch],
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        };
+        send('down', right);
+        for (let i = 1; i <= 10; i += 1) {
+          await new Promise(requestAnimationFrame);
+          send('move', right - i * 30);
+        }
+        send('up', right - 300);
+      },
+      { box, button, buttons },
+    );
   }
 
   async selectHighlightColor(color: string): Promise<void> {

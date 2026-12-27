@@ -3343,5 +3343,10 @@
   "Narration unavailable, reading with another voice": "Η αφήγηση δεν είναι διαθέσιμη, η ανάγνωση γίνεται με άλλη φωνή",
   "Playing the audiobook without text highlighting": "Αναπαραγωγή του ηχητικού βιβλίου χωρίς επισήμανση κειμένου",
   "The audiobook's length doesn't match this book's narration": "Η διάρκεια του ηχητικού βιβλίου δεν ταιριάζει με την αφήγηση αυτού του βιβλίου",
-  "The audiobook's format can't be played on this device": "Η μορφή του ηχητικού βιβλίου δεν μπορεί να αναπαραχθεί σε αυτήν τη συσκευή"
+  "The audiobook's format can't be played on this device": "Η μορφή του ηχητικού βιβλίου δεν μπορεί να αναπαραχθεί σε αυτήν τη συσκευή",
+  "Highlights with notes are kept": "Οι επισημάνσεις με σημειώσεις διατηρούνται",
+  "{{count}} highlights deleted_one": "Διαγράφηκε {{count}} επισήμανση",
+  "{{count}} highlights deleted_other": "Διαγράφηκαν {{count}} επισημάνσεις",
+  "Erase Highlights with Pen": "Διαγραφή επισημάνσεων με τη γραφίδα",
+  "With the eraser, or the side button on Android": "Με τη γόμα ή το πλαϊνό κουμπί στο Android"
 }

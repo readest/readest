@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
+import { DEFAULT_ANNOTATOR_CONFIG } from '@/services/constants';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 const platform = vi.hoisted(() => ({
@@ -44,6 +45,7 @@ vi.mock('@/store/readerStore', () => ({
       isEink: view.bookEink,
       screenOrientation: 'auto',
       showInstantDrawButton: true,
+      penErasesHighlights: false,
     }),
     recreateViewer: vi.fn(),
   }),
@@ -484,5 +486,28 @@ describe('Settings > Behavior > Annotation Tools > Show Instant Draw Button', ()
       false,
       false,
     );
+  });
+});
+
+// What the pen's side button does while reading stays as it was until asked for.
+describe('Settings > Behavior > Annotation Tools > Erase Highlights with Pen', () => {
+  it('is off by default', () => {
+    expect(DEFAULT_ANNOTATOR_CONFIG.penErasesHighlights).toBe(false);
+  });
+
+  it('saves the choice when turned on, and nothing before', () => {
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    const saved = () =>
+      saveViewSettings.mock.calls.filter(([, , key]) => key === 'penErasesHighlights');
+    expect(saved()).toEqual([]);
+
+    fireEvent.click(
+      screen
+        .getByText('Erase Highlights with Pen')
+        .closest('[data-setting-id="settings.control.penErasesHighlights"]')!
+        .querySelector('input')!,
+    );
+
+    expect(saved()).toEqual([[{}, 'test', 'penErasesHighlights', true, false, false]]);
   });
 });

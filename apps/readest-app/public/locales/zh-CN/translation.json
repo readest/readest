@@ -3261,5 +3261,9 @@
   "Narration unavailable, reading with another voice": "有声朗读不可用，正在使用其他语音朗读",
   "Playing the audiobook without text highlighting": "正在播放有声书，不高亮文本",
   "The audiobook's length doesn't match this book's narration": "有声书的时长与本书的有声朗读不一致",
-  "The audiobook's format can't be played on this device": "此设备无法播放该有声书的格式"
+  "The audiobook's format can't be played on this device": "此设备无法播放该有声书的格式",
+  "Highlights with notes are kept": "带有笔记的高亮会保留",
+  "{{count}} highlights deleted_other": "已删除 {{count}} 个高亮",
+  "Erase Highlights with Pen": "用笔擦除高亮",
+  "With the eraser, or the side button on Android": "使用橡皮擦，或在 Android 上按住侧键"
 }

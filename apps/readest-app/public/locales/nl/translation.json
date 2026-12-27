@@ -3343,5 +3343,10 @@
   "Narration unavailable, reading with another voice": "Vertelstem niet beschikbaar, een andere stem leest voor",
   "Playing the audiobook without text highlighting": "Luisterboek speelt af zonder tekstmarkering",
   "The audiobook's length doesn't match this book's narration": "De lengte van het luisterboek komt niet overeen met de ingesproken vertelling van dit boek",
-  "The audiobook's format can't be played on this device": "De indeling van het luisterboek kan niet op dit apparaat worden afgespeeld"
+  "The audiobook's format can't be played on this device": "De indeling van het luisterboek kan niet op dit apparaat worden afgespeeld",
+  "Highlights with notes are kept": "Markeringen met notities blijven behouden",
+  "{{count}} highlights deleted_one": "{{count}} markering verwijderd",
+  "{{count}} highlights deleted_other": "{{count}} markeringen verwijderd",
+  "Erase Highlights with Pen": "Markeringen wissen met de pen",
+  "With the eraser, or the side button on Android": "Met de gum, of de zijknop op Android"
 }

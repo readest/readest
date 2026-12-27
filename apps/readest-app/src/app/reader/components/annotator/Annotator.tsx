@@ -111,6 +111,7 @@ import {
   selectLocationAnnotations,
 } from '../../utils/annotationIndex';
 import { findContentAtPoint } from '../../utils/crossDocSelection';
+import { watchPenEraser } from '../../utils/penEraser';
 import { glossWordRange } from '../../utils/wordlensRuby';
 import {
   expandAllRenderedSections,
@@ -1029,6 +1030,12 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
     // Disable the default context menu on mobile devices (selection handles suffice)
     detail.doc?.addEventListener('contextmenu', (ev: Event) => handleContextmenu(ev));
+
+    watchPenEraser(doc, {
+      isEnabled: () => !!getViewSettings(bookKey)?.penErasesHighlights,
+      getContents: () => getView(bookKey)?.renderer.getContents() ?? [],
+      onErase: handlePenErase,
+    });
   };
 
   const onCreateOverlay = (event: Event) => {
@@ -3069,6 +3076,63 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       type: 'info',
       message: _('Cleared {{count}} highlights and notes.', { count: cleared }),
       timeout: 2000,
+    });
+  };
+
+  // Highlights with a note stay: a stray stroke must not take written text along.
+  const handlePenErase = (values: string[]) => {
+    const { booknotes: annotations = [] } = getConfig(bookKey) ?? {};
+    const touched = new Set(
+      values.flatMap((value) => resolveAnnotationClick(value, annotations)?.annotation ?? []),
+    );
+    if (touched.size === 0) return;
+    const erased = [...touched].filter((annotation) => !annotation.note?.trim());
+    if (erased.length === 0) {
+      eventDispatcher.dispatch('toast', {
+        type: 'info',
+        message: _('Highlights with notes are kept'),
+      });
+      return;
+    }
+
+    const saveNotes = (notes: BookNote[]) => {
+      const { settings } = useSettingsStore.getState();
+      const updatedConfig = updateBooknotes(bookKey, notes);
+      if (updatedConfig) saveConfig(envConfig, bookKey, updatedConfig, settings);
+    };
+    const views = getViewsById(bookKey.split('-')[0]!);
+    erased.forEach((annotation) => {
+      views.forEach((view) => removeBookNoteOverlays(view, annotation));
+      annotation.deletedAt = nextBooknoteStamp(annotation);
+    });
+    saveNotes(annotations);
+    handleDismissPopup();
+
+    // As new records: a deletion that was synced by now is final on servers such
+    // as BookOrbit, which ignore a later change to the same highlight.
+    const undo = () => {
+      const config = getConfig(bookKey);
+      if (!config) return;
+      const now = Date.now();
+      const restored = erased.map((annotation) => ({
+        ...annotation,
+        id: uniqueId(),
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      }));
+      saveNotes([...(config.booknotes ?? []), ...restored]);
+      getViewsById(bookKey.split('-')[0]!).forEach((view) => {
+        restored.forEach((annotation) => {
+          view?.addAnnotation(annotation);
+          if (annotation.global) expandAllRenderedSections(view, annotation);
+        });
+      });
+    };
+    eventDispatcher.dispatch('toast', {
+      type: 'info',
+      message: _('{{count}} highlights deleted', { count: erased.length }),
+      action: { label: _('Undo'), onClick: undo },
     });
   };
 

@@ -3671,5 +3671,14 @@
   "Narration unavailable, reading with another voice": "السرد غير متاح، تتم القراءة بصوت آخر",
   "Playing the audiobook without text highlighting": "يتم تشغيل الكتاب الصوتي دون تمييز النص",
   "The audiobook's length doesn't match this book's narration": "مدة الكتاب الصوتي لا تطابق سرد هذا الكتاب",
-  "The audiobook's format can't be played on this device": "لا يمكن تشغيل تنسيق الكتاب الصوتي على هذا الجهاز"
+  "The audiobook's format can't be played on this device": "لا يمكن تشغيل تنسيق الكتاب الصوتي على هذا الجهاز",
+  "Highlights with notes are kept": "يتم الاحتفاظ بالتمييزات التي تحتوي على ملاحظات",
+  "{{count}} highlights deleted_zero": "لم يتم حذف أي تمييزات",
+  "{{count}} highlights deleted_one": "تم حذف تمييز واحد",
+  "{{count}} highlights deleted_two": "تم حذف تمييزين",
+  "{{count}} highlights deleted_few": "تم حذف {{count}} تمييزات",
+  "{{count}} highlights deleted_many": "تم حذف {{count}} تمييزًا",
+  "{{count}} highlights deleted_other": "تم حذف {{count}} تمييز",
+  "Erase Highlights with Pen": "مسح التمييزات بالقلم",
+  "With the eraser, or the side button on Android": "بالممحاة، أو بالزر الجانبي على Android"
 }

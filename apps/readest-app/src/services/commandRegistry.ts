@@ -574,6 +574,12 @@ const controlPanelItems = [
     section: 'Annotation Tools',
   },
   {
+    id: 'settings.control.penErasesHighlights',
+    labelKey: _('Erase Highlights with Pen'),
+    keywords: ['erase', 'eraser', 'delete', 'highlight', 'pen', 'stylus', 'side', 'button'],
+    section: 'Annotation Tools',
+  },
+  {
     id: 'settings.control.copyToNotebook',
     labelKey: _('Copy to Notebook'),
     keywords: ['copy', 'notebook', 'annotation', 'excerpt'],

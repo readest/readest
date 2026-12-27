@@ -3261,5 +3261,9 @@
   "Narration unavailable, reading with another voice": "Không có lời kể, đang đọc bằng giọng khác",
   "Playing the audiobook without text highlighting": "Đang phát sách nói mà không tô sáng văn bản",
   "The audiobook's length doesn't match this book's narration": "Thời lượng sách nói không khớp với lời kể của sách này",
-  "The audiobook's format can't be played on this device": "Không thể phát định dạng của sách nói trên thiết bị này"
+  "The audiobook's format can't be played on this device": "Không thể phát định dạng của sách nói trên thiết bị này",
+  "Highlights with notes are kept": "Các đánh dấu có ghi chú được giữ lại",
+  "{{count}} highlights deleted_other": "Đã xóa {{count}} đánh dấu",
+  "Erase Highlights with Pen": "Xóa đánh dấu bằng bút",
+  "With the eraser, or the side button on Android": "Bằng đầu tẩy, hoặc nút bên trên Android"
 }

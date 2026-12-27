@@ -3507,5 +3507,12 @@
   "Narration unavailable, reading with another voice": "Озвучка недоступна, читает другой голос",
   "Playing the audiobook without text highlighting": "Аудиокнига воспроизводится без выделения текста",
   "The audiobook's length doesn't match this book's narration": "Длительность аудиокниги не совпадает с озвучкой этой книги",
-  "The audiobook's format can't be played on this device": "Формат аудиокниги не воспроизводится на этом устройстве"
+  "The audiobook's format can't be played on this device": "Формат аудиокниги не воспроизводится на этом устройстве",
+  "Highlights with notes are kept": "Выделения с заметками сохраняются",
+  "{{count}} highlights deleted_one": "Удалено {{count}} выделение",
+  "{{count}} highlights deleted_few": "Удалено {{count}} выделения",
+  "{{count}} highlights deleted_many": "Удалено {{count}} выделений",
+  "{{count}} highlights deleted_other": "Удалено {{count}} выделения",
+  "Erase Highlights with Pen": "Стирать выделения пером",
+  "With the eraser, or the side button on Android": "Ластиком или боковой кнопкой на Android"
 }

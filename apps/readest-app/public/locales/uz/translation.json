@@ -3343,5 +3343,10 @@
   "Narration unavailable, reading with another voice": "Ovozli oʻqish mavjud emas, boshqa ovozda oʻqilmoqda",
   "Playing the audiobook without text highlighting": "Audiokitob matn belgilanmasdan ijro etilmoqda",
   "The audiobook's length doesn't match this book's narration": "Audiokitob davomiyligi ushbu kitobning ovozli oʻqishiga mos kelmaydi",
-  "The audiobook's format can't be played on this device": "Audiokitob formatini ushbu qurilmada ijro etib boʻlmaydi"
+  "The audiobook's format can't be played on this device": "Audiokitob formatini ushbu qurilmada ijro etib boʻlmaydi",
+  "Highlights with notes are kept": "Eslatmali belgilashlar saqlab qolinadi",
+  "{{count}} highlights deleted_one": "{{count}} ta belgilash oʻchirildi",
+  "{{count}} highlights deleted_other": "{{count}} ta belgilash oʻchirildi",
+  "Erase Highlights with Pen": "Belgilashlarni qalam bilan oʻchirish",
+  "With the eraser, or the side button on Android": "Oʻchirgʻich yoki Androidʼda yon tugma bilan"
 }

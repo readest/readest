@@ -89,6 +89,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const [showInstantDrawButton, setShowInstantDrawButton] = useState(
     viewSettings.showInstantDrawButton,
   );
+  const [penErasesHighlights, setPenErasesHighlights] = useState(viewSettings.penErasesHighlights);
   const [showToolbarCustomizer, setShowToolbarCustomizer] = useState(false);
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
   const [animated, setAnimated] = useState(viewSettings.animated);
@@ -263,6 +264,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
       copyToNotebook: setCopyToNotebook,
       copyWithCitation: setCopyWithCitation,
       showInstantDrawButton: setShowInstantDrawButton,
+      penErasesHighlights: setPenErasesHighlights,
     });
     saveViewSettings(
       envConfig,
@@ -565,6 +567,12 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showInstantDrawButton]);
 
+  useEffect(() => {
+    if (penErasesHighlights === viewSettings.penErasesHighlights) return;
+    saveViewSettings(envConfig, bookKey, 'penErasesHighlights', penErasesHighlights, false, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [penErasesHighlights]);
+
   const toggleAutoCheckUpdates = () => {
     const newValue = !isAutoCheckUpdates;
     saveSysSettings(envConfig, 'autoCheckUpdates', newValue);
@@ -781,6 +789,13 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           checked={showInstantDrawButton}
           onChange={() => setShowInstantDrawButton(!showInstantDrawButton)}
           data-setting-id='settings.control.showInstantDrawButton'
+        />
+        <SettingsSwitchRow
+          label={_('Erase Highlights with Pen')}
+          description={_('With the eraser, or the side button on Android')}
+          checked={penErasesHighlights}
+          onChange={() => setPenErasesHighlights(!penErasesHighlights)}
+          data-setting-id='settings.control.penErasesHighlights'
         />
         <SettingsSwitchRow
           label={_('Copy to Notebook')}
