@@ -84,11 +84,13 @@ describe('deleteBook from Readest Cloud', () => {
 
   // A feed has no book file, so uploadedAt stays null even with a cover in storage.
   test.each([
-    ['custom', ['Readest/Books/h/cover.png']],
-    [undefined, []],
-  ])('removes a feed cover it uploaded (coverHash %s, #9096)', async (coverHash, deleted) => {
+    ['custom', 100, ['Readest/Books/h/cover.png']],
+    [undefined, undefined, []],
+    // A purge clears the hash before the cloud delete runs (#9348).
+    [null, 200, ['Readest/Books/h/cover.png']],
+  ])('removes a feed cover it uploaded (coverHash %s, #9096)', async (coverHash, stamp, deleted) => {
     const url = buildFeedBookUrl('https://librivox.org/rss/latest_releases');
-    const feed = { ...makeBook(), url, uploadedAt: null, coverHash };
+    const feed = { ...makeBook(), url, uploadedAt: null, coverHash, coverUpdatedAt: stamp };
     await deleteBook(fs, feed, 'cloud');
     expect(deleteCloudFileMock.mock.calls.map(([key]) => key)).toEqual(deleted);
   });
