@@ -432,15 +432,22 @@ describe('BookOrbit bookshelf sync against the store', () => {
     });
   };
 
-  it('keeps progress saved by another window after it downloaded the book', async () => {
+  it.each([
+    'known',
+    'new',
+  ])('keeps progress saved by another window with a %s file hash', async (kind) => {
     enableSync();
     const hash = 'c3fb0267501e739bcaba03de24d1d974';
+    const source = 'bookorbit:ebook:42:101';
     const stub = makeBook({
-      hash,
+      hash: kind === 'known' ? hash : md5(source),
       title: "Alice's Adventures in Wonderland",
       author: 'Lewis Carroll',
       progress: [5, 100],
-      metadata: makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101', bookOrbitFileHash: hash }),
+      metadata: makeMeta({
+        bookOrbitSource: source,
+        bookOrbitFileHash: kind === 'known' ? hash : undefined,
+      }),
     });
     useLibraryStore.setState({ library: [stub], libraryLoaded: true });
     server.cards = [
@@ -448,16 +455,22 @@ describe('BookOrbit bookshelf sync against the store', () => {
         title: stub.title,
         authors: [stub.author],
         readingProgress: 12,
-        files: [{ id: 101, format: 'epub', role: 'primary', fileHash: hash }],
+        files: [{ id: 101, format: 'epub', role: 'primary' }],
       }),
     ];
+    server.hashes = new Map([[101, hash]]);
     const app = makeAppService();
     app.loadLibraryBooks = async () => [
       { ...stub, downloadedAt: 150, updatedAt: 200, progress: [37, 100] },
     ];
     await syncBookOrbitLibrary(app);
     expect(app.saveLibraryBooks).toHaveBeenCalledWith([
-      expect.objectContaining({ downloadedAt: 150, progress: [37, 100] }),
+      expect.objectContaining({
+        hash: stub.hash,
+        deletedAt: null,
+        downloadedAt: 150,
+        progress: [37, 100],
+      }),
     ]);
   });
 

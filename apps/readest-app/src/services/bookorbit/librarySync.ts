@@ -166,7 +166,7 @@ export const reconcileBookOrbitBooks = (input: {
 }): {
   upserts: Book[];
   tombstoneHashes: string[];
-  refreshed: Set<string>;
+  checkSaved: Set<string>;
   replacedPairs: Array<{ from: Book; to: Book }>;
 } => {
   const { cards, library, now } = input;
@@ -182,7 +182,7 @@ export const reconcileBookOrbitBooks = (input: {
   }
 
   const upserts: Book[] = [];
-  const refreshed = new Set<string>();
+  const checkSaved = new Set<string>();
   const tombstoneHashes: string[] = [];
   const seenBookIds = new Set<number>();
   const matchedHashes = new Set<string>();
@@ -284,7 +284,7 @@ export const reconcileBookOrbitBooks = (input: {
         existing.progress?.[0] !== progress?.[0] ||
         existing.progress?.[1] !== progress?.[1] ||
         existing.readingStatus !== nextStatus;
-      if (catalogOnly && readingChanged) refreshed.add(hash);
+      if (catalogOnly && readingChanged) checkSaved.add(hash);
       const rowChanged =
         existing.title !== title ||
         existing.author !== author ||
@@ -385,7 +385,7 @@ export const reconcileBookOrbitBooks = (input: {
     ({ from, to }) => !matchedHashes.has(from.hash) && from.hash !== to.hash,
   );
 
-  return { upserts, tombstoneHashes, replacedPairs, refreshed };
+  return { upserts, tombstoneHashes, replacedPairs, checkSaved };
 };
 
 export const downloadBookOrbitCover = async (
@@ -499,7 +499,8 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   }
 
   // Another window may have downloaded and read a catalog entry since this shelf loaded.
-  const saved = initial.refreshed.size ? await appService.loadLibraryBooks() : [];
+  for (const hash of initial.tombstoneHashes) initial.checkSaved.add(hash);
+  const saved = initial.checkSaved.size ? await appService.loadLibraryBooks() : [];
   const latestBo = useSettingsStore.getState().settings.bookorbit;
   if (gen !== syncGeneration || !latestBo?.enabled || !latestBo.syncLibrary) return;
 
@@ -507,7 +508,7 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   if (!live.libraryLoaded) return;
   const merged = new Map(live.library.map((book) => [book.hash, book]));
   for (const book of saved) {
-    if (!initial.refreshed.has(book.hash)) continue;
+    if (!initial.checkSaved.has(book.hash)) continue;
     const local = merged.get(book.hash);
     if (local && isBookOrbitOnly(local) && book.updatedAt > local.updatedAt) {
       merged.set(book.hash, book);
