@@ -9,7 +9,6 @@ import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { SettingsPanelPanelProp } from './SettingsDialog';
 import { saveViewSettings } from '@/helpers/settings';
 import { validateCSS, formatCSS } from '@/utils/css';
-import { getStyles } from '@/utils/style';
 import { BoxedList } from './primitives';
 
 type CSSType = 'book' | 'reader';
@@ -18,7 +17,7 @@ const MiscPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   const _ = useTranslation();
   const { appService, envConfig } = useEnv();
   const { settings } = useSettingsStore();
-  const { getView, getViewSettings, setViewSettings } = useReaderStore();
+  const { getViewSettings, setViewSettings } = useReaderStore();
   const viewSettings = getViewSettings(bookKey) || settings.globalViewSettings;
 
   const [draftContentStylesheet, setDraftContentStylesheet] = useState(viewSettings.userStylesheet);
@@ -90,19 +89,17 @@ const MiscPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     if (type === 'book') {
       setDraftContentStylesheet(formattedCSS);
       setDraftContentStylesheetSaved(true);
-      viewSettings.userStylesheet = formattedCSS;
     } else {
       setDraftUIStylesheet(formattedCSS);
       setDraftUIStylesheetSaved(true);
-      viewSettings.userUIStylesheet = formattedCSS;
     }
     // Only a book's own CSS (Apply to This Book) gets the clock it syncs on
     // (#8245). CSS for all books syncs with the settings, and file sync would
     // otherwise pin it on this book for every peer.
-    if (viewSettings.isGlobal === false) viewSettings.userStylesheetsUpdatedAt = Date.now();
-
-    setViewSettings(bookKey, { ...viewSettings });
-    getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings));
+    const bookSettings = getViewSettings(bookKey);
+    if (bookSettings?.isGlobal === false) {
+      setViewSettings(bookKey, { ...bookSettings, userStylesheetsUpdatedAt: Date.now() });
+    }
     saveViewSettings(
       envConfig,
       bookKey,
