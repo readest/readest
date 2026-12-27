@@ -299,16 +299,34 @@ describe('useCapturedTurn scroll-lock gate', () => {
     }
   });
 
-  test('keeps the captured pages when a section loads away from them (#9719)', () => {
-    const { unmount } = renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
-    const stabilize = (samePages: boolean) =>
-      act(() => h.renderer.dispatchEvent(new CustomEvent('stabilized', { detail: { samePages } })));
-    h.controller.invalidatePreparedCapture.mockClear();
-    stabilize(true);
-    expect(h.controller.invalidatePreparedCapture).not.toHaveBeenCalled();
-    stabilize(false);
-    expect(h.controller.invalidatePreparedCapture).toHaveBeenCalledOnce();
-    unmount();
+  test('keeps the captured pages when a section loads away from them (#9719)', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    const { useCapturedTurn: useFreshCapturedTurn } = await import(
+      '@/app/reader/hooks/useCapturedTurn'
+    );
+    const { NativePageTurn } = await import('@/app/reader/utils/nativePageTurn');
+    h.android = true;
+    h.hoveredBookKey = null;
+    h.renderer.getPageTurnKey = () => 'same-page';
+    const drop = vi.spyOn(NativePageTurn.prototype, 'invalidateNativePages');
+    const { unmount } = renderHook(() => useFreshCapturedTurn('book-1', { current: makeView() }));
+    const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+    try {
+      await settle();
+      for (const samePages of [true, false]) {
+        drop.mockClear();
+        h.controller.prepareCapture.mockClear();
+        h.renderer.dispatchEvent(new CustomEvent('stabilized', { detail: { samePages } }));
+        await settle();
+        expect(drop).toHaveBeenCalledTimes(samePages ? 0 : 1);
+        // A load stops the warm-up it comes in on, so the rest is captured now
+        expect(h.controller.prepareCapture).toHaveBeenCalledOnce();
+      }
+    } finally {
+      unmount();
+      drop.mockRestore();
+    }
   });
 
   test('drops a prepared capture on font reflow only for still-rendered documents', () => {
