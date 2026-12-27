@@ -8,9 +8,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 const SCRIPT = path.resolve(__dirname, '../../../scripts/nightly-testflight.sh');
 
 // A git hook (pre-push runs this suite) exports GIT_DIR and friends, which
-// would point every command below at the real repository.
+// would point every command below at the real repository. NEXT_RELEASE is set
+// on the Mac that runs the nightly.
 const baseEnv = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
+  Object.entries(process.env).filter(
+    ([name]) => !name.startsWith('GIT_') && name !== 'NEXT_RELEASE',
+  ),
 ) as NodeJS.ProcessEnv;
 
 const dirs: string[] = [];
@@ -114,12 +117,13 @@ describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', () => {
     expect(git(repo, 'status', '--porcelain', '--', 'apps')).toBe('');
   });
 
-  it('goes under the planned next release while main is still below it', () => {
-    const planned = fs.readFileSync(SCRIPT, 'utf8').match(/^NEXT_RELEASE=(\d+\.\d+\.\d+)$/m)?.[1];
-    expect(planned).toBeDefined();
-    const { run, releases } = setup('0.0.1');
-    expect(run().status).toBe(0);
-    expect(JSON.parse(releases()[0].args[2]).version).toBe(planned);
+  it('goes under NEXT_RELEASE until main reaches it', () => {
+    const { run, releases, origin } = setup();
+    expect(run({ NEXT_RELEASE: '1.2.10' }).status).toBe(0);
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'second');
+    expect(run({ NEXT_RELEASE: '1.2.3' }).status).toBe(0);
+    const versions = releases().map(({ args }) => JSON.parse(args[2]).version);
+    expect(versions).toEqual(['1.2.10', '1.2.4']);
   });
 
   it('skips a night with no new commits and builds again after one', () => {
