@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { IconType } from 'react-icons';
 import { MdCheckCircle, MdClose, MdError, MdInfo, MdWarning } from 'react-icons/md';
 import { useThemeStore } from '@/store/themeStore';
@@ -43,7 +43,7 @@ interface ToastDetail {
   className?: string;
   /** Runs when the toast's time is up, even if it was closed or replaced. */
   callback?: () => void;
-  /** A button, such as Undo. The toast then shows at the bottom, for 8 seconds. */
+  /** A button, such as Undo. The toast then shows for 8 seconds, an info one at the bottom. */
   action?: ToastAction;
 }
 
@@ -62,6 +62,8 @@ export const Toast = () => {
   const [toast, setToast] = useState<ToastDetail | null>(null);
   const [isActionFocused, setIsActionFocused] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+  // The toast whose action ran. Its button stays while the toast fades out.
+  const actedToastRef = useRef<ToastDetail | null>(null);
 
   const hide = (faded: ToastDetail) => {
     setIsVisible(false);
@@ -113,7 +115,8 @@ export const Toast = () => {
   } = toast;
   const { Icon, color } = TOAST_ICONS[toastType];
   // Not `toast-center`: daisyUI 5 pushes it off the start of a right-to-left screen.
-  const positionClass = toastAction
+  const isAtBottom = toastAction && toastType === 'info';
+  const positionClass = isAtBottom
     ? 'toast-bottom inset-x-0 mx-auto'
     : toastType === 'info'
       ? 'toast-middle inset-x-0 mx-auto'
@@ -136,7 +139,7 @@ export const Toast = () => {
         top: positionClass.includes('toast-top')
           ? `${(safeAreaInsets?.top || 0) + TOP_BAR_HEIGHT + TOAST_GAP}px`
           : undefined,
-        bottom: toastAction ? `${(safeAreaInsets?.bottom || 0) + TOAST_GAP}px` : undefined,
+        bottom: isAtBottom ? `${(safeAreaInsets?.bottom || 0) + TOAST_GAP}px` : undefined,
         // Keep a trailing toast clear of a right-side status strip (iPhone
         // Duo, #6307). Below `sm` the toast is centered, so leave `right`
         // unset there or it fights the centering.
@@ -154,7 +157,7 @@ export const Toast = () => {
         )}
       >
         {/* Icon, centered on the first line of the message */}
-        {!toastAction && (
+        {!isAtBottom && (
           <span
             className={clsx(
               'flex h-6 shrink-0 items-center sm:h-5',
@@ -171,11 +174,11 @@ export const Toast = () => {
           className={clsx(
             'max-h-[50vh] flex-1 overflow-y-auto',
             'font-sans text-base/6 font-medium sm:text-sm/5',
-            toastType === 'info'
-              ? toastAction
-                ? 'break-words'
-                : 'max-w-[60vw] truncate sm:max-w-[80vw]'
-              : 'min-w-[60vw] max-w-[80vw] whitespace-normal break-words sm:min-w-40 sm:max-w-80',
+            toastAction
+              ? 'break-words'
+              : toastType === 'info'
+                ? 'max-w-[60vw] truncate sm:max-w-[80vw]'
+                : 'min-w-[60vw] max-w-[80vw] whitespace-normal break-words sm:min-w-40 sm:max-w-80',
             messageClass,
           )}
         >
@@ -193,6 +196,8 @@ export const Toast = () => {
             onFocus={() => setIsActionFocused(true)}
             onBlur={() => setIsActionFocused(false)}
             onClick={() => {
+              if (actedToastRef.current === toast) return;
+              actedToastRef.current = toast;
               toastAction.onClick();
               hide(toast);
             }}
