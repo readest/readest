@@ -23,8 +23,8 @@ import {
 } from '@/services/opds/pseStream';
 import type { AppService } from '@/types/system';
 import type { SystemSettings } from '@/types/settings';
-import { isFeedBookUrl, parseFeedBookUrl } from '@/services/rss/feedBookUrl';
-import { openFeedBookDoc } from '@/services/rss/feedReader';
+import { isFeedBook, isFeedBookUrl, parseFeedBookUrl } from '@/services/rss/feedBookUrl';
+import { lacksArticle, openFeedBookDoc } from '@/services/rss/feedReader';
 import { computeBookNav, hydrateBookNav, isBookNavCacheCurrent, updateToc } from '@/services/nav';
 import {
   formatTitle,
@@ -41,6 +41,7 @@ import { BookData, useBookDataStore } from './bookDataStore';
 import { useLibraryStore } from './libraryStore';
 import { clearBookProgress, getBookProgress, setBookProgress } from './readerProgressStore';
 import { uniqueId } from '@/utils/misc';
+import { isStillOnPage } from '@/utils/positionTime';
 import { getWidePages, type WidePagesOptions } from '@/utils/spread';
 
 export interface ViewState {
@@ -292,7 +293,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     const booksData = useBookDataStore.getState().booksData;
     const bookData = booksData[id];
     // Only the first pane of a book has its look saved with the book.
-    const ownLook = reload && !isPrimary ? get().viewStates[key]?.viewSettings : null;
+    const ownLook = isPrimary ? null : get().viewStates[key]?.viewSettings;
     set((state) => ({
       viewStates: {
         ...state.viewStates,
@@ -690,6 +691,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     // it. Skip the bookDataStore write entirely when not primary to spare
     // its subscribers a re-render.
     if (viewState.isPrimary) {
+      const shown = getBookProgress(key)?.location;
       useBookDataStore.setState((state) => {
         const existing = state.booksData[id];
         if (!existing) return state;
@@ -698,6 +700,18 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           config?.location === location &&
           config.progress?.[0] === progress[0] &&
           config.progress?.[1] === progress[1]
+        )
+          return state;
+        // A synced position in a feed article this device can't get stays, for
+        // the other devices, until a page is turned here.
+        const { book, bookDoc } = existing;
+        if (
+          config?.location &&
+          book &&
+          isFeedBook(book) &&
+          bookDoc &&
+          lacksArticle(bookDoc, config.location) &&
+          (!shown || isStillOnPage(shown, location))
         )
           return state;
         return {

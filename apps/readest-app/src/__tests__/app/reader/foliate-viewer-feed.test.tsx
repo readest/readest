@@ -6,6 +6,8 @@ import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
 import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { slotForArticleId } from '@/services/rss/feedManifest';
+import { clearBookProgress, setBookProgress } from '@/store/readerProgressStore';
+import type { BookProgress } from '@/types/book';
 
 const { readerState, bookDataState, themeState, view } = vi.hoisted(() => {
   return {
@@ -152,6 +154,13 @@ describe('a feed synced from another device (#9348)', () => {
   it('opens at the start when the synced article is not here', async () => {
     await openFeed({ location: tuesday.cfi });
     expect(view.goToFraction).toHaveBeenCalledWith(0);
+  });
+
+  it('loads again at the page on show when the synced article is not here', async () => {
+    setBookProgress('feed-1', { location: monday.cfi } as BookProgress);
+    await openFeed({ location: tuesday.cfi });
+    clearBookProgress('feed-1');
+    expect(view.init).toHaveBeenCalledWith({ lastLocation: monday.cfi });
   });
 
   // The sync that deletes a highlight can finish before its article loads.

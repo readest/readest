@@ -80,6 +80,7 @@ vi.mock('@/services/sync/file/engine', () => ({
 vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveChanged: () => {} }));
 
 import { useFileSync } from '@/app/reader/hooks/useFileSync';
+import { eventDispatcher } from '@/utils/event';
 
 const remoteConfig = (location: string) =>
   buildRemotePayload(
@@ -152,10 +153,23 @@ describe('a feed article another device read first (#9348)', () => {
     expect(h.pushBookConfig).not.toHaveBeenCalled();
   });
 
-  test('keeps the position here when this device cannot get the article', async () => {
+  // Opening the book here is no reading: the last save wins in file sync.
+  test('stays put for an article this device cannot get, and keeps the position', async () => {
     renderHook(() => useFileSync('h1-view1'));
     await waitFor(() => expect(h.data.saveConfig).toHaveBeenCalled());
-    expect(h.data.config.location).toBe(monday.cfi);
     expect(h.view.goTo).not.toHaveBeenCalled();
+    expect(h.data.config.location).toBe(tuesday.cfi);
+    await eventDispatcher.dispatch('push-file-sync', { bookKey: 'h1-view1' });
+    await waitFor(() => expect(h.pushBookConfig).toHaveBeenCalled());
+    expect(h.pushBookConfig.mock.lastCall![1].location).toBe(tuesday.cfi);
+  });
+
+  test('goes to the kept position once a later update brings its article', async () => {
+    renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(h.data.saveConfig).toHaveBeenCalled());
+    h.showFeedUpdate.mockImplementation(arrive);
+    h.awaitsFeedUpdate.mockReturnValueOnce(true);
+    await eventDispatcher.dispatch('pull-file-sync', { bookKey: 'h1-view1' });
+    await waitFor(() => expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi));
   });
 });

@@ -87,7 +87,8 @@ export const saveArticles = async (
   capturedAt = Date.now(),
 ) => {
   const body = JSON.stringify({ capturedAt, articles } satisfies ArticleBatch);
-  await files.writeFile(`${dirOf(feedHash)}/${md5(body)}.json`, 'Books', body);
+  const path = `${dirOf(feedHash)}/${md5(body)}.json`;
+  await files.writeFile(path, 'Books', body, { atomic: true });
 };
 
 export const feedArticlesKind = (files: FeedFiles, feedHash: string): BookDataKind => ({
@@ -100,9 +101,11 @@ export const feedArticlesKind = (files: FeedFiles, feedHash: string): BookDataKi
   unitOf: (file) => (BATCH.test(file) ? file : null),
   hasLocal: (unit) => files.exists(`${dirOf(feedHash)}/${unit}`, 'Books'),
   async importUnit(unit, read) {
-    const body = await read(unit);
-    if (!body || !parseBatch(new TextDecoder().decode(body))) return false;
-    await files.writeFile(`${dirOf(feedHash)}/${unit}`, 'Books', body);
+    const bytes = await read(unit);
+    const body = bytes && new TextDecoder().decode(bytes);
+    if (!body || !parseBatch(body)) return false;
+    // Cut off halfway, it would never be fetched again. Only text can be atomic.
+    await files.writeFile(`${dirOf(feedHash)}/${unit}`, 'Books', body, { atomic: true });
     return true;
   },
 });

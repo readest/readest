@@ -620,6 +620,19 @@ export const useProgressSync = (bookKey: string) => {
     }
   };
 
+  // Whether a cloud place is in a feed article that an update can still bring.
+  const isComing = (location: BookConfig['location']) => {
+    const { book, bookDoc } = getBookData(bookKey) ?? {};
+    return (
+      !!location &&
+      !!book &&
+      isFeedBook(book) &&
+      !!bookDoc &&
+      lacksArticle(bookDoc, location) &&
+      awaitsFeedUpdate(bookKey, bookDoc)
+    );
+  };
+
   // Pull: proccess the pulled progress, and a push answered with another
   // device's newer row
   useEffect(() => {
@@ -633,6 +646,15 @@ export const useProgressSync = (bookKey: string) => {
     if (cloud && newer) cloudConfig.current = cloud;
     // A row this reader pushed itself is not news either.
     if (configPulled.current && cloud && newer && !pushedUpdatedAts.current.has(updatedAt)) {
+      awaitsArticle.current = isComing(cloud.location);
+      if (awaitsArticle.current) {
+        // Get the article and pull again, as after opening the book: until then
+        // no one can say which place is further on.
+        configPulled.current = false;
+        pullAttempt.current = 0;
+        void pullWithRetry();
+        return;
+      }
       // Follow a device that read on past where this reader last saw the
       // cloud. A re-save of that spot (another device opening the book) or a
       // rewind must not undo a move made here: send it again on the new row.
@@ -649,14 +671,7 @@ export const useProgressSync = (bookKey: string) => {
       if (updatedAt < (getConfig(bookKey)?.updatedAt ?? 0)) handleAutoSync();
     } else if (!configPulled.current) {
       // Get the article first, and push nothing meanwhile: the retry pulls again.
-      const { book, bookDoc } = getBookData(bookKey) ?? {};
-      awaitsArticle.current =
-        !!cloud?.location &&
-        !!book &&
-        isFeedBook(book) &&
-        !!bookDoc &&
-        lacksArticle(bookDoc, cloud.location) &&
-        awaitsFeedUpdate(bookKey, bookDoc);
+      awaitsArticle.current = isComing(cloud?.location);
       if (awaitsArticle.current) return;
       configPulled.current = true;
       // Pull succeeded — cancel any in-flight retry chain and reset the

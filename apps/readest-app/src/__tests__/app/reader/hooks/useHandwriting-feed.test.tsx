@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import * as CFI from 'foliate-js/epubcfi.js';
 
 import { useHandwriting } from '@/app/reader/hooks/useHandwriting';
+import { HandwritingService } from '@/services/handwriting/handwritingService';
 import { slotForArticleId } from '@/services/rss/feedManifest';
 
 const section = (guid: string) => {
@@ -13,6 +14,7 @@ const section = (guid: string) => {
 };
 const monday = section('monday');
 const tuesday = section('tuesday');
+const wednesday = section('wednesday');
 
 const h = vi.hoisted(() => ({
   place: vi.fn(),
@@ -67,6 +69,8 @@ afterEach(cleanup);
 
 // Drawn on another device, in an article this feed takes in while it is open.
 it('shows ink once its article is in the open feed (#9348)', async () => {
+  // Another editor has no undo history and no stroke under the pen.
+  const setEditor = vi.spyOn(HandwritingService.prototype, 'setEditor');
   const frameElement = document.createElement('div');
   const doc = { documentElement: { lang: 'en', dir: 'ltr' }, defaultView: { frameElement } };
   const renderer = Object.assign(document.createElement('div'), {
@@ -91,9 +95,14 @@ it('shows ink once its article is in the open feed (#9348)', async () => {
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(h.place).not.toHaveBeenCalled();
 
-  h.bookDoc.sections = [monday, tuesday];
+  h.bookDoc.sections = [monday, wednesday];
+  rerender();
+  expect(setEditor).not.toHaveBeenCalled();
+
+  h.bookDoc.sections = [monday, wednesday, tuesday];
   h.bookDoc.resolveCFI = () => ({ index: 1 });
   rerender();
+  expect(setEditor).toHaveBeenCalledOnce();
   await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(h.place).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }));
 });

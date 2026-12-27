@@ -180,8 +180,18 @@ export function useHandwriting(bookKey: string) {
   const booknotes = useBookConfig(bookKey)?.booknotes;
   const sections = bookDoc?.sections;
   useEffect(() => {
-    if (sections !== sectionsRef.current || !sameInkNotes(booknotes, booknotesRef.current))
-      reload();
+    const filed = sectionsRef.current ?? [];
+    sectionsRef.current = sections;
+    // New articles at the end leave the ink where it is, unless some waited for
+    // one of them. Reading it again drops the undo history and a stroke underway.
+    const waiting = editorRef.current!.pageKeys();
+    const isMoved =
+      sections !== filed &&
+      (filed.some(({ id }, i) => id !== sections?.[i]?.id) ||
+        !!sections
+          ?.slice(filed.length)
+          .some(({ id }) => waiting.includes(sectionPageKey(Number(id)))));
+    if (isMoved || !sameInkNotes(booknotes, booknotesRef.current)) reload();
   }, [booknotes, sections, reload]);
 
   // Write to the store on every committed edit, and to disk shortly after, so

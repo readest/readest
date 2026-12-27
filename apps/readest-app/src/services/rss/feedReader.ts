@@ -156,7 +156,7 @@ type Feed = Awaited<ReturnType<typeof loadFeed>>;
 interface FeedSource {
   feedHash: string;
   builtAt: number;
-  contents: string;
+  contents: [sectionId: string, html: string | undefined][];
   update: () => Promise<unknown>;
   load: () => Promise<Feed>;
   build: (feed: Feed) => Promise<BookDoc>;
@@ -168,8 +168,8 @@ const refreshes = new Map<string, Promise<unknown>>();
 // devices synced and what is new in the feed.
 const updates = new Map<string, { done: Promise<unknown>; at: number }>();
 
-const contentsOf = ({ manifest, articles }: Feed) =>
-  JSON.stringify(manifest.entries.map(({ id }) => [id, articles.get(id)?.html.length]));
+const contentsOf = ({ manifest, articles }: Feed): FeedSource['contents'] =>
+  manifest.entries.map(({ id, slot }) => [String(slot), articles.get(id)?.html]);
 
 /** Whether a CFI points into an article the open feed doesn't have. */
 export const lacksArticle = (bookDoc: BookDoc, cfi: string): boolean => {
@@ -199,7 +199,11 @@ export const updatedFeedBookDoc = async (bookDoc: BookDoc): Promise<BookDoc | nu
   if (!source) return null;
   await updates.get(source.feedHash)?.done;
   const feed = await source.load();
-  return contentsOf(feed) === source.contents ? null : source.build(feed);
+  const [now, before] = [contentsOf(feed), source.contents];
+  const isSame =
+    now.length === before.length &&
+    now.every(([id, html], i) => id === before[i]![0] && html === before[i]![1]);
+  return isSame ? null : source.build(feed);
 };
 
 /**
@@ -227,9 +231,15 @@ export const trackNewArticles = (bookDoc: BookDoc) => {
  */
 export const growFeedBookDoc = (bookDoc: BookDoc, updated: BookDoc): boolean => {
   const { sections, toc } = updated;
+  const before = new Map(sources.get(bookDoc)?.contents);
+  const now = new Map(sources.get(updated)?.contents);
   if (
     !bookDoc.sections.every(
-      ({ id, size }, i) => id === sections[i]?.id && size === sections[i]?.size,
+      ({ id, size }, i) =>
+        id === sections[i]?.id &&
+        size === sections[i]?.size &&
+        // An edit can leave the size as it was.
+        (before.get(id) ?? now.get(id)) === now.get(id),
     )
   ) {
     return false;

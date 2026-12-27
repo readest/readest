@@ -46,6 +46,12 @@ describe('a highlight in an article whose text is not the one it was made in', (
     expect(range.startContainer.parentElement).toBe(here.querySelectorAll('p')[2]);
   });
 
+  it('takes the last match when its old place is behind all text', async () => {
+    const html = '<section><p>words</p><p>words</p></section><p>- - - - -</p>';
+    const { range, here } = await resolve(html, 'words');
+    expect(range.startContainer.parentElement).toBe(here.querySelectorAll('p')[1]);
+  });
+
   it('stays where its CFI says while the text there is the same', async () => {
     const same = '<p>words</p><p>two words</p>';
     const { range, here } = await resolve(same, 'words', same);

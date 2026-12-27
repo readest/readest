@@ -163,6 +163,15 @@ describe('the Finished tag of a feed that got new articles', () => {
     expect(saveLibraryBooks).not.toHaveBeenCalled();
   });
 
+  it('leaves a status set while it was asking', async () => {
+    const book = await showWith({ readingStatus: 'finished', readingStatusUpdatedAt: 500 }, () => {
+      const { getBookByHash, setLibrary } = useLibraryStore.getState();
+      setLibrary([{ ...getBookByHash('feed')!, readingStatus: 'abandoned' }]);
+      return true;
+    });
+    expect(book.readingStatus).toBe('abandoned');
+  });
+
   it('goes by the last change of a book tagged without a time', async () => {
     const isNewSince = vi.fn(() => false);
     await showWith({ readingStatus: 'finished' }, isNewSince);

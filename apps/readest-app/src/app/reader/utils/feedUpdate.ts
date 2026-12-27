@@ -64,7 +64,10 @@ const showAndUntag = async (envConfig: EnvConfigType, id: string): Promise<boole
     book?.readingStatus === 'finished' &&
     (await isNewSince?.(book.readingStatusUpdatedAt ?? book.updatedAt))
   ) {
-    await updateBook(envConfig, withReadingStatus(getBookByHash(id) ?? book, undefined));
+    const latest = getBookByHash(id);
+    if (latest?.readingStatus === 'finished') {
+      await updateBook(envConfig, withReadingStatus(latest, undefined));
+    }
   }
   return shown;
 };

@@ -80,7 +80,8 @@ export const findPageTextRange = (
   let start = haystack.indexOf(needle);
   if (start < 0) return null;
   if (near) {
-    const at = positions.findIndex(({ node, offset }) => near.comparePoint(node, offset) >= 0);
+    const from = positions.findIndex(({ node, offset }) => near.comparePoint(node, offset) >= 0);
+    const at = from < 0 ? positions.length : from;
     for (let next = start; next >= 0; next = haystack.indexOf(needle, next + 1)) {
       if (Math.abs(next - at) < Math.abs(start - at)) start = next;
     }

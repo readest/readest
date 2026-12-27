@@ -480,6 +480,9 @@ export const useFileSync = (bookKey: string) => {
       });
       handleSyncError(kind, 'file sync pull failed', error);
     };
+    // Kept by an earlier pull, though the view couldn't go there.
+    const stored = getConfig(bookKey)?.location;
+    const unshown = isMissing(stored) ? stored : undefined;
     const pulled: {
       kind: FileSyncBackendKind;
       wantProgress: boolean;
@@ -528,9 +531,8 @@ export const useFileSync = (bookKey: string) => {
       try {
         if (remote) {
           const { config: merged, notes } = mergeBookConfig(before, remote);
-          // Mask opt-outs before the next backend can inherit their data, and a
-          // position in a feed article this device can't get.
-          if (!wantProgress || isMissing(merged.location)) {
+          // Mask opt-outs before the next backend can inherit their data.
+          if (!wantProgress) {
             merged.progress = before.progress;
             merged.location = before.location;
             merged.xpointer = before.xpointer;
@@ -604,13 +606,17 @@ export const useFileSync = (bookKey: string) => {
     // reopened, while the hint below already claimed the progress had been
     // applied (#5883). `working` is masked per backend, so this is skipped when
     // every pulling backend opted out of progress.
-    if (remoteProgressApplied(config.location, working.location)) {
+    // A position in a feed article this device can't get is kept for the others.
+    if (
+      remoteProgressApplied(config.location, working.location) ||
+      (unshown && unshown === working.location)
+    ) {
       const view = getView(bookKey);
       // Don't yank the view while previewing a deep-link target — the user came
       // here to look at a specific annotation. The merged config is already
       // stored, so the next open resolves to the synced position normally.
       const previewing = useReaderStore.getState().getViewState(bookKey)?.previewMode;
-      if (view && !previewing) {
+      if (view && !previewing && !isMissing(working.location)) {
         // `view.goTo` swallows its own resolution failures, so an unresolvable
         // remote CFI leaves the reader where it is instead of throwing here.
         await view.goTo(working.location!);

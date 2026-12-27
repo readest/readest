@@ -1296,6 +1296,33 @@ describe('a feed article another device read first (#9348)', () => {
     expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi);
   });
 
+  // Another device reads on while the book is open here.
+  test('follows the answer to a push once its article is here', async () => {
+    h.state.syncedConfigs = [{ bookHash: 'h1', location: monday.cfi, updatedAt: 900 }];
+    const { rerender } = renderHook(() => useProgressSync('h1-view1'));
+    await flushAutoSync();
+    const [pulls, pushes] = [pullCallCount(), pushCallCount()];
+    expect(pushes).toBe(1);
+
+    let finish!: (shown: boolean) => void;
+    h.showFeedUpdate.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    h.awaitsFeedUpdate.mockReturnValueOnce(true);
+    h.state.syncedConfigs = readTuesday;
+    rerender();
+    await advance(60_000);
+    expect(h.view.goTo).not.toHaveBeenCalled();
+    expect(pushCallCount()).toBe(pushes);
+
+    bookDoc.sections = [monday, tuesday];
+    finish(true);
+    await advance(0);
+    expect(pullCallCount()).toBe(pulls + 1);
+    h.state.syncedConfigs = [...readTuesday];
+    rerender();
+    await advance(0);
+    expect(h.view.goTo).toHaveBeenCalledWith(tuesday.cfi);
+  });
+
   test('leaves the rest to the new viewer when the book loads again', async () => {
     h.showFeedUpdate.mockResolvedValue(false);
     h.awaitsFeedUpdate.mockReturnValueOnce(true);
@@ -1371,10 +1398,13 @@ describe('a feed article another device read first (#9348)', () => {
     rerender();
     await advance(0);
     expect(h.view.goTo).not.toHaveBeenCalled();
+    // And what is read here from now on is sent as ever.
+    await flushAutoSync();
+    const pushes = pushCallCount();
     h.state.progress = { location: 'next-page' };
     rerender();
     await flushAutoSync();
-    expect(h.syncConfigsMock).toHaveBeenCalled();
+    expect(pushCallCount()).toBe(pushes + 1);
   });
 });
 

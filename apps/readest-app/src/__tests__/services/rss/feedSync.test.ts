@@ -187,6 +187,23 @@ describe('a feed on two devices', () => {
     }
   });
 
+  // Cut off halfway, it would be there for good: nothing fetches it again.
+  it('writes a batch whole or not at all, its own and one from another device', async () => {
+    const cloud = makeCloud();
+    await open(makeDevice(), [post(1)], [cloud.destination]);
+    await settle(cloud, 1);
+    const device = makeDevice();
+    const write = vi.spyOn(device.appService, 'writeFile');
+    await open(device, [post(2)], [cloud.destination]);
+    await settle(cloud, 2);
+    const batches = write.mock.calls.filter(([path]) => /articles\/[0-9a-f]{32}\.json$/.test(path));
+    expect(batches).toHaveLength(2);
+    // Only text can be written that way.
+    for (const batch of batches) {
+      expect(batch).toEqual([expect.any(String), 'Books', expect.any(String), { atomic: true }]);
+    }
+  });
+
   it('a bad batch is left out', async () => {
     const cloud = makeCloud();
     const name = `${'0'.repeat(32)}.json`;
@@ -251,6 +268,28 @@ describe('an article that arrives while the book is open', () => {
     await updatedFeedBookDoc(await open(device, [], [], offline));
     const doc = await open(device, [post(1)], []);
     expect(growFeedBookDoc(doc, (await updatedFeedBookDoc(doc))!)).toBe(false);
+  });
+
+  it.each([
+    ['alone', 1],
+    ['with a new one', 2],
+  ])('is loaded again for an earlier text from another device, %s', async (_name, last) => {
+    const cloud = makeCloud();
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1000);
+    await open(makeDevice(), [{ ...post(1), text: 'teh words' }], [cloud.destination]);
+    await settle(cloud, 1);
+    now.mockReturnValue(2000);
+    const device = makeDevice();
+    await updatedFeedBookDoc(await open(device, [{ ...post(1), text: 'the words' }], []));
+    now.mockRestore();
+    const doc = await open(device, range(1, last), [cloud.destination]);
+    expect(await textOf(doc, 'post-1')).toContain('the words');
+    // As long as the one it replaces.
+    const updated = await updatedFeedBookDoc(doc);
+    expect(updated).not.toBeNull();
+    expect(await textOf(updated!, 'post-1')).toContain('teh words');
+    expect(growFeedBookDoc(doc, updated!)).toBe(false);
   });
 
   it('is fetched for a position another device read on to, once', async () => {
