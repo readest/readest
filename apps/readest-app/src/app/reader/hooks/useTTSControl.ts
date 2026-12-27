@@ -1166,7 +1166,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   );
 
   // The book's narration can't be used, and another voice has started (#9711).
-  const tellNarrationProblem = (ttsController: TTSController) => {
+  const tellNarrationProblem = (
+    ttsController: TTSController,
+    playsAudiobook = ttsController.narrationActive,
+  ) => {
     const problem = ttsController.narrationProblem;
     if (!problem) return;
     if (isLastingNarrationProblem(problem)) {
@@ -1175,10 +1178,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       if (toldNarrationProblems.has(told)) return;
       toldNarrationProblems.add(told);
     }
-    const canRetry = isPassingNarrationProblem(problem) && !ttsController.narrationActive;
+    const canRetry = isPassingNarrationProblem(problem) && !playsAudiobook;
     eventDispatcher.dispatch('toast', {
       type: 'warning',
-      message: getNarrationProblemMessage(_, problem, ttsController.narrationActive),
+      message: getNarrationProblemMessage(_, problem, playsAudiobook),
       ...(canRetry
         ? { action: { label: _('Retry'), onClick: () => retryNarration(ttsController) } }
         : {}),
@@ -1192,7 +1195,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     if (ttsControllerRef.current !== ttsController || !ttsController.isViewAttached) return;
     if (voicePickRef.current !== voicePick) return;
     if (found) handleSetVoice(MEDIA_OVERLAY_VOICE_ID, ttsController.ttsLang);
-    else tellNarrationProblem(ttsController);
+    tellNarrationProblem(ttsController, found);
   };
 
   // handleTTSSpeak / handleTTSStop (plain functions, registered once at mount via closure)

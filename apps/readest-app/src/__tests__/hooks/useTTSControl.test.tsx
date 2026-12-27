@@ -4020,7 +4020,10 @@ describe('useTTSControl narration that cannot be used (#9711)', () => {
     expect(controller.setVoice).not.toHaveBeenCalled();
     expect(toasts).toHaveLength(2);
 
-    controller.retryNarration.mockResolvedValue(true);
+    controller.retryNarration.mockImplementation(async () => {
+      controller.narrationProblem = null;
+      return true;
+    });
     await pressRetry();
     expect(controller.setVoice).toHaveBeenCalledWith('media-overlay', 'en');
     expect(toasts).toHaveLength(2);
@@ -4040,6 +4043,25 @@ describe('useTTSControl narration that cannot be used (#9711)', () => {
     await pressRetry();
     expect(closed.setVoice).not.toHaveBeenCalled();
     expect(toasts).toHaveLength(1);
+  });
+
+  it('says that a retry found the audiobook, but without highlights', async () => {
+    // Its own audiobook: the reason is said once for each.
+    (mockBookData as { config?: unknown }).config = { audiobook: { createdAt: 9734 } };
+    narrationState.problem = 'abs-unreachable';
+    render(<Harness />);
+    const controller = await start();
+    controller.retryNarration.mockImplementation(async () => {
+      controller.narrationProblem = 'other-length';
+      return true;
+    });
+    await pressRetry();
+    expect(controller.setVoice).toHaveBeenCalledOnce();
+    expect(toasts.at(-1)).toEqual({
+      type: 'warning',
+      message:
+        "Playing the audiobook without text highlighting\nThe audiobook's length doesn't match this book's narration",
+    });
   });
 
   it('keeps a voice picked while the retry was looking', async () => {

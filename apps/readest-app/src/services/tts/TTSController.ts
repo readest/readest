@@ -882,10 +882,10 @@ export class TTSController extends EventTarget {
   }
 
   // Looks for the recording again. The voice reading now goes on: once this is
-  // true, setVoice() can switch to the narrator.
+  // true, setVoice() can switch to the narrator, or to the mapped chapters.
   async retryNarration(): Promise<boolean> {
     await this.#findOverlayRecording(Promise.resolve(false), true);
-    if (!this.#overlayRecording || !this.#attached) return false;
+    if (!this.narrationAvailable) return false;
     this.#attachNarrationSource(this.view.book);
     return true;
   }

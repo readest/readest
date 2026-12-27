@@ -2000,6 +2000,25 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
     expect(setSection.mock.calls.at(-1)![0]!.pars.map((p) => p.clipBegin)).toEqual([20, 23]);
   });
 
+  test('a retry plays the mapped chapters when the audiobook has another length', async () => {
+    const appService = { openFile: vi.fn() } as unknown as AppService;
+    const controller = new TTSController(appService, makeStrippedPairedView());
+    const attachSource = vi.spyOn(controller.ttsMediaOverlayClient, 'attachSource');
+    controller.pairedAudiobook = BOOKORBIT_PAIRED_AUDIOBOOK;
+    controller.loadOverlayRecording = async () => 'bookorbit-unreachable';
+    await controller.init();
+    await controller.initViewTTS(1);
+    expect(attachSource).not.toHaveBeenCalled();
+
+    controller.loadOverlayRecording = async () => 'other-length';
+    expect(await controller.retryNarration()).toBe(true);
+    expect(attachSource).toHaveBeenCalledWith(expect.objectContaining({ textHighlight: false }));
+
+    await controller.setVoice(MEDIA_OVERLAY_VOICE_ID, 'en');
+    expect(controller.narrationActive).toBe(true);
+    expect(controller.narrationProblem).toBe('other-length');
+  });
+
   test('uses loopback media proxy for multi-file local tracks on desktop Tauri only when all tracks resolve', async () => {
     const view = makeStrippedPairedView();
     const appService = {
