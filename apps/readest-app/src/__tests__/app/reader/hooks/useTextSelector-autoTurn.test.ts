@@ -65,13 +65,14 @@ import { trimSelectionToPage } from '@/utils/sel';
 type Handlers = ReturnType<typeof setup>['result'];
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
+const published = vi.fn();
 const setup = (contentInsets = ZERO_INSETS) => {
   const noop = vi.fn();
   return renderHook(() =>
     useTextSelector(
       'book-1',
       contentInsets,
-      noop,
+      published,
       noop,
       noop,
       vi.fn(async () => ''),
@@ -488,6 +489,9 @@ describe('a drag that ends past the page on screen', () => {
     result.current.handleSelectionchange(doc, 0);
     result.current.handleSelectionHandleDrag(false);
     expect(currentSel!.toString()).toBe(SHOWN);
+    // Android draws no handles on a selection set from script: Readest's own do.
+    await advance();
+    expect(published.mock.lastCall?.[0].handlesSuppressed).toBe(true);
   });
 
   test('a selection made without dragging keeps its end', async () => {

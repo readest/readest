@@ -656,8 +656,9 @@ const getPageRect = (doc: Document): DOMRect | null => {
 
 // Where a drag from `anchor` to `focus` ends on the page on screen. Beside a line,
 // or just past the last one, the browser finds text of the next page, which would
-// be selected unseen (#9750).
-export const endDragOnPage = (doc: Document, anchor: Caret, focus: Caret): Caret => {
+// be selected unseen (#9750). A word that the end of the page cuts stays whole,
+// except in Chinese and Japanese, where characters are picked one by one.
+const endDragOnPage = (doc: Document, anchor: Caret, focus: Caret): Caret => {
   const page = getPageRect(doc);
   if (!page) return focus;
   const char = doc.createRange();
@@ -695,16 +696,25 @@ export const endDragOnPage = (doc: Document, anchor: Caret, focus: Caret): Caret
     for (let i = from; i < to; i++) {
       const at = forward ? to - 1 - (i - from) : i;
       if (!text.data[at]!.trim()) continue;
-      if (isShown(text, at)) return passed ? { node: text, offset: forward ? at + 1 : at } : focus;
-      passed = true;
+      if (!isShown(text, at)) {
+        passed = true;
+        continue;
+      }
+      if (!passed) return focus;
+      const end = forward ? at + 1 : at;
+      if (isCJKStr(text.data[at]!)) return { node: text, offset: end };
+      const word = doc.createRange();
+      word.selectNodeContents(text);
+      if (forward) word.setEnd(text, end);
+      else word.setStart(text, end);
+      snapRangeToWords(word);
+      return { node: text, offset: forward ? word.endOffset : word.startOffset };
     }
   }
   return focus;
 };
 
-// End a dragged selection on the page on screen. A word that the end of the page
-// cuts stays whole, except in Chinese and Japanese, where characters are picked
-// one by one. Returns whether the selection was cut.
+// End a dragged selection on the page on screen. Returns whether it was cut.
 export const trimSelectionToPage = (sel: Selection): boolean => {
   const { anchorNode, anchorOffset, focusNode, focusOffset } = sel;
   const doc = anchorNode?.ownerDocument;
@@ -712,15 +722,20 @@ export const trimSelectionToPage = (sel: Selection): boolean => {
   const focus = { node: focusNode, offset: focusOffset };
   const { node, offset } = endDragOnPage(doc, { node: anchorNode, offset: anchorOffset }, focus);
   if (node === focusNode && offset === focusOffset) return false;
-  const word = doc.createRange();
-  word.selectNodeContents(node);
-  const { endContainer, endOffset } = sel.getRangeAt(0);
-  const forward = endContainer === focusNode && endOffset === focusOffset;
-  if (forward) word.setEnd(node, offset);
-  else word.setStart(node, offset);
-  if (!isCJKStr(node.textContent![forward ? offset - 1 : offset]!)) snapRangeToWords(word);
-  sel.setBaseAndExtent(anchorNode, anchorOffset, node, forward ? word.endOffset : word.startOffset);
+  sel.setBaseAndExtent(anchorNode, anchorOffset, node, offset);
   return true;
+};
+
+// Snap the range of one of Readest's own drags to words, and end it on the page on
+// screen. `forward`: the drag's end is the end of the range.
+export const snapDragToWords = (range: Range, forward: boolean): void => {
+  snapRangeToWords(range);
+  const start = { node: range.startContainer, offset: range.startOffset };
+  const end = { node: range.endContainer, offset: range.endOffset };
+  const doc = range.startContainer.ownerDocument!;
+  const { node, offset } = endDragOnPage(doc, forward ? start : end, forward ? end : start);
+  if (forward) range.setEnd(node, offset);
+  else range.setStart(node, offset);
 };
 
 // Android ships ICU without its Chinese dictionary, so Intl.Segmenter and the
@@ -1161,18 +1176,16 @@ export const rangeFromAnchorToPoint = (
   }
   if (!pointNode) return null;
   const range = doc.createRange();
+  let forward: boolean;
   try {
-    const anchor = { node: anchorNode, offset: anchorOffset };
-    const end = endDragOnPage(doc, anchor, { node: pointNode, offset: pointOffset });
-    pointNode = end.node;
-    pointOffset = end.offset;
     const anchorPoint = doc.createRange();
     anchorPoint.setStart(anchorNode, anchorOffset);
     anchorPoint.collapse(true);
     const caretPoint = doc.createRange();
     caretPoint.setStart(pointNode, pointOffset);
     caretPoint.collapse(true);
-    if (anchorPoint.compareBoundaryPoints(Range.START_TO_START, caretPoint) <= 0) {
+    forward = anchorPoint.compareBoundaryPoints(Range.START_TO_START, caretPoint) <= 0;
+    if (forward) {
       range.setStart(anchorNode, anchorOffset);
       range.setEnd(pointNode, pointOffset);
     } else {
@@ -1183,7 +1196,7 @@ export const rangeFromAnchorToPoint = (
     return null;
   }
   if (range.collapsed) return null;
-  snapRangeToWords(range);
+  snapDragToWords(range, forward);
   return range;
 };
 

@@ -119,3 +119,21 @@ it("Readest's own handles don't reach the next page either", async () => {
   const range = rangeFromAnchorToPoint(doc, text, 4, x, y)!;
   expect([range.startOffset, range.endOffset]).toEqual([4, last + 1]);
 });
+
+it("Readest's own handles leave the hidden half of a Chinese word", async () => {
+  // Moving the text by one character moves the end of the page into a word.
+  const ends: string[] = [];
+  for (const style of ['', 'text-indent: 20px']) {
+    const { doc, text } = await open('中国'.repeat(10), style);
+    const { last } = shown(doc, text);
+    ends.push(text.data[last]!);
+    const char = doc.createRange();
+    char.setStart(text, last);
+    char.setEnd(text, last + 1);
+    const { right, top, bottom } = char.getBoundingClientRect();
+    const range = rangeFromAnchorToPoint(doc, text, 4, right - 2, (top + bottom) / 2)!;
+    expect([range.startOffset, range.endOffset]).toEqual([4, last + 1]);
+    view!.remove();
+  }
+  expect(ends.sort()).toEqual(['中', '国']);
+});
