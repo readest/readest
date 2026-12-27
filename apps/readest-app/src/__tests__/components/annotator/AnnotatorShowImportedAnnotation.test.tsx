@@ -187,7 +187,6 @@ vi.mock('@/app/reader/hooks/useTextSelector', () => ({
     return {
       isTextSelected: h.isTextSelected,
       isInstantAnnotating: { current: false },
-      isAutoTurning: { current: false },
       handleScroll: vi.fn(),
       handleTouchStart: vi.fn(),
       handleTouchMove: vi.fn(),
