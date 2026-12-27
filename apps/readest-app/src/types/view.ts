@@ -122,7 +122,7 @@ export interface Renderer extends HTMLElement {
 type GoToTarget = string | number | { fraction: number };
 
 // The list a step walks through. Steps through one list in a row make a run.
-export type StepKind = 'search' | 'booknotes' | 'slider';
+export type StepKind = 'search' | 'booknotes' | 'slider' | 'xray';
 
 export interface FoliateView extends HTMLElement {
   open: (book: BookDoc) => Promise<void>;
@@ -132,8 +132,8 @@ export interface FoliateView extends HTMLElement {
   // asked for (a TOC entry, a bookmark, a search result), never for one that
   // runs on its own (restoring the position, sync, read aloud).
   // `step`: one jump in a run the reader makes in a row through one list
-  // (search results, annotations, the progress slider). A run keeps one
-  // history entry, so Back returns to where it started (see wrappedFoliateView).
+  // (search results, annotations, X-Ray quotes, the progress slider). A run
+  // keeps one history entry, so Back returns to where it started (see wrappedFoliateView).
   goTo: (target: GoToTarget, options?: { focus?: boolean; step?: StepKind }) => void;
   goToFraction: (fraction: number) => void;
   // Back and Forward go here (foliate's popstate), without a history push.
