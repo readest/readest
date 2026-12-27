@@ -340,8 +340,8 @@
             <!-- tauri-file-associations. AUTO-GENERATED. DO NOT REMOVE. -->
         </activity>
 
-        <!-- The launcher entries live on aliases so MainActivity.onCreate() can
-             switch e-ink devices to the monochrome icon without changing the
+        <!-- The launcher entries live on aliases so MainActivity can switch
+             e-ink devices to the monochrome icon without changing the
              color icon for other devices. File associations and deep links stay
              on MainActivity. -->
         <activity-alias

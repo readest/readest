@@ -395,7 +395,9 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
 
     // The launcher entries live on activity aliases so e-ink hardware uses the
     // monochrome icon while other devices keep the color application icon. The
-    // enabled state persists, so only the first launch on a device writes it.
+    // enabled state persists, so only the first exit on a device writes it. Call it
+    // when the user backs out of Readest, not while it is open: Android closes the
+    // task of an alias that is disabled, and the launcher starts Readest through one.
     private fun syncEinkLauncherAlias() {
         val pkg = packageName
         val defaultAlias = ComponentName(pkg, "$pkg.LauncherDefault")
@@ -490,7 +492,6 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
         }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        syncEinkLauncherAlias()
         installEinkLoadingDots()
         NativeBridgePlugin.replaceDestroyed(this, recreated = savedInstanceState != null)
 
@@ -518,6 +519,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
                             null
                         )
                     } else {
+                        syncEinkLauncherAlias()
                         finish()
                     }
                 }
@@ -534,6 +536,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
                             null
                         )
                     } else {
+                        syncEinkLauncherAlias()
                         isEnabled = false
                         onBackPressedDispatcher.onBackPressed()
                     }
