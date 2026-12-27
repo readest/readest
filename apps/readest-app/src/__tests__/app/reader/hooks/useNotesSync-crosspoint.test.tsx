@@ -98,6 +98,8 @@ vi.mock('@/utils/crosspointClipping', () => ({
   }),
 }));
 
+vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveChanged: () => {} }));
+
 import { useNotesSync } from '@/app/reader/hooks/useNotesSync';
 
 const pushed = () => (h.syncNotesMock.mock.calls.at(-1) as unknown as [BookNote[]])[0];
