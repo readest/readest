@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ViewSettings } from '@/types/book';
 import { Insets } from '@/types/misc';
 import { useReaderStore } from '@/store/readerStore';
 import { focusCaretWindowPos } from '@/utils/sel';
@@ -15,8 +16,9 @@ const CORNER_FRACTION = 0.15;
 const CORNER_MAX_PX = 50;
 // Text is never part of the zone: a selection that ends at the last character of
 // the page (always the end of the line in Chinese and Japanese) keeps the page
-// (#9750). With smaller margins than this, only the rim of the page is left, less
-// than half a character.
+// (#9750). Without a margin past the last line, only this rim of the page is left,
+// less than half a line. The ends of the lines get none: a character is selected
+// from its middle on, and that can be as close to the edge.
 const CORNER_MIN_MARGIN_PX = 8;
 
 // 'br' ends the page and turns on, 'tl' begins it and turns back. Named for a
@@ -38,16 +40,22 @@ export interface AutoTurnControls {
 // horizontal axis: a right-to-left book (vertical-rl too, which viewSettings.rtl
 // also covers) ends its page at the bottom-left. A point past the page's edges
 // counts as on them, so a pointer pushed off the page at the corner is in it.
-const cornerAt = (point: Point, page: DOMRect, margins: Insets, rtl: boolean): Corner | null => {
+const cornerAt = (
+  point: Point,
+  page: DOMRect,
+  margins: Insets,
+  { rtl, vertical }: Pick<ViewSettings, 'rtl' | 'vertical'>,
+): Corner | null => {
   const { width: w, height: h } = page;
   const x = Math.min(Math.max(point.x - page.left, 0), w);
   const y = Math.min(Math.max(point.y - page.top, 0), h);
-  const margin = (px: number) => Math.max(px, CORNER_MIN_MARGIN_PX);
+  const rimX = vertical ? CORNER_MIN_MARGIN_PX : 0;
+  const rimY = vertical ? 0 : CORNER_MIN_MARGIN_PX;
   const onText =
-    x > margin(margins.left) &&
-    x < w - margin(margins.right) &&
-    y > margin(margins.top) &&
-    y < h - margin(margins.bottom);
+    x > Math.max(margins.left, rimX) &&
+    x < w - Math.max(margins.right, rimX) &&
+    y > Math.max(margins.top, rimY) &&
+    y < h - Math.max(margins.bottom, rimY);
   if (onText) return null;
   const rx = Math.min(w * CORNER_FRACTION, CORNER_MAX_PX);
   const ry = Math.min(h * CORNER_FRACTION, CORNER_MAX_PX);
@@ -132,7 +140,8 @@ export const useAutoPageTurn = (bookKey: string, contentInsets: Insets = ZERO_IN
 
   const cornerAtPoint = (point: Point | null): Corner | null => {
     const page = point && getReadingAreaRect(bookKey);
-    return page ? cornerAt(point, page, contentInsets, !!getViewSettings(bookKey)?.rtl) : null;
+    const viewSettings = getViewSettings(bookKey);
+    return page && viewSettings ? cornerAt(point, page, contentInsets, viewSettings) : null;
   };
 
   const clearTimer = () => {

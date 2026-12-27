@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 
 const DWELL_MS = 1000;
-// The mocked page is 1000x1000 with no margins, where the outer 8px of the
-// corner count: (995,995) is in the bottom-right one and (5,5) in the top-left.
+// The mocked page is 1000x1000 with no margins, where only the 8px below and
+// above the lines count: (995,995) is in the bottom-right corner and (5,5) in the
+// top-left one.
 const VW = 1000;
 
 const h = vi.hoisted(() => ({
@@ -13,7 +14,7 @@ const h = vi.hoisted(() => ({
     prev: vi.fn(),
     renderer: { containerPosition: 100 },
   },
-  viewSettings: { rtl: false } as { rtl: boolean },
+  viewSettings: { rtl: false } as { rtl: boolean; vertical?: boolean },
 }));
 
 vi.mock('@/store/readerStore', () => ({
@@ -212,9 +213,17 @@ describe('only a hold in the page corner turns the page (#9750)', () => {
   });
 
   test('without margins, holding the last character keeps the page', async () => {
-    // An 18px character in the very corner; only the rim around it is left.
-    expect(await holdAt(381, 835, ZERO_INSETS)).toEqual(NOTHING);
-    expect(await holdAt(385, 839, ZERO_INSETS)).toEqual({ marked: true, next: 1, prev: 0 });
+    // An 18px character in the very corner. It is selected from its middle on, at
+    // the very end of the line; only the rim below the line is left to turn from.
+    expect(await holdAt(381, 830, ZERO_INSETS)).toEqual(NOTHING);
+    expect(await holdAt(389, 830, ZERO_INSETS)).toEqual(NOTHING);
+    expect(await holdAt(389, 839, ZERO_INSETS)).toEqual({ marked: true, next: 1, prev: 0 });
+  });
+
+  test('and in a vertical book, where the last line is at the left edge', async () => {
+    h.viewSettings = { rtl: true, vertical: true };
+    expect(await holdAt(14, 843, ZERO_INSETS)).toEqual(NOTHING);
+    expect(await holdAt(5, 843, ZERO_INSETS)).toEqual({ marked: true, next: 1, prev: 0 });
   });
 
   test('the corner does not grow with the page', async () => {
