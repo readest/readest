@@ -803,7 +803,13 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     // Coalesce the renderer's noisy lifecycle into one post-paint capture and
     // discard any result whose generation changed while native work ran.
     const handleCapturedSurfaceChange = (event: Event) => {
-      if (observeRenderedSurfaces() || event.type !== 'relocate') invalidatePagePixels();
+      const drawn = observeRenderedSurfaces();
+      // A section loaded in the background, away from the captured pages
+      if ((event as CustomEvent).detail?.samePages) {
+        schedulePreparedCapture();
+        return;
+      }
+      if (drawn || event.type !== 'relocate') invalidatePagePixels();
       invalidateAndSchedulePreparedCapture();
     };
     observeRenderedSurfaces();

@@ -299,6 +299,18 @@ describe('useCapturedTurn scroll-lock gate', () => {
     }
   });
 
+  test('keeps the captured pages when a section loads away from them (#9719)', () => {
+    const { unmount } = renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
+    const stabilize = (samePages: boolean) =>
+      act(() => h.renderer.dispatchEvent(new CustomEvent('stabilized', { detail: { samePages } })));
+    h.controller.invalidatePreparedCapture.mockClear();
+    stabilize(true);
+    expect(h.controller.invalidatePreparedCapture).not.toHaveBeenCalled();
+    stabilize(false);
+    expect(h.controller.invalidatePreparedCapture).toHaveBeenCalledOnce();
+    unmount();
+  });
+
   test('drops a prepared capture on font reflow only for still-rendered documents', () => {
     const firstFonts = new EventTarget() as FontFaceSet;
     const nextFonts = new EventTarget() as FontFaceSet;
