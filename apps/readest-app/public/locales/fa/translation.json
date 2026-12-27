@@ -3348,5 +3348,8 @@
   "The audiobook's length doesn't match this book's narration": "مدت کتاب صوتی با روایت این کتاب مطابقت ندارد",
   "The audiobook's format can't be played on this device": "قالب کتاب صوتی در این دستگاه قابل پخش نیست",
   "{{title}} + {{count}} more_one": "{{title}} + {{count}} کتاب دیگر",
-  "{{title}} + {{count}} more_other": "{{title}} + {{count}} کتاب دیگر"
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} کتاب دیگر",
+  "Highlights with notes are kept": "برجسته‌های دارای یادداشت نگه داشته می‌شوند",
+  "{{count}} highlights deleted_one": "{{count}} برجسته حذف شد",
+  "{{count}} highlights deleted_other": "{{count}} برجسته حذف شد"
 }

@@ -3431,5 +3431,9 @@
   "The audiobook's format can't be played on this device": "O formato do audiolivro não pode ser reproduzido neste dispositivo",
   "{{title}} + {{count}} more_one": "{{title}} + {{count}} outro",
   "{{title}} + {{count}} more_many": "{{title}} + {{count}} outros",
-  "{{title}} + {{count}} more_other": "{{title}} + {{count}} outros"
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} outros",
+  "Highlights with notes are kept": "Os destaques com notas são mantidos",
+  "{{count}} highlights deleted_one": "{{count}} destaque excluído",
+  "{{count}} highlights deleted_many": "{{count}} destaques excluídos",
+  "{{count}} highlights deleted_other": "{{count}} destaques excluídos"
 }

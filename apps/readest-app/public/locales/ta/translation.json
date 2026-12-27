@@ -3348,5 +3348,8 @@
   "The audiobook's length doesn't match this book's narration": "ஆடியோபுக்கின் நீளம் இந்தப் புத்தகத்தின் விவரிப்புடன் பொருந்தவில்லை",
   "The audiobook's format can't be played on this device": "ஆடியோபுக்கின் வடிவத்தை இந்தச் சாதனத்தில் இயக்க முடியாது",
   "{{title}} + {{count}} more_one": "{{title}} + மேலும் {{count}}",
-  "{{title}} + {{count}} more_other": "{{title}} + மேலும் {{count}}"
+  "{{title}} + {{count}} more_other": "{{title}} + மேலும் {{count}}",
+  "Highlights with notes are kept": "குறிப்புகள் உள்ள சிறப்பம்சங்கள் வைத்திருக்கப்படும்",
+  "{{count}} highlights deleted_one": "{{count}} சிறப்பம்சம் நீக்கப்பட்டது",
+  "{{count}} highlights deleted_other": "{{count}} சிறப்பம்சங்கள் நீக்கப்பட்டன"
 }

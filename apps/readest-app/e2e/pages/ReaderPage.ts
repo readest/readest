@@ -688,6 +688,48 @@ export class ReaderPage extends BasePage {
     });
   }
 
+  /**
+   * Swipes a pen held level across the first highlight on the page, from right to
+   * left, as an Android WebView reports it: a pointer and a touch for each step.
+   */
+  async strokeHighlight(tip: 'eraser' | 'nib'): Promise<void> {
+    const box = await this.foliateView.locator('svg g path').first().boundingBox();
+    if (!box) throw new Error('no highlight on the page');
+    const frame = await this.visibleSectionFrame();
+    const [button, buttons] = tip === 'eraser' ? [5, 32] : [0, 1];
+    await frame.locator('body').evaluate(
+      async (body, { box, button, buttons }) => {
+        const frameLeft = window.frameElement!.getBoundingClientRect().left;
+        const frameTop = window.frameElement!.getBoundingClientRect().top;
+        const y = box.y + Math.min(box.height / 2, 8) - frameTop;
+        const right = box.x + box.width - frameLeft - 4;
+        const target = document.elementFromPoint(right, y) ?? body;
+        const send = (step: 'down' | 'move' | 'up', x: number) => {
+          const at = { clientX: x, clientY: y, bubbles: true, cancelable: true };
+          const pen = { pointerId: 7, pointerType: 'pen', button, buttons };
+          target.dispatchEvent(new PointerEvent(`pointer${step}`, { ...at, ...pen }));
+          const touch = new Touch({ ...at, identifier: 7, target, screenX: x, screenY: y });
+          target.dispatchEvent(
+            new TouchEvent({ down: 'touchstart', move: 'touchmove', up: 'touchend' }[step], {
+              touches: step === 'up' ? [] : [touch],
+              targetTouches: step === 'up' ? [] : [touch],
+              changedTouches: [touch],
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        };
+        send('down', right);
+        for (let i = 1; i <= 10; i += 1) {
+          await new Promise(requestAnimationFrame);
+          send('move', right - i * 30);
+        }
+        send('up', right - 300);
+      },
+      { box, button, buttons },
+    );
+  }
+
   async selectHighlightColor(color: string): Promise<void> {
     await this.page.locator(`[aria-label="Select ${color} color"]`).click();
   }

@@ -3348,5 +3348,8 @@
   "The audiobook's length doesn't match this book's narration": "Audiokitob davomiyligi ushbu kitobning ovozli oʻqishiga mos kelmaydi",
   "The audiobook's format can't be played on this device": "Audiokitob formatini ushbu qurilmada ijro etib boʻlmaydi",
   "{{title}} + {{count}} more_one": "{{title}} + yana {{count}} ta",
-  "{{title}} + {{count}} more_other": "{{title}} + yana {{count}} ta"
+  "{{title}} + {{count}} more_other": "{{title}} + yana {{count}} ta",
+  "Highlights with notes are kept": "Eslatmali belgilashlar saqlab qolinadi",
+  "{{count}} highlights deleted_one": "{{count}} ta belgilash oʻchirildi",
+  "{{count}} highlights deleted_other": "{{count}} ta belgilash oʻchirildi"
 }
