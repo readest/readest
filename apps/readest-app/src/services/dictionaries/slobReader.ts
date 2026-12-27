@@ -60,6 +60,7 @@
  */
 import { unzlibSync } from 'fflate';
 import { LRU } from './dictZip';
+import { findMatches, uniqueArticles } from './findMatches';
 
 const utf8 = new TextDecoder('utf-8');
 
@@ -146,12 +147,6 @@ function decodePascalText(bytes: Uint8Array): string {
   while (end > 0 && bytes[end - 1] === 0) end--;
   return utf8.decode(bytes.subarray(0, end));
 }
-
-const cmpAsciiCI = (a: string, b: string): number => {
-  const x = a.toLowerCase();
-  const y = b.toLowerCase();
-  return x < y ? -1 : x > y ? 1 : 0;
-};
 
 /** Read header from a Blob. Reads ~8 KB; tags+content types fit comfortably. */
 async function readHeader(blob: Blob): Promise<SlobHeader> {
@@ -368,31 +363,19 @@ export class SlobReader {
     return ref;
   }
 
-  /** Look up the first ref whose key case-insensitively matches `word`. */
-  async findRef(word: string): Promise<SlobRef | undefined> {
-    if (!this.refCount) return undefined;
-    let lo = 0;
-    let hi = this.refCount - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >>> 1;
-      const r = await this.decodeRef(mid);
-      const cmp = cmpAsciiCI(word, r.key);
-      if (cmp === 0) return r;
-      if (cmp > 0) lo = mid + 1;
-      else hi = mid - 1;
-    }
+  /** Look up the refs whose key case-insensitively matches `word`, one per blob. */
+  async findRefs(word: string): Promise<SlobRef[]> {
+    const keyAt = async (i: number) => (await this.decodeRef(i)).key;
     // Binary search misses can happen when the slob was sorted with ICU
     // collation (locale-aware) but our key compare is byte-wise: keys with
     // diacritics or non-ASCII codepoints may end up adjacent to but not
     // exactly at the binary-search bracket. Scan a tiny window.
     const NEAR_WINDOW = 8;
-    const wlo = Math.max(0, lo - NEAR_WINDOW);
-    const whi = Math.min(this.refCount - 1, lo + NEAR_WINDOW);
-    for (let i = wlo; i <= whi; i++) {
-      const r = await this.decodeRef(i);
-      if (cmpAsciiCI(word, r.key) === 0) return r;
+    const refs: SlobRef[] = [];
+    for (const i of await findMatches(word, this.refCount, keyAt, NEAR_WINDOW)) {
+      refs.push(await this.decodeRef(i));
     }
-    return undefined;
+    return uniqueArticles(refs, (r) => `${r.binIndex}:${r.itemIndex}`);
   }
 
   /**

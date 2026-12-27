@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 import { createSlobProvider } from '@/services/dictionaries/providers/slobProvider';
 import { SlobReader, cleanTag } from '@/services/dictionaries/slobReader';
@@ -8,6 +8,10 @@ import type { BaseDir } from '@/types/system';
 
 import { SLOB_FIXTURE_NAME, readSlobFile } from './_slobFixtures';
 import { makeReadCounter, withReadCounting } from './_countingFs';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 // ---------------------------------------------------------------------------
 // Real-fixture tests — the FreeDict English-Dutch slob (zlib-compressed).
@@ -31,13 +35,13 @@ describe('slobReader — real eng-nld.slob fixture', () => {
     const file = await readSlobFile();
     const reader = new SlobReader();
     await reader.load({ slob: file });
-    const ref = await reader.findRef('hello');
+    const [ref] = await reader.findRefs('hello');
     expect(ref).toBeDefined();
     if (ref) {
       expect(ref.key).toBe('hello');
       expect(ref.binIndex).toBeGreaterThanOrEqual(0);
     }
-    const refUpper = await reader.findRef('HELLO');
+    const [refUpper] = await reader.findRefs('HELLO');
     expect(refUpper?.key).toBe('hello');
   });
 
@@ -45,7 +49,7 @@ describe('slobReader — real eng-nld.slob fixture', () => {
     const file = await readSlobFile();
     const reader = new SlobReader();
     await reader.load({ slob: file });
-    const ref = await reader.findRef('hello');
+    const [ref] = await reader.findRefs('hello');
     expect(ref).toBeDefined();
     if (!ref) return;
     const blob = await reader.readBlob(ref);
@@ -56,11 +60,11 @@ describe('slobReader — real eng-nld.slob fixture', () => {
     expect(html).toMatch(/<\/?\w+/);
   });
 
-  it('returns undefined for non-existent words', async () => {
+  it('returns no refs for non-existent words', async () => {
     const file = await readSlobFile();
     const reader = new SlobReader();
     await reader.load({ slob: file });
-    expect(await reader.findRef('zzznonsenseword')).toBeUndefined();
+    expect(await reader.findRefs('zzznonsenseword')).toEqual([]);
   });
 });
 
@@ -111,6 +115,65 @@ describe('slobProvider — real eng-nld.slob fixture', () => {
     const body = container.querySelector('div');
     expect(body).toBeTruthy();
     expect((body?.innerHTML ?? '').length).toBeGreaterThan(0);
+  });
+
+  // The fixture has no word with several entries: rename "mole", which comes
+  // after "mold".
+  const providerWithMoleNamed = async (name: string) => {
+    const encode = (key: string) =>
+      new Uint8Array([0, key.length, ...new TextEncoder().encode(key)]);
+    const bytes = Buffer.from(await (await readSlobFile()).arrayBuffer());
+    const at = bytes.indexOf(encode('mole'));
+    expect(at).toBeGreaterThan(bytes.indexOf(encode('mold')));
+    bytes.set(encode(name), at);
+    const file = new File([new Uint8Array(bytes)], SLOB_FIXTURE_NAME);
+    return createSlobProvider({ dict: realDict, fs: { openFile: async () => file } });
+  };
+  const lookUp = async (provider: ReturnType<typeof createSlobProvider>, word: string) => {
+    const container = document.createElement('div');
+    const outcome = await provider.lookup(word, {
+      signal: new AbortController().signal,
+      container,
+    });
+    const articles = [...container.querySelectorAll(':scope > div')].map((div) => div.innerHTML);
+    return { outcome, container, articles };
+  };
+
+  it('shows every entry of a word that has several (#9701)', async () => {
+    const original = createSlobProvider({ dict: realDict, fs: makeRealFs() });
+    const mold = await lookUp(original, 'mold');
+    const mole = await lookUp(original, 'mole');
+    const { container, articles } = await lookUp(await providerWithMoleNamed('mold'), 'mold');
+    expect([...container.querySelectorAll('h1')].map((h1) => h1.textContent)).toEqual([
+      'mold',
+      'mold',
+    ]);
+    expect(articles).toEqual([...mold.articles, ...mole.articles]);
+    expect(articles).toHaveLength(2);
+  });
+
+  it('names the entry that is shown when the first one is empty', async () => {
+    const provider = await providerWithMoleNamed('Mold');
+    vi.spyOn(SlobReader.prototype, 'readBlob').mockResolvedValueOnce({
+      contentType: 'text/html',
+      data: new Uint8Array(),
+    });
+    const { outcome, container } = await lookUp(provider, 'mold');
+    expect(container.querySelector('h1')?.textContent).toBe('Mold');
+    expect(outcome).toMatchObject({ ok: true, headword: 'Mold' });
+  });
+
+  it('stops reading entries once the lookup is cancelled', async () => {
+    const provider = await providerWithMoleNamed('mold');
+    const abort = new AbortController();
+    const readBlob = vi.spyOn(SlobReader.prototype, 'readBlob').mockImplementation(async () => {
+      abort.abort();
+      return { contentType: 'text/html', data: new Uint8Array([1]) };
+    });
+    const container = document.createElement('div');
+    await provider.lookup('mold', { signal: abort.signal, container });
+    expect(readBlob).toHaveBeenCalledTimes(1);
+    expect(container.childElementCount).toBe(0);
   });
 
   it('returns empty for missing headwords', async () => {
