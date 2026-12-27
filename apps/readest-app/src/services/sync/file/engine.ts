@@ -1227,7 +1227,7 @@ export class FileSyncEngine {
                     }
                   } catch (e) {
                     // It would go over a place there that couldn't be read.
-                    if (isFirstOpenPage(config)) throw e;
+                    if (!config.location || isFirstOpenPage(config)) throw e;
                     console.warn('file sync: config pull-merge failed', book.hash, e);
                   }
                 }

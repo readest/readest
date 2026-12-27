@@ -370,9 +370,9 @@ describe('FileSyncEngine config merge before push (Sync now must not blind-overw
     expect(capture.config!.config.progress).toEqual([50, 100]);
   });
 
-  test('does not send a page a book only opened at when the remote place cannot be read', async () => {
+  test('does not send a book never read here when the remote place cannot be read', async () => {
     const location = 'epubcfi(/6/2!/4,/2,/6)';
-    const push = async (config: Partial<BookConfig>) => {
+    const pushed = async (config: BookConfig) => {
       const capture: { config?: RemoteBookConfig | null } = {};
       const provider = makeProvider(null, null, capture);
       const { readText } = provider;
@@ -380,14 +380,19 @@ describe('FileSyncEngine config merge before push (Sync now must not blind-overw
         if (path.endsWith('config.json')) throw new Error('offline');
         return readText(path);
       };
-      const store = makeStore({ loadConfig: async () => ({ updatedAt: 50, location, ...config }) });
+      const store = makeStore({ loadConfig: async () => config });
       const local = makeLocalBook({ updatedAt: 200 });
       const engine = new FileSyncEngine(provider, store);
       await engine.syncLibrary([local], { strategy: 'silent', syncBooks: false, deviceId: 'pc' });
-      return capture.config?.config.location;
+      return capture.config?.config;
     };
-    expect(await push({ positionTime: { location, at: 50, isFirst: true } })).toBeUndefined();
-    expect(await push({ positionTime: { location, at: 50 } })).toBe(location);
+    const opened = { updatedAt: 50, location };
+    expect(await pushed({ updatedAt: 0 })).toBeUndefined();
+    const isFirst = true;
+    expect(
+      await pushed({ ...opened, positionTime: { location, at: 50, isFirst } }),
+    ).toBeUndefined();
+    expect(await pushed({ ...opened, positionTime: { location, at: 50 } })).toMatchObject(opened);
   });
 
   test('send strategy keeps the blind push (local authoritative, no pull-merge)', async () => {
