@@ -480,6 +480,32 @@ describe('a drag that ends past the page on screen', () => {
     expect(currentSel!.toString()).toBe(SHOWN);
   });
 
+  test('and again when iOS puts the old end back after the lift', async () => {
+    h.appService = { isAndroidApp: false, isIOSApp: true, isMobile: true };
+    h.osPlatform = 'ios';
+    const { result } = setup();
+    result.current.handleTouchStart();
+    pointerMove(result, 500, 500);
+    dragPastPage();
+    const node = currentSel!.focusNode!;
+    result.current.handleSelectionchange(doc, 0);
+    await result.current.handlePointerUp(doc, 0);
+    result.current.handleTouchEnd();
+    result.current.handleSelectionchange(doc, 0); // the cut itself
+
+    currentSel!.setBaseAndExtent(node, 4, node, 20);
+    result.current.handleSelectionchange(doc, 0);
+    await advance();
+    expect(currentSel!.toString()).toBe(SHOWN);
+    expect(`${published.mock.lastCall?.[0].range}`).toBe(SHOWN);
+
+    // Only that once: the same text can be selected again, as with the keyboard.
+    currentSel!.setBaseAndExtent(node, 4, node, 20);
+    result.current.handleSelectionchange(doc, 0);
+    await advance();
+    expect(currentSel!.toString()).toBe(TEXT.slice(4, 20));
+  });
+
   test("and when Android's own selection handle is let go", async () => {
     h.appService = { isAndroidApp: true, isIOSApp: false, isMobile: true };
     h.osPlatform = 'android';

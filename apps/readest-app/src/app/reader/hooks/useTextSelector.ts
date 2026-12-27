@@ -796,8 +796,12 @@ export const useTextSelector = (
     return Math.hypot(now.x - origin.x, now.y - origin.y) > SELECTION_DRAG_SLOP_PX;
   };
 
+  // What the last drag had selected before its release cut it to the page.
+  const cutSelectionText = useRef<string | null>(null);
+
   // A new gesture: nothing is a drag yet.
   const beginSelectionDrag = () => {
+    cutSelectionText.current = null;
     pointerDragActive.current = false;
     selectionDragging.current = false;
     dragOriginRef.current = null;
@@ -819,9 +823,26 @@ export const useTextSelector = (
     if (!selectionDragging.current && !isHandleDragging.current) return false;
     const sel = doc.getSelection();
     if (isAutoTurning.current || !sel || !isValidSelection(sel)) return false;
+    const dragged = sel.toString();
     if (!trimSelectionToPage(sel)) return false;
+    cutSelectionText.current = dragged;
     guardProgrammaticSelection();
     releaseProgrammaticSelection();
+    return true;
+  };
+
+  // iOS puts the end of the drag back some 40 ms after the lift. A cut made once
+  // it has done so stays. Returns whether the change was that.
+  const recutRestoredSelection = (sel: Selection): boolean => {
+    if (cutSelectionText.current === null || sel.toString() !== cutSelectionText.current) {
+      return false;
+    }
+    cutSelectionText.current = null;
+    guardProgrammaticSelection();
+    setTimeout(() => {
+      trimSelectionToPage(sel);
+      releaseProgrammaticSelection();
+    });
     return true;
   };
 
@@ -1518,6 +1539,7 @@ export const useTextSelector = (
     const sel = doc.getSelection() as Selection;
     doc.documentElement.classList.toggle(TEXT_SELECTED_CLASS, sel?.isCollapsed === false);
 
+    if (recutRestoredSelection(sel)) return false;
     // Echo of our own programmatic selection writes (handle suppression or a
     // custom-handle drag) — not user input.
     if (programmaticSelectionRef.current) return false;
