@@ -1317,6 +1317,11 @@ export async function importBook(
         await openedSource.close();
       } catch {}
     }
+    // A picked book can still read its cover after the library copy. Only
+    // release a temporary copy we opened for this import.
+    if (typeof file === 'string' && saveBook && !transient && !inPlace) {
+      await openedSource?.discardTemporaryCopy?.().catch(console.warn);
+    }
     // As a new task, so the caller first gets to set the book's folder and tags.
     if (finishBookImport) setTimeout(finishBookImport);
   }

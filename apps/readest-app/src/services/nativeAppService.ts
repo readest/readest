@@ -48,7 +48,7 @@ import {
   getURLFilename,
 } from '@/utils/path';
 import { appendToCacheFile, getFileWriterChannel } from '@/utils/pageFileWriter';
-import { NativeFile, RemoteFile } from '@/utils/file';
+import { type ClosableFile, NativeFile, RemoteFile } from '@/utils/file';
 import {
   copyURIToPath,
   getStorefrontRegionCode,
@@ -391,7 +391,16 @@ export const nativeFileSystem: FileSystem = {
           console.error('Failed to open file:', res);
           throw new Error('Failed to open file');
         }
-        return await new NativeFile(dst, fname, baseDir ? baseDir : null).open();
+        const picked: ClosableFile = new NativeFile(dst, fname, baseDir || null);
+        if (OS_TYPE === 'android' && (ext === 'pdf' || ext === 'epub')) {
+          picked.discardTemporaryCopy = () => remove(dst);
+        }
+        try {
+          return await picked.open();
+        } catch (error) {
+          await picked.discardTemporaryCopy?.().catch(console.warn);
+          throw error;
+        }
       }
     }
     const localPath = OS_TYPE === 'windows' ? fp.replace(/\\/g, '/') : fp;
