@@ -215,3 +215,53 @@ fn touchmove_waits_for_the_finger_to_leave_the_touch_slop() {
     let got = [3.0, 15.0, 20.0, 40.0].map(drag_on_box);
     assert_eq!(got, [(0, true), (0, true), (2, false), (4, false)]);
 }
+
+/// A flick up in a list 50,000 px tall: five moves of 30 px, `gap` ms apart. Returns the list's
+/// scroll offset as the finger lifts and at the end of each frame of the glide, whose first takes
+/// `slow` ms to come.
+fn glide(gap: u64, slow: u64) -> Vec<f64> {
+    let html = "<!DOCTYPE html><html><body style='margin: 0'>\
+        <div id='s' style='width: 200px; height: 300px; overflow: auto'>\
+        <div style='height: 50000px'></div></div></body></html>";
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 500, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(html, config);
+    doc.inner_mut().resolve(0.0);
+    let id = doc.inner().get_element_by_id("s").unwrap();
+    let sleep = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+    doc.handle_ui_event(finger(100.0, 250.0, Phase::Down));
+    for i in 1..=5 {
+        sleep(gap);
+        doc.handle_ui_event(finger(100.0, 250.0 - 30.0 * i as f32, Phase::Move));
+    }
+    doc.handle_ui_event(finger(100.0, 100.0, Phase::Up));
+    let at = |doc: &QjsDocument| doc.inner().get_node(id).unwrap().scroll_offset().y;
+    let mut offsets = vec![at(&doc)];
+    sleep(slow);
+    while doc.inner().is_animating() {
+        doc.inner_mut().resolve(0.0);
+        offsets.push(at(&doc));
+        sleep(16);
+    }
+    offsets
+}
+
+// Readest's library with a few hundred books on a reMarkable: a frame took longer than a third of a
+// second, and the glide turned round, faster than it came, up to the top of the list.
+#[test]
+fn a_glide_goes_on_after_a_slow_frame() {
+    for slow in [16, 400, 1000] {
+        let offsets = glide(16, slow);
+        assert!(offsets.is_sorted(), "{slow} ms: {offsets:?}");
+        assert!(offsets.last() > offsets.first(), "{slow} ms: {offsets:?}");
+    }
+}
+
+// The moves that wait while the page is busy arrive at once, which looks faster than any finger.
+#[test]
+fn moves_that_arrive_at_once_do_not_fling_the_list_to_its_end() {
+    let offsets = glide(1, 16);
+    assert!(offsets.last().unwrap() < &4000.0, "{offsets:?}");
+}

@@ -1805,7 +1805,24 @@ diff -ruN blitz/packages/blitz-dom/src/events/mod.rs blitz/packages/blitz-dom/sr
 diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-dom/src/events/pointer.rs
 --- blitz/packages/blitz-dom/src/events/pointer.rs
 +++ blitz/packages/blitz-dom/src/events/pointer.rs
-@@ -204,6 +204,24 @@
+@@ -143,11 +143,14 @@
+                     0.0
+                 };
+ 
++                // Moves that waited while the page was busy arrive at once, faster than any finger:
++                // no fling starts faster than Android's (8000 px a second).
++                const MAX: f64 = 8.0;
+                 return Some(FlingState {
+                     target: self.target,
+                     last_seen_time: time_ms as f64,
+-                    x_velocity: x_velocity as f64 * 2.0,
+-                    y_velocity: y_velocity as f64 * 2.0,
++                    x_velocity: (x_velocity as f64 * 2.0).clamp(-MAX, MAX),
++                    y_velocity: (y_velocity as f64 * 2.0).clamp(-MAX, MAX),
+                 });
+             }
+         }
+@@ -204,6 +207,24 @@
      (allow_x, allow_y)
  }
  
@@ -1830,7 +1847,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
  pub(crate) fn handle_pointermove<F: FnMut(DomEvent)>(
      doc: &mut BaseDocument,
      target: NodeId,
-@@ -216,11 +234,16 @@
+@@ -216,11 +237,16 @@
  
      let mut changed = doc.set_hover_to(x, y);
  
@@ -1849,7 +1866,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
              match event.id {
                  BlitzPointerId::Mouse | BlitzPointerId::Pen => {
                      if let Some(mousedown_node_id) = doc.mousedown_node_id {
-@@ -248,8 +271,9 @@
+@@ -248,8 +274,9 @@
                  BlitzPointerId::Finger(_) => {
                      let (allow_x, allow_y) = touch_action_pan_axes(doc, target);
                      // If `touch-action` forbids panning on both axes (e.g. `touch-action: none`)
@@ -1861,7 +1878,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
                          doc.drag_mode = DragMode::Panning(PanState {
                              target,
                              last_x: event.screen_x(),
-@@ -335,7 +359,8 @@
+@@ -335,7 +362,8 @@
  
      let final_layout = el.layout_data().final_layout;
      if let SpecialElementData::TextInput(ref mut text_input_data) = el.special_data {
@@ -1871,7 +1888,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
              return changed;
          }
  
-@@ -408,6 +433,8 @@
+@@ -408,6 +436,8 @@
      // Update mousedown tracking for next click and selection drag detection
      doc.last_mousedown_time = Some(Instant::now());
      doc.mousedown_position = taffy::Point { x, y };
@@ -1880,7 +1897,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
      doc.drag_mode = DragMode::None;
      doc.scroll_animation = ScrollAnimationState::None;
  
-@@ -499,13 +526,20 @@
+@@ -499,13 +529,20 @@
      match click_target {
          ClickTarget::Disabled => (),
          ClickTarget::SelectableText => {
@@ -1903,7 +1920,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
          }
          ClickTarget::TextInput {
              content_box_offset,
-@@ -553,6 +587,41 @@
+@@ -553,6 +590,41 @@
      }
  }
  
@@ -1945,7 +1962,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
  pub(crate) fn handle_pointerup<F: FnMut(DomEvent)>(
      doc: &mut BaseDocument,
      target: NodeId,
-@@ -598,6 +667,14 @@
+@@ -598,6 +670,14 @@
          }
      }
  
@@ -1960,7 +1977,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
      // Dispatch a click event
      if do_click && event.button == MouseEventButton::Main {
          dispatch_event(DomEvent::new(target, DomEventData::Click(event.clone())));
-@@ -804,6 +881,11 @@
+@@ -804,6 +884,11 @@
                  _ => {}
              }
  
@@ -6322,6 +6339,34 @@ diff -ruN blitz/packages/blitz-dom/src/scrolling.rs blitz/packages/blitz-dom/src
      }
  
      /// Duration (in milliseconds) of an animated scroll.
+@@ -728,17 +755,20 @@
+ 
+                 let time_diff_ms = time_ms - fling_state.last_seen_time;
+ 
+-                // 0.95 @ 60fps normalized to actual frame times
+-                let deceleration = 1.0 - ((0.05 / 16.66666) * time_diff_ms);
++                // The velocity falls to 0.95 of itself every 60th of a second, however long the frame
++                // took, and the fling moves by what that adds up to. `1 - 0.05 * frames` is below
++                // zero after a third of a second: the fling turned round and went faster.
++                const FRAME_MS: f64 = 1000.0 / 60.0;
++                let kept = 0.95_f64.powf(time_diff_ms.max(0.0) / FRAME_MS);
++                let moved_ms = (1.0 - kept) * FRAME_MS / -(0.95_f64.ln());
++                let dx = fling_state.x_velocity * moved_ms;
++                let dy = fling_state.y_velocity * moved_ms;
+ 
+-                fling_state.x_velocity *= deceleration;
+-                fling_state.y_velocity *= deceleration;
++                fling_state.x_velocity *= kept;
++                fling_state.y_velocity *= kept;
+                 fling_state.last_seen_time = time_ms;
+                 let fling_state = fling_state.clone();
+ 
+-                let dx = fling_state.x_velocity * time_diff_ms;
+-                let dy = fling_state.y_velocity * time_diff_ms;
+-
+                 self.scroll_chain_by(Some(fling_state.target), dx, dy, &mut |_| {});
+                 if fling_state.x_velocity.abs() < 0.1 && fling_state.y_velocity.abs() < 0.1 {
+                     self.scroll_animation = ScrollAnimationState::None;
 diff -ruN blitz/packages/blitz-dom/src/stylo.rs blitz/packages/blitz-dom/src/stylo.rs
 --- blitz/packages/blitz-dom/src/stylo.rs
 +++ blitz/packages/blitz-dom/src/stylo.rs
