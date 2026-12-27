@@ -238,7 +238,10 @@ export class BufferedTTSClient implements TTSClient {
       TTSUtils.getPreferredVoice(this.name, lang) ??
       TTSUtils.getPreferredVoice(this.name, MULTILINGUAL_LANG);
     // A voice the plan lacks (listed, disabled) is never spoken with.
-    const preferredVoice = this.voices.find((v) => v.id === preferredVoiceId && !v.disabled);
+    const offered = (id?: string | null) => this.voices.find((v) => v.id === id && !v.disabled);
+    const preferredVoice =
+      offered(preferredVoiceId) ??
+      offered(preferredVoiceId && this.provider.replacementVoiceId?.(preferredVoiceId));
     if (preferredVoice) return preferredVoice.id;
 
     // Every group: a provider grouping its voices (one group per custom

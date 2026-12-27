@@ -3514,5 +3514,10 @@
   "{{title}} + {{count}} more_one": "{{title}} + ещё {{count}}",
   "{{title}} + {{count}} more_few": "{{title}} + ещё {{count}}",
   "{{title}} + {{count}} more_many": "{{title}} + ещё {{count}}",
-  "{{title}} + {{count}} more_other": "{{title}} + ещё {{count}}"
+  "{{title}} + {{count}} more_other": "{{title}} + ещё {{count}}",
+  "Highlights with notes are kept": "Выделения с заметками сохраняются",
+  "{{count}} highlights deleted_one": "Удалено {{count}} выделение",
+  "{{count}} highlights deleted_few": "Удалено {{count}} выделения",
+  "{{count}} highlights deleted_many": "Удалено {{count}} выделений",
+  "{{count}} highlights deleted_other": "Удалено {{count}} выделения"
 }

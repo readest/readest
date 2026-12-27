@@ -3680,5 +3680,12 @@
   "{{title}} + {{count}} more_two": "{{title}} + كتابان آخران",
   "{{title}} + {{count}} more_few": "{{title}} + {{count}} كتب أخرى",
   "{{title}} + {{count}} more_many": "{{title}} + {{count}} كتابًا آخر",
-  "{{title}} + {{count}} more_other": "{{title}} + {{count}} كتاب آخر"
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} كتاب آخر",
+  "Highlights with notes are kept": "يتم الاحتفاظ بالتمييزات التي تحتوي على ملاحظات",
+  "{{count}} highlights deleted_zero": "لم يتم حذف أي تمييزات",
+  "{{count}} highlights deleted_one": "تم حذف تمييز واحد",
+  "{{count}} highlights deleted_two": "تم حذف تمييزين",
+  "{{count}} highlights deleted_few": "تم حذف {{count}} تمييزات",
+  "{{count}} highlights deleted_many": "تم حذف {{count}} تمييزًا",
+  "{{count}} highlights deleted_other": "تم حذف {{count}} تمييز"
 }

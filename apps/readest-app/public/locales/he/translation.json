@@ -3431,5 +3431,9 @@
   "The audiobook's format can't be played on this device": "לא ניתן לנגן את פורמט הספר הקולי במכשיר זה",
   "{{title}} + {{count}} more_one": "{{title}} + ספר נוסף",
   "{{title}} + {{count}} more_two": "{{title}} + {{count}} ספרים נוספים",
-  "{{title}} + {{count}} more_other": "{{title}} + {{count}} ספרים נוספים"
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} ספרים נוספים",
+  "Highlights with notes are kept": "הדגשות עם הערות נשמרות",
+  "{{count}} highlights deleted_one": "{{count}} הדגשה נמחקה",
+  "{{count}} highlights deleted_two": "{{count}} הדגשות נמחקו",
+  "{{count}} highlights deleted_other": "{{count}} הדגשות נמחקו"
 }

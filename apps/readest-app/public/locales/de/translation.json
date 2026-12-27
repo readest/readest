@@ -3348,5 +3348,8 @@
   "The audiobook's length doesn't match this book's narration": "Die Länge des Hörbuchs stimmt nicht mit der aufgenommenen Erzählung dieses Buches überein",
   "The audiobook's format can't be played on this device": "Das Format des Hörbuchs kann auf diesem Gerät nicht abgespielt werden",
   "{{title}} + {{count}} more_one": "{{title}} + {{count}} weiteres",
-  "{{title}} + {{count}} more_other": "{{title}} + {{count}} weitere"
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} weitere",
+  "Highlights with notes are kept": "Markierungen mit Notizen bleiben erhalten",
+  "{{count}} highlights deleted_one": "{{count}} Markierung gelöscht",
+  "{{count}} highlights deleted_other": "{{count}} Markierungen gelöscht"
 }

@@ -3348,5 +3348,8 @@
   "The audiobook's length doesn't match this book's narration": "Ljudbokens längd stämmer inte med bokens inspelade uppläsning",
   "The audiobook's format can't be played on this device": "Ljudbokens format kan inte spelas upp på den här enheten",
   "{{title}} + {{count}} more_one": "{{title}} + {{count}} till",
-  "{{title}} + {{count}} more_other": "{{title}} + {{count}} till"
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} till",
+  "Highlights with notes are kept": "Markeringar med anteckningar behålls",
+  "{{count}} highlights deleted_one": "{{count}} markering borttagen",
+  "{{count}} highlights deleted_other": "{{count}} markeringar borttagna"
 }
