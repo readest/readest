@@ -89,6 +89,45 @@ describe('paginator loads the section before the page (browser)', () => {
     }
   }, 30000);
 
+  // readest#9795: a font that loads late reaches a chapter that was read through
+  it.each([
+    ['1', 'ltr', 'larger'],
+    ['1', 'ltr', 'smaller'],
+    ['1', 'rtl', 'larger'],
+    ['2', 'ltr', 'larger'],
+  ])('keeps the page as the chapter read before it reflows (%s columns, %s, %s)', async (columns, dir, change) => {
+    const direction = `<style>body { direction: ${dir}; }</style>`;
+    const { el } = open(
+      [text('a', 40), pages('b', 6), pages('c', 6)].map((body) => makeSection(direction + body)),
+    );
+    el.setAttribute('max-column-count', columns);
+    await el.goTo({ index: 0 });
+    for (let i = 0; i < 30 && el.primaryIndex === 0; i++) await el.next();
+    await el.next();
+    await sleep(500);
+    const shown = () => {
+      const view = el.getBoundingClientRect();
+      return el.getContents().flatMap(({ doc }) => {
+        const frame = doc.defaultView!.frameElement!.getBoundingClientRect();
+        return [...doc.querySelectorAll('div, p')]
+          .filter((node) => {
+            const left = frame.left + node.getBoundingClientRect().left;
+            return left >= view.left && left < view.right;
+          })
+          .map((node) => node.textContent!.slice(0, 8));
+      });
+    };
+    const before = shown();
+    expect(before[0]).toMatch(/^b page/);
+    const a = el.getContents().find(({ index }) => index === 0)!.doc;
+    const font = a.createElement('style');
+    font.textContent = `p { font-size: ${change === 'larger' ? 24 : 10}px; }`;
+    a.head.append(font);
+    await sleep(500);
+    expect(shown()).toEqual(before);
+    expect(el.primaryIndex).toBe(1);
+  });
+
   it.each([
     ['its own side of a spread', { ...makeSection(pages('a', 2)), pageSpread: 'right' }],
     ['page breaks', makeSection(pages('a', 3))],
