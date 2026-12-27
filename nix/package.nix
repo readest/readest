@@ -24,6 +24,7 @@
 , fetchurl
 , runCommand
 , libglvnd
+, libayatana-appindicator
 ,
 }:
 let
@@ -192,6 +193,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
     librsvg
     openssl
     glib-networking
+    # Tauri 2.13 also counts the tray icon of the Windows build here, and stops
+    # without this library.
+    libayatana-appindicator
   ] ++ linuxDependencies.cef ++ [
     # TTS
     gst_all_1.gstreamer
