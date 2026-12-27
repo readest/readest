@@ -1,7 +1,11 @@
 // Parallel Read can show one book in two panes. Each has its own look, and the
 // first one's is the book's; what is about the book itself they share.
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { createElement } from 'react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService, envConfig }) }));
+vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
 vi.mock('@/libs/document', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/document')>()),
   DocumentLoader: vi.fn(function () {
@@ -13,7 +17,8 @@ vi.mock('@/libs/document', async (importOriginal) => ({
 }));
 
 import { saveTTSRoles } from '@/app/reader/components/tts/saveTTSRoles';
-import { saveViewSettings, shareStylesheets } from '@/helpers/settings';
+import MiscPanel from '@/components/settings/MiscPanel';
+import { saveViewSettings } from '@/helpers/settings';
 import type { EnvConfigType } from '@/services/environment';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -44,6 +49,8 @@ const appService = {
   loadBookNav: async () => null,
   saveBookNav: async () => {},
   saveLibraryBooks: async () => {},
+  saveSettings: async () => {},
+  getDefaultViewSettings: () => ({}),
 };
 const envConfig = { getAppService: async () => appService } as unknown as EnvConfigType;
 const viewOf = (key: string) => useReaderStore.getState().getViewSettings(key)!;
@@ -53,7 +60,16 @@ const correct = (key: string) =>
     .getState()
     .addRule(envConfig, key, { scope: 'book', pattern: 'teh', replacement: 'the' });
 
+const applyCSS = async (key: string, css: string, kind = 'book content') => {
+  render(createElement(MiscPanel, { bookKey: key, onRegisterReset: () => {} }));
+  const editor = screen.getByPlaceholderText(`Enter CSS for ${kind} styling...`);
+  fireEvent.change(editor, { target: { value: css } });
+  await act(async () => fireEvent.click(editor.parentElement!.querySelector('button')!));
+  cleanup();
+};
+
 describe('two panes of a book', () => {
+  afterEach(cleanup);
   beforeEach(async () => {
     const viewSettings = { isGlobal: false, defaultFontSize: 16 } as ViewSettings;
     onDisk = { viewSettings, updatedAt: 1 } as BookConfig;
@@ -97,38 +113,56 @@ describe('two panes of a book', () => {
 
   test('share what comes in by sync to either', async () => {
     const { setViewSettings } = useReaderStore.getState();
-    const came = (name: string) => ({ enabled: true, characters: [{ ...vera, name }] });
+    const came = (name: string) => ({
+      ttsRoles: { enabled: true, characters: [{ ...vera, name }] },
+      userStylesheet: `.${name} { margin: 0 }`,
+      userStylesheetsUpdatedAt: name.length,
+    });
     for (const [key, other] of [
       [FIRST, SECOND],
       [SECOND, FIRST],
     ] as const) {
-      setViewSettings(key, { ...viewOf(key), ttsRoles: came(key) });
-      expect(viewOf(other).ttsRoles).toEqual(came(key));
-      expect(useBookDataStore.getState().getConfig(key)!.viewSettings!.ttsRoles).toEqual(came(key));
+      setViewSettings(key, { ...viewOf(key), ...came(key) });
+      expect(viewOf(other)).toMatchObject(came(key));
+      const { viewSettings } = useBookDataStore.getState().getConfig(key)!;
+      expect(viewSettings).toMatchObject({ ...came(key), defaultFontSize: 16 });
     }
   });
 
-  test('share the CSS a pull for either of them brought', () => {
-    const { setViewSettings } = useReaderStore.getState();
-    const css = (at: number) => ({
-      userStylesheet: `p { margin: ${at}px }`,
-      userUIStylesheet: '',
-      userStylesheetsUpdatedAt: at,
-    });
-    for (const [key, other, at] of [
-      [SECOND, FIRST, 200],
-      [FIRST, SECOND, 300],
-    ] as const) {
-      setViewSettings(key, { ...viewOf(key), ...css(at) });
-      shareStylesheets(key, css(at));
-      expect(viewOf(other)).toMatchObject(css(at));
-      const { viewSettings } = useBookDataStore.getState().getConfig(key)!;
-      expect(viewSettings).toMatchObject({ ...css(at), defaultFontSize: 16 });
-    }
-    // One applied in a pane since then is newer than what the pull brought.
-    setViewSettings(FIRST, { ...viewOf(FIRST), ...css(500) });
-    shareStylesheets(SECOND, css(400));
-    expect(viewOf(FIRST)).toMatchObject(css(500));
+  test.each([
+    [FIRST, SECOND],
+    [SECOND, FIRST],
+  ])('the CSS applied to this book in %s is the book’s', async (key, other) => {
+    await applyCSS(key, 'p { margin: 0 }');
+    const css = {
+      userStylesheet: expect.stringContaining('margin: 0'),
+      userStylesheetsUpdatedAt: expect.any(Number),
+    };
+    expect(viewOf(other)).toMatchObject(css);
+    await vi.waitFor(() => expect(onDisk.viewSettings).toMatchObject(css));
+    expect(onDisk.viewSettings?.defaultFontSize).toBe(16);
+  });
+
+  test('the CSS applied to all books in the second is in the first too, and not the book’s own', async () => {
+    useReaderStore.getState().setViewSettings(SECOND, { ...viewOf(SECOND), isGlobal: true });
+    await applyCSS(SECOND, 'p { margin: 0 }');
+    const { globalViewSettings } = useSettingsStore.getState().settings;
+    expect(globalViewSettings.userStylesheet).toContain('margin: 0');
+    expect(viewOf(FIRST).userStylesheet).toBe(globalViewSettings.userStylesheet);
+    expect(viewOf(FIRST).userStylesheetsUpdatedAt).toBeUndefined();
+  });
+
+  test('clearing the CSS of the book in the second clears both kinds in the first', async () => {
+    await applyCSS(FIRST, 'p { margin: 0 }');
+    await applyCSS(FIRST, '.footer { opacity: 0 }', 'reader interface');
+    let reset = () => {};
+    const onRegisterReset = (fn: () => void) => void (reset = fn);
+    render(createElement(MiscPanel, { bookKey: SECOND, onRegisterReset }));
+    act(() => reset());
+    expect(viewOf(FIRST)).toMatchObject({ userStylesheet: '', userUIStylesheet: '' });
+    await vi.waitFor(() =>
+      expect(onDisk.viewSettings).toMatchObject({ userStylesheet: '', userUIStylesheet: '' }),
+    );
   });
 
   test('the later change stays, though the one before it is still being saved', async () => {
@@ -148,6 +182,14 @@ describe('two panes of a book', () => {
     expect(viewOf(key).ttsRoles?.characters).toEqual([vera]);
     const config = useBookDataStore.getState().getConfig(key)!;
     expect(config.viewSettings!.ttsRoles?.characters).toEqual([vera]);
+  });
+
+  test('the second, while it loads again, misses no CSS that comes in for the first', async () => {
+    useReaderStore.getState().recreateViewer(envConfig, SECOND);
+    const css = { userStylesheet: 'p { margin: 0 }', userStylesheetsUpdatedAt: 200 };
+    useReaderStore.getState().setViewSettings(FIRST, { ...viewOf(FIRST), ...css });
+    await vi.waitFor(() => expect(viewOf(SECOND)).toBeTruthy());
+    expect(viewOf(SECOND)).toMatchObject(css);
   });
 
   test('both loading again at once lose nothing changed in between', async () => {

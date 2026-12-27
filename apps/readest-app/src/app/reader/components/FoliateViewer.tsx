@@ -1624,6 +1624,7 @@ const FoliateViewer: React.FC<{
     viewSettings?.contrast,
     viewSettings?.hideScrollbar,
     viewSettings?.isEink,
+    viewSettings?.userStylesheet,
   ]);
 
   // A finger on the margins around the pages scrolls the book too.
