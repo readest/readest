@@ -49,7 +49,7 @@ const h = vi.hoisted(() => {
     cfiCompareMock: vi.fn((_a: string, _b: string) => 0),
     getCFIFromXPointerMock: vi.fn(async (..._args: unknown[]) => ''),
     view: {
-      renderer: { getContents: () => [], primaryIndex: 0, setStyles: vi.fn() },
+      renderer: { getContents: () => [], primaryIndex: 0 },
       goTo: vi.fn(),
       goToFraction: vi.fn(),
     },
@@ -147,10 +147,6 @@ vi.mock('@/utils/serializer', () => ({
     }),
 }));
 
-vi.mock('@/utils/style', () => ({
-  getStyles: (viewSettings: { userStylesheet?: string }) => `styles:${viewSettings.userStylesheet}`,
-}));
-
 vi.mock('@/utils/xcfi', () => ({
   getCFIFromXPointer: (...args: unknown[]) => h.getCFIFromXPointerMock(...args),
   getXPointerFromCFI: vi.fn(async () => ({ xpointer: '' })),
@@ -201,7 +197,6 @@ beforeEach(() => {
   h.recreateViewerMock.mockClear();
   h.view.goTo.mockClear();
   h.view.goToFraction.mockClear();
-  h.view.renderer.setStyles.mockClear();
   h.cfiCompareMock.mockReset();
   h.cfiCompareMock.mockReturnValue(0);
   h.getCFIFromXPointerMock.mockReset();
@@ -660,7 +655,7 @@ describe('useProgressSync', () => {
   // although CSS applied to all books syncs. The book's CSS moves on its own
   // clock, stamped when the user applies it, because the config's updatedAt
   // moves with every page turn.
-  test('adopts a book’s custom CSS a peer applied later, and restyles the open book', async () => {
+  test('adopts a book’s custom CSS a peer applied later', async () => {
     h.state.viewSettings = {
       proofreadRules: [],
       userStylesheet: '',
@@ -691,7 +686,6 @@ describe('useProgressSync', () => {
       userStylesheetsUpdatedAt: 200,
     });
     expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
-    expect(h.view.renderer.setStyles).toHaveBeenCalledWith('styles:img { display: none; }');
     expect(h.recreateViewerMock).not.toHaveBeenCalled();
   });
 
@@ -802,6 +796,24 @@ describe('useProgressSync', () => {
     await pullRoles(roles, none);
     expect(h.setViewSettingsMock.mock.calls[1]![1]).toMatchObject({ ttsRoles: none });
     expect(h.recreateViewerMock).not.toHaveBeenCalled();
+  });
+
+  test('saves what the store made of them: a second pane’s look isn’t the book’s', async () => {
+    const before = h.config;
+    h.config = { ...before, viewSettings: { defaultFontSize: 16 } } as typeof h.config;
+    h.state.viewSettings = { proofreadRules: [], defaultFontSize: 30 } as never;
+    h.state.syncedConfigs = [
+      {
+        bookHash: 'h1',
+        updatedAt: 500,
+        viewSettings: { ttsRoles: { enabled: true, characters: [tom], updatedAt: 200 } },
+      },
+    ];
+    renderHook(() => useProgressSync('h1-view2'));
+    await advance(0);
+    const saved = (h.saveConfigMock.mock.calls as unknown[][])[0]![2];
+    expect(saved).toMatchObject({ viewSettings: { defaultFontSize: 16 } });
+    h.config = before;
   });
 
   test('saves them on the config as it is by then', async () => {

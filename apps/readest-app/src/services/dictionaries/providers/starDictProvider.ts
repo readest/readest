@@ -22,7 +22,7 @@
 import { liftDarkTextColors } from '@/utils/style';
 import type { DictionaryProvider, ImportedDictionary } from '../types';
 import type { BaseDir } from '@/types/system';
-import { StarDictReader, type StarDictEntry } from '../stardictReader';
+import { StarDictReader } from '../stardictReader';
 
 /** Subset of the file API the provider needs. Both `AppService` and `FileSystem` satisfy this. */
 export interface DictionaryFileOpener {
@@ -45,7 +45,7 @@ const renderEntry = (
   if (!isAdditional) {
     const h1 = document.createElement('h1');
     h1.textContent = word;
-    h1.className = 'text-lg font-bold';
+    h1.className = 'text-lg font-bold not-first:mt-4';
     container.appendChild(h1);
   } else {
     const h2 = document.createElement('h2');
@@ -174,17 +174,23 @@ export const createStarDictProvider = ({
       }
 
       try {
-        let entry: StarDictEntry | undefined = await r.lookup(word);
-        if (!entry) entry = await r.resolveSynonym(word);
+        let entries = await r.lookup(word);
+        if (!entries.length) entries = await r.resolveSynonym(word);
+        const found: { word: string; bytes: Uint8Array }[] = [];
+        for (const entry of entries) {
+          if (ctx.signal.aborted) break;
+          const bytes = await r.read(entry);
+          if (bytes.length) found.push({ word: entry.word, bytes });
+        }
         if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
-        if (!entry) return { ok: false, reason: 'empty' };
-
-        const bytes = await r.read(entry);
-        if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
-        if (!bytes.length) return { ok: false, reason: 'empty' };
-        renderEntry(ctx.container, entry.word, bytes, seq, false);
+        if (!found.length) return { ok: false, reason: 'empty' };
+        for (const { word, bytes } of found) renderEntry(ctx.container, word, bytes, seq, false);
         if (ctx.isDarkMode) liftDarkTextColors(ctx.container);
-        return { ok: true, headword: entry.word, sourceLabel: r.ifo['bookname'] || dict.name };
+        return {
+          ok: true,
+          headword: found[0]!.word,
+          sourceLabel: r.ifo['bookname'] || dict.name,
+        };
       } catch (err) {
         return {
           ok: false,

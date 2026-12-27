@@ -3413,7 +3413,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "O replică este citită cu vocea personajului numit lângă ea. Adăugați-i pe toți cei care vorbesc.",
   "Add Characters from X-Ray": "Adaugă personaje din X-Ray",
   "Find Speakers in This Chapter": "Găsește cine vorbește în acest capitol",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Pentru replicile fără un nume alături. Textul din jurul lor este trimis către {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Adaugă persoanele care vorbesc și află cine spune replicile fără un nume alături. Trimite textul din jurul acelor replici către {{service}}.",
   "Speakers found: {{number}}": "Vorbitori găsiți: {{number}}",
   "Assign Voices": "Atribuie voci",
   "Finding genders…": "Se caută genurile…",
@@ -3423,5 +3423,9 @@
   "Skips chapters already searched": "Omite capitolele deja căutate",
   "Reading Voice": "Vocea de citire",
   "Change Speaker": "Schimbă cine vorbește",
-  "Installing…": "Se instalează…"
+  "Installing…": "Se instalează…",
+  "Narration unavailable, reading with another voice": "Narațiunea nu este disponibilă, se citește cu altă voce",
+  "Playing the audiobook without text highlighting": "Se redă cartea audio fără evidențierea textului",
+  "The audiobook's length doesn't match this book's narration": "Durata cărții audio nu corespunde narațiunii acestei cărți",
+  "The audiobook's format can't be played on this device": "Formatul cărții audio nu poate fi redat pe acest dispozitiv"
 }

@@ -3331,7 +3331,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "هر نقل‌قول با صدای شخصیتی خوانده می‌شود که نامش کنار آن آمده است. همهٔ کسانی را که حرف می‌زنند اضافه کنید.",
   "Add Characters from X-Ray": "افزودن شخصیت‌ها از X-Ray",
   "Find Speakers in This Chapter": "یافتن گویندگان این فصل",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "برای نقل‌قول‌هایی که نامی کنارشان نیست. متن اطراف آن‌ها به {{service}} فرستاده می‌شود.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "افرادی را که صحبت می‌کنند اضافه می‌کند و گویندهٔ نقل‌قول‌هایی را که نامی کنارشان نیست پیدا می‌کند. متن اطراف آن نقل‌قول‌ها را به {{service}} می‌فرستد.",
   "Speakers found: {{number}}": "گویندگان یافت‌شده: {{number}}",
   "Assign Voices": "اختصاص صداها",
   "Finding genders…": "در حال یافتن جنسیت‌ها…",
@@ -3341,5 +3341,9 @@
   "Skips chapters already searched": "از فصل‌های جست‌وجوشده می‌گذرد",
   "Reading Voice": "صدای خواندن",
   "Change Speaker": "تغییر گوینده",
-  "Installing…": "در حال نصب…"
+  "Installing…": "در حال نصب…",
+  "Narration unavailable, reading with another voice": "روایت در دسترس نیست، با صدای دیگری خوانده می‌شود",
+  "Playing the audiobook without text highlighting": "کتاب صوتی بدون برجسته‌سازی متن پخش می‌شود",
+  "The audiobook's length doesn't match this book's narration": "مدت کتاب صوتی با روایت این کتاب مطابقت ندارد",
+  "The audiobook's format can't be played on this device": "قالب کتاب صوتی در این دستگاه قابل پخش نیست"
 }

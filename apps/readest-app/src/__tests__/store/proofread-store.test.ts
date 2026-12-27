@@ -29,6 +29,9 @@ vi.mock('@/store/readerStore', async () => {
   return {
     useReaderStore: create(() => ({
       viewStates: {},
+      bookKeys: [],
+      getView: () => null,
+      getViewState: () => ({ isPrimary: true }),
       getViewSettings: (bookKey: string) => mockViewSettingsMap[bookKey] ?? null,
       setViewSettings: vi.fn(
         (bookKey: string, vs: ViewSettings) => (mockViewSettingsMap[bookKey] = vs),

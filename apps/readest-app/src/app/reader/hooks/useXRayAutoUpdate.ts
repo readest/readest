@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
-import { syncBookXRay, updateXRay } from '@/services/xray/xrayService';
+import { endQuoteVisit, syncBookXRay, updateXRay } from '@/services/xray/xrayService';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useReaderStore } from '@/store/readerStore';
 
@@ -23,6 +23,9 @@ export const useXRayAutoUpdate = (bookKey: string, location: string | undefined)
   useEffect(() => {
     void syncBookXRay(bookKey);
   }, [bookKey, enabled, isDictionary, isTool]);
+  useEffect(() => {
+    if (location) endQuoteVisit(bookKey, location);
+  }, [bookKey, location]);
   useEffect(() => {
     if (!enabled || !location) return;
     const timer = setTimeout(() => void updateXRay(bookKey, { wholeBatches: true }), SETTLE_MS);

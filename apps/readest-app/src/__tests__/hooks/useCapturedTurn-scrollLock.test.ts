@@ -299,6 +299,79 @@ describe('useCapturedTurn scroll-lock gate', () => {
     }
   });
 
+  test('keeps the captured pages when a section loads away from them (#9719)', async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    const { useCapturedTurn: useFreshCapturedTurn } = await import(
+      '@/app/reader/hooks/useCapturedTurn'
+    );
+    const { NativePageTurn } = await import('@/app/reader/utils/nativePageTurn');
+    h.android = true;
+    h.hoveredBookKey = null;
+    h.renderer.getPageTurnKey = () => 'same-page';
+    const drop = vi.spyOn(NativePageTurn.prototype, 'invalidateNativePages');
+    const { unmount } = renderHook(() => useFreshCapturedTurn('book-1', { current: makeView() }));
+    const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+    try {
+      await settle();
+      for (const samePages of [true, false]) {
+        drop.mockClear();
+        h.controller.prepareCapture.mockClear();
+        h.renderer.dispatchEvent(new CustomEvent('stabilized', { detail: { samePages } }));
+        await settle();
+        expect(drop).toHaveBeenCalledTimes(samePages ? 0 : 1);
+        // A load stops the warm-up it comes in on, so the rest is captured now
+        expect(h.controller.prepareCapture).toHaveBeenCalledOnce();
+      }
+    } finally {
+      unmount();
+      drop.mockRestore();
+    }
+  });
+
+  // Pages of 300 px, with the one on screen at 0. A preview moves the views.
+  test.each([
+    ['three pages ahead', 900, 0, 0],
+    ['two pages ahead', 600, 0, 1],
+    ['just before the page', -900, 0, 1],
+    ['far before the page', -2400, 0, 0],
+    ['three pages ahead, previewing the next page', 600, 300, 0],
+    ['two pages ahead, previewing the page before', 900, -300, 1],
+  ])('looks at fonts and highlights of a section %s (#9719)', async (_, left, shift, drops) => {
+    vi.resetModules();
+    const { useCapturedTurn: useFreshCapturedTurn } = await import(
+      '@/app/reader/hooks/useCapturedTurn'
+    );
+    const { NativePageTurn } = await import('@/app/reader/utils/nativePageTurn');
+    h.android = true;
+    h.renderer.getPageTurnKey = () => 'same-page';
+    Object.assign(h.renderer, { size: 300, previewShift: shift });
+    const cell = document.createElement('div');
+    cell.id = 'gridcell-book-1';
+    cell.getBoundingClientRect = () => new DOMRect(0, 0, 300, 500);
+    document.body.append(cell);
+    h.pageRect = new DOMRect(left, 0, 900, 500);
+    const fonts = new EventTarget() as FontFaceSet;
+    h.bookFonts = fonts;
+    const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    overlay.getBoundingClientRect = () => h.pageRect!;
+    h.overlay = overlay;
+    const drop = vi.spyOn(NativePageTurn.prototype, 'invalidateNativePages');
+    const { unmount } = renderHook(() => useFreshCapturedTurn('book-1', { current: makeView() }));
+    try {
+      drop.mockClear();
+      act(() => fonts.dispatchEvent(new Event('loadingdone')));
+      expect(drop, 'font').toHaveBeenCalledTimes(drops);
+      drop.mockClear();
+      await act(async () => overlay.append(document.createElementNS(overlay.namespaceURI, 'rect')));
+      expect(drop, 'highlight').toHaveBeenCalledTimes(drops);
+    } finally {
+      unmount();
+      drop.mockRestore();
+      Object.assign(h.renderer, { size: undefined, previewShift: undefined });
+    }
+  });
+
   test('drops a prepared capture on font reflow only for still-rendered documents', () => {
     const firstFonts = new EventTarget() as FontFaceSet;
     const nextFonts = new EventTarget() as FontFaceSet;

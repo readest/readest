@@ -21,6 +21,7 @@ import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { CustomTranslator } from '@/types/translation';
 import { getSeriesIndex } from '@/utils/book';
+import { eventDispatcher } from '@/utils/event';
 import { getTargetLang, stubTranslation as _ } from '@/utils/misc';
 import type { XRayPassage } from './bookText';
 import type { XRayMention, XRayMentions } from './mentions';
@@ -195,15 +196,35 @@ const getSeriesXRay = (bookKey: string): Promise<XRay | null> => {
   return series.xray;
 };
 
+// The page a quote or a mention was opened from, by open book.
+const openedFrom = new Map<string, string>();
+
+/**
+ * How far an open book was read: its current page, or the one the reader left
+ * for a quote while they are before it. Without that, a look at where a
+ * character first came up would empty the X-Ray that led there.
+ */
+const getReadLocation = (bookKey: string): string | undefined => {
+  const location = getBookProgress(bookKey)?.location;
+  const from = openedFrom.get(bookKey);
+  return location && from && CFI.compare(from, location) > 0 ? from : location;
+};
+
+/** Past the page they left for a quote, the X-Ray goes with the reader again. */
+export const endQuoteVisit = (bookKey: string, location: string) => {
+  const from = openedFrom.get(bookKey);
+  if (from && CFI.compare(location, from) > 0) openedFrom.delete(bookKey);
+};
+
 // The X-Ray last shown with its series, while neither has changed.
 let shown: { own: XRay | null; series: XRay; xray: XRay } | null = null;
 
 /**
- * The X-Ray of an open book, up to its current page unless it isn't
+ * The X-Ray of an open book, up to where it was read unless it isn't
  * spoiler-free, followed by what the earlier books of its series say.
  */
 export const getBookXRay = async (bookKey: string): Promise<XRay | null> => {
-  const location = getBookProgress(bookKey)?.location;
+  const location = getReadLocation(bookKey);
   if (!location) return null;
   const end = isXRaySpoilerFree(bookKey) ? location : undefined;
   const appService = await environmentConfig.getAppService();
@@ -219,7 +240,7 @@ export const getBookXRay = async (bookKey: string): Promise<XRay | null> => {
 };
 
 /**
- * Where an open book mentions any of `names`, up to its current page, or in
+ * Where an open book mentions any of `names`, up to where it was read, or in
  * the whole book with Spoiler-Free off. Asks no AI.
  */
 export const getBookMentions = async (
@@ -227,7 +248,7 @@ export const getBookMentions = async (
   names: readonly string[],
   limit: number,
 ): Promise<XRayMentions> => {
-  const location = getBookProgress(bookKey)?.location;
+  const location = getReadLocation(bookKey);
   const bookDoc = useBookDataStore.getState().getBookData(bookKey)?.bookDoc;
   if (!location || !bookDoc) return { count: 0, mentions: [] };
   const { findMentions } = await import('./mentions');
@@ -248,8 +269,13 @@ export const countBookMentions = async (
   return new Map(characters.map(({ id }, i) => [id, counts[i]!]));
 };
 
-export const openQuote = (bookKey: string, cfi: string) =>
-  useReaderStore.getState().getView(bookKey)?.goTo(cfi);
+/** Shows a quote in the book: an unpinned Notebook closes, and Go Back returns to where reading was. */
+export const openQuote = (bookKey: string, cfi: string) => {
+  const from = getReadLocation(bookKey);
+  if (from) openedFrom.set(bookKey, from);
+  eventDispatcher.dispatch('navigate', { bookKey, cfi });
+  useReaderStore.getState().getView(bookKey)?.goTo(cfi, { focus: true, step: 'xray' });
+};
 
 export const openMention = async (bookKey: string, mention: XRayMention) => {
   const bookDoc = useBookDataStore.getState().getBookData(bookKey)?.bookDoc;

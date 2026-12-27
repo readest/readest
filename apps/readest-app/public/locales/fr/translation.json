@@ -3413,7 +3413,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Chaque réplique est lue avec la voix du personnage nommé à côté. Ajoutez tous ceux qui parlent.",
   "Add Characters from X-Ray": "Ajouter les personnages de X-Ray",
   "Find Speakers in This Chapter": "Trouver qui parle dans ce chapitre",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Pour les répliques sans nom à côté. Le texte qui les entoure est envoyé à {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Ajoute les personnes qui parlent et trouve qui dit les répliques sans nom à côté. Envoie le texte qui entoure ces répliques à {{service}}.",
   "Speakers found: {{number}}": "Locuteurs trouvés : {{number}}",
   "Assign Voices": "Attribuer les voix",
   "Finding genders…": "Recherche des genres…",
@@ -3423,5 +3423,9 @@
   "Skips chapters already searched": "Ignore les chapitres déjà analysés",
   "Reading Voice": "Voix de lecture",
   "Change Speaker": "Changer qui parle",
-  "Installing…": "Installation…"
+  "Installing…": "Installation…",
+  "Narration unavailable, reading with another voice": "Narration indisponible, lecture avec une autre voix",
+  "Playing the audiobook without text highlighting": "Lecture du livre audio sans surbrillance du texte",
+  "The audiobook's length doesn't match this book's narration": "La durée du livre audio ne correspond pas à la narration de ce livre",
+  "The audiobook's format can't be played on this device": "Le format du livre audio ne peut pas être lu sur cet appareil"
 }

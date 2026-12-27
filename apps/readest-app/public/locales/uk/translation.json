@@ -3495,7 +3495,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Репліка читається голосом персонажа, названого поруч із нею. Додайте всіх, хто говорить.",
   "Add Characters from X-Ray": "Додати персонажів з X-Ray",
   "Find Speakers in This Chapter": "Знайти мовців у цьому розділі",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Для реплік, біля яких немає імені. Текст навколо них надсилається до {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Додає людей, які говорять, і знаходить, хто каже репліки без імені поруч. Надсилає текст навколо цих реплік до {{service}}.",
   "Speakers found: {{number}}": "Знайдено мовців: {{number}}",
   "Assign Voices": "Призначити голоси",
   "Finding genders…": "Визначення статі…",
@@ -3505,5 +3505,9 @@
   "Skips chapters already searched": "Пропускає вже переглянуті розділи",
   "Reading Voice": "Голос читання",
   "Change Speaker": "Змінити мовця",
-  "Installing…": "Встановлення…"
+  "Installing…": "Встановлення…",
+  "Narration unavailable, reading with another voice": "Озвучення недоступне, читає інший голос",
+  "Playing the audiobook without text highlighting": "Аудіокнига відтворюється без виділення тексту",
+  "The audiobook's length doesn't match this book's narration": "Тривалість аудіокниги не збігається з озвученням цієї книги",
+  "The audiobook's format can't be played on this device": "Формат аудіокниги не відтворюється на цьому пристрої"
 }

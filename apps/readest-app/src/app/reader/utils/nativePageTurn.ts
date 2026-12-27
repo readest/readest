@@ -76,6 +76,7 @@ export class NativePageTurn extends CapturedPageTurn {
   #queue: Promise<unknown> = Promise.resolve();
   #warming: Promise<boolean> | null = null;
   #warmingKey: string | null = null;
+  /** 0 while the page on screen is captured, which leaves the viewport alone. */
   #warmingDelta: number | null = null;
   #warmingStopAfterKey: string | null = null;
   #warmingHandoffToTurnId: number | null = null;
@@ -258,8 +259,12 @@ export class NativePageTurn extends CapturedPageTurn {
     const abort = new AbortController();
     this.#abort = abort;
     const run = (async () => {
+      this.#warmingDelta = 0;
       if (!(await this.#capture(key, rect, abort.signal))) return false;
-      if (abort.signal.aborted || this.#touchRetained) return !abort.signal.aborted;
+      this.#warmingDelta = null;
+      // A turn that started meanwhile goes on from this page itself.
+      if (abort.signal.aborted || this.#touchRetained || this.#warmingHandoffToTurnId !== null)
+        return !abort.signal.aborted;
       const toWarm = deltas.filter((delta) => {
         const adjacent = this.#key(delta);
         return !!adjacent && !this.#keys.has(adjacent);
@@ -409,7 +414,7 @@ export class NativePageTurn extends CapturedPageTurn {
       this.#warmingHandoffToTurnId = session.id;
       if (this.#warmingKey && this.#warmingDelta === wantedDelta) {
         this.#warmingStopAfterKey = this.#warmingKey;
-      } else {
+      } else if (this.#warmingDelta !== 0) {
         this.#stopWarm();
       }
     }

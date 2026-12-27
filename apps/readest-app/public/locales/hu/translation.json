@@ -3331,7 +3331,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Az idézett szöveget a mellette megnevezett szereplő hangja olvassa. Add hozzá mindenkit, aki beszél.",
   "Add Characters from X-Ray": "Szereplők hozzáadása az X-Rayből",
   "Find Speakers in This Chapter": "Beszélők keresése ebben a fejezetben",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Azokhoz az idézetekhez, amelyek mellett nincs név. A körülöttük lévő szöveget elküldi ide: {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Hozzáadja a beszélő személyeket, és megkeresi, ki mondja azokat az idézeteket, amelyek mellett nincs név. Az idézetek körüli szöveget elküldi ide: {{service}}.",
   "Speakers found: {{number}}": "Talált beszélők: {{number}}",
   "Assign Voices": "Hangok kiosztása",
   "Finding genders…": "Nemek keresése…",
@@ -3341,5 +3341,9 @@
   "Skips chapters already searched": "A már átnézett fejezeteket kihagyja",
   "Reading Voice": "Felolvasó hang",
   "Change Speaker": "Beszélő módosítása",
-  "Installing…": "Telepítés…"
+  "Installing…": "Telepítés…",
+  "Narration unavailable, reading with another voice": "A narráció nem érhető el, a felolvasás másik hanggal folyik",
+  "Playing the audiobook without text highlighting": "A hangoskönyv lejátszása szövegkiemelés nélkül",
+  "The audiobook's length doesn't match this book's narration": "A hangoskönyv hossza nem egyezik a könyv narrációjával",
+  "The audiobook's format can't be played on this device": "A hangoskönyv formátuma nem játszható le ezen az eszközön"
 }

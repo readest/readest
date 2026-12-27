@@ -55,7 +55,7 @@ describe('WebDatabaseService.close', () => {
     ['select', (db: WebDatabaseService) => db.select('SELECT')],
     ['batch', (db: WebDatabaseService) => db.batch(['UPDATE'])],
   ])('waits for a running %s before closing the database', async (_name, run) => {
-    const db = await WebDatabaseService.open('test.db');
+    const db = await WebDatabaseService.open('close-test.db');
     const running = run(db);
     await settle();
     const closing = db.close();
@@ -71,7 +71,7 @@ describe('WebDatabaseService.close', () => {
   });
 
   test('waits for a statement started while it closes, and starts none after', async () => {
-    const db = await WebDatabaseService.open('test.db');
+    const db = await WebDatabaseService.open('close-test.db');
     const first = db.execute('INSERT');
     await settle();
     const closing = db.close();
@@ -88,6 +88,55 @@ describe('WebDatabaseService.close', () => {
     expect(log.at(-1)).toBe('close');
     await expect(db.select('SELECT')).rejects.toThrow('not open');
 
+    pending.shift()!();
+    await closing;
+  });
+});
+
+describe('WebDatabaseService in several tabs', () => {
+  beforeEach(() => {
+    log.length = 0;
+    pending.length = 0;
+  });
+
+  const askForFile = async () => {
+    const channel = new BroadcastChannel('readest-database-turns');
+    channel.postMessage('close-test.db');
+    await vi.waitFor(() => expect(log.at(-1)).toBe('close'));
+    channel.close();
+  };
+
+  test('gives up after a while when another tab keeps the database, and tries again next time', async () => {
+    const db = await WebDatabaseService.open('close-test.db');
+    await askForFile();
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    const other = navigator.locks.request('database:close-test.db', () => held);
+    pending.shift()!();
+
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort(new Error('timeout')));
+    await expect(db.execute('PRAGMA first')).rejects.toThrow('timeout');
+    letGo();
+    await other;
+    await expect(db.execute('PRAGMA second')).resolves.toMatchObject({ rowsAffected: 1 });
+
+    const closing = db.close();
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    pending.shift()!();
+    await closing;
+  });
+
+  test('is closed only once the file it was handing over is', async () => {
+    const db = await WebDatabaseService.open('close-test.db');
+    await askForFile();
+    let closed = false;
+    const closing = db.close().then(() => {
+      closed = true;
+    });
+    await settle();
+    expect(closed).toBe(false);
     pending.shift()!();
     await closing;
   });

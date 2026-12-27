@@ -3249,7 +3249,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Kutipan dibacakan dengan suara tokoh yang disebut di dekatnya. Tambahkan semua yang berbicara.",
   "Add Characters from X-Ray": "Tambahkan Tokoh dari X-Ray",
   "Find Speakers in This Chapter": "Cari Pembicara di Bab Ini",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Untuk kutipan tanpa nama di dekatnya. Teks di sekitarnya dikirim ke {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Menambahkan orang yang berbicara dan menemukan siapa yang mengucapkan kutipan tanpa nama di dekatnya. Mengirim teks di sekitar kutipan itu ke {{service}}.",
   "Speakers found: {{number}}": "Pembicara ditemukan: {{number}}",
   "Assign Voices": "Tetapkan Suara",
   "Finding genders…": "Mencari gender…",
@@ -3259,5 +3259,9 @@
   "Skips chapters already searched": "Melewati bab yang sudah dicari",
   "Reading Voice": "Suara Pembaca",
   "Change Speaker": "Ubah Pembicara",
-  "Installing…": "Menginstal…"
+  "Installing…": "Menginstal…",
+  "Narration unavailable, reading with another voice": "Narasi tidak tersedia, dibacakan dengan suara lain",
+  "Playing the audiobook without text highlighting": "Memutar buku audio tanpa penyorotan teks",
+  "The audiobook's length doesn't match this book's narration": "Durasi buku audio tidak cocok dengan narasi buku ini",
+  "The audiobook's format can't be played on this device": "Format buku audio tidak dapat diputar di perangkat ini"
 }

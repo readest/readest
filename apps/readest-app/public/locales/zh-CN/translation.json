@@ -3249,7 +3249,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "引语会用旁边提到的人物的语音朗读。请添加所有说话的人物。",
   "Add Characters from X-Ray": "从 X-Ray 添加人物",
   "Find Speakers in This Chapter": "查找本章的说话人",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "用于旁边没有名字的引语。会将其前后的文字发送给 {{service}}。",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "添加说话的人，并找出旁边没有名字的对话是谁说的。会将这些对话前后的文本发送给 {{service}}。",
   "Speakers found: {{number}}": "找到的说话人：{{number}}",
   "Assign Voices": "分配声音",
   "Finding genders…": "正在查找性别…",
@@ -3259,5 +3259,9 @@
   "Skips chapters already searched": "跳过已查找过的章节",
   "Reading Voice": "朗读声音",
   "Change Speaker": "更改说话人",
-  "Installing…": "正在安装…"
+  "Installing…": "正在安装…",
+  "Narration unavailable, reading with another voice": "有声朗读不可用，正在使用其他语音朗读",
+  "Playing the audiobook without text highlighting": "正在播放有声书，不高亮文本",
+  "The audiobook's length doesn't match this book's narration": "有声书的时长与本书的有声朗读不一致",
+  "The audiobook's format can't be played on this device": "此设备无法播放该有声书的格式"
 }

@@ -2,9 +2,14 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ syncBookXRay: vi.fn(), updateXRay: vi.fn() }));
+const h = vi.hoisted(() => ({
+  endQuoteVisit: vi.fn(),
+  syncBookXRay: vi.fn(),
+  updateXRay: vi.fn(),
+}));
 
 vi.mock('@/services/xray/xrayService', () => ({
+  endQuoteVisit: h.endQuoteVisit,
   syncBookXRay: h.syncBookXRay,
   updateXRay: h.updateXRay,
 }));
@@ -47,4 +52,16 @@ test('syncs the X-Ray again once X-Ray is added to the selection toolbar', () =>
     })),
   );
   expect(h.syncBookXRay).toHaveBeenCalledTimes(2);
+});
+
+test('tells of every page, also with updating while reading off', () => {
+  const { rerender } = renderHook(({ location }) => useXRayAutoUpdate('hash-3', location), {
+    initialProps: { location: undefined as string | undefined },
+  });
+  rerender({ location: 'cfi-1' });
+  rerender({ location: 'cfi-2' });
+  expect(h.endQuoteVisit.mock.calls).toEqual([
+    ['hash-3', 'cfi-1'],
+    ['hash-3', 'cfi-2'],
+  ]);
 });

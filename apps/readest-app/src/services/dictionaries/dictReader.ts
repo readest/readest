@@ -31,6 +31,7 @@
  * reads ~one line plus one chunk from the dict body.
  */
 import { LRU, loadDictBody, type DictBody } from './dictZip';
+import { cmpAsciiCI, findMatches, uniqueArticles } from './findMatches';
 
 const decoder = new TextDecoder('utf-8');
 
@@ -77,12 +78,6 @@ export interface DictInfo {
   /** True iff the dict is UTF-8 (presence of `00databaseutf8`). */
   utf8: boolean;
 }
-
-const cmpAscii = (a: string, b: string): number => {
-  const x = a.toLowerCase();
-  const y = b.toLowerCase();
-  return x < y ? -1 : x > y ? 1 : 0;
-};
 
 /**
  * Parse a `.index` text into:
@@ -147,7 +142,7 @@ export function parseDictIndex(text: string): ParsedDictIndex {
   // The dictd convention is that .index is sorted by `dictsort` (mostly
   // case-insensitive ASCII). We re-sort here defensively so binary search
   // is correct regardless of the producer.
-  const order = words.map((_, i) => i).sort((a, b) => cmpAscii(words[a]!, words[b]!));
+  const order = words.map((_, i) => i).sort((a, b) => cmpAsciiCI(words[a]!, words[b]!));
   const sortedWords: string[] = new Array(words.length);
   const sortedEntries = new Int32Array(words.length * 2);
   for (let i = 0; i < order.length; i++) {
@@ -228,24 +223,15 @@ export class DictReader {
     return this.body.read(entry.offset, entry.size);
   }
 
-  /** Look up a headword (case-insensitive exact match). */
-  async lookup(word: string): Promise<DictEntry | undefined> {
-    let lo = 0;
-    let hi = this.words.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >>> 1;
-      const cmp = cmpAscii(word, this.words[mid]!);
-      if (cmp === 0) {
-        return {
-          word: this.words[mid]!,
-          offset: this.entries[mid * 2]!,
-          size: this.entries[mid * 2 + 1]!,
-        };
-      }
-      if (cmp > 0) lo = mid + 1;
-      else hi = mid - 1;
-    }
-    return undefined;
+  /** Look up a headword (case-insensitive exact match): all its entries. */
+  async lookup(word: string): Promise<DictEntry[]> {
+    const found = await findMatches(word, this.words.length, (i) => this.words[i]!);
+    const entries = found.map((i) => ({
+      word: this.words[i]!,
+      offset: this.entries[i * 2]!,
+      size: this.entries[i * 2 + 1]!,
+    }));
+    return uniqueArticles(entries, (e) => `${e.offset}:${e.size}`);
   }
 
   /** Decode one entry's body to UTF-8 text, with LRU caching by index. */

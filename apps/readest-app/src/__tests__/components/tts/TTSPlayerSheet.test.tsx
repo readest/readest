@@ -2091,9 +2091,12 @@ describe('TTSPlayerSheet', () => {
       expect(speakerSearch.chapter.onToggle).toHaveBeenCalledOnce();
     });
 
-    test('finding who speaks needs characters to choose from', async () => {
-      await open({ speakerSearch: searches() });
-      expect(screen.queryByText('Find Speakers in This Chapter')).toBeNull();
+    test('finding who speaks needs no characters: it adds them', async () => {
+      const speakerSearch = searches();
+      await open({ speakerSearch });
+      expect(screen.getByText(/^Adds the people who speak/)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Find: Find Speakers in This Chapter' }));
+      expect(speakerSearch.chapter.onToggle).toHaveBeenCalledOnce();
     });
 
     test('is not offered while the book’s own narration plays', async () => {

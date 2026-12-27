@@ -17,13 +17,11 @@ vi.mock('@/store/settingsStore', () => ({
 }));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
-    getView: () => null,
     getViewSettings: (key: string) => (key ? h.bookViewSettings : null),
     setViewSettings: h.setViewSettings,
   }),
 }));
 vi.mock('@/helpers/settings', () => ({ saveViewSettings: h.saveViewSettings }));
-vi.mock('@/utils/style', () => ({ getStyles: () => '' }));
 
 const { default: MiscPanel } = await import('@/components/settings/MiscPanel');
 
@@ -39,6 +37,7 @@ beforeEach(() => {
   h.bookViewSettings = { userStylesheet: '', userUIStylesheet: '' };
   h.globalViewSettings = { userStylesheet: '', userUIStylesheet: '' };
   h.setViewSettings.mockClear();
+  h.saveViewSettings.mockClear();
 });
 
 afterEach(() => {
@@ -68,8 +67,9 @@ describe('MiscPanel stylesheet clock (#8245)', () => {
     render(<MiscPanel bookKey='h1-view1' onRegisterReset={() => {}} />);
     applyContentCSS('img { display: none; }');
 
-    expect(h.setViewSettings).toHaveBeenCalledTimes(1);
-    expect(h.setViewSettings.mock.calls[0]![1]).not.toHaveProperty('userStylesheetsUpdatedAt');
+    expect(h.saveViewSettings).toHaveBeenCalledTimes(1);
+    expect(h.setViewSettings).not.toHaveBeenCalled();
+    expect(h.bookViewSettings).not.toHaveProperty('userStylesheetsUpdatedAt');
   });
 
   test('applying CSS outside a book leaves the global settings without a clock', () => {

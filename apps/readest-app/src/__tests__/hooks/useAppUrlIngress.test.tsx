@@ -3,7 +3,10 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { eventDispatcher } from '@/utils/event';
 
-const h = vi.hoisted(() => ({ open: undefined as undefined | ((urls: string[]) => void) }));
+const h = vi.hoisted(() => ({
+  open: undefined as undefined | ((urls: string[]) => void),
+  listeners: {} as Record<string, (event: { payload: unknown }) => void>,
+}));
 vi.mock('@tauri-apps/plugin-deep-link', () => ({
   onOpenUrl: async (listener: (urls: string[]) => void) => {
     h.open = listener;
@@ -11,7 +14,12 @@ vi.mock('@tauri-apps/plugin-deep-link', () => ({
   },
 }));
 vi.mock('@tauri-apps/api/window', () => ({
-  getCurrentWindow: () => ({ listen: async () => () => {} }),
+  getCurrentWindow: () => ({
+    listen: async (event: string, handler: (event: { payload: unknown }) => void) => {
+      h.listeners[event] = handler;
+      return () => {};
+    },
+  }),
 }));
 vi.mock('@tauri-apps/api/core', () => ({ addPluginListener: vi.fn(), invoke: vi.fn() }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
@@ -44,4 +52,21 @@ test('the answer to an AniList sign-in is neither logged nor opened, a book link
 
   await act(async () => h.open!(['readest://book/abc']));
   expect(incoming).toHaveBeenCalledTimes(1);
+});
+
+test('single-instance forwards every non-flag argument after argv[0]', async () => {
+  renderHook(() => useAppUrlIngress());
+  await act(async () =>
+    h.listeners['single-instance']!({
+      payload: {
+        args: ['readest', '--autostart', 'file:///books/a.epub', 'file:///books/b.epub', ''],
+        cwd: '/books',
+      },
+    }),
+  );
+  expect(incoming).toHaveBeenCalledTimes(1);
+  expect(incoming.mock.calls[0]?.[0]?.detail).toEqual({
+    urls: ['file:///books/a.epub', 'file:///books/b.epub'],
+    action: undefined,
+  });
 });

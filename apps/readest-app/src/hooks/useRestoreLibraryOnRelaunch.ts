@@ -24,7 +24,7 @@ export function useRestoreLibraryOnRelaunch() {
     const unlisten = currentWindow.listen<SingleInstancePayload>(
       'single-instance',
       async ({ payload }) => {
-        if (payload.args?.[1]) return;
+        if (payload.args?.slice(1).some((arg) => arg && !arg.startsWith('-'))) return;
         const labels = (await getAllWindows()).map((w) => w.label).sort();
         if (labels.includes('main') || labels[0] !== currentWindow.label) return;
         await ensureMainLibraryWindow(appService);

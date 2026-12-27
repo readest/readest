@@ -3249,7 +3249,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "คำพูดจะอ่านด้วยเสียงของตัวละครที่มีชื่ออยู่ข้างๆ เพิ่มทุกคนที่พูด",
   "Add Characters from X-Ray": "เพิ่มตัวละครจาก X-Ray",
   "Find Speakers in This Chapter": "ค้นหาผู้พูดในบทนี้",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "สำหรับคำพูดที่ไม่มีชื่ออยู่ข้าง ๆ โดยจะส่งข้อความรอบ ๆ ไปยัง {{service}}",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "เพิ่มผู้ที่พูด และค้นหาว่าใครพูดประโยคที่ไม่มีชื่ออยู่ข้างๆ ส่งข้อความรอบประโยคเหล่านั้นไปยัง {{service}}",
   "Speakers found: {{number}}": "พบผู้พูด: {{number}}",
   "Assign Voices": "กำหนดเสียง",
   "Finding genders…": "กำลังค้นหาเพศ…",
@@ -3259,5 +3259,9 @@
   "Skips chapters already searched": "ข้ามบทที่ค้นหาแล้ว",
   "Reading Voice": "เสียงอ่าน",
   "Change Speaker": "เปลี่ยนผู้พูด",
-  "Installing…": "กำลังติดตั้ง…"
+  "Installing…": "กำลังติดตั้ง…",
+  "Narration unavailable, reading with another voice": "ไม่มีการบรรยายให้ใช้ กำลังอ่านด้วยเสียงอื่น",
+  "Playing the audiobook without text highlighting": "กำลังเล่นหนังสือเสียงโดยไม่ไฮไลต์ข้อความ",
+  "The audiobook's length doesn't match this book's narration": "ความยาวของหนังสือเสียงไม่ตรงกับการบรรยายของหนังสือเล่มนี้",
+  "The audiobook's format can't be played on this device": "ไม่สามารถเล่นรูปแบบของหนังสือเสียงบนอุปกรณ์นี้ได้"
 }
