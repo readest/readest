@@ -1702,7 +1702,7 @@
   "Reading aloud": "སྒྲ་ཀློག་བྱེད་བཞིན་པ།",
   "Open Book": "དཔེ་དེབ་ཁ་ཕྱེ་བ།",
   "Stop reading aloud": "སྒྲ་ཀློག་མཚམས་འཇོག",
-  "Enter at least two words": "ཉུང་མཐར་ཚིག་གཉིས་ནང་འཇུག་བྱེད་རོགས།",
+  "Enter at least two different words": "ཉུང་མཐར་ཚིག་མི་འདྲ་བ་གཉིས་ནང་འཇུག་བྱེད་རོགས།",
   "Search failed": "འཚོལ་བཤེར་མ་ཐུབ།",
   "Search with regex": "Regex བེད་སྤྱད་ནས་འཚོལ་བཤེར་བྱེད།",
   "Words to find near each other": "ཕན་ཚུན་ཉེ་སར་འཚོལ་བྱའི་ཚིག་རྣམས།",

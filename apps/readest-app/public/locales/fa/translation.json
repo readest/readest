@@ -1743,7 +1743,7 @@
   "Reading aloud": "در حال خواندن با صدای بلند",
   "Open Book": "باز کردن کتاب",
   "Stop reading aloud": "توقف خواندن با صدای بلند",
-  "Enter at least two words": "حداقل دو کلمه وارد کنید",
+  "Enter at least two different words": "حداقل دو کلمه متفاوت وارد کنید",
   "Search failed": "جستجو ناموفق بود",
   "Search with regex": "جستجو با عبارت باقاعده",
   "Words to find near each other": "کلماتی که باید نزدیک هم پیدا شوند",
