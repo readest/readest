@@ -912,7 +912,10 @@ impl BlitzWebview {
         // ResizeObserver callbacks see the new layout, as in a browser between layout and paint.
         // If they changed the page, it is about to change again: paint once that settles (they
         // only fire on size changes, so this ends). If not, this layout is the frame's.
-        if doc.call_global("__blitzAfterLayout", ()).unwrap_or(0.0) > 0.0 {
+        let resized = doc.call_global("__blitzAfterLayout", ()).unwrap_or(0.0) > 0.0;
+        // A glide's `scroll` event is a new timer, which the loop has to wake for.
+        doc.run_jobs();
+        if resized {
             self.report_js();
             let changed =
                 |f: &std::sync::atomic::AtomicBool| f.load(std::sync::atomic::Ordering::Relaxed);

@@ -1352,11 +1352,14 @@
       else this._scrollNow(x, y);
     }
     _scrollNow(x, y) {
-      if (n.scrollTo(this._id, x, y) && !this._scrollEvent)
-        this._scrollEvent = setTimeout(() => {
-          this._scrollEvent = 0;
-          this.dispatchEvent(new Event('scroll'));
-        }, 0);
+      if (n.scrollTo(this._id, x, y)) this._scrolled();
+    }
+    _scrolled() {
+      if (panned?.el === this) panned.at = n.scroll(this._id);
+      this._scrollEvent ||= setTimeout(() => {
+        this._scrollEvent = 0;
+        this.dispatchEvent(new Event('scroll'));
+      }, 0);
     }
     _scrollSmoothly(x, y) {
       const [x0, y0] = [this.scrollLeft, this.scrollTop];
@@ -2333,6 +2336,15 @@
       [],
       false,
     );
+  }
+
+  // What a finger last scrolled, and where its last `scroll` event left it. Blitz glides it on after
+  // the finger lifts and sends no event, so each layout looks.
+  let panned = null;
+  function checkGlide() {
+    if (!panned?.el.isConnected) return void (panned = null);
+    const [x, y] = n.scroll(panned.el._id);
+    if (x !== panned.at[0] || y !== panned.at[1]) panned.el._scrolled();
   }
 
   // <link rel=stylesheet> inserted after parsing fires `load` once Blitz has added its sheet,
@@ -3996,6 +4008,7 @@
     // Called by the host after a layout: delivers ResizeObserver changes; returns how many fired.
     __blitzAfterLayout() {
       for (const h of n.goneHandles()) forget(h);
+      checkGlide();
       let k = pendingSheets.size ? checkSheets() : 0;
       if (loadingFrames.size) k += checkFrames();
       k += checkImages();
@@ -4084,6 +4097,7 @@
         (path[0] instanceof HTMLInputElement || path[0] instanceof HTMLTextAreaElement)
       )
         path[0].setAttribute('value', init.value);
+      if (type === 'scroll') panned = { el: path[0], at: n.scroll(path[0]._id) };
       const p = init.kind === 'pointer';
       if (p && pressClicked(type, init)) return 1;
       if (p && type.startsWith('pointer')) trackPress(type, init, path[0], doc);
