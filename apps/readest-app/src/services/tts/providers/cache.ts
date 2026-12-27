@@ -176,6 +176,10 @@ export class CachingProvider implements SpeechProvider {
     return this.#inner.getAllVoices();
   }
 
+  replacementVoiceId(voiceId: string): string | undefined {
+    return this.#inner.replacementVoiceId?.(voiceId);
+  }
+
   pickDefaultVoice(voices: TTSVoice[]): string | undefined {
     return this.#inner.pickDefaultVoice?.(voices);
   }
