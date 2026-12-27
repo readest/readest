@@ -134,6 +134,16 @@ describe('showing what a feed update brought in (#9348)', () => {
     expect(awaitsFeedUpdate('feed-2', bookDoc)).toBe(false);
   });
 
+  // The reader waits for it, then pulls and tries again.
+  it('gives an answer when it fails', async () => {
+    update.book = Promise.reject(new Error('disk'));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await showFeedUpdate(envConfig, 'feed-1').catch(() => 'rejected')).toBe(false);
+    logged.mockRestore();
+    update.book = null;
+    expect(await showFeedUpdate(envConfig, 'feed-1')).toBe(true);
+  });
+
   it('does nothing to a book closed meanwhile', async () => {
     update.book = await makeBook(1, 2, 3);
     const shown = showFeedUpdate(envConfig, 'feed-1');

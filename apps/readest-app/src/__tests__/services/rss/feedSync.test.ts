@@ -267,7 +267,11 @@ describe('an article that arrives while the book is open', () => {
     };
     await updatedFeedBookDoc(await open(device, [], [], offline));
     const doc = await open(device, [post(1)], []);
-    expect(await growFeedBookDoc(doc, (await updatedFeedBookDoc(doc))!)).toBe(false);
+    // Another device's place in it stays until it can be shown.
+    expect(lacksArticle(doc, cfiOf(1))).toBe(true);
+    const updated = (await updatedFeedBookDoc(doc))!;
+    expect(await growFeedBookDoc(doc, updated)).toBe(false);
+    expect(lacksArticle(updated, cfiOf(1))).toBe(false);
   });
 
   it.each([
@@ -322,6 +326,7 @@ describe('an article that arrives while the book is open', () => {
     device.files.set(`${HASH}/articles/post-1.html`, page('old text'));
     const doc = await open(device, [], [cloud.destination]);
     expect(await textOf(doc, 'post-1')).toContain('old text');
+    expect(lacksArticle(doc, cfiOf(1))).toBe(false);
     const updated = await updatedFeedBookDoc(doc);
     expect(await textOf(updated!, 'post-1')).toContain('new text');
     expect(await growFeedBookDoc(doc, updated!)).toBe(false);
@@ -421,6 +426,34 @@ describe('an article that arrives while the book is open', () => {
       const opened = open(device, range(1, 3), [slow], { location: cfiOf(5) });
       await vi.advanceTimersByTimeAsync(12_000);
       expect(idsOf(await opened)).toEqual(slotsOf(range(1, 5)));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['waits for those of another device when the feed is down', false, 12_000, range(1, 5)],
+    ['opens with those of the feed without waiting for more', true, 5000, range(4, 6)],
+  ])('is all a first open has: %s', async (_name, isUp, wait, posts) => {
+    const cloud = makeCloud();
+    await open(makeDevice(), range(1, 5), [cloud.destination]);
+    await settle(cloud, 1);
+    vi.useFakeTimers();
+    try {
+      const list = () =>
+        new Promise<Set<string>>((r) => setTimeout(() => r(new Set(cloud.files.keys())), 12_000));
+      const fetchAndParse = async () => {
+        if (!isUp) throw new Error('down');
+        return feedOf(range(4, 6));
+      };
+      const isOpen = vi.fn();
+      const slow = { ...cloud.destination, list };
+      const opened = open(makeDevice(), [], [slow], { fetchAndParse });
+      void opened.then((doc) => isOpen(idsOf(doc)));
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(isOpen).toHaveBeenCalledWith(slotsOf(posts));
+      // The update ends, so that it doesn't run into the next test.
+      await vi.advanceTimersByTimeAsync(30_000);
     } finally {
       vi.useRealTimers();
     }

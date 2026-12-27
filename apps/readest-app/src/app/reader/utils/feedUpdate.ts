@@ -77,12 +77,19 @@ const showAndUntag = async (envConfig: EnvConfigType, id: string): Promise<boole
  * Waits for an open feed's update and shows what it brought in (#9348). New
  * articles sort last as a rule: they go in behind the page on show, which
  * stays as it is. When one goes between the others, or the text of one changed,
- * the book loads again at its place, and this resolves to false.
+ * the book loads again at its place, and this resolves to false. So it does when
+ * it fails.
  */
 export const showFeedUpdate = (envConfig: EnvConfigType, bookKey: string): Promise<boolean> => {
   const id = bookKey.split('-')[0]!;
   const shown =
-    showing.get(id) ?? showAndUntag(envConfig, id).finally(() => void showing.delete(id));
+    showing.get(id) ??
+    showAndUntag(envConfig, id)
+      .catch((error) => {
+        console.error('Failed to show a feed update', error);
+        return false;
+      })
+      .finally(() => void showing.delete(id));
   showing.set(id, shown);
   return shown;
 };

@@ -135,17 +135,21 @@ export async function refreshFeedManifest(
   return updated;
 }
 
+// The text of an article, also one an earlier version kept; null when fetching it failed.
+const loadHtml = async (appService: AppService, feedHash: string, { articles }: Feed, id: string) =>
+  articles.get(id)?.html ??
+  (await loadArticleCache(manifestFs(appService), feedHash, id).catch(() => null));
+
 const buildFeedBookDoc = (
   appService: AppService,
   feedHash: string,
-  { manifest, articles }: Feed,
+  feed: Feed,
   quoteOf: OpenFeedDeps['quoteOf'],
 ): Promise<BookDoc> =>
   makeFeedBook(
-    manifest,
-    async (entry) =>
-      articles.get(entry.id)?.html ??
-      (await loadArticleCache(manifestFs(appService), feedHash, entry.id).catch(() => null)) ??
+    feed.manifest,
+    async ({ id }) =>
+      (await loadHtml(appService, feedHash, feed, id)) ??
       '<p>Article content unavailable offline.</p>',
     quoteOf,
   );
@@ -157,6 +161,8 @@ interface FeedSource {
   feedHash: string;
   builtAt: number;
   contents: (string | undefined)[][];
+  /** Slots of the articles it only lists, without their text. */
+  empty: Set<string>;
   update: () => Promise<unknown>;
   load: () => Promise<Feed>;
   build: (feed: Feed) => Promise<BookDoc>;
@@ -179,10 +185,10 @@ const contentsOf = ({ manifest, articles }: Feed) =>
 const textsOf = ({ sections }: BookDoc) =>
   Promise.all(sections.map(({ loadText }) => loadText?.()));
 
-/** Whether a CFI points into an article the open feed doesn't have. */
+/** Whether a CFI points into an article the open feed doesn't have, or not the text of. */
 export const lacksArticle = (bookDoc: BookDoc, cfi: string): boolean => {
   const slot = String(getIndexFromCfi(cfi));
-  return !bookDoc.sections.some(({ id }) => id === slot);
+  return !bookDoc.sections.some(({ id }) => id === slot) || !!sources.get(bookDoc)?.empty.has(slot);
 };
 
 /**
@@ -300,10 +306,15 @@ export async function openFeedBookDoc(
     refreshes.get(feedHash) ?? startUpdate(appService, feedHash, feedUrl, title, deps);
   const build = async (feed: Feed) => {
     const bookDoc = await buildFeedBookDoc(appService, feedHash, feed, deps.quoteOf);
+    const empty = new Set<string>();
+    for (const { id, slot } of feed.manifest.entries) {
+      if ((await loadHtml(appService, feedHash, feed, id)) === null) empty.add(String(slot));
+    }
     sources.set(bookDoc, {
       feedHash,
       builtAt: Date.now(),
       contents: contentsOf(feed),
+      empty,
       update,
       load,
       build,
@@ -329,6 +340,11 @@ export async function openFeedBookDoc(
     } else if (!entries.length) {
       await refreshed;
       feed = await load();
+      if (!feed.manifest.entries.length) {
+        // The feed is down, but the articles of another device can still come.
+        await updates.get(feedHash)!.done;
+        feed = await load();
+      }
     }
   }
   return build(feed);
