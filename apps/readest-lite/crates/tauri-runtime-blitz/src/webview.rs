@@ -223,6 +223,11 @@ struct OpState {
     /// Where the page's localStorage is kept (the webview's data directory); none keeps it in
     /// memory.
     data_dir: Option<std::path::PathBuf>,
+    /// The page's sessionStorage as it left for the next page.
+    session: std::cell::RefCell<Option<String>>,
+    /// The window's fetches so far: an answer to one of a page that is gone finds no fetch of the
+    /// next page's under its number.
+    fetches: std::cell::Cell<u32>,
 }
 
 /// What the page's `fetch` number `id` gets: a response, or why it failed (a network error).
@@ -422,6 +427,8 @@ impl BlitzWebview {
                 tx: init.tx,
                 url: init.url,
                 data_dir: init.data_dir,
+                session: Default::default(),
+                fetches: Default::default(),
             }),
             init_scripts: init.init_scripts,
             page_load: init.page_load,
@@ -467,6 +474,8 @@ impl BlitzWebview {
             return;
         };
         *self.url.lock().unwrap() = url.to_owned();
+        // The last page first: a Kindle has no memory for two.
+        self.doc = None;
         let html = get_sync(&self.ops.protocols, &self.ops.blobs, &self.label, &parsed)
             .unwrap_or_else(|| {
                 log::error!("webview {}: cannot load {url}", self.label);
@@ -1287,6 +1296,17 @@ fn install_ops<'js>(ctx: &Ctx<'js>, st: Rc<OpState>, page: &Url) {
         }
     });
 
+    // Loading another page (web.js `__loadPage`).
+    let s = st.clone();
+    op!("navigate", move |url: String| {
+        let _ = s.tx.send(Message::Navigate { webview: s.id, url });
+    });
+    let s = st.clone();
+    op!("sessionSave", move |json: String| *s.session.borrow_mut() =
+        Some(json));
+    let s = st.clone();
+    op!("sessionLoad", move || s.session.borrow_mut().take());
+
     op!("utf8Encode", |ctx: Ctx<'js>, s: String| ArrayBuffer::new(
         ctx,
         s.into_bytes()
@@ -1394,6 +1414,12 @@ fn install_ops<'js>(ctx: &Ctx<'js>, st: Rc<OpState>, page: &Url) {
         }
     });
 
+    let s = st.clone();
+    op!("fetchId", move || {
+        s.fetches.set(s.fetches.get() + 1);
+        s.fetches.get()
+    });
+
     let s = st;
     op!("fetch", move |id: u32,
                        url: String,
@@ -1470,17 +1496,31 @@ mod tests {
         data_dir: Option<&std::path::Path>,
         protocols: Protocols,
     ) -> QjsDocument {
-        let url = Url::parse("tauri://localhost/").unwrap();
-        let st = Rc::new(OpState {
+        page_on(op_state(tx, data_dir, protocols), script)
+    }
+
+    fn op_state(
+        tx: Sender<Message>,
+        data_dir: Option<&std::path::Path>,
+        protocols: Protocols,
+    ) -> Rc<OpState> {
+        Rc::new(OpState {
             id: 0,
             label: "test".into(),
             protocols,
             blobs: Blobs::default(),
             ipc: None,
             tx,
-            url: Arc::new(Mutex::new(url.to_string())),
+            url: Arc::new(Mutex::new("tauri://localhost/".into())),
             data_dir: data_dir.map(Into::into),
-        });
+            session: Default::default(),
+            fetches: Default::default(),
+        })
+    }
+
+    /// The page that the webview of `st` loads next.
+    fn page_on(st: Rc<OpState>, script: &str) -> QjsDocument {
+        let url = Url::parse("tauri://localhost/").unwrap();
         // At the app's URL, as a page is (fetch resolves against it).
         let config = DocumentConfig {
             base_url: Some(url.to_string()),
@@ -1626,6 +1666,79 @@ mod tests {
         assert_eq!(launch(read, Some(&dir)), ["session null null 1"]);
         assert_eq!(launch(read, None), ["null null null 0"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The error page's "Your Library" sets `location.href`, and Readest's "Reload Page" calls
+    /// `location.reload()`: the window loads the page, once, with the sessionStorage of the last one
+    /// (the error page counts its reloads there, so a page that always fails isn't loaded for ever).
+    #[test]
+    fn location_loads_another_page() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let st = op_state(tx, None, Protocols::default());
+        let left = |doc: &mut QjsDocument| {
+            let urls = rx.try_iter().filter_map(|m| match m {
+                Message::Navigate { url, .. } => Some(url),
+                _ => None,
+            });
+            (urls.collect::<Vec<_>>(), logs(doc))
+        };
+        let mut doc = page_on(
+            st.clone(),
+            "sessionStorage.setItem('reloads', '1');
+             history.pushState(null, '', '/reader?ids=a');
+             for (const t of ['beforeunload', 'pagehide'])
+                 window.addEventListener(t, () => console.log(t));
+             location.reload();
+             location.reload();",
+        );
+        assert_eq!(
+            left(&mut doc),
+            (
+                vec!["tauri://localhost/reader?ids=a".to_owned()],
+                vec!["beforeunload".to_owned(), "pagehide".to_owned()]
+            )
+        );
+        let mut doc = page_on(
+            st.clone(),
+            "console.log(sessionStorage.getItem('reloads')); location.href = '/library';",
+        );
+        assert_eq!(
+            left(&mut doc),
+            (
+                vec!["tauri://localhost/library".to_owned()],
+                vec!["1".to_owned()]
+            )
+        );
+        // Not to another site, which the window can't show.
+        let mut doc = page_on(st, "location.assign('https://readest.com/');");
+        assert_eq!(left(&mut doc).0, Vec::<String>::new());
+    }
+
+    /// An answer that comes after its page is gone is nobody's: the next page numbered its own
+    /// fetches from 1 again.
+    #[test]
+    fn a_late_answer_is_not_the_next_pages() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let app: Box<UriSchemeProtocolHandler> = Box::new(|_, req, respond| {
+            let path = req.uri().path().to_owned();
+            respond(http::Response::new(path.into_bytes().into()));
+        });
+        let st = op_state(
+            tx,
+            None,
+            Arc::new(HashMap::from([("tauri".to_owned(), app)])),
+        );
+        let fetch = |path: &str| {
+            format!("fetch('/{path}').then((r) => r.text()).then((x) => console.log(x));")
+        };
+        page_on(st.clone(), &fetch("old"));
+        let mut doc = page_on(st, &fetch("new"));
+        for m in rx.try_iter() {
+            if let Message::FetchDone { id, response, .. } = m {
+                answer_fetch(&mut doc, id, response);
+            }
+        }
+        assert_eq!(logs(&mut doc), ["/new"]);
     }
 
     /// Readest's sign-in and sync talk to its servers: `fetch` to an http(s) URL goes out to

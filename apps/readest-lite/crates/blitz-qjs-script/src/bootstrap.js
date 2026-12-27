@@ -3564,7 +3564,7 @@
           .join(' '),
       );
   // location follows history.pushState/replaceState (Next's router reads it back). Loading
-  // another document is not supported: assign/replace/reload only warn.
+  // another document is the host's part (`__loadPage`): without one, assign/replace/reload only warn.
   let href = n.href;
   const hrefParts = () => {
     const m = /^([a-z][a-z0-9+.-]*:)(?:\/\/([^/?#]*))?([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(href) || [];
@@ -3577,7 +3577,11 @@
       hash: m[5] || '',
     };
   };
-  const navigateAway = (url) => console.warn(`location: cannot load another document (${url})`);
+  const navigateAway = (url) => {
+    const to = new URL(String(url), href).href;
+    if (globalThis.__loadPage) globalThis.__loadPage(to);
+    else console.warn(`location: cannot load another document (${to})`);
+  };
   const location = {
     get href() {
       return href;
