@@ -183,6 +183,28 @@ describe('Fit Page in vertical scrolling', () => {
     expect(shown()).toEqual(wholePage(0));
   });
 
+  // A trackpad swipe speeds up, and its momentum dies down over a second or two.
+  it.each([1, 4])('turns a page for each of %i swipes, 500 ms apart', async (swipes) => {
+    await mount();
+    const clock = vi.spyOn(performance, 'now');
+    const start = performance.now();
+    for (let at = 0; at < swipes * 500 + 1500; at += 16) {
+      const swipe = Math.min(Math.floor(at / 500), swipes - 1);
+      const time = at - swipe * 500;
+      const speed =
+        time < 120 ? Math.sin(((time + 8) * Math.PI) / 256) : Math.exp((120 - time) / 325);
+      const deltaY = Math.round(40 * speed);
+      if (!deltaY) continue;
+      const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'timeStamp', { value: start + at });
+      clock.mockReturnValue(start + at);
+      renderer.dispatchEvent(event);
+    }
+    clock.mockRestore();
+    await settle();
+    expect(shown()).toEqual(wholePage(swipes));
+  });
+
   // Real wheel input: the browser holds events back while the page is busy, and
   // merges them. It plays the gesture itself, since a test that sends the events
   // is as busy as the page. 250 ms is a PDF page that takes a moment to draw.
