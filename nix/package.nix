@@ -47,6 +47,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
             ../packages
             ../patches
 
+            ../.cargo
+
             ../package.json
             ../pnpm-lock.yaml
             ../pnpm-workspace.yaml
