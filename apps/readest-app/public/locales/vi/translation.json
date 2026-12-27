@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} giờ",
   "{{value}} hours": "{{value}} giờ",
   "CJK Font": "Phông chữ CJK",
+  "Fallback Fonts": "Phông chữ dự phòng",
+  "Used in this order for missing characters": "Dùng theo thứ tự này cho các ký tự bị thiếu",
   "Clear Search": "Xóa tìm kiếm",
   "Header & Footer": "Đầu trang & Chân trang",
   "A new version of Readest is available!": "Đã có phiên bản mới của Readest!",

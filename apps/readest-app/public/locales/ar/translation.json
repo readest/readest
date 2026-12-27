@@ -217,6 +217,8 @@
   "{{value}} hour": "{{value}} ساعة",
   "{{value}} hours": "{{value}} ساعات",
   "CJK Font": "خط CJK",
+  "Fallback Fonts": "الخطوط الاحتياطية",
+  "Used in this order for missing characters": "تُستخدم بهذا الترتيب للأحرف المفقودة",
   "Clear Search": "مسح البحث",
   "Header & Footer": "الترويسة والتذييل",
   "A new version of Readest is available!": "يتوفر إصدار جديد من Readest!",

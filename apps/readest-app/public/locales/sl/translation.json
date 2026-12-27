@@ -929,6 +929,8 @@
   "Minimum Font Size": "Najmanjša velikost pisave",
   "Font Weight": "Debelina pisave",
   "CJK Font": "CJK pisava",
+  "Fallback Fonts": "Nadomestne pisave",
+  "Used in this order for missing characters": "Uporabljene v tem vrstnem redu za manjkajoče znake",
   "Monospace Font": "Pisava s fiksno širino",
   "Source and Translated": "Izvirnik in prevod",
   "Translated Only": "Samo prevod",

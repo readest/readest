@@ -951,6 +951,8 @@
   "Minimum Font Size": "Dimensiune minimă font",
   "Font Weight": "Grosime font",
   "CJK Font": "Font CJK",
+  "Fallback Fonts": "Fonturi de rezervă",
+  "Used in this order for missing characters": "Folosite în această ordine pentru caracterele lipsă",
   "Monospace Font": "Font monospațiat",
   "Source and Translated": "Sursă și tradus",
   "Translated Only": "Doar tradus",

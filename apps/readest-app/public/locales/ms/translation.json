@@ -531,6 +531,8 @@
   "Minimum Font Size": "Saiz Fon Minimum",
   "Font Weight": "Berat Fon",
   "CJK Font": "Fon CJK",
+  "Fallback Fonts": "Fon Sandaran",
+  "Used in this order for missing characters": "Digunakan mengikut urutan ini untuk aksara yang tiada",
   "Monospace Font": "Fon Monospace",
   "Source and Translated": "Sumber dan Terjemahan",
   "Translated Only": "Terjemahan Sahaja",

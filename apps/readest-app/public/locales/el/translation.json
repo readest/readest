@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} ώρα",
   "{{value}} hours": "{{value}} ώρες",
   "CJK Font": "Γραμματοσειρά CJK",
+  "Fallback Fonts": "Εφεδρικές γραμματοσειρές",
+  "Used in this order for missing characters": "Χρησιμοποιούνται με αυτή τη σειρά για χαρακτήρες που λείπουν",
   "Clear Search": "Καθαρισμός αναζήτησης",
   "Header & Footer": "Κεφαλίδα & Υποσέλιδο",
   "A new version of Readest is available!": "Μια νέα έκδοση του Readest είναι διαθέσιμη!",

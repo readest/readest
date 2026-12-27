@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} 시간",
   "{{value}} hours": "{{value}} 시간",
   "CJK Font": "CJK 글꼴",
+  "Fallback Fonts": "대체 글꼴",
+  "Used in this order for missing characters": "누락된 문자에 이 순서대로 사용됩니다",
   "Clear Search": "검색 지우기",
   "Header & Footer": "헤더 및 푸터",
   "A new version of Readest is available!": "Readest의 새 버전이 있습니다!",

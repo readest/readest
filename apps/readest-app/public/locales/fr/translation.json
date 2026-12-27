@@ -218,6 +218,8 @@
   "{{value}} hour": "{{value}} heure",
   "{{value}} hours": "{{value}} heures",
   "CJK Font": "Police CJK",
+  "Fallback Fonts": "Polices de secours",
+  "Used in this order for missing characters": "Utilisées dans cet ordre pour les caractères manquants",
   "Clear Search": "Effacer la recherche",
   "Header & Footer": "En-tête et pied de page",
   "A new version of Readest is available!": "Avis de mise à jour",

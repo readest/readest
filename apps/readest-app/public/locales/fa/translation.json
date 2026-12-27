@@ -217,6 +217,8 @@
   "{{value}} hour": "{{value}} ساعت",
   "{{value}} hours": "{{value}} ساعت",
   "CJK Font": "فونت CJK",
+  "Fallback Fonts": "فونت‌های جایگزین",
+  "Used in this order for missing characters": "به این ترتیب برای نویسه‌های ناموجود استفاده می‌شوند",
   "Clear Search": "پاک کردن جستجو",
   "Header & Footer": "سربرگ و پاورقی",
   "A new version of Readest is available!": "نسخه‌ی جدیدی از Readest در دسترس است!",

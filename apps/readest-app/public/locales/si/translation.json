@@ -224,6 +224,8 @@
   "Minimum Font Size": "අවම අකුරු ප්‍රමාණය",
   "Font Weight": "අකුරු බර",
   "CJK Font": "CJK අකුරු",
+  "Fallback Fonts": "ආදේශක අකුරු",
+  "Used in this order for missing characters": "නොමැති අක්ෂර සඳහා මෙම අනුපිළිවෙළින් භාවිත වේ",
   "Monospace Font": "Monospace අකුරු",
   "Language": "භාෂාව",
   "Interface Language": "අතුරුමුහුණතේ භාෂාව",

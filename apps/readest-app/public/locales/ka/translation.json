@@ -1500,6 +1500,8 @@
   "Minimum Font Size": "შრიფტის მინიმალური ზომა",
   "Font Weight": "შრიფტის სისქე",
   "CJK Font": "CJK შრიფტი",
+  "Fallback Fonts": "სათადარიგო შრიფტები",
+  "Used in this order for missing characters": "გამოიყენება ამ თანმიმდევრობით არარსებული სიმბოლოებისთვის",
   "Monospace Font": "მონოსიგანის შრიფტი",
   "Manage Fonts": "შრიფტების მართვა",
   "Disconnected": "გათიშულია",

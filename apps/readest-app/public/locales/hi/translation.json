@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} घंटा",
   "{{value}} hours": "{{value}} घंटे",
   "CJK Font": "CJK फ़ॉन्ट",
+  "Fallback Fonts": "फ़ॉलबैक फ़ॉन्ट",
+  "Used in this order for missing characters": "अनुपलब्ध वर्णों के लिए इसी क्रम में उपयोग होते हैं",
   "Clear Search": "खोज साफ करें",
   "Header & Footer": "हेडर और फ़ुटर",
   "A new version of Readest is available!": "Readest का एक नया संस्करण उपलब्ध है!",
