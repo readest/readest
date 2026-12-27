@@ -354,6 +354,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const [annotationNotes, setAnnotationNotes] = useState<BookNote[]>([]);
   const [editingAnnotation, setEditingAnnotation] = useState<BookNote | null>(null);
   const [externalDragPoint, setExternalDragPoint] = useState<Point | null>(null);
+  // Whether a handle of the highlight being edited is dragged
+  const isHandleDragged = useRef(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [selectionQRCode, setSelectionQRCode] = useState<string | null>(null);
   const [quoteCard, setQuoteCard] = useState<{
@@ -1149,7 +1151,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // over unrelated text. Same-position settle relocates (e.g. fractional
     // DPR snap adjustments after a tap) must not close a just-opened popup,
     // so only a real location change dismisses. Skip while a selection drag
-    // is in flight so cross page auto turns keep their popup flow intact.
+    // is in flight, or a highlight's own handle is dragged, so cross page auto
+    // turns keep their popup flow intact.
     // The page is compared by where it starts: when the text reflows after
     // the page is shown, the re-anchor that keeps the page moves only the
     // end of its range (#8060).
@@ -1159,7 +1162,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const moved = lastRelocateStartRef.current !== null && start !== lastRelocateStartRef.current;
     lastRelocateStartRef.current = start;
     if (!moved) return;
-    if (isTextSelected.current || isInstantAnnotating.current) return;
+    if (isTextSelected.current || isInstantAnnotating.current || isHandleDragged.current) return;
     handleDismissPopup();
   };
 
@@ -3445,6 +3448,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           selection={selection}
           handleColor={selectedColor}
           externalDragPoint={externalDragPoint}
+          isHandleDragged={isHandleDragged}
           getAnnotationText={getAnnotationText}
           setSelection={setSelection}
           onStartEdit={handleStartEditAnnotation}
