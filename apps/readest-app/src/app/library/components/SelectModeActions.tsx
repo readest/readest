@@ -10,7 +10,7 @@ import {
   MdWifiTethering,
   MdLabelOutline,
   MdOutlineArchive,
-  MdMerge,
+  MdOutlineQueue,
 } from 'react-icons/md';
 import { IoShareSocialOutline } from 'react-icons/io5';
 import { LuFolderPlus } from 'react-icons/lu';
@@ -237,7 +237,7 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
             title={_('Merge EPUBs in selection order')}
             className='flex min-h-11 min-w-11 flex-col items-center justify-center gap-1'
           >
-            <MdMerge />
+            <MdOutlineQueue />
             <div>{_('Merge')}</div>
           </button>
         )}
