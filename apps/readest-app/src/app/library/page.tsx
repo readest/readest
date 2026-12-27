@@ -1499,7 +1499,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     setLoading(true);
     try {
       const { mergeEpubs } = await import('@/services/mergeEpubs');
-      const merged = await mergeEpubs(appService, books, useSettingsStore.getState().settings);
+      const merged = await mergeEpubs(appService, books, useSettingsStore.getState().settings, _);
       const { importedCount } = await importBooks([merged], getImportTargetGroupId());
       if (importedCount) handleSetSelectMode(false);
     } catch (error) {

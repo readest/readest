@@ -3346,5 +3346,7 @@
   "Narration unavailable, reading with another voice": "விவரிப்பு கிடைக்கவில்லை, வேறு குரலில் வாசிக்கப்படுகிறது",
   "Playing the audiobook without text highlighting": "உரை சிறப்பித்தல் இல்லாமல் ஆடியோபுக் இயங்குகிறது",
   "The audiobook's length doesn't match this book's narration": "ஆடியோபுக்கின் நீளம் இந்தப் புத்தகத்தின் விவரிப்புடன் பொருந்தவில்லை",
-  "The audiobook's format can't be played on this device": "ஆடியோபுக்கின் வடிவத்தை இந்தச் சாதனத்தில் இயக்க முடியாது"
+  "The audiobook's format can't be played on this device": "ஆடியோபுக்கின் வடிவத்தை இந்தச் சாதனத்தில் இயக்க முடியாது",
+  "{{title}} + {{count}} more_one": "{{title}} + மேலும் {{count}}",
+  "{{title}} + {{count}} more_other": "{{title}} + மேலும் {{count}}"
 }

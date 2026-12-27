@@ -3510,5 +3510,9 @@
   "Narration unavailable, reading with another voice": "Narracja niedostępna, czytanie innym głosem",
   "Playing the audiobook without text highlighting": "Odtwarzanie audiobooka bez wyróżniania tekstu",
   "The audiobook's length doesn't match this book's narration": "Długość audiobooka nie zgadza się z narracją tej książki",
-  "The audiobook's format can't be played on this device": "Formatu audiobooka nie można odtworzyć na tym urządzeniu"
+  "The audiobook's format can't be played on this device": "Formatu audiobooka nie można odtworzyć na tym urządzeniu",
+  "{{title}} + {{count}} more_one": "{{title}} + jeszcze {{count}}",
+  "{{title}} + {{count}} more_few": "{{title}} + jeszcze {{count}}",
+  "{{title}} + {{count}} more_many": "{{title}} + jeszcze {{count}}",
+  "{{title}} + {{count}} more_other": "{{title}} + jeszcze {{count}}"
 }

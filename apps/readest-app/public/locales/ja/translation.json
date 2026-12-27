@@ -3266,5 +3266,6 @@
   "Narration unavailable, reading with another voice": "ナレーションを利用できないため、別の音声で読み上げています",
   "Playing the audiobook without text highlighting": "テキストのハイライトなしでオーディオブックを再生しています",
   "The audiobook's length doesn't match this book's narration": "オーディオブックの長さがこの本のナレーションと一致しません",
-  "The audiobook's format can't be played on this device": "このデバイスではオーディオブックの形式を再生できません"
+  "The audiobook's format can't be played on this device": "このデバイスではオーディオブックの形式を再生できません",
+  "{{title}} + {{count}} more_other": "{{title}} ほか{{count}}冊"
 }

@@ -3428,5 +3428,8 @@
   "Narration unavailable, reading with another voice": "Narração indisponível, lendo com outra voz",
   "Playing the audiobook without text highlighting": "Reproduzindo o audiolivro sem destaque do texto",
   "The audiobook's length doesn't match this book's narration": "A duração do audiolivro não corresponde à narração deste livro",
-  "The audiobook's format can't be played on this device": "O formato do audiolivro não pode ser reproduzido neste dispositivo"
+  "The audiobook's format can't be played on this device": "O formato do audiolivro não pode ser reproduzido neste dispositivo",
+  "{{title}} + {{count}} more_one": "{{title}} + {{count}} outro",
+  "{{title}} + {{count}} more_many": "{{title}} + {{count}} outros",
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} outros"
 }

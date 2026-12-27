@@ -3346,5 +3346,7 @@
   "Narration unavailable, reading with another voice": "वाचन उपलब्ध नहीं है, दूसरी आवाज़ में पढ़ा जा रहा है",
   "Playing the audiobook without text highlighting": "टेक्स्ट हाइलाइट किए बिना ऑडियोबुक चल रही है",
   "The audiobook's length doesn't match this book's narration": "ऑडियोबुक की अवधि इस पुस्तक के वाचन से मेल नहीं खाती",
-  "The audiobook's format can't be played on this device": "ऑडियोबुक का फ़ॉर्मेट इस डिवाइस पर नहीं चलाया जा सकता"
+  "The audiobook's format can't be played on this device": "ऑडियोबुक का फ़ॉर्मेट इस डिवाइस पर नहीं चलाया जा सकता",
+  "{{title}} + {{count}} more_one": "{{title}} + {{count}} और",
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} और"
 }
