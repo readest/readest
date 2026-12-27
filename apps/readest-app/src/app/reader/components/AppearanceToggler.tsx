@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PiTextAa } from 'react-icons/pi';
 import { useMediaQuery } from 'react-responsive';
 
+import { useDropdownContext } from '@/context/DropdownContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -47,6 +48,7 @@ interface AppearanceTogglerProps {
 /** The toolbar's Aa button: a menu under it, or a bottom sheet on a phone (#5296). */
 const AppearanceToggler: React.FC<AppearanceTogglerProps> = ({ bookKey, onToggle }) => {
   const _ = useTranslation();
+  const dropdowns = useDropdownContext();
   const setHoveredBookKey = useReaderStore((s) => s.setHoveredBookKey);
   const iconSize20 = useResponsiveSize(20);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -69,6 +71,9 @@ const AppearanceToggler: React.FC<AppearanceTogglerProps> = ({ bookKey, onToggle
     // After a tap the focus stays off the hidden button: Space there would open
     // the sheet again instead of turning the page.
     returnsFocusRef.current = currentTarget.matches(':focus-visible');
+    // Another toolbar menu can still be open for a keyboard user.
+    dropdowns?.closeAll();
+    onToggle(false);
     // The page shows the changes, so the bars get out of its way.
     setHoveredBookKey('');
     setIsSheetOpen(true);

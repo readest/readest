@@ -96,10 +96,15 @@ describe('useToolbarKeyNavigation', () => {
 
     // A sheet opened from the toolbar gives the focus back to its button (#5296).
     it('leaves the focus on a toolbar button that has it as the bars show', async () => {
-      const { rerender, getByTestId } = render(<TestHeaderFooter isVisible={false} />);
+      const book = (isVisible: boolean) => (
+        <div id='gridcell-a'>
+          <TestHeaderFooter isVisible={isVisible} />
+        </div>
+      );
+      const { rerender, getByTestId } = render(book(false));
       simulateKeyboardActivation();
       getByTestId('header-btn-2').focus();
-      rerender(<TestHeaderFooter isVisible={true} />);
+      rerender(book(true));
       await waitForAutoFocus();
       expect(document.activeElement).toBe(getByTestId('header-btn-2'));
     });

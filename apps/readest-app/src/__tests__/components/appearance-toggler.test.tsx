@@ -141,6 +141,18 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
     expect(document.querySelector('dialog')).not.toBeNull();
   });
 
+  // Tab gets from an open menu to this button. The menu would take the sheet's Escape.
+  it('closes another toolbar menu as it opens the sheet', () => {
+    setWidth(390);
+    render(toolbar());
+    fireEvent.click(screen.getByRole('button', { name: 'View Options' }));
+    expect(screen.getByText('view menu')).toBeTruthy();
+    fireEvent.click(appearanceButton());
+    expect(document.querySelector('dialog')).not.toBeNull();
+    expect(screen.queryByText('view menu')).toBeNull();
+    expect(onToggle).toHaveBeenLastCalledWith(false);
+  });
+
   it('gives the focus back from the sheet to a keyboard user, and shows the bar', () => {
     setWidth(390);
     render(toolbar());
