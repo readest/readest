@@ -723,6 +723,17 @@ describe('a book opened here for the first time', () => {
     await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(3));
   });
 
+  test('sends it after a slow pull of a config without a place', async () => {
+    const read = Promise.withResolvers<RemoteBookConfig>();
+    readBookConfig.mockReturnValueOnce(read.promise);
+    const { result } = renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(readBookConfig).toHaveBeenCalledTimes(1));
+    await act(async () => result.current.pushNow());
+    expect(pushBookConfig).not.toHaveBeenCalled();
+    read.resolve(remoteConfig({ updatedAt: 0 }));
+    await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
+  });
+
   test('does not send it before the place it has read is merged', async () => {
     routing.backends = ['webdav', 'gdrive'];
     const elsewhere = 'epubcfi(/6/16!/4,/2,/8)';

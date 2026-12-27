@@ -75,6 +75,7 @@ vi.mock('@/store/settingsStore', () => ({
 
 import { useProgressAutoSave } from '@/app/reader/hooks/useProgressAutoSave';
 import { eventDispatcher } from '@/utils/event';
+import { getPositionTime } from '@/utils/positionTime';
 import { CFI } from '@/libs/document';
 import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 
@@ -380,6 +381,22 @@ test('takes that mark off when the reader turns away and back before a save', as
   }
   await flushDebouncedSave();
   expect(h.state.config.positionTime).toEqual({ location: first, at: expect.any(Number) });
+});
+
+// KOSync compares it with the time of the server's place (#9374).
+test('gives the first page no time until it is saved', async () => {
+  const first = 'epubcfi(/6/2!/4,/2,/6)';
+  h.state.config = { updatedAt: 0 };
+  h.state.progress = null;
+  const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+  h.state.config = { ...h.state.config, location: first };
+  h.state.progress = { location: first };
+  rerender();
+  expect(getPositionTime(h.state.config)).toBeFalsy();
+  const before = Date.now();
+  await flushDebouncedSave();
+  expect(getPositionTime(h.state.config)).toBeGreaterThanOrEqual(before);
+  expect(h.state.config.positionTime?.isFirst).toBe(true);
 });
 
 test('saves that the mark is off when the reader is back on the saved page', async () => {

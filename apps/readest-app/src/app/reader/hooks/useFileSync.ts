@@ -697,7 +697,8 @@ export const useFileSync = (bookKey: string) => {
     if (Date.now() - lastPulledAtRef.current < OPEN_PULL_SKIP_MS) return;
     (async () => {
       const merged = await syncRefs.current.pullNow();
-      if (!merged) {
+      // Still the first page: no place came, and a push may have been held back.
+      if (!merged || isFirstOpenPage(getConfig(bookKey))) {
         dirtyRef.current = true;
         await syncRefs.current.pushNow();
       }

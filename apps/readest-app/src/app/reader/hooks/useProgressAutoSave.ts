@@ -6,7 +6,7 @@ import { useBookProgress } from '@/store/readerProgressStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
-import { getPositionTime, isStillOnPage } from '@/utils/positionTime';
+import { getPositionTime, isFirstOpenPage, isStillOnPage } from '@/utils/positionTime';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { lacksArticle } from '@/services/rss/feedReader';
 
@@ -58,10 +58,11 @@ export const useProgressAutoSave = (bookKey: string) => {
     let { positionTime } = config;
     if (
       currentLocation &&
-      !(positionTime && isStillOnPage(positionTime.location, currentLocation)) &&
+      !(positionTime?.at && isStillOnPage(positionTime.location, currentLocation)) &&
       !isAway(currentLocation)
     ) {
-      positionTime = { location: currentLocation, at: Date.now() };
+      const isFirst = isFirstOpenPage(config);
+      positionTime = { location: currentLocation, at: Date.now(), ...(isFirst && { isFirst }) };
       setConfig(bookKey, { positionTime });
     }
     await saveConfig(envConfig, bookKey, { ...config, positionTime }, settings);
@@ -110,10 +111,10 @@ export const useProgressAutoSave = (bookKey: string) => {
 
   useEffect(() => {
     // Mark the first page of a book never read here before a sync compares it,
-    // until another one is turned to.
+    // until another one is turned to. Its time is set when it is saved.
     const { location, positionTime } = getConfig(bookKey) ?? {};
     if (location && !positionTime && lastSavedLocationRef.current === null) {
-      setConfig(bookKey, { positionTime: { location, at: Date.now(), isFirst: true } });
+      setConfig(bookKey, { positionTime: { location, at: 0, isFirst: true } });
     } else if (
       location &&
       positionTime?.isFirst &&

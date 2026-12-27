@@ -826,6 +826,7 @@ export interface BookConfig {
    * read last; see getPositionTime. Tied to its page, so a position that comes
    * from elsewhere without it can't take over an old time. Device-local.
    * `isFirst`: nobody turned to it, the book only opened there the first time.
+   * `at` is 0 until that page is saved.
    */
   positionTime?: { location: string; at: number; isFirst?: true };
 
