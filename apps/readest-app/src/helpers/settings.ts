@@ -4,7 +4,9 @@ import { EnvConfigType } from '@/services/environment';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { BOOK_SETTINGS } from '@/utils/bookSettings';
 import { applyTranslationStyle, getStyles } from '@/utils/style';
+import { pickNewerUserStylesheets, type UserStylesheets } from '@/utils/userStylesheets';
 
 /**
  * Resolve the effective background texture for the library page (issue #4743).
@@ -80,7 +82,8 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
         applyTranslationStyle(viewSettings);
       }
       const config = getConfig(bookKey);
-      if (viewState?.isPrimary && config) {
+      const isBookSetting = (BOOK_SETTINGS as readonly string[]).includes(key);
+      if ((viewState?.isPrimary || isBookSetting) && config) {
         await saveConfig(envConfig, bookKey, config, settings);
       }
     }
@@ -124,5 +127,19 @@ export const saveSysSettings = async <K extends keyof SystemSettings>(
     settings[key] = value;
     setSettings(settings);
     await saveSettings(envConfig, settings);
+  }
+};
+
+/** A pull is for one pane of a book: gives the CSS it brought to the book's other panes. */
+export const shareStylesheets = (bookKey: string, stylesheets: UserStylesheets) => {
+  const { bookKeys, getView, getViewSettings, setViewSettings } = useReaderStore.getState();
+  const id = bookKey.split('-')[0];
+  for (const key of bookKeys.filter((key) => key !== bookKey && key.split('-')[0] === id)) {
+    const settings = getViewSettings(key);
+    const newer = settings && pickNewerUserStylesheets(settings, stylesheets, {});
+    if (!newer) continue;
+    const viewSettings = { ...settings, ...newer };
+    setViewSettings(key, viewSettings);
+    getView(key)?.renderer.setStyles?.(getStyles(viewSettings));
   }
 };

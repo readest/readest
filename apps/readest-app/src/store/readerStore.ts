@@ -33,6 +33,7 @@ import {
   getPrimaryLanguage,
   parseSeriesPosition,
 } from '@/utils/book';
+import { BOOK_SETTINGS, pickBookSettings } from '@/utils/bookSettings';
 import { getBaseFilename } from '@/utils/path';
 import { SUPPORTED_LANGNAMES } from '@/services/constants';
 import { useSettingsStore } from './settingsStore';
@@ -163,12 +164,15 @@ interface ReaderStore {
   recreateViewer: (envConfig: EnvConfigType, key: string) => void;
 }
 
-/** Writes a primary view's settings to its book's config. False when the book isn't loaded. */
+/** Writes a view's settings to its book's config: a primary view's all, another's only what is
+ * about the book. False when the book isn't loaded. */
 function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: ViewSettings) {
   const id = key.split('-')[0]!;
   const bookData = useBookDataStore.getState().booksData[id];
   if (!bookData) return false;
-  if (viewState.isPrimary) {
+  const saved = bookData.config?.viewSettings;
+  const { isPrimary } = viewState;
+  if (isPrimary || BOOK_SETTINGS.some((name) => saved?.[name] !== viewSettings[name])) {
     useBookDataStore.setState((state) => ({
       booksData: {
         ...state.booksData,
@@ -179,10 +183,9 @@ function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: V
             updatedAt: Date.now(),
             // The sidebar tab is written to the book config only, so keep
             // it rather than the live copy's stale value (#6836).
-            viewSettings: {
-              ...viewSettings,
-              sideBarTab: bookData.config?.viewSettings?.sideBarTab ?? viewSettings.sideBarTab,
-            },
+            viewSettings: isPrimary
+              ? { ...viewSettings, sideBarTab: saved?.sideBarTab ?? viewSettings.sideBarTab }
+              : { ...saved, ...pickBookSettings(viewSettings) },
           },
         },
       },
@@ -288,6 +291,8 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   ) => {
     const booksData = useBookDataStore.getState().booksData;
     const bookData = booksData[id];
+    // Only the first pane of a book has its look saved with the book.
+    const ownLook = reload && !isPrimary ? get().viewStates[key]?.viewSettings : null;
     set((state) => ({
       viewStates: {
         ...state.viewStates,
@@ -508,6 +513,14 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       if (isFixedLayout && !config.location) {
         Object.assign(config.viewSettings!, await getSeriesFit(book, appService, settings));
       }
+      // Another pane of the book may have changed these while this one was loading: the config in
+      // memory has them. Before any pane is there it is the one the book was last closed with.
+      const inUse = Object.entries(get().viewStates).some(
+        ([k, state]) => k !== key && k.split('-')[0] === id && (reload || state.viewSettings),
+      );
+      const current = inUse && useBookDataStore.getState().booksData[id]?.config?.viewSettings;
+      const shared = current ? pickBookSettings(current) : null;
+      Object.assign(config.viewSettings!, shared);
       const newBookData: BookData = {
         id,
         book,
@@ -546,7 +559,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             syncing: false,
             gridInsets: null,
             previewMode: false,
-            viewSettings: { ...globalViewSettings, ...configViewSettings },
+            viewSettings: { ...globalViewSettings, ...configViewSettings, ...ownLook, ...shared },
           },
         },
       }));
@@ -583,15 +596,22 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     if (!key) return;
     const viewState = get().viewStates[key];
     if (!viewState || !saveBookViewSettings(key, viewState, viewSettings)) return;
-    set((state) => ({
-      viewStates: {
-        ...state.viewStates,
-        [key]: {
-          ...state.viewStates[key]!,
-          viewSettings,
-        },
-      },
-    }));
+    const viewStates = { ...get().viewStates };
+    viewStates[key] = { ...viewStates[key]!, viewSettings };
+    // The book's other panes share what is about the book.
+    const id = key.split('-')[0];
+    const others = Object.keys(viewStates).filter((other) => {
+      const settings = other.split('-')[0] === id && viewStates[other]!.viewSettings;
+      return settings && BOOK_SETTINGS.some((name) => settings[name] !== viewSettings[name]);
+    });
+    for (const other of others) {
+      const settings = Object.assign(
+        viewStates[other]!.viewSettings!,
+        pickBookSettings(viewSettings),
+      );
+      viewStates[other] = { ...viewStates[other]!, viewSettings: settings };
+    }
+    set({ viewStates });
   },
   // Read Aloud's position moves on with every sentence, and nothing on screen
   // shows it. It goes into the view settings the reader holds and the book's
@@ -738,7 +758,8 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     set((state) => withViewState(state, key, { previewMode: previewMode })),
 
   recreateViewer: (envConfig: EnvConfigType, key: string) => {
-    if (!key || get().viewStates[key]?.key !== key) return;
+    const viewState = get().viewStates[key];
+    if (!key || viewState?.key !== key) return;
     const id = key.split('-')[0]!;
     // `initViewState` already mints a fresh `viewerKey` when the reload lands,
     // which is what remounts <FoliateViewer>. Minting a second one here
@@ -748,6 +769,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     // transform chain twice. A twice-transformed stylesheet lost all its
     // font-family declarations, and the book fell back to the app font
     // (readest#5277).
-    void get().initViewState(envConfig, id, key, true, true);
+    void get().initViewState(envConfig, id, key, viewState.isPrimary, true);
   },
 }));
