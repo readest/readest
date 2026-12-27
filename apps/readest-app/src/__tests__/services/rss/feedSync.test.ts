@@ -139,9 +139,14 @@ describe('a feed on two devices', () => {
     const cloud = makeCloud();
     const [a, b] = [makeDevice(), makeDevice()];
     const undated = (...ids: string[]) => ids.map((id) => ({ id }));
+    // Captured in the same millisecond, the two would sort by file name.
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1000);
     await open(a, undated('m', 'c', 'x'), [cloud.destination]);
     await settle(cloud, 1);
+    now.mockReturnValue(2000);
     const onB = await open(b, undated('n', 'x', 'c'), [cloud.destination]);
+    now.mockRestore();
     expect(idsOf(onB)).toEqual(slotsOf(undated('m', 'c', 'x', 'n')));
   });
 
