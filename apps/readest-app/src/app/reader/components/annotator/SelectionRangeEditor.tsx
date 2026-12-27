@@ -58,13 +58,11 @@ const boundsOfSelection = (selection: TextSelection): SelectionBounds | null => 
   };
 };
 
-// Drag handles for a plain (not yet annotated) text selection. Used on
-// Android when the native selection handles had to be suppressed because of
-// the Blink hyphen selection-bounds bug (issue #1553), and for fixed-layout
-// pages in scroll mode, where a native handle can't leave its page iframe but
-// these can continue the selection onto the next page (#5809): the DOM
-// selection stays as the visible highlight while these handles replace the
-// native ones for adjusting the range.
+// Drag handles for a plain (not yet annotated) text selection. On Android they
+// replace the native ones, whose touches never reach the page: these can turn
+// the page (#9768), and on fixed-layout pages in scroll mode continue the
+// selection onto the next page (#5809). The DOM selection stays as the visible
+// highlight while they adjust the range.
 const SelectionRangeEditor: React.FC<SelectionRangeEditorProps> = ({
   bookKey,
   isVertical,
