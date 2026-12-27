@@ -659,7 +659,7 @@ export const createInkAnchoring = (
       const end = to?.edge !== undefined && !notes?.pointOn(to) && farEndOf(to);
       if (!to || !end || reachOf(ink, end) > box.height * 2.5) return [];
       const at = roundPoints(toAnchorBox([end], box))[0]!;
-      return [{ ...stroke, to: { ...start, at, ends: to.ends } }];
+      return [{ ...stroke, to: { ...to, ...start, at } }];
     });
     return {
       ...start,
@@ -1050,27 +1050,33 @@ export const createInkAnchoring = (
   };
 
   /**
-   * The box of the range's lines in each column they are in, and the text's edge
-   * there on a bracket's side. A range over several paragraphs has their boxes too, which
-   * don't come in the order of the lines, so it is their place that tells which.
+   * The box of the range's lines in each column they are in, and where a bracket
+   * goes there: as far from each column as the longest line reaches in any, as the
+   * first or the last one can have only a short line. A range over several
+   * paragraphs has their boxes too, which don't come in the order of the lines, so
+   * it is their place that tells which column they are in.
    */
   const spanColumns = (range: Range, side: 'spanL' | 'spanR') => {
-    const first = boxOf(range)!;
-    const edge = side === 'spanL' ? first.left : first.left + first.width;
+    const edgeOf = ({ left, width }: AnchorBox) => (side === 'spanL' ? left : left + width);
     const columns = new Map<number, { left: number; rects: AnchorBox[] }>();
     for (const rect of [...range.getClientRects()].map(toWindowBox)) {
       if (!rect.width && !rect.height) continue;
       const at = columnAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
-      // Not told apart in vertical text, or while the page is zoomed.
-      if (!at) return [{ ...first, edge }];
+      if (!at) {
+        // Not told apart in vertical text, or while the page is zoomed.
+        const box = boxOf(range)!;
+        return [{ ...box, edge: edgeOf(box) }];
+      }
       const column = columns.get(at.column) ?? { left: at.left, rects: [] };
       columns.set(at.column, { ...column, rects: [...column.rects, rect] });
     }
-    const found = [...columns.values()];
-    return found.map(({ left, rects }) => {
-      // Its last line can be a short one, so the edge is as far from the column as in the first.
-      return { ...columnBox(rects)!, edge: edge + left - found[0]!.left };
-    });
+    const found = [...columns.values()].map(({ left, rects }) => ({
+      left,
+      box: columnBox(rects)!,
+    }));
+    const reach = found.map(({ left, box }) => edgeOf(box) - left);
+    const furthest = side === 'spanL' ? Math.min(...reach) : Math.max(...reach);
+    return found.map(({ left, box }) => ({ ...box, edge: left + furthest }));
   };
 
   const place = (stroke: Pinned): InkPoint[][] | null => {

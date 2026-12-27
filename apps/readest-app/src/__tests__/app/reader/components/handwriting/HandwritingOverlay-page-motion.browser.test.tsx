@@ -679,6 +679,66 @@ describe('ink while the page moves (#8635)', { timeout: 30000 }, () => {
     expect(ink.right, 'up to where it ends').toBeGreaterThan(left + right);
   });
 
+  it('keeps a bracket clear of the longer lines on the next page', async () => {
+    const { rerender } = await open({ attributes: NARROW, drawnOn: [] });
+    const view = h.readerState.getView() as FoliateView;
+    const doc = docOf(renderer, 0, 'p0');
+    const pages = pagesOf(renderer);
+    const range = doc.createRange();
+    const linesOf = (from: Text, start: number, to: Text, end: number) => {
+      range.setStart(from, start);
+      range.setEnd(to, end);
+      const { left } = doc.defaultView!.frameElement!.getBoundingClientRect();
+      return [...range.getClientRects()].map((box) => ({
+        left: left + box.left,
+        width: box.width,
+        top: box.top,
+      }));
+    };
+    // The page ends with a paragraph, whose last line is now one word.
+    const [last, next] = ['p1', 'p2'].map((id) => doc.getElementById(id)!.firstChild as Text);
+    const topAt = (i: number) => linesOf(last!, i, last!, i + 1)[0]!.top;
+    let start = last!.data.trimEnd().length - 1;
+    while (topAt(start - 1) === topAt(start)) start--;
+    last!.data = last!.data.slice(0, last!.data.indexOf(' ', start));
+
+    const [first, ...others] = linesOf(last!, start, next!, 70);
+    expect(first!.left, 'it starts on this page').toBeLessThan(pages.right);
+    others.forEach(({ left }) => expect(left, 'and goes on').toBeGreaterThan(pages.right));
+    const longest = Math.max(...others.map(({ width }) => width));
+    expect(first!.width, 'after a short line').toBeLessThan(longest / 2);
+    h.book.config = {
+      booknotes: [
+        {
+          id: 'ink-0',
+          type: 'ink',
+          cfi: view.getCFI(0, range),
+          ink: [
+            {
+              id: 's0',
+              color: '#ff0000',
+              width: 0.01,
+              shape: 'spanR',
+              anchor: view.getCFI(0, range),
+              points: [-0.5, 0.4, 0.4, -0.5].map((x, i) => [x, i < 2 ? 0 : 1]),
+            },
+          ],
+          updatedAt: 1,
+        },
+      ] as unknown as BookNote[],
+    };
+    rerender(<HandwritingOverlay bookKey='book-1' gridInsets={INSETS} />);
+    await inkSettled();
+    const here = inkOnPages().right - first!.left;
+
+    await renderer.next();
+    await inkSettled();
+    const there = inkOnPages().right - wordsOf(renderer, 0, 'p2').left;
+    expect(there, 'beside the longest line').toBeGreaterThan(longest);
+    expect(there, 'and close to it').toBeLessThan(longest + 16);
+    expect(Math.abs(here - there), 'as far out on the page before').toBeLessThan(1);
+  });
+
   it('leaves the ink where it is while a stroke is drawn', async () => {
     const { rerender } = await open({
       drawnOn: [
