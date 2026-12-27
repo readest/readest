@@ -32,8 +32,8 @@ const isEraserContact = (ev: PointerEvent) =>
 // Whether the pen can't be on the page any more. The page may have missed the
 // lift itself, and must not stay blocked by a stroke that never ends.
 const isPenUp = (ev: PointerEvent & Partial<TouchEvent>) =>
-  (ev.type === 'pointerdown' && ev.pointerType === 'pen') ||
-  (ev.type === 'pointermove' && ev.buttons === 0) ||
+  (ev.pointerType === 'pen' &&
+    (ev.type === 'pointerdown' || (ev.type === 'pointermove' && ev.buttons === 0))) ||
   ((ev.type === 'touchend' || ev.type === 'touchcancel') && ev.touches?.length === 0);
 
 /**

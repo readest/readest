@@ -115,6 +115,15 @@ describe('watchPenEraser', () => {
     expect(onErase).not.toHaveBeenCalled();
   });
 
+  // Chromium also sends one for a mouse that lies still, when what is under it changes.
+  test('a mouse that moves meanwhile leaves the stroke alone', () => {
+    fire(page.doc, 'pointerdown', 10, 110);
+    fire(page.doc, 'pointermove', 100, 110);
+    fire(page.doc, 'pointermove', 300, 300, { pointerType: 'mouse', buttons: 0, pointerId: 1 });
+    fire(page.doc, 'pointerup', 390, 110);
+    expect(onErase.mock.calls).toEqual([[['a', 'b']]]);
+  });
+
   test('a stroke whose lift got lost costs a finger one tap at most', () => {
     const finger = { pointerType: 'touch', button: 0, buttons: 1, pointerId: 9 };
     const tap = () => {
