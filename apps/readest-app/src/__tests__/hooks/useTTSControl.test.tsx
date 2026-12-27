@@ -3968,6 +3968,20 @@ describe('useTTSControl narration that cannot be used (#9711)', () => {
     ]);
   });
 
+  it('offers a retry when BookOrbit cannot be reached', async () => {
+    narrationState.problem = 'bookorbit-unreachable';
+    render(<Harness />);
+    await start();
+    expect(toasts).toMatchObject([
+      {
+        type: 'warning',
+        message:
+          'Narration unavailable, reading with another voice\nUnable to connect to {{server}}',
+        action: { label: 'Retry' },
+      },
+    ]);
+  });
+
   it('says nothing for a book with nothing wrong', async () => {
     render(<Harness />);
     await start();

@@ -5,6 +5,7 @@
 
 import type { BookDoc } from '@/libs/document';
 import { buildAbsPairingSource } from '@/services/audiobook/absPairing';
+import { BookOrbitAuthError, UnsupportedManifestError } from '@/services/bookorbit/client';
 import { createBookOrbitClient } from '@/services/bookorbit/createClient';
 import {
   audioType,
@@ -79,6 +80,39 @@ const loadDownloadedRecording = async (
   };
 };
 
+const absProblem = (error: unknown): OverlayProblem => {
+  console.warn('No Audiobookshelf recording for this ebook', error);
+  return error instanceof ABSAuthError ? 'abs-sign-in' : 'abs-unreachable';
+};
+
+/**
+ * Why a pairing can't be streamed from its server now, or null when it can.
+ * Asked before reading starts: once it has, another voice can't take over.
+ */
+const findStreamProblem = async (
+  appService: AppService,
+  source: NonNullable<PairedAudiobook['source']>,
+): Promise<OverlayProblem | null> => {
+  if (source.kind === 'audiobookshelf') {
+    const server = findABSServerById(source.serverId);
+    if (!server || server.deletedAt) return 'abs-removed';
+    return createAbsClient(appService, server)
+      .getItemExpanded(source.itemId)
+      .then(() => null, absProblem);
+  }
+  const client = createBookOrbitClient();
+  if (!client) return 'bookorbit-sign-in';
+  try {
+    await client.getManifest(source.bookId);
+  } catch (error) {
+    // The server answered, and the pairing has the tracks.
+    if (error instanceof UnsupportedManifestError) return null;
+    console.warn('No BookOrbit recording for this ebook', error);
+    return error instanceof BookOrbitAuthError ? 'bookorbit-sign-in' : 'bookorbit-unreachable';
+  }
+  return null;
+};
+
 /**
  * A paired audiobook as the recording. A local pairing's files are laid end to
  * end; a streamed one is a single file on the item's timeline, cut at its
@@ -98,10 +132,9 @@ const loadPairedRecording = async (
       narrator,
     );
     if (downloaded) return downloaded;
-    const server = findABSServerById(source.serverId);
-    if (!server || server.deletedAt) return 'abs-removed';
   }
-  if (source?.kind === 'bookorbit' && !createBookOrbitClient()) return 'bookorbit-sign-in';
+  const streamProblem = source && (await findStreamProblem(appService, source));
+  if (streamProblem) return streamProblem;
   const localTracks = !source && files.length > 1;
   if (localTracks && !files.every((file) => webViewPlays(file.path))) return 'codec';
   const fileStarts = new Map<string, number>();
@@ -179,7 +212,6 @@ export const loadOverlayRecording = async (
     if (!matchesAudiobook(timeline, item.media.duration ?? 0)) return 'other-length';
     return { href: files[0]!.path, offsets: timeline.offsets, source, narrator };
   } catch (error) {
-    console.warn('No Audiobookshelf recording for this ebook', error);
-    return error instanceof ABSAuthError ? 'abs-sign-in' : 'abs-unreachable';
+    return absProblem(error);
   }
 };

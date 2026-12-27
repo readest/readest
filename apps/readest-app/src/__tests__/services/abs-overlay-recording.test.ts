@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookDoc } from '@/libs/document';
 import { ABSAuthError } from '@/services/audiobookshelf/client';
 import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording';
+import { BookOrbitAuthError, UnsupportedManifestError } from '@/services/bookorbit/client';
 import type { OverlayRecording } from '@/services/tts/mediaOverlay';
 import { useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -10,6 +11,7 @@ import type { AppService } from '@/types/system';
 
 const getItemExpanded = vi.hoisted(() => vi.fn());
 const createBookOrbitClient = vi.hoisted(() => vi.fn());
+const getManifest = vi.hoisted(() => vi.fn());
 vi.mock('@/services/audiobookshelf/createClient', () => ({
   createAbsClient: () => ({ getItemExpanded }),
 }));
@@ -69,7 +71,8 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   getItemExpanded.mockReset().mockResolvedValue(item());
-  createBookOrbitClient.mockReset().mockReturnValue({});
+  getManifest.mockReset().mockResolvedValue({});
+  createBookOrbitClient.mockReset().mockReturnValue({ getManifest });
   useABSServerStore.setState({ servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local' }] });
   useLibraryStore.setState({ library: [] });
 });
@@ -337,7 +340,7 @@ describe('loadOverlayRecording', () => {
       bookDoc,
       otherAbsPairing,
     );
-    expect(getItemExpanded).not.toHaveBeenCalled();
+    expect(getItemExpanded.mock.calls).toEqual([['item2']]);
     expect(result).toEqual({
       href: 'abs://srv1/item2',
       narrator: 'Re-paired Narrator',
@@ -394,6 +397,45 @@ describe('loadOverlayRecording', () => {
       'bookorbit-sign-in',
     );
   });
+
+  // The server was first asked while playing: about 10 s of silence, then Read
+  // Aloud stopped without a reason (#9711).
+  describe('an audiobook paired by hand, streamed from a server', () => {
+    const paired = (source: PairedAudiobook['source']) =>
+      loadOverlayRecording({} as AppService, { hash: 'h2', format: 'EPUB' } as Book, bookDoc, {
+        version: 1,
+        files: [{ id: 'f', name: 'Two Chapters', path: 'stream://8', duration: 30 }],
+        chapters: [],
+        mappings: [],
+        createdAt: 1,
+        source,
+      });
+    const tracks = [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/1' }];
+    const fromAbs = () =>
+      paired({ kind: 'audiobookshelf', serverId: 'srv1', itemId: 'item2', tracks });
+    const fromBookOrbit = () => paired({ kind: 'bookorbit', bookId: 8, tracks });
+
+    it('says whether Audiobookshelf is unreachable or refuses the sign-in', async () => {
+      getItemExpanded.mockRejectedValue(new Error('offline'));
+      expect(await fromAbs()).toBe('abs-unreachable');
+      getItemExpanded.mockRejectedValue(new ABSAuthError(401, '/login'));
+      expect(await fromAbs()).toBe('abs-sign-in');
+    });
+
+    it('says whether BookOrbit is unreachable or refuses the sign-in', async () => {
+      getManifest.mockRejectedValue(new Error('offline'));
+      expect(await fromBookOrbit()).toBe('bookorbit-unreachable');
+      getManifest.mockRejectedValue(new BookOrbitAuthError());
+      expect(await fromBookOrbit()).toBe('bookorbit-sign-in');
+    });
+
+    // The pairing holds the tracks, so they play whatever the manifest looks like.
+    it('plays from a BookOrbit whose manifest this version does not know', async () => {
+      getManifest.mockRejectedValue(new UnsupportedManifestError('audiobook', 2));
+      expect(await fromBookOrbit()).toMatchObject({ href: 'stream://8' });
+    });
+  });
+
   // The item's audiobook tile, downloaded for offline use (#6256): its tracks
   // sit in the Books dir, listed by a manifest written once all have landed.
   const downloaded = (itemId: string, codec = 'aac') => {

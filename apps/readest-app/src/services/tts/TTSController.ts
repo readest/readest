@@ -193,6 +193,7 @@ const SERVER_PROBLEMS: (OverlayProblem | null)[] = [
   'abs-sign-in',
   'abs-unreachable',
   'bookorbit-sign-in',
+  'bookorbit-unreachable',
   'not-loaded',
 ];
 

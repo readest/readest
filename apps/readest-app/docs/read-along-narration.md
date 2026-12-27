@@ -262,11 +262,11 @@ The pairing wins over the EPUB's own Audiobookshelf item, unless it is that
 item's audiobook, which is then read from the server as above. When the lengths
 differ by more than 3 s, Read Aloud plays the pairing chapter by chapter without
 highlights, as for any other ebook, or a synthetic voice when no chapter is
-mapped. When a streamed pairing can't be had from its server, its chapters can't
-play either, and a synthetic voice reads. Several local files play as one
-timeline, which on desktop and the web goes through the web view; M4A or M4B
-files, which it can't decode on standard Linux builds, play chapter by chapter
-there instead.
+mapped. A streamed pairing's server is asked for the audiobook first. When it
+can't be reached or refuses the sign-in, the pairing's chapters can't play
+either, and a synthetic voice reads. Several local files play as one timeline,
+which on desktop and the web goes through the web view; M4A or M4B files, which
+it can't decode on standard Linux builds, play chapter by chapter there instead.
 
 ### How it works
 

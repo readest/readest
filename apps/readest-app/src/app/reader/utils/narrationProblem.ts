@@ -15,6 +15,8 @@ const getReason = (
       return _('Unable to connect to {{server}}', { server: 'Audiobookshelf' });
     case 'bookorbit-sign-in':
       return _('Could not sign in to BookOrbit for audiobooks');
+    case 'bookorbit-unreachable':
+      return _('Unable to connect to {{server}}', { server: 'BookOrbit' });
     case 'codec':
       // The device's own player still plays the chapters.
       return playsAudiobook ? '' : _("The audiobook's format can't be played on this device");
@@ -42,7 +44,7 @@ export const getNarrationProblemMessage = (
 
 /** Whether the problem can pass by itself, so that trying again makes sense. */
 export const isPassingNarrationProblem = (problem: OverlayProblem): boolean =>
-  problem === 'abs-unreachable' || problem === 'not-loaded';
+  problem === 'abs-unreachable' || problem === 'bookorbit-unreachable' || problem === 'not-loaded';
 
 /** Whether it stays until the reader pairs another audiobook or changes device. */
 export const isLastingNarrationProblem = (problem: OverlayProblem): boolean =>

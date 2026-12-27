@@ -1916,6 +1916,7 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
   // were tried, and Read Aloud stopped without reading anything (#9711).
   test.each([
     'bookorbit-sign-in',
+    'bookorbit-unreachable',
     'abs-sign-in',
     'abs-removed',
     'abs-unreachable',

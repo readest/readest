@@ -70,6 +70,7 @@ export type OverlayProblem =
   | 'abs-sign-in'
   | 'abs-unreachable'
   | 'bookorbit-sign-in'
+  | 'bookorbit-unreachable'
   | 'codec'
   | 'not-loaded'
   | 'other-length';
