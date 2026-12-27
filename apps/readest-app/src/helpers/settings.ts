@@ -84,7 +84,8 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
       const config = getConfig(bookKey);
       const isBookSetting = (BOOK_SETTINGS as readonly string[]).includes(key);
       if ((viewState?.isPrimary || isBookSetting) && config) {
-        await saveConfig(envConfig, bookKey, config, settings);
+        // The settings as they are now: a book's file leaves out what equals them.
+        await saveConfig(envConfig, bookKey, config, useSettingsStore.getState().settings);
       }
     }
   };

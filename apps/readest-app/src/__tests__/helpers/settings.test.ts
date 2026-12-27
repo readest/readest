@@ -254,6 +254,20 @@ describe('saveViewSettings', () => {
     );
   });
 
+  // What equals the global settings is left out of a book's file. Compared with
+  // those from before the change, it was written there as the book's own.
+  test('a change for all books is written to no open book as its own', async () => {
+    bookKeys = ['book-1'];
+    getViewSettingsMock.mockReturnValue({ isGlobal: true });
+    getViewStateMock.mockReturnValue({ isPrimary: true });
+    getConfigMock.mockReturnValue({});
+
+    await saveViewSettings(envConfig, 'book-1', 'defaultFontSize', 24);
+
+    const [, , , settings] = saveConfigMock.mock.calls[0] as unknown as unknown[];
+    expect(settings).toMatchObject({ globalViewSettings: { defaultFontSize: 24 } });
+  });
+
   test('refreshes the translation styles of the app document', async () => {
     getViewSettingsMock.mockImplementation(
       () => ({ isGlobal: false, hideEmbeddedTranslation: false }) as Partial<ViewSettings>,
