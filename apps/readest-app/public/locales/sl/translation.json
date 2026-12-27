@@ -2851,7 +2851,6 @@
   "Previous Match": "Prejšnje ujemanje",
   "Extend Selection": "Razširi izbor",
   "Pattern not found: {{term}}": "Vzorca ni mogoče najti: {{term}}",
-  "Ignore publisher font names": "Prezri imena pisav založnika",
   "Automatic": "Samodejno",
   "Couldn't play this voice": "Tega glasu ni bilo mogoče predvajati",
   "Female": "Ženski",
@@ -3503,5 +3502,9 @@
   "Skips chapters already searched": "Preskoči že preiskana poglavja",
   "Reading Voice": "Bralni glas",
   "Change Speaker": "Spremeni govorca",
-  "Installing…": "Nameščanje…"
+  "Installing…": "Nameščanje…",
+  "Narration unavailable, reading with another voice": "Pripovedovanje ni na voljo, bere drug glas",
+  "Playing the audiobook without text highlighting": "Zvočna knjiga se predvaja brez označevanja besedila",
+  "The audiobook's length doesn't match this book's narration": "Dolžina zvočne knjige se ne ujema s pripovedovanjem te knjige",
+  "The audiobook's format can't be played on this device": "Oblike zvočne knjige ni mogoče predvajati v tej napravi"
 }

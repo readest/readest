@@ -2851,7 +2851,6 @@
   "Previous Match": "Попередній збіг",
   "Extend Selection": "Розширити виділення",
   "Pattern not found: {{term}}": "Шаблон не знайдено: {{term}}",
-  "Ignore publisher font names": "Ігнорувати назви шрифтів видавця",
   "Automatic": "Автоматично",
   "Couldn't play this voice": "Не вдалося відтворити цей голос",
   "Female": "Жіночий",
@@ -3503,5 +3502,9 @@
   "Skips chapters already searched": "Пропускає вже переглянуті розділи",
   "Reading Voice": "Голос читання",
   "Change Speaker": "Змінити мовця",
-  "Installing…": "Встановлення…"
+  "Installing…": "Встановлення…",
+  "Narration unavailable, reading with another voice": "Озвучення недоступне, читає інший голос",
+  "Playing the audiobook without text highlighting": "Аудіокнига відтворюється без виділення тексту",
+  "The audiobook's length doesn't match this book's narration": "Тривалість аудіокниги не збігається з озвученням цієї книги",
+  "The audiobook's format can't be played on this device": "Формат аудіокниги не відтворюється на цьому пристрої"
 }

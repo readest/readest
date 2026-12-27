@@ -2640,7 +2640,6 @@
   "Previous Match": "前の一致",
   "Extend Selection": "選択範囲を拡張",
   "Pattern not found: {{term}}": "パターンが見つかりません：{{term}}",
-  "Ignore publisher font names": "出版社のフォント名を無視",
   "Automatic": "自動",
   "Couldn't play this voice": "この音声を再生できませんでした",
   "Female": "女性",
@@ -3259,5 +3258,9 @@
   "Skips chapters already searched": "検索済みの章はスキップします",
   "Reading Voice": "読み上げの音声",
   "Change Speaker": "話し手を変更",
-  "Installing…": "インストール中…"
+  "Installing…": "インストール中…",
+  "Narration unavailable, reading with another voice": "ナレーションを利用できないため、別の音声で読み上げています",
+  "Playing the audiobook without text highlighting": "テキストのハイライトなしでオーディオブックを再生しています",
+  "The audiobook's length doesn't match this book's narration": "オーディオブックの長さがこの本のナレーションと一致しません",
+  "The audiobook's format can't be played on this device": "このデバイスではオーディオブックの形式を再生できません"
 }

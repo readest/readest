@@ -2709,7 +2709,6 @@
   "Previous Match": "Előző találat",
   "Extend Selection": "Kijelölés bővítése",
   "Pattern not found: {{term}}": "A minta nem található: {{term}}",
-  "Ignore publisher font names": "A kiadó betűtípusneveinek figyelmen kívül hagyása",
   "Automatic": "Automatikus",
   "Couldn't play this voice": "Nem sikerült lejátszani ezt a hangot",
   "Female": "Női",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "A már átnézett fejezeteket kihagyja",
   "Reading Voice": "Felolvasó hang",
   "Change Speaker": "Beszélő módosítása",
-  "Installing…": "Telepítés…"
+  "Installing…": "Telepítés…",
+  "Narration unavailable, reading with another voice": "A narráció nem érhető el, a felolvasás másik hanggal folyik",
+  "Playing the audiobook without text highlighting": "A hangoskönyv lejátszása szövegkiemelés nélkül",
+  "The audiobook's length doesn't match this book's narration": "A hangoskönyv hossza nem egyezik a könyv narrációjával",
+  "The audiobook's format can't be played on this device": "A hangoskönyv formátuma nem játszható le ezen az eszközön"
 }

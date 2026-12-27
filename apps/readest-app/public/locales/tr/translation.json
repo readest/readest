@@ -2709,7 +2709,6 @@
   "Previous Match": "Önceki eşleşme",
   "Extend Selection": "Seçimi genişlet",
   "Pattern not found: {{term}}": "Desen bulunamadı: {{term}}",
-  "Ignore publisher font names": "Yayıncının yazı tipi adlarını yok say",
   "Automatic": "Otomatik",
   "Couldn't play this voice": "Bu ses çalınamadı",
   "Female": "Kadın",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "Daha önce aranan bölümleri atlar",
   "Reading Voice": "Okuma sesi",
   "Change Speaker": "Konuşanı değiştir",
-  "Installing…": "Kuruluyor…"
+  "Installing…": "Kuruluyor…",
+  "Narration unavailable, reading with another voice": "Anlatım kullanılamıyor, başka bir sesle okunuyor",
+  "Playing the audiobook without text highlighting": "Sesli kitap metin vurgulanmadan oynatılıyor",
+  "The audiobook's length doesn't match this book's narration": "Sesli kitabın süresi bu kitabın anlatımıyla eşleşmiyor",
+  "The audiobook's format can't be played on this device": "Sesli kitabın biçimi bu cihazda oynatılamıyor"
 }

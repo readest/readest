@@ -2709,7 +2709,6 @@
   "Previous Match": "पिछला मिलान",
   "Extend Selection": "चयन बढ़ाएँ",
   "Pattern not found: {{term}}": "पैटर्न नहीं मिला: {{term}}",
-  "Ignore publisher font names": "प्रकाशक के फ़ॉन्ट नामों को अनदेखा करें",
   "Automatic": "स्वचालित",
   "Couldn't play this voice": "यह आवाज़ नहीं चलाई जा सकी",
   "Female": "महिला",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "पहले खोजे गए अध्याय छोड़ देता है",
   "Reading Voice": "पढ़ने की आवाज़",
   "Change Speaker": "वक्ता बदलें",
-  "Installing…": "इंस्टॉल हो रहा है…"
+  "Installing…": "इंस्टॉल हो रहा है…",
+  "Narration unavailable, reading with another voice": "वाचन उपलब्ध नहीं है, दूसरी आवाज़ में पढ़ा जा रहा है",
+  "Playing the audiobook without text highlighting": "टेक्स्ट हाइलाइट किए बिना ऑडियोबुक चल रही है",
+  "The audiobook's length doesn't match this book's narration": "ऑडियोबुक की अवधि इस पुस्तक के वाचन से मेल नहीं खाती",
+  "The audiobook's format can't be played on this device": "ऑडियोबुक का फ़ॉर्मेट इस डिवाइस पर नहीं चलाया जा सकता"
 }

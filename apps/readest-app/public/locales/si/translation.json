@@ -2709,7 +2709,6 @@
   "Previous Match": "පෙර ගැළපීම",
   "Extend Selection": "තේරීම දිගු කරන්න",
   "Pattern not found: {{term}}": "රටාව හමු නොවීය: {{term}}",
-  "Ignore publisher font names": "ප්‍රකාශකයාගේ අකුරු රටා නම් නොසලකා හරින්න",
   "Automatic": "ස්වයංක්‍රීය",
   "Couldn't play this voice": "මෙම හඬ වාදනය කළ නොහැකි විය",
   "Female": "ස්ත්‍රී",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "දැනටමත් සෙවූ පරිච්ඡේද මඟහරියි",
   "Reading Voice": "කියවන හඬ",
   "Change Speaker": "කථිකයා වෙනස් කරන්න",
-  "Installing…": "ස්ථාපනය වෙමින්…"
+  "Installing…": "ස්ථාපනය වෙමින්…",
+  "Narration unavailable, reading with another voice": "ආඛ්‍යානය ලබා ගත නොහැක, වෙනත් හඬකින් කියවමින්",
+  "Playing the audiobook without text highlighting": "පෙළ ඉස්මතු කිරීමකින් තොරව ශ්‍රව්‍ය පොත වාදනය වේ",
+  "The audiobook's length doesn't match this book's narration": "ශ්‍රව්‍ය පොතේ දිග මෙම පොතේ ආඛ්‍යානයට නොගැළපේ",
+  "The audiobook's format can't be played on this device": "ශ්‍රව්‍ය පොතේ ආකෘතිය මෙම උපාංගයේ වාදනය කළ නොහැක"
 }

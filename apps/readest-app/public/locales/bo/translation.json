@@ -2638,7 +2638,6 @@
   "Previous Match": "མཐུན་པ་སྔོན་མ།",
   "Extend Selection": "འདེམས་ཁོངས་རྒྱ་སྐྱེད།",
   "Pattern not found: {{term}}": "དཔེ་གཞི་རྙེད་མ་བྱུང་། {{term}}",
-  "Ignore publisher font names": "དཔེ་སྐྲུན་པའི་ཡིག་གཟུགས་མིང་སྣང་མེད་བྱེད།",
   "Automatic": "རང་འགུལ།",
   "Couldn't play this voice": "སྐད་གདངས་འདི་གཏོང་མ་ཐུབ།",
   "Female": "བུད་མེད།",
@@ -3257,5 +3256,9 @@
   "Skips chapters already searched": "བཙལ་ཟིན་པའི་ལེའུ་མཆོང་བ།",
   "Reading Voice": "ཀློག་པའི་སྐད་སྒྲ།",
   "Change Speaker": "སྐད་ཆ་བཤད་མཁན་བརྗེ་བ།",
-  "Installing…": "སྒྲིག་འཇུག་བྱེད་བཞིན་པ…"
+  "Installing…": "སྒྲིག་འཇུག་བྱེད་བཞིན་པ…",
+  "Narration unavailable, reading with another voice": "ཀློག་སྒྲ་བེད་སྤྱོད་བྱེད་མི་ཐུབ། སྐད་སྒྲ་གཞན་གྱིས་ཀློག་བཞིན་པ།",
+  "Playing the audiobook without text highlighting": "ཡི་གེ་གསལ་སྟོན་མེད་པར་སྒྲ་དེབ་གཏོང་བཞིན་པ།",
+  "The audiobook's length doesn't match this book's narration": "སྒྲ་དེབ་ཀྱི་རིང་ཚད་དེ་དཔེ་དེབ་འདིའི་ཀློག་སྒྲ་དང་མི་མཐུན།",
+  "The audiobook's format can't be played on this device": "སྒྲ་དེབ་ཀྱི་རྣམ་གཞག་འདི་སྒྲིག་ཆས་འདིའི་ཐོག་གཏོང་མི་ཐུབ།"
 }

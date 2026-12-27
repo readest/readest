@@ -2709,7 +2709,6 @@
   "Previous Match": "Προηγούμενο αποτέλεσμα",
   "Extend Selection": "Επέκταση επιλογής",
   "Pattern not found: {{term}}": "Το μοτίβο δεν βρέθηκε: {{term}}",
-  "Ignore publisher font names": "Αγνόηση ονομάτων γραμματοσειρών του εκδότη",
   "Automatic": "Αυτόματα",
   "Couldn't play this voice": "Δεν ήταν δυνατή η αναπαραγωγή αυτής της φωνής",
   "Female": "Γυναικεία",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "Παραλείπει κεφάλαια που έχουν ήδη ελεγχθεί",
   "Reading Voice": "Φωνή ανάγνωσης",
   "Change Speaker": "Αλλαγή ομιλητή",
-  "Installing…": "Εγκατάσταση…"
+  "Installing…": "Εγκατάσταση…",
+  "Narration unavailable, reading with another voice": "Η αφήγηση δεν είναι διαθέσιμη, η ανάγνωση γίνεται με άλλη φωνή",
+  "Playing the audiobook without text highlighting": "Αναπαραγωγή του ηχητικού βιβλίου χωρίς επισήμανση κειμένου",
+  "The audiobook's length doesn't match this book's narration": "Η διάρκεια του ηχητικού βιβλίου δεν ταιριάζει με την αφήγηση αυτού του βιβλίου",
+  "The audiobook's format can't be played on this device": "Η μορφή του ηχητικού βιβλίου δεν μπορεί να αναπαραχθεί σε αυτήν τη συσκευή"
 }

@@ -2638,7 +2638,6 @@
   "Previous Match": "이전 일치 항목",
   "Extend Selection": "선택 영역 확장",
   "Pattern not found: {{term}}": "패턴을 찾을 수 없음: {{term}}",
-  "Ignore publisher font names": "출판사 글꼴 이름 무시",
   "Automatic": "자동",
   "Couldn't play this voice": "이 음성을 재생할 수 없습니다",
   "Female": "여성",
@@ -3257,5 +3256,9 @@
   "Skips chapters already searched": "이미 찾은 장은 건너뜁니다",
   "Reading Voice": "읽기 음성",
   "Change Speaker": "화자 변경",
-  "Installing…": "설치 중…"
+  "Installing…": "설치 중…",
+  "Narration unavailable, reading with another voice": "낭독을 사용할 수 없어 다른 음성으로 읽는 중",
+  "Playing the audiobook without text highlighting": "텍스트 강조 없이 오디오북 재생 중",
+  "The audiobook's length doesn't match this book's narration": "오디오북 길이가 이 책의 낭독과 일치하지 않습니다",
+  "The audiobook's format can't be played on this device": "이 기기에서는 오디오북 형식을 재생할 수 없습니다"
 }

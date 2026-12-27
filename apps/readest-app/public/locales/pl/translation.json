@@ -2851,7 +2851,6 @@
   "Previous Match": "Poprzednie dopasowanie",
   "Extend Selection": "Rozszerz zaznaczenie",
   "Pattern not found: {{term}}": "Nie znaleziono wzorca: {{term}}",
-  "Ignore publisher font names": "Ignoruj nazwy czcionek wydawcy",
   "Automatic": "Automatycznie",
   "Couldn't play this voice": "Nie udało się odtworzyć tego głosu",
   "Female": "Żeński",
@@ -3503,5 +3502,9 @@
   "Skips chapters already searched": "Pomija już przeszukane rozdziały",
   "Reading Voice": "Głos czytający",
   "Change Speaker": "Zmień mówiącego",
-  "Installing…": "Instalowanie…"
+  "Installing…": "Instalowanie…",
+  "Narration unavailable, reading with another voice": "Narracja niedostępna, czytanie innym głosem",
+  "Playing the audiobook without text highlighting": "Odtwarzanie audiobooka bez wyróżniania tekstu",
+  "The audiobook's length doesn't match this book's narration": "Długość audiobooka nie zgadza się z narracją tej książki",
+  "The audiobook's format can't be played on this device": "Formatu audiobooka nie można odtworzyć na tym urządzeniu"
 }

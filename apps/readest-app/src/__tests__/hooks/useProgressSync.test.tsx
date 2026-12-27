@@ -49,7 +49,7 @@ const h = vi.hoisted(() => {
     cfiCompareMock: vi.fn((_a: string, _b: string) => 0),
     getCFIFromXPointerMock: vi.fn(async (..._args: unknown[]) => ''),
     view: {
-      renderer: { getContents: () => [], primaryIndex: 0, setStyles: vi.fn() },
+      renderer: { getContents: () => [], primaryIndex: 0 },
       goTo: vi.fn(),
       goToFraction: vi.fn(),
     },
@@ -67,7 +67,6 @@ const h = vi.hoisted(() => {
       bookDoc: {} as unknown,
     },
     globalViewSettings: { userStylesheet: '', userUIStylesheet: '' },
-    bookKeys: ['h1-view1'],
     eventListeners: new Map<string, Set<(e: CustomEvent) => void | Promise<void>>>(),
   };
 });
@@ -106,7 +105,6 @@ vi.mock('@/store/readerStore', () => ({
     getView: () => h.view,
     getProgress: () => h.state.progress,
     getViewSettings: () => h.state.viewSettings,
-    bookKeys: h.bookKeys,
     setViewSettings: h.setViewSettingsMock,
     recreateViewer: h.recreateViewerMock,
     setHoveredBookKey: vi.fn(),
@@ -147,10 +145,6 @@ vi.mock('@/utils/serializer', () => ({
         createdAt: 1,
       },
     }),
-}));
-
-vi.mock('@/utils/style', () => ({
-  getStyles: (viewSettings: { userStylesheet?: string }) => `styles:${viewSettings.userStylesheet}`,
 }));
 
 vi.mock('@/utils/xcfi', () => ({
@@ -203,7 +197,6 @@ beforeEach(() => {
   h.recreateViewerMock.mockClear();
   h.view.goTo.mockClear();
   h.view.goToFraction.mockClear();
-  h.view.renderer.setStyles.mockClear();
   h.cfiCompareMock.mockReset();
   h.cfiCompareMock.mockReturnValue(0);
   h.getCFIFromXPointerMock.mockReset();
@@ -662,7 +655,7 @@ describe('useProgressSync', () => {
   // although CSS applied to all books syncs. The book's CSS moves on its own
   // clock, stamped when the user applies it, because the config's updatedAt
   // moves with every page turn.
-  test('adopts a book’s custom CSS a peer applied later, and restyles the open book', async () => {
+  test('adopts a book’s custom CSS a peer applied later', async () => {
     h.state.viewSettings = {
       proofreadRules: [],
       userStylesheet: '',
@@ -693,7 +686,6 @@ describe('useProgressSync', () => {
       userStylesheetsUpdatedAt: 200,
     });
     expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
-    expect(h.view.renderer.setStyles).toHaveBeenCalledWith('styles:img { display: none; }');
     expect(h.recreateViewerMock).not.toHaveBeenCalled();
   });
 
@@ -804,24 +796,6 @@ describe('useProgressSync', () => {
     await pullRoles(roles, none);
     expect(h.setViewSettingsMock.mock.calls[1]![1]).toMatchObject({ ttsRoles: none });
     expect(h.recreateViewerMock).not.toHaveBeenCalled();
-  });
-
-  test('gives the CSS of a pull to the book’s other pane before it saves the book', async () => {
-    const css = {
-      userStylesheet: 'img { display: none; }',
-      userUIStylesheet: '',
-      userStylesheetsUpdatedAt: 200,
-    };
-    h.state.syncedConfigs = [{ bookHash: 'h1', updatedAt: 500, viewSettings: css }];
-    h.bookKeys.push('h1-view2');
-    renderHook(() => useProgressSync('h1-view2'));
-    await advance(0);
-    h.bookKeys.pop();
-    const first = h.setViewSettingsMock.mock.calls.findIndex(([key]) => key === 'h1-view1');
-    expect(h.setViewSettingsMock.mock.calls[first]?.[1]).toMatchObject(css);
-    expect(h.setViewSettingsMock.mock.invocationCallOrder[first]!).toBeLessThan(
-      h.saveConfigMock.mock.invocationCallOrder[0]!,
-    );
   });
 
   test('saves what the store made of them: a second pane’s look isn’t the book’s', async () => {

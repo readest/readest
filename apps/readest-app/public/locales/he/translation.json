@@ -2780,7 +2780,6 @@
   "Previous Match": "ההתאמה הקודמת",
   "Extend Selection": "הרחבת הבחירה",
   "Pattern not found: {{term}}": "התבנית לא נמצאה: {{term}}",
-  "Ignore publisher font names": "התעלמות משמות הגופנים של ההוצאה לאור",
   "Automatic": "אוטומטי",
   "Couldn't play this voice": "לא ניתן להשמיע קול זה",
   "Female": "נשי",
@@ -3421,5 +3420,9 @@
   "Skips chapters already searched": "מדלג על פרקים שכבר נסרקו",
   "Reading Voice": "קול ההקראה",
   "Change Speaker": "שינוי דובר",
-  "Installing…": "מתקין…"
+  "Installing…": "מתקין…",
+  "Narration unavailable, reading with another voice": "הקריינות אינה זמינה, ההקראה בקול אחר",
+  "Playing the audiobook without text highlighting": "הספר הקולי מתנגן ללא הדגשת טקסט",
+  "The audiobook's length doesn't match this book's narration": "אורך הספר הקולי אינו תואם לקריינות של ספר זה",
+  "The audiobook's format can't be played on this device": "לא ניתן לנגן את פורמט הספר הקולי במכשיר זה"
 }

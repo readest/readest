@@ -2642,7 +2642,6 @@
   "Previous Match": "上一个匹配",
   "Extend Selection": "扩展选区",
   "Pattern not found: {{term}}": "未找到匹配：{{term}}",
-  "Ignore publisher font names": "忽略出版方字体名称",
   "Automatic": "自动",
   "Couldn't play this voice": "无法播放此语音",
   "Female": "女声",
@@ -3257,5 +3256,9 @@
   "Skips chapters already searched": "跳过已查找过的章节",
   "Reading Voice": "朗读声音",
   "Change Speaker": "更改说话人",
-  "Installing…": "正在安装…"
+  "Installing…": "正在安装…",
+  "Narration unavailable, reading with another voice": "有声朗读不可用，正在使用其他语音朗读",
+  "Playing the audiobook without text highlighting": "正在播放有声书，不高亮文本",
+  "The audiobook's length doesn't match this book's narration": "有声书的时长与本书的有声朗读不一致",
+  "The audiobook's format can't be played on this device": "此设备无法播放该有声书的格式"
 }
