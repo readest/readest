@@ -450,36 +450,36 @@ describe('transformStylesheet', () => {
     });
   });
 
-  // Only a dark theme sets --dark-text-color, so a light page keeps the book's black.
-  describe('color black to var(--dark-text-color)', () => {
+  // getStyles leaves --black-text-color unset on a light page, which keeps the book's black.
+  describe('color black to var(--black-text-color)', () => {
     it('replaces color: black', () => {
       const css = '.text { color: black; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--dark-text-color, black);');
+      expect(result).toContain('color: var(--black-text-color, black);');
     });
 
     it('replaces color: #000000', () => {
       const css = '.text { color: #000000; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--dark-text-color, #000000);');
+      expect(result).toContain('color: var(--black-text-color, #000000);');
     });
 
     it('replaces color: #000', () => {
       const css = '.text { color: #000; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--dark-text-color, #000);');
+      expect(result).toContain('color: var(--black-text-color, #000);');
     });
 
     it('replaces color: rgb(0, 0, 0)', () => {
       const css = '.text { color: rgb(0, 0, 0); }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--dark-text-color, rgb(0, 0, 0));');
+      expect(result).toContain('color: var(--black-text-color, rgb(0, 0, 0));');
     });
 
     it('replaces black written with an alpha digit', () => {
       for (const black of ['#000f', '#000000ff']) {
         const result = transformStylesheet(`.text { color: ${black}; }`, VW, VH, VERTICAL);
-        expect(result).toContain(`color: var(--dark-text-color, ${black});`);
+        expect(result).toContain(`color: var(--black-text-color, ${black});`);
       }
     });
 
@@ -565,7 +565,7 @@ describe('transformStylesheet', () => {
     it('still transforms reflowable stylesheets', () => {
       const css = '.text { color: #000000; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL, false);
-      expect(result).toContain('color: var(--dark-text-color, #000000)');
+      expect(result).toContain('color: var(--black-text-color, #000000)');
     });
   });
 

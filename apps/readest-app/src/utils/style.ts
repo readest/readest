@@ -400,11 +400,14 @@ const getColorStyles = (
   // ink over the page color Override Book Color paints behind them. Invert
   // Image In Dark Mode inverts them like every other image instead.
   const darkInk = isDarkMode && !invertImgColorInDark;
+  // Books are designed for a light page, so their hardcoded black only takes the
+  // theme color where it would be unreadable, or where the reader asked for it.
+  const replaceBlackText = isDarkMode || overrideColor;
   const colorStyles = `
     html {
       --bg-texture-id: ${backgroundTextureId};
       --theme-bg-color: ${bg};
-      --theme-fg-color: ${fg};${isDarkMode ? `\n      --dark-text-color: ${fg};` : ''}
+      --theme-fg-color: ${fg};${replaceBlackText ? `\n      --black-text-color: ${fg};` : ''}
       --theme-primary-color: ${primary};
       --override-color: ${overrideColor};${overrideBookTextColor ? `\n      --override-text-color: ${fg};` : ''}
       color-scheme: ${isDarkMode ? 'dark' : 'light'};
@@ -573,9 +576,9 @@ const getColorStyles = (
       ${isDarkMode && overrideColor ? `background-color: color-mix(in srgb, ${bg} 80%, #000);` : ''}
     }
     ${
-      isDarkMode
-        ? `/* A book's hardcoded black, and any color that starts like it, is
-       unreadable on a dark page. A light page keeps the book's colors. */
+      replaceBlackText
+        ? `/* override inline hardcoded text color, and any color that starts like
+       black: it is unreadable on a dark page too */
     font[color="#000000"], font[color="#000"], font[color="black"],
     font[color="rgb(0,0,0)"], font[color="rgb(0, 0, 0)"],
     *[style*="color: rgb(0,0,0)"], *[style*="color: rgb(0, 0, 0)"], *[style*="color: black"],
@@ -2023,12 +2026,12 @@ export const transformStylesheet = (
       return prefix + wrapPublisherFonts(families, true) + (important ? important[0] : '');
     })
     .replace(/([\s;])font-weight\s*:\s*normal/gi, '$1font-weight: var(--font-weight)')
-    // getStyles sets --dark-text-color only in a dark theme, so a light page keeps
-    // the book's black. The whole hex value has to match, or `#000` would also
+    // Unset on a light page (see replaceBlackText), --black-text-color falls back
+    // to the book's black. The whole hex value has to match, or `#000` would also
     // match the start of `#0000FF` (#6858).
     .replace(
       /([\s;])color\s*:\s*(black|#(?:000f?|000000(?:ff)?)(?![0-9a-f])|rgb\(0,\s*0,\s*0\))/gi,
-      '$1color: var(--dark-text-color, $2)',
+      '$1color: var(--black-text-color, $2)',
     );
   css = wrapImportantColors(css);
 

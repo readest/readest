@@ -1271,10 +1271,11 @@ describe('link hit area in link-dense sections', () => {
   });
 });
 
-// Books are designed for a light page, so only a dark one changes their colors.
+// Books are designed for a light page, so their colors only change on a dark one
+// or when the reader turns on Override Book Color.
 describe('hardcoded text colors (via getStyles)', () => {
-  const takesThemeColor = (style: string, isDarkMode: boolean) => {
-    const css = getStyles(makeViewSettings(), makeThemeCode({ isDarkMode }));
+  const takesThemeColor = (style: string, isDarkMode: boolean, overrideColor = false) => {
+    const css = getStyles(makeViewSettings({ overrideColor }), makeThemeCode({ isDarkMode }));
     const selector = css.match(/font\[color="#000000"\][^{]*/)?.[0];
     const el = document.createElement('span');
     el.setAttribute('style', style);
@@ -1294,18 +1295,18 @@ describe('hardcoded text colors (via getStyles)', () => {
     'background-color:#000;color:#fff',
     'background-color: black; color: white',
     'border-color:#000;color:#cc0000',
-  ])('gives "%s" the theme text color on a dark page only', (style) => {
+  ])('keeps the text color of "%s" on a light page only', (style) => {
     expect(takesThemeColor(style, false)).toBe(false);
     expect(takesThemeColor(style, true)).toBe(true);
+    expect(takesThemeColor(style, false, true)).toBe(true);
   });
 
-  it('sets the color that replaces black in stylesheets on a dark page only', () => {
-    for (const overrides of [{}, { isEink: true }, { overrideColor: true }]) {
-      const vs = makeViewSettings(overrides);
-      expect(getStyles(vs, makeThemeCode())).not.toContain('--dark-text-color');
-      expect(getStyles(vs, makeThemeCode({ fg: '#eeeeee', isDarkMode: true }))).toContain(
-        '--dark-text-color: #eeeeee;',
-      );
-    }
+  it('replaces black from stylesheets on the same pages', () => {
+    const css = (isDarkMode: boolean, overrides: Partial<ViewSettings> = {}) =>
+      getStyles(makeViewSettings(overrides), makeThemeCode({ fg: '#123456', isDarkMode }));
+    expect(css(false)).not.toContain('--black-text-color');
+    expect(css(false, { isEink: true })).not.toContain('--black-text-color');
+    expect(css(true)).toContain('--black-text-color: #123456;');
+    expect(css(false, { overrideColor: true })).toContain('--black-text-color: #123456;');
   });
 });
