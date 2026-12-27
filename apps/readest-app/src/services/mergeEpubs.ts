@@ -7,6 +7,7 @@ import {
   ZipWriter,
 } from '@zip.js/zip.js';
 import { EPUB } from 'foliate-js/epub.js';
+import type { TranslationFunc } from '@/hooks/useTranslation';
 import { ImportError } from '@/services/errors';
 import type { Book, BookNote } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
@@ -111,11 +112,20 @@ function moveNotes(notes: BookNote[], offset: number): BookNote[] {
     });
 }
 
+/** Two books are both named. More would make a title too long; the contents list them all. */
+const mergedTitle = (books: Book[], _: TranslationFunc) => {
+  const { title } = books[0]!;
+  return books.length > 2
+    ? _('{{title}} + {{count}} more', { title, count: books.length - 1 })
+    : books.map((book) => book.title).join(' + ');
+};
+
 /** One EPUB of several, in their order, and the notes of each at their new places. */
 export async function mergeEpubs(
   appService: AppService,
   books: Book[],
   settings: SystemSettings,
+  translate: TranslationFunc,
 ): Promise<{ file: File; booknotes: BookNote[] }> {
   if (books.length < 2 || books.some((book) => book.format !== 'EPUB'))
     throw new Error('Select at least two EPUBs');
@@ -323,7 +333,7 @@ export async function mergeEpubs(
       await Promise.all([reader.close(), (file as ClosableFile).close?.()]);
     }
   }
-  const title = books.map((book) => book.title).join(' + ');
+  const title = mergedTitle(books, translate);
   opf.querySelector('title')!.textContent = title;
   nav.querySelector('title, docTitle > text')!.textContent = title;
   const serializer = new XMLSerializer();

@@ -3346,5 +3346,7 @@
   "Narration unavailable, reading with another voice": "თხრობა მიუწვდომელია, იკითხება სხვა ხმით",
   "Playing the audiobook without text highlighting": "აუდიოწიგნი უკრავს ტექსტის მარკირების გარეშე",
   "The audiobook's length doesn't match this book's narration": "აუდიოწიგნის ხანგრძლივობა არ ემთხვევა ამ წიგნის თხრობას",
-  "The audiobook's format can't be played on this device": "აუდიოწიგნის ფორმატის დაკვრა ამ მოწყობილობაზე შეუძლებელია"
+  "The audiobook's format can't be played on this device": "აუდიოწიგნის ფორმატის დაკვრა ამ მოწყობილობაზე შეუძლებელია",
+  "{{title}} + {{count}} more_one": "{{title}} + კიდევ {{count}}",
+  "{{title}} + {{count}} more_other": "{{title}} + კიდევ {{count}}"
 }
