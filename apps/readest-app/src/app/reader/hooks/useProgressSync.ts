@@ -14,7 +14,6 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { mergeProofreadRules } from '@/utils/proofread';
 import { resolveReferencePageCount } from '@/utils/progress';
 import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
-import { getStyles } from '@/utils/style';
 import { serializeConfig } from '@/utils/serializer';
 import { CFI } from '@/libs/document';
 import { debounce } from '@/utils/debounce';
@@ -403,12 +402,9 @@ export const useProgressSync = (bookKey: string) => {
     if (ttsRoles) updatedViewSettings = { ...updatedViewSettings, ttsRoles };
     if (updatedViewSettings !== localViewSettings) {
       setViewSettings(bookKey, updatedViewSettings);
-      await saveConfig(
-        envConfig,
-        bookKey,
-        { ...config, viewSettings: updatedViewSettings, updatedAt: Date.now() },
-        settings,
-      );
+      // What the store made of it: a second pane's look isn't the book's.
+      const updatedConfig = { ...getConfig(bookKey)!, updatedAt: Date.now() };
+      await saveConfig(envConfig, bookKey, updatedConfig, settings);
       // Refresh a live view so merged rules take effect immediately; a
       // not-yet-rendered view picks them up from viewSettings on first
       // render. Skip while previewing a deep-link target. Only a rule
@@ -418,8 +414,6 @@ export const useProgressSync = (bookKey: string) => {
       const isPreview = useReaderStore.getState().getViewState(bookKey)?.previewMode;
       if (rulesChanged && getView(bookKey) && !isPreview) {
         recreateViewer(envConfig, bookKey);
-      } else if (stylesheets) {
-        getView(bookKey)?.renderer.setStyles?.(getStyles(updatedViewSettings));
       }
     }
   };

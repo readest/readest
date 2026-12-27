@@ -186,4 +186,39 @@ describe('bookshelf presentation parity', () => {
     expect(results).toHaveLength(1);
     expect(results[0]!.books).toHaveLength(30);
   });
+  // #9685: parsing the dates again in every comparison made large libraries slow.
+  it('reads the publication date of a grouped book once per sort', () => {
+    let reads = 0;
+    const dated = books.map((book, index) => ({
+      ...book,
+      author: `Writer ${index}`,
+      metadata: {
+        title: book.title,
+        author: `Writer ${index}`,
+        language: 'en',
+        get published() {
+          reads++;
+          return `${1900 + ((index * 7) % 30)}-01-01`;
+        },
+      },
+    }));
+    const definition = {
+      ...createBookshelf('', 'default'),
+      sort: {
+        by: 'published' as const,
+        ascending: true,
+        thenBy: 'none' as const,
+        thenAscending: true,
+      },
+    };
+    const result = evaluateBookshelves(dated, [definition], 'en')[0]!;
+    // Out of order, so that the groups need many comparisons.
+    result.books = [...dated];
+    reads = 0;
+    const groups = presentBookshelf(result, { libraryGroupBy: 'author' }, 'en');
+    expect(groups.map((group) => 'books' in group && group.books[0]!.hash)).toEqual(
+      [...books.keys()].sort((a, b) => ((a * 7) % 30) - ((b * 7) % 30)).map(String),
+    );
+    expect(reads).toBe(books.length);
+  });
 });

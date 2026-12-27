@@ -400,21 +400,14 @@ const getColorStyles = (
   // ink over the page color Override Book Color paints behind them. Invert
   // Image In Dark Mode inverts them like every other image instead.
   const darkInk = isDarkMode && !invertImgColorInDark;
-  // The hex value has to end there, or `#000` also matches the start of a
-  // book's navy `#00007f`. Dark mode keeps matching the start: a color that
-  // close to black is unreadable on a dark page.
-  const inlineBlackHex = ['color: #000', 'color:#000', 'color: #000000', 'color:#000000']
-    .flatMap((color) =>
-      isDarkMode
-        ? `*[style*="${color}"]`
-        : [`*[style$="${color}"]`, ...[';', ' ', '!'].map((end) => `*[style*="${color}${end}"]`)],
-    )
-    .join(', ');
+  // Books are designed for a light page, so their hardcoded black only takes the
+  // theme color where it would be unreadable, or where the reader asked for it.
+  const replaceBlackText = isDarkMode || overrideColor;
   const colorStyles = `
     html {
       --bg-texture-id: ${backgroundTextureId};
       --theme-bg-color: ${bg};
-      --theme-fg-color: ${fg};
+      --theme-fg-color: ${fg};${replaceBlackText ? `\n      --black-text-color: ${fg};` : ''}
       --theme-primary-color: ${primary};
       --override-color: ${overrideColor};${overrideBookTextColor ? `\n      --override-text-color: ${fg};` : ''}
       color-scheme: ${isDarkMode ? 'dark' : 'light'};
@@ -582,13 +575,18 @@ const getColorStyles = (
       ${isDarkMode && overrideColor ? `background: color-mix(in srgb, ${bg} 80%, #000);` : ''}
       ${isDarkMode && overrideColor ? `background-color: color-mix(in srgb, ${bg} 80%, #000);` : ''}
     }
-    /* override inline hardcoded text color */
+    ${
+      replaceBlackText
+        ? `/* override inline hardcoded text color, and any color that starts like
+       black: it is unreadable on a dark page too */
     font[color="#000000"], font[color="#000"], font[color="black"],
     font[color="rgb(0,0,0)"], font[color="rgb(0, 0, 0)"],
     *[style*="color: rgb(0,0,0)"], *[style*="color: rgb(0, 0, 0)"], *[style*="color: black"],
     *[style*="color:rgb(0,0,0)"], *[style*="color:rgb(0, 0, 0)"], *[style*="color:black"],
-    ${inlineBlackHex} {
+    *[style*="color: #000"], *[style*="color:#000"] {
       color: ${fg} !important;
+    }`
+        : ''
     }
     ${isDarkMode && !overrideColor ? getDarkModeLightBackgroundOverrides(bg) : ''}
     /* for the Gutenberg eBooks */
@@ -1508,7 +1506,7 @@ export const applyTranslationStyle = (viewSettings: ViewSettings) => {
   document.head.appendChild(styleElement);
 };
 
-// "Ignore publisher font names" (#7276): a list that names a generic family is
+// Override Book Font in one font's menu (#7276): a list naming its generic is
 // wrapped as `var(--book-serif, Palatino, serif)`. --book-serif is only defined
 // while that category's switch is on, so until then the book's list applies.
 const wrapPublisherFonts = (families: string, rewriteGenerics = false) => {
@@ -2028,13 +2026,13 @@ export const transformStylesheet = (
       return prefix + wrapPublisherFonts(families, true) + (important ? important[0] : '');
     })
     .replace(/([\s;])font-weight\s*:\s*normal/gi, '$1font-weight: var(--font-weight)')
-    .replace(/([\s;])color\s*:\s*black/gi, '$1color: var(--theme-fg-color)')
-    // the whole hex value, or `#000` would also match the start of `#0000FF` (#6858)
+    // Unset on a light page (see replaceBlackText), --black-text-color falls back
+    // to the book's black. The whole hex value has to match, or `#000` would also
+    // match the start of `#0000FF` (#6858).
     .replace(
-      /([\s;])color\s*:\s*#(?:000f?|000000(?:ff)?)(?![0-9a-f])/gi,
-      '$1color: var(--theme-fg-color)',
-    )
-    .replace(/([\s;])color\s*:\s*rgb\(0,\s*0,\s*0\)/gi, '$1color: var(--theme-fg-color)');
+      /([\s;])color\s*:\s*(black|#(?:000f?|000000(?:ff)?)(?![0-9a-f])|rgb\(0,\s*0,\s*0\))/gi,
+      '$1color: var(--black-text-color, $2)',
+    );
   css = wrapImportantColors(css);
 
   const { isDarkMode, bg } = getThemeCode();

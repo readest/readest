@@ -2638,7 +2638,6 @@
   "Previous Match": "མཐུན་པ་སྔོན་མ།",
   "Extend Selection": "འདེམས་ཁོངས་རྒྱ་སྐྱེད།",
   "Pattern not found: {{term}}": "དཔེ་གཞི་རྙེད་མ་བྱུང་། {{term}}",
-  "Ignore publisher font names": "དཔེ་སྐྲུན་པའི་ཡིག་གཟུགས་མིང་སྣང་མེད་བྱེད།",
   "Automatic": "རང་འགུལ།",
   "Couldn't play this voice": "སྐད་གདངས་འདི་གཏོང་མ་ཐུབ།",
   "Female": "བུད་མེད།",
@@ -3247,7 +3246,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "དྲངས་ཚིག་གི་འགྲམ་དུ་མིང་འཁོད་པའི་མི་སྣའི་སྐད་ཀྱིས་ཀློག་གི་རེད། སྐད་ཆ་བཤད་མཁན་ཚང་མ་སྣོན་རོགས།",
   "Add Characters from X-Ray": "X-Ray ནས་མི་སྣ་སྣོན་པ།",
   "Find Speakers in This Chapter": "ལེའུ་འདིའི་སྐད་ཆ་བཤད་མཁན་འཚོལ་བ།",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "འགྲམ་དུ་མིང་མེད་པའི་དྲངས་ཚིག་གི་ཆེད་དུ། དེའི་ཉེ་འཁོར་གྱི་ཡི་གེ་ {{service}} ལ་སྐུར་གྱི་རེད།",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "སྐད་ཆ་བཤད་མཁན་རྣམས་སྣོན་པ་དང་། འཁྲིས་སུ་མིང་མེད་པའི་སྐད་ཆ་སུས་བཤད་པ་འཚོལ་བ། སྐད་ཆ་དེ་དག་གི་མཐའ་འཁོར་གྱི་ཡི་གེ་ {{service}} ལ་སྐུར་བ།",
   "Speakers found: {{number}}": "རྙེད་པའི་སྐད་ཆ་བཤད་མཁན། {{number}}",
   "Assign Voices": "སྐད་སྒྲ་བགོ་བ།",
   "Finding genders…": "ཕོ་མོ་འཚོལ་བཞིན་པ…",
@@ -3257,5 +3256,9 @@
   "Skips chapters already searched": "བཙལ་ཟིན་པའི་ལེའུ་མཆོང་བ།",
   "Reading Voice": "ཀློག་པའི་སྐད་སྒྲ།",
   "Change Speaker": "སྐད་ཆ་བཤད་མཁན་བརྗེ་བ།",
-  "Installing…": "སྒྲིག་འཇུག་བྱེད་བཞིན་པ…"
+  "Installing…": "སྒྲིག་འཇུག་བྱེད་བཞིན་པ…",
+  "Narration unavailable, reading with another voice": "ཀློག་སྒྲ་བེད་སྤྱོད་བྱེད་མི་ཐུབ། སྐད་སྒྲ་གཞན་གྱིས་ཀློག་བཞིན་པ།",
+  "Playing the audiobook without text highlighting": "ཡི་གེ་གསལ་སྟོན་མེད་པར་སྒྲ་དེབ་གཏོང་བཞིན་པ།",
+  "The audiobook's length doesn't match this book's narration": "སྒྲ་དེབ་ཀྱི་རིང་ཚད་དེ་དཔེ་དེབ་འདིའི་ཀློག་སྒྲ་དང་མི་མཐུན།",
+  "The audiobook's format can't be played on this device": "སྒྲ་དེབ་ཀྱི་རྣམ་གཞག་འདི་སྒྲིག་ཆས་འདིའི་ཐོག་གཏོང་མི་ཐུབ།"
 }

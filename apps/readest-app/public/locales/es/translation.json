@@ -2780,7 +2780,6 @@
   "Previous Match": "Coincidencia anterior",
   "Extend Selection": "Ampliar selección",
   "Pattern not found: {{term}}": "Patrón no encontrado: {{term}}",
-  "Ignore publisher font names": "Ignorar los nombres de fuentes de la editorial",
   "Automatic": "Automático",
   "Couldn't play this voice": "No se pudo reproducir esta voz",
   "Female": "Femenina",
@@ -3411,7 +3410,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Cada diálogo se lee con la voz del personaje nombrado a su lado. Añade a todos los que hablan.",
   "Add Characters from X-Ray": "Añadir personajes de X-Ray",
   "Find Speakers in This Chapter": "Buscar quién habla en este capítulo",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Para los diálogos sin un nombre al lado. Envía el texto que los rodea a {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Añade a las personas que hablan y averigua quién dice las citas sin un nombre al lado. Envía el texto que las rodea a {{service}}.",
   "Speakers found: {{number}}": "Hablantes encontrados: {{number}}",
   "Assign Voices": "Asignar voces",
   "Finding genders…": "Buscando el género…",
@@ -3421,5 +3420,9 @@
   "Skips chapters already searched": "Omite los capítulos ya analizados",
   "Reading Voice": "Voz de lectura",
   "Change Speaker": "Cambiar quién habla",
-  "Installing…": "Instalando…"
+  "Installing…": "Instalando…",
+  "Narration unavailable, reading with another voice": "Narración no disponible, se lee con otra voz",
+  "Playing the audiobook without text highlighting": "Reproduciendo el audiolibro sin resaltar el texto",
+  "The audiobook's length doesn't match this book's narration": "La duración del audiolibro no coincide con la narración de este libro",
+  "The audiobook's format can't be played on this device": "El formato del audiolibro no se puede reproducir en este dispositivo"
 }

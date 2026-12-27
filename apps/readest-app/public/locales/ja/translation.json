@@ -2640,7 +2640,6 @@
   "Previous Match": "前の一致",
   "Extend Selection": "選択範囲を拡張",
   "Pattern not found: {{term}}": "パターンが見つかりません：{{term}}",
-  "Ignore publisher font names": "出版社のフォント名を無視",
   "Automatic": "自動",
   "Couldn't play this voice": "この音声を再生できませんでした",
   "Female": "女性",
@@ -3249,7 +3248,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "セリフは、そばに名前がある登場人物の音声で読み上げます。話す人物をすべて追加してください。",
   "Add Characters from X-Ray": "X-Rayから登場人物を追加",
   "Find Speakers in This Chapter": "この章の話し手を探す",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "近くに名前がないセリフが対象です。前後の本文を{{service}}に送信します。",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "話している人物を追加し、近くに名前のないセリフの話し手を見つけます。そのセリフの前後の文章を {{service}} に送信します。",
   "Speakers found: {{number}}": "見つかった話し手：{{number}}",
   "Assign Voices": "音声を割り当て",
   "Finding genders…": "性別を確認中…",
@@ -3259,5 +3258,9 @@
   "Skips chapters already searched": "検索済みの章はスキップします",
   "Reading Voice": "読み上げの音声",
   "Change Speaker": "話し手を変更",
-  "Installing…": "インストール中…"
+  "Installing…": "インストール中…",
+  "Narration unavailable, reading with another voice": "ナレーションを利用できないため、別の音声で読み上げています",
+  "Playing the audiobook without text highlighting": "テキストのハイライトなしでオーディオブックを再生しています",
+  "The audiobook's length doesn't match this book's narration": "オーディオブックの長さがこの本のナレーションと一致しません",
+  "The audiobook's format can't be played on this device": "このデバイスではオーディオブックの形式を再生できません"
 }

@@ -21,7 +21,6 @@ import { useKeepOffline } from '@/hooks/useKeepOffline';
 import { useReplicaPull } from '@/hooks/useReplicaPull';
 import { eventDispatcher } from '@/utils/event';
 import { interceptWindowOpen } from '@/utils/open';
-import { mountAdditionalFonts } from '@/styles/fonts';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getSysFontsList, setSystemUIVisibility } from '@/utils/bridge';
 import { AboutWindow } from '@/components/AboutWindow';
@@ -86,7 +85,6 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
   useReplicaPull({ kinds: ['dictionary', 'font', 'texture'] });
 
   useEffect(() => {
-    mountAdditionalFonts(document);
     interceptWindowOpen();
     if (isTauriAppPlatform()) {
       setTimeout(getSysFontsList, 3000);

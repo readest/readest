@@ -2709,7 +2709,6 @@
   "Previous Match": "Προηγούμενο αποτέλεσμα",
   "Extend Selection": "Επέκταση επιλογής",
   "Pattern not found: {{term}}": "Το μοτίβο δεν βρέθηκε: {{term}}",
-  "Ignore publisher font names": "Αγνόηση ονομάτων γραμματοσειρών του εκδότη",
   "Automatic": "Αυτόματα",
   "Couldn't play this voice": "Δεν ήταν δυνατή η αναπαραγωγή αυτής της φωνής",
   "Female": "Γυναικεία",
@@ -3329,7 +3328,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Τα λόγια σε εισαγωγικά διαβάζονται με τη φωνή του χαρακτήρα που αναφέρεται δίπλα τους. Προσθέστε όλους όσοι μιλούν.",
   "Add Characters from X-Ray": "Προσθήκη χαρακτήρων από το X-Ray",
   "Find Speakers in This Chapter": "Εύρεση ομιλητών στο κεφάλαιο",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Για λόγια χωρίς όνομα δίπλα τους. Το κείμενο γύρω τους στέλνεται στην υπηρεσία {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Προσθέτει τα πρόσωπα που μιλούν και βρίσκει ποιος λέει τα λόγια που δεν έχουν όνομα δίπλα τους. Στέλνει το κείμενο γύρω από αυτά στο {{service}}.",
   "Speakers found: {{number}}": "Ομιλητές που βρέθηκαν: {{number}}",
   "Assign Voices": "Ανάθεση φωνών",
   "Finding genders…": "Εύρεση φύλων…",
@@ -3339,5 +3338,9 @@
   "Skips chapters already searched": "Παραλείπει κεφάλαια που έχουν ήδη ελεγχθεί",
   "Reading Voice": "Φωνή ανάγνωσης",
   "Change Speaker": "Αλλαγή ομιλητή",
-  "Installing…": "Εγκατάσταση…"
+  "Installing…": "Εγκατάσταση…",
+  "Narration unavailable, reading with another voice": "Η αφήγηση δεν είναι διαθέσιμη, η ανάγνωση γίνεται με άλλη φωνή",
+  "Playing the audiobook without text highlighting": "Αναπαραγωγή του ηχητικού βιβλίου χωρίς επισήμανση κειμένου",
+  "The audiobook's length doesn't match this book's narration": "Η διάρκεια του ηχητικού βιβλίου δεν ταιριάζει με την αφήγηση αυτού του βιβλίου",
+  "The audiobook's format can't be played on this device": "Η μορφή του ηχητικού βιβλίου δεν μπορεί να αναπαραχθεί σε αυτήν τη συσκευή"
 }

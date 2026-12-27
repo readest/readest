@@ -2851,7 +2851,6 @@
   "Previous Match": "Poprzednie dopasowanie",
   "Extend Selection": "Rozszerz zaznaczenie",
   "Pattern not found: {{term}}": "Nie znaleziono wzorca: {{term}}",
-  "Ignore publisher font names": "Ignoruj nazwy czcionek wydawcy",
   "Automatic": "Automatycznie",
   "Couldn't play this voice": "Nie udało się odtworzyć tego głosu",
   "Female": "Żeński",
@@ -3493,7 +3492,7 @@
   "A quote is read in the voice of the character named next to it. Add everyone who speaks.": "Wypowiedź jest czytana głosem postaci wymienionej obok. Dodaj wszystkich, którzy mówią.",
   "Add Characters from X-Ray": "Dodaj postacie z X-Ray",
   "Find Speakers in This Chapter": "Znajdź mówiących w tym rozdziale",
-  "For quotes with no name next to them. Sends the text around them to {{service}}.": "Dla wypowiedzi bez imienia obok. Tekst wokół nich jest wysyłany do {{service}}.",
+  "Adds the people who speak, and finds who says the quotes with no name next to them. Sends the text around those quotes to {{service}}.": "Dodaje osoby, które mówią, i ustala, kto wypowiada kwestie bez imienia obok. Wysyła tekst wokół tych kwestii do {{service}}.",
   "Speakers found: {{number}}": "Znalezieni mówiący: {{number}}",
   "Assign Voices": "Przypisz głosy",
   "Finding genders…": "Ustalanie płci…",
@@ -3503,5 +3502,9 @@
   "Skips chapters already searched": "Pomija już przeszukane rozdziały",
   "Reading Voice": "Głos czytający",
   "Change Speaker": "Zmień mówiącego",
-  "Installing…": "Instalowanie…"
+  "Installing…": "Instalowanie…",
+  "Narration unavailable, reading with another voice": "Narracja niedostępna, czytanie innym głosem",
+  "Playing the audiobook without text highlighting": "Odtwarzanie audiobooka bez wyróżniania tekstu",
+  "The audiobook's length doesn't match this book's narration": "Długość audiobooka nie zgadza się z narracją tej książki",
+  "The audiobook's format can't be played on this device": "Formatu audiobooka nie można odtworzyć na tym urządzeniu"
 }

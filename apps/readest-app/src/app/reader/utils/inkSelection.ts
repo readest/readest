@@ -41,13 +41,15 @@ const meets = (box: PageRect, stroke: PlacedStroke, reach = 0) => {
 /**
  * Ids of the strokes shown that a box holds or crosses, on whichever pages
  * they are. A box too small to be a drag is a tap, on the stroke there or the mark
- * of a folded note.
+ * of a folded note, also where that lies on the bracket the note is about.
  */
 export const inkInBox = (layers: InkLayer[], box: PageRect): string[] => {
   const tap = isTap(box);
-  return shownStrokes(layers)
-    .filter((stroke) => (tap || !stroke.folded) && meets(box, stroke, tap ? TAP_SLOP : 0))
-    .map(({ id }) => id);
+  const met = shownStrokes(layers).filter(
+    (stroke) => (tap || !stroke.folded) && meets(box, stroke, tap ? TAP_SLOP : 0),
+  );
+  const marks = met.filter(({ folded }) => folded);
+  return (marks.length ? marks : met).map(({ id }) => id);
 };
 
 /** Ids of the strokes shown within `reach` of a path in viewport coordinates. */

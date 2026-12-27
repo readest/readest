@@ -9,7 +9,6 @@ import { useQuotaStats } from '@/hooks/useQuotaStats';
 import { useTranslation } from '@/hooks/useTranslation';
 import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
-import { getStyles } from '@/utils/style';
 import { pickNewerTTSRoles } from '@/utils/ttsRoles';
 import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
 import type { BookNote } from '@/types/book';
@@ -568,13 +567,11 @@ export const useFileSync = (bookKey: string) => {
       liveViewSettings &&
       pickNewerTTSRoles(liveViewSettings.ttsRoles, working.viewSettings?.ttsRoles);
     if (liveViewSettings && (stylesheets || ttsRoles)) {
-      const viewSettings = {
+      setViewSettings(bookKey, {
         ...liveViewSettings,
         ...stylesheets,
         ...(ttsRoles && { ttsRoles }),
-      };
-      setViewSettings(bookKey, viewSettings);
-      if (stylesheets) getView(bookKey)?.renderer.setStyles?.(getStyles(viewSettings));
+      });
     }
     setConfig(bookKey, working);
     // Parity with the native cloud sync (and KOSync): a merged remote position
