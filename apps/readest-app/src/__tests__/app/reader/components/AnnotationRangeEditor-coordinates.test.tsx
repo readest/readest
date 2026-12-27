@@ -57,6 +57,7 @@ it.each([
   range.selectNodeContents(text);
   h.caret.mockReturnValue(range);
   const selection = { range, index: 0 } as TextSelection;
+  const onDragging = vi.fn();
   const { getAllByTestId } = render(
     <AnnotationRangeEditor
       bookKey='book'
@@ -67,6 +68,7 @@ it.each([
       getAnnotationText={async () => 'one two three'}
       setSelection={vi.fn()}
       onStartEdit={vi.fn()}
+      onDragging={onDragging}
       noteAutoTurnPoint={vi.fn()}
       cancelAutoTurn={vi.fn()}
       onAutoTurn={() => () => {}}
@@ -75,6 +77,7 @@ it.each([
   await waitFor(() => expect(getAllByTestId('selection-handle')[1]!.style.left).toBe('118px'));
   const handle = getAllByTestId('selection-handle')[1]!;
   handle.setPointerCapture = vi.fn();
+  handle.releasePointerCapture = vi.fn();
   const pointer = (type: string) =>
     new MouseEvent(type, { bubbles: true, clientX: 130, clientY: 100 });
   fireEvent(handle, pointer('pointerdown'));
@@ -91,4 +94,7 @@ it.each([
   fireEvent(handle, pointer('pointermove'));
   expect(h.caret.mock.calls.at(-1)![5]).toBe(h.caret.mock.calls.at(-2)![5]);
   expect(h.caret.mock.calls.at(-1)![5]).toMatchObject({ node: text, last: text });
+  expect(onDragging).toHaveBeenLastCalledWith(true);
+  fireEvent(handle, pointer('pointerup'));
+  expect(onDragging).toHaveBeenLastCalledWith(false);
 });

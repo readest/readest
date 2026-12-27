@@ -1143,6 +1143,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   }, [isSideBarVisible, handleDismissPopup]);
 
   const lastRelocateStartRef = useRef<string | null>(null);
+  const isDraggingHighlightRef = useRef(false);
   const onRelocate = (event: Event) => {
     // A page turn or scroll moves the anchor out from under any open popup
     // (including the note popup), so dismiss instead of leaving it floating
@@ -1160,6 +1161,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     lastRelocateStartRef.current = start;
     if (!moved) return;
     if (isTextSelected.current || isInstantAnnotating.current) return;
+    if (isDraggingHighlightRef.current) return;
     handleDismissPopup();
   };
 
@@ -2483,6 +2485,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const handleStartEditAnnotation = useCallback(() => {
     setShowAnnotPopup(false);
   }, []);
+  const handleDraggingHighlight = useCallback((dragging: boolean) => {
+    isDraggingHighlightRef.current = dragging;
+  }, []);
 
   // Keyboard shortcuts: trigger actions only if there's an active selection and popup hidden
   useShortcuts(
@@ -3448,6 +3453,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           getAnnotationText={getAnnotationText}
           setSelection={setSelection}
           onStartEdit={handleStartEditAnnotation}
+          onDragging={handleDraggingHighlight}
           noteAutoTurnPoint={noteAutoTurnPoint}
           cancelAutoTurn={cancelAutoTurn}
           onAutoTurn={onAutoTurn}

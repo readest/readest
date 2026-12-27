@@ -158,6 +158,7 @@ interface AnnotationRangeEditorProps {
   getAnnotationText: (range: Range) => Promise<string>;
   setSelection: React.Dispatch<React.SetStateAction<TextSelection | null>>;
   onStartEdit: () => void;
+  onDragging: (dragging: boolean) => void;
   noteAutoTurnPoint: (point: Point | null) => void;
   cancelAutoTurn: () => void;
   onAutoTurn: (cb: () => void) => () => void;
@@ -173,6 +174,7 @@ const AnnotationRangeEditor: React.FC<AnnotationRangeEditorProps> = ({
   getAnnotationText,
   setSelection,
   onStartEdit,
+  onDragging,
   noteAutoTurnPoint,
   cancelAutoTurn,
   onAutoTurn,
@@ -221,6 +223,13 @@ const AnnotationRangeEditor: React.FC<AnnotationRangeEditorProps> = ({
       lastBuiltRef.current = { range: selection.range, index: selection.index };
     }
   }, [annotation, selection, isVertical, getHandlePositionsFromRange]);
+
+  // The cleanup also covers an editor closed in the middle of a drag.
+  useEffect(() => {
+    if (!draggingHandle) return;
+    onDragging(true);
+    return () => onDragging(false);
+  }, [draggingHandle, onDragging]);
 
   useEffect(() => {
     if (!handlePositions || draggingRef.current) return;

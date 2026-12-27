@@ -75,6 +75,7 @@ const h = vi.hoisted(() => ({
   realPopupGeometry: false,
   popupPlacement: null as null | { top: number; triangleY: number },
   foliateEvents: null as null | { onRelocate?: (event: Event) => void },
+  dragHandle: null as null | ((dragging: boolean) => void),
 }));
 
 const settings = {
@@ -261,7 +262,11 @@ vi.mock('@/app/reader/components/annotator/AnnotationRangeEditor', async () => {
   const { useState } = await import('react');
   // Renders the annotation it was mounted for next to the one it is showing:
   // the real editor latches its target on mount.
-  const RangeEditor = (props: { annotation: { id: string } }) => {
+  const RangeEditor = (props: {
+    annotation: { id: string };
+    onDragging: (dragging: boolean) => void;
+  }) => {
+    h.dragHandle = props.onDragging;
     const [mountedFor] = useState(props.annotation.id);
     return (
       <div data-testid='annotation-range-editor' data-mounted-for={mountedFor}>
@@ -868,4 +873,51 @@ describe('Tapping a highlight in the footnote popup', () => {
     expect(editor.textContent).toBe('second');
     expect(editor.dataset['mountedFor']).toBe('second');
   });
+});
+
+// A handle held in the corner of the page turns it, to take the highlight on to
+// the next page. The turn closed the editor with the finger still on its handle.
+test('a page turn leaves a highlight whose handle is held in its editor', async () => {
+  h.config.booknotes = [
+    {
+      id: 'a1',
+      type: 'annotation',
+      cfi: 'epubcfi(/6/2!/4/2)',
+      text: 'selected text',
+      style: 'highlight',
+      color: 'yellow',
+      note: '',
+      createdAt: 1,
+      updatedAt: 1,
+    } as BookNote,
+  ];
+  const turnTo = (cfi: string) =>
+    act(() => {
+      h.foliateEvents?.onRelocate?.(new CustomEvent('relocate', { detail: { cfi } }));
+    });
+  render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+  turnTo('epubcfi(/6/2!/4,/2/1:0,/8/1:9)');
+  const paragraph = document.createElement('p');
+  paragraph.textContent = 'selected text';
+  document.body.append(paragraph);
+  const range = document.createRange();
+  range.selectNodeContents(paragraph);
+  await act(async () => {
+    await eventDispatcher.dispatch('footnote-selection', {
+      key: 'book-1',
+      range,
+      index: 0,
+      cfi: 'epubcfi(/6/2!/4/2)',
+      annotated: true,
+    });
+  });
+  h.isTextSelected.current = false;
+
+  h.dragHandle?.(true);
+  turnTo('epubcfi(/6/2!/4,/8/1:9,/16/1:3)');
+  expect(screen.queryByTestId('annotation-range-editor')?.textContent).toBe('a1');
+
+  h.dragHandle?.(false);
+  turnTo('epubcfi(/6/2!/4,/16/1:3,/24/1:5)');
+  expect(screen.queryByTestId('annotation-range-editor')).toBeNull();
 });
