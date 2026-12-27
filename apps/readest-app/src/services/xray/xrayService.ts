@@ -210,6 +210,12 @@ const getReadLocation = (bookKey: string): string | undefined => {
   return location && from && CFI.compare(from, location) > 0 ? from : location;
 };
 
+/** Past the page they left for a quote, the X-Ray goes with the reader again. */
+export const endQuoteVisit = (bookKey: string, location: string) => {
+  const from = openedFrom.get(bookKey);
+  if (from && CFI.compare(location, from) > 0) openedFrom.delete(bookKey);
+};
+
 // The X-Ray last shown with its series, while neither has changed.
 let shown: { own: XRay | null; series: XRay; xray: XRay } | null = null;
 
@@ -263,7 +269,7 @@ export const countBookMentions = async (
   return new Map(characters.map(({ id }, i) => [id, counts[i]!]));
 };
 
-/** Shows a quote in the book: what covers the page closes, and Go Back returns to where reading was. */
+/** Shows a quote in the book: an unpinned Notebook closes, and Go Back returns to where reading was. */
 export const openQuote = (bookKey: string, cfi: string) => {
   const from = getReadLocation(bookKey);
   if (from) openedFrom.set(bookKey, from);

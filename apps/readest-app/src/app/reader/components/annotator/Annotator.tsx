@@ -1136,18 +1136,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     }
   }, [isSideBarVisible, handleDismissPopup]);
 
-  // A jump from the open lookup, as to an X-Ray quote, leaves the word behind.
-  // The selection keeps the popup through page turns, so onRelocate doesn't.
-  useEffect(() => {
-    if (!showDictionaryPopup) return;
-    const onNavigate = (event: CustomEvent) => {
-      if (event.detail.bookKey === bookKey) handleDismissPopupAndSelection();
-    };
-    eventDispatcher.on('navigate', onNavigate);
-    return () => eventDispatcher.off('navigate', onNavigate);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookKey, showDictionaryPopup]);
-
   const lastRelocateStartRef = useRef<string | null>(null);
   const onRelocate = (event: Event) => {
     // A page turn or scroll moves the anchor out from under any open popup

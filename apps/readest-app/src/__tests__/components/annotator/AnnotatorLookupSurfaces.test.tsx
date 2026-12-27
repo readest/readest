@@ -674,26 +674,6 @@ describe('the X-Ray tool', () => {
     expect(screen.getByTestId('dictionary-surface').dataset['xrayOnly']).toBe('false');
   });
 
-  // The looked-up name is still selected, which keeps a popup through page turns.
-  test('a jump to a quote closes its popup, one in another book does not', async () => {
-    h.viewSettings.annotationToolbarItems = ['xray'];
-    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
-    await selectText('Anna');
-    act(() => {
-      fireEvent.click(screen.getByRole('button', { name: 'X-Ray' }));
-    });
-
-    await act(async () => {
-      await eventDispatcher.dispatch('navigate', { bookKey: 'book-2', cfi: 'cfi-quote' });
-    });
-    expect(screen.queryByTestId('dictionary-surface')).not.toBeNull();
-    await act(async () => {
-      await eventDispatcher.dispatch('navigate', { bookKey: 'book-1', cfi: 'cfi-quote' });
-    });
-    expect(screen.queryByTestId('dictionary-surface')).toBeNull();
-    expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
-  });
-
   test('looks up in its own Notebook tab while that is on screen', async () => {
     useXRayStore.setState({ isDocked: true });
     h.viewSettings.annotationToolbarItems = ['xray'];

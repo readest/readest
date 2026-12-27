@@ -74,6 +74,7 @@ import { __resetXRayStoreForTests } from '@/services/xray/store';
 import {
   clearBookXRay,
   countBookMentions,
+  endQuoteVisit,
   getBookMentions,
   getBookXRay,
   openMention,
@@ -1131,12 +1132,18 @@ describe('updateXRay', () => {
       openQuote(key, pageAt(0));
       h.location = pageAt(0);
       expect((await getBookXRay(key))?.entities.map(({ name }) => name)).toEqual(['Name 1']);
+      // Back on that page by Go Back, a Go Forward finds it kept.
+      endQuoteVisit(key, pageAt(1));
+      expect((await getBookXRay(key))?.entities.map(({ name }) => name)).toEqual(['Name 1']);
       // Read on past that page, the X-Ray goes with the reader again.
       h.location = pageAt(2);
       expect((await getBookXRay(key))?.entities.map(({ name }) => name)).toEqual([
         'Name 1',
         'Name 2',
       ]);
+      endQuoteVisit(key, h.location);
+      h.location = pageAt(0);
+      expect(await getBookXRay(key)).toBeNull();
     });
   });
 
