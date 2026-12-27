@@ -3667,5 +3667,9 @@
   "Skips chapters already searched": "يتخطى الفصول التي سبق البحث فيها",
   "Reading Voice": "صوت القراءة",
   "Change Speaker": "تغيير المتحدث",
-  "Installing…": "جارٍ التثبيت…"
+  "Installing…": "جارٍ التثبيت…",
+  "Narration unavailable, reading with another voice": "السرد غير متاح، تتم القراءة بصوت آخر",
+  "Playing the audiobook without text highlighting": "يتم تشغيل الكتاب الصوتي دون تمييز النص",
+  "The audiobook's length doesn't match this book's narration": "مدة الكتاب الصوتي لا تطابق سرد هذا الكتاب",
+  "The audiobook's format can't be played on this device": "لا يمكن تشغيل تنسيق الكتاب الصوتي على هذا الجهاز"
 }

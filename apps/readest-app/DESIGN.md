@@ -795,8 +795,8 @@ shadow. Only the leading icon carries the type, by shape and by color, so it sti
 - **Error is a circled `!`**, never a cross: the only cross on a toast is its close button.
 - **Icon colors** come from `TOAST_ICONS` in `Toast.tsx`, not `text-warning` and friends, which
   fall below 3:1 on light themes.
-- **Place**: info in the middle, the others under the top bar (at the end from `sm` up), one
-  with an action at the bottom.
+- **Place**: info in the middle, or at the bottom with an action; the others under the top bar
+  (at the end from `sm` up), with or without one.
 - **A toast fades, it never travels.** Transition the opacity only: the next toast reuses the
   element, so a transition on its position flies it across the screen.
 
