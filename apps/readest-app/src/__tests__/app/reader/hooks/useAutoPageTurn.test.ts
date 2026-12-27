@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 
 const DWELL_MS = 1000;
-// The mocked page is 1000x1000 with no margins, where the outer 16px of the
-// corner count: (990,990) is in the bottom-right one and (10,10) in the top-left.
+// The mocked page is 1000x1000 with no margins, where the outer 8px of the
+// corner count: (995,995) is in the bottom-right one and (5,5) in the top-left.
 const VW = 1000;
 
 const h = vi.hoisted(() => ({
@@ -62,7 +62,7 @@ afterEach(() => {
 describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)', () => {
   test('turns to the next page after a point dwells in the bottom-right corner', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
 
     expect(h.view.next).toHaveBeenCalledTimes(1);
@@ -71,7 +71,7 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('turns to the previous page when a point dwells in the top-left corner', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 10, y: 10 });
+    result.current.noteAutoTurnPoint({ x: 5, y: 5 });
     await advance();
 
     expect(h.view.prev).toHaveBeenCalledTimes(1);
@@ -89,7 +89,7 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('does not turn until the dwell has elapsed', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await vi.advanceTimersByTimeAsync(DWELL_MS - 100);
 
     expect(h.view.next).not.toHaveBeenCalled();
@@ -97,7 +97,7 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('cancels the turn if the point leaves the corner before the dwell', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     result.current.noteAutoTurnPoint({ x: 500, y: 500 });
     await advance();
 
@@ -106,7 +106,7 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('cancel() drops a pending turn', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     result.current.cancel();
     await advance();
 
@@ -115,21 +115,21 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('turns one page per engagement and does not repeat while held', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
     expect(h.view.next).toHaveBeenCalledTimes(1);
 
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
     expect(h.view.next).toHaveBeenCalledTimes(1);
   });
 
   test('re-arms after the point leaves the corner and returns', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
     result.current.noteAutoTurnPoint({ x: 500, y: 500 });
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
 
     expect(h.view.next).toHaveBeenCalledTimes(2);
@@ -137,7 +137,7 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('null disengages the corner', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     result.current.noteAutoTurnPoint(null);
     await advance();
 
@@ -149,14 +149,14 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
     const cb = vi.fn();
     const unsub = result.current.onAfterTurn(cb);
 
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
     expect(cb).toHaveBeenCalledTimes(1);
     expect(cb).toHaveBeenCalledWith('br');
 
     unsub();
     result.current.noteAutoTurnPoint({ x: 500, y: 500 });
-    result.current.noteAutoTurnPoint({ x: 990, y: 990 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
     expect(cb).toHaveBeenCalledTimes(1);
   });
@@ -211,6 +211,12 @@ describe('only a hold in the page corner turns the page (#9750)', () => {
     expect(await holdAt(384, 836, compact)).toEqual({ marked: true, next: 1, prev: 0 });
   });
 
+  test('without margins, holding the last character keeps the page', async () => {
+    // An 18px character in the very corner; only the rim around it is left.
+    expect(await holdAt(381, 835, ZERO_INSETS)).toEqual(NOTHING);
+    expect(await holdAt(385, 839, ZERO_INSETS)).toEqual({ marked: true, next: 1, prev: 0 });
+  });
+
   test('the corner does not grow with the page', async () => {
     areaRect = { left: 0, top: 0, right: VW, bottom: VW, width: VW, height: VW };
     const wide = { top: 120, right: 120, bottom: 120, left: 120 };
@@ -237,7 +243,7 @@ describe('turnHint marks the armed edge', () => {
     const { result } = setup();
     expect(result.current.turnHint).toBe(null);
 
-    act(() => result.current.noteAutoTurnPoint({ x: 990, y: 990 }));
+    act(() => result.current.noteAutoTurnPoint({ x: 995, y: 995 }));
     expect(result.current.turnHint).toEqual({ corner: 'br', turned: false });
 
     act(() => result.current.noteAutoTurnPoint({ x: 500, y: 500 }));
@@ -246,7 +252,7 @@ describe('turnHint marks the armed edge', () => {
 
   test('the hint reports the turn, and cancel() drops it', async () => {
     const { result } = setup();
-    act(() => result.current.noteAutoTurnPoint({ x: 990, y: 990 }));
+    act(() => result.current.noteAutoTurnPoint({ x: 995, y: 995 }));
     await act(async () => {
       await advance();
     });

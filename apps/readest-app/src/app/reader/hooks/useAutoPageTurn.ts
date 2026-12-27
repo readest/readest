@@ -15,8 +15,9 @@ const CORNER_FRACTION = 0.15;
 const CORNER_MAX_PX = 50;
 // Text is never part of the zone: a selection that ends at the last character of
 // the page (always the end of the line in Chinese and Japanese) keeps the page
-// (#9750). This much of the page's edge still counts when the margins are smaller.
-const CORNER_MIN_MARGIN_PX = 16;
+// (#9750). With smaller margins than this, only the rim of the page is left, less
+// than half a character.
+const CORNER_MIN_MARGIN_PX = 8;
 
 // 'br' ends the page and turns on, 'tl' begins it and turns back. Named for a
 // left-to-right book; one that reads right to left has them mirrored.
