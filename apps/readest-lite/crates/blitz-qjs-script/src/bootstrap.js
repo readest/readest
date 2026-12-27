@@ -3578,9 +3578,8 @@
     };
   };
   const navigateAway = (url) => {
-    const to = new URL(String(url), href).href;
-    if (globalThis.__loadPage) globalThis.__loadPage(to);
-    else console.warn(`location: cannot load another document (${to})`);
+    if (globalThis.__loadPage) globalThis.__loadPage(new URL(String(url), href).href);
+    else console.warn(`location: cannot load another document (${url})`);
   };
   const location = {
     get href() {

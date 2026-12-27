@@ -1251,6 +1251,8 @@ fn zlib(compress: bool, format: &str, data: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn install_ops<'js>(ctx: &Ctx<'js>, st: Rc<OpState>, page: &Url) {
+    // The last page's went with it.
+    st.blobs.lock().unwrap().clear();
     let t = Object::new(ctx.clone()).unwrap();
     macro_rules! op {
         ($name:literal, $f:expr) => {
@@ -1666,6 +1668,18 @@ mod tests {
         assert_eq!(launch(read, Some(&dir)), ["session null null 1"]);
         assert_eq!(launch(read, None), ["null null null 0"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The blobs of a page go with it, as in a browser: a book's files and covers, on a Kindle with
+    /// 512 MB of memory.
+    #[test]
+    fn the_blobs_of_a_page_go_with_it() {
+        let st = op_state(std::sync::mpsc::channel().0, None, Protocols::default());
+        let kept = || st.blobs.lock().unwrap().len();
+        page_on(st.clone(), "URL.createObjectURL(new Blob(['a cover']))");
+        assert_eq!(kept(), 1);
+        page_on(st.clone(), "");
+        assert_eq!(kept(), 0);
     }
 
     /// The error page's "Your Library" sets `location.href`, and Readest's "Reload Page" calls
