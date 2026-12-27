@@ -3257,5 +3257,7 @@
   "Skips chapters already searched": "བཙལ་ཟིན་པའི་ལེའུ་མཆོང་བ།",
   "Reading Voice": "ཀློག་པའི་སྐད་སྒྲ།",
   "Change Speaker": "སྐད་ཆ་བཤད་མཁན་བརྗེ་བ།",
-  "Installing…": "སྒྲིག་འཇུག་བྱེད་བཞིན་པ…"
+  "Installing…": "སྒྲིག་འཇུག་བྱེད་བཞིན་པ…",
+  "Edit Crop Area": "འབྲེག་ཁོངས་རྩོམ་སྒྲིག",
+  "Mirror Odd/Even Pages": "ཆ་ཡ་ཤོག་ངོས་མེ་ལོང་ཆ་སྙོམས།"
 }

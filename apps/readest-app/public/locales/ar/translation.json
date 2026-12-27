@@ -3667,5 +3667,7 @@
   "Skips chapters already searched": "يتخطى الفصول التي سبق البحث فيها",
   "Reading Voice": "صوت القراءة",
   "Change Speaker": "تغيير المتحدث",
-  "Installing…": "جارٍ التثبيت…"
+  "Installing…": "جارٍ التثبيت…",
+  "Edit Crop Area": "تعديل منطقة القص",
+  "Mirror Odd/Even Pages": "عكس الصفحات الفردية والزوجية"
 }

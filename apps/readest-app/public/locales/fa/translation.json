@@ -3339,5 +3339,7 @@
   "Skips chapters already searched": "از فصل‌های جست‌وجوشده می‌گذرد",
   "Reading Voice": "صدای خواندن",
   "Change Speaker": "تغییر گوینده",
-  "Installing…": "در حال نصب…"
+  "Installing…": "در حال نصب…",
+  "Edit Crop Area": "ویرایش محدوده برش",
+  "Mirror Odd/Even Pages": "قرینه صفحات فرد و زوج"
 }

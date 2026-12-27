@@ -1,10 +1,12 @@
 import type { BookDoc, SectionItem } from '@/libs/document';
+import type { PDFCrop } from '@/types/book';
 import type { FoliateView, Renderer } from '@/types/view';
 import { paintPdfSelection } from '@/utils/pdfSelection';
 import { getImageMargins } from './imageMargins';
 import { pageMargins, setPageSize, type Crop, type Margins } from './pageMargins';
+import { insetsForPage, toCrop } from './pdfCrop';
 
-const LONG_EDGE = 1536;
+export const LONG_EDGE = 1536;
 type PDFSection = SectionItem & { load: () => Promise<unknown> };
 
 // A section outlives a viewer but not the book. Share pending renders and
@@ -76,18 +78,13 @@ const trimPage = (doc: Document, margins: Margins) => {
 
   // The preview rounds up to whole pixels. Leave one more at each edge.
   const unit = Math.max(width, height) / LONG_EDGE;
-  const inset = (pixels: number) => Math.max(0, pixels - 1) * unit;
-  // Either dimension can drive zoom in scrolled mode. Keep at least a
-  // quarter of each so a lone page number does not need an enormous canvas.
-  const crop = (size: number, start: number, end: number) => {
-    const before = inset(start);
-    const total = before + inset(end);
-    const ratio = total > size * 0.75 ? (size * 0.75) / total : 1;
-    return [before * ratio, size - total * ratio] as const;
-  };
-  const [left, w] = crop(width, margins.left, margins.right);
-  const [top, h] = crop(height, margins.top, margins.bottom);
-  page.crop = { left, top, width: w, height: h };
+  const inset = (pixels: number, size: number) => (Math.max(0, pixels - 1) * unit) / size;
+  page.crop = toCrop(width, height, {
+    top: inset(margins.top, height),
+    right: inset(margins.right, width),
+    bottom: inset(margins.bottom, height),
+    left: inset(margins.left, width),
+  });
   cropPDFPage(doc, page.crop);
 };
 
@@ -114,4 +111,16 @@ export const withTrimmedPDFMargins = (book: BookDoc, view: FoliateView | Rendere
     trimPage(doc, pageMargins(trimmed, renderer, index, sections[index]?.margins));
   });
   return trimmed;
+};
+
+/** Show the same area of every page, the one the reader chose (#4021). Unlike trimming,
+ *  pages in a spread keep it as it is: mirroring is what lines their insides up. */
+export const withCustomPDFCrop = (view: FoliateView | Renderer, crop: PDFCrop) => {
+  view.addEventListener('load', (event) => {
+    const { doc, index } = (event as CustomEvent).detail;
+    const page = getPDFPage(doc);
+    if (!page) return;
+    page.crop = toCrop(page.width, page.height, insetsForPage(crop, index));
+    cropPDFPage(doc, page.crop);
+  });
 };

@@ -335,6 +335,22 @@ export interface BookLayout {
   autoScrollRunning: boolean;
 }
 
+/** A part of a page, by how far in from each edge it is, as fractions of the page. */
+export interface PageInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** The area of every page of a PDF to read, chosen by the reader (#4021). The insets are
+ *  those of pages at an even index; with `mirror`, pages at an odd index swap left and right,
+ *  as the binding of a scanned book alternates sides. */
+export interface PDFCrop extends PageInsets {
+  enabled: boolean;
+  mirror: boolean;
+}
+
 export interface BookStyle {
   zoomLevel: number;
   paragraphMargin: number;
@@ -380,6 +396,8 @@ export interface BookStyle {
   transparentImageBackground: boolean;
   applyThemeToPDF: boolean;
   trimPDFMargins: boolean;
+  // Takes the place of trimPDFMargins while enabled.
+  pdfCrop: PDFCrop;
   contrast: number;
   // What tapping the contrast at 100% goes back to (#9248).
   lastContrast?: number;

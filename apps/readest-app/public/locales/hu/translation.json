@@ -3339,5 +3339,7 @@
   "Skips chapters already searched": "A már átnézett fejezeteket kihagyja",
   "Reading Voice": "Felolvasó hang",
   "Change Speaker": "Beszélő módosítása",
-  "Installing…": "Telepítés…"
+  "Installing…": "Telepítés…",
+  "Edit Crop Area": "Körülvágási terület szerkesztése",
+  "Mirror Odd/Even Pages": "Páratlan/páros oldalak tükrözése"
 }

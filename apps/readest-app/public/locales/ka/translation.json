@@ -3339,5 +3339,7 @@
   "Skips chapters already searched": "გამოტოვებს უკვე მოძიებულ თავებს",
   "Reading Voice": "კითხვის ხმა",
   "Change Speaker": "მოსაუბრის შეცვლა",
-  "Installing…": "ინსტალირდება…"
+  "Installing…": "ინსტალირდება…",
+  "Edit Crop Area": "ჩამოჭრის არის რედაქტირება",
+  "Mirror Odd/Even Pages": "კენტი/ლუწი გვერდების არეკვლა"
 }

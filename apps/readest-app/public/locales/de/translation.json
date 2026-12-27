@@ -3339,5 +3339,7 @@
   "Skips chapters already searched": "Überspringt bereits durchsuchte Kapitel",
   "Reading Voice": "Lesestimme",
   "Change Speaker": "Sprecher ändern",
-  "Installing…": "Wird installiert…"
+  "Installing…": "Wird installiert…",
+  "Edit Crop Area": "Zuschnittbereich bearbeiten",
+  "Mirror Odd/Even Pages": "Ungerade/gerade Seiten spiegeln"
 }

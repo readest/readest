@@ -3503,5 +3503,7 @@
   "Skips chapters already searched": "Пропускает уже просмотренные главы",
   "Reading Voice": "Голос чтения",
   "Change Speaker": "Изменить говорящего",
-  "Installing…": "Установка…"
+  "Installing…": "Установка…",
+  "Edit Crop Area": "Изменить область обрезки",
+  "Mirror Odd/Even Pages": "Зеркально для чётных/нечётных"
 }

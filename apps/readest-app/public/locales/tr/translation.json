@@ -3339,5 +3339,7 @@
   "Skips chapters already searched": "Daha önce aranan bölümleri atlar",
   "Reading Voice": "Okuma sesi",
   "Change Speaker": "Konuşanı değiştir",
-  "Installing…": "Kuruluyor…"
+  "Installing…": "Kuruluyor…",
+  "Edit Crop Area": "Kırpma Alanını Düzenle",
+  "Mirror Odd/Even Pages": "Tek/Çift Sayfaları Yansıt"
 }

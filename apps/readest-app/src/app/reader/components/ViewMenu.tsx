@@ -7,7 +7,7 @@ import { PiGear, PiChartBar, PiCardsThree } from 'react-icons/pi';
 import { TbSunMoon } from 'react-icons/tb';
 import { MdZoomOut, MdZoomIn, MdCheck, MdInfoOutline, MdOutlineSensors } from 'react-icons/md';
 import { MdRemove, MdAdd, MdContrast } from 'react-icons/md';
-import { MdSync, MdSyncProblem } from 'react-icons/md';
+import { MdSync, MdSyncProblem, MdCropFree } from 'react-icons/md';
 import { IoMdExpand } from 'react-icons/io';
 import { IoShareOutline } from 'react-icons/io5';
 import { setReadingStatsDialogVisible } from '@/components/stats/ReadingStatsDialog';
@@ -67,6 +67,8 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const bookData = useBookData(bookKey)!;
   const trimKey = bookData.book?.format === 'PDF' ? 'trimPDFMargins' : 'trimComicMargins';
   const viewSettings = getViewSettings(bookKey)!;
+  // A crop the reader chose takes the place of trimming a PDF (#4021).
+  const pdfCrop = bookData.book?.format === 'PDF' ? viewSettings.pdfCrop : undefined;
   const viewState = getViewState(bookKey);
 
   const { themeMode, setThemeMode } = useThemeStore();
@@ -216,6 +218,16 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const toggleAutoScroll = () => {
     setIsDropdownOpen?.(false);
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
+  };
+
+  const openPDFCrop = () => {
+    setIsDropdownOpen?.(false);
+    eventDispatcher.dispatch('open-pdf-crop', { bookKey });
+  };
+
+  const turnOffPDFCrop = () => {
+    if (pdfCrop?.enabled)
+      saveViewSettings(envConfig, bookKey, 'pdfCrop', { ...pdfCrop, enabled: false }, true, false);
   };
 
   const handleShare = () => {
@@ -618,11 +630,31 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
             <MenuItem
               label={_('Trim White Margins')}
               buttonClass='min-h-11'
-              toggled={!!viewSettings[trimKey]}
+              toggled={!!viewSettings[trimKey] || !!pdfCrop?.enabled}
               onClick={() => {
-                const trim = !viewSettings[trimKey];
-                saveViewSettings(envConfig, bookKey, trimKey, trim, true, false);
+                const isOn = !!viewSettings[trimKey] || !!pdfCrop?.enabled;
+                if (isOn) {
+                  turnOffPDFCrop();
+                  if (viewSettings[trimKey]) {
+                    saveViewSettings(envConfig, bookKey, trimKey, false, true, false);
+                  }
+                } else {
+                  saveViewSettings(envConfig, bookKey, trimKey, true, true, false);
+                }
               }}
+              siblings={
+                pdfCrop && (
+                  <button
+                    type='button'
+                    aria-label={_('Edit Crop Area')}
+                    title={_('Edit Crop Area')}
+                    className='hover:bg-base-300 text-base-content/70 eink:text-base-content mx-1 flex min-h-11 min-w-11 items-center justify-center rounded-md px-2'
+                    onClick={openPDFCrop}
+                  >
+                    <MdCropFree size={16} />
+                  </button>
+                )
+              }
             />
           )}
           {/* A PDF's text layer reads like any book's text (#8182). */}

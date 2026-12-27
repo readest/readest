@@ -3257,5 +3257,7 @@
   "Skips chapters already searched": "ข้ามบทที่ค้นหาแล้ว",
   "Reading Voice": "เสียงอ่าน",
   "Change Speaker": "เปลี่ยนผู้พูด",
-  "Installing…": "กำลังติดตั้ง…"
+  "Installing…": "กำลังติดตั้ง…",
+  "Edit Crop Area": "แก้ไขพื้นที่ครอบตัด",
+  "Mirror Odd/Even Pages": "สะท้อนหน้าคี่/คู่"
 }

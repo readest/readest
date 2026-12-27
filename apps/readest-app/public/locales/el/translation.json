@@ -3339,5 +3339,7 @@
   "Skips chapters already searched": "Παραλείπει κεφάλαια που έχουν ήδη ελεγχθεί",
   "Reading Voice": "Φωνή ανάγνωσης",
   "Change Speaker": "Αλλαγή ομιλητή",
-  "Installing…": "Εγκατάσταση…"
+  "Installing…": "Εγκατάσταση…",
+  "Edit Crop Area": "Επεξεργασία περιοχής περικοπής",
+  "Mirror Odd/Even Pages": "Κατοπτρισμός μονών/ζυγών σελίδων"
 }

@@ -3339,5 +3339,7 @@
   "Skips chapters already searched": "Allaqachon qidirilgan boblarni oʻtkazib yuboradi",
   "Reading Voice": "Oʻqish ovozi",
   "Change Speaker": "Gapirayotganni oʻzgartirish",
-  "Installing…": "Oʻrnatilmoqda…"
+  "Installing…": "Oʻrnatilmoqda…",
+  "Edit Crop Area": "Kesish maydonini tahrirlash",
+  "Mirror Odd/Even Pages": "Toq/juft sahifalarni aks ettirish"
 }

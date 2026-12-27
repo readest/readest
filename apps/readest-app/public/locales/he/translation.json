@@ -3421,5 +3421,7 @@
   "Skips chapters already searched": "מדלג על פרקים שכבר נסרקו",
   "Reading Voice": "קול ההקראה",
   "Change Speaker": "שינוי דובר",
-  "Installing…": "מתקין…"
+  "Installing…": "מתקין…",
+  "Edit Crop Area": "עריכת אזור החיתוך",
+  "Mirror Odd/Even Pages": "שיקוף עמודים אי-זוגיים/זוגיים"
 }
