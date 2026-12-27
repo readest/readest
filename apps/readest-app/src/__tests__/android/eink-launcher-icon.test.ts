@@ -102,9 +102,9 @@ describe('Android e-ink monochrome launcher icon', () => {
       };
       for (const [, command, args] of path
         .getAttribute('android:pathData')!
-        .matchAll(/([A-Z])([^A-Z]*)/g)) {
+        .matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
         expect('MLCHVZ').toContain(command);
-        (args!.match(/[\d.]+/g) ?? []).map(Number).forEach((value, i) => {
+        (args!.match(/-?[\d.]+/g) ?? []).map(Number).forEach((value, i) => {
           place(value, command === 'V' || (command !== 'H' && i % 2 === 1) ? 'Y' : 'X');
         });
       }
