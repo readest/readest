@@ -1,11 +1,7 @@
 import type { ComicPoint, ComicTextLine } from './comicTextDetector';
 import { createOcrCanvas, type OcrCanvas } from './canvas';
 
-export interface RgbaImage {
-  data: Uint8ClampedArray;
-  width: number;
-  height: number;
-}
+export type RgbaImage = Pick<ImageData, 'data' | 'width' | 'height'>;
 
 /** A line of text, or a part of a long one, as it's written on the page. */
 export interface MangaTextCrop extends RgbaImage {
@@ -60,7 +56,7 @@ const perspectiveWarp = (
   [topLeft, topRight, bottomRight, bottomLeft]: Polygon,
   width: number,
   height: number,
-): Uint8ClampedArray => {
+) => {
   const dx1 = topRight.x - bottomRight.x;
   const dx2 = bottomLeft.x - bottomRight.x;
   const dx3 = topLeft.x - topRight.x + bottomRight.x - bottomLeft.x;
@@ -198,8 +194,6 @@ export const drawMangaTextCrop = (crop: MangaTextCrop): OcrCanvas => {
   if (!context) throw new Error('OCR could not draw the text crop');
   context.fillStyle = '#fff';
   context.fillRect(0, 0, canvas.width, canvas.height);
-  const imageData = context.createImageData(crop.width, crop.height);
-  imageData.data.set(crop.data);
-  context.putImageData(imageData, border, border);
+  context.putImageData(new ImageData(crop.data, crop.width, crop.height), border, border);
   return canvas;
 };

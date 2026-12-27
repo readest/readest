@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PSM } from 'tesseract.js';
 import { makeMangaTextCrops } from '@/plugins/ocr/mangaTextCrop';
@@ -58,11 +60,6 @@ const installCanvas = () =>
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ({
     drawImage: vi.fn(),
     fillRect: vi.fn(),
-    createImageData: vi.fn((width: number, height: number) => ({
-      data: new Uint8ClampedArray(width * height * 4),
-      width,
-      height,
-    })),
     getImageData: vi.fn((_x: number, _y: number, width: number, height: number) => ({
       data: new Uint8ClampedArray(width * height * 4).fill(255),
       width,
