@@ -220,6 +220,8 @@
   "{{value}} hour": "{{value}}時間",
   "{{value}} hours": "{{value}}時間",
   "CJK Font": "CJKフォント",
+  "Fallback Fonts": "補助フォント",
+  "Used in this order for missing characters": "不足している文字に、この順序で使用されます",
   "Clear Search": "検索をクリア",
   "Header & Footer": "ヘッダーとフッター",
   "A new version of Readest is available!": "Readestの新しいバージョンが利用可能です！",
@@ -3266,5 +3268,8 @@
   "Narration unavailable, reading with another voice": "ナレーションを利用できないため、別の音声で読み上げています",
   "Playing the audiobook without text highlighting": "テキストのハイライトなしでオーディオブックを再生しています",
   "The audiobook's length doesn't match this book's narration": "オーディオブックの長さがこの本のナレーションと一致しません",
-  "The audiobook's format can't be played on this device": "このデバイスではオーディオブックの形式を再生できません"
+  "The audiobook's format can't be played on this device": "このデバイスではオーディオブックの形式を再生できません",
+  "{{title}} + {{count}} more_other": "{{title}} ほか{{count}}冊",
+  "Highlights with notes are kept": "メモ付きのハイライトは残されます",
+  "{{count}} highlights deleted_other": "{{count}}件のハイライトを削除しました"
 }

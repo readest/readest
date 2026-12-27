@@ -24,19 +24,29 @@ export const useBookCoverAutoSave = (bookKey: string) => {
           const book = bookData?.book;
           const savedBookHash = settings.savedBookCoverForLockScreen;
           const savedCoverPath = settings.savedBookCoverForLockScreenPath;
-          if (appService && book && savedBookHash && savedBookHash !== book?.hash) {
+          // A cover the user picked (nothing else sets `coverUpdatedAt`) is saved
+          // again, also for the last book (#9772). Its picture can arrive after
+          // the edit does, from another device.
+          const coverId = book?.coverUpdatedAt
+            ? `${book.hash}:${book.coverUpdatedAt}:${book.coverDownloadedAt ?? ''}`
+            : book?.hash;
+          if (appService && book && coverId && savedBookHash && savedBookHash !== coverId) {
             try {
               const lastCoverFilename = 'last-book-cover.png';
               const builtinImagesPath = await appService.resolveFilePath('', 'Images');
               const useBuiltinDest = !savedCoverPath || savedCoverPath === builtinImagesPath;
 
-              const wroteFullCover = await tryWriteFullCoverFromBook(
-                appService,
-                book,
-                lastCoverFilename,
-                useBuiltinDest ? null : savedCoverPath,
-              );
-              if (!wroteFullCover && !(await appService.exists(getCoverFilename(book), 'Books'))) {
+              const hasCover = await appService.exists(getCoverFilename(book), 'Books');
+              // The file of the book still holds the cover the user replaced.
+              const wroteFullCover =
+                !(book.coverUpdatedAt && hasCover) &&
+                (await tryWriteFullCoverFromBook(
+                  appService,
+                  book,
+                  lastCoverFilename,
+                  useBuiltinDest ? null : savedCoverPath,
+                ));
+              if (!wroteFullCover && !hasCover) {
                 // The book has no cover at all: save the library's title and
                 // author placeholder instead of leaving the lock screen blank.
                 const fallback = await renderFallbackCover(book);
@@ -65,7 +75,7 @@ export const useBookCoverAutoSave = (bookKey: string) => {
                 }
               }
 
-              settings.savedBookCoverForLockScreen = book.hash;
+              settings.savedBookCoverForLockScreen = coverId;
               useSettingsStore.getState().setSettings(settings);
               useSettingsStore.getState().saveSettings(envConfig, settings);
             } catch (error) {

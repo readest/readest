@@ -50,6 +50,7 @@ import { grimmoryProgressProvider } from '../hooks/grimmoryProgressProvider';
 import { useKOSync } from '../hooks/useKOSync';
 import { useFileSync } from '../hooks/useFileSync';
 import {
+  addFallbackFonts,
   applyEinkModeAttribute,
   applyOrientationMedia,
   applyViewportUnits,
@@ -88,7 +89,8 @@ import { useVocabularyStore } from '@/store/vocabularyStore';
 import { vocabularyLang } from '@/services/vocabulary/entry';
 import { initVocabularySync } from '@/services/vocabulary/vocabularySync';
 import { getBookDirFromLanguage, getBookDirFromWritingMode } from '@/utils/book';
-import { getIndexFromCfi } from '@/utils/cfi';
+import { getSectionIndex } from '@/utils/cfi';
+import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { useUICSS } from '@/hooks/useUICSS';
 import {
   handleKeydown,
@@ -600,14 +602,12 @@ const FoliateViewer: React.FC<{
           const type = normalizeMediaType(detail.type);
           // the loader reads the type after the data resolves
           detail.type = section ? getSectionDocumentType(type) : type;
-          if (viewSettings && detail.type === 'text/css')
-            return transformStylesheet(
-              data,
-              width,
-              height,
-              viewSettings.vertical,
-              bookData?.isFixedLayout,
-            );
+          if (viewSettings && detail.type === 'text/css') {
+            const { vertical } = viewSettings;
+            const isFixedLayout = bookData?.isFixedLayout;
+            const css = transformStylesheet(data, width, height, vertical, isFixedLayout);
+            return isFixedLayout ? css : addFallbackFonts(css, viewSettings);
+          }
           if (detail.type === 'image/svg+xml' && !viewSettings?.allowScript) {
             return sanitizeSvg(data);
           }
@@ -789,14 +789,15 @@ const FoliateViewer: React.FC<{
 
       setTimeout(() => {
         const sectionIndex = detail.index;
-        const booknotes = config.booknotes || [];
+        // Read here, not captured: a sync can have deleted some since the book opened.
+        const booknotes = getBookData(bookKey)?.config?.booknotes || [];
         booknotes
           .filter(
             (item) =>
               !item.deletedAt &&
               item.type === 'annotation' &&
               item.style &&
-              getIndexFromCfi(item.cfi) === sectionIndex,
+              getSectionIndex(bookDoc, item.cfi) === sectionIndex,
           )
           .map((annotation) => {
             try {
@@ -1180,6 +1181,7 @@ const FoliateViewer: React.FC<{
       }
 
       const trimPDF = bookData?.book?.format === 'PDF' && viewSettings.trimPDFMargins;
+      const { sections } = bookDoc;
       await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view) : bookDoc);
       // make sure we can listen renderer events after opening book
       if (cancelled) {
@@ -1192,6 +1194,8 @@ const FoliateViewer: React.FC<{
         bindSplitPages(view, hash);
       }
       setFoliateView(bookKey, view);
+      // Another pane of this feed took in new articles meanwhile.
+      if (bookDoc.sections !== sections) await view.extend();
 
       const { book } = view;
 
@@ -1373,7 +1377,14 @@ const FoliateViewer: React.FC<{
       const thisId = bookKey.split('-')[0];
       const overrideLocation = !currentCfi && cfiParam && primaryId === thisId ? cfiParam : null;
 
-      const lastLocation = currentCfi ?? overrideLocation ?? config.location;
+      let lastLocation = currentCfi ?? overrideLocation ?? config.location;
+      // A feed's position can be in an article this device can't get. Then it
+      // opens at the page last read here; loaded again, it stays at its page.
+      const isHere = (cfi?: string) => !!cfi && bookDoc.resolveCFI?.(cfi)?.index !== -1;
+      if (lastLocation && isFeedBook(getBookData(bookKey)?.book ?? {}) && !isHere(lastLocation)) {
+        const own = [getBookProgress(bookKey)?.location, config.positionTime?.location];
+        lastLocation = own.find(isHere);
+      }
       if (lastLocation) {
         await view.init({ lastLocation });
       } else {
@@ -1712,6 +1723,7 @@ const FoliateViewer: React.FC<{
     viewSettings?.serifFont,
     viewSettings?.sansSerifFont,
     viewSettings?.defaultCJKFont,
+    viewSettings?.fallbackFonts,
     viewSettings?.userStylesheet,
     viewSettings?.userUIStylesheet,
   ]);

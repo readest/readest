@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} година",
   "{{value}} hours": "{{value}} години",
   "CJK Font": "CJK шрифт",
+  "Fallback Fonts": "Запасні шрифти",
+  "Used in this order for missing characters": "Використовуються в цьому порядку для відсутніх символів",
   "Clear Search": "Очистити пошук",
   "Header & Footer": "Заголовок і нижній колонтитул",
   "A new version of Readest is available!": "Доступна нова версія Readest!",
@@ -3510,5 +3512,14 @@
   "Narration unavailable, reading with another voice": "Озвучення недоступне, читає інший голос",
   "Playing the audiobook without text highlighting": "Аудіокнига відтворюється без виділення тексту",
   "The audiobook's length doesn't match this book's narration": "Тривалість аудіокниги не збігається з озвученням цієї книги",
-  "The audiobook's format can't be played on this device": "Формат аудіокниги не відтворюється на цьому пристрої"
+  "The audiobook's format can't be played on this device": "Формат аудіокниги не відтворюється на цьому пристрої",
+  "{{title}} + {{count}} more_one": "{{title}} + ще {{count}}",
+  "{{title}} + {{count}} more_few": "{{title}} + ще {{count}}",
+  "{{title}} + {{count}} more_many": "{{title}} + ще {{count}}",
+  "{{title}} + {{count}} more_other": "{{title}} + ще {{count}}",
+  "Highlights with notes are kept": "Виділення з нотатками зберігаються",
+  "{{count}} highlights deleted_one": "Видалено {{count}} виділення",
+  "{{count}} highlights deleted_few": "Видалено {{count}} виділення",
+  "{{count}} highlights deleted_many": "Видалено {{count}} виділень",
+  "{{count}} highlights deleted_other": "Видалено {{count}} виділення"
 }

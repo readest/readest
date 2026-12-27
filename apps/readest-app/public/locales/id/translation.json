@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} jam",
   "{{value}} hours": "{{value}} jam",
   "CJK Font": "Font CJK",
+  "Fallback Fonts": "Font Cadangan",
+  "Used in this order for missing characters": "Digunakan dalam urutan ini untuk karakter yang tidak ada",
   "Clear Search": "Hapus Pencarian",
   "Header & Footer": "Header & Footer",
   "A new version of Readest is available!": "Versi baru Readest Tersedia!",
@@ -3264,5 +3266,8 @@
   "Narration unavailable, reading with another voice": "Narasi tidak tersedia, dibacakan dengan suara lain",
   "Playing the audiobook without text highlighting": "Memutar buku audio tanpa penyorotan teks",
   "The audiobook's length doesn't match this book's narration": "Durasi buku audio tidak cocok dengan narasi buku ini",
-  "The audiobook's format can't be played on this device": "Format buku audio tidak dapat diputar di perangkat ini"
+  "The audiobook's format can't be played on this device": "Format buku audio tidak dapat diputar di perangkat ini",
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} lainnya",
+  "Highlights with notes are kept": "Sorotan dengan catatan tetap disimpan",
+  "{{count}} highlights deleted_other": "{{count}} sorotan dihapus"
 }

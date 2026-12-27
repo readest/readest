@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} घंटा",
   "{{value}} hours": "{{value}} घंटे",
   "CJK Font": "CJK फ़ॉन्ट",
+  "Fallback Fonts": "फ़ॉलबैक फ़ॉन्ट",
+  "Used in this order for missing characters": "अनुपलब्ध वर्णों के लिए इसी क्रम में उपयोग होते हैं",
   "Clear Search": "खोज साफ करें",
   "Header & Footer": "हेडर और फ़ुटर",
   "A new version of Readest is available!": "Readest का एक नया संस्करण उपलब्ध है!",
@@ -3346,5 +3348,10 @@
   "Narration unavailable, reading with another voice": "वाचन उपलब्ध नहीं है, दूसरी आवाज़ में पढ़ा जा रहा है",
   "Playing the audiobook without text highlighting": "टेक्स्ट हाइलाइट किए बिना ऑडियोबुक चल रही है",
   "The audiobook's length doesn't match this book's narration": "ऑडियोबुक की अवधि इस पुस्तक के वाचन से मेल नहीं खाती",
-  "The audiobook's format can't be played on this device": "ऑडियोबुक का फ़ॉर्मेट इस डिवाइस पर नहीं चलाया जा सकता"
+  "The audiobook's format can't be played on this device": "ऑडियोबुक का फ़ॉर्मेट इस डिवाइस पर नहीं चलाया जा सकता",
+  "{{title}} + {{count}} more_one": "{{title}} + {{count}} और",
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} और",
+  "Highlights with notes are kept": "नोट वाले हाइलाइट रखे जाते हैं",
+  "{{count}} highlights deleted_one": "{{count}} हाइलाइट हटाया गया",
+  "{{count}} highlights deleted_other": "{{count}} हाइलाइट हटाए गए"
 }

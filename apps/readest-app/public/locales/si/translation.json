@@ -224,6 +224,8 @@
   "Minimum Font Size": "අවම අකුරු ප්‍රමාණය",
   "Font Weight": "අකුරු බර",
   "CJK Font": "CJK අකුරු",
+  "Fallback Fonts": "ආදේශක අකුරු",
+  "Used in this order for missing characters": "නොමැති අක්ෂර සඳහා මෙම අනුපිළිවෙළින් භාවිත වේ",
   "Monospace Font": "Monospace අකුරු",
   "Language": "භාෂාව",
   "Interface Language": "අතුරුමුහුණතේ භාෂාව",
@@ -3346,5 +3348,10 @@
   "Narration unavailable, reading with another voice": "ආඛ්‍යානය ලබා ගත නොහැක, වෙනත් හඬකින් කියවමින්",
   "Playing the audiobook without text highlighting": "පෙළ ඉස්මතු කිරීමකින් තොරව ශ්‍රව්‍ය පොත වාදනය වේ",
   "The audiobook's length doesn't match this book's narration": "ශ්‍රව්‍ය පොතේ දිග මෙම පොතේ ආඛ්‍යානයට නොගැළපේ",
-  "The audiobook's format can't be played on this device": "ශ්‍රව්‍ය පොතේ ආකෘතිය මෙම උපාංගයේ වාදනය කළ නොහැක"
+  "The audiobook's format can't be played on this device": "ශ්‍රව්‍ය පොතේ ආකෘතිය මෙම උපාංගයේ වාදනය කළ නොහැක",
+  "{{title}} + {{count}} more_one": "{{title}} + තවත් {{count}}ක්",
+  "{{title}} + {{count}} more_other": "{{title}} + තවත් {{count}}ක්",
+  "Highlights with notes are kept": "සටහන් සහිත ඉස්මතු කිරීම් තබා ගනී",
+  "{{count}} highlights deleted_one": "ඉස්මතු කිරීම් {{count}}ක් මකා දමන ලදී",
+  "{{count}} highlights deleted_other": "ඉස්මතු කිරීම් {{count}}ක් මකා දමන ලදී"
 }

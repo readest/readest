@@ -221,19 +221,18 @@ describe.runIf(env)('Android text selection over CDP (#1553)', () => {
       { label: 'app handles' },
     );
     const metrics = await getReaderMetrics(page, targets.sectionIndex);
-    const { dpr, viewWidth, viewHeight, marginRight, marginBottom, frameX } = metrics;
+    const { dpr, viewWidth, viewHeight, frameX } = metrics;
     const endHandle = handles.reduce((a, b) => (a.y > b.y || (a.y === b.y && a.x > b.x) ? a : b));
-    // A point inside the text area near the bottom-right corner — inside the
-    // auto-turn corner zone but not in the page margins (which the corner
-    // detector ignores).
-    const cornerX = (viewWidth - marginRight - viewWidth * 0.04) * dpr;
-    const cornerY = (viewHeight - marginBottom - viewHeight * 0.03) * dpr;
+    // The bottom-right corner of the page, outside the text. The handle is held
+    // below the text it drags, so the finger goes almost to the bottom edge.
+    const cornerX = (viewWidth - 8) * dpr;
+    const cornerY = (viewHeight - 4) * dpr;
 
     await motionGesture([
       { x: (endHandle.x + 15) * dpr, y: (endHandle.y + 33) * dpr, pauseSec: 0.3 },
       { x: cornerX * 0.7, y: cornerY * 0.7, pauseSec: 0.15 },
-      // Dwell in the corner long enough for the auto page turn (500ms).
-      { x: cornerX, y: cornerY, pauseSec: 1.6 },
+      // Dwell in the corner long enough for the auto page turn (1000ms).
+      { x: cornerX, y: cornerY, pauseSec: 2 },
       // Keep dragging on the new page so the selection rebuilds after the turn.
       { x: viewWidth * 0.7 * dpr, y: viewHeight * 0.55 * dpr, pauseSec: 0.2 },
       { x: viewWidth * 0.55 * dpr, y: viewHeight * 0.45 * dpr, pauseSec: 0.3 },

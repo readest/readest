@@ -41,4 +41,21 @@ describe.each([
     expect(new URL(proxyUrl, window.location.href).pathname).toBe('/api/opds/proxy');
     expect(proxyInit.cache).not.toBe('no-store');
   });
+
+  it('gives up on a site that never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const silent = (_url: string, { signal }: RequestInit) =>
+        new Promise((_, reject) =>
+          signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+        );
+      vi.stubGlobal('fetch', vi.fn(silent));
+      const failed = vi.fn();
+      void fetchText('https://blog.example.net/feed.xml').catch(failed);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(failed).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

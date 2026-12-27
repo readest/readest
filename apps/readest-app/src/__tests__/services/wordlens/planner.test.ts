@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { planGlosses } from '@/services/wordlens/planner';
 import { GlossIndex } from '@/services/wordlens/glossIndex';
 import { getRankCutoff } from '@/services/wordlens/difficulty';
@@ -201,6 +201,13 @@ describe('planGlosses vocabulary marks (#6613)', () => {
     const masterRunning = opts({ mastered: ['running'] });
     masterRunning.rankCutoff = 100; // the pack would hint run/ran at this level
     expect(planGlosses('run ran running', withLemma, masterRunning)).toEqual([]);
+  });
+
+  it('looks up no lemmas when both lists are empty (#9728)', () => {
+    const lemma = vi.fn(withLemma.lemma!);
+    const occ = planGlosses('the cryptic note', { ...withLemma, lemma }, opts({}));
+    expect(occ.map((o) => o.word)).toEqual(['cryptic']);
+    expect(lemma).not.toHaveBeenCalled();
   });
 
   it('counts Learning words toward the occurrence cap', () => {

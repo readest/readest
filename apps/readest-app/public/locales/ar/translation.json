@@ -217,6 +217,8 @@
   "{{value}} hour": "{{value}} ساعة",
   "{{value}} hours": "{{value}} ساعات",
   "CJK Font": "خط CJK",
+  "Fallback Fonts": "الخطوط الاحتياطية",
+  "Used in this order for missing characters": "تُستخدم بهذا الترتيب للأحرف المفقودة",
   "Clear Search": "مسح البحث",
   "Header & Footer": "الترويسة والتذييل",
   "A new version of Readest is available!": "يتوفر إصدار جديد من Readest!",
@@ -3674,5 +3676,18 @@
   "Narration unavailable, reading with another voice": "السرد غير متاح، تتم القراءة بصوت آخر",
   "Playing the audiobook without text highlighting": "يتم تشغيل الكتاب الصوتي دون تمييز النص",
   "The audiobook's length doesn't match this book's narration": "مدة الكتاب الصوتي لا تطابق سرد هذا الكتاب",
-  "The audiobook's format can't be played on this device": "لا يمكن تشغيل تنسيق الكتاب الصوتي على هذا الجهاز"
+  "The audiobook's format can't be played on this device": "لا يمكن تشغيل تنسيق الكتاب الصوتي على هذا الجهاز",
+  "{{title}} + {{count}} more_zero": "{{title}} + {{count}} كتاب آخر",
+  "{{title}} + {{count}} more_one": "{{title}} + كتاب آخر",
+  "{{title}} + {{count}} more_two": "{{title}} + كتابان آخران",
+  "{{title}} + {{count}} more_few": "{{title}} + {{count}} كتب أخرى",
+  "{{title}} + {{count}} more_many": "{{title}} + {{count}} كتابًا آخر",
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} كتاب آخر",
+  "Highlights with notes are kept": "يتم الاحتفاظ بالتمييزات التي تحتوي على ملاحظات",
+  "{{count}} highlights deleted_zero": "لم يتم حذف أي تمييزات",
+  "{{count}} highlights deleted_one": "تم حذف تمييز واحد",
+  "{{count}} highlights deleted_two": "تم حذف تمييزين",
+  "{{count}} highlights deleted_few": "تم حذف {{count}} تمييزات",
+  "{{count}} highlights deleted_many": "تم حذف {{count}} تمييزًا",
+  "{{count}} highlights deleted_other": "تم حذف {{count}} تمييز"
 }

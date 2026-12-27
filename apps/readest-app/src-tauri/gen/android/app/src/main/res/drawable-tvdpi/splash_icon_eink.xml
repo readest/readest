@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The fine lines of splash_icon_eink blur on ~213 dpi e-ink readers, which have
+     a thick drawing of their own. The fine one is in drawable-hdpi, not drawable:
+     that counts as 160 dpi, and ~300 dpi readers would pick this one over it.
+     Not a resource alias: Android resolves an icon's alias when it reads the
+     package, before it knows the screen. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_launcher_foreground"
+    android:inset="0dp" />

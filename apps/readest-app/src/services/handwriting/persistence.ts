@@ -1,5 +1,7 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import type { BookNote } from '@/types/book';
+import type { BookDoc } from '@/libs/document';
+import { getSectionIndex } from '@/utils/cfi';
 import { nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { drawingOf, HandwritingEditor } from './editor';
 import { sameData } from './inkMerge';
@@ -27,14 +29,24 @@ export const sectionOf = (cfi: string): number | null => {
 /** The stored form of each stroke in an editor, so that only a changed one is made again. */
 const stored = new WeakMap<InkStroke, InkStroke>();
 
-export const loadInkEditor = (notes: BookNote[], fixedLayout: boolean): HandwritingEditor => {
+export const loadInkEditor = (
+  notes: BookNote[],
+  fixedLayout: boolean,
+  book?: BookDoc,
+): HandwritingEditor => {
+  // Ink in a feed article that isn't here keeps its slot: no section shows it,
+  // and it isn't taken for erased.
+  const placeOf = (cfi: string) => {
+    const index = getSectionIndex(book, cfi);
+    return index !== null && index >= 0 ? index : sectionOf(cfi);
+  };
   const pages: Record<string, InkPage> = {};
   for (const note of notes) {
     if (note.type !== 'ink' || note.deletedAt || !note.ink?.length) continue;
     for (const stroke of note.ink) {
       const index = fixedLayout
         ? (stroke.page ?? sectionOf(note.cfi))
-        : sectionOf(stroke.anchor ?? note.cfi);
+        : placeOf(stroke.anchor ?? note.cfi);
       if (index === null) continue;
       const key = fixedLayout ? fixedPageKey(index) : sectionPageKey(index);
       const drawn = { ...stroke, session: note.id };

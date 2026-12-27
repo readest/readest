@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 
-const DWELL_MS = 500;
-// The mocked reading frame is 1000x1000; the corner zone is capped at 50px, so
-// (970,970) sits in the bottom-right and (30,30) in the top-left.
+const DWELL_MS = 1000;
+// The mocked page is 1000x1000 with no margins, where only the 8px below and
+// above the lines count: (995,995) is in the bottom-right corner and (5,5) in the
+// top-left one.
 const VW = 1000;
 
 const h = vi.hoisted(() => ({
@@ -13,7 +14,7 @@ const h = vi.hoisted(() => ({
     prev: vi.fn(),
     renderer: { containerPosition: 100 },
   },
-  viewSettings: { rtl: false } as { rtl: boolean },
+  viewSettings: { rtl: false } as { rtl: boolean; vertical?: boolean },
 }));
 
 vi.mock('@/store/readerStore', () => ({
@@ -62,7 +63,7 @@ afterEach(() => {
 describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)', () => {
   test('turns to the next page after a point dwells in the bottom-right corner', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
 
     expect(h.view.next).toHaveBeenCalledTimes(1);
@@ -71,7 +72,7 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('turns to the previous page when a point dwells in the top-left corner', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 30, y: 30 });
+    result.current.noteAutoTurnPoint({ x: 5, y: 5 });
     await advance();
 
     expect(h.view.prev).toHaveBeenCalledTimes(1);
@@ -89,7 +90,7 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('does not turn until the dwell has elapsed', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await vi.advanceTimersByTimeAsync(DWELL_MS - 100);
 
     expect(h.view.next).not.toHaveBeenCalled();
@@ -97,7 +98,7 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('cancels the turn if the point leaves the corner before the dwell', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     result.current.noteAutoTurnPoint({ x: 500, y: 500 });
     await advance();
 
@@ -106,7 +107,7 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('cancel() drops a pending turn', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     result.current.cancel();
     await advance();
 
@@ -115,21 +116,21 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('turns one page per engagement and does not repeat while held', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
     expect(h.view.next).toHaveBeenCalledTimes(1);
 
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
     expect(h.view.next).toHaveBeenCalledTimes(1);
   });
 
   test('re-arms after the point leaves the corner and returns', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
     result.current.noteAutoTurnPoint({ x: 500, y: 500 });
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
 
     expect(h.view.next).toHaveBeenCalledTimes(2);
@@ -137,34 +138,11 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
 
   test('null disengages the corner', async () => {
     const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     result.current.noteAutoTurnPoint(null);
     await advance();
 
     expect(h.view.next).not.toHaveBeenCalled();
-  });
-
-  test('measures corners against the content-inset reading area', async () => {
-    const { result } = setup({ top: 100, right: 100, bottom: 100, left: 100 });
-    // 130px in from the inset corner (900,900) — mid-text, no turn. Without the
-    // insets the same point would be 130px from the frame corner, also no turn.
-    result.current.noteAutoTurnPoint({ x: 770, y: 770 });
-    await advance();
-    expect(h.view.next).not.toHaveBeenCalled();
-
-    result.current.noteAutoTurnPoint({ x: 870, y: 870 });
-    await advance();
-    expect(h.view.next).toHaveBeenCalledTimes(1);
-  });
-
-  test('the page margin outside the text turns the page', async () => {
-    // A 600x600 frame inset by 100 leaves the text at [100,500]; (550,550) is
-    // in the margin, off the text but on the page.
-    areaRect = { left: 0, top: 0, right: 600, bottom: 600, width: 600, height: 600 };
-    const { result } = setup({ top: 100, right: 100, bottom: 100, left: 100 });
-    result.current.noteAutoTurnPoint({ x: 550, y: 550 });
-    await advance();
-    expect(h.view.next).toHaveBeenCalledTimes(1);
   });
 
   test('onAfterTurn subscribers fire after a turn; unsubscribe stops them', async () => {
@@ -172,98 +150,100 @@ describe('useAutoPageTurn corner-dwell page turn (decoupled from DOM selection)'
     const cb = vi.fn();
     const unsub = result.current.onAfterTurn(cb);
 
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
     expect(cb).toHaveBeenCalledTimes(1);
     expect(cb).toHaveBeenCalledWith('br');
 
     unsub();
     result.current.noteAutoTurnPoint({ x: 500, y: 500 });
-    result.current.noteAutoTurnPoint({ x: 970, y: 970 });
+    result.current.noteAutoTurnPoint({ x: 995, y: 995 });
     await advance();
     expect(cb).toHaveBeenCalledTimes(1);
   });
-
-  test('noteCorner honors the injected liveness predicate at fire time', async () => {
-    const { result } = setup();
-    let live = true;
-    // Engage br, but the predicate reports the signal left the corner by fire time.
-    result.current.noteCorner('br', () => live);
-    live = false;
-    await advance();
-    expect(h.view.next).not.toHaveBeenCalled();
-
-    // The signal leaves the corner (disengage), then returns while live.
-    result.current.noteCorner(null, () => false);
-    live = true;
-    result.current.noteCorner('br', () => live);
-    await advance();
-    expect(h.view.next).toHaveBeenCalledTimes(1);
-  });
-
-  test('cornerAtPoint maps a window point to its corner', () => {
-    const { result } = setup();
-    expect(result.current.cornerAtPoint({ x: 970, y: 970 })).toBe('br');
-    expect(result.current.cornerAtPoint({ x: 30, y: 30 })).toBe('tl');
-    expect(result.current.cornerAtPoint({ x: 500, y: 500 })).toBe(null);
-    expect(result.current.cornerAtPoint(null)).toBe(null);
-  });
-
-  test('caps the corner zone to AUTO_TURN_CORNER_MAX_PX on a wide reading area', async () => {
-    // On the 1000px frame the 0.15 fraction would reach 150px from the corner,
-    // pulling (900,900) into the bottom-right zone; the 50px cap keeps it out so
-    // selections that merely end near the page edge on wide screens don't turn.
-    const { result } = setup();
-    expect(result.current.cornerAtPoint({ x: 900, y: 900 })).toBe(null);
-    result.current.noteAutoTurnPoint({ x: 900, y: 900 });
-    await advance();
-    expect(h.view.next).not.toHaveBeenCalled();
-  });
 });
 
-describe('a drag that leaves the text reads as the edge it left by', () => {
-  // A text area smaller than the window, so a point past its edge is still on
-  // screen — which is what separates a finger from a caret that has jumped into
-  // the next, off-screen column.
-  const inset = { left: 100, top: 100, right: 500, bottom: 500, width: 400, height: 400 };
+// A phone page with the default margins, its text at [18,372] x [64,800].
+const PHONE = { left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844 };
+const MARGINS = { top: 64, right: 18, bottom: 44, left: 18 };
+
+describe('only a hold in the page corner turns the page (#9750)', () => {
+  const holdAt = async (x: number, y: number, insets = MARGINS) => {
+    const { result } = setup(insets);
+    act(() => result.current.noteAutoTurnPoint({ x, y }));
+    const marked = result.current.turnHint !== null;
+    await act(async () => {
+      await advance();
+    });
+    return { marked, next: h.view.next.mock.calls.length, prev: h.view.prev.mock.calls.length };
+  };
+  const NOTHING = { marked: false, next: 0, prev: 0 };
 
   beforeEach(() => {
-    areaRect = inset;
+    areaRect = PHONE;
   });
 
-  test('past the trailing edge turns to the next page', async () => {
-    const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 530, y: 300 });
-    await advance();
-
-    expect(h.view.next).toHaveBeenCalledTimes(1);
+  test.each([
+    ['on the last character of the page', 370, 790],
+    ['past the end of the last line', 382, 782],
+    ['past the end of a line in the middle of the page', 384, 420],
+    ['below the last line', 200, 835],
+    ['above the first line', 200, 10],
+    ['in the bottom corner the page does not turn to', 6, 838],
+    ['in the top corner the page does not turn back to', 384, 6],
+  ])('holding %s keeps the page', async (_where, x, y) => {
+    expect(await holdAt(x, y)).toEqual(NOTHING);
   });
 
-  test('past the leading edge turns back', async () => {
-    const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 300, y: 70 });
-    await advance();
-
-    expect(h.view.prev).toHaveBeenCalledTimes(1);
+  test('the bottom-right corner turns on, the top-left one back', async () => {
+    expect(await holdAt(380, 834)).toEqual({ marked: true, next: 1, prev: 0 });
+    vi.clearAllMocks();
+    expect(await holdAt(10, 10)).toEqual({ marked: true, next: 0, prev: 1 });
   });
 
-  test('past both edges reads as the trailing one, like the keyboard rule', () => {
-    const { result } = setup();
-    // Bottom-left: below the text and to the left of it. turnForFocusBeyondPage
-    // answers 'next' here, and the drag reads the same way.
-    expect(result.current.cornerAtPoint({ x: 90, y: 540 }, true)).toBe('br');
-    expect(result.current.cornerAtPoint({ x: 60, y: 510 }, true)).toBe('br');
+  test('a pointer pushed off the page past its corner counts as in it', async () => {
+    expect(await holdAt(400, 860)).toEqual({ marked: true, next: 1, prev: 0 });
   });
 
-  test('the caret signal keeps the strict test', () => {
-    const { result } = setup();
-    expect(result.current.cornerAtPoint({ x: 530, y: 300 })).toBe(null);
-    expect(result.current.cornerAtPoint({ x: 530, y: 300 }, true)).toBe('br');
+  test('text that reaches into the corner is still text', async () => {
+    // Without header and footer the last line ends 16px from the page's edges.
+    const compact = { top: 16, right: 16, bottom: 16, left: 16 };
+    expect(await holdAt(368, 818, compact)).toEqual(NOTHING);
+    expect(await holdAt(384, 836, compact)).toEqual({ marked: true, next: 1, prev: 0 });
   });
 
-  test('an off-screen point is a jumped caret, not a finger', () => {
-    const { result } = setup();
-    expect(result.current.cornerAtPoint({ x: window.innerWidth + 40, y: 300 }, true)).toBe(null);
+  test('without margins, holding the last character keeps the page', async () => {
+    // An 18px character in the very corner. It is selected from its middle on, at
+    // the very end of the line; only the rim below the line is left to turn from.
+    expect(await holdAt(381, 830, ZERO_INSETS)).toEqual(NOTHING);
+    expect(await holdAt(389, 830, ZERO_INSETS)).toEqual(NOTHING);
+    expect(await holdAt(389, 839, ZERO_INSETS)).toEqual({ marked: true, next: 1, prev: 0 });
+  });
+
+  test('and in a vertical book, where the last line is at the left edge', async () => {
+    h.viewSettings = { rtl: true, vertical: true };
+    expect(await holdAt(14, 843, ZERO_INSETS)).toEqual(NOTHING);
+    expect(await holdAt(5, 843, ZERO_INSETS)).toEqual({ marked: true, next: 1, prev: 0 });
+  });
+
+  test('the corner does not grow with the page', async () => {
+    areaRect = { left: 0, top: 0, right: VW, bottom: VW, width: VW, height: VW };
+    const wide = { top: 120, right: 120, bottom: 120, left: 120 };
+    expect(await holdAt(940, 940, wide)).toEqual(NOTHING);
+    expect(await holdAt(975, 975, wide)).toEqual({ marked: true, next: 1, prev: 0 });
+  });
+
+  // viewSettings.rtl covers dir=rtl, vertical-rl and Right-to-Left Pages.
+  test('a book read right to left turns at its left side', async () => {
+    h.viewSettings = { rtl: true };
+    expect(await holdAt(10, 834)).toEqual({ marked: true, next: 1, prev: 0 });
+    vi.clearAllMocks();
+    expect(await holdAt(380, 10)).toEqual({ marked: true, next: 0, prev: 1 });
+    vi.clearAllMocks();
+    expect(await holdAt(380, 834)).toEqual(NOTHING);
+    expect(await holdAt(10, 10)).toEqual(NOTHING);
+    // The last character of a vertical page, at the foot of its left column.
+    expect(await holdAt(28, 792)).toEqual(NOTHING);
   });
 });
 
@@ -272,7 +252,7 @@ describe('turnHint marks the armed edge', () => {
     const { result } = setup();
     expect(result.current.turnHint).toBe(null);
 
-    act(() => result.current.noteAutoTurnPoint({ x: 970, y: 970 }));
+    act(() => result.current.noteAutoTurnPoint({ x: 995, y: 995 }));
     expect(result.current.turnHint).toEqual({ corner: 'br', turned: false });
 
     act(() => result.current.noteAutoTurnPoint({ x: 500, y: 500 }));
@@ -281,7 +261,7 @@ describe('turnHint marks the armed edge', () => {
 
   test('the hint reports the turn, and cancel() drops it', async () => {
     const { result } = setup();
-    act(() => result.current.noteAutoTurnPoint({ x: 970, y: 970 }));
+    act(() => result.current.noteAutoTurnPoint({ x: 995, y: 995 }));
     await act(async () => {
       await advance();
     });
@@ -289,53 +269,6 @@ describe('turnHint marks the armed edge', () => {
 
     act(() => result.current.cancel());
     expect(result.current.turnHint).toBe(null);
-  });
-});
-
-describe('an RTL book ends its page at the bottom-left, and reads that as forward', () => {
-  // A text area smaller than the window, so a point past its edge is still on
-  // screen. viewSettings.rtl is the flag the rest of the reader already maps
-  // screen sides through — it is what makes the physically left nav button say
-  // "Next Page" — and it covers vertical-rl as well as dir=rtl.
-  const inset = { left: 100, top: 100, right: 500, bottom: 500, width: 400, height: 400 };
-
-  beforeEach(() => {
-    areaRect = inset;
-    h.viewSettings = { rtl: true };
-  });
-
-  test('past the left edge turns to the next page', async () => {
-    const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 70, y: 300 });
-    await advance();
-
-    expect(h.view.next).toHaveBeenCalledTimes(1);
-    expect(h.view.prev).not.toHaveBeenCalled();
-  });
-
-  test('past the right edge turns back', async () => {
-    const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 530, y: 300 });
-    await advance();
-
-    expect(h.view.prev).toHaveBeenCalledTimes(1);
-    expect(h.view.next).not.toHaveBeenCalled();
-  });
-
-  test('the bottom-left corner is the forward corner', async () => {
-    const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 130, y: 470 });
-    await advance();
-
-    expect(h.view.next).toHaveBeenCalledTimes(1);
-  });
-
-  test('the top-right corner turns back', async () => {
-    const { result } = setup();
-    result.current.noteAutoTurnPoint({ x: 470, y: 130 });
-    await advance();
-
-    expect(h.view.prev).toHaveBeenCalledTimes(1);
   });
 });
 

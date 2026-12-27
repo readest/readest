@@ -180,6 +180,7 @@ const IMPORT_CHECKPOINT_INTERVAL_MS = 15 * 1000;
 // index over the same live library array, so overlapping runs re-import the
 // same files as duplicate rows (#5601).
 const enqueueImportRun = createSerialRunner();
+let importNeedsSave = false;
 const LIBRARY_SEARCH_MODES: LibrarySearchConfig['mode'][] = [
   'contains',
   'whole-words',
@@ -580,18 +581,24 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   useEffect(() => {
     if (appService?.hasWindow) {
       const currentWebview = getCurrentWebview();
-      const unlisten = currentWebview.listen('close-reader-window', async () => {
-        // Reader windows are independent Tauri webviews with their own
-        // libraryStore instance — progress / readingStatus / move-to-front
-        // updates from the reader window do NOT propagate to this main
-        // window's store. Reload from disk so the library reflects the
-        // changes the reader just persisted.
+      // Reader windows are webviews with stores of their own: what they saved
+      // is reloaded from disk.
+      const reload = async () => {
         const appService = await envConfig.getAppService();
-        const settings = await appService.loadSettings();
-        const library = await appService.loadLibraryBooks();
-        setSettings(settings);
-        setLibrary(library);
-      });
+        setSettings(await appService.loadSettings());
+        // Imports show books before saving them, so the shelf waits for both.
+        // If an import's final save failed, retry it before replacing the shelf.
+        await enqueueImportRun(async () => {
+          if (importNeedsSave) {
+            await appService.saveLibraryBooks(useLibraryStore.getState().library);
+            importNeedsSave = false;
+          }
+          setLibrary(await appService.loadLibraryBooks());
+        });
+      };
+      const unlisten = currentWebview.listen('close-reader-window', () =>
+        reload().catch((error) => console.error('Failed to reload library:', error)),
+      );
       return () => {
         unlisten.then((fn) => fn());
       };
@@ -1011,14 +1018,16 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     // Whole runs are serialized (see enqueueImportRun); the lookup index is
     // built inside the run so a queued run sees everything the previous one
     // imported.
-    enqueueImportRun(() => importBooksRun(files, groupId, options));
+    enqueueImportRun(() => {
+      setLoading(true);
+      return importBooksRun(files, groupId, options).finally(() => setLoading(false));
+    });
 
   const importBooksRun = async (
     files: ImportFile[],
     groupId?: string,
     options: { silent?: boolean; skipped?: string[] } = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> => {
-    setLoading(true);
     const { library } = useLibraryStore.getState();
     // Build the lookup index ONCE per import batch so each book lookup is
     // O(1) instead of O(n) over the existing library. importBook also keeps
@@ -1171,7 +1180,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
     // Persist whatever the last checkpoint hasn't covered.
     if (successfulImports.length > 0) {
+      importNeedsSave = true;
       await checkpoint.flush();
+      importNeedsSave = false;
     }
 
     pushLibrary();
@@ -1202,7 +1213,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       });
     }
 
-    setLoading(false);
     return { failedPaths, importedCount: successfulImports.length };
   };
 
@@ -1499,7 +1509,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     setLoading(true);
     try {
       const { mergeEpubs } = await import('@/services/mergeEpubs');
-      const merged = await mergeEpubs(appService, books, useSettingsStore.getState().settings);
+      const merged = await mergeEpubs(appService, books, useSettingsStore.getState().settings, _);
       const { importedCount } = await importBooks([merged], getImportTargetGroupId());
       if (importedCount) handleSetSelectMode(false);
     } catch (error) {

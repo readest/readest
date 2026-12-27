@@ -4,6 +4,7 @@ import { cdp } from 'vitest/browser';
 import * as CFI from 'foliate-js/epubcfi.js';
 import { withFormValue } from '@/app/reader/utils/formFields';
 import { type BookDoc, DocumentLoader } from '@/libs/document';
+import type { TranslationFunc } from '@/hooks/useTranslation';
 import { ingestFile } from '@/services/ingestService';
 import { mergeEpubs } from '@/services/mergeEpubs';
 import type { BookNote } from '@/types/book';
@@ -17,6 +18,9 @@ import { getConfigFilename, getCoverFilename, getLocalBookFilename } from '@/uti
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
+
+const translate: TranslationFunc = (key, options) =>
+  key.replace(/{{(\w+)}}/g, (_match, name) => String(options![name]));
 
 const bookUrl = (name: string) => new URL(`../fixtures/data/${name}`, import.meta.url).href;
 
@@ -362,7 +366,12 @@ describe('WebAppService', () => {
       const b = (await service.importBook(second, []))!;
       // Named as on the shelf, where a book can have been renamed.
       const renamed = { ...a, title: 'Alice I' };
-      const merged = await mergeEpubs(service, [b, renamed], await service.loadSettings());
+      const merged = await mergeEpubs(
+        service,
+        [b, renamed],
+        await service.loadSettings(),
+        translate,
+      );
       const { book } = await new DocumentLoader(merged.file).open();
       onTestFinished(() => book.destroy?.());
 
@@ -380,6 +389,17 @@ describe('WebAppService', () => {
         strFromU8(files['OPS/css/main.css']!),
       );
       expect(await book.loadText!(chapter(1).href)).toContain('Alice was beginning');
+    });
+
+    it('names a merge of three or more books after the first one', async ({ onTestFinished }) => {
+      const a = (await service.importBook(await getBookFile('sample-alice.epub'), []))!;
+      const books = ['Alice I', 'Alice II', 'Alice III'].map((title) => ({ ...a, title }));
+      const merged = await mergeEpubs(service, books, await service.loadSettings(), translate);
+      const { book } = await new DocumentLoader(merged.file).open();
+      onTestFinished(() => book.destroy?.());
+
+      expect(book.metadata.title).toBe('Alice I + 2 more');
+      expect(book.toc?.map((item) => item.label)).toEqual(['Alice I', 'Alice II', 'Alice III']);
     });
 
     it('keeps the bookmarks, highlights, drawings and form answers of merged EPUBs', async () => {
@@ -461,7 +481,7 @@ describe('WebAppService', () => {
         await doc.destroy?.();
       }
 
-      const { file, booknotes } = await mergeEpubs(service, [b, a], settings);
+      const { file, booknotes } = await mergeEpubs(service, [b, a], settings, translate);
       const merged = (await ingestFile(
         { file, booknotes, books: [] },
         { appService: service, settings, isLoggedIn: false },
@@ -545,7 +565,7 @@ describe('WebAppService', () => {
       change(files);
       const a = (await service.importBook(alice, []))!;
       const b = (await service.importBook(new File([zipSync(files)], 'second.epub'), []))!;
-      const merged = await mergeEpubs(service, [b, a], await service.loadSettings());
+      const merged = await mergeEpubs(service, [b, a], await service.loadSettings(), translate);
       const { book } = await new DocumentLoader(merged.file).open();
       expect(book.toc![0]!.subitems!.map((item) => item.label)).toEqual(
         book.toc![1]!.subitems!.map((item) => item.label),

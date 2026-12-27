@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} hora",
   "{{value}} hours": "{{value}} horas",
   "CJK Font": "Fonte CJK",
+  "Fallback Fonts": "Fontes alternativas",
+  "Used in this order for missing characters": "Usadas por esta ordem para os caracteres em falta",
   "Clear Search": "Limpar Pesquisa",
   "Header & Footer": "Cabeçalho e Rodapé",
   "A new version of Readest is available!": "Uma nova versão do Readest está disponível!",
@@ -3428,5 +3430,12 @@
   "Narration unavailable, reading with another voice": "Narração indisponível, a ler com outra voz",
   "Playing the audiobook without text highlighting": "A reproduzir o audiolivro sem destaque do texto",
   "The audiobook's length doesn't match this book's narration": "A duração do audiolivro não corresponde à narração deste livro",
-  "The audiobook's format can't be played on this device": "O formato do audiolivro não pode ser reproduzido neste dispositivo"
+  "The audiobook's format can't be played on this device": "O formato do audiolivro não pode ser reproduzido neste dispositivo",
+  "{{title}} + {{count}} more_one": "{{title}} + {{count}} outro",
+  "{{title}} + {{count}} more_many": "{{title}} + {{count}} outros",
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} outros",
+  "Highlights with notes are kept": "Os destaques com notas são mantidos",
+  "{{count}} highlights deleted_one": "{{count}} destaque excluído",
+  "{{count}} highlights deleted_many": "{{count}} destaques excluídos",
+  "{{count}} highlights deleted_other": "{{count}} destaques excluídos"
 }
