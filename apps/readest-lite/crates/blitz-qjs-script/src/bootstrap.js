@@ -3080,8 +3080,11 @@
   // Readest's selection handles capture the finger that drags them.
   const captures = new Map();
   function captured(type, init) {
-    if (!/^pointer(move|up|cancel)$/.test(type)) return null;
-    const el = captures.get(init.pointerId || 1);
+    // A browser leaves every touch with what it landed on; here, one that selects.
+    const landed = press?.word && init.pointerType === 'touch' ? press.target : null;
+    if (!(landed ? /^(pointer|touch)(move|up|end|cancel)$/ : /^pointer(move|up|cancel)$/).test(type))
+      return null;
+    const el = captures.get(init.pointerId || 1) ?? landed;
     if (!el?.isConnected) return null;
     // screenX/Y are the window's client coordinates; an iframe's document starts at its frame's
     // content box.
@@ -3192,9 +3195,9 @@
   }
   // A finger moved after a long press drags the selection's end from word to word, as
   // Chromium's touch selection does: from the word held to the word under the finger, before it
-  // or after.
+  // or after; off the text, to the caret nearest the finger.
   function dragPress(p, x, y) {
-    const to = wordAt(p.doc, x, y);
+    const to = wordAt(p.doc, x, y) ?? p.doc.caretRangeFromPoint(x, y);
     if (!to) return;
     const r = p.doc.createRange();
     if (to.compareBoundaryPoints(Range.START_TO_START, p.word) < 0) {

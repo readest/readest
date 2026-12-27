@@ -265,8 +265,64 @@ fn a_drag_after_a_long_press_that_selected_pans_nothing() {
     for in_frame in [false, true] {
         assert_eq!(
             long_press_in_scroller(in_frame),
-            ("0".to_owned(), "◦◦◦".to_owned()),
+            // above the text: up to its start
+            ("0".to_owned(), "•• ◦◦◦".to_owned()),
             "in a frame: {in_frame}"
         );
     }
+}
+
+// A book's page is a frame, with the margins of the page around it. A selection dragged into the
+// corner of the page, which turns it, was let go of there: the page stayed, and no popup opened as
+// the finger lifted. A browser leaves a touch with what it landed on until it lifts, and selects up
+// to the caret nearest the finger.
+#[test]
+fn a_selection_dragged_out_of_its_frame_goes_on_until_the_finger_lifts() {
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 300, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(
+        "<!DOCTYPE html><html><body style='margin: 0; height: 300px'>\
+         <iframe style='position: absolute; left: 10px; top: 20px; border: 0; width: 180px; height: 100px'\
+         srcdoc=\"<body style='margin: 0; font: 16px/20px Bullet'>•• ◦◦◦ ▪▪</body>\"></iframe></body></html>",
+        config,
+    );
+    doc.inner_mut().resolve(0.0);
+    doc.eval(
+        "globalThis.Intl = { Segmenter: class {
+           segment(t) { return [...t.matchAll(/\\S+|\\s+/g)].map((m) => ({ segment: m[0], index: m.index, isWordLike: /\\S/.test(m[0]) })); }
+         } };
+         const frame = document.querySelector('iframe').contentDocument;
+         globalThis.selected = () => frame.getSelection().toString();
+         for (const [name, d] of [['page', document], ['frame', frame]])
+           for (const type of ['pointermove', 'touchmove', 'pointerup', 'touchend'])
+             d.addEventListener(type, (e) => {
+               const at = e.changedTouches?.[0] ?? e;
+               console.log(name + ' ' + type + ' ' + at.clientX + ',' + at.clientY);
+             });",
+        "test",
+    );
+    let mut drag = |held: u64| {
+        doc.take_messages();
+        doc.handle_ui_event(finger(14.0, 30.0, Some(true)));
+        std::thread::sleep(Duration::from_millis(held));
+        doc.run_due_timers();
+        doc.handle_ui_event(finger(210.0, 220.0, None));
+        doc.handle_ui_event(finger(210.0, 220.0, Some(false)));
+        doc.eval("console.log('selected ' + selected())", "test");
+        assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+        let logs = doc.take_messages();
+        logs.iter().map(|m| m.trim_start_matches("log: ").to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        drag(600),
+        [
+            "frame pointermove 200,200",
+            "frame touchmove 200,200",
+            "frame pointerup 200,200",
+            "frame touchend 200,200",
+            "selected •• ◦◦◦ ▪▪",
+        ]
+    );
 }
