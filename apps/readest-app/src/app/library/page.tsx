@@ -579,24 +579,23 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   useEffect(() => {
     if (appService?.hasWindow) {
       const currentWebview = getCurrentWebview();
+      // Reader windows are webviews with stores of their own: what they saved
+      // is reloaded from disk.
       const reload = async () => {
-        // The reader saves progress in a separate window. If the import's
-        // final save failed, retry it before replacing the shelf from disk.
         const appService = await envConfig.getAppService();
-        const settings = await appService.loadSettings();
-        if (importNeedsSave) {
-          await appService.saveLibraryBooks(useLibraryStore.getState().library);
-          importNeedsSave = false;
-        }
-        const library = await appService.loadLibraryBooks();
-        setSettings(settings);
-        setLibrary(library);
+        setSettings(await appService.loadSettings());
+        // Imports show books before saving them, so the shelf waits for both.
+        // If an import's final save failed, retry it before replacing the shelf.
+        await enqueueImportRun(async () => {
+          if (importNeedsSave) {
+            await appService.saveLibraryBooks(useLibraryStore.getState().library);
+            importNeedsSave = false;
+          }
+          setLibrary(await appService.loadLibraryBooks());
+        });
       };
-      // Imports show books before saving them. A reload must wait for both.
       const unlisten = currentWebview.listen('close-reader-window', () =>
-        enqueueImportRun(reload).catch((error) =>
-          console.error('Failed to reload library:', error),
-        ),
+        reload().catch((error) => console.error('Failed to reload library:', error)),
       );
       return () => {
         unlisten.then((fn) => fn());
