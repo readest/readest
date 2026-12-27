@@ -1506,7 +1506,7 @@ export const applyTranslationStyle = (viewSettings: ViewSettings) => {
   document.head.appendChild(styleElement);
 };
 
-// "Ignore publisher font names" (#7276): a list that names a generic family is
+// Override Book Font in one font's menu (#7276): a list naming its generic is
 // wrapped as `var(--book-serif, Palatino, serif)`. --book-serif is only defined
 // while that category's switch is on, so until then the book's list applies.
 const wrapPublisherFonts = (families: string, rewriteGenerics = false) => {

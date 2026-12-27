@@ -5,16 +5,21 @@ import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
 import { readDocBg } from '@/utils/aheadMask';
 
-const { readerState, bookDataState, themeState, rendererState } = vi.hoisted(() => {
+const { readerState, bookDataState, themeState, rendererState, viewSettings } = vi.hoisted(() => {
+  const viewSettings = { writingMode: 'auto', userStylesheet: '' };
   return {
     bookDataState: { bookData: { book: {} } as unknown },
     themeState: { isDarkMode: false },
     // The sections `renderer.getContents()` lists, when a test sets them.
-    rendererState: { contents: null as { doc: Document; index: number }[] | null },
+    rendererState: {
+      contents: null as { doc: Document; index: number }[] | null,
+      setStyles: vi.fn(),
+    },
+    viewSettings,
     readerState: {
       setProgress: vi.fn(),
       getViewState: () => ({}),
-      getViewSettings: () => ({ writingMode: 'auto' }),
+      getViewSettings: () => ({ ...viewSettings }),
       setView: () => {},
       setViewInited: () => {},
       setViewSettings: () => {},
@@ -57,8 +62,11 @@ vi.mock('@/types/view', () => ({
       init: async () => {},
       goToFraction: async () => {},
       renderer: new Proxy(() => anyCall, {
-        get: (_, key) =>
-          key === 'getContents' && rendererState.contents ? () => rendererState.contents : anyCall,
+        get: (_, key) => {
+          if (key === 'setStyles') return rendererState.setStyles;
+          if (key !== 'getContents' || !rendererState.contents) return anyCall;
+          return () => rendererState.contents;
+        },
         apply: () => anyCall,
       }),
     });
@@ -66,7 +74,7 @@ vi.mock('@/types/view', () => ({
 }));
 vi.mock('@/utils/style', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  getStyles: () => '',
+  getStyles: ({ userStylesheet }: { userStylesheet: string }) => userStylesheet,
 }));
 vi.mock('@/services/transformService', () => ({}));
 vi.mock('@/app/reader/utils/wordlensSection', () => ({}));
@@ -178,6 +186,26 @@ it('re-stamps the loaded sections on a theme switch while another section loads'
     rendererState.contents = null;
   }
   expect(errors).toEqual([]);
+});
+
+// The CSS of a book is the same in all its panes: one applied in another pane, or brought by a
+// sync, only shows up in this one's settings.
+it('restyles the book when its CSS changes in the settings', async () => {
+  const props = {
+    bookKey: 'test-book',
+    bookDoc: { metadata: {} },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  vi.mocked(useFoliateEvents).mockClear();
+  const { rerender } = render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(vi.mocked(useFoliateEvents).mock.calls.some(([v]) => v)).toBe(true));
+  rendererState.setStyles.mockClear();
+
+  viewSettings.userStylesheet = 'p { margin: 0 }';
+  rerender(<FoliateViewer {...props} />);
+  expect(rendererState.setStyles).toHaveBeenCalledExactlyOnceWith('p { margin: 0 }');
 });
 
 // The paginator takes the page color off the body once the load handlers are
