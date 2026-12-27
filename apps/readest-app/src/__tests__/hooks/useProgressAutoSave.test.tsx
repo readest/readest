@@ -25,6 +25,7 @@ const h = vi.hoisted(() => {
     },
     progress: { location: 'cfi-loc' } as Progress,
     previewMode: false,
+    bookData: null as object | null,
   };
 
   return {
@@ -43,6 +44,7 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: h.makeStore({
     getConfig: () => h.state.config,
+    getBookData: () => h.state.bookData,
     setConfig: (_key: string, patch: Partial<typeof h.state.config>) => {
       h.state.config = { ...h.state.config, ...patch };
     },
@@ -73,6 +75,8 @@ vi.mock('@/store/settingsStore', () => ({
 
 import { useProgressAutoSave } from '@/app/reader/hooks/useProgressAutoSave';
 import { eventDispatcher } from '@/utils/event';
+import { CFI } from '@/libs/document';
+import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 
 const flushDebouncedSave = async () => {
   await act(async () => {
@@ -110,6 +114,7 @@ beforeEach(() => {
   h.state.config = { location: 'cfi-loc', updatedAt: 1000 };
   h.state.progress = { location: 'cfi-loc' };
   h.state.previewMode = false;
+  h.state.bookData = null;
   setVisibility('visible');
 });
 
@@ -309,6 +314,30 @@ describe('useProgressAutoSave', () => {
     expect(h.state.config.positionTime?.at).toBeGreaterThanOrEqual(before);
     expect(h.saveConfigMock.mock.calls.at(-1)?.[2]).toMatchObject({
       positionTime: h.state.config.positionTime,
+    });
+  });
+
+  // Else a feed opens at its first page the next time (#9348).
+  test('keeps the page read here when a synced place is in an article that is not', async () => {
+    const own = { location: CFI.fake.fromIndex(12), at: 500 };
+    const synced = [CFI.fake.fromIndex(19), CFI.fake.fromIndex(20)] as const;
+    h.state.bookData = {
+      book: { url: buildFeedBookUrl('https://example.org/feed.xml') },
+      bookDoc: { sections: [{ id: '12' }] },
+    };
+    // From the library sync, before the feed opens.
+    h.state.config = { location: synced[0], updatedAt: 1000, positionTime: own };
+    const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+    expect(h.state.config.positionTime).toEqual(own);
+
+    // From the reader's own sync.
+    h.state.config = { ...h.state.config, location: synced[1] };
+    h.state.progress = { location: own.location };
+    rerender();
+    await flushDebouncedSave();
+    expect(h.saveConfigMock.mock.calls.at(-1)?.[2]).toMatchObject({
+      location: synced[1],
+      positionTime: own,
     });
   });
 });
