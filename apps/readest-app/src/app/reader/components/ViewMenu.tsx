@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BiMoon, BiSun } from 'react-icons/bi';
 import { PiGear, PiChartBar, PiCardsThree } from 'react-icons/pi';
@@ -175,9 +175,14 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   );
   // Every provider the user actually selected, not just Readest Cloud (#5910).
   const syncStatus = useCloudSyncStatus(nativeLastSyncTime, bookKey);
-  // Its row is often the widest and can wrap, so the menu would shrink at "Syncing…".
+  // Its row is often the widest and can wrap, so the menu would shrink at "Syncing…": the row
+  // keeps the largest size it has had, up to what a menu on this screen has room for.
   const syncRowRef = useRef<HTMLDivElement>(null);
   const [syncRowSize, setSyncRowSize] = useState<React.CSSProperties>();
+  useLayoutEffect(() => {
+    const { offsetWidth, offsetHeight } = syncRowRef.current!;
+    setSyncRowSize({ minWidth: `min(${offsetWidth}px, 100vw - 52px)`, minHeight: offsetHeight });
+  }, [syncStatus.label]);
 
   const handleSync = () => {
     // Only Readest Cloud needs an account. With a third-party backend
@@ -188,8 +193,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
       setIsDropdownOpen?.(false);
       return;
     }
-    const { offsetWidth, offsetHeight } = syncRowRef.current!;
-    setSyncRowSize({ minWidth: offsetWidth, minHeight: offsetHeight });
     // One tap, every provider the user selected. Before #5910 this dispatched
     // `sync-book-progress` alone, which only useProgressSync (Readest Cloud)
     // and useHardcoverSync listen for — so for a third-party-only user the row

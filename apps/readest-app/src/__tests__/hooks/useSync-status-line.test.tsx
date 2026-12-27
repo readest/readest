@@ -175,6 +175,23 @@ describe('Readest Cloud on the sync line of a book', () => {
     expect(result.current.line.label).toBe('Synced a few seconds ago');
   });
 
+  test('says that a sync failed when only its pull did, whichever ends first', async () => {
+    const { result } = open();
+    syncClientMock.pullChanges.mockRejectedValueOnce(new Error('offline'));
+    syncClientMock.pushChanges.mockResolvedValueOnce({ configs: [] } as never);
+    await act(() => result.current.sync.syncConfigs([{}] as never, 'book', undefined, 'both'));
+    expect(result.current.line.label).toBe('Sync failed');
+
+    act(() => {
+      const { begin, end } = useReadestSyncStore.getState();
+      begin(BOOK);
+      begin(BOOK);
+      end(BOOK, 'offline');
+      end(BOOK, null);
+    });
+    expect(result.current.line.label).toBe('Sync failed');
+  });
+
   test('leaves out the sync of another book', async () => {
     const { result } = open('book-2');
     syncClientMock.pullChanges.mockRejectedValueOnce(new Error('offline'));
