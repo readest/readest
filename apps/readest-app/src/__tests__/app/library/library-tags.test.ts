@@ -4,7 +4,7 @@ import type { Book } from '@/types/book';
 import {
   applyBookTagEdits,
   getLibraryTags,
-  getTagSelectionState,
+  getTagSelectionStates,
 } from '@/app/library/utils/libraryUtils';
 
 const book = (hash: string, tags?: string[], extra: Partial<Book> = {}): Book => ({
@@ -30,12 +30,21 @@ describe('getLibraryTags', () => {
   });
 });
 
-describe('getTagSelectionState', () => {
-  const books = [book('a', ['Classic', 'Sci-Fi']), book('b', ['Classic'])];
-  it('reports whether all, some or none of the books carry the tag', () => {
-    expect(getTagSelectionState(books, 'Classic')).toBe('all');
-    expect(getTagSelectionState(books, 'Sci-Fi')).toBe('some');
-    expect(getTagSelectionState(books, 'Horror')).toBe('none');
+it('counts each tag once per selected book after trimming', () => {
+  const books = [
+    book('Through the Looking-Glass', [
+      'Fantasy fiction',
+      "Children's stories",
+      " Children's stories ",
+    ]),
+    book('The Magic Skin', ['Fantasy fiction']),
+  ];
+  expect(
+    getTagSelectionStates(books, ['Fantasy fiction', "Children's stories", 'History']),
+  ).toEqual({
+    'Fantasy fiction': 'all',
+    "Children's stories": 'some',
+    History: 'none',
   });
 });
 
