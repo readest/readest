@@ -12,10 +12,8 @@ import { resolve } from 'path';
 
 const appRoot = process.cwd();
 const manifestPath = resolve(appRoot, 'src-tauri/gen/android/app/src/main/AndroidManifest.xml');
-const drawingPath = resolve(
-  appRoot,
-  'src-tauri/gen/android/app/src/main/res/drawable/splash_icon_eink.xml',
-);
+const resRoot = resolve(appRoot, 'src-tauri/gen/android/app/src/main/res');
+const drawingPath = resolve(resRoot, 'drawable-hdpi/splash_icon_eink.xml');
 const parseXml = (path: string) =>
   new DOMParser().parseFromString(readFileSync(path, 'utf8'), 'application/xml');
 
@@ -62,6 +60,15 @@ describe('Android e-ink monochrome launcher icon', () => {
     expect(einkAlias!.getAttribute('android:roundIcon')).toBe('@drawable/splash_icon_eink');
     expect(einkAlias!.getAttribute('android:targetActivity')).toBe('.MainActivity');
     expect(hasLauncherFilter(einkAlias!)).toBe(true);
+  });
+
+  it('reuses the thick drawing of #9398 on low-resolution screens', () => {
+    const drawing = parseXml(resolve(resRoot, 'drawable-tvdpi/splash_icon_eink.xml'));
+    expect(drawing.documentElement.getAttribute('android:drawable')).toBe(
+      '@mipmap/ic_launcher_foreground',
+    );
+    // drawable/ counts as 160 dpi, so ~300 dpi screens would prefer the tvdpi one.
+    expect(existsSync(resolve(resRoot, 'drawable/splash_icon_eink.xml'))).toBe(false);
   });
 
   it('ships the monochrome book vector in the e-ink neutral black', () => {
