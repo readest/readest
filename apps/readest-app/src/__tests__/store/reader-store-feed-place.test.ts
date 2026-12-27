@@ -65,12 +65,24 @@ test('a position in a feed article this device can’t get stays until a page is
   expect(stored()).toBe(page('/6,/9'));
 });
 
-test('it stays when the pane that saves for the book is closed', () => {
-  openAt(tuesday.cfi);
+test.each([
+  ['before its article is here', []],
+  ['before the view goes to its article', [tuesday]],
+])('it stays when the pane that saves for the book is closed %s', (_when, arrived) => {
+  const bookDoc = openAt(tuesday.cfi);
   show(page('/2,/4'));
   show(page('/2,/4'), 'feed-2');
+  bookDoc.sections.push(...(arrived as never[]));
   useReaderStore.getState().clearViewState('feed-1');
   expect(useBookDataStore.getState().getConfig('feed-2')!.location).toBe(tuesday.cfi);
   show(page('/6,/8'), 'feed-2');
+  expect(useBookDataStore.getState().getConfig('feed-2')!.location).toBe(page('/6,/8'));
+});
+
+test('the page of the pane left open is saved when the closed one was at the position', () => {
+  openAt(monday.cfi);
+  show(page('/2,/4'));
+  show(page('/6,/8'), 'feed-2');
+  useReaderStore.getState().clearViewState('feed-1');
   expect(useBookDataStore.getState().getConfig('feed-2')!.location).toBe(page('/6,/8'));
 });

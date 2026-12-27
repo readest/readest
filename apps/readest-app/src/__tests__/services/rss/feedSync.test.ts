@@ -373,6 +373,23 @@ describe('an article that arrives while the book is open', () => {
     await vi.waitFor(() => expect(isOpen).toHaveBeenCalledWith(slotsOf(range(1, 5))));
   });
 
+  it('does not hold up that open once the feed brought the article', async () => {
+    const device = await deviceWith(range(1, 3));
+    vi.useFakeTimers();
+    try {
+      const silent = { ...makeCloud().destination, list: () => new Promise<never>(() => {}) };
+      const isOpen = vi.fn();
+      const opened = open(device, range(1, 5), [silent], { location: cfiOf(5) });
+      void opened.then((doc) => isOpen(idsOf(doc)));
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(isOpen).toHaveBeenCalledWith(slotsOf(range(1, 5)));
+      // The update ends, so that it doesn't run into the next test.
+      await vi.advanceTimersByTimeAsync(30_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('holds up that open for no longer than half a minute when the feed is silent', async () => {
     const device = await deviceWith(range(1, 3));
     vi.useFakeTimers();

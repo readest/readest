@@ -320,7 +320,7 @@ export async function openFeedBookDoc(
       // Opened without it, the book would start at its first page.
       const { pulled, done } = updates.get(feedHash)!;
       const limit = sleep(ARTICLE_SYNC_LIMIT_MS);
-      await Promise.race([pulled, limit]);
+      await Promise.race([pulled, refreshed, limit]);
       feed = await load();
       if (lacksSlot()) {
         await Promise.race([done, limit]);

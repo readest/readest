@@ -195,16 +195,9 @@ function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: V
   return true;
 }
 
-/** Whether the book's place is in a feed article that isn't here: kept for the other devices. */
-const isPlaceMissing = ({ book, bookDoc, config }: BookData) =>
-  !!book &&
-  isFeedBook(book) &&
-  !!bookDoc &&
-  !!config?.location &&
-  lacksArticle(bookDoc, config.location);
-
-/** Makes the page a view is at, and its settings, those of its book. */
-function saveAsBook(key: string, viewState: ViewState) {
+/** Makes the page a view is at, and its settings, those of its book, once the pane
+ * that saved for it is closed, at `closedAt`. */
+function saveAsBook(key: string, viewState: ViewState, closedAt?: string) {
   const { viewSettings, previewMode } = viewState;
   if (viewSettings) saveBookViewSettings(key, viewState, viewSettings);
   const at = getBookProgress(key);
@@ -212,7 +205,8 @@ function saveAsBook(key: string, viewState: ViewState) {
   if (!at || previewMode) return;
   const { setConfig, booksData } = useBookDataStore.getState();
   const bookData = booksData[key.split('-')[0]!];
-  if (bookData && isPlaceMissing(bookData)) return;
+  // A synced position in a feed that the closed pane hadn't gone to yet stays.
+  if (bookData?.book && isFeedBook(bookData.book) && bookData.config?.location !== closedAt) return;
   const { total } = bookData?.isFixedLayout ? at.section : at.pageinfo;
   setConfig(key, { location: at.location, progress: [at.page, total] });
 }
@@ -267,6 +261,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   clearViewState: (key: string) => {
     // Drop the per-book progress entry alongside the view state so the
     // standalone progress store doesn't leak across opens/closes.
+    const closedAt = getBookProgress(key)?.location;
     clearBookProgress(key);
     const id = key.split('-')[0]!;
     const { [key]: closed, ...viewStates } = get().viewStates;
@@ -274,7 +269,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     const next = closed?.isPrimary && Object.keys(viewStates).find((k) => k.split('-')[0] === id);
     if (next) viewStates[next] = { ...viewStates[next]!, isPrimary: true };
     set({ viewStates });
-    if (next) saveAsBook(next, viewStates[next]!);
+    if (next) saveAsBook(next, viewStates[next]!, closedAt);
     // A streamed ABS ebook reads through a RemoteFile that authenticates with
     // a short-lived access token, so its cached BookDoc must not outlive the
     // last open view: the next open resolves the stream afresh against the
@@ -714,11 +709,17 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           return state;
         // A synced position the view couldn't go to, in a feed article that isn't
         // here, stays for the other devices until a page is turned.
-        const isKept =
-          shown && config?.location && existing.book && isFeedBook(existing.book)
+        const { book, bookDoc } = existing;
+        if (
+          config?.location &&
+          book &&
+          isFeedBook(book) &&
+          bookDoc &&
+          (shown
             ? isStillOnPage(shown, location) && !isStillOnPage(config.location, location)
-            : isPlaceMissing(existing);
-        if (isKept) return state;
+            : lacksArticle(bookDoc, config.location))
+        )
+          return state;
         return {
           booksData: {
             ...state.booksData,
