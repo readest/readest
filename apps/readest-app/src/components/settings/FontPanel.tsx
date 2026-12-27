@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   CJK_EXCLUDE_PATTENS,
@@ -152,9 +152,10 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   const [fontWeight, setFontWeight] = useState(viewSettings.fontWeight);
 
   const [customFonts, setCustomFonts] = useState<string[]>(getFontFamilies());
-  const [CJKFonts, setCJKFonts] = useState<string[]>(() => {
-    return genCJKFontsList([...customFonts, ...sysFonts]);
-  });
+  const CJKFonts = useMemo(
+    () => genCJKFontsList([...customFonts, ...sysFonts]),
+    [customFonts, sysFonts],
+  );
 
   const resetToDefaults = useResetViewSettings();
 
@@ -185,13 +186,6 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     onRegisterReset(handleReset);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appService]);
-
-  useEffect(() => {
-    setCJKFonts((prev) => {
-      const newFonts = genCJKFontsList([...customFonts, ...sysFonts]);
-      return prev.length !== newFonts.length ? newFonts : prev;
-    });
-  }, [customFonts, sysFonts]);
 
   useEffect(() => {
     setCustomFonts(getFontFamilies());
