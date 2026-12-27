@@ -5,7 +5,7 @@
 # how 0.11.18 shipped with a dead widget despite the guard existing).
 set -euo pipefail
 
-pnpm tauri ios build --export-method app-store-connect
+pnpm tauri ios build --export-method app-store-connect "$@"
 
 BUNDLE_DIR=src-tauri/gen/apple/build/arm64
 IPA_BUNDLE=$BUNDLE_DIR/Readest.ipa
@@ -32,6 +32,8 @@ bash scripts/fix-ios-appstore-appgroup.sh "$IPA_BUNDLE"
 # still catches a stale pbxproj that strips the App Group and aborts the release.
 bash scripts/verify-ios-appstore-entitlements.sh "$IPA_BUNDLE"
 
+# altool looks for the key in ./private_keys, which only the main checkout has.
+export API_PRIVATE_KEYS_DIR="$(dirname "$APPLE_API_KEY_PATH")"
 xcrun altool --upload-app --type ios --file $IPA_BUNDLE --apiKey $APPLE_API_KEY --apiIssuer $APPLE_API_ISSUER
 
 echo "iOS build uploaded to App Store Connect."
