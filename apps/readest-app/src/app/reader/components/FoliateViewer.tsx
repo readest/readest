@@ -1625,7 +1625,6 @@ const FoliateViewer: React.FC<{
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    loadedFolderFonts,
     themeCode,
     isDarkMode,
     viewSettings?.scrolled,
@@ -1746,6 +1745,14 @@ const FoliateViewer: React.FC<{
     viewSettings?.defaultCJKFont,
     viewSettings?.fallbackFonts,
   ]);
+
+  // They are read after the chapters on screen have loaded. Mounted there, they
+  // stay when a change in Settings sets the book's styles again.
+  useEffect(() => {
+    viewRef.current?.renderer.getContents().forEach(({ doc }) => {
+      loadedFolderFonts.forEach((font) => mountCustomFont(doc, font));
+    });
+  }, [loadedFolderFonts]);
 
   useEffect(() => {
     const mountCustomFonts = async () => {

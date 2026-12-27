@@ -228,7 +228,7 @@ it('restyles the book when its CSS changes in the settings', async () => {
 
 // Fonts of the shared folders are read when a book uses them (#7461). A scan can find the font
 // after the book opened, and its file arrives later still.
-it('asks for the folder fonts it uses and restyles the book once they are read', async () => {
+it('asks for the folder fonts it uses and mounts them in the open chapters once they are read', async () => {
   const props = {
     bookKey: 'test-book',
     bookDoc: { metadata: {} },
@@ -259,10 +259,15 @@ it('asks for the folder fonts it uses and restyles the book once they are read',
     asked(['Shared Serif', 'Plane 2', 'Plane 3']),
   ]);
 
-  rendererState.setStyles.mockClear();
-  fontState.loadedFolderFonts = [{}];
+  const doc = document.implementation.createHTMLDocument();
+  rendererState.contents = [{ doc, index: 0 }];
+  fontState.loadedFolderFonts = [
+    { id: 'p2', name: 'Plane 2', path: '/p2.ttf', blobUrl: 'blob:p2' },
+  ];
   rerender(<FoliateViewer {...props} />);
-  expect(rendererState.setStyles).toHaveBeenCalledOnce();
+  // Not in the book's styles only: a change in Settings sets those again without it.
+  expect(doc.getElementById('custom-font-p2')?.textContent).toContain('blob:p2');
+  rendererState.contents = null;
   delete envState.appService;
 });
 
