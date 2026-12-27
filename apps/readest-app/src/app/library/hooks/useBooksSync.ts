@@ -450,11 +450,10 @@ export const useBooksSync = () => {
     let published = updatedLibrary;
     // A reader window can reload the shelf from disk before a queued save finishes.
     const reconcileReload = () => {
-      const { library, hashIndex } = useLibraryStore.getState();
+      const { library, visibleLibrary, hashIndex } = useLibraryStore.getState();
       if (library === published) return library;
       let next = library;
-      // By hash, as in hashIndex: a deleted copy can follow a live book.
-      for (const book of new Map(published.map((b) => [b.hash, b])).values()) {
+      for (const book of published) {
         const index = hashIndex.get(book.hash);
         if (index === undefined) {
           if (bookHashesInLibrary.has(book.hash) || !syncedByHash.has(book.hash)) continue;
@@ -466,10 +465,22 @@ export const useBooksSync = () => {
           // A delete is stamped past the row it deletes, so one made since stays.
           const newer = book.updatedAt > Math.max(current.updatedAt, current.deletedAt ?? 0);
           if (current.deletedAt && (book.deletedAt || !newer)) continue;
+          // A deleted copy can follow a live book with the same hash.
+          if (current.deletedAt && visibleLibrary.some((b) => b.hash === book.hash)) continue;
           const deleted = book.deletedAt && book.deletedAt > current.updatedAt;
           const pending =
             book.syncedAt === null && current.syncedAt && book.updatedAt >= current.updatedAt;
-          if (!newer && !deleted && !pending && !shouldApplyRemoteBookMetadata(current, book)) {
+          const coverDownloaded =
+            book.coverDownloadedAt &&
+            !current.coverDownloadedAt &&
+            book.coverHash === current.coverHash;
+          if (
+            !newer &&
+            !deleted &&
+            !pending &&
+            !coverDownloaded &&
+            !shouldApplyRemoteBookMetadata(current, book)
+          ) {
             continue;
           }
           if (next === library) next = library.slice();

@@ -259,6 +259,11 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
       { uploadedAt: 1000, coverDownloadedAt: null },
       { uploadedAt: 1000, coverHash: 'new', coverUpdatedAt: 3000 },
     ],
+    [
+      'a downloaded cover that is the only change',
+      { uploadedAt: 1000, coverDownloadedAt: null },
+      { uploadedAt: 1000 },
+    ],
   ])('keeps %s when an older library reloads', async (_, local, pulled) => {
     const shelved = makeBook({ hash: 'dante', ...local });
     const rows = await reloadDuringSecondBatch([shelved], pulled, [{ ...shelved }]);
@@ -277,6 +282,15 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
     const deleted = { ...shelved, deletedAt: 4000, updatedAt: 9001 };
     const rows = await reloadDuringSecondBatch([shelved], { updatedAt: 9000 }, [deleted]);
     expect(rows).toEqual([expect.objectContaining({ deletedAt: 4000 })]);
+  });
+
+  it('keeps newer progress of a book whose old deleted copy follows it', async () => {
+    const live = makeBook({ hash: 'dante', updatedAt: 6000, progress: [6, 42] });
+    const copy = makeBook({ hash: 'dante', deletedAt: 1000, updatedAt: 1000 });
+    const rows = await reloadDuringSecondBatch([live, copy], { updatedAt: 500 }, [
+      { ...live, updatedAt: 4000, progress: [4, 42] },
+    ]);
+    expect(rows).toEqual([expect.objectContaining({ deletedAt: null, progress: [6, 42] })]);
   });
 
   it('does not bring back the deleted copy of a book that is still on the shelf', async () => {
