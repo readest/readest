@@ -1,4 +1,4 @@
-// "Ignore publisher font names" (#7276): a book list such as
+// Override Book Font in one font's menu (#7276): a book list such as
 // `Palatino, serif` names fonts ahead of the generic, so the reader's serif
 // font was never reached. With the category's switch on, the list resolves to
 // the reader's font; with it off, the book's list renders as before.
@@ -85,7 +85,7 @@ const render = async () => {
 
 const IDS = ['serif', 'sans', 'mono', 'decorative', 'inline', 'apostrophe', 'inline-font', 'plain'];
 
-describe('Ignore publisher font names', () => {
+describe('Override Book Font for one category', () => {
   it('keeps the book fonts while every switch is off', async () => {
     const { apply, font } = await render();
     apply({});
