@@ -461,9 +461,16 @@ export const useBooksSync = () => {
           next.push(book);
         } else {
           const current = library[index]!;
-          if (current === book || !shouldApplyRemoteBookMetadata(current, book)) continue;
+          if (current === book || current.deletedAt) continue;
+          const deleted = book.deletedAt && book.deletedAt > current.updatedAt;
+          const pending =
+            book.syncedAt === null && current.syncedAt && book.updatedAt >= current.updatedAt;
+          if (!deleted && !pending && !shouldApplyRemoteBookMetadata(current, book)) continue;
           if (next === library) next = library.slice();
-          next[index] = mergeBookMetadata(current, book);
+          const restored = mergeBookMetadata(current, book);
+          if (deleted) restored.deletedAt = book.deletedAt;
+          if (pending) restored.syncedAt = null;
+          next[index] = restored;
         }
       }
       return next;
