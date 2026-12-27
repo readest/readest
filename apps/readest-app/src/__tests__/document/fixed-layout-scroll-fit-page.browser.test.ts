@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
+import { delayStops } from './delay-stops';
 
 import 'foliate-js/fixed-layout.js';
 
@@ -60,7 +61,8 @@ const mount = async (attributes: Record<string, string> = {}) => {
 const settle = async () => {
   let last = -1;
   for (let still = 0; still < 12; still++) {
-    if (renderer.scrollTop !== last) still = 0;
+    // A swipe is over once the browser no longer stops it at the pages.
+    if (renderer.scrollTop !== last || renderer.style.scrollSnapType) still = 0;
     last = renderer.scrollTop;
     await pause(30);
   }
@@ -226,27 +228,35 @@ describe('Fit Page in vertical scrolling', () => {
   // 10% too tall, the finger lifts past the end of the page.
   // Eight swipes take over 8 s. Timed out, they would go on into the next test.
   it.each([
-    110, 200,
-  ])('swipes through a page at %i percent zoom before the next one', async (zoom) => {
-    await mount({ 'scale-factor': `${zoom}` });
-    const end = HEIGHT - (HEIGHT * zoom) / 100;
-    const read = [];
-    for (const distance of [300, 300, 300, 300, -300, -300, -300, -300]) {
-      await swipe(distance);
-      const { page, top } = shown()[0]!;
-      read.push([page, top]);
-    }
-    expect(read).toEqual([
-      [0, end],
-      [1, 0],
-      [1, end],
-      [2, 0],
-      [1, end],
-      [1, 0],
-      [0, end],
-      [0, 0],
-    ]);
-  }, 30000);
+    [110, 'on an idle machine'],
+    [200, 'on an idle machine'],
+    [110, 'on a busy one'],
+    [200, 'on a busy one'],
+  ])(
+    'swipes through a page at %i percent zoom before the next one %s',
+    async (zoom, machine) => {
+      await mount({ 'scale-factor': `${zoom}` });
+      if (machine === 'on a busy one') delayStops(renderer);
+      const end = HEIGHT - (HEIGHT * zoom) / 100;
+      const read = [];
+      for (const distance of [300, 300, 300, 300, -300, -300, -300, -300]) {
+        await swipe(distance);
+        const { page, top } = shown()[0]!;
+        read.push([page, top]);
+      }
+      expect(read).toEqual([
+        [0, end],
+        [1, 0],
+        [1, end],
+        [2, 0],
+        [1, end],
+        [1, 0],
+        [0, end],
+        [0, 0],
+      ]);
+    },
+    30000,
+  );
 
   // Chrome 124 rests a swipe up to 3 px off its stop.
   it('swipes on from a zoomed page that rests just off its end', async () => {
