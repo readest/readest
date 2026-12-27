@@ -191,6 +191,18 @@ function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: V
   return true;
 }
 
+/** Makes the page a view is at, and its settings, those of its book. */
+function saveAsBook(key: string, viewState: ViewState) {
+  const { viewSettings, previewMode } = viewState;
+  if (viewSettings) saveBookViewSettings(key, viewState, viewSettings);
+  const at = getBookProgress(key);
+  // A previewed page isn't where the book was read.
+  if (!at || previewMode) return;
+  const { setConfig, booksData } = useBookDataStore.getState();
+  const { total } = booksData[key.split('-')[0]!]?.isFixedLayout ? at.section : at.pageinfo;
+  setConfig(key, { location: at.location, progress: [at.page, total] });
+}
+
 /** `state` with `patch` applied to `key`'s view state: unchanged (so no subscriber is notified)
  * when every field already holds its value. Insets compare by value. */
 function withViewState(
@@ -242,17 +254,18 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     // Drop the per-book progress entry alongside the view state so the
     // standalone progress store doesn't leak across opens/closes.
     clearBookProgress(key);
-    set((state) => {
-      const viewStates = { ...state.viewStates };
-      delete viewStates[key];
-      return { viewStates };
-    });
+    const id = key.split('-')[0]!;
+    const { [key]: closed, ...viewStates } = get().viewStates;
+    // The first pane of a book saves for it, so another one left open takes over.
+    const next = closed?.isPrimary && Object.keys(viewStates).find((k) => k.split('-')[0] === id);
+    if (next) viewStates[next] = { ...viewStates[next]!, isPrimary: true };
+    set({ viewStates });
+    if (next) saveAsBook(next, viewStates[next]!);
     // A streamed ABS ebook reads through a RemoteFile that authenticates with
     // a short-lived access token, so its cached BookDoc must not outlive the
     // last open view: the next open resolves the stream afresh against the
     // store's current token. Local books keep their cache for instant reopens.
-    const id = key.split('-')[0]!;
-    if (Object.keys(get().viewStates).some((k) => k.split('-')[0] === id)) return;
+    if (Object.keys(viewStates).some((k) => k.split('-')[0] === id)) return;
     const book = useLibraryStore.getState().getBookByHash(id);
     if (book && isAbsEbook(book)) useBookDataStore.getState().clearBookData(id);
   },
@@ -521,7 +534,8 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             key,
             view: null,
             viewerKey: `${key}-${uniqueId()}`,
-            isPrimary,
+            // The first pane may have been closed while this one was loading.
+            isPrimary: isPrimary || !!state.viewStates[key]?.isPrimary,
             loading: false,
             inited: false,
             error: null,
