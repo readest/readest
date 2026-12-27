@@ -1,10 +1,10 @@
 import { create } from 'zustand';
-import { ProofreadRule, ProofreadScope, ViewSettings } from '@/types/book';
+import { ProofreadRule, ProofreadScope } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
 import { EnvConfigType } from '@/services/environment';
+import { saveViewSettings } from '@/helpers/settings';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { useBookDataStore } from '@/store/bookDataStore';
 import { uniqueId } from '@/utils/misc';
 import { ensureRuleId } from '@/utils/proofread';
 
@@ -200,7 +200,7 @@ async function addBookRule(
   const viewSettings = getViewSettings(bookKey);
   if (!viewSettings) return;
 
-  const existingRules = viewSettings.proofreadRules || [];
+  const existingRules = [...(viewSettings.proofreadRules || [])];
 
   if (scope === 'selection') {
     // Always add new single-instance rules (each has unique ID)
@@ -282,31 +282,7 @@ async function updateBookViewSettings(
   bookKey: string,
   rules: ProofreadRule[],
 ): Promise<void> {
-  const { getViewSettings, setViewSettings } = useReaderStore.getState();
-  const { getConfig, saveConfig } = useBookDataStore.getState();
-  const { settings } = useSettingsStore.getState();
-
-  const viewSettings = getViewSettings(bookKey);
-  if (!viewSettings) {
-    throw new Error(`No viewSettings found for book: ${bookKey}`);
-  }
-
-  const updatedViewSettings: ViewSettings = {
-    ...viewSettings,
-    proofreadRules: rules,
-  };
-
-  setViewSettings(bookKey, updatedViewSettings);
-
-  const config = getConfig(bookKey);
-  if (config) {
-    await saveConfig(
-      envConfig,
-      bookKey,
-      { ...config, viewSettings: updatedViewSettings, updatedAt: Date.now() },
-      settings,
-    );
-  }
+  await saveViewSettings(envConfig, bookKey, 'proofreadRules', rules, true, false);
 }
 
 async function addGlobalRule(envConfig: EnvConfigType, rule: ProofreadRule): Promise<void> {

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BookDoc } from '@/libs/document';
+import { ABSAuthError } from '@/services/audiobookshelf/client';
 import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording';
+import { BookOrbitAuthError, UnsupportedManifestError } from '@/services/bookorbit/client';
+import type { OverlayRecording } from '@/services/tts/mediaOverlay';
 import { useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { Book, PairedAudiobook } from '@/types/book';
@@ -8,6 +11,7 @@ import type { AppService } from '@/types/system';
 
 const getItemExpanded = vi.hoisted(() => vi.fn());
 const createBookOrbitClient = vi.hoisted(() => vi.fn());
+const getManifest = vi.hoisted(() => vi.fn());
 vi.mock('@/services/audiobookshelf/createClient', () => ({
   createAbsClient: () => ({ getItemExpanded }),
 }));
@@ -56,12 +60,19 @@ const item = (duration = 30) => ({
 
 const load = (book = companion) => loadOverlayRecording({} as AppService, book, bookDoc);
 
+// The recording found, or null for none and for one that can't be used.
+const found = async (result: ReturnType<typeof loadOverlayRecording>) => {
+  const recording = await result;
+  return typeof recording === 'string' ? null : (recording as OverlayRecording | null);
+};
+
 beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably');
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   getItemExpanded.mockReset().mockResolvedValue(item());
-  createBookOrbitClient.mockReset().mockReturnValue({});
+  getManifest.mockReset().mockResolvedValue({});
+  createBookOrbitClient.mockReset().mockReturnValue({ getManifest });
   useABSServerStore.setState({ servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local' }] });
   useLibraryStore.setState({ library: [] });
 });
@@ -86,7 +97,7 @@ describe('loadOverlayRecording', () => {
 
   it('leaves out an audiobook of another length: the timings belong to a different recording', async () => {
     getItemExpanded.mockResolvedValue(item(60));
-    expect(await load()).toBeNull();
+    expect(await load()).toBe('other-length');
   });
 
   // What Chromium answers; it plays `audio/mp4` only "maybe", whatever is inside.
@@ -110,20 +121,31 @@ describe('loadOverlayRecording', () => {
     const playable = item();
     playable.media.tracks = [{ ...track, codec, mimeType }];
     getItemExpanded.mockResolvedValue(playable);
-    expect(!!(await load())).toBe(streams);
+    const result = await load();
+    expect(result === 'codec' ? false : !!result).toBe(streams);
   });
 
   it('leaves out AAC where the app has no decoder for it, as on most Linux builds', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
       type === 'audio/mp4' ? 'maybe' : '',
     );
-    expect(await load()).toBeNull();
+    expect(await load()).toBe('codec');
   });
 
-  it('has none when the server is unreachable or no longer set up', async () => {
+  it('says whether the server is unreachable, refuses the sign-in or is no longer set up', async () => {
     getItemExpanded.mockRejectedValue(new Error('offline'));
-    expect(await load()).toBeNull();
+    expect(await load()).toBe('abs-unreachable');
+    getItemExpanded.mockRejectedValue(new ABSAuthError(401, '/login'));
+    expect(await load()).toBe('abs-sign-in');
     useABSServerStore.setState({ servers: [] });
+    expect(await load()).toBe('abs-removed');
+  });
+
+  // The ebook keeps its `abs-ebook://` path once the item's audio is deleted.
+  it('has no recording, and no problem with one, when the item lost its audio', async () => {
+    const silent = item();
+    silent.media.tracks = [];
+    getItemExpanded.mockResolvedValue(silent);
     expect(await load()).toBeNull();
   });
 
@@ -241,12 +263,14 @@ describe('loadOverlayRecording', () => {
     };
     const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
 
-    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, localM4a)).toBeNull();
+    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, localM4a)).toBe('codec');
     const mp3s: PairedAudiobook = {
       ...localM4a,
       files: localM4a.files.map((file) => ({ ...file, path: file.path.replace('.m4a', '.mp3') })),
     };
-    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, mp3s)).not.toBeNull();
+    expect(
+      await found(loadOverlayRecording({} as AppService, epubBook, bookDoc, mp3s)),
+    ).not.toBeNull();
   });
 
   it('takes a paired recording only within the 3-second duration tolerance', async () => {
@@ -261,13 +285,13 @@ describe('loadOverlayRecording', () => {
 
     // SMIL total duration is 10.1 + 20.1 = 30.2s; 33.2s is right on the 3s tolerance.
     expect(
-      await loadOverlayRecording({} as AppService, epubBook, bookDoc, makeLocal(33.2)),
+      await found(loadOverlayRecording({} as AppService, epubBook, bookDoc, makeLocal(33.2))),
     ).not.toBeNull();
 
     // 33.5s is 3.3s off (> 3s).
-    expect(
-      await loadOverlayRecording({} as AppService, epubBook, bookDoc, makeLocal(33.5)),
-    ).toBeNull();
+    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, makeLocal(33.5))).toBe(
+      'other-length',
+    );
   });
 
   it('uses live companion fetch when pairedAudiobook points to the same ABS companion item', async () => {
@@ -285,11 +309,8 @@ describe('loadOverlayRecording', () => {
         tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/file/1' }],
       },
     };
-    const result = await loadOverlayRecording(
-      {} as AppService,
-      companion,
-      bookDoc,
-      sameCompanionPairing,
+    const result = await found(
+      loadOverlayRecording({} as AppService, companion, bookDoc, sameCompanionPairing),
     );
     expect(getItemExpanded).toHaveBeenCalledWith('item1');
     expect(result?.narrator).toBe('Jane Reader');
@@ -319,7 +340,7 @@ describe('loadOverlayRecording', () => {
       bookDoc,
       otherAbsPairing,
     );
-    expect(getItemExpanded).not.toHaveBeenCalled();
+    expect(getItemExpanded.mock.calls).toEqual([['item2']]);
     expect(result).toEqual({
       href: 'abs://srv1/item2',
       narrator: 'Re-paired Narrator',
@@ -349,10 +370,12 @@ describe('loadOverlayRecording', () => {
     useABSServerStore.setState({
       servers: [{ id: 'srv1', name: 'Home', url: 'http://abs.local', deletedAt: 123 }],
     });
-    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, manualAbs)).toBeNull();
+    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, manualAbs)).toBe(
+      'abs-removed',
+    );
   });
 
-  it('returns null for a BookOrbit-paired audiobook when BookOrbit is not configured', async () => {
+  it('says that a BookOrbit-paired audiobook needs its sign-in when BookOrbit is not configured', async () => {
     createBookOrbitClient.mockReturnValue(null);
     const epubBook = { hash: 'h2', format: 'EPUB' } as Book;
     const bookOrbitPairing: PairedAudiobook = {
@@ -370,10 +393,67 @@ describe('loadOverlayRecording', () => {
         tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/assets/1.m4b' }],
       },
     };
-    expect(
-      await loadOverlayRecording({} as AppService, epubBook, bookDoc, bookOrbitPairing),
-    ).toBeNull();
+    expect(await loadOverlayRecording({} as AppService, epubBook, bookDoc, bookOrbitPairing)).toBe(
+      'bookorbit-sign-in',
+    );
   });
+
+  // The server was first asked while playing: about 10 s of silence, then Read
+  // Aloud stopped without a reason (#9711).
+  describe('an audiobook paired by hand, streamed from a server', () => {
+    const paired = (source: PairedAudiobook['source'], askServer = true) =>
+      loadOverlayRecording(
+        {} as AppService,
+        { hash: 'h2', format: 'EPUB' } as Book,
+        bookDoc,
+        {
+          version: 1,
+          files: [{ id: 'f', name: 'Two Chapters', path: 'stream://8', duration: 30 }],
+          chapters: [],
+          mappings: [],
+          createdAt: 1,
+          source,
+        },
+        askServer,
+      );
+    const tracks = [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/1' }];
+    const fromAbs = (askServer?: boolean) =>
+      paired({ kind: 'audiobookshelf', serverId: 'srv1', itemId: 'item2', tracks }, askServer);
+    const fromBookOrbit = (askServer?: boolean) =>
+      paired({ kind: 'bookorbit', bookId: 8, tracks }, askServer);
+
+    it('says whether Audiobookshelf is unreachable or refuses the sign-in', async () => {
+      getItemExpanded.mockRejectedValue(new Error('offline'));
+      expect(await fromAbs()).toBe('abs-unreachable');
+      getItemExpanded.mockRejectedValue(new ABSAuthError(401, '/login'));
+      expect(await fromAbs()).toBe('abs-sign-in');
+    });
+
+    it('says whether BookOrbit is unreachable or refuses the sign-in', async () => {
+      getManifest.mockRejectedValue(new Error('offline'));
+      expect(await fromBookOrbit()).toBe('bookorbit-unreachable');
+      getManifest.mockRejectedValue(new BookOrbitAuthError());
+      expect(await fromBookOrbit()).toBe('bookorbit-sign-in');
+    });
+
+    // Another voice reads this book, so it must not wait for the server. The
+    // narrator stays in the voice list.
+    it('leaves the server alone when the narrator will not read', async () => {
+      expect(await fromAbs(false)).toMatchObject({ href: 'stream://8' });
+      expect(await fromBookOrbit(false)).toMatchObject({ href: 'stream://8' });
+      expect(getItemExpanded).not.toHaveBeenCalled();
+      expect(getManifest).not.toHaveBeenCalled();
+      createBookOrbitClient.mockReturnValue(null);
+      expect(await fromBookOrbit(false)).toBe('bookorbit-sign-in');
+    });
+
+    // The pairing holds the tracks, so they play whatever the manifest looks like.
+    it('plays from a BookOrbit whose manifest this version does not know', async () => {
+      getManifest.mockRejectedValue(new UnsupportedManifestError('audiobook', 2));
+      expect(await fromBookOrbit()).toMatchObject({ href: 'stream://8' });
+    });
+  });
+
   // The item's audiobook tile, downloaded for offline use (#6256): its tracks
   // sit in the Books dir, listed by a manifest written once all have landed.
   const downloaded = (itemId: string, codec = 'aac') => {
@@ -414,9 +494,9 @@ describe('loadOverlayRecording', () => {
       localTracks: offlineTracks,
     });
     useABSServerStore.setState({ servers: [] });
-    expect((await loadOverlayRecording(appService, companion, bookDoc))?.localTracks).toEqual(
-      offlineTracks,
-    );
+    expect(
+      (await found(loadOverlayRecording(appService, companion, bookDoc)))?.localTracks,
+    ).toEqual(offlineTracks);
     expect(getItemExpanded).not.toHaveBeenCalled();
   });
 
@@ -435,11 +515,8 @@ describe('loadOverlayRecording', () => {
         tracks: [{ index: 1, startOffset: 0, duration: 30, contentUrl: '/file/1' }],
       },
     };
-    const recording = await loadOverlayRecording(
-      downloaded('item1'),
-      companion,
-      bookDoc,
-      ownPairing,
+    const recording = await found(
+      loadOverlayRecording(downloaded('item1'), companion, bookDoc, ownPairing),
     );
     expect(recording?.localTracks).toEqual(offlineTracks);
     expect(recording?.narrator).toBe('Jane Reader');
@@ -475,14 +552,15 @@ describe('loadOverlayRecording', () => {
 
   it('takes only a download of the same item, in a codec the app decodes', async () => {
     const other = downloaded('item2');
-    expect((await loadOverlayRecording(other, companion, bookDoc))?.source?.kind).toBe(
+    expect((await found(loadOverlayRecording(other, companion, bookDoc)))?.source?.kind).toBe(
       'audiobookshelf',
     );
     vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
       type.includes('alac') ? '' : 'probably',
     );
     expect(
-      (await loadOverlayRecording(downloaded('item1', 'alac'), companion, bookDoc))?.source?.kind,
+      (await found(loadOverlayRecording(downloaded('item1', 'alac'), companion, bookDoc)))?.source
+        ?.kind,
     ).toBe('audiobookshelf');
   });
 });

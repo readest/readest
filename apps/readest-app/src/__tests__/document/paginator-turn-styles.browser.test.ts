@@ -39,6 +39,9 @@ const waitForStabilized = (el: HTMLElement, timeout = 10000) =>
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Capturing and settling a turn can take seconds on a busy machine. */
+const waitFor = (check: () => void) => vi.waitFor(check, { timeout: 5000 });
+
 describe('Page turn styles (browser)', () => {
   let paginator: Renderer;
   let transitionRoot: HTMLDivElement | null = null;
@@ -88,12 +91,14 @@ describe('Page turn styles (browser)', () => {
     await paginator.goTo({ index });
     await stabilized;
     // The fill after the jump loads sections on both sides, and one going in
-    // before the page moves the strip under it: start from where it ends
+    // before the page moves the strip under it: start from where it ends, once
+    // the book's first section is in. On a busy machine each can take a while.
     let last = '';
     for (let still = 0; still < 3; ) {
       await wait(100);
-      const now = `${paginator.containerPosition}:${paginator.getContents().length}`;
-      still = now === last ? still + 1 : 0;
+      const contents = paginator.getContents();
+      const now = `${paginator.containerPosition}:${contents.length}`;
+      still = now === last && contents[0]?.index === 0 ? still + 1 : 0;
       last = now;
     }
   };
@@ -121,7 +126,7 @@ describe('Page turn styles (browser)', () => {
    * without an active transition), and a layer styled `animation: none` has
    * no entry at all — proving it sits still.
    */
-  const sampleTransition = async (timeout = 600) => {
+  const sampleTransition = async (timeout = 5000) => {
     const t0 = performance.now();
     while (performance.now() - t0 < timeout) {
       const animations = document
@@ -241,7 +246,7 @@ describe('Page turn styles (browser)', () => {
     await setup(ltrBook, 'slide');
 
     const turn = paginator.next();
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(document.documentElement.className).toContain('foliate-vt');
       expect(paginator.style.viewTransitionName).toBe('foliate-turn');
     });
@@ -298,7 +303,7 @@ describe('Page turn styles (browser)', () => {
     // Mid-drag: once captured, the transition is paused and its progress
     // tracks the finger (~180px of total travel on an 800px-wide page).
     // Capture is async and slow on CI runners, so wait for it.
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     const anims = scrubbedAnimations();
     expect(anims.length).toBeGreaterThan(0);
     expect(anims.every((a) => a.playState === 'paused')).toBe(true);
@@ -326,7 +331,7 @@ describe('Page turn styles (browser)', () => {
     const t0 = performance.now();
     while (
       (paginator.page !== page + 1 || !phases.includes('finished')) &&
-      performance.now() - t0 < 2000
+      performance.now() - t0 < 5000
     ) {
       await wait(50);
     }
@@ -346,10 +351,10 @@ describe('Page turn styles (browser)', () => {
     fireTouch('touchstart', 790, 300);
     fireTouch('touchmove', 788, 300);
     expect(phases[0]).toBe('before-capture');
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
 
     fireTouch('touchcancel', 788, 300);
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
     expect(phases).toEqual(['before-capture', 'covered', 'ready', 'cancelled', 'finished']);
   });
 
@@ -413,10 +418,10 @@ describe('Page turn styles (browser)', () => {
     expect(phases).toHaveLength(0);
     fireTouch('touchmove', 394, 300);
     expect(phases[0]).toBe('before-capture');
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
 
     fireTouch('touchcancel', 394, 300);
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
     expect(phases).toEqual(['before-capture', 'covered', 'ready', 'cancelled', 'finished']);
   });
 
@@ -435,7 +440,7 @@ describe('Page turn styles (browser)', () => {
     expect(phases[0]).toBe('before-capture');
 
     fireTouch('touchcancel', 391, 300, 1130);
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
   });
 
   it('permanently yields a pending gesture when scroll lock takes ownership', async () => {
@@ -496,12 +501,12 @@ describe('Page turn styles (browser)', () => {
     fireTouch('touchstart', 400, 300);
     fireTouch('touchmove', 397, 300);
     fireTouch('touchmove', 394, 300);
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     fireTouch('touchstart', 500, 300);
     fireTouch('touchmove', 300, 300);
     fireTouch('touchend', 300, 300);
 
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
     expect(phases).toEqual(['before-capture', 'covered', 'ready', 'cancelled', 'finished']);
     expect(paginator.page).toBe(page);
     expect(paginator.containerPosition).toBe(before);
@@ -564,7 +569,7 @@ describe('Page turn styles (browser)', () => {
     while (
       (scrubbedAnimations().length === 0 ||
         scrubbedAnimations().some((animation) => animation.playState !== 'paused')) &&
-      performance.now() - t0 < 1000
+      performance.now() - t0 < 5000
     ) {
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
@@ -575,12 +580,12 @@ describe('Page turn styles (browser)', () => {
     // Further movement is one-to-one against the actual 1000px snapshot,
     // measured from the claim point rather than the original touch point.
     fireTouch('touchmove', 540, 330);
-    await vi.waitFor(() => expect(scrubProgress(animations[0]!)).toBeCloseTo(80 / 1000, 2));
+    await waitFor(() => expect(scrubProgress(animations[0]!)).toBeCloseTo(80 / 1000, 2));
 
     // Return to the origin and cancel so no transition leaks into cleanup.
     fireTouch('touchmove', 700, 300);
     fireTouch('touchend', 700, 300);
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
     expect(scrubbedAnimations()).toHaveLength(0);
   });
 
@@ -605,17 +610,17 @@ describe('Page turn styles (browser)', () => {
     const releaseX = startX - speed * sampleDuration;
     fireTouch('touchstart', startX, 300, startTime);
     fireTouch('touchmove', releaseX, 300, startTime + sampleDuration);
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     const animations = scrubbedAnimations();
     expect(animations.length).toBeGreaterThan(0);
 
     fireTouch('touchend', releaseX, 300, startTime + sampleDuration);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       for (const animation of animations) {
         expect(Math.abs(animation.playbackRate)).toBeCloseTo(expectedRate, 5);
       }
     });
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
     expect(phases).not.toContain('cancelled');
   });
 
@@ -629,10 +634,10 @@ describe('Page turn styles (browser)', () => {
 
     fireTouch('touchstart', 700, 300, 100);
     fireTouch('touchmove', 358, 300, 410);
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     fireTouch('touchmove', 358, 300, 510);
     fireTouch('touchend', 340, 300, 600);
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
 
     // 45% distance + (0.2px/ms * 240ms / 800px) = 51%.
     expect(paginator.page).toBe(page + 1);
@@ -649,10 +654,10 @@ describe('Page turn styles (browser)', () => {
 
     fireTouch('touchstart', 700, 300, 100);
     fireTouch('touchmove', 242, 300, 410);
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     fireTouch('touchmove', 242, 300, 510);
     fireTouch('touchend', 260, 300, 600);
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
 
     // 55% distance + (-0.2px/ms * 240ms / 800px) = 49%.
     expect(paginator.page).toBe(page);
@@ -668,13 +673,13 @@ describe('Page turn styles (browser)', () => {
 
     fireTouch('touchstart', 700, 300, 100);
     fireTouch('touchmove', 640, 300, 140);
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     const animations = scrubbedAnimations();
     expect(animations.length).toBeGreaterThan(0);
 
     // More than 80ms without a sample clears the otherwise-fast last velocity.
     fireTouch('touchend', 640, 300, 241);
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
     for (const animation of animations) {
       expect(Math.abs(animation.playbackRate)).toBe(1);
     }
@@ -689,7 +694,7 @@ describe('Page turn styles (browser)', () => {
 
     fireTouch('touchstart', 700, 300, 100);
     fireTouch('touchmove', 580, 300, 140);
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     const animations = scrubbedAnimations();
 
     fireTouch('touchmove', 580, 300, 200);
@@ -699,13 +704,13 @@ describe('Page turn styles (browser)', () => {
 
     const releaseVelocity = 80 / 90;
     const expectedRate = 1 + ((releaseVelocity - 0.2) / (1 - 0.2)) * (2 - 1);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       for (const animation of animations) {
         expect(animation.playbackRate).toBeLessThan(-1);
         expect(Math.abs(animation.playbackRate)).toBeCloseTo(expectedRate, 5);
       }
     });
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
     expect(phases).toContain('cancelled');
   });
 
@@ -718,14 +723,14 @@ describe('Page turn styles (browser)', () => {
 
     fireTouch('touchstart', 700, 500, 100);
     fireTouch('touchmove', 620, 496, 140);
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     const animations = scrubbedAnimations();
 
     // The whole gesture becomes vertical, so it must cancel. Its final fast
     // horizontal sample still points toward commit, away from that target.
     fireTouch('touchmove', 580, 300, 180);
     fireTouch('touchend', 580, 300, 181);
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
     expect(phases).toContain('cancelled');
     expect(animations.every((animation) => Math.abs(animation.playbackRate) === 1)).toBe(true);
   });
@@ -740,12 +745,12 @@ describe('Page turn styles (browser)', () => {
 
     fireTouch('touchstart', 700, 300, 100);
     fireTouch('touchmove', 660, 300, 140);
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
 
     // The final point has enough horizontal speed and projected progress to
     // commit on its own, but the complete gesture is predominantly vertical.
     fireTouch('touchend', 500, 600, 180);
-    await vi.waitFor(() => expect(phases.at(-1)).toBe('finished'), { timeout: 2000 });
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
 
     expect(paginator.page).toBe(page);
     expect(phases).toContain('cancelled');
@@ -767,7 +772,7 @@ describe('Page turn styles (browser)', () => {
       fireTouch('touchmove', x, 300);
       await wait(16);
     }
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     expect(scrubbedAnimations().length).toBeGreaterThan(0);
     // Finger returns, rests, lifts: cancel.
     for (let i = 0; i < 5; i++) {
@@ -777,7 +782,7 @@ describe('Page turn styles (browser)', () => {
     }
     await wait(150);
     fireTouch('touchend', x, 300);
-    await wait(700);
+    await waitFor(() => expect(phases.at(-1)).toBe('finished'));
     expect(paginator.page).toBe(page);
     expect(paginator.containerPosition).toBe(before);
     expect(scrubbedAnimations().length).toBe(0);
@@ -795,18 +800,15 @@ describe('Page turn styles (browser)', () => {
 
     fireTouch('touchstart', 700, 300);
     fireTouch('touchmove', 620, 300);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(scrubbedAnimations().length).toBeGreaterThan(0);
       expect(phases).toContain('ready');
     });
     const animations = scrubbedAnimations();
     fireTouch('touchcancel', 620, 300);
-    await vi.waitFor(
-      () => {
-        expect(phases).toContain('finished');
-      },
-      { timeout: 2000 },
-    );
+    await waitFor(() => {
+      expect(phases).toContain('finished');
+    });
 
     expect(paginator.page).toBe(page);
     expect(paginator.containerPosition).toBe(before);
@@ -828,12 +830,9 @@ describe('Page turn styles (browser)', () => {
     fireTouch('touchstart', 700, 300);
     fireTouch('touchmove', 620, 300);
     fireTouch('touchcancel', 620, 300);
-    await vi.waitFor(
-      () => {
-        expect(phases).toContain('finished');
-      },
-      { timeout: 2000 },
-    );
+    await waitFor(() => {
+      expect(phases).toContain('finished');
+    });
 
     expect(paginator.containerPosition).toBe(before);
     expect(phases[0]).toBe('before-capture');
@@ -855,19 +854,16 @@ describe('Page turn styles (browser)', () => {
     // vertical-rl uses RTL page progression: a rightward finger advances.
     fireTouch('touchstart', 100, 300);
     fireTouch('touchmove', 180, 300);
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     fireTouch('touchcancel', 180, 300);
     // This second touch used to bump the shared slide generation and make the
     // first turn return before cleanup/finished.
     fireTouch('touchstart', 500, 300);
     fireTouch('touchend', 500, 300);
 
-    await vi.waitFor(
-      () => {
-        expect(phases).toContain('finished');
-      },
-      { timeout: 2000 },
-    );
+    await waitFor(() => {
+      expect(phases).toContain('finished');
+    });
     expect(paginator.containerPosition).toBe(before);
     expect(phases).toEqual(['before-capture', 'covered', 'ready', 'cancelled', 'finished']);
     expect(document.documentElement.className).not.toContain('foliate-vt');
@@ -884,17 +880,14 @@ describe('Page turn styles (browser)', () => {
 
     fireTouch('touchstart', 700, 300);
     fireTouch('touchmove', 620, 300);
-    await vi.waitFor(() => expect(phases).toContain('ready'));
+    await waitFor(() => expect(phases).toContain('ready'));
     fireTouch('touchcancel', 620, 300);
     // Programmatic navigation shares the same document-level pseudo tree and
     // must not supersede cancellation before its terminal event.
     await paginator.next();
-    await vi.waitFor(
-      () => {
-        expect(phases).toContain('finished');
-      },
-      { timeout: 2000 },
-    );
+    await waitFor(() => {
+      expect(phases).toContain('finished');
+    });
 
     expect(paginator.page).toBe(page);
     expect(paginator.containerPosition).toBe(before);
@@ -1073,7 +1066,7 @@ describe('Page turn styles (browser)', () => {
       // The push fallback animates the strip with per-view transforms.
       let sawTransform = false;
       const t0 = performance.now();
-      while (performance.now() - t0 < 500) {
+      while (performance.now() - t0 < 5000) {
         const child = container.children[0] as HTMLElement | undefined;
         const transform = child && getComputedStyle(child).transform;
         if (transform && transform !== 'none') {

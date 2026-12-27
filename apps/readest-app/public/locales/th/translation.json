@@ -3258,6 +3258,10 @@
   "Reading Voice": "เสียงอ่าน",
   "Change Speaker": "เปลี่ยนผู้พูด",
   "Installing…": "กำลังติดตั้ง…",
+  "Narration unavailable, reading with another voice": "ไม่มีการบรรยายให้ใช้ กำลังอ่านด้วยเสียงอื่น",
+  "Playing the audiobook without text highlighting": "กำลังเล่นหนังสือเสียงโดยไม่ไฮไลต์ข้อความ",
+  "The audiobook's length doesn't match this book's narration": "ความยาวของหนังสือเสียงไม่ตรงกับการบรรยายของหนังสือเล่มนี้",
+  "The audiobook's format can't be played on this device": "ไม่สามารถเล่นรูปแบบของหนังสือเสียงบนอุปกรณ์นี้ได้",
   "Advance One Page": "ไปข้างหน้าหนึ่งหน้า",
   "Go Back One Page": "ย้อนกลับหนึ่งหน้า"
 }

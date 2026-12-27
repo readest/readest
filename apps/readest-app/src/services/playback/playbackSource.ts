@@ -48,7 +48,7 @@ export const SKIP_BACKWARD_SEC = 15;
  * Event contract (names kept from TTS so TTSController conforms unchanged):
  *  - 'tts-state-change'   detail: { state: PlaybackState }
  *  - 'tts-speak-mark'     detail: TTSMark (drives lock-screen metadata + position)
- *  - 'tts-session-ended'  detail: { reason: 'ended' | 'error' }
+ *  - 'tts-session-ended'  detail: { reason: 'ended' | 'error', message?: string }
  *  - 'tts-highlight-mark' detail: { cfi: string } (TTS only; audiobooks never emit)
  */
 export interface PlaybackSource extends EventTarget {

@@ -75,6 +75,13 @@ export default function AppLockScreen() {
         return;
       }
       setBiometryLabel(_(getBiometryLabelKey(biometryType)));
+      // iOS can start the app in the background (#9378), where the sheet fails.
+      if (document.visibilityState === 'hidden') {
+        await new Promise((resolve) =>
+          document.addEventListener('visibilitychange', resolve, { once: true }),
+        );
+        if (cancelled) return;
+      }
       // Already attempted (the effect can re-run): leave `biometricBusy`
       // to `runBiometric`'s own finally so a re-run can't reveal the PIN
       // while the first attempt's native sheet is still in flight.

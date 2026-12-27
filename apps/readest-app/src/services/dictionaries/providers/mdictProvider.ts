@@ -41,7 +41,7 @@ interface MDXHeader {
 interface MDXInstance {
   meta: MDXMeta;
   header: MDXHeader;
-  lookup(word: string): MDXLookupResult | Promise<MDXLookupResult>;
+  lookupAll(word: string): MDXLookupResult[] | Promise<MDXLookupResult[]>;
 }
 
 interface MDDInstance {
@@ -684,111 +684,122 @@ export const createMdictProvider = ({
           redirectScratch.innerHTML = def;
           const text = (redirectScratch.textContent ?? '').trim();
           if (!text.startsWith('@@@LINK=')) return null;
-          // Stop at the first whitespace / control char so trailing NULs
-          // or carriage returns embedded in the redirect line are dropped.
+          // Stop at the end of the line, which can be a carriage return or a
+          // NUL. A space belongs to the target: `@@@LINK=take off`.
           const target = text
             .slice('@@@LINK='.length)
-            .split(/[\s\u0000]/)[0]!
+            .split(/[\r\n\u0000]/)[0]!
             .trim();
           return target || null;
         };
 
-        let result = await mdx.lookup(word);
-        if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
-        for (let hop = 0; hop < 5; hop++) {
-          const target = extractRedirect(result.definition);
-          if (!target) break;
-          result = await mdx.lookup(target);
-          if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
-        }
-        if (!result.definition) return { ok: false, reason: 'empty' };
-
-        // Headword stays in light DOM so the app's Tailwind classes apply.
-        const headword = document.createElement('h1');
-        headword.textContent = result.keyText || word;
-        headword.className = 'text-lg font-bold';
-        ctx.container.appendChild(headword);
-
-        // Build the body off-DOM so resource resolution + link wiring can
-        // run before we move the tree into the shadow root. Tag the body
-        // with `data-dict-kind="mdict"` so app-level CSS or external
-        // tooling can target dict-rendered content distinct from the host's
-        // surrounding chrome.
-        const body = document.createElement('div');
-        body.dataset['dictKind'] = dict.kind;
-        // Expose the content root as a shadow `part` (#4443). The MDict body
-        // lives inside a shadow root, so the popup's font-size rule can't
-        // reach it with an ordinary descendant selector — `::part(dict-content)`
-        // is the only hook that crosses the boundary. The matching host class
-        // (`dict-shadow-host`, set below) is the selector subject for that rule.
-        body.setAttribute('part', 'dict-content');
-        body.innerHTML = result.definition;
-
-        await resolveImageResources(body, mdds, ctx.signal, trackedUrls);
-        const rawMddStylesheets = await resolveMddStylesheets(body, mdds, ctx.signal);
-        if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
-        // Rewrite any `url(...)` refs inside MDD-resident stylesheets so
-        // their relative paths (e.g. `url(sound.png)`) point at blob URLs
-        // backed by the MDD instead of failing against the document base.
-        const mddStylesheets = await Promise.all(
-          rawMddStylesheets.map((css) => resolveCssUrls(css, mdds, ctx.signal, trackedUrls)),
+        const readEntries = async (key: string, hops: number): Promise<MDXLookupResult[]> => {
+          const entries: MDXLookupResult[] = [];
+          for (const entry of await mdx!.lookupAll(key)) {
+            if (ctx.signal.aborted) break;
+            const target = hops > 0 ? extractRedirect(entry.definition) : null;
+            entries.push(...(target ? await readEntries(target, hops - 1) : [entry]));
+          }
+          return entries;
+        };
+        // Redirects can lead to the same entry more than once.
+        const entries = (await readEntries(word, 5)).filter(
+          ({ definition }, i, all) =>
+            definition && all.findIndex((other) => other.definition === definition) === i,
         );
         if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
-        // Pronunciations this entry can play (#6265). Each pass appends its
-        // own finds; `inDocumentOrder` reconciles them at auto-play time.
-        const audioCandidates: AudioCandidate[] = [];
-        wireMdxAnchors(body, mdds, trackedUrls, ctx.onNavigate, audioCandidates);
-        // Some MDicts (notably Vocabulary.com-derived ones) wire audio
-        // playback through inline `onclick="v0r.v(this,'KEY')"` handlers
-        // that depend on the dict's own `j.js` script. We never run
-        // MDX-supplied JS inside the shadow root (XSS surface), so parse
-        // the audio key ourselves and bind a CSP-safe replacement.
-        await wireMdictAudioOnclick(body, mdds, trackedUrls, audioCandidates);
+        if (!entries.length) return { ok: false, reason: 'empty' };
 
-        // Attach a shadow root to a dedicated host so the dict's CSS (loose
-        // .css files imported alongside + `<link>` references resolved from
-        // the MDD) is scoped to this card and cannot leak between dicts or
-        // into the app's layout. Click events still bubble naturally so the
-        // `sound://` / `entry://` / external-link delegation keeps working.
-        const shadowHost = document.createElement('div');
-        // `dict-shadow-host` is the stable host selector the popup's
-        // `::part(dict-content)` font-size rule targets (#4443).
-        shadowHost.className = 'dict-shadow-host mt-2 text-sm';
-        ctx.container.appendChild(shadowHost);
-        const shadow = shadowHost.attachShadow({ mode: 'open' });
-        // Baseline app-level styles first (theme-aware blend rules for
-        // icons, etc.), then the dict's own loose CSS, then any
-        // MDD-resident stylesheets the MDX referenced via `<link>`.
-        // Cascade order matches authoring order.
-        const dictStyles = getDictStyles(ctx.bg ?? '', ctx.fg ?? '', !!ctx.isDarkMode);
-        const allStylesheets = [dictStyles, ...looseStylesheets, ...mddStylesheets];
-        for (const cssText of allStylesheets) {
-          if (!cssText) continue;
-          const style = document.createElement('style');
-          style.textContent = cssText;
-          shadow.appendChild(style);
-        }
-        shadow.appendChild(body);
-        // The dict's colors are authored for a light page (#6618).
-        if (ctx.isDarkMode) liftDarkTextColors(body);
+        const playable: AudioCandidate[] = [];
+        for (const result of entries) {
+          // Headword stays in light DOM so the app's Tailwind classes apply.
+          const headword = document.createElement('h1');
+          headword.textContent = result.keyText || word;
+          headword.className = 'text-lg font-bold not-first:mt-4';
+          ctx.container.appendChild(headword);
 
-        // Hide our auto-prepended headword when the dict's own rendering
-        // already ships one with the same text. Many dicts put a large
-        // styled `<h1>` at the top of every entry; others use `<h3>`,
-        // `<dt>`, or a custom-tagged element (the 探春 dict uses
-        // `<h3 class="entry_name">`). We match in two complementary ways:
-        //   1. The body's very first element child (catches non-h1 leads).
-        //   2. Any `<h1>` anywhere in the shadow (catches dicts that
-        //      prefix the entry with a wrapper div before the headword,
-        //      e.g. Webster's `<div class="jumpcontent">` then h1).
-        const ourTitle = (headword.textContent ?? '').trim();
-        if (ourTitle) {
-          const matchesText = (el: Element) => (el.textContent ?? '').trim() === ourTitle;
-          const firstChild = body.firstElementChild;
-          const dup =
-            (!!firstChild && matchesText(firstChild)) ||
-            Array.from(shadow.querySelectorAll('h1')).some(matchesText);
-          if (dup) headword.remove();
+          // Build the body off-DOM so resource resolution + link wiring can
+          // run before we move the tree into the shadow root. Tag the body
+          // with `data-dict-kind="mdict"` so app-level CSS or external
+          // tooling can target dict-rendered content distinct from the host's
+          // surrounding chrome.
+          const body = document.createElement('div');
+          body.dataset['dictKind'] = dict.kind;
+          // Expose the content root as a shadow `part` (#4443). The MDict body
+          // lives inside a shadow root, so the popup's font-size rule can't
+          // reach it with an ordinary descendant selector — `::part(dict-content)`
+          // is the only hook that crosses the boundary. The matching host class
+          // (`dict-shadow-host`, set below) is the selector subject for that rule.
+          body.setAttribute('part', 'dict-content');
+          body.innerHTML = result.definition!;
+
+          await resolveImageResources(body, mdds, ctx.signal, trackedUrls);
+          const rawMddStylesheets = await resolveMddStylesheets(body, mdds, ctx.signal);
+          if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
+          // Rewrite any `url(...)` refs inside MDD-resident stylesheets so
+          // their relative paths (e.g. `url(sound.png)`) point at blob URLs
+          // backed by the MDD instead of failing against the document base.
+          const mddStylesheets = await Promise.all(
+            rawMddStylesheets.map((css) => resolveCssUrls(css, mdds, ctx.signal, trackedUrls)),
+          );
+          if (ctx.signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
+          // Pronunciations this entry can play (#6265). Each pass appends its
+          // own finds; `inDocumentOrder` reconciles them at auto-play time.
+          const audioCandidates: AudioCandidate[] = [];
+          wireMdxAnchors(body, mdds, trackedUrls, ctx.onNavigate, audioCandidates);
+          // Some MDicts (notably Vocabulary.com-derived ones) wire audio
+          // playback through inline `onclick="v0r.v(this,'KEY')"` handlers
+          // that depend on the dict's own `j.js` script. We never run
+          // MDX-supplied JS inside the shadow root (XSS surface), so parse
+          // the audio key ourselves and bind a CSP-safe replacement.
+          await wireMdictAudioOnclick(body, mdds, trackedUrls, audioCandidates);
+
+          // Attach a shadow root to a dedicated host so the dict's CSS (loose
+          // .css files imported alongside + `<link>` references resolved from
+          // the MDD) is scoped to this card and cannot leak between dicts or
+          // into the app's layout. Click events still bubble naturally so the
+          // `sound://` / `entry://` / external-link delegation keeps working.
+          const shadowHost = document.createElement('div');
+          // `dict-shadow-host` is the stable host selector the popup's
+          // `::part(dict-content)` font-size rule targets (#4443).
+          shadowHost.className = 'dict-shadow-host mt-2 text-sm';
+          ctx.container.appendChild(shadowHost);
+          const shadow = shadowHost.attachShadow({ mode: 'open' });
+          // Baseline app-level styles first (theme-aware blend rules for
+          // icons, etc.), then the dict's own loose CSS, then any
+          // MDD-resident stylesheets the MDX referenced via `<link>`.
+          // Cascade order matches authoring order.
+          const dictStyles = getDictStyles(ctx.bg ?? '', ctx.fg ?? '', !!ctx.isDarkMode);
+          const allStylesheets = [dictStyles, ...looseStylesheets, ...mddStylesheets];
+          for (const cssText of allStylesheets) {
+            if (!cssText) continue;
+            const style = document.createElement('style');
+            style.textContent = cssText;
+            shadow.appendChild(style);
+          }
+          shadow.appendChild(body);
+          // The dict's colors are authored for a light page (#6618).
+          if (ctx.isDarkMode) liftDarkTextColors(body);
+
+          // Hide our auto-prepended headword when the dict's own rendering
+          // already ships one with the same text. Many dicts put a large
+          // styled `<h1>` at the top of every entry; others use `<h3>`,
+          // `<dt>`, or a custom-tagged element (the 探春 dict uses
+          // `<h3 class="entry_name">`). We match in two complementary ways:
+          //   1. The body's very first element child (catches non-h1 leads).
+          //   2. Any `<h1>` anywhere in the shadow (catches dicts that
+          //      prefix the entry with a wrapper div before the headword,
+          //      e.g. Webster's `<div class="jumpcontent">` then h1).
+          const ourTitle = (headword.textContent ?? '').trim();
+          if (ourTitle) {
+            const matchesText = (el: Element) => (el.textContent ?? '').trim() === ourTitle;
+            const firstChild = body.firstElementChild;
+            const dup =
+              (!!firstChild && matchesText(firstChild)) ||
+              Array.from(shadow.querySelectorAll('h1')).some(matchesText);
+            if (dup) headword.remove();
+          }
+          playable.push(...inDocumentOrder(audioCandidates));
         }
 
         // Speak the entry without waiting for a tap on the speaker (#6265).
@@ -798,16 +809,16 @@ export const createMdictProvider = ({
         // otherwise, which `playDictAudio` logs and swallows).
         // A control's recording can be absent from the MDD, so walk the
         // entry until one actually starts rather than giving up on the first.
-        if (ctx.autoPlayPronunciation && audioCandidates.length) {
+        if (ctx.autoPlayPronunciation && playable.length) {
           void (async () => {
-            for (const candidate of inDocumentOrder(audioCandidates)) {
+            for (const candidate of playable) {
               if (ctx.signal.aborted) return;
               if (await candidate.play()) return;
             }
           })();
         }
 
-        return { ok: true, headword: result.keyText, sourceLabel: dict.name };
+        return { ok: true, headword: entries[0]!.keyText, sourceLabel: dict.name };
       } catch (err) {
         return {
           ok: false,

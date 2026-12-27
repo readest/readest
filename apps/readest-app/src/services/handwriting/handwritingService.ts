@@ -59,6 +59,8 @@ const ERASER_WIDTH_RATIO = 3;
  */
 const BURST_MS = 4000;
 const BURST_GAP = 0.05;
+/** How many of a burst's last strokes a new one can make a figure with. */
+const BURST_SIZE = 8;
 /** How near (CSS px) a mark on text comes to an older one to join its drawing. */
 const JOIN_REACH = 2;
 
@@ -98,8 +100,9 @@ export class HandwritingService {
   private last:
     | (Pick<PinnedInk, 'shape'> & {
         page: string;
-        anchor?: string;
         drawing: string;
+        /** The strokes of its burst. */
+        ids: string[];
         at: number;
         bounds: Bounds;
       })
@@ -436,26 +439,30 @@ export class HandwritingService {
     const now = Date.now();
     const last = this.last;
     const burst =
-      last?.page === page &&
-      now - last.at < BURST_MS &&
-      boundsGap(bounds, last.bounds) < BURST_GAP &&
-      !isNoteShape(last.shape)
+      last?.page === page && now - last.at < BURST_MS && boundsGap(bounds, last.bounds) < BURST_GAP
         ? last
         : null;
-    const { joins, ...pinned }: Omit<PinnedInk, 'anchor'> & { anchor?: string } = anchoring?.pin(
-      onPage,
-      burst?.anchor,
-    ) ?? { points: onPage };
+    const recent = new Set(burst?.ids);
+    const near = new Set([...recent, ...this.inkAt(points, BURST_GAP * rect.width)]);
+    const { joins, changes, ...pinned }: Omit<PinnedInk, 'anchor'> & { anchor?: string } =
+      anchoring?.pin(
+        onPage,
+        this.editor.strokes(page).filter((stroke) => near.has(stroke.id)),
+        recent,
+      ) ?? { points: onPage };
     const session =
       drawing ??
       joins?.drawing ??
-      (isNoteShape(pinned.shape) ? null : (burst?.drawing ?? this.drawingAt(page, points))) ??
+      (isNoteShape(pinned.shape)
+        ? null
+        : (!isNoteShape(burst?.shape) && burst?.drawing) || this.drawingAt(page, points)) ??
       nextDrawingId();
+    const id = nextStrokeId();
     this.last = {
       page,
-      anchor: pinned.anchor,
       shape: pinned.shape,
       drawing: session,
+      ids: [...recent, id].slice(-BURST_SIZE),
       at: now,
       bounds,
     };
@@ -463,16 +470,20 @@ export class HandwritingService {
     // Undo and redo reach every page drawn on since the last page turn.
     this.page = page;
     this.changedPages.add(page);
-    this.editor.addStroke(page, {
-      id: nextStrokeId(),
-      color: this.options.color,
-      width: (this.strokeWidth() * this.rect.width) / rect.width / (joins?.scale ?? 1),
-      ...this.toolField(),
-      ...(drawing ? { space: 'page' as const } : {}),
-      session,
-      ...pinned,
-      points: roundPoints(pinned.points),
-    });
+    this.editor.addStroke(
+      page,
+      {
+        id,
+        color: this.options.color,
+        width: (this.strokeWidth() * this.rect.width) / rect.width / (joins?.scale ?? 1),
+        ...this.toolField(),
+        ...(drawing ? { space: 'page' as const } : {}),
+        session,
+        ...pinned,
+        points: roundPoints(pinned.points),
+      },
+      changes?.map((stroke) => ({ ...stroke, points: roundPoints(stroke.points) })),
+    );
   }
 
   private onBatch(points: InkPoint[], kind: PointerBatchKind, erase: boolean) {

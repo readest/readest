@@ -3422,6 +3422,10 @@
   "Reading Voice": "קול ההקראה",
   "Change Speaker": "שינוי דובר",
   "Installing…": "מתקין…",
+  "Narration unavailable, reading with another voice": "הקריינות אינה זמינה, ההקראה בקול אחר",
+  "Playing the audiobook without text highlighting": "הספר הקולי מתנגן ללא הדגשת טקסט",
+  "The audiobook's length doesn't match this book's narration": "אורך הספר הקולי אינו תואם לקריינות של ספר זה",
+  "The audiobook's format can't be played on this device": "לא ניתן לנגן את פורמט הספר הקולי במכשיר זה",
   "Advance One Page": "עמוד אחד קדימה",
   "Go Back One Page": "עמוד אחד אחורה"
 }

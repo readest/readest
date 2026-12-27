@@ -169,8 +169,8 @@ describe('a stroke stays where it was drawn until the text moves', () => {
     style: 'line-height:24px',
   };
 
-  // An H: the first upright is drawn over a word, the crossbar clear of the
-  // text. Strokes drawn together share an anchor, here a whole word.
+  // An H: the first upright is drawn over two lines, the crossbar clear of the
+  // text. Strokes written together share an anchor.
   it('keeps a crossbar next to the upright it is drawn with', async () => {
     const { text, anchoring } = await setup(LINES);
     const word = text.ownerDocument.createRange();
@@ -180,13 +180,19 @@ describe('a stroke stays where it was drawn until the text moves', () => {
     const x = box.left + box.width / 2;
     const upright = toPage([0, 10, 20, 30, 40].map((d) => [x, box.top + d]));
     const pinned = anchoring.pin(upright)!;
-    expect(pinned.shape, 'the upright is fitted to the word').toBe('box');
+    expect(pinned.shape, 'the upright is fitted to the words').toBe('box');
     const bar = toPage([0, 5, 10, 15].map((d) => [560 + d, 300]));
 
-    const joined = anchoring.pin(bar, pinned.anchor)!;
+    const joined = anchoring.pin(
+      bar,
+      [{ id: 'a', color: '#000', width: 0.01, ...pinned }],
+      new Set(['a']),
+    )!;
 
-    expect(joined.anchor, 'the bar joins the upright').toBe(pinned.anchor);
+    const [first] = joined.changes!;
+    expect(joined.anchor, 'the bar joins the upright').toBe(first!.anchor);
     expect(asDrawn(anchoring.place(joined)!, bar), 'the bar is where it was drawn').toBe(true);
+    expect(asDrawn(anchoring.place(first!)!, upright), 'and so is the upright').toBe(true);
   });
 
   // Halfway between the lines a hand's wobble is nearer now to one, now to the other.

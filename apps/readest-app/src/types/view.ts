@@ -37,6 +37,7 @@ export interface Renderer extends HTMLElement {
   movePageTurn?: (progress: number) => void;
   endPageTurn?: (commit: boolean, duration?: number) => Promise<boolean>;
   cancelPageTurn?: () => void;
+  previewShift?: number; // how far a page preview has scrolled the view, in px
   previewPage?: <T>(
     forward: boolean,
     capture: () => Promise<T>,

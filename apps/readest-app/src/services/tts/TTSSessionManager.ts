@@ -14,6 +14,7 @@ import i18n from '@/i18n/i18n';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
+import { DAILY_QUOTA_EXCEEDED } from './providers/types';
 import { releaseUnblockAudio, ttsMediaBridge, TTSMediaBridgeMeta } from './ttsMediaBridge';
 import type { PlaybackSource } from '@/services/playback/playbackSource';
 import type { TTSController } from './TTSController';
@@ -163,13 +164,15 @@ export class TTSSessionManager extends EventTarget {
     return session;
   }
 
-  async stopActive(reason: TTSSessionStopReason = 'user'): Promise<void> {
+  async stopActive(reason: TTSSessionStopReason = 'user', message?: string): Promise<void> {
     const session = this.#session;
     if (!session) return;
     const meta = this.#meta;
+    // The reader already says that the daily limit is reached, and a second toast
+    // would replace the first.
     const reportError =
       reason === 'error' &&
-      (!session.controller.isViewAttached || asTTSController(session.controller)?.narrationActive);
+      !(session.controller.isViewAttached && message === DAILY_QUOTA_EXCEEDED);
     // Register before dispatching synchronous events so deletion can join the
     // teardown even after the live slot is cleared below.
     const teardown = this.#shutdownController(session.bookHash, session.controller);
@@ -370,8 +373,10 @@ export class TTSSessionManager extends EventTarget {
       eventDispatcher.dispatch('tts-playback-state', { bookKey: session.bookKey, state: mapped });
     };
     this.#onSessionEnded = (e: Event) => {
-      const { reason } = (e as CustomEvent<{ reason: 'ended' | 'error' }>).detail;
-      void this.stopActive(reason);
+      const { reason, message } = (
+        e as CustomEvent<{ reason: 'ended' | 'error'; message?: string }>
+      ).detail;
+      void this.stopActive(reason, message);
     };
     this.#onHighlightMark = (e: Event) => {
       const { cfi, range } = (e as CustomEvent<{ cfi: string; range?: Range }>).detail;
