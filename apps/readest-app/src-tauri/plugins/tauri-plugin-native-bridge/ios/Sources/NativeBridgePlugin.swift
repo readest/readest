@@ -729,6 +729,7 @@ class NativeBridgePlugin: Plugin {
 
   @objc public override func load(webview: WKWebView) {
     self.webView = webview
+    BackgroundRefresh.shared.webView = webview
     logger.log("NativeBridgePlugin loaded")
 
     // Suppress the iOS system text-selection edit menu so it never
@@ -977,6 +978,7 @@ class NativeBridgePlugin: Plugin {
       handler.stopInterception()
     }
     webViewLifecycleManager?.handleAppDidEnterBackground()
+    BackgroundRefresh.shared.appDidEnterBackground()
   }
 
   func activateVolumeKeyInterception() {

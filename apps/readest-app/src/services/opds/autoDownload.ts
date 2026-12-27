@@ -27,7 +27,7 @@ import {
   MAX_RETRY_ATTEMPTS,
   PERSIST_BATCH_SIZE,
 } from './types';
-import type { PendingItem, SyncResult, OPDSSubscriptionState, FailedEntry } from './types';
+import type { PendingItem, SyncResult, OPDSSubscriptionState } from './types';
 import { runWithConcurrency } from '@/utils/concurrency';
 import { uniqueId } from '@/utils/misc';
 
@@ -49,7 +49,9 @@ async function downloadAndImport(
   appService: AppService,
   books: Book[],
   isUpdate: boolean,
+  signal?: AbortSignal,
 ): Promise<{ book?: Book; downloaded: boolean }> {
+  signal?.throwIfAborted();
   const url = resolveURL(item.acquisitionHref, item.baseURL);
   // Identity gate (#5859): if this OPDS source already maps to a book still in
   // the library, it is already imported. Re-importing it would mint a NEW
@@ -120,6 +122,7 @@ async function downloadAndImport(
       useProxy,
       customHeaders,
       allowSelfSignedCert,
+      signal,
     );
     if (authHeader) {
       headers['Authorization'] = authHeader;
@@ -158,6 +161,7 @@ async function downloadAndImport(
     // trust store, so without it auto-download fails the TLS handshake on
     // servers where feed browsing and manual download work (#4988).
     skipSslVerification: allowSelfSignedCert,
+    signal,
   });
 
   // A named file goes in a folder of its own: downloads run in parallel, and
@@ -191,6 +195,7 @@ async function downloadAndImport(
         coverUrl,
         ...getOPDSCatalogAuth(catalog, coverUrl),
         allowSelfSignedCert: allowsSelfSignedCertAt(catalog, coverUrl),
+        signal,
       });
     } catch (error) {
       console.warn(`[OPDS] failed to apply the feed cover for "${item.title}":`, error);
@@ -232,6 +237,7 @@ async function syncCatalog(
   appService: AppService,
   books: Book[],
   onBooksImported?: (newBooks: Book[]) => Promise<void>,
+  signal?: AbortSignal,
 ): Promise<{
   newBooks: Book[];
   state: OPDSSubscriptionState;
@@ -312,22 +318,27 @@ async function syncCatalog(
   // bounds that loss to one batch and lets successive runs make progress.
   const newBooks: Book[] = [];
   const failedDownloads: FlowFailure[] = [];
-  const updatedFailedEntries: FailedEntry[] = [
-    // Keep non-retry-eligible failures as-is
-    ...state.failedEntries.filter((fe) => !isRetryEligible(fe)),
-  ];
-  // Attempt counts have to come from the state as it was loaded. Every batch
-  // below reassigns `state.failedEntries`, and that array has already dropped
-  // the retry-eligible originals — looking an entry up there from a later
-  // batch would find nothing, reset its counter to 1, and retry it forever
-  // instead of giving up at MAX_RETRY_ATTEMPTS.
-  const priorAttempts = new Map(state.failedEntries.map((fe) => [fe.entryId, fe.attempts]));
+  // An entry stays as it was loaded until its own outcome is known: one in
+  // backoff, in a later batch or cut off keeps its attempt count.
+  const failedEntries = new Map(state.failedEntries.map((fe) => [fe.entryId, fe]));
+  // Cut off is not failed: that would skip a book for good after
+  // MAX_RETRY_ATTEMPTS background checks too short to download it.
+  const cutOff = new Set<string>();
 
   try {
-    for (let offset = 0; offset < allItems.length; offset += PERSIST_BATCH_SIZE) {
+    for (
+      let offset = 0;
+      offset < allItems.length && !signal?.aborted;
+      offset += PERSIST_BATCH_SIZE
+    ) {
       const batch = allItems.slice(offset, offset + PERSIST_BATCH_SIZE);
       const downloadResults = await runWithConcurrency(batch, DOWNLOAD_CONCURRENCY, (item) =>
-        downloadAndImport(item, catalog, appService, books, isUpdate(item.entryId)),
+        downloadAndImport(item, catalog, appService, books, isUpdate(item.entryId), signal).catch(
+          (error) => {
+            if (signal?.aborted) cutOff.add(item.entryId);
+            throw error;
+          },
+        ),
       );
 
       const batchBooks: Book[] = [];
@@ -338,12 +349,14 @@ async function syncCatalog(
         if ('result' in outcome) {
           if (outcome.result.book) batchBooks.push(outcome.result.book);
           newKnownIds.push(item.entryId);
+          failedEntries.delete(item.entryId);
           if (item.updated) entryUpdated[item.entryId] = item.updated;
-        } else {
-          const attempts = (priorAttempts.get(item.entryId) ?? 0) + 1;
+        } else if (!cutOff.has(item.entryId)) {
+          const attempts = (failedEntries.get(item.entryId)?.attempts ?? 0) + 1;
 
           if (attempts >= MAX_RETRY_ATTEMPTS) {
             newKnownIds.push(item.entryId);
+            failedEntries.delete(item.entryId);
             // This revision is given up on too: only a later date offers the
             // entry again, or discovery would restart its retries next check.
             if (item.updated) entryUpdated[item.entryId] = item.updated;
@@ -351,7 +364,7 @@ async function syncCatalog(
               `OPDS sync: permanently skipping "${item.title}" after ${attempts} failed attempts`,
             );
           } else {
-            updatedFailedEntries.push({
+            failedEntries.set(item.entryId, {
               entryId: item.entryId,
               href: item.acquisitionHref,
               baseURL: item.baseURL,
@@ -382,7 +395,7 @@ async function syncCatalog(
             bookTitle: outcome.item.title,
             count: outcome.result.downloaded ? 1 : 0,
           });
-        } else {
+        } else if (!cutOff.has(outcome.item.entryId)) {
           const { error } = outcome;
           failedDownloads.push({
             bookTitle: outcome.item.title,
@@ -399,7 +412,7 @@ async function syncCatalog(
       state.entryUpdated = Object.fromEntries(
         Object.entries(entryUpdated).filter(([id]) => stillKnown.has(id)),
       );
-      state.failedEntries = updatedFailedEntries;
+      state.failedEntries = [...failedEntries.values()];
       state.lastCheckedAt = Date.now();
       await saveSubscriptionState(appService, state);
     }
@@ -446,12 +459,16 @@ async function countNewEntries(catalog: OPDSCatalog, appService: AppService): Pr
  * catalogs would multiply that (N × DOWNLOAD_CONCURRENCY) and hammer
  * cellular connections. One failure does not block the others — each
  * catalog's errors are isolated and surfaced in the result.
+ *
+ * Aborting `signal` keeps the books already downloaded and leaves the rest for
+ * the next check.
  */
 export async function syncSubscribedCatalogs(
   catalogs: OPDSCatalog[],
   appService: AppService,
   books: Book[],
   onBooksImported?: (newBooks: Book[]) => Promise<void>,
+  signal?: AbortSignal,
 ): Promise<SyncResult> {
   const eligible = catalogs.filter((c) => (c.autoDownload || c.showNew) && !c.disabled);
   if (eligible.length === 0) {
@@ -464,6 +481,7 @@ export async function syncSubscribedCatalogs(
   let retriesPending = false;
 
   for (const catalog of eligible) {
+    if (signal?.aborted) break;
     try {
       if (!catalog.autoDownload) {
         await countNewEntries(catalog, appService);
@@ -474,6 +492,7 @@ export async function syncSubscribedCatalogs(
         appService,
         books,
         onBooksImported,
+        signal,
       );
       failures.push(...failedDownloads);
       retriesPending ||= state.failedEntries.length > 0;
@@ -498,7 +517,9 @@ export async function syncSubscribedCatalogs(
   // Last, so one catalog's success doesn't hide another's failure. A clean pass
   // with nothing new still counts, or an old failure would never clear.
   for (const failure of failures) recordFlow({ ...BOOK_PULL, ...failure });
-  if (failures.length === 0 && !retriesPending) recordFlow({ ...BOOK_PULL, count: 0 });
+  if (failures.length === 0 && !retriesPending && !signal?.aborted) {
+    recordFlow({ ...BOOK_PULL, count: 0 });
+  }
 
   return {
     newBooks: allNewBooks,
