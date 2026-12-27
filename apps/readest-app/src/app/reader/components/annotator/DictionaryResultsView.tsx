@@ -195,13 +195,15 @@ export interface DictionaryResultsState {
  * {@link DictionaryResultsBody} (card stack + web-search rows).
  */
 export function useDictionaryResults({
-  word,
+  word: selectedText,
   lang,
   selection,
   capture,
   contextOnly,
   xrayOnly,
 }: UseDictionaryResultsArgs): DictionaryResultsState {
+  // Some books have invisible soft hyphens inside most words; no dictionary does.
+  const word = selectedText.replace(/\u00AD/g, '');
   const { appService, envConfig } = useEnv();
   const { dictionaries, settings, saveCustomDictionaries } = useCustomDictionaryStore();
   const isDarkMode = useThemeStore((s) => s.isDarkMode);
