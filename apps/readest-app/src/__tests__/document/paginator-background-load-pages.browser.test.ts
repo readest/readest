@@ -31,13 +31,13 @@ afterEach(() => {
   el.remove();
 });
 
-const open = async (sections: Section[], columns: number) => {
+const open = async (sections: Section[], columns: number, index = 0) => {
   el = document.createElement('foliate-paginator') as Renderer;
   Object.assign(el.style, { width: '800px', height: '600px', display: 'block' });
   el.setAttribute('max-column-count', String(columns));
   document.body.append(el);
   el.open({ sections } as unknown as BookDoc);
-  await el.goTo({ index: 0 });
+  await el.goTo({ index });
   expect(el.columnCount).toBe(columns);
   ends = [];
   el.addEventListener('stabilized', (e) => ends.push((e as CustomEvent).detail?.samePages));
@@ -53,6 +53,15 @@ it('says that the pages stay the same when a section loads away from them', asyn
   // The turn into the section, which has nothing left to load
   while (el.primaryIndex === 0) await el.next();
   await vi.waitFor(() => expect(ends).toEqual([true, true]));
+});
+
+it('still says so after a book opens with the section before the page loaded', async () => {
+  await open([makeSection('a', 3), makeSection('b', 12), makeSection('c', 12)], 1, 1);
+  await vi.waitFor(() => expect(loaded()).toEqual([0, 1]));
+  // The end of the opening itself, which lays the pages out
+  await vi.waitFor(() => expect(ends).toEqual([undefined]));
+  while (!loaded().includes(2)) await el.next();
+  await vi.waitFor(() => expect(ends).toEqual([undefined, true]));
 });
 
 it('does not say so when the section fills a page that was blank until then', async () => {
