@@ -384,6 +384,30 @@ describe('One-page turn bindings (#9705)', () => {
     expect(shortcuts.onGoNext.keys).toContain('shift+ArrowRight');
     expect(shortcuts.onGoPrev.keys).toContain('shift+ArrowLeft');
   });
+
+  it('leaves a key the user gave to another action before these existed', async () => {
+    const mod = await getModule();
+    localStorage.setItem(
+      'customShortcuts',
+      JSON.stringify({
+        onZoomIn: ['ctrl+=', 'shift+ArrowRight'],
+        onGoNext: ['shift+ArrowDown', 'PageDown'],
+      }),
+    );
+    const shortcuts = mod.loadShortcuts();
+    expect(shortcuts.onZoomIn.keys).toContain('shift+ArrowRight');
+    expect(shortcuts.onGoNextOnePage.keys).toEqual([]);
+    expect(shortcuts.onGoPrevOnePage.keys).toEqual(['shift+ArrowLeft']);
+  });
+
+  it('keeps a default shared with a customized action', async () => {
+    const mod = await getModule();
+    localStorage.setItem(
+      'customShortcuts',
+      JSON.stringify({ onGoNext: ['shift+ArrowRight', 'PageDown', 'x'] }),
+    );
+    expect(mod.loadShortcuts().onGoNextOnePage.keys).toEqual(['shift+ArrowRight']);
+  });
 });
 
 describe('macOS command bindings', () => {

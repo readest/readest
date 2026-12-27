@@ -477,10 +477,24 @@ export const loadShortcuts = (): ShortcutConfig => {
   const result = getDefaultShortcuts();
   if (typeof localStorage === 'undefined') return result;
   const customShortcuts = parseStoredShortcuts(localStorage.getItem('customShortcuts'));
+  // Keys the user gave to an action that doesn't have them by default
+  const reassigned = new Set<string>();
   for (const [key, value] of Object.entries(customShortcuts)) {
     if (isShortcutAction(key)) {
+      const defaultKeys = new Set(result[key].keys.map(normalizeShortcut));
+      for (const binding of value.map(normalizeShortcut)) {
+        if (!defaultKeys.has(binding)) reassigned.add(binding);
+      }
       // Custom overrides only replace keys, preserving description and section
       result[key] = { ...result[key], keys: [...value] };
+    }
+  }
+  // An action added since they were saved must not take them back (#9705).
+  if (reassigned.size) {
+    for (const action of Object.keys(result) as ShortcutAction[]) {
+      if (action in customShortcuts) continue;
+      const keys = result[action].keys.filter((key) => !reassigned.has(normalizeShortcut(key)));
+      result[action] = { ...result[action], keys };
     }
   }
   return result;
