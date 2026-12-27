@@ -3428,7 +3428,5 @@
   "Highlights with notes are kept": "הדגשות עם הערות נשמרות",
   "{{count}} highlights deleted_one": "{{count}} הדגשה נמחקה",
   "{{count}} highlights deleted_two": "{{count}} הדגשות נמחקו",
-  "{{count}} highlights deleted_other": "{{count}} הדגשות נמחקו",
-  "Erase Highlights with Pen": "מחיקת הדגשות עם העט",
-  "Eraser, or side button on Android": "מחק, או לחצן צדי ב-Android"
+  "{{count}} highlights deleted_other": "{{count}} הדגשות נמחקו"
 }

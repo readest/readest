@@ -3262,7 +3262,5 @@
   "The audiobook's length doesn't match this book's narration": "Durasi buku audio tidak cocok dengan narasi buku ini",
   "The audiobook's format can't be played on this device": "Format buku audio tidak dapat diputar di perangkat ini",
   "Highlights with notes are kept": "Sorotan dengan catatan tetap disimpan",
-  "{{count}} highlights deleted_other": "{{count}} sorotan dihapus",
-  "Erase Highlights with Pen": "Hapus Sorotan dengan Pena",
-  "Eraser, or side button on Android": "Penghapus / tombol samping Android"
+  "{{count}} highlights deleted_other": "{{count}} sorotan dihapus"
 }

@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "Ljudbokens format kan inte spelas upp på den här enheten",
   "Highlights with notes are kept": "Markeringar med anteckningar behålls",
   "{{count}} highlights deleted_one": "{{count}} markering borttagen",
-  "{{count}} highlights deleted_other": "{{count}} markeringar borttagna",
-  "Erase Highlights with Pen": "Radera markeringar med pennan",
-  "Eraser, or side button on Android": "Suddgummi eller sidoknapp (Android)"
+  "{{count}} highlights deleted_other": "{{count}} markeringar borttagna"
 }

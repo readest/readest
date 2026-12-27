@@ -3428,7 +3428,5 @@
   "Highlights with notes are kept": "Evidențierile cu note sunt păstrate",
   "{{count}} highlights deleted_one": "{{count}} evidențiere ștearsă",
   "{{count}} highlights deleted_few": "{{count}} evidențieri șterse",
-  "{{count}} highlights deleted_other": "{{count}} de evidențieri șterse",
-  "Erase Highlights with Pen": "Șterge evidențierile cu stiloul",
-  "Eraser, or side button on Android": "Radieră sau buton lateral pe Android"
+  "{{count}} highlights deleted_other": "{{count}} de evidențieri șterse"
 }

@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "აუდიოწიგნის ფორმატის დაკვრა ამ მოწყობილობაზე შეუძლებელია",
   "Highlights with notes are kept": "შენიშვნიანი მარკირებები შენარჩუნებულია",
   "{{count}} highlights deleted_one": "წაიშალა {{count}} მარკირება",
-  "{{count}} highlights deleted_other": "წაიშალა {{count}} მარკირება",
-  "Erase Highlights with Pen": "მარკირებების წაშლა კალმით",
-  "Eraser, or side button on Android": "საშლელი, Android: გვერდითი ღილაკი"
+  "{{count}} highlights deleted_other": "წაიშალა {{count}} მარკირება"
 }

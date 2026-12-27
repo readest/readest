@@ -327,21 +327,6 @@ export class ReaderPage extends BasePage {
     await this.page.keyboard.press('Escape');
   }
 
-  /** Set "Erase Highlights with Pen" in Settings > Behavior > Annotation Tools. */
-  async setPenErasesHighlights(erases: boolean): Promise<void> {
-    await this.openSettings();
-    await this.page.locator('[data-tab="Control"]').click();
-
-    const toggle = this.page
-      .locator('[data-setting-id="settings.control.penErasesHighlights"]')
-      .getByRole('checkbox')
-      .first();
-    await toggle.waitFor({ state: 'visible' });
-    await toggle.setChecked(erases);
-
-    await this.page.keyboard.press('Escape');
-  }
-
   /**
    * Turn the in-page header band (the running section title) on or off from
    * the settings dialog. With it off the book text moves up to the compact top

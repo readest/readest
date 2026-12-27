@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "ऑडियोबुक का फ़ॉर्मेट इस डिवाइस पर नहीं चलाया जा सकता",
   "Highlights with notes are kept": "नोट वाले हाइलाइट रखे जाते हैं",
   "{{count}} highlights deleted_one": "{{count}} हाइलाइट हटाया गया",
-  "{{count}} highlights deleted_other": "{{count}} हाइलाइट हटाए गए",
-  "Erase Highlights with Pen": "पेन से हाइलाइट मिटाएँ",
-  "Eraser, or side button on Android": "इरेज़र, या Android पर साइड बटन"
+  "{{count}} highlights deleted_other": "{{count}} हाइलाइट हटाए गए"
 }

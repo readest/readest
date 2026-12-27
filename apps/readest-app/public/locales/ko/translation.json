@@ -3262,7 +3262,5 @@
   "The audiobook's length doesn't match this book's narration": "오디오북 길이가 이 책의 낭독과 일치하지 않습니다",
   "The audiobook's format can't be played on this device": "이 기기에서는 오디오북 형식을 재생할 수 없습니다",
   "Highlights with notes are kept": "메모가 있는 하이라이트는 유지됩니다",
-  "{{count}} highlights deleted_other": "하이라이트 {{count}}개를 삭제했습니다",
-  "Erase Highlights with Pen": "펜으로 하이라이트 지우기",
-  "Eraser, or side button on Android": "지우개 또는 Android의 측면 버튼"
+  "{{count}} highlights deleted_other": "하이라이트 {{count}}개를 삭제했습니다"
 }

@@ -3511,7 +3511,5 @@
   "{{count}} highlights deleted_one": "Izbrisana {{count}} označba",
   "{{count}} highlights deleted_two": "Izbrisani {{count}} označbi",
   "{{count}} highlights deleted_few": "Izbrisane {{count}} označbe",
-  "{{count}} highlights deleted_other": "Izbrisanih {{count}} označb",
-  "Erase Highlights with Pen": "Brisanje označb s pisalom",
-  "Eraser, or side button on Android": "Radirka ali stranski gumb v Androidu"
+  "{{count}} highlights deleted_other": "Izbrisanih {{count}} označb"
 }

@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "A hangoskönyv formátuma nem játszható le ezen az eszközön",
   "Highlights with notes are kept": "A jegyzettel ellátott kiemelések megmaradnak",
   "{{count}} highlights deleted_one": "{{count}} kiemelés törölve",
-  "{{count}} highlights deleted_other": "{{count}} kiemelés törölve",
-  "Erase Highlights with Pen": "Kiemelések törlése tollal",
-  "Eraser, or side button on Android": "Radír vagy oldalsó gomb (Android)"
+  "{{count}} highlights deleted_other": "{{count}} kiemelés törölve"
 }

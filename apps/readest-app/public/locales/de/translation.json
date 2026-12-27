@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "Das Format des Hörbuchs kann auf diesem Gerät nicht abgespielt werden",
   "Highlights with notes are kept": "Markierungen mit Notizen bleiben erhalten",
   "{{count}} highlights deleted_one": "{{count}} Markierung gelöscht",
-  "{{count}} highlights deleted_other": "{{count}} Markierungen gelöscht",
-  "Erase Highlights with Pen": "Markierungen mit dem Stift löschen",
-  "Eraser, or side button on Android": "Radierer oder Seitentaste (Android)"
+  "{{count}} highlights deleted_other": "{{count}} Markierungen gelöscht"
 }

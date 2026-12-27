@@ -18,13 +18,11 @@ const h = vi.hoisted(() => ({
     copyToNotebook: false,
     rtl: false,
     vertical: false,
-    penErasesHighlights: false,
   },
   view: { addAnnotation: vi.fn() },
   saveConfig: vi.fn(),
   onLoad: null as null | ((event: Event) => void),
   erase: null as null | ((values: string[]) => void),
-  isEnabled: null as null | (() => boolean),
 }));
 
 const settings = {
@@ -197,12 +195,8 @@ vi.mock('@/app/reader/components/annotator/ImportAnnotationsDialog', () => ({
 }));
 
 vi.mock('@/app/reader/utils/penEraser', () => ({
-  watchPenEraser: (
-    _doc: Document,
-    options: { isEnabled: () => boolean; onErase: (values: string[]) => void },
-  ) => {
+  watchPenEraser: (_doc: Document, options: { onErase: (values: string[]) => void }) => {
     h.erase = options.onErase;
-    h.isEnabled = options.isEnabled;
   },
 }));
 
@@ -299,13 +293,6 @@ describe('erasing highlights with the pen', () => {
 
     const live = h.config.booknotes.filter((n) => !n.deletedAt);
     expect(live.map((n) => n.text)).toEqual(['noted', 'again', 'two']);
-  });
-
-  test('follows the setting while the book is open', () => {
-    expect(h.isEnabled!()).toBe(false);
-    h.viewSettings.penErasesHighlights = true;
-    expect(h.isEnabled!()).toBe(true);
-    h.viewSettings.penErasesHighlights = false;
   });
 
   test('says why a highlight with a note stays', () => {

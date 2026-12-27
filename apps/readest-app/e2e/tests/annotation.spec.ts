@@ -319,7 +319,6 @@ test.describe('Annotation', () => {
     openBook,
   }) => {
     const reader = await openBook();
-    await reader.setPenErasesHighlights(true);
     await reader.selectText();
     await reader.highlightSelection();
     await reader.dismissPopup();
@@ -340,27 +339,19 @@ test.describe('Annotation', () => {
     await expect(reader.annotationItems).toHaveCount(1);
   });
 
-  for (const { tip, erases } of [
-    { tip: 'nib', erases: true },
-    { tip: 'eraser', erases: false },
-  ] as const) {
-    test(`the same stroke with the ${tip} turns the page when erasing is ${erases ? 'on' : 'off'}`, async ({
-      openBook,
-    }) => {
-      const reader = await openBook();
-      if (erases) await reader.setPenErasesHighlights(true);
-      await reader.selectText();
-      await reader.highlightSelection();
-      await reader.dismissPopup();
-      const location = await reader.locationFraction();
+  test('the same stroke with the nib turns the page', async ({ openBook }) => {
+    const reader = await openBook();
+    await reader.selectText();
+    await reader.highlightSelection();
+    await reader.dismissPopup();
+    const location = await reader.locationFraction();
 
-      await reader.strokeHighlight(tip);
+    await reader.strokeHighlight('nib');
 
-      await expect.poll(() => reader.locationFraction()).toBeGreaterThan(location);
-      await reader.openAnnotationsTab();
-      await expect(reader.annotationItems).toHaveCount(1);
-    });
-  }
+    await expect.poll(() => reader.locationFraction()).toBeGreaterThan(location);
+    await reader.openAnnotationsTab();
+    await expect(reader.annotationItems).toHaveCount(1);
+  });
 
   test('adds a note to the selected text', async ({ openBook }) => {
     const reader = await openBook();

@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "قالب کتاب صوتی در این دستگاه قابل پخش نیست",
   "Highlights with notes are kept": "برجسته‌های دارای یادداشت نگه داشته می‌شوند",
   "{{count}} highlights deleted_one": "{{count}} برجسته حذف شد",
-  "{{count}} highlights deleted_other": "{{count}} برجسته حذف شد",
-  "Erase Highlights with Pen": "پاک کردن برجسته‌ها با قلم",
-  "Eraser, or side button on Android": "پاک‌کن یا دکمهٔ کناری در اندروید"
+  "{{count}} highlights deleted_other": "{{count}} برجسته حذف شد"
 }

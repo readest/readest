@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "Η μορφή του ηχητικού βιβλίου δεν μπορεί να αναπαραχθεί σε αυτήν τη συσκευή",
   "Highlights with notes are kept": "Οι επισημάνσεις με σημειώσεις διατηρούνται",
   "{{count}} highlights deleted_one": "Διαγράφηκε {{count}} επισήμανση",
-  "{{count}} highlights deleted_other": "Διαγράφηκαν {{count}} επισημάνσεις",
-  "Erase Highlights with Pen": "Διαγραφή επισημάνσεων με τη γραφίδα",
-  "Eraser, or side button on Android": "Γόμα ή πλαϊνό κουμπί στο Android"
+  "{{count}} highlights deleted_other": "Διαγράφηκαν {{count}} επισημάνσεις"
 }

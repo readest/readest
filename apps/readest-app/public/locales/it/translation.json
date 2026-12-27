@@ -3428,7 +3428,5 @@
   "Highlights with notes are kept": "Le evidenziazioni con note vengono mantenute",
   "{{count}} highlights deleted_one": "{{count}} evidenziazione eliminata",
   "{{count}} highlights deleted_many": "{{count}} evidenziazioni eliminate",
-  "{{count}} highlights deleted_other": "{{count}} evidenziazioni eliminate",
-  "Erase Highlights with Pen": "Cancella evidenziazioni con la penna",
-  "Eraser, or side button on Android": "Gomma o pulsante laterale su Android"
+  "{{count}} highlights deleted_other": "{{count}} evidenziazioni eliminate"
 }

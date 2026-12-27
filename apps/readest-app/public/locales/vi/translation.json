@@ -3262,7 +3262,5 @@
   "The audiobook's length doesn't match this book's narration": "Thời lượng sách nói không khớp với lời kể của sách này",
   "The audiobook's format can't be played on this device": "Không thể phát định dạng của sách nói trên thiết bị này",
   "Highlights with notes are kept": "Các đánh dấu có ghi chú được giữ lại",
-  "{{count}} highlights deleted_other": "Đã xóa {{count}} đánh dấu",
-  "Erase Highlights with Pen": "Xóa đánh dấu bằng bút",
-  "Eraser, or side button on Android": "Đầu tẩy, hoặc nút bên trên Android"
+  "{{count}} highlights deleted_other": "Đã xóa {{count}} đánh dấu"
 }

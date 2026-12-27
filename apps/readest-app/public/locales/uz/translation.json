@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "Audiokitob formatini ushbu qurilmada ijro etib boʻlmaydi",
   "Highlights with notes are kept": "Eslatmali belgilashlar saqlab qolinadi",
   "{{count}} highlights deleted_one": "{{count}} ta belgilash oʻchirildi",
-  "{{count}} highlights deleted_other": "{{count}} ta belgilash oʻchirildi",
-  "Erase Highlights with Pen": "Belgilashlarni qalam bilan oʻchirish",
-  "Eraser, or side button on Android": "Oʻchirgʻich yoki Androidʼda yon tugma"
+  "{{count}} highlights deleted_other": "{{count}} ta belgilash oʻchirildi"
 }

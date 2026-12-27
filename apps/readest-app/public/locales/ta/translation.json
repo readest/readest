@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "ஆடியோபுக்கின் வடிவத்தை இந்தச் சாதனத்தில் இயக்க முடியாது",
   "Highlights with notes are kept": "குறிப்புகள் உள்ள சிறப்பம்சங்கள் வைத்திருக்கப்படும்",
   "{{count}} highlights deleted_one": "{{count}} சிறப்பம்சம் நீக்கப்பட்டது",
-  "{{count}} highlights deleted_other": "{{count}} சிறப்பம்சங்கள் நீக்கப்பட்டன",
-  "Erase Highlights with Pen": "பேனாவால் சிறப்பம்சங்களை அழி",
-  "Eraser, or side button on Android": "அழிப்பான் / Android பக்க பொத்தான்"
+  "{{count}} highlights deleted_other": "{{count}} சிறப்பம்சங்கள் நீக்கப்பட்டன"
 }

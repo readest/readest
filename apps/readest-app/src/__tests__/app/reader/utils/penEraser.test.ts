@@ -40,15 +40,12 @@ describe('watchPenEraser', () => {
   let page: ReturnType<typeof createPage>;
   let nextPage: ReturnType<typeof createPage>;
   const onErase = vi.fn();
-  let isEnabled = true;
   const onPage = vi.fn();
 
   beforeEach(() => {
     page = createPage(0, 0, { a: WORD_A, b: WORD_B });
     nextPage = createPage(1, 400, { c: WORD_A });
-    isEnabled = true;
     watchPenEraser(page.doc, {
-      isEnabled: () => isEnabled,
       getContents: () => [page, nextPage],
       onErase,
     });
@@ -147,16 +144,6 @@ describe('watchPenEraser', () => {
       'pointerup',
       'touchend',
     ]);
-    expect(onErase).not.toHaveBeenCalled();
-  });
-
-  test('with the setting off, the page gets the stroke as before', () => {
-    isEnabled = false;
-    const down = fire(page.doc, 'pointerdown', 10, 110);
-    fire(page.doc, 'pointermove', 390, 110);
-    fire(page.doc, 'pointerup', 390, 110);
-    expect(onPage.mock.calls.flat()).toEqual(['pointerdown', 'pointermove', 'pointerup']);
-    expect(down.defaultPrevented).toBe(false);
     expect(onErase).not.toHaveBeenCalled();
   });
 

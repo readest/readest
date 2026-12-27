@@ -3428,7 +3428,5 @@
   "Highlights with notes are kept": "Les surlignages avec notes sont conservés",
   "{{count}} highlights deleted_one": "{{count}} surlignage supprimé",
   "{{count}} highlights deleted_many": "{{count}} surlignages supprimés",
-  "{{count}} highlights deleted_other": "{{count}} surlignages supprimés",
-  "Erase Highlights with Pen": "Effacer les surlignages au stylet",
-  "Eraser, or side button on Android": "Gomme ou bouton latéral sur Android"
+  "{{count}} highlights deleted_other": "{{count}} surlignages supprimés"
 }

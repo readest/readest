@@ -3511,7 +3511,5 @@
   "{{count}} highlights deleted_one": "Удалено {{count}} выделение",
   "{{count}} highlights deleted_few": "Удалено {{count}} выделения",
   "{{count}} highlights deleted_many": "Удалено {{count}} выделений",
-  "{{count}} highlights deleted_other": "Удалено {{count}} выделения",
-  "Erase Highlights with Pen": "Стирать выделения пером",
-  "Eraser, or side button on Android": "Ластик или боковая кнопка на Android"
+  "{{count}} highlights deleted_other": "Удалено {{count}} выделения"
 }

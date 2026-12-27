@@ -3511,7 +3511,5 @@
   "{{count}} highlights deleted_one": "Usunięto {{count}} zaznaczenie",
   "{{count}} highlights deleted_few": "Usunięto {{count}} zaznaczenia",
   "{{count}} highlights deleted_many": "Usunięto {{count}} zaznaczeń",
-  "{{count}} highlights deleted_other": "Usunięto {{count}} zaznaczenia",
-  "Erase Highlights with Pen": "Usuwanie zaznaczeń rysikiem",
-  "Eraser, or side button on Android": "Gumka lub boczny przycisk (Android)"
+  "{{count}} highlights deleted_other": "Usunięto {{count}} zaznaczenia"
 }

@@ -3428,7 +3428,5 @@
   "Highlights with notes are kept": "Los resaltados con notas se conservan",
   "{{count}} highlights deleted_one": "{{count}} resaltado eliminado",
   "{{count}} highlights deleted_many": "{{count}} resaltados eliminados",
-  "{{count}} highlights deleted_other": "{{count}} resaltados eliminados",
-  "Erase Highlights with Pen": "Borrar resaltados con el lápiz",
-  "Eraser, or side button on Android": "Borrador o botón lateral en Android"
+  "{{count}} highlights deleted_other": "{{count}} resaltados eliminados"
 }

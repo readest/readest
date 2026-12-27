@@ -44,11 +44,9 @@ const isPenUp = (ev: PointerEvent & Partial<TouchEvent>) =>
 export const watchPenEraser = (
   doc: Document,
   {
-    isEnabled,
     getContents,
     onErase,
   }: {
-    isEnabled: () => boolean;
     getContents: () => ReturnType<FoliateView['renderer']['getContents']>;
     onErase: (values: string[]) => void;
   },
@@ -86,7 +84,7 @@ export const watchPenEraser = (
     const ev = event as PointerEvent;
     if (stroke && isPenUp(ev)) stroke = null;
     if (!stroke && (ev.type === 'pointerdown' || ev.type === 'pointermove')) {
-      isErasing = ev.type === 'pointerdown' && isEraserContact(ev) && isEnabled();
+      isErasing = ev.type === 'pointerdown' && isEraserContact(ev);
       if (isErasing) {
         const last = { x: ev.clientX, y: ev.clientY };
         stroke = { pointerId: ev.pointerId, last, values: new Set() };

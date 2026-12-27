@@ -1032,7 +1032,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     detail.doc?.addEventListener('contextmenu', (ev: Event) => handleContextmenu(ev));
 
     watchPenEraser(doc, {
-      isEnabled: () => !!getViewSettings(bookKey)?.penErasesHighlights,
       getContents: () => getView(bookKey)?.renderer.getContents() ?? [],
       onErase: handlePenErase,
     });

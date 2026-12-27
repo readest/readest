@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "ශ්‍රව්‍ය පොතේ ආකෘතිය මෙම උපාංගයේ වාදනය කළ නොහැක",
   "Highlights with notes are kept": "සටහන් සහිත ඉස්මතු කිරීම් තබා ගනී",
   "{{count}} highlights deleted_one": "ඉස්මතු කිරීම් {{count}}ක් මකා දමන ලදී",
-  "{{count}} highlights deleted_other": "ඉස්මතු කිරීම් {{count}}ක් මකා දමන ලදී",
-  "Erase Highlights with Pen": "පෑනෙන් ඉස්මතු කිරීම් මකන්න",
-  "Eraser, or side button on Android": "මකනය, හෝ Android හි පැති බොත්තම"
+  "{{count}} highlights deleted_other": "ඉස්මතු කිරීම් {{count}}ක් මකා දමන ලදී"
 }

@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "De indeling van het luisterboek kan niet op dit apparaat worden afgespeeld",
   "Highlights with notes are kept": "Markeringen met notities blijven behouden",
   "{{count}} highlights deleted_one": "{{count}} markering verwijderd",
-  "{{count}} highlights deleted_other": "{{count}} markeringen verwijderd",
-  "Erase Highlights with Pen": "Markeringen wissen met de pen",
-  "Eraser, or side button on Android": "Gum, of de zijknop op Android"
+  "{{count}} highlights deleted_other": "{{count}} markeringen verwijderd"
 }

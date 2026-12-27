@@ -3677,7 +3677,5 @@
   "{{count}} highlights deleted_two": "تم حذف تمييزين",
   "{{count}} highlights deleted_few": "تم حذف {{count}} تمييزات",
   "{{count}} highlights deleted_many": "تم حذف {{count}} تمييزًا",
-  "{{count}} highlights deleted_other": "تم حذف {{count}} تمييز",
-  "Erase Highlights with Pen": "مسح التمييزات بالقلم",
-  "Eraser, or side button on Android": "الممحاة، أو الزر الجانبي على Android"
+  "{{count}} highlights deleted_other": "تم حذف {{count}} تمييز"
 }

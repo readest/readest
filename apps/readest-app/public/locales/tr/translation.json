@@ -3345,7 +3345,5 @@
   "The audiobook's format can't be played on this device": "Sesli kitabın biçimi bu cihazda oynatılamıyor",
   "Highlights with notes are kept": "Notu olan vurgular korunur",
   "{{count}} highlights deleted_one": "{{count}} vurgu silindi",
-  "{{count}} highlights deleted_other": "{{count}} vurgu silindi",
-  "Erase Highlights with Pen": "Vurguları kalemle sil",
-  "Eraser, or side button on Android": "Silgi veya Android’de yan düğme"
+  "{{count}} highlights deleted_other": "{{count}} vurgu silindi"
 }
