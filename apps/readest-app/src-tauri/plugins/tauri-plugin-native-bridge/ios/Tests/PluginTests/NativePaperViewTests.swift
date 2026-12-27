@@ -23,9 +23,9 @@ final class NativePaperViewTests: XCTestCase {
     for key in ["5", "6", "4"] { try view.upload(key, page()) }
     try turn("5", "6", true)
     try view.upload("7", page())
-    XCTAssertEquals(Set(view.keys), ["5", "6", "7"], "forward")
+    XCTAssertEqual(Set(view.keys), ["5", "6", "7"], "forward")
     try turn("6", "5", false)
     try view.upload("4", page())
-    XCTAssertEquals(Set(view.keys), ["4", "5", "6"], "back")
+    XCTAssertEqual(Set(view.keys), ["4", "5", "6"], "back")
   }
 }
