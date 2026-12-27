@@ -268,6 +268,22 @@ describe('saveViewSettings', () => {
     expect(settings).toMatchObject({ globalViewSettings: { defaultFontSize: 24 } });
   });
 
+  // A second change can start meanwhile. A book still without the first one would then be saved
+  // with the old value, as its own.
+  test('a change for all books is in every open book before the first is saved', () => {
+    bookKeys = ['book-1', 'book-2'];
+    getViewSettingsMock.mockImplementation(() => ({ isGlobal: true }));
+    getViewStateMock.mockReturnValue({ isPrimary: true });
+    getConfigMock.mockReturnValue({});
+    saveConfigMock.mockReturnValue(new Promise(() => {}));
+
+    void saveViewSettings(envConfig, 'book-1', 'defaultFontSize', 24);
+
+    expect(setViewSettingsMock.mock.calls).toEqual(
+      bookKeys.map((key) => [key, { isGlobal: true, defaultFontSize: 24 }]),
+    );
+  });
+
   test('refreshes the translation styles of the app document', async () => {
     getViewSettingsMock.mockImplementation(
       () => ({ isGlobal: false, hideEmbeddedTranslation: false }) as Partial<ViewSettings>,
