@@ -82,6 +82,8 @@ vi.mock('@/app/reader/utils/globalAnnotations', () => ({
   removeGlobalAnnotationOverlays: vi.fn(),
 }));
 
+vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveChanged: () => {} }));
+
 import { useNotesSync } from '@/app/reader/hooks/useNotesSync';
 
 const savedNote = (id: string) => {
