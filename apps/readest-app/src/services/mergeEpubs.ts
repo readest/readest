@@ -8,10 +8,12 @@ import {
 } from '@zip.js/zip.js';
 import { EPUB } from 'foliate-js/epub.js';
 import { ImportError } from '@/services/errors';
-import type { Book } from '@/types/book';
+import type { Book, BookNote } from '@/types/book';
+import type { SystemSettings } from '@/types/settings';
 import type { AppService } from '@/types/system';
 import type { ClosableFile } from '@/utils/file';
-import { stubTranslation as _ } from '@/utils/misc';
+import { md5 } from '@/utils/md5';
+import { stubTranslation as _, uniqueId } from '@/utils/misc';
 import { configureZip } from '@/utils/zip';
 
 const mime = 'application/epub+zip';
@@ -21,7 +23,7 @@ const container = (
   <rootfiles><rootfile full-path="${id}.opf" media-type="application/oebps-package+xml"/></rootfiles>
 </container>`;
 
-type Link = { label: string; href: string; subitems?: Link[]; type?: string[] };
+type Link = { label: string; href: string | null; subitems?: Link[]; type?: string[] };
 
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
@@ -38,7 +40,7 @@ function navList(doc: Document, type: string) {
   return list;
 }
 
-function addNcx(list: Element, links: Link[], linkTo: (href: string) => string) {
+function addNcx(list: Element, links: Link[], linkTo: (href: string | null) => string) {
   const element = (name: string) => list.ownerDocument.createElementNS(list.namespaceURI, name);
   for (const { label, href, subitems } of links) {
     const point = element('navPoint');
@@ -55,7 +57,7 @@ function addNcx(list: Element, links: Link[], linkTo: (href: string) => string) 
   }
 }
 
-function addLinks(list: Element, links: Link[], linkTo: (href: string) => string) {
+function addLinks(list: Element, links: Link[], linkTo: (href: string | null) => string) {
   for (const { label, href, subitems, type } of links) {
     const li = list.ownerDocument.createElementNS(list.namespaceURI, 'li');
     const link = list.ownerDocument.createElementNS(list.namespaceURI, href ? 'a' : 'span');
@@ -72,7 +74,49 @@ function addLinks(list: Element, links: Link[], linkTo: (href: string) => string
   }
 }
 
-export async function mergeEpubs(appService: AppService, books: Book[]): Promise<File> {
+/**
+ * A book's bookmarks, highlights, drawings and form answers, moved to where its
+ * sections are in the merged book: after `offset` others. What was derived from
+ * the old place (pages, other readers' positions) is left for the reader to work
+ * out again. The notebook isn't at a place in the book, and stays with it.
+ */
+function moveNotes(notes: BookNote[], offset: number): BookNote[] {
+  const move = (cfi: string) =>
+    cfi.replace(
+      /^epubcfi\(\/\d+\/(\d+)(\[[^\]]*\])?/,
+      (_match, step) => `epubcfi(/6/${Number(step) + offset * 2}`,
+    );
+  return notes
+    .filter((note) => note.cfi && !note.deletedAt && note.type !== 'notebook')
+    .map((note) => {
+      const cfi = move(note.cfi);
+      return {
+        ...note,
+        // Two of the books can hold the same note: copies of one book sync theirs.
+        // A form answer's id is made from its place (see withFormValue).
+        id: note.type === 'form' ? `form-${md5(cfi)}` : uniqueId(),
+        cfi,
+        ...(note.ink && {
+          ink: note.ink.map((stroke) =>
+            stroke.anchor ? { ...stroke, anchor: move(stroke.anchor) } : stroke,
+          ),
+        }),
+        bookHash: undefined,
+        metaHash: undefined,
+        page: undefined,
+        xpointer0: undefined,
+        xpointer1: undefined,
+        crosspoint: undefined,
+      };
+    });
+}
+
+/** One EPUB of several, in their order, and the notes of each at their new places. */
+export async function mergeEpubs(
+  appService: AppService,
+  books: Book[],
+  settings: SystemSettings,
+): Promise<{ file: File; booknotes: BookNote[] }> {
   if (books.length < 2 || books.some((book) => book.format !== 'EPUB'))
     throw new Error('Select at least two EPUBs');
   await configureZip();
@@ -105,7 +149,7 @@ export async function mergeEpubs(appService: AppService, books: Book[]): Promise
      </html>`,
     'application/xhtml+xml',
   );
-  const titles: string[] = [];
+  const booknotes: BookNote[] = [];
   const fields = new Set<string>();
   const spine = opf.querySelector('spine')!;
   let rtl = false;
@@ -169,8 +213,8 @@ export async function mergeEpubs(appService: AppService, books: Book[]): Promise
       if (!legacy && !i && direction) spine.setAttribute('page-progression-direction', direction);
       else if (spine.getAttribute('page-progression-direction') !== direction)
         spine.removeAttribute('page-progression-direction');
-      const title = source.querySelector('metadata > title')?.textContent?.trim() || file.name;
-      titles.push(title);
+      const config = await appService.loadBookConfig(sourceBook, settings);
+      booknotes.push(...moveNotes(config.booknotes ?? [], spine.childElementCount));
       for (const field of source.querySelectorAll('metadata > creator, metadata > language')) {
         const key = field.localName + ':' + field.textContent;
         if (fields.has(key)) continue;
@@ -184,26 +228,33 @@ export async function mergeEpubs(appService: AppService, books: Book[]): Promise
       }
       // Keep each book's directory tree intact so chapter, image and CSS links still resolve.
       const prefix = `b${i + 1}`;
+      const copied = new Set<string>();
       for (const item of source.querySelectorAll('manifest > item')) {
         if (item.getAttribute('media-type') === 'application/x-dtbncx+xml') continue;
-        const entry = book.entries.get(resources.getItemByID(item.id).href);
-        if (!entry || /(^|\/)\.\.(\/|$)|^\/|\\/.test(entry.filename))
+        const { href } = resources.getItemByID(item.id);
+        const entry = book.entries.get(href);
+        const path: string = entry?.filename ?? href;
+        if (/(^|\/)\.\.(\/|$)|^\/|\\/.test(path))
           throw new ImportError(_('The book file is corrupted'));
-        const { filename: path, compressionMethod, signature, uncompressedSize } = entry;
-        const data = await entry.getData(new BlobWriter(), { passThrough: true });
-        await output.add(prefix + '/' + path, new BlobReader(data), {
-          passThrough: true,
-          compressionMethod,
-          signature,
-          uncompressedSize,
-        });
+        // A package can list a file twice, or one it doesn't have: such books read fine.
+        if (entry && !copied.has(path)) {
+          copied.add(path);
+          const { compressionMethod, signature, uncompressedSize } = entry;
+          const data = await entry.getData(new BlobWriter(), { passThrough: true });
+          await output.add(prefix + '/' + path, new BlobReader(data), {
+            passThrough: true,
+            compressionMethod,
+            signature,
+            uncompressedSize,
+          });
+        }
         const isCover =
           !hasCover &&
           resources.cover?.id === item.id &&
           /^image\//.test(resources.cover.mediaType);
         if (isCover) hasCover = true;
         item.id = prefix + '-' + item.id;
-        item.setAttribute('href', prefix + '/' + encodePath(path));
+        if (!book.isExternal(href)) item.setAttribute('href', prefix + '/' + encodePath(path));
         if (item.hasAttribute('fallback'))
           item.setAttribute('fallback', prefix + '-' + item.getAttribute('fallback'));
         const properties =
@@ -227,13 +278,14 @@ export async function mergeEpubs(appService: AppService, books: Book[]): Promise
         spine.append(ref);
       }
       // Foliate resolves paths to ZIP names but keeps a filename's # escaped.
-      const linkTo = (href: string) => {
+      const linkTo = (href: string | null) => {
+        if (!href) return '';
         const hash = href.indexOf('#');
         const path = hash < 0 ? href : href.slice(0, hash);
         const fragment = hash < 0 ? '' : encodeURI(href.slice(hash));
         return prefix + '/' + encodePath(book.entries.get(path)?.filename ?? path) + fragment;
       };
-      const links = [{ label: title, href: sections[0].id, subitems: book.toc }];
+      const links = [{ label: sourceBook.title, href: sections[0].id, subitems: book.toc }];
       if (legacy) addNcx(nav.querySelector('navMap')!, links, linkTo);
       else addLinks(navList(nav, 'toc'), links, linkTo);
       // The collection starts at the first book's cover and start of text.
@@ -271,7 +323,7 @@ export async function mergeEpubs(appService: AppService, books: Book[]): Promise
       await Promise.all([reader.close(), (file as ClosableFile).close?.()]);
     }
   }
-  const title = titles.join(' + ');
+  const title = books.map((book) => book.title).join(' + ');
   opf.querySelector('title')!.textContent = title;
   nav.querySelector('title, docTitle > text')!.textContent = title;
   const serializer = new XMLSerializer();
@@ -280,5 +332,5 @@ export async function mergeEpubs(appService: AppService, books: Book[]): Promise
     spine.hasAttribute('toc') ? 'toc.ncx' : 'nav.xhtml',
     new TextReader(serializer.serializeToString(nav)),
   );
-  return new File([await output.close()], `${id}.epub`, { type: mime });
+  return { file: new File([await output.close()], `${id}.epub`, { type: mime }), booknotes };
 }

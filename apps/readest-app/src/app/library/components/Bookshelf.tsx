@@ -1482,13 +1482,8 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           audioPremium={!canDownloadAudio}
           onSend={sendSelectedBook}
           onPack={handlePackSelectedBooks}
-          onMerge={
-            onMergeBooks &&
-            selectedEpubs.length > 1 &&
-            selectedEpubs.length === selectedBooks.length
-              ? () => onMergeBooks(selectedEpubs)
-              : undefined
-          }
+          onMerge={onMergeBooks && (() => onMergeBooks(selectedEpubs))}
+          canMerge={selectedEpubs.length > 1 && selectedEpubs.length === selectedBooks.length}
           onDelete={deleteSelectedBooks}
           onCancel={() => handleSetSelectMode(false)}
         />

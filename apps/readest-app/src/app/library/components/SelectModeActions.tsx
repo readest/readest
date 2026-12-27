@@ -52,6 +52,8 @@ interface SelectModeActionsProps {
   onSendNearby?: () => void;
   onPack?: () => void;
   onMerge?: () => void;
+  // False unless the selection is two or more books, all of them EPUBs.
+  canMerge?: boolean;
   onDelete: () => void;
   onCancel: () => void;
   // Reports the popup's rendered height (including its safe-area padding) so the
@@ -78,6 +80,7 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
   onSendNearby,
   onPack,
   onMerge,
+  canMerge = false,
   onDelete,
   onCancel,
   onHeightChange,
@@ -234,8 +237,12 @@ const SelectModeActions: React.FC<SelectModeActionsProps> = ({
         {onMerge && (
           <button
             onClick={onMerge}
+            disabled={!canMerge}
             title={_('Merge EPUBs in selection order')}
-            className='flex min-h-11 min-w-11 flex-col items-center justify-center gap-1'
+            className={clsx(
+              'flex flex-col items-center justify-center gap-1',
+              !canMerge && 'btn-disabled opacity-50',
+            )}
           >
             <MdOutlineQueue />
             <div>{_('Merge')}</div>

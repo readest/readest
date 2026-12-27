@@ -1,9 +1,10 @@
-import type { Book, BookLookupIndex } from '@/types/book';
+import type { Book, BookLookupIndex, BookNote } from '@/types/book';
 import type { AppService, OsPlatform } from '@/types/system';
 import type { SystemSettings } from '@/types/settings';
 import { transferManager } from '@/services/transferManager';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { normalizeFilePathForIndex } from '@/services/bookService';
+import { INIT_BOOK_CONFIG } from '@/utils/book';
 import { isContentURI, isValidURL } from '@/utils/misc';
 import { isPseStreamFileName } from '@/services/opds/pseStream';
 
@@ -35,6 +36,8 @@ export interface IngestFileOptions {
   /** Collection to place the book in. */
   groupId?: string;
   groupName?: string;
+  /** Notes a new book starts with, such as those of the books it was merged from. */
+  booknotes?: BookNote[];
   /** Tag parsed from a Send-to-Readest email subject (`#scifi`). */
   subjectTag?: string;
   /** Upload to the cloud even when the user has turned off book sync. */
@@ -211,6 +214,15 @@ export async function ingestFile(
     inPlace,
   });
   if (!book) return null;
+
+  if (opts.booknotes?.length) {
+    // The notes are older than the last sync, but new to this book: push them all.
+    await appService.saveBookConfig(book, {
+      ...INIT_BOOK_CONFIG,
+      lastSyncedAtNotes: 0,
+      booknotes: opts.booknotes,
+    });
+  }
 
   // Tri-state: undefined leaves whatever group the existing
   // (deduped) book already had untouched; an explicit string —

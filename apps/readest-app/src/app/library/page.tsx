@@ -9,7 +9,7 @@ import { useState, useRef, useEffect, Suspense, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { ReadonlyURLSearchParams, useSearchParams } from 'next/navigation';
 
-import { Book, BooksGroup, type LibrarySearchConfig } from '@/types/book';
+import { Book, type BookNote, BooksGroup, type LibrarySearchConfig } from '@/types/book';
 import { AppService, DeleteAction } from '@/types/system';
 import {
   buildBookLookupIndex,
@@ -238,6 +238,8 @@ const LibraryPageWithSearchParams = () => {
   const searchParams = useSearchParams();
   return <LibraryPageContent searchParams={searchParams} />;
 };
+
+type ImportFile = SelectedFile & { booknotes?: BookNote[] };
 
 const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchParams | null }) => {
   const router = useAppRouter();
@@ -993,7 +995,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   }, [demoBooks, libraryLoaded]);
 
   const importBooks = (
-    files: SelectedFile[],
+    files: ImportFile[],
     groupId?: string,
     options: { silent?: boolean; skipped?: string[] } = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> =>
@@ -1003,7 +1005,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     enqueueImportRun(() => importBooksRun(files, groupId, options));
 
   const importBooksRun = async (
-    files: SelectedFile[],
+    files: ImportFile[],
     groupId?: string,
     options: { silent?: boolean; skipped?: string[] } = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> => {
@@ -1043,7 +1045,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
     // A pack expands into its books, which land in their own groups unless the
     // import already targets a group.
-    const effectiveFiles: (SelectedFile & { packGroupName?: string })[] = [];
+    const effectiveFiles: (ImportFile & { packGroupName?: string })[] = [];
     for (const selectedFile of files) {
       const fileName = selectedFile.name || selectedFile.file?.name || selectedFile.path || '';
       if (appService && isReadestPackFile(fileName)) {
@@ -1116,6 +1118,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             retired,
             groupId: resolvedGroupId,
             groupName: resolvedGroupName,
+            booknotes: selectedFile.booknotes,
           },
           { appService, settings: liveSettings, isLoggedIn: !!user, appBooksPrefix },
         );
@@ -1487,8 +1490,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     setLoading(true);
     try {
       const { mergeEpubs } = await import('@/services/mergeEpubs');
-      const file = await mergeEpubs(appService, books);
-      const { importedCount } = await importBooks([{ file }], getImportTargetGroupId());
+      const merged = await mergeEpubs(appService, books, useSettingsStore.getState().settings);
+      const { importedCount } = await importBooks([merged], getImportTargetGroupId());
       if (importedCount) handleSetSelectMode(false);
     } catch (error) {
       console.error('Failed to merge EPUBs:', error);
