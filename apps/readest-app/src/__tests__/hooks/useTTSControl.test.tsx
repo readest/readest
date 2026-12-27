@@ -341,9 +341,14 @@ vi.mock('@/utils/ssml', async (importOriginal) => ({
   parseSSMLLang: (await importOriginal<typeof import('@/utils/ssml')>()).parseSSMLLang,
 }));
 
-vi.mock('@/utils/throttle', () => ({
-  throttle: <T extends (...args: unknown[]) => unknown>(fn: T) => fn,
-}));
+const throttling = vi.hoisted(() => ({ real: false }));
+vi.mock('@/utils/throttle', async (importOriginal) => {
+  const { throttle } = await importOriginal<typeof import('@/utils/throttle')>();
+  return {
+    throttle: <T extends (...args: unknown[]) => void>(fn: T, delay: number) =>
+      throttling.real ? throttle(fn, delay) : fn,
+  };
+});
 
 vi.mock('@/utils/cfi', () => ({
   isCfiInLocation: () => false,
@@ -4037,6 +4042,35 @@ describe('useTTSControl narration that cannot be used (#9711)', () => {
       for (let i = 0; i < 10; i++) await Promise.resolve();
     });
     expect(controller.setVoice.mock.calls).toEqual([['en-US-AvaNeural', 'en']]);
+  });
+
+  // Voice changes run at most once every 3 s: a second pick waits its turn.
+  it('keeps a voice picked during the retry that is still waiting its turn', async () => {
+    throttling.real = true;
+    try {
+      narrationState.problem = 'abs-unreachable';
+      render(<ApiHarness />);
+      const controller = await start();
+      let answer = (_found: boolean) => {};
+      controller.retryNarration.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      vi.useFakeTimers();
+      await act(async () => {
+        hookApi!.handleSetVoice('en-US-AriaNeural', 'en');
+      });
+      await pressRetry();
+      await act(async () => {
+        hookApi!.handleSetVoice('en-US-AvaNeural', 'en');
+        answer(true);
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(controller.setVoice.mock.calls).toEqual([
+        ['en-US-AriaNeural', 'en'],
+        ['en-US-AvaNeural', 'en'],
+      ]);
+    } finally {
+      vi.useRealTimers();
+      throttling.real = false;
+    }
   });
 
   // No retry can fix these, and the reader may well leave the book as it is.

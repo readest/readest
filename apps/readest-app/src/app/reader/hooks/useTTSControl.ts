@@ -1667,9 +1667,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // eslint-disable-next-line react-hooks/exhaustive-deps
   // `resume`: read on with the new voice even though reading is stopped (a
   // voice preview stopped it).
-  const handleSetVoice = useCallback(
+  const applyVoice = useCallback(
     throttle(async (voice: string, lang: string, resume?: boolean) => {
-      voicePickRef.current++;
       const ttsController = ttsControllerRef.current;
       if (ttsController) {
         if (ttsController.state === 'playing' || resume) {
@@ -1693,6 +1692,12 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     }, 3000),
     [],
   );
+
+  const handleSetVoice = (voice: string, lang: string, resume?: boolean) => {
+    // Counted now: the throttle may hold the change back for up to 3 s.
+    voicePickRef.current++;
+    applyVoice(voice, lang, resume);
+  };
 
   const handleGetVoices = async (
     lang: string,
