@@ -134,9 +134,13 @@ export const useLinkedFonts = () => {
       }
     };
     const retry = () => {
+      let changed = false;
       for (const [path, font] of next) {
-        if (font.unavailable && !pending.has(path)) next.set(path, { ...font, unavailable: false });
+        if (!font.unavailable || pending.has(path)) continue;
+        next.set(path, { ...font, unavailable: false });
+        changed = true;
       }
+      if (changed) publish();
       start();
     };
     retry();

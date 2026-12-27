@@ -396,10 +396,12 @@ describe('CustomFonts import', () => {
           .map((f) => f.path),
       ).toEqual(paths.slice(1, 4));
       expect(linked().at(-1)?.unavailable).toBe(true);
-      await act(async () => {
-        window.dispatchEvent(new Event('focus'));
-      });
+      const retry = Promise.withResolvers<File>();
+      openFile.mockReturnValueOnce(retry.promise);
+      fireEvent.focus(window);
       expect(openFile).toHaveBeenCalledTimes(6);
+      expect(linked().at(-1)?.unavailable).toBe(false);
+      await act(async () => retry.resolve(file));
       expect(linked().every((f) => f.loaded)).toBe(true);
     } finally {
       vi.useRealTimers();
