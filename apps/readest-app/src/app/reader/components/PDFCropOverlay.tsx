@@ -214,8 +214,6 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
       stored.right < EPSILON &&
       stored.bottom < EPSILON &&
       stored.left < EPSILON;
-    // Saved along with the crop: two saves at once could end in either order.
-    if (viewSettings) viewSettings.trimPDFMargins = false;
     saveViewSettings(
       envConfig,
       bookKey,
@@ -225,7 +223,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
       false,
     );
     onClose();
-  }, [bookKey, box, envConfig, mirror, onClose, pageIndex, viewSettings]);
+  }, [bookKey, box, envConfig, mirror, onClose, pageIndex]);
 
   const dialogRef = useKeyDownActions({ onCancel: onClose, onConfirm: handleApply });
 
@@ -310,14 +308,14 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
       aria-modal='true'
       aria-label={_('Edit Crop Area')}
       data-capture-blocking-overlay='true'
-      className='no-context-menu bg-base-200/95 eink:bg-base-100 absolute inset-0 z-50 flex flex-col outline-hidden select-none'
+      className='no-context-menu bg-base-200 eink:bg-base-100 absolute inset-0 z-50 flex flex-col outline-hidden select-none'
       style={{
         paddingTop: hasSafeArea ? `${gridInsets.top}px` : '0px',
         paddingBottom: hasSafeArea ? `${gridInsets.bottom * 0.33}px` : '0px',
         ...getHorizontalInsetStyle(gridInsets, isIPhoneDuo),
       }}
     >
-      <div className='eink-bordered bg-base-100/95 border-base-200 flex shrink-0 items-center justify-between gap-2 border-b px-2 py-1.5 sm:px-4'>
+      <div className='eink-bordered bg-base-100 border-base-200 flex shrink-0 items-center justify-between gap-2 border-b px-2 py-1.5 sm:px-4'>
         <button
           type='button'
           aria-label={_('Back')}
@@ -468,7 +466,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
       </div>
 
       <div className='clear-navigation-buttons flex shrink-0 items-center justify-center px-4 pb-3 pt-1'>
-        <div className='eink-bordered bg-base-100/95 border-base-200 flex items-center gap-2 rounded-full border px-3 py-1 sm:gap-3 sm:px-4'>
+        <div className='eink-bordered bg-base-100 border-base-200 flex items-center gap-2 rounded-full border px-3 py-1 sm:gap-3 sm:px-4'>
           <button
             type='button'
             role='checkbox'

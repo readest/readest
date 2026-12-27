@@ -137,7 +137,6 @@ describe('PDFCropOverlay (#4021)', () => {
     expect(saved.enabled).toBe(true);
     expect(saved.left).toBeCloseTo(0.2);
     expect(saved.right).toBeCloseTo(0.1);
-    expect(mockViewSettings.trimPDFMargins).toBe(false);
   });
 
   it('resets the box without closing, and cancels without saving', async () => {
@@ -260,29 +259,19 @@ describe('PDFCropOverlay (#4021)', () => {
     expect(autoDetect.disabled).toBe(false);
   });
 
-  it('shows the whole page after Reset, also when margins were trimmed', async () => {
+  it.each([
+    ['a crop', () => {}, true],
+    ['Reset', () => fireEvent.click(screen.getByRole('button', { name: 'Reset' })), false],
+  ])('leaves trimming on when %s is applied', async (_name, change, enabled) => {
     mockViewSettings.trimPDFMargins = true;
     renderOverlay();
     await waitFor(() => expect(mockMeasurePreviewInsets).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    change();
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
-    expect(mockSaveViewSettings.mock.calls[0]![3]).toMatchObject({ enabled: false });
-    expect(mockViewSettings.trimPDFMargins).toBe(false);
-  });
-
-  // Each save writes the whole config: of two at once, the first could end last.
-  it('saves the crop and the end of trimming at once', async () => {
-    mockViewSettings.trimPDFMargins = true;
-    renderOverlay();
-    await waitFor(() => expect(mockMeasurePreviewInsets).toHaveBeenCalledOnce());
-    let trimmed = true;
-    mockSaveViewSettings.mockImplementationOnce(async () => {
-      trimmed = mockViewSettings.trimPDFMargins;
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
-    expect(trimmed).toBe(false);
     expect(mockSaveViewSettings.mock.calls.map((c) => c[2])).toEqual(['pdfCrop']);
+    expect(mockSaveViewSettings.mock.calls[0]![3]).toMatchObject({ enabled });
+    expect(mockViewSettings.trimPDFMargins).toBe(true);
   });
 
   it('pads horizontal safe-area insets on iPhone Duo only (#6307)', () => {

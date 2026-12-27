@@ -398,7 +398,7 @@ export interface BookStyle {
   transparentImageBackground: boolean;
   applyThemeToPDF: boolean;
   trimPDFMargins: boolean;
-  // Takes the place of trimPDFMargins while enabled.
+  // With trimPDFMargins on too, the margins left inside it are trimmed.
   pdfCrop: PDFCrop;
   contrast: number;
   // What tapping the contrast at 100% goes back to (#9248).

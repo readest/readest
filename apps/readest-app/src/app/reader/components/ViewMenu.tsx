@@ -7,7 +7,7 @@ import { PiGear, PiChartBar, PiCardsThree } from 'react-icons/pi';
 import { TbSunMoon } from 'react-icons/tb';
 import { MdZoomOut, MdZoomIn, MdCheck, MdInfoOutline, MdOutlineSensors } from 'react-icons/md';
 import { MdRemove, MdAdd, MdContrast } from 'react-icons/md';
-import { MdSync, MdSyncProblem, MdCropFree } from 'react-icons/md';
+import { MdSync, MdSyncProblem, MdCrop } from 'react-icons/md';
 import { IoMdExpand } from 'react-icons/io';
 import { IoShareOutline } from 'react-icons/io5';
 import { setReadingStatsDialogVisible } from '@/components/stats/ReadingStatsDialog';
@@ -67,7 +67,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const bookData = useBookData(bookKey)!;
   const trimKey = bookData.book?.format === 'PDF' ? 'trimPDFMargins' : 'trimComicMargins';
   const viewSettings = getViewSettings(bookKey)!;
-  // A crop the reader chose takes the place of trimming a PDF (#4021).
   const pdfCrop = bookData.book?.format === 'PDF' ? viewSettings.pdfCrop : undefined;
   const viewState = getViewState(bookKey);
 
@@ -625,17 +624,10 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
             <MenuItem
               label={_('Trim White Margins')}
               buttonClass='min-h-11'
-              toggled={!!viewSettings[trimKey] || !!pdfCrop?.enabled}
+              toggled={!!viewSettings[trimKey]}
               onClick={() => {
-                if (pdfCrop?.enabled) {
-                  // Saved along with the crop: two saves at once could end in either order.
-                  viewSettings[trimKey] = false;
-                  const crop = { ...pdfCrop, enabled: false };
-                  saveViewSettings(envConfig, bookKey, 'pdfCrop', crop, true, false);
-                } else {
-                  const trim = !viewSettings[trimKey];
-                  saveViewSettings(envConfig, bookKey, trimKey, trim, true, false);
-                }
+                const trim = !viewSettings[trimKey];
+                saveViewSettings(envConfig, bookKey, trimKey, trim, true, false);
               }}
               siblings={
                 pdfCrop && (
@@ -643,10 +635,13 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
                     type='button'
                     aria-label={_('Edit Crop Area')}
                     title={_('Edit Crop Area')}
-                    className='hover:bg-base-300 text-base-content/70 eink:text-base-content mx-1 flex min-h-11 min-w-11 items-center justify-center rounded-md px-2'
+                    className={clsx(
+                      'hover:bg-base-300 text-base-content/70 eink:text-base-content mx-1 flex min-h-11 min-w-11 items-center justify-center rounded-md px-2',
+                      pdfCrop.enabled && 'bg-base-300/75',
+                    )}
                     onClick={openPDFCrop}
                   >
-                    <MdCropFree size={16} />
+                    <MdCrop size={16} />
                   </button>
                 )
               }

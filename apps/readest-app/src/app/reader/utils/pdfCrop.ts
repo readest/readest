@@ -3,7 +3,7 @@ import { getImageMargins } from './imageMargins';
 import type { Crop } from './pageMargins';
 
 /** As with trimming: a lone page number must not need an enormous canvas when zoomed. */
-const MIN_KEPT = 0.25;
+export const MIN_KEPT = 0.25;
 
 /** The insets of the page at `index`: those stored, mirrored on odd pages when asked.
  *  Swapping is its own inverse, so it also turns what a page shows back into what is stored. */

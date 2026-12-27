@@ -5,7 +5,12 @@ import { DocumentLoader } from '@/libs/document';
 import { originalPageRect } from '@/app/reader/utils/pageMargins';
 import { measurePreviewInsets } from '@/app/reader/utils/pdfCrop';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
-import { getPDFPage, LONG_EDGE, withCustomPDFCrop } from '@/app/reader/utils/trimPDFMargins';
+import {
+  getPDFPage,
+  LONG_EDGE,
+  withCustomPDFCrop,
+  withTrimmedPDFMargins,
+} from '@/app/reader/utils/trimPDFMargins';
 import type { PDFCrop } from '@/types/book';
 import type { FoliateView, Renderer } from '@/types/view';
 
@@ -87,6 +92,89 @@ it('shows the chosen area of each page, mirrored on odd pages, with its text ove
       const text = doc.querySelector('.textLayer')!.getBoundingClientRect();
       expect(Math.abs(text.left - canvas.left)).toBeLessThan(1.5);
     }
+  } finally {
+    await Promise.allSettled([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
+    await book.destroy?.();
+  }
+});
+
+/** A PDF of 400×600 pages, each with black boxes given as [x, y from the top, width, height]. */
+const openScan = async (pages: number[][][]) => {
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${3 + 2 * i} 0 R`).join(' ')}] >>`,
+    ...pages.flatMap((boxes, i) => {
+      const ink = boxes.map(([x, y, w, h]) => `${x} ${600 - y! - h!} ${w} ${h} re f`).join('\n');
+      return [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents ${4 + 2 * i} 0 R >>`,
+        `<< /Length ${ink.length} >>\nstream\n${ink}\nendstream`,
+      ];
+    }),
+  ];
+  let pdf = '%PDF-1.7\n';
+  const offsets = objects.map((obj, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+    return at;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return (await new DocumentLoader(new File([pdf], 'scan.pdf', { type: 'application/pdf' })).open())
+    .book;
+};
+
+// A scanner's dark edge hides the white margins from trimming. The area the reader chose
+// leaves it out, on alternate sides, and trimming goes on from there, page by page.
+it('trims the white margins left inside the chosen area', async () => {
+  const book = await openScan([
+    [
+      [0, 0, 20, 600],
+      [120, 100, 180, 350],
+    ],
+    [
+      [380, 0, 20, 600],
+      [100, 200, 160, 200],
+    ],
+    // Nothing but the edge: the area stays as it is.
+    [[0, 0, 20, 600]],
+    // Only a page number, near the bottom of the area.
+    [
+      [380, 0, 20, 600],
+      [190, 550, 10, 10],
+    ],
+  ]);
+  const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
+  renderer = r;
+  r.style.cssText = 'width: 390px; height: 844px';
+  document.body.append(r);
+  const area = { enabled: true, top: 0.05, right: 0.05, bottom: 0.05, left: 0.1, mirror: true };
+  try {
+    await r.open(withTrimmedPDFMargins(book, r, area));
+    const shown = async (index: number) => {
+      await r.goTo({ index });
+      const { doc } = r.getContents().find((content) => content.index === index)!;
+      const { left, top, width, height } = getPDFPage(doc)!.crop!;
+      return [left, top, left + width, top + height];
+    };
+    const near = (actual: number[], expected: number[]) =>
+      expected.forEach((edge, i) => {
+        // Trimming leaves a few pixels of the preview, of which there are 2.56 to a point.
+        expect(Math.abs(actual[i]! - edge), `${actual} for ${expected}`).toBeLessThan(2.5);
+      });
+    near(await shown(0), [120, 100, 300, 450]);
+    near(await shown(1), [100, 200, 260, 400]);
+    near(await shown(2), [40, 30, 380, 570]);
+
+    // A quarter of the page is kept, and nothing from outside the area.
+    const [left, top, right, bottom] = await shown(3);
+    expect(right! - left!).toBeCloseTo(100);
+    expect(bottom! - top!).toBeCloseTo(150);
+    expect(left).toBeGreaterThanOrEqual(20);
+    expect(right).toBeLessThanOrEqual(360);
+    expect(bottom).toBeGreaterThanOrEqual(560);
+    expect(bottom).toBeLessThanOrEqual(570);
   } finally {
     await Promise.allSettled([r.preparePageTurn!(false), r.preparePageTurn!(true)]);
     await book.destroy?.();

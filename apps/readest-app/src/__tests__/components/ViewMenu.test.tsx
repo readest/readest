@@ -435,26 +435,15 @@ describe('ViewMenu custom PDF crop (#4021)', () => {
     expect(mockSaveViewSettings).not.toHaveBeenCalled();
   });
 
-  it('shows Trim White Margins on while a custom crop is active, and clicking the row turns it off', () => {
-    Object.assign(currentViewSettings, {
-      pdfCrop: { ...crop, enabled: true },
-      trimPDFMargins: true,
-    });
+  it('trims the margins inside a crop on and off, and leaves the crop alone', () => {
+    Object.assign(currentViewSettings, { pdfCrop: { ...crop, enabled: true } });
     render(<ViewMenu bookKey='book-1' />);
-    expect(screen.getByRole('menuitem', { name: 'Trim White Margins - ON' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Trim White Margins - OFF' })).toBeTruthy();
 
     fireEvent.click(screen.getByText('Trim White Margins'));
-    expect(mockSaveViewSettings).toHaveBeenCalledWith(
-      {},
-      'book-1',
-      'pdfCrop',
-      { ...crop, enabled: false },
-      true,
-      false,
-    );
-    // Of two saves at once, the first could end last and bring trimming back.
-    expect(mockSaveViewSettings).toHaveBeenCalledOnce();
-    expect(currentViewSettings.trimPDFMargins).toBe(false);
+    expect(mockSaveViewSettings.mock.calls).toEqual([
+      [{}, 'book-1', 'trimPDFMargins', true, true, false],
+    ]);
   });
 });
 

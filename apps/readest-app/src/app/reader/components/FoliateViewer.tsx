@@ -1185,12 +1185,11 @@ const FoliateViewer: React.FC<{
       }
 
       const isPDF = bookData?.book?.format === 'PDF';
-      // A crop the reader chose takes the place of trimming (#4021).
-      const cropPDF = isPDF && viewSettings.pdfCrop?.enabled;
-      const trimPDF = isPDF && !cropPDF && viewSettings.trimPDFMargins;
-      if (cropPDF) withCustomPDFCrop(view, viewSettings.pdfCrop);
+      const crop = isPDF && viewSettings.pdfCrop?.enabled ? viewSettings.pdfCrop : undefined;
+      const trimPDF = isPDF && viewSettings.trimPDFMargins;
+      if (crop && !trimPDF) withCustomPDFCrop(view, crop);
       const { sections } = bookDoc;
-      await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view) : bookDoc);
+      await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view, crop) : bookDoc);
       // make sure we can listen renderer events after opening book
       if (cancelled) {
         view.close();
