@@ -19,9 +19,9 @@ const h = vi.hoisted(() => {
 
   const state = {
     config: { location: 'cfi-loc', updatedAt: 1000 } as {
-      location: string;
+      location?: string;
       updatedAt: number;
-      positionTime?: { location: string; at: number };
+      positionTime?: { location: string; at: number; isFirst?: true };
     },
     progress: { location: 'cfi-loc' } as Progress,
     previewMode: false,
@@ -75,6 +75,7 @@ vi.mock('@/store/settingsStore', () => ({
 
 import { useProgressAutoSave } from '@/app/reader/hooks/useProgressAutoSave';
 import { eventDispatcher } from '@/utils/event';
+import { getPositionTime } from '@/utils/positionTime';
 import { CFI } from '@/libs/document';
 import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 
@@ -339,5 +340,92 @@ describe('useProgressAutoSave', () => {
       location: synced[1],
       positionTime: own,
     });
+  });
+});
+
+test('marks the page a book never read here opens at, until another one is turned to', async () => {
+  const first = 'epubcfi(/6/2!/4,/2,/6)';
+  const next = 'epubcfi(/6/2!/4,/8,/12)';
+  h.state.config = { updatedAt: 0 };
+  h.state.progress = null;
+  const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+  const show = (location: string) => {
+    h.state.config = { ...h.state.config, location };
+    h.state.progress = { location };
+    rerender();
+  };
+  // At once: the first pull can come before the save.
+  show(first);
+  expect(h.state.config.positionTime).toMatchObject({ location: first, isFirst: true });
+  await flushDebouncedSave();
+  expect(h.saveConfigMock.mock.calls.at(-1)?.[2]).toMatchObject({
+    positionTime: { location: first, isFirst: true },
+  });
+
+  for (const location of [next, first]) {
+    show(location);
+    await flushDebouncedSave();
+    expect(h.state.config.positionTime).toEqual({ location, at: expect.any(Number) });
+  }
+});
+
+test('takes that mark off when the reader turns away and back before a save', async () => {
+  const first = 'epubcfi(/6/2!/4,/2,/6)';
+  h.state.config = { updatedAt: 0 };
+  h.state.progress = null;
+  const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+  for (const location of [first, 'epubcfi(/6/2!/4,/8,/12)', first]) {
+    h.state.config = { ...h.state.config, location };
+    h.state.progress = { location };
+    rerender();
+  }
+  await flushDebouncedSave();
+  expect(h.state.config.positionTime).toEqual({ location: first, at: expect.any(Number) });
+});
+
+// KOSync compares it with the time of the server's place (#9374).
+test('gives the first page no time until it is saved', async () => {
+  const first = 'epubcfi(/6/2!/4,/2,/6)';
+  h.state.config = { updatedAt: 0 };
+  h.state.progress = null;
+  const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+  h.state.config = { ...h.state.config, location: first };
+  h.state.progress = { location: first };
+  rerender();
+  expect(getPositionTime(h.state.config)).toBeFalsy();
+  const before = Date.now();
+  await flushDebouncedSave();
+  expect(getPositionTime(h.state.config)).toBeGreaterThanOrEqual(before);
+  expect(h.state.config.positionTime?.isFirst).toBe(true);
+});
+
+// A setting saved, or the book closed, right after it opened.
+test('gives a first page saved without a time the time of its config', () => {
+  const location = 'epubcfi(/6/2!/4,/2,/6)';
+  const positionTime = { location, at: 0, isFirst: true } as const;
+  h.state.config = { updatedAt: 1000, location, positionTime };
+  h.state.progress = { location };
+  renderHook(() => useProgressAutoSave('h1-view1'));
+  expect(h.state.config.positionTime).toEqual({ location, at: 1000, isFirst: true });
+});
+
+test('saves that the mark is off when the reader is back on the saved page', async () => {
+  const first = 'epubcfi(/6/2!/4,/2,/6)';
+  h.state.config = { updatedAt: 0 };
+  h.state.progress = null;
+  const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+  const show = (location: string) => {
+    h.state.config = { ...h.state.config, location };
+    h.state.progress = { location };
+    rerender();
+  };
+  show(first);
+  await flushDebouncedSave();
+  show('epubcfi(/6/2!/4,/8,/12)');
+  show(first);
+  await flushDebouncedSave();
+  expect(h.saveConfigMock.mock.calls.at(-1)?.[2]).toHaveProperty('positionTime', {
+    location: first,
+    at: expect.any(Number),
   });
 });
