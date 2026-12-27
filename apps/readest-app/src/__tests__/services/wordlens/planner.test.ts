@@ -215,6 +215,22 @@ describe('planGlosses vocabulary marks (#6613)', () => {
     expect(planGlosses('the the the', withLemma, o)).toHaveLength(2);
   });
 
+  it('reads words and phrases through their soft hyphens', () => {
+    const text = 'A cryp\u00ADtic ice cre\u00ADam';
+    const cryptic = { start: 2, end: 10, word: 'cryptic', gloss: '晦涩的' };
+    expect(planGlosses(text, withLemma, opts({ learning: [['nemo', '尼莫']] }))).toEqual([cryptic]);
+    expect(planGlosses(text, withLemma, opts({ mastered: ['cryptic'] }))).toEqual([]);
+    expect(
+      planGlosses(text, withLemma, opts({ learning: [['ice cream', '冰淇淋']] })).map((o) => [
+        text.slice(o.start, o.end),
+        o.gloss,
+      ]),
+    ).toEqual([
+      ['cryp\u00ADtic', '晦涩的'],
+      ['ice cre\u00ADam', '冰淇淋'],
+    ]);
+  });
+
   it('hints a Learning phrase as one occurrence with its saved hint (#7325)', () => {
     const text = 'The matter is decreed, Divine aid is at hand.';
     const occ = planGlosses(text, withLemma, opts({ learning: [['matter is decreed', 'test']] }));

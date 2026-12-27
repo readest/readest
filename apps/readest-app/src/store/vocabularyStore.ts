@@ -94,6 +94,9 @@ const keepUnreadableCopy = async (appService: AppService) => {
   }
 };
 
+// Invisible line-break hints that some books have inside most words.
+const withoutSoftHyphens = (text: string) => text.replace(/\u00AD/g, '');
+
 const freshEntry = (word: string, lang: string, key: string, now: number): VocabularyEntry => ({
   id: entryId(lang, key),
   lang,
@@ -153,7 +156,9 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
       if (unsaved) schedulePersist();
     },
 
-    recordLookup: ({ word, lang, occurrence }) => {
+    recordLookup: ({ word: selected, lang, occurrence: found }) => {
+      const word = withoutSoftHyphens(selected);
+      const occurrence = found && { ...found, sentence: withoutSoftHyphens(found.sentence) };
       const key = normalizeWordKey(word);
       if (!key) return;
       const now = Date.now();
@@ -163,7 +168,7 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
     },
 
     isMarked: (word, lang) => {
-      const e = get().entries[entryId(lang, normalizeWordKey(word))];
+      const e = get().entries[entryId(lang, normalizeWordKey(withoutSoftHyphens(word)))];
       return !!e && !e.deletedAt && e.state !== 'none';
     },
 
@@ -247,8 +252,9 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
       const mastered = new Set<string>();
       for (const e of Object.values(get().entries)) {
         if (e.lang !== lang || e.deletedAt) continue;
-        if (e.state === 'learning') learning.set(e.key, e.hint);
-        else if (e.state === 'mastered') mastered.add(e.key);
+        const key = withoutSoftHyphens(e.key);
+        if (e.state === 'learning') learning.set(key, e.hint);
+        else if (e.state === 'mastered') mastered.add(key);
       }
       return { learning, mastered };
     },

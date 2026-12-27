@@ -46,12 +46,14 @@ interface Token {
 }
 
 // Latin/English: Unicode letters with internal apostrophes/hyphens, offsets kept.
+// Soft hyphens, invisible line-break hints, are part of the text but not the word.
 const tokenizeLatin = (text: string): Token[] => {
-  const re = /[\p{L}][\p{L}\p{M}’'-]*/gu;
+  const re = /[\p{L}][\p{L}\p{M}’'\u00AD-]*/gu;
   const tokens: Token[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
-    tokens.push({ word: m[0], start: m.index, end: m.index + m[0].length });
+    const word = m[0].replace(/\u00AD/g, '');
+    tokens.push({ word, start: m.index, end: m.index + m[0].length });
   }
   return tokens;
 };
@@ -110,13 +112,16 @@ const planPhrases = (
   // A token keeps a trailing apostrophe or hyphen (`'ice cream'` → `cream'`);
   // the phrase may end before it, as before a closing quote.
   const ends = new Set(
-    tokens.flatMap((t) => [t.end, t.start + t.word.replace(/[’'-]+$/, '').length]),
+    tokens.flatMap((t) => [t.end, t.end - (t.word.match(/[’'-]+$/)?.[0].length ?? 0)]),
   );
   for (const [key, hint] of marks.learning) {
     if (tokenize(key, opts).length < 2) continue;
     const gloss = learningGloss(hint, source.lookup(key), opts);
     if (!gloss) continue;
-    const words = key.trim().split(/\s+/).map(escapeRegExp);
+    const words = key
+      .trim()
+      .split(/\s+/)
+      .map((word) => [...word].map(escapeRegExp).join('\u00AD?'));
     const re = new RegExp(words.join('\\s+').replace(/'/g, "['’‘]"), 'giu');
     for (let m = re.exec(text); m; m = re.exec(text)) {
       const start = m.index;
