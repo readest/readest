@@ -106,6 +106,7 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
     'existing',
     'new',
     'imported during sync',
+    'imported during refresh',
     'reload before save',
   ])('keeps a page turn while fetching the cover of a book (%s)', async (kind) => {
     const alice = makeBook({
@@ -132,14 +133,20 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
     }
     setLibrary(kind === 'existing' ? [alice, war] : [alice]);
     syncState.syncedBooks = [{ ...war, uploadedAt: 3000, groupId: 'novels', groupUpdatedAt: 3000 }];
+    if (kind === 'imported during refresh') {
+      syncState.syncedBooks.push({ ...alice, uploadedAt: 3000 });
+    }
     appService.downloadBookCovers.mockImplementationOnce(async () => {
-      if (kind === 'imported during sync') setLibrary([alice, { ...war, updatedAt: 4000 }]);
+      if (kind === 'imported during sync' || kind === 'imported during refresh') {
+        setLibrary([alice, { ...war, updatedAt: 4000, coverImageUrl: 'blob:embedded' }]);
+      }
       updateBookProgress(alice.hash, [3, 42], 'reading');
     });
 
     renderHook(() => useBooksSync());
     await flush();
 
+    if (kind === 'imported during refresh') await flush();
     const expected = [
       expect.objectContaining({ hash: alice.hash, progress: [3, 42] }),
       expect.objectContaining({ hash: war.hash, groupId: 'novels', coverImageUrl: 'blob:cover' }),
@@ -152,6 +159,40 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
       await flush();
     }
     expect(appService.saveLibraryBooks).toHaveBeenLastCalledWith(expected, expect.anything());
+  });
+
+  it('keeps the first batch on the shelf when an older library reloads during the second', async () => {
+    // Project Gutenberg editions of the Divine Comedy, 1001 through 1011.
+    const books = Array.from({ length: 11 }, (_, i) =>
+      makeBook({
+        hash: `pg${1001 + i}`,
+        title: 'Divine Comedy',
+        author: 'Dante',
+        uploadedAt: 3000,
+      }),
+    );
+    syncState.syncedBooks = books;
+    const { setLibrary } = useLibraryStore.getState();
+    setLibrary([]);
+    appService.downloadBookCovers
+      .mockImplementationOnce(async () => {})
+      .mockImplementationOnce(async () => {
+        const [first, second] = useLibraryStore.getState().library;
+        setLibrary([
+          { ...first!, progress: [3, 42] },
+          { ...second!, deletedAt: 4000 },
+        ]);
+      });
+
+    renderHook(() => useBooksSync());
+    await flush();
+    await flush();
+
+    const { library } = useLibraryStore.getState();
+    expect(library.map((book) => book.hash)).toEqual(books.map((book) => book.hash));
+    expect(library[0]?.progress).toEqual([3, 42]);
+    expect(library[1]?.deletedAt).toBe(4000);
+    expect(appService.saveLibraryBooks).toHaveBeenLastCalledWith(library, expect.anything());
   });
 
   it('re-pushes a book whose uploadedAt landed while a sync was in flight', async () => {

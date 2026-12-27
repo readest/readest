@@ -287,9 +287,17 @@ export const useBooksSync = () => {
       }
     }
 
+    const pendingCovers = new Set<string>();
     const processOldBook = (oldBook: Book) => {
       const matchingBook = syncedByHash.get(oldBook.hash);
       if (matchingBook) {
+        const refresh = needsCoverRefresh(oldBook, matchingBook);
+        const download = refresh ? downloads.get(oldBook.hash) : undefined;
+        if (refresh && !download) {
+          // Imported during a cover refresh. Fetch its cover before adopting the cloud hash.
+          pendingCovers.add(oldBook.hash);
+          return oldBook;
+        }
         // A newer local copy holds a change the cloud row lacks (an upload
         // that finished while this row's push was in flight): leave it
         // unsynced so the next push carries it. The pull cursor is server
@@ -298,9 +306,6 @@ export const useBooksSync = () => {
           matchingBook.updatedAt >= oldBook.updatedAt
             ? { ...oldBook, ...matchingBook, syncedAt: Date.now() }
             : { ...matchingBook, ...oldBook, syncedAt: null };
-        const download = needsCoverRefresh(oldBook, matchingBook)
-          ? downloads.get(oldBook.hash)
-          : undefined;
         if (download) {
           mergedBook.coverDownloadedAt = download.coverDownloadedAt;
           mergedBook.coverImageUrl = download.coverImageUrl;
@@ -404,7 +409,7 @@ export const useBooksSync = () => {
     // Audiobookshelf server named in its `abs://` filePath.
     const newBooks = cloudBooks.filter(
       (newBook) =>
-        !bookHashesInLibrary.has(newBook.hash) &&
+        (!bookHashesInLibrary.has(newBook.hash) || pendingCovers.has(newBook.hash)) &&
         (newBook.uploadedAt || isFeedBook(newBook) || isAudiobook(newBook)) &&
         !newBook.deletedAt,
     );
@@ -442,6 +447,8 @@ export const useBooksSync = () => {
       setIsSyncing(true);
     }
     try {
+      const added: Book[] = [];
+      let published = updatedLibrary;
       const batchSize = 10;
       for (let i = 0; i < newBooks.length; i += batchSize) {
         const batch = newBooks.slice(i, i + batchSize);
@@ -453,15 +460,24 @@ export const useBooksSync = () => {
         setSyncProgress(progress);
         const { library, hashIndex } = useLibraryStore.getState();
         const next = library.slice();
+        if (library !== published) {
+          // A reload can predate a queued save. Keep live edits and deletions.
+          for (const book of added) {
+            if (!hashIndex.has(book.hash)) next.push(book);
+          }
+        }
         for (const book of additions) {
           const index = hashIndex.get(book.hash);
-          if (index === undefined) next.push(book);
-          else {
+          if (index === undefined) {
+            next.push(book);
+            added.push(book);
+          } else {
             // An import during the download still needs the pulled fields.
             downloads.set(book.hash, book);
             next[index] = processOldBook(next[index]!);
           }
         }
+        published = next;
         setLibrary(next);
         saved = saved.then(() => save(next));
       }
