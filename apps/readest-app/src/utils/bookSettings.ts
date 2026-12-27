@@ -8,5 +8,5 @@ export const BOOK_SETTINGS = [
   'xraySpoilerFree',
 ] as const satisfies (keyof ViewSettings)[];
 
-export const pickBookSettings = (viewSettings: ViewSettings): Partial<ViewSettings> =>
+export const pickBookSettings = (viewSettings: Partial<ViewSettings>): Partial<ViewSettings> =>
   Object.fromEntries(BOOK_SETTINGS.map((key) => [key, viewSettings[key]]));

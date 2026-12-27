@@ -513,11 +513,13 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       if (isFixedLayout && !config.location) {
         Object.assign(config.viewSettings!, await getSeriesFit(book, appService, settings));
       }
-      // Another pane of the book may have changed these while this one was loading.
-      const other = Object.keys(get().viewStates).find(
-        (k) => k !== key && k.split('-')[0] === id && get().viewStates[k]!.viewSettings,
+      // Another pane of the book may have changed these while this one was loading: the config in
+      // memory has them. Before any pane is there it is the one the book was last closed with.
+      const inUse = Object.entries(get().viewStates).some(
+        ([k, state]) => k !== key && k.split('-')[0] === id && (reload || state.viewSettings),
       );
-      const shared = other ? pickBookSettings(get().viewStates[other]!.viewSettings!) : null;
+      const current = inUse && useBookDataStore.getState().booksData[id]?.config?.viewSettings;
+      const shared = current ? pickBookSettings(current) : null;
       Object.assign(config.viewSettings!, shared);
       const newBookData: BookData = {
         id,

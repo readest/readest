@@ -150,6 +150,26 @@ describe('two panes of a book', () => {
     expect(config.viewSettings!.ttsRoles?.characters).toEqual([vera]);
   });
 
+  test('both loading again at once lose nothing changed in between', async () => {
+    const { recreateViewer, setViewSettings } = useReaderStore.getState();
+    const ttsRoles = { enabled: true, characters: [vera] };
+    recreateViewer(envConfig, FIRST);
+    setViewSettings(SECOND, { ...viewOf(SECOND), ttsRoles });
+    recreateViewer(envConfig, SECOND);
+    await vi.waitFor(() => expect(viewOf(FIRST) && viewOf(SECOND)).toBeTruthy());
+    expect([FIRST, SECOND].map((key) => viewOf(key).ttsRoles)).toEqual([ttsRoles, ttsRoles]);
+    expect(useBookDataStore.getState().getConfig(FIRST)!.viewSettings).toMatchObject({ ttsRoles });
+  });
+
+  test('opened again, take what is on disk, not what they were closed with', async () => {
+    const { clearViewState, initViewState } = useReaderStore.getState();
+    [SECOND, FIRST].forEach(clearViewState);
+    const ttsRoles = { enabled: true, characters: [vera] };
+    onDisk = { ...onDisk, viewSettings: { ...onDisk.viewSettings, ttsRoles } };
+    await Promise.all([FIRST, SECOND].map((k) => initViewState(envConfig, 'rain', k, k === FIRST)));
+    expect([FIRST, SECOND].map((key) => viewOf(key).ttsRoles)).toEqual([ttsRoles, ttsRoles]);
+  });
+
   test('a pane that loads misses nothing changed until it is there', async () => {
     const { setViewSettings, initViewState } = useReaderStore.getState();
     const ttsRoles = { enabled: true, characters: [vera] };
