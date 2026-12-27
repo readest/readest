@@ -1,4 +1,4 @@
-import type { InkPoint } from './model';
+import type { InkPoint, InkStroke } from './model';
 
 export interface AnchorBox {
   left: number;
@@ -11,22 +11,29 @@ export interface AnchorBox {
  * How a pinned stroke morphs when its content is laid out again, chosen from
  * the stroke's shape when it is drawn:
  *
- * - `flow`: an underline or strike-through. Each point keeps its position
- *   along the marked text and its offset from its line, so the mark follows
- *   the words across a re-wrap, split into one piece per line.
- * - `box`: a circle, box or scribble over content. Fitted to the covered
- *   content's new box, keeping its shape and topology.
+ * - `flow`: a mark on words of one line: an underline, a strike-through, a
+ *   circle. Each point keeps its position along the marked text and its offset
+ *   from its line, so the mark follows the words across a re-wrap, split into
+ *   one piece per line; a circle opens at the end of one and closes on the next.
+ * - `box`: a circle, box or scribble over several lines, and over words from
+ *   before those were `flow`. Fitted to the covered content's new box, keeping
+ *   its shape and topology.
  * - `spanL` / `spanR`: a bracket or bar beside a paragraph. Stretched
  *   vertically to the lines beside it, kept at its distance from the text's
- *   left or right edge.
+ *   left or right edge. Where they go on over the page it is cut in two, open
+ *   at the end of one and closed on the next.
  * - `noteL` / `noteR`: a margin note left or right of the text. Its strokes
  *   share one character and are laid out together from the text's edge, wrapped
  *   when the margin is narrower than they were written (see inkNotes.ts). An
  *   app that doesn't know the shape places them as below.
- * - none: ink beside text, and margin notes from before the shape above. Moves
- *   rigidly with the nearest character and scales with the font.
+ * - `link`: a line or arrow from text to other text, a margin note or the
+ *   margin, and the arrow's head. Its ends stay on what they were drawn to
+ *   (see InkStroke.to); an app that doesn't know the shape places it as below.
+ * - none: ink beside text or on a part of a word, and margin notes from before
+ *   the shape above. Moves rigidly with the nearest character and scales with
+ *   the font.
  */
-export type InkShape = 'flow' | 'box' | 'spanL' | 'spanR' | 'noteL' | 'noteR';
+export type InkShape = 'flow' | 'box' | 'spanL' | 'spanR' | 'noteL' | 'noteR' | 'link';
 
 export const isNoteShape = (shape: InkShape | undefined): shape is 'noteL' | 'noteR' =>
   shape === 'noteL' || shape === 'noteR';
@@ -60,14 +67,16 @@ const union = (a: AnchorBox, b: AnchorBox): AnchorBox => {
  * A range's line boxes, in reading order, up to its first column break. A
  * range that wraps onto the next page continues at the top of another column;
  * stopping there keeps ink to the lines shown together, so it can't be
- * stretched across two pages.
+ * stretched across two pages. With `all`, the lines in the columns after it too.
  */
-export const columnLines = (rects: AnchorBox[]): AnchorBox[] => {
+export const columnLines = (rects: AnchorBox[], all = false): AnchorBox[] => {
   const lines: AnchorBox[] = [];
   for (const r of rects) {
     if (!r.width && !r.height) continue;
     const last = lines[lines.length - 1];
-    if (last && r.top < last.top - r.height / 2) break;
+    const breaks = last && r.top < last.top - r.height / 2;
+    // A tall image on the line starts above it too, but doesn't end there.
+    if (breaks && !(all && r.top + r.height <= last.top)) break;
     const sameLine =
       last &&
       Math.abs(r.top + r.height / 2 - (last.top + last.height / 2)) <
@@ -94,15 +103,19 @@ const insidePath = (x: number, y: number, path: InkPoint[]) => {
   return inside;
 };
 
-/** Grid points inside the area a stroke encloses: what a circle or box marks. */
-export const interiorSamples = (path: InkPoint[], grid = 7): InkPoint[] => {
-  const box = boundsOf(path);
-  if (!box.width || !box.height) return [];
+/**
+ * Points inside the area a stroke encloses, on a grid of at least 7 by 7 and no
+ * more than `step` apart: what a circle or box marks.
+ */
+export const interiorSamples = (path: InkPoint[], step = Infinity): InkPoint[] => {
+  const { left, top, width, height } = boundsOf(path);
+  if (!width || !height) return [];
+  const [columns, rows] = [width, height].map((size) => Math.max(7, Math.ceil(size / step)));
   const samples: InkPoint[] = [];
-  for (let i = 1; i < grid; i++) {
-    for (let j = 1; j < grid; j++) {
-      const x = box.left + (box.width * i) / grid;
-      const y = box.top + (box.height * j) / grid;
+  for (let i = 1; i < columns!; i++) {
+    for (let j = 1; j < rows!; j++) {
+      const x = left + (width * i) / columns!;
+      const y = top + (height * j) / rows!;
       if (insidePath(x, y, path)) samples.push([x, y]);
     }
   }
@@ -211,6 +224,82 @@ export const fromFlow = (points: InkPoint[], lines: AnchorBox[]): InkPoint[][] =
   return polylines;
 };
 
+const distance = (a: InkPoint, b: InkPoint) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** How far a stroke's ends are apart. */
+export const chordOf = (ink: InkPoint[]) => distance(ink[0]!, ink[ink.length - 1]!);
+
+/** How near a stroke's points come to `to`. */
+export const reachOf = (ink: InkPoint[], to: InkPoint) =>
+  Math.min(...ink.map((point) => distance(point, to)));
+
+/** How long a stroke is, all the way along it. */
+export const lengthOf = (ink: InkPoint[]) =>
+  ink.reduce((sum, point, i) => (i ? sum + distance(ink[i - 1]!, point) : 0), 0);
+
+/** Whether a stroke leads from one place to another, rather than around or over one. */
+export const isLine = (ink: InkPoint[]) => chordOf(ink) >= lengthOf(ink) * 0.55;
+
+/**
+ * The path that strokes make when, from the first, each goes on within `reach`
+ * of where another ended and the last ends where the first began: a box in four
+ * strokes. With the strokes it takes; null when it doesn't close, or is open
+ * for much of its way, as two uprights of a letter are.
+ */
+export const closedPath = (strokes: InkPoint[][], reach: number) => {
+  const [first, ...rest] = strokes;
+  const path = [...first!];
+  const used: InkPoint[][] = [];
+  while (rest.length) {
+    const end = path[path.length - 1]!;
+    const gapOf = (ink: InkPoint[]) => reachOf([ink[0]!, ink[ink.length - 1]!], end);
+    const next = rest.reduce((a, b) => (gapOf(b) < gapOf(a) ? b : a));
+    if (gapOf(next) > reach) break;
+    rest.splice(rest.indexOf(next), 1);
+    used.push(next);
+    path.push(...(distance(next[0]!, end) <= gapOf(next) ? next : [...next].reverse()));
+    if (chordOf(path) <= reach) {
+      const drawn = [first!, ...used].reduce((sum, ink) => sum + lengthOf(ink), 0);
+      return lengthOf(path) + chordOf(path) < drawn * 1.25 ? { path, used } : null;
+    }
+  }
+  return null;
+};
+
+/**
+ * A link whose far end is now at `target`: turned and stretched between its
+ * ends. It bows no further than it was drawn. What doesn't go from one end to
+ * the other, a side of an arrow's head, turns with its end and keeps its size.
+ * `slant` is the angle its line came to that end at, which gets smaller as a
+ * bowed line gets longer.
+ */
+export const moveEnd = (
+  ink: InkPoint[],
+  [from, to]: [InkPoint, InkPoint],
+  target: InkPoint,
+  slant = 0,
+): InkPoint[] => {
+  const [was, now] = [distance(from, to), distance(from, target)];
+  if (!was || !now) return ink;
+  const [fromGap, toGap] = [reachOf(ink, from), reachOf(ink, to)];
+  const isWhole = Math.max(fromGap, toGap) < was / 10;
+  const [base, moved] = !isWhole && toGap < fromGap ? [to, target] : [from, from];
+  const longer = now / was;
+  const flatter = Math.min(longer, 1);
+  const [along, across] = isWhole ? [longer, flatter] : [1, 1];
+  const turned = isWhole
+    ? 0
+    : Math.atan2(Math.sin(slant) * flatter, Math.cos(slant) * longer) - slant;
+  const way = Math.atan2(target[1] - from[1], target[0] - from[0]) + turned;
+  const [ux, uy] = [(to[0] - from[0]) / was, (to[1] - from[1]) / was];
+  const [vx, vy] = [Math.cos(way), Math.sin(way)];
+  return ink.map(([x, y, p]) => {
+    const [dx, dy] = [x - base[0], y - base[1]];
+    const [a, b] = [(dx * ux + dy * uy) * along, (dy * ux - dx * uy) * across];
+    return withPressure([moved[0] + a * vx - b * vy, moved[1] + a * vy + b * vx], p);
+  });
+};
+
 /** Points every `step` along the path, so a flow mark can follow re-wrapped text. */
 export const densify = (points: InkPoint[], step: number): InkPoint[] => {
   if (points.length < 2 || step <= 0) return points;
@@ -243,16 +332,55 @@ export const toSpan = (
   );
 };
 
+/**
+ * Span back beside the current lines, given the text's edge and the lines' top
+ * and height in each column they are in; one polyline per column.
+ */
 export const fromSpan = (
   points: InkPoint[],
-  box: AnchorBox,
+  columns: { edge: number; top: number; height: number }[],
   lineHeight: number,
-  side: 'spanL' | 'spanR',
-): InkPoint[] => {
-  const edge = side === 'spanL' ? box.left : box.left + box.width;
-  return points.map(([u, v, p]) =>
-    withPressure([edge + u * lineHeight, box.top + v * box.height], p),
-  );
+): InkPoint[][] => {
+  const starts = columns.map((_, i) => columns.slice(0, i).reduce((sum, c) => sum + c.height, 0));
+  const total = columns.reduce((sum, { height }) => sum + height, 0);
+  // Cut where one column ends and the next begins.
+  const path = points.flatMap((point, i): InkPoint[] => {
+    const last = points[i - 1];
+    if (!last) return [point];
+    const [v0, v1] = [last[1], point[1]];
+    const cuts = starts
+      .slice(1)
+      .map((start) => (start / total - v0) / (v1 - v0))
+      .filter((f) => f > 0 && f < 1)
+      .sort((a, b) => a - b);
+    return [
+      ...cuts.map((f) =>
+        withPressure(
+          [last[0] + (point[0] - last[0]) * f, v0 + (v1 - v0) * f],
+          point[2] === undefined || last[2] === undefined
+            ? undefined
+            : last[2] + (point[2] - last[2]) * f,
+        ),
+      ),
+      point,
+    ];
+  });
+  const pieces: InkPoint[][] = [];
+  let current = -1;
+  for (let k = 1; k < path.length; k++) {
+    const middle = ((path[k - 1]![1] + path[k]![1]) / 2) * total;
+    const i = Math.max(
+      0,
+      starts.findLastIndex((start) => middle >= start),
+    );
+    const { edge, top } = columns[i]!;
+    const toColumn = ([u, v, p]: InkPoint) =>
+      withPressure([edge + u * lineHeight, top + v * total - starts[i]!], p);
+    if (i !== current) pieces.push([toColumn(path[k - 1]!)]);
+    pieces.at(-1)!.push(toColumn(path[k]!));
+    current = i;
+  }
+  return pieces;
 };
 
 /** A stroke bound to the content it marks. */
@@ -260,13 +388,23 @@ export interface PinnedInk {
   anchor: string;
   shape?: InkShape;
   edge?: number;
+  to?: InkStroke['to'];
   points: InkPoint[];
-  /** The margin note it joins, and how much smaller that shows than it was written. */
+  /** The drawing it joins, and how much smaller that shows than it was drawn. */
   joins?: { drawing: string; scale: number };
+  /** Strokes drawn before that mean something else with this one, bound again. */
+  changes?: InkStroke[];
 }
 
 /** Binds strokes to the content they mark. */
 export interface InkAnchoring {
-  /** Pin page-normalized points to the content they mark (rigid ink may join `reuse`). */
-  pin(points: InkPoint[], reuse?: string): PinnedInk | null;
+  /**
+   * Pin page-normalized points to the content they mark, given the strokes
+   * `near` them, oldest first, and which of those were drawn right before.
+   */
+  pin(
+    points: InkPoint[],
+    near?: readonly InkStroke[],
+    burst?: ReadonlySet<string>,
+  ): PinnedInk | null;
 }
