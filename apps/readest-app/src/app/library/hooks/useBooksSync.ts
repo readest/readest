@@ -453,7 +453,8 @@ export const useBooksSync = () => {
       const { library, hashIndex } = useLibraryStore.getState();
       if (library === published) return library;
       let next = library;
-      for (const book of published) {
+      // By hash, as in hashIndex: a deleted copy can follow a live book.
+      for (const book of new Map(published.map((b) => [b.hash, b])).values()) {
         const index = hashIndex.get(book.hash);
         if (index === undefined) {
           if (bookHashesInLibrary.has(book.hash) || !syncedByHash.has(book.hash)) continue;
@@ -461,14 +462,23 @@ export const useBooksSync = () => {
           next.push(book);
         } else {
           const current = library[index]!;
-          if (current === book || current.deletedAt) continue;
+          if (current === book) continue;
+          // A delete is stamped past the row it deletes, so one made since stays.
+          const newer = book.updatedAt > Math.max(current.updatedAt, current.deletedAt ?? 0);
+          if (current.deletedAt && (book.deletedAt || !newer)) continue;
           const deleted = book.deletedAt && book.deletedAt > current.updatedAt;
           const pending =
             book.syncedAt === null && current.syncedAt && book.updatedAt >= current.updatedAt;
-          if (!deleted && !pending && !shouldApplyRemoteBookMetadata(current, book)) continue;
+          if (!newer && !deleted && !pending && !shouldApplyRemoteBookMetadata(current, book)) {
+            continue;
+          }
           if (next === library) next = library.slice();
           const restored = mergeBookMetadata(current, book);
-          if (deleted) restored.deletedAt = book.deletedAt;
+          if (newer || deleted) restored.deletedAt = book.deletedAt;
+          if (newer) restored.uploadedAt = book.uploadedAt;
+          if (restored.coverHash === book.coverHash) {
+            restored.coverDownloadedAt = book.coverDownloadedAt;
+          }
           if (pending) restored.syncedAt = null;
           next[index] = restored;
         }
@@ -493,9 +503,15 @@ export const useBooksSync = () => {
           if (index === undefined) {
             next.push(book);
           } else {
-            // An import during the download still needs the pulled fields.
+            // An import during the download still needs the pulled fields, and
+            // doesn't know that its file is in the cloud.
             downloads.set(book.hash, book);
-            next[index] = processOldBook(next[index]!);
+            const imported = next[index]!;
+            next[index] = processOldBook(
+              imported.uploadedAt || imported.deletedAt
+                ? imported
+                : { ...imported, uploadedAt: book.uploadedAt },
+            );
           }
         }
         published = next;

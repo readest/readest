@@ -149,7 +149,12 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
     if (kind === 'imported during refresh') await flush();
     const expected = [
       expect.objectContaining({ hash: alice.hash, progress: [3, 42] }),
-      expect.objectContaining({ hash: war.hash, groupId: 'novels', coverImageUrl: 'blob:cover' }),
+      expect.objectContaining({
+        hash: war.hash,
+        groupId: 'novels',
+        coverImageUrl: 'blob:cover',
+        uploadedAt: 3000,
+      }),
     ];
     expect(useLibraryStore.getState().library).toEqual(expected);
     if (kind === 'reload before save') {
@@ -210,6 +215,78 @@ describe('useBooksSync auto-sync with an in-flight sync', () => {
     expect(library[1]?.progress).toEqual([6, 42]);
     expect(library[2]?.deletedAt).toBe(4000);
     expect(appService.saveLibraryBooks).toHaveBeenLastCalledWith(library, expect.anything());
+  });
+
+  // One pulled book was on the shelf, and an older copy of it reloads during the second batch.
+  const reloadDuringSecondBatch = async (
+    shelved: Book[],
+    pulled: Partial<Book>,
+    reload: Book[],
+  ) => {
+    const added = Array.from({ length: 11 }, (_, i) =>
+      makeBook({ hash: `pg${1002 + i}`, uploadedAt: 3000 }),
+    );
+    syncState.syncedBooks = [{ ...shelved[0]!, ...pulled }, ...added];
+    const { setLibrary } = useLibraryStore.getState();
+    setLibrary(shelved);
+    let batches = 0;
+    appService.downloadBookCovers.mockImplementation((async (books: Book[]) => {
+      for (const book of books) book.coverDownloadedAt = 5000;
+      if (books[0]!.hash.startsWith('pg') && ++batches === 2) setLibrary(reload);
+    }) as never);
+    renderHook(() => useBooksSync());
+    await flush();
+    await flush();
+    appService.downloadBookCovers.mockReset().mockImplementation(async () => {});
+    const { library } = useLibraryStore.getState();
+    expect(appService.saveLibraryBooks).toHaveBeenLastCalledWith(library, expect.anything());
+    return library.filter((book) => book.hash === shelved[0]!.hash);
+  };
+
+  it.each<[string, Partial<Book>, Partial<Book>]>([
+    [
+      'a book restored on another device',
+      { deletedAt: 2000 },
+      { deletedAt: null, updatedAt: 3000, uploadedAt: 3000 },
+    ],
+    [
+      'an upload from another device',
+      { coverDownloadedAt: 1 },
+      { updatedAt: 3000, uploadedAt: 3000 },
+    ],
+    [
+      'a downloaded cover',
+      { uploadedAt: 1000, coverDownloadedAt: null },
+      { uploadedAt: 1000, coverHash: 'new', coverUpdatedAt: 3000 },
+    ],
+  ])('keeps %s when an older library reloads', async (_, local, pulled) => {
+    const shelved = makeBook({ hash: 'dante', ...local });
+    const rows = await reloadDuringSecondBatch([shelved], pulled, [{ ...shelved }]);
+    expect(rows).toEqual([
+      expect.objectContaining({
+        deletedAt: null,
+        ...pulled,
+        coverDownloadedAt: expect.any(Number),
+      }),
+    ]);
+  });
+
+  it('keeps a delete made during the sync though the pulled change has a later clock', async () => {
+    const shelved = makeBook({ hash: 'dante', coverDownloadedAt: 1 });
+    // A delete is stamped past the row it deletes.
+    const deleted = { ...shelved, deletedAt: 4000, updatedAt: 9001 };
+    const rows = await reloadDuringSecondBatch([shelved], { updatedAt: 9000 }, [deleted]);
+    expect(rows).toEqual([expect.objectContaining({ deletedAt: 4000 })]);
+  });
+
+  it('does not bring back the deleted copy of a book that is still on the shelf', async () => {
+    const live = makeBook({ hash: 'dante', updatedAt: 6000, coverDownloadedAt: 1 });
+    const copy = makeBook({ hash: 'dante', deletedAt: 1000, updatedAt: 1000 });
+    const rows = await reloadDuringSecondBatch([live, copy], { updatedAt: 500 }, [
+      { ...live },
+      { ...copy },
+    ]);
+    expect(rows.filter((book) => !book.deletedAt)).toHaveLength(1);
   });
 
   it('re-pushes a book whose uploadedAt landed while a sync was in flight', async () => {
