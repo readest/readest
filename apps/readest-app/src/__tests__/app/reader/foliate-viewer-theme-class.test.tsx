@@ -1,5 +1,5 @@
-import { render, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
@@ -120,6 +120,9 @@ vi.mock('@/app/reader/components/paragraph', () => ({ ParagraphControl: () => nu
 vi.mock('@/app/reader/components/BrightnessOverlay', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/ImageViewer', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/TableViewer', () => ({ default: () => null }));
+
+// A viewer left mounted restyles through the shared `setStyles` when its loading timer fires.
+afterEach(cleanup);
 
 // `useFoliateEvents` binds its handlers once, when the view is created, so
 // the load handler is the one from that render. A section loaded after the
