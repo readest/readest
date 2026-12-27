@@ -9,11 +9,13 @@
  */
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { BookDoc } from '@/libs/document';
 import { eventDispatcher } from '@/utils/event';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+
+afterEach(cleanup);
 
 const BOOK_KEY = 'bookid-0';
 
@@ -102,7 +104,7 @@ vi.mock('@/store/vocabularyStore', async () => {
 });
 
 const bookDataState = {
-  booksData: { bookid: { config: { booknotes: [] } } },
+  booksData: { bookid: { book: { primaryLanguage: 'en' }, config: { booknotes: [] } } },
   getBookData: () => ({ book: { primaryLanguage: 'en' } }),
 };
 vi.mock('@/store/bookDataStore', () => ({
@@ -340,6 +342,27 @@ describe('FootnotePopup Word Lens hints', () => {
     });
     return doc;
   };
+
+  it('scans footnote vocabulary only with Word Lens on', async ({ onTestFinished }) => {
+    const { useVocabularyStore } = await import('@/store/vocabularyStore');
+    const { default: FootnotePopup } = await import('@/app/reader/components/FootnotePopup');
+    await setVocabulary({ learning: new Map([['tired', 'weary']]), mastered: new Set() });
+    const scans = vi.spyOn(useVocabularyStore.getState(), 'getLearningAndMastered');
+    onTestFinished(() => scans.mockRestore());
+    hoisted.wordLensEnabled = false;
+    const { rerender } = await renderPopup();
+    const view = await openFootnotePopup();
+    const doc = await loadPopupDoc(
+      view,
+      '<p>Alice was beginning to get very tired of sitting by her sister</p>',
+    );
+    expect(scans).not.toHaveBeenCalled();
+
+    hoisted.wordLensEnabled = true;
+    rerender(<FootnotePopup bookKey={BOOK_KEY} bookDoc={{} as BookDoc} />);
+    expect(scans).toHaveBeenCalledWith('en');
+    await waitFor(() => expect(doc.querySelector('.wl-gloss rt')?.textContent).toBe('weary'));
+  });
 
   it('renders existing Word Lens hints in the active footnote without downloading a pack', async () => {
     await renderPopup();
