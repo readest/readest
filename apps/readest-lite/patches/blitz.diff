@@ -8820,7 +8820,7 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
                                  deco: entry.decoration.clone().unwrap(),
                                  min_x: f64::INFINITY,
                                  max_x: f64::NEG_INFINITY,
-@@ -749,21 +767,27 @@
+@@ -749,21 +767,41 @@
  
  /// Draw selection highlight rectangles for the given byte range in a layout.
  /// Uses Parley's Selection type for accurate geometry calculation.
@@ -8839,10 +8839,26 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
      let focus = Cursor::from_byte_index(layout, selection_end, Affinity::Downstream);
      let selection = Selection::new(anchor, focus);
  
-+    let mut boxes = BezPath::new();
-     selection.geometry_with(layout, |rect, _line_idx| {
-         let rect = kurbo::Rect::new(rect.x0, rect.y0, rect.x1, rect.y1);
+-    selection.geometry_with(layout, |rect, _line_idx| {
+-        let rect = kurbo::Rect::new(rect.x0, rect.y0, rect.x1, rect.y1);
 -        scene.fill(Fill::NonZero, transform, SELECTION_COLOR, None, &rect);
++    let mut boxes = BezPath::new();
++    selection.geometry_with(layout, |rect, line_idx| {
++        // Parley gives a line that is selected whole, unless it is the first or the last one, the
++        // width it had before it was justified.
++        let whole = layout.get(line_idx).filter(|line| {
++            let text = line.text_range();
++            selection_start < text.start && text.end <= selection_end
++        });
++        let width = whole.map_or(0.0, |line| {
++            let boxes = line.items().filter_map(|item| match item {
++                PositionedLayoutItem::InlineBox(b) => Some(b.width),
++                PositionedLayoutItem::GlyphRun(_) => None,
++            });
++            line.runs().map(|r| r.advance()).chain(boxes).sum::<f32>()
++        });
++        let x1 = rect.x1.max(rect.x0 + f64::from(width));
++        let rect = kurbo::Rect::new(rect.x0, rect.y0, x1, rect.y1);
 +        scene.fill(Fill::NonZero, transform, color, None, &rect);
 +        boxes.extend(kurbo::Shape::path_elements(&rect, 0.1));
      });
