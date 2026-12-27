@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { IconType } from 'react-icons';
 import { MdCheckCircle, MdClose, MdError, MdInfo, MdWarning } from 'react-icons/md';
 import { useThemeStore } from '@/store/themeStore';
@@ -62,6 +62,8 @@ export const Toast = () => {
   const [toast, setToast] = useState<ToastDetail | null>(null);
   const [isActionFocused, setIsActionFocused] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+  // The toast whose action ran. Its button stays while the toast fades out.
+  const actedToastRef = useRef<ToastDetail | null>(null);
 
   const hide = (faded: ToastDetail) => {
     setIsVisible(false);
@@ -194,6 +196,8 @@ export const Toast = () => {
             onFocus={() => setIsActionFocused(true)}
             onBlur={() => setIsActionFocused(false)}
             onClick={() => {
+              if (actedToastRef.current === toast) return;
+              actedToastRef.current = toast;
               toastAction.onClick();
               hide(toast);
             }}

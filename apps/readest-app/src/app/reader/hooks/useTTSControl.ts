@@ -132,6 +132,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // initializing when the user turns read aloud off is cancelled (and never
   // blocks the next start).
   const startGenerationRef = useRef(0);
+  // Counts the voices picked, so that a slow narration retry gives way to one.
+  const voicePickRef = useRef(0);
   // Whether the start under way is to wait for Play. The player shows before
   // the voices are ready, and there is nothing yet for the controller to pause.
   // null once it has the text, and without a start.
@@ -1184,9 +1186,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   };
 
   const retryNarration = async (ttsController: TTSController) => {
+    const voicePick = voicePickRef.current;
     const found = await ttsController.retryNarration();
-    // Stopped, or the book closed, meanwhile.
+    // Stopped, the book closed, or another voice picked, meanwhile.
     if (ttsControllerRef.current !== ttsController || !ttsController.isViewAttached) return;
+    if (voicePickRef.current !== voicePick) return;
     if (found) handleSetVoice(MEDIA_OVERLAY_VOICE_ID, ttsController.ttsLang);
     else tellNarrationProblem(ttsController);
   };
@@ -1665,6 +1669,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // voice preview stopped it).
   const handleSetVoice = useCallback(
     throttle(async (voice: string, lang: string, resume?: boolean) => {
+      voicePickRef.current++;
       const ttsController = ttsControllerRef.current;
       if (ttsController) {
         if (ttsController.state === 'playing' || resume) {

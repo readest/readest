@@ -187,11 +187,13 @@ const isSameRange = (a: Range, b: Range) =>
   a.compareBoundaryPoints(Range.START_TO_START, b) === 0 &&
   a.compareBoundaryPoints(Range.END_TO_END, b) === 0;
 
+// With these, a streamed audiobook can't be had from its server at all.
 const SERVER_PROBLEMS: (OverlayProblem | null)[] = [
   'abs-removed',
   'abs-sign-in',
   'abs-unreachable',
   'bookorbit-sign-in',
+  'not-loaded',
 ];
 
 // An engine that does not answer in time (a server that never replies, a
@@ -917,8 +919,7 @@ export class TTSController extends EventTarget {
       this.appService &&
       book &&
       this.#pairedAudiobook &&
-      // Its chapters stream from the server the recording couldn't be had from.
-      !SERVER_PROBLEMS.includes(this.#overlayProblem) &&
+      !(this.#pairedAudiobook.source && SERVER_PROBLEMS.includes(this.#overlayProblem)) &&
       findPairedAudiobookSection(book, this.#pairedAudiobook, 0, 1) >= 0
     );
   }

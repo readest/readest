@@ -4022,6 +4022,23 @@ describe('useTTSControl narration that cannot be used (#9711)', () => {
     expect(toasts).toHaveLength(1);
   });
 
+  it('keeps a voice picked while the retry was looking', async () => {
+    narrationState.problem = 'abs-unreachable';
+    render(<ApiHarness />);
+    const controller = await start();
+    let answer = (_found: boolean) => {};
+    controller.retryNarration.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await pressRetry();
+    await act(async () => {
+      await hookApi!.handleSetVoice('en-US-AvaNeural', 'en');
+    });
+    await act(async () => {
+      answer(true);
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    });
+    expect(controller.setVoice.mock.calls).toEqual([['en-US-AvaNeural', 'en']]);
+  });
+
   // No retry can fix these, and the reader may well leave the book as it is.
   it('says once that the audiobook does not fit the book, and again for another audiobook', async () => {
     narrationState.problem = 'other-length';

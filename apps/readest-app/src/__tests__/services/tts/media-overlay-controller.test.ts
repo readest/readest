@@ -1919,6 +1919,7 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
     'abs-sign-in',
     'abs-removed',
     'abs-unreachable',
+    'not-loaded',
   ] as const)('a synthetic voice reads, not the mapped chapters, on %s', async (problem) => {
     const appService = { openFile: vi.fn() } as unknown as AppService;
     const controller = new TTSController(appService, makeStrippedPairedView());
@@ -1930,6 +1931,18 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
     expect(controller.narrationAvailable).toBe(false);
     expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
     expect(controller.narrationProblem).toBe(problem);
+  });
+
+  test('the mapped chapters of files on the device play when the recording fails to load', async () => {
+    const appService = { openFile: vi.fn() } as unknown as AppService;
+    const controller = new TTSController(appService, makeStrippedPairedView());
+    controller.pairedAudiobook = PAIRED_AUDIOBOOK;
+    controller.loadOverlayRecording = async () => 'not-loaded';
+
+    await controller.init();
+
+    expect(controller.narrationActive).toBe(true);
+    expect(controller.narrationProblem).toBe('not-loaded');
   });
 
   test('a recording that fails to load is a problem, but not for a reader who chose another voice', async () => {
