@@ -887,6 +887,8 @@
   "Minimum Font Size": "גודל גופן מינימלי",
   "Font Weight": "עובי גופן",
   "CJK Font": "גופן CJK (סינית/יפנית/קוריאנית)",
+  "Fallback Fonts": "גופנים חלופיים",
+  "Used in this order for missing characters": "בשימוש לפי הסדר הזה עבור תווים חסרים",
   "Monospace Font": "גופן ברוחב קבוע (Monospace)",
   "Source and Translated": "מקור ומתורגם",
   "Translated Only": "מתורגם בלבד",
@@ -3431,5 +3433,9 @@
   "The audiobook's format can't be played on this device": "לא ניתן לנגן את פורמט הספר הקולי במכשיר זה",
   "{{title}} + {{count}} more_one": "{{title}} + ספר נוסף",
   "{{title}} + {{count}} more_two": "{{title}} + {{count}} ספרים נוספים",
-  "{{title}} + {{count}} more_other": "{{title}} + {{count}} ספרים נוספים"
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} ספרים נוספים",
+  "Highlights with notes are kept": "הדגשות עם הערות נשמרות",
+  "{{count}} highlights deleted_one": "{{count}} הדגשה נמחקה",
+  "{{count}} highlights deleted_two": "{{count}} הדגשות נמחקו",
+  "{{count}} highlights deleted_other": "{{count}} הדגשות נמחקו"
 }

@@ -6,6 +6,7 @@ import {
   type PdfDrag,
 } from '@/utils/pdfText';
 import { findZhWord, isJiebaReady } from '@/utils/jieba';
+import { isCJKStr } from '@/utils/lang';
 
 export interface Frame {
   top: number;
@@ -638,6 +639,105 @@ export const snapRangeToWords = (range: Range): void => {
   range.setEnd(endContainer, snap(endContainer, endOffset, !isReversed));
 };
 
+type Caret = { node: Node; offset: number };
+
+// The page on screen in the coordinates of `doc`, or null in scrolled mode and in
+// fixed-layout books, where no text lies on a hidden page.
+const getPageRect = (doc: Document): DOMRect | null => {
+  const frame = doc.defaultView?.frameElement;
+  const root = frame?.getRootNode();
+  const paginator = root instanceof ShadowRoot ? root.host : null;
+  if (!frame || paginator?.localName !== 'foliate-paginator') return null;
+  if (paginator.getAttribute('flow') === 'scrolled') return null;
+  const { left, top } = frame.getBoundingClientRect();
+  const page = paginator.getBoundingClientRect();
+  return new DOMRect(page.left - left, page.top - top, page.width, page.height);
+};
+
+// Where a drag from `anchor` to `focus` ends on the page on screen. Beside a line,
+// or just past the last one, the browser finds text of the next page, which would
+// be selected unseen (#9750). A word that the end of the page cuts stays whole,
+// except in Chinese and Japanese, where characters are picked one by one.
+const endDragOnPage = (doc: Document, anchor: Caret, focus: Caret): Caret => {
+  const page = getPageRect(doc);
+  if (!page) return focus;
+  const char = doc.createRange();
+  const isShown = (text: Text, at: number) => {
+    char.setStart(text, at);
+    char.setEnd(text, at + 1);
+    const rect = char.getBoundingClientRect();
+    const x = (rect.left + rect.right) / 2;
+    const y = (rect.top + rect.bottom) / 2;
+    return x > page.left && x < page.right && y > page.top && y < page.bottom;
+  };
+
+  const range = doc.createRange();
+  range.setStart(anchor.node, anchor.offset);
+  const forward = range.comparePoint(focus.node, focus.offset) >= 0;
+  if (forward) range.setEnd(focus.node, focus.offset);
+  else range.setStart(focus.node, focus.offset);
+  // Nearly always; spares a drag the walk below on every move
+  const last = forward ? focus.offset - 1 : focus.offset;
+  if (focus.node.nodeType === Node.TEXT_NODE && focus.node.textContent![last]?.trim()) {
+    if (isShown(focus.node as Text, last)) return focus;
+  }
+
+  const texts: Text[] = [];
+  const walker = doc.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  for (let node: Node | null = walker.currentNode; node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE && range.intersectsNode(node)) texts.push(node as Text);
+  }
+  if (forward) texts.reverse();
+  // From the end of the drag back to the first character on the page
+  let passed = false;
+  for (const text of texts) {
+    const from = text === range.startContainer ? range.startOffset : 0;
+    const to = text === range.endContainer ? range.endOffset : text.length;
+    for (let i = from; i < to; i++) {
+      const at = forward ? to - 1 - (i - from) : i;
+      if (!text.data[at]!.trim()) continue;
+      if (!isShown(text, at)) {
+        passed = true;
+        continue;
+      }
+      if (!passed) return focus;
+      const end = forward ? at + 1 : at;
+      if (isCJKStr(text.data[at]!)) return { node: text, offset: end };
+      const word = doc.createRange();
+      word.selectNodeContents(text);
+      if (forward) word.setEnd(text, end);
+      else word.setStart(text, end);
+      snapRangeToWords(word);
+      return { node: text, offset: forward ? word.endOffset : word.startOffset };
+    }
+  }
+  return focus;
+};
+
+// End a dragged selection on the page on screen. Returns whether it was cut.
+export const trimSelectionToPage = (sel: Selection): boolean => {
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = sel;
+  const doc = anchorNode?.ownerDocument;
+  if (!doc || !focusNode) return false;
+  const focus = { node: focusNode, offset: focusOffset };
+  const { node, offset } = endDragOnPage(doc, { node: anchorNode, offset: anchorOffset }, focus);
+  if (node === focusNode && offset === focusOffset) return false;
+  sel.setBaseAndExtent(anchorNode, anchorOffset, node, offset);
+  return true;
+};
+
+// Snap the range of one of Readest's own drags to words, and end it on the page on
+// screen. `forward`: the drag's end is the end of the range.
+export const snapDragToWords = (range: Range, forward: boolean): void => {
+  snapRangeToWords(range);
+  const start = { node: range.startContainer, offset: range.startOffset };
+  const end = { node: range.endContainer, offset: range.endOffset };
+  const doc = range.startContainer.ownerDocument!;
+  const { node, offset } = endDragOnPage(doc, forward ? start : end, forward ? end : start);
+  if (forward) range.setEnd(node, offset);
+  else range.setStart(node, offset);
+};
+
 // Android ships ICU without its Chinese dictionary, so Intl.Segmenter and the
 // WebView's own long-press split Chinese into single characters (#8018).
 export const splitsChineseByCharacter = (): boolean =>
@@ -1005,23 +1105,25 @@ export const isHyphenHandleBugProneRange = (range: Range, vertical = false): boo
   return blockHasGeneratedHyphens(block, vertical);
 };
 
-// Window-coordinate position of the selection focus (caret), or null. The book
+// Window-coordinate position of the caret at a DOM point, or null. The book
 // content lives in a (possibly very wide, multi-column) iframe translated by the
 // pagination offset, so map the caret from iframe space via the iframe element's
-// on-screen rect. Used by the corner auto page-turn (the caret is an engagement
-// signal) and the keyboard turn-on-cross check.
-export const focusCaretWindowPos = (doc: Document, sel: Selection): Point | null => {
-  const focusNode = sel.focusNode;
+// on-screen rect.
+export const caretWindowPos = (
+  doc: Document,
+  node: Node | null,
+  caretOffset: number,
+): Point | null => {
   const win = doc.defaultView;
-  if (!focusNode || !win) return null;
+  if (!node || !win) return null;
   let rect: DOMRect;
   try {
     const range = doc.createRange();
     const offset =
-      focusNode.nodeType === Node.TEXT_NODE
-        ? Math.min(sel.focusOffset, (focusNode.textContent ?? '').length)
-        : sel.focusOffset;
-    range.setStart(focusNode, offset);
+      node.nodeType === Node.TEXT_NODE
+        ? Math.min(caretOffset, (node.textContent ?? '').length)
+        : caretOffset;
+    range.setStart(node, offset);
     range.collapse(true);
     rect = range.getBoundingClientRect();
   } catch {
@@ -1035,6 +1137,10 @@ export const focusCaretWindowPos = (doc: Document, sel: Selection): Point | null
     y: (rect.top + rect.bottom) / 2 + (feRect?.top ?? 0),
   };
 };
+
+// The same for the selection focus, for the keyboard turn-on-cross check.
+export const focusCaretWindowPos = (doc: Document, sel: Selection): Point | null =>
+  caretWindowPos(doc, sel.focusNode, sel.focusOffset);
 
 // Rebuild a selection range between a known-good anchor and the caret at a
 // point (in `doc` viewport coordinates) — used to restore the range a
@@ -1070,6 +1176,7 @@ export const rangeFromAnchorToPoint = (
   }
   if (!pointNode) return null;
   const range = doc.createRange();
+  let forward: boolean;
   try {
     const anchorPoint = doc.createRange();
     anchorPoint.setStart(anchorNode, anchorOffset);
@@ -1077,7 +1184,8 @@ export const rangeFromAnchorToPoint = (
     const caretPoint = doc.createRange();
     caretPoint.setStart(pointNode, pointOffset);
     caretPoint.collapse(true);
-    if (anchorPoint.compareBoundaryPoints(Range.START_TO_START, caretPoint) <= 0) {
+    forward = anchorPoint.compareBoundaryPoints(Range.START_TO_START, caretPoint) <= 0;
+    if (forward) {
       range.setStart(anchorNode, anchorOffset);
       range.setEnd(pointNode, pointOffset);
     } else {
@@ -1088,7 +1196,7 @@ export const rangeFromAnchorToPoint = (
     return null;
   }
   if (range.collapsed) return null;
-  snapRangeToWords(range);
+  snapDragToWords(range, forward);
   return range;
 };
 
