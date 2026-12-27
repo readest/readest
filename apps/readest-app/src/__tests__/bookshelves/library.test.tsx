@@ -140,7 +140,24 @@ vi.mock('@/app/library/components/BookshelfItem', () => ({
   },
 }));
 vi.mock('@/app/library/components/SelectModeActions', () => ({
-  default: ({ onStatus }: { onStatus: () => void }) => <button onClick={onStatus}>Status</button>,
+  default: ({
+    onStatus,
+    onMerge,
+    canMerge,
+  }: {
+    onStatus: () => void;
+    onMerge?: () => void;
+    canMerge?: boolean;
+  }) => (
+    <>
+      <button onClick={onStatus}>Status</button>
+      {onMerge && (
+        <button onClick={onMerge} disabled={!canMerge}>
+          Merge
+        </button>
+      )}
+    </>
+  ),
 }));
 vi.mock('@/app/library/components/BookshelfStream', () => ({
   default: ({
@@ -1339,6 +1356,41 @@ describe('library bookshelf integration', () => {
         new Set(['10', '0', '1', '2', '3', '4']),
       ),
     );
+  });
+  it('offers Merge only while two or more books are selected and all are EPUBs', () => {
+    const library = books.map((book, index) => ({
+      ...book,
+      format: index === 2 ? ('PDF' as const) : book.format,
+      groupName: index < 2 ? 'EPUBs' : index < 4 ? 'Mixed' : undefined,
+    }));
+    configure(
+      defaultBookshelves(DEFAULT_SYSTEM_SETTINGS).map((s) => ({
+        ...s,
+        enabled: s.id === 'default',
+      })),
+    );
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, libraryGroupBy: 'group' },
+    });
+    useLibraryStore.getState().setLibrary(library);
+    const onMergeBooks = vi.fn();
+    render(<Bookshelf {...props} libraryBooks={library} onMergeBooks={onMergeBooks} />);
+    const tap = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    const merge = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Merge' });
+
+    tap('Book 9');
+    expect(merge().disabled).toBe(true);
+    tap('Book 8');
+    expect(merge().disabled).toBe(false);
+    tap('Mixed');
+    expect(merge().disabled).toBe(true);
+    tap('Mixed');
+    tap('EPUBs');
+    expect(merge().disabled).toBe(false);
+
+    tap('Merge');
+    // A group's books in the order the shelf has them, here the newest first.
+    expect(onMergeBooks).toHaveBeenCalledWith([library[9], library[8], library[1], library[0]]);
   });
   it('keeps books unticked after Select all while the shelves recompute', async () => {
     const { rerender } = render(<Bookshelf {...props} isSelectAll />);

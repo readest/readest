@@ -84,6 +84,31 @@ describe('BufferedTTSClient over custom TTS services', () => {
     }
   });
 
+  it('follows a saved ElevenLabs voice to its replacement once it is no longer offered', async () => {
+    const george = 'el:JBFqnCBsd6RMkjVDRZzb';
+    const chosen = async (response: () => Response) => {
+      localStorage.clear();
+      fetchMock.mockImplementationOnce(async () => response());
+      const provider = new OpenAICompatibleSpeechProvider(
+        () => [{ ...service('el'), baseUrl: 'https://api.elevenlabs.io/v1', apiKey: 'key' }],
+        async () => true,
+      );
+      const store = { get: async () => null, put: async () => {} };
+      const client = new BufferedTTSClient(new CachingProvider(provider, store));
+      await client.init();
+      TTSUtils.setPreferredVoice(client.name, MULTILINGUAL_LANG, george);
+      return client.getVoiceIdFromLang('en');
+    };
+    // The list can't be read: George's replacement, not the first voice.
+    expect(await chosen(() => new Response('missing_permissions', { status: 401 }))).toBe(
+      'el:6WwXjDDEMyNmFG95zycZ',
+    );
+    // The account still lists George.
+    const listed = [{ voice_id: 'other' }, { voice_id: 'JBFqnCBsd6RMkjVDRZzb', name: 'George' }];
+    expect(await chosen(() => Response.json({ voices: listed }))).toBe(george);
+    localStorage.clear();
+  });
+
   it('sends the text as the book shows it, not escaped for SSML', async () => {
     const provider = new OpenAICompatibleSpeechProvider(
       () => [service('a')],

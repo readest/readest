@@ -16,10 +16,14 @@ import type { BookDataDestination } from './types';
  * out a local book: it is also set for a book a file-sync backend holds, so the
  * Readest Cloud destination checks for the book file itself. Empty with the
  * Book Data category off.
+ *
+ * `forFeed`: a feed has no book file, so its articles go to Readest Cloud
+ * without one (#9348).
  */
 export const getBookDataDestinations = async (
   appService: AppService,
   bookHash: string,
+  forFeed = false,
 ): Promise<BookDataDestination[]> => {
   if (!isSyncCategoryEnabled('book_data')) return [];
   const settings = useSettingsStore.getState().settings;
@@ -27,8 +31,13 @@ export const getBookDataDestinations = async (
   const destinations: BookDataDestination[] = [];
 
   const book = useLibraryStore.getState().getBookByHash(bookHash);
-  if (gate.readest && isSyncCategoryEnabled('book') && book?.uploadedAt && (await getUserID())) {
-    destinations.push(createReadestCloudDestination(appService));
+  if (
+    gate.readest &&
+    isSyncCategoryEnabled('book') &&
+    (book?.uploadedAt || forFeed) &&
+    (await getUserID())
+  ) {
+    destinations.push(createReadestCloudDestination(appService, forFeed));
   }
   if (!gate.paused) {
     for (const backend of gate.backends) {

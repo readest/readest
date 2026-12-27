@@ -1,5 +1,6 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import type { BookNote } from '@/types/book';
+import type { BookDoc } from '@/libs/document';
 
 const unwrapCfi = (cfi: string): string => {
   const match = cfi.match(/^epubcfi\((.+)\)$/);
@@ -147,7 +148,10 @@ export function isMalformedLocationCfi(cfi: string): boolean {
     const isEmptyPath = (segment: unknown): boolean =>
       Array.isArray(segment) &&
       segment.every((group) => Array.isArray(group) && group.length === 0);
-    return isEmptyPath(parts.start) || isEmptyPath(parts.end);
+    // The bug left the body as the parent. Below it, an empty start is the start
+    // of the block that the page begins and ends in.
+    const isInBody = parts.parent.at(-1).length <= 1;
+    return (isInBody && isEmptyPath(parts.start)) || isEmptyPath(parts.end);
   } catch {
     return false;
   }
@@ -161,6 +165,18 @@ export function getIndexFromCfi(cfi: string): number | null {
     return null;
   }
 }
+
+/**
+ * The index of the section a CFI points into. It is the CFI's spine step, except
+ * in a feed, whose CFIs carry a stable slot for their article: only the book
+ * knows where that is, and gives -1 for an article it doesn't have.
+ */
+export const getSectionIndex = (book: BookDoc | null | undefined, cfi: string): number | null => {
+  const step = getIndexFromCfi(cfi);
+  return step !== null && book?.sections && step >= book.sections.length
+    ? (book.resolveCFI?.(cfi)?.index ?? step)
+    : step;
+};
 
 /**
  * Extract the EPUB CFI "spine prefix" — the portion that identifies the

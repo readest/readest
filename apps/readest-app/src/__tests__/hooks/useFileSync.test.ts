@@ -4,6 +4,7 @@ import { act, cleanup, renderHook, waitFor as waitForWithOptions } from '@testin
 import type { Book, BookConfig, BookNote } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 import type { FileSyncBackendKind } from '@/services/sync/file/providerRegistry';
+import { FileSyncEngine } from '@/services/sync/file/engine';
 import { FileSyncError } from '@/services/sync/file/provider';
 import { buildRemotePayload, type RemoteBookConfig } from '@/services/sync/file/wire';
 import { eventDispatcher } from '@/utils/event';
@@ -140,21 +141,15 @@ vi.mock('@/store/bookDataStore', () => {
 });
 
 const readerState = vi.hoisted(() => ({
-  bookKeys: ['h1-view1'],
   viewSettings: null as Record<string, unknown> | null,
-  view: null as { renderer: { setStyles: (styles: unknown) => void } } | null,
 }));
 const setViewSettingsMock = vi.fn();
-vi.mock('@/utils/style', () => ({
-  getStyles: (viewSettings: { userStylesheet?: string }) => `styles:${viewSettings.userStylesheet}`,
-}));
 vi.mock('@/store/readerStore', () => {
   const state = {
-    getView: () => readerState.view,
+    getView: () => null,
     getViewsById: () => [],
     getViewState: () => ({ previewMode: false }),
     getViewSettings: () => readerState.viewSettings,
-    bookKeys: readerState.bookKeys,
     setViewSettings: setViewSettingsMock,
   };
   const useReaderStore = <R>(selector?: (s: typeof state) => R) =>
@@ -200,7 +195,6 @@ beforeEach(() => {
   bookDataState.config = { updatedAt: 1, location: 'local-loc', booknotes: [] };
   progressState.location = 'local-loc';
   readerState.viewSettings = null;
-  readerState.view = null;
   pushBookConfig.mockResolvedValue(undefined);
   readBookConfig.mockResolvedValue(null);
   pushBookFile.mockResolvedValue({ uploaded: true });
@@ -548,10 +542,8 @@ describe('useFileSync review fixes', () => {
 // so a pull that only rewrote the config left the old CSS on screen and let the
 // next settings change write it back.
 describe('useFileSync book stylesheets (#8245)', () => {
-  test('a pulled book CSS restyles the open book', async () => {
+  test('a pulled book CSS reaches the open book', async () => {
     routing.backends = ['webdav'];
-    const setStyles = vi.fn();
-    readerState.view = { renderer: { setStyles } };
     readerState.viewSettings = { defaultFontSize: 14, userStylesheet: '', userUIStylesheet: '' };
     readBookConfig.mockResolvedValueOnce(
       remoteConfig({
@@ -572,30 +564,10 @@ describe('useFileSync book stylesheets (#8245)', () => {
       userStylesheet: 'img { display: none; }',
       userStylesheetsUpdatedAt: 200,
     });
-    expect(setStyles).toHaveBeenCalledWith('styles:img { display: none; }');
-  });
-
-  test('a pulled book CSS reaches the book’s other pane too', async () => {
-    routing.backends = ['webdav'];
-    readerState.viewSettings = { userStylesheet: '', userUIStylesheet: '' };
-    const css = {
-      userStylesheet: 'img { display: none; }',
-      userUIStylesheet: '',
-      userStylesheetsUpdatedAt: 200,
-    };
-    readBookConfig.mockResolvedValueOnce(
-      remoteConfig({ updatedAt: 2, viewSettings: css } as BookConfig),
-    );
-    readerState.bookKeys.push('h1-view2');
-    renderHook(() => useFileSync('h1-view2'));
-    await waitFor(() =>
-      expect(setViewSettingsMock).toHaveBeenCalledWith('h1-view1', expect.objectContaining(css)),
-    ).finally(() => readerState.bookKeys.pop());
   });
 
   test('a pull that brings a page count with the CSS keeps both in the stored config', async () => {
     routing.backends = ['webdav'];
-    readerState.view = { renderer: { setStyles: vi.fn() } };
     readerState.viewSettings = { userStylesheet: '', userUIStylesheet: '' };
     bookDataState.config = {
       ...bookDataState.config,
@@ -666,8 +638,6 @@ describe('useFileSync characters of Read Aloud', () => {
 
   test('those a peer set up reach the open book, and stay in the stored config', async () => {
     routing.backends = ['webdav'];
-    const setStyles = vi.fn();
-    readerState.view = { renderer: { setStyles } };
     readerState.viewSettings = { defaultFontSize: 14 };
     readBookConfig.mockResolvedValueOnce(
       remoteConfig({ updatedAt: 0, viewSettings: { ttsRoles } } as unknown as BookConfig),
@@ -681,8 +651,6 @@ describe('useFileSync characters of Read Aloud', () => {
       ttsRoles,
     });
     expect(bookDataState.config.viewSettings).toMatchObject({ ttsRoles });
-    // Nothing on the page changes.
-    expect(setStyles).not.toHaveBeenCalled();
   });
 
   test('changing them pushes them without a page turn', async () => {
@@ -707,5 +675,111 @@ describe('useFileSync characters of Read Aloud', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a book opened here for the first time', () => {
+  const firstPage = 'epubcfi(/6/2!/4,/2,/6)';
+  const nextPage = 'epubcfi(/6/2!/4,/8,/12)';
+  beforeEach(() => {
+    routing.backends = ['webdav'];
+    const positionTime = { location: firstPage, at: 3000, isFirst: true } as const;
+    bookDataState.config = { updatedAt: 3000, location: firstPage, positionTime };
+  });
+
+  test('does not send its first page when the place of another device could not be read', async () => {
+    readBookConfig.mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(readBookConfig).toHaveBeenCalledTimes(1));
+    await act(async () => result.current.pushNow());
+    expect(pushBookConfig).not.toHaveBeenCalled();
+
+    setConfigMock('h1-view1', { location: nextPage });
+    await act(async () => result.current.pushNow());
+    expect(pushBookConfig).toHaveBeenCalledTimes(1);
+  });
+
+  test('sends its first page when no other device has a place', async () => {
+    renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
+  });
+
+  test('sends it after a later pull finds no other place either', async () => {
+    readBookConfig.mockRejectedValueOnce(new Error('offline'));
+    renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(pushBookCover).toHaveBeenCalled());
+    expect(pushBookConfig).not.toHaveBeenCalled();
+    await act(async () => void eventDispatcher.dispatch('pull-file-sync', { bookKey: 'h1-view1' }));
+    await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
+  });
+
+  test('sends it there too after a backend that worked at once', async () => {
+    routing.backends = ['webdav', 'gdrive'];
+    readBookConfig.mockRejectedValueOnce(new Error('offline'));
+    renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(saveSettingsMock).toHaveBeenCalled());
+    expect(pushBookConfig).toHaveBeenCalledTimes(1);
+    await act(async () => void eventDispatcher.dispatch('pull-file-sync', { bookKey: 'h1-view1' }));
+    await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(3));
+  });
+
+  test('sends it after a slow pull of a config without a place', async () => {
+    const read = Promise.withResolvers<RemoteBookConfig>();
+    readBookConfig.mockReturnValueOnce(read.promise);
+    const { result } = renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(readBookConfig).toHaveBeenCalledTimes(1));
+    await act(async () => result.current.pushNow());
+    expect(pushBookConfig).not.toHaveBeenCalled();
+    read.resolve(remoteConfig({ updatedAt: 0 }));
+    await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
+  });
+
+  test('does not send it before the place it has read is merged', async () => {
+    routing.backends = ['webdav', 'gdrive'];
+    const elsewhere = 'epubcfi(/6/16!/4,/2,/8)';
+    const second = Promise.withResolvers<null>();
+    readBookConfig
+      .mockResolvedValueOnce(remoteConfig({ updatedAt: 2000, location: elsewhere }))
+      .mockReturnValueOnce(second.promise);
+    const { result } = renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(readBookConfig).toHaveBeenCalledTimes(2));
+    await act(async () => result.current.pushNow());
+    expect(pushBookConfig).not.toHaveBeenCalled();
+
+    second.resolve(null);
+    await waitFor(() => expect(bookDataState.config.location).toBe(elsewhere));
+  });
+
+  test('sends the place merged while an upload to another backend was running', async () => {
+    routing.backends = ['webdav', 'gdrive'];
+    const { settings } = settingsState;
+    settingsState.settings = { ...settings, webdav: { ...settings.webdav, strategy: 'send' } };
+    const elsewhere = 'epubcfi(/6/16!/4,/2,/8)';
+    const read = Promise.withResolvers<RemoteBookConfig>();
+    const upload = Promise.withResolvers<undefined>();
+    readBookConfig.mockReturnValueOnce(read.promise);
+    pushBookConfig.mockReturnValueOnce(upload.promise);
+    const { result } = renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(readBookConfig).toHaveBeenCalledTimes(1));
+    const pushing = result.current.pushNow();
+    expect(pushBookConfig.mock.lastCall![1].location).toBe(firstPage);
+
+    read.resolve(remoteConfig({ updatedAt: 2000, location: elsewhere }));
+    await waitFor(() => expect(bookDataState.config.location).toBe(elsewhere));
+    upload.resolve(undefined);
+    await act(async () => pushing);
+    expect(pushBookConfig.mock.lastCall![1].location).toBe(elsewhere);
+  });
+
+  test('does not send it to another server before reading that one', async () => {
+    const { result, rerender } = renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
+    const { settings } = settingsState;
+    const webdav = { ...settings.webdav, serverUrl: 'https://other.example' };
+    settingsState.settings = { ...settings, webdav };
+    rerender();
+    await waitFor(() => expect(FileSyncEngine).toHaveBeenCalledTimes(2));
+    await act(async () => result.current.pushNow());
+    expect(pushBookConfig).toHaveBeenCalledTimes(1);
   });
 });

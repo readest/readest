@@ -1,6 +1,7 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
+import { useVocabularyStore } from '@/store/vocabularyStore';
 import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
 import {
@@ -15,8 +16,11 @@ import {
 // byte-grid numbers until the next page turn (#7445: "Toggling the Show
 // Footer off and on is sometimes required").
 
+const env = vi.hoisted(() => ({
+  appService: undefined as { exists: () => Promise<boolean> } | undefined,
+}));
 const layout = vi.hoisted(() => ({
-  contents: [] as { index: number; contentPages: number }[],
+  contents: [] as { index: number; contentPages: number; doc?: Document }[],
   page: 1,
 }));
 const { readerState, openGate, bookDataState, attrs, viewSettings } = vi.hoisted(() => {
@@ -26,6 +30,7 @@ const { readerState, openGate, bookDataState, attrs, viewSettings } = vi.hoisted
     vertical: false,
     compactMarginTopPx: 16,
     stablePageNumbers: true,
+    wordLensEnabled: false,
     disableDoubleClick: false,
   };
   return {
@@ -52,7 +57,9 @@ vi.mock('@/store/bookDataStore', () => ({
 }));
 vi.mock('@/store/parallelViewStore', () => ({ useParallelViewStore: () => () => [] }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: Object.assign(() => ({ settings: {} }), { getState: () => ({ settings: {} }) }),
+  useSettingsStore: Object.assign(() => ({ settings: {} }), {
+    getState: () => ({ settings: { globalReadSettings: {} } }),
+  }),
 }));
 vi.mock('@/store/themeStore', () => {
   const state = { isIPhoneDuo: false, duoFold: null, safeAreaInsets: null };
@@ -63,7 +70,9 @@ vi.mock('@/store/themeStore', () => {
 vi.mock('@/store/customFontStore', () => ({
   useCustomFontStore: () => ({ getLoadedFonts: () => [], getAvailableFonts: () => [] }),
 }));
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({}) }));
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => env,
+}));
 vi.mock('next/navigation', () => ({ useSearchParams: () => null }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
 vi.mock('@/libs/document', () => ({}));
@@ -106,7 +115,7 @@ vi.mock('@/utils/style', async (importOriginal) => ({
   getStyles: () => '',
 }));
 vi.mock('@/services/transformService', () => ({}));
-vi.mock('@/app/reader/utils/wordlensSection', () => ({}));
+vi.mock('@/services/wordlens/glossPacks', () => ({ loadGlossIndex: async () => null }));
 vi.mock('@/app/reader/hooks/useFoliateEvents', () => ({ useFoliateEvents: vi.fn() }));
 vi.mock('@/app/reader/hooks/useBrightnessGesture', () => ({ useBrightnessGesture: () => ({}) }));
 // Stable, as the hook's useCallback is: a new function per render would
@@ -244,4 +253,41 @@ it('counts the screens a chapter gained once the reader pages past them', async 
   relocateInChapter1();
   await waitFor(() => expect(screenCounts()).toEqual([0, 8, 4]));
   layout.page = 1;
+});
+
+it('scans chapter vocabulary only with Word Lens on', async ({ onTestFinished }) => {
+  const previous = useVocabularyStore.getState();
+  const scans = vi.fn(() => ({
+    learning: new Map([['tired', 'weary']]),
+    mastered: new Set<string>(),
+  }));
+  useVocabularyStore.setState({ loaded: true, getLearningAndMastered: scans });
+  onTestFinished(() => {
+    useVocabularyStore.setState(previous);
+    env.appService = undefined;
+    viewSettings.wordLensEnabled = false;
+    bookDataState.bookData = null;
+    layout.contents = [];
+  });
+  attrs.clear();
+  env.appService = { exists: async () => false };
+  bookDataState.bookData = { book: { primaryLanguage: 'en' } };
+  const { rerender } = render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(attrs.has('margin-top')).toBe(true));
+  const doc = document.implementation.createHTMLDocument();
+  doc.body.textContent = 'Alice was beginning to get very tired of sitting by her sister';
+  layout.contents = [{ index: 1, contentPages: 1, doc }];
+  act(() => vi.mocked(useFoliateEvents).mock.lastCall![1]!.onStabilized!(new Event('stabilized')));
+  expect(scans).not.toHaveBeenCalled();
+
+  viewSettings.wordLensEnabled = true;
+  rerender(<FoliateViewer {...props} />);
+  expect(scans).toHaveBeenCalledWith('en');
+  await waitFor(() => expect(doc.querySelector('.wl-gloss rt')?.textContent).toBe('weary'));
+
+  scans.mockClear();
+  viewSettings.wordLensEnabled = false;
+  rerender(<FoliateViewer {...props} />);
+  expect(doc.querySelector('.wl-gloss')).toBeNull();
+  expect(scans).not.toHaveBeenCalled();
 });

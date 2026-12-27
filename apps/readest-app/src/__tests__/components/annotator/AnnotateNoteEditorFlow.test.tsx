@@ -71,6 +71,7 @@ const h = vi.hoisted(() => ({
   views: [] as { addAnnotation: ReturnType<typeof vi.fn> }[],
   isSideBarVisible: false,
   isTextSelected: { current: true },
+  isHandleDragged: { current: false },
   // On for a test that lays the book cell and the selection out itself.
   realPopupGeometry: false,
   popupPlacement: null as null | { top: number; triangleY: number },
@@ -261,8 +262,12 @@ vi.mock('@/app/reader/components/annotator/AnnotationRangeEditor', async () => {
   const { useState } = await import('react');
   // Renders the annotation it was mounted for next to the one it is showing:
   // the real editor latches its target on mount.
-  const RangeEditor = (props: { annotation: { id: string } }) => {
+  const RangeEditor = (props: {
+    annotation: { id: string };
+    isHandleDragged: { current: boolean };
+  }) => {
     const [mountedFor] = useState(props.annotation.id);
+    h.isHandleDragged = props.isHandleDragged;
     return (
       <div data-testid='annotation-range-editor' data-mounted-for={mountedFor}>
         {props.annotation.id}
@@ -821,6 +826,54 @@ describe('Tapping a highlight in the footnote popup', () => {
     });
 
     expect(screen.getByTestId('annotation-range-editor').textContent).toBe('popup-highlight');
+  });
+
+  // A handle held in the page corner turns the page, and goes on there (#9787).
+  test('keeps a highlight open when its own handle turns the page', async () => {
+    h.config.booknotes = [
+      {
+        id: 'popup-highlight',
+        type: 'annotation',
+        cfi: 'epubcfi(/6/2!/4/2)',
+        text: 'selected text',
+        style: 'highlight',
+        color: 'yellow',
+        note: '',
+        createdAt: 1,
+        updatedAt: 1,
+      } as BookNote,
+    ];
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    const paragraph = document.createElement('p');
+    paragraph.textContent = 'selected text';
+    document.body.append(paragraph);
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+
+    await act(async () => {
+      await eventDispatcher.dispatch('footnote-selection', {
+        key: 'book-1',
+        range,
+        index: 0,
+        cfi: 'epubcfi(/6/2!/4/2)',
+        annotated: true,
+      });
+    });
+
+    h.isTextSelected.current = false;
+    const relocate = (cfi: string) =>
+      act(() => {
+        h.foliateEvents?.onRelocate?.(new CustomEvent('relocate', { detail: { cfi } }));
+      });
+    relocate('epubcfi(/6/2!/4,/2/1:0,/4/1:9)');
+
+    h.isHandleDragged.current = true;
+    relocate('epubcfi(/6/2!/4,/4/1:9,/6/1:9)');
+    expect(screen.queryByTestId('annotation-range-editor')).toBeTruthy();
+
+    h.isHandleDragged.current = false;
+    relocate('epubcfi(/6/2!/4,/6/1:9,/8/1:9)');
+    expect(screen.queryByTestId('annotation-range-editor')).toBeNull();
   });
 
   // #6390 review: the range editor latches the annotation it edits when it

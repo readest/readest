@@ -80,6 +80,8 @@ vi.mock('@/store/readerStore', () => ({
   }),
 }));
 
+vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveChanged: () => {} }));
+
 import { useNotesSync } from '@/app/reader/hooks/useNotesSync';
 
 describe('useNotesSync push reply', () => {

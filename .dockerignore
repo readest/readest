@@ -11,6 +11,8 @@ target
 .gitignore
 
 # Build outputs
+apps/readest-app/src-tauri/gen/android/app/build
+apps/readest-app/src-tauri/gen/apple/build
 .next
 **/.next
 .open-next

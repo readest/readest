@@ -209,8 +209,12 @@ describe('a first library sync interrupted while adding books', () => {
 
   it('adds the books of a sync that failed, though a later one worked', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    // Keep the shelf nonempty so the next pull is incremental. An empty shelf pulls everything.
+    for (let i = 0; i < 10; i++)
+      appService.generateCoverImageUrl.mockResolvedValueOnce('blob:cover');
     appService.generateCoverImageUrl.mockRejectedValueOnce(new Error('cover'));
     const hook = await launch();
+    expect(shelf()).toBe(10);
     net.rows.push({ ...net.rows[0]!, book_hash: 'late', synced_at: new Date().toISOString() });
     await act(() => hook.result.current.pullLibrary());
     await settle(30_000);

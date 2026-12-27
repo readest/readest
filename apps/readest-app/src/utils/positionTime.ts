@@ -30,3 +30,10 @@ export const getPositionTime = (config?: Partial<BookConfig> | null): number | u
     ? positionTime.at
     : undefined;
 };
+
+/**
+ * True while a book is where it opened at here for the first time. Saving that
+ * page stamps `updatedAt`, so it looks newer than where another device read.
+ */
+export const isFirstOpenPage = (config?: Partial<BookConfig> | null): boolean =>
+  !!config?.positionTime?.isFirst && getPositionTime(config) !== undefined;

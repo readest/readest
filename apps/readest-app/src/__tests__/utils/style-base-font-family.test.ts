@@ -57,3 +57,25 @@ describe('getFontFamilies', () => {
     expect(sans.endsWith(', sans-serif')).toBe(true);
   });
 });
+
+describe('fallback fonts', () => {
+  it('come after the main and CJK fonts, in their order, and before the built-in fonts', () => {
+    const vs = makeFontSettings({
+      serifFont: 'Bitter',
+      sansSerifFont: 'Roboto',
+      defaultCJKFont: 'Plane 0',
+      fallbackFonts: ['Plane 3', 'Plane 2'],
+    });
+    const { serif, sans } = getFontFamilies(vs);
+    expect(serif).toMatch(/^"Bitter", "Plane 0", "Plane 3", "Plane 2", "/);
+    expect(sans).toMatch(/^"Roboto", "Plane 0", "Plane 3", "Plane 2", "/);
+    expect(getBaseFontFamily(vs)).toBe(serif);
+  });
+
+  it('change nothing while there are none', () => {
+    const { fallbackFonts: _, ...older } = makeFontSettings();
+    expect(getFontFamilies(makeFontSettings({ fallbackFonts: [] }))).toEqual(
+      getFontFamilies(older as ViewSettings),
+    );
+  });
+});

@@ -293,7 +293,7 @@ const LibrarySearchResults = ({
               event.code === 'INVALID_REGEX'
                 ? translateRef.current('Invalid regular expression')
                 : event.code === 'NEARBY_NEEDS_TWO_WORDS'
-                  ? translateRef.current('Enter at least two words')
+                  ? translateRef.current('Enter at least two different words')
                   : translateRef.current('Search query is too long'),
             );
             controller.abort();

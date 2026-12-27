@@ -135,6 +135,40 @@ describe('mergeBookConfig (LWW scalars + CRDT notes)', () => {
     expect(notes.map((n) => n.id).sort()).toEqual(['l', 'r']);
   });
 
+  describe('a page the book only opened at here', () => {
+    const location = 'epubcfi(/6/2!/4,/2,/6)';
+    const local = (at = location): BookConfig => ({
+      updatedAt: 200,
+      location: at,
+      progress: [1, 90],
+      positionTime: { location, at: 200, isFirst: true },
+    });
+    const remote = (place?: string) =>
+      envelope({ config: { updatedAt: 100, location: place, progress: [40, 90] } });
+    const elsewhere = 'epubcfi(/6/16!/4,/2,/8)';
+
+    test('gives way to an older place of another device', () => {
+      const { config } = mergeBookConfig(local(), remote(elsewhere));
+      expect(config).toMatchObject({ location: elsewhere, progress: [40, 90], updatedAt: 100 });
+    });
+
+    test('keeps a page count entered here since', () => {
+      const viewSettings = { referencePageCount: 400 };
+      const other = { ...remote(elsewhere), referencePageCount: 350 };
+      const { config } = mergeBookConfig({ ...local(), viewSettings }, other);
+      expect(config).toMatchObject({ location: elsewhere, viewSettings });
+    });
+
+    test('stays when the other device has no place', () => {
+      expect(mergeBookConfig(local(), remote()).config).toMatchObject(local());
+    });
+
+    test('is not a page turned to since', () => {
+      const turned = local('epubcfi(/6/2!/4,/8,/12)');
+      expect(mergeBookConfig(turned, remote(elsewhere)).config).toMatchObject(turned);
+    });
+  });
+
   test('null/undefined remote scalars are dropped (never clobber local)', () => {
     const local: BookConfig = { updatedAt: 50, location: 'keepme', booknotes: [] };
     const r = envelope({

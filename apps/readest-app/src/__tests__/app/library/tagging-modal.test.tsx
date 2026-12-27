@@ -63,6 +63,14 @@ describe('TaggingModal', () => {
     expect(tag('Horror').getAttribute('aria-checked')).toBe('false');
   });
 
+  it('reads the tags of a selected book once to set all the checkboxes', () => {
+    const readTags = vi.fn(() => ['Classic', 'Sci-Fi']);
+    Object.defineProperty(books[0], 'tags', { get: readTags });
+    renderModal();
+    // One read lists the library's tags, the other counts them in the selection.
+    expect(readTags).toHaveBeenCalledTimes(2);
+  });
+
   it('changes the tags of the selected books on confirm', () => {
     renderModal();
     fireEvent.click(tag('Classic'));

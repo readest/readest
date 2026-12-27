@@ -1,0 +1,5 @@
+# aws-lc seeds from CPU timing noise by default and aborts the app on a device
+# whose timer fails its self-test. Seed from the OS instead, as ring does.
+# Kept at the repo root: Android's Gradle step doesn't run cargo in src-tauri.
+[env]
+AWS_LC_SYS_NO_JITTER_ENTROPY = "1"
