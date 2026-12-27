@@ -193,10 +193,11 @@ function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: V
 
 /** Makes the page a view is at, and its settings, those of its book. */
 function saveAsBook(key: string, viewState: ViewState) {
-  const { viewSettings } = viewState;
+  const { viewSettings, previewMode } = viewState;
   if (viewSettings) saveBookViewSettings(key, viewState, viewSettings);
   const at = getBookProgress(key);
-  if (!at) return;
+  // A previewed page isn't where the book was read.
+  if (!at || previewMode) return;
   const { setConfig, booksData } = useBookDataStore.getState();
   const { total } = booksData[key.split('-')[0]!]?.isFixedLayout ? at.section : at.pageinfo;
   setConfig(key, { location: at.location, progress: [at.page, total] });

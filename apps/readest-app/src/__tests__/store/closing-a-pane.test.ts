@@ -95,6 +95,16 @@ describe('closing one of two panes of a book', () => {
     expect(store().getViewState(FIRST)!.isPrimary).toBe(true);
   });
 
+  test('a page only previewed in the one left open isn’t where the book was read', async () => {
+    await open(SECOND, false);
+    turnTo(FIRST, 7);
+    turnTo(SECOND, 40);
+    store().setPreviewMode(SECOND, true);
+    store().clearViewState(FIRST);
+    expect(saved()).toEqual(['page-7', [7, 80], 16]);
+    expect(store().getViewState(SECOND)!.isPrimary).toBe(true);
+  });
+
   test('the second takes over while it is still opening', async () => {
     const opened = open(SECOND, false);
     store().clearViewState(FIRST);
