@@ -36,7 +36,12 @@ const section = (vertical: boolean, title: string, paragraphs: number) =>
 
 // A book whose first section (front matter) runs in the other writing mode
 // from its chapters, as EBPAJ books do.
-const open = (vertical: boolean, frontMatterVertical = !vertical, chapters = 3) => {
+const open = (
+  vertical: boolean,
+  frontMatterVertical = !vertical,
+  chapters = 3,
+  paragraphs = 80,
+) => {
   unloaded = [];
   paginator = document.createElement('foliate-paginator') as Paginator;
   Object.assign(paginator.style, {
@@ -50,7 +55,7 @@ const open = (vertical: boolean, frontMatterVertical = !vertical, chapters = 3) 
   document.body.append(paginator);
   const modes = [frontMatterVertical, ...Array<boolean>(chapters).fill(vertical)];
   const sections = modes.map((v, i) => {
-    const html = section(v, i ? `Chapter ${i}` : 'Front matter', i ? 80 : 3);
+    const html = section(v, i ? `Chapter ${i}` : 'Front matter', i ? paragraphs : 3);
     return {
       id: `s${i}`,
       linear: 'yes',
@@ -664,7 +669,6 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
       await settle();
       expect(loaded()).not.toContain(2);
 
-      const container = paginator.shadowRoot!.getElementById('container')!;
       const hold = (e: Event) => e.stopImmediatePropagation();
       paginator.shadowRoot!.addEventListener('scrollend', hold, true);
       const before = position(4, 'p20', false);
@@ -679,27 +683,32 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
       const moved = position(4, 'p20', false) - before;
       expect(moved, 'text moved by more than the finger did').toBe(-300);
 
+      const lifted = position(4, 'p20', false);
       paginator.shadowRoot!.removeEventListener('scrollend', hold, true);
-      container.dispatchEvent(new Event('scrollend'));
+      container().dispatchEvent(new Event('scrollend'));
       await waitFor(() => loaded().includes(2), 'chapter 2 to load after the finger lifted');
+      await settle();
+      const after = Math.abs(position(4, 'p20', false) - lifted);
+      expect(after, 'text moved when chapter 2 loaded').toBeLessThanOrEqual(1);
     });
 
-    // Ten pages past the end of chapter 1 is chapter 5 down, or 6 across
     it.each([
-      ['vertical', true, 6],
-      ['horizontal', false, 5],
-    ])('releases a %s chapter far behind only once the page rests', async (_, vertical, at) => {
-      open(vertical, vertical, 8);
+      ['vertical', true],
+      ['horizontal', false],
+    ])('releases a %s chapter far behind only once the page rests', async (_, vertical) => {
+      // With 80 paragraphs, ten pages are almost exactly some whole chapters
+      open(vertical, vertical, 8, 90);
       await paginator.goTo({ index: 1, anchor: 0 });
       await settle();
-      while (!loaded().includes(at + 1)) {
-        scrollTo(scrollStart(vertical) + 300, vertical);
-        await pause(20);
+      // Chapters more than ten pages behind are released as the reader enters
+      // the next one. Read up to the end of the last that keeps chapter 1.
+      const page = container().getBoundingClientRect()[vertical ? 'width' : 'height'];
+      let at = 2;
+      while (viewStart(at, vertical) - viewStart(2, vertical) <= page * 10) {
+        scrollTo(viewStart(at, vertical) + 1, vertical);
+        await settle();
+        at++;
       }
-      await settle();
-      // Chapters are released as the reader enters the next one
-      scrollTo(viewStart(at - 1, vertical) + 50, vertical);
-      await settle();
       scrollTo(viewStart(at, vertical) - 100, vertical);
       await settle();
       expect(loaded()).toContain(1);
