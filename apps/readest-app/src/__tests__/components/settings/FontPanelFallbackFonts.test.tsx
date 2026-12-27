@@ -54,11 +54,10 @@ const renderPanel = (settings: Record<string, unknown> = {}) => {
   h.viewSettings = { ...DEFAULT_BOOK_FONT, ...settings };
   render(<FontPanel bookKey='book' onRegisterReset={(reset) => (h.reset = reset)} />);
   h.saveViewSettings.mockClear();
-  // As the real one does, for the books that the setting applies to.
+  // As the real one does: for every open book, or for this one when its settings are its own.
   h.saveViewSettings.mockImplementation(async (...[, , key, value]: unknown[]) => {
-    for (const settings of [h.viewSettings, ...Object.values(h.others)]) {
-      if (settings['isGlobal'] !== false) settings[key as string] = value;
-    }
+    const others = h.viewSettings['isGlobal'] === false ? [] : Object.values(h.others);
+    for (const settings of [h.viewSettings, ...others]) settings[key as string] = value;
   });
 };
 const rows = () =>
@@ -104,11 +103,17 @@ describe('Fallback Fonts', () => {
     h.others = {
       same: { fallbackFonts: [] },
       before: { fallbackFonts: ['Plane 2'] },
-      own: { fallbackFonts: [], isGlobal: false },
     };
     renderPanel();
     await add('Plane 3');
     expect(h.recreateViewer.mock.calls.map(([, key]) => key)).toEqual(['book', 'same']);
+  });
+
+  it('lays out only its own book when the settings are for that book', async () => {
+    h.others = { other: { fallbackFonts: [] } };
+    renderPanel({ isGlobal: false });
+    await add('Plane 3');
+    expect(h.recreateViewer.mock.calls.map(([, key]) => key)).toEqual(['book']);
   });
 
   it('removes a font', async () => {
