@@ -556,6 +556,22 @@ describe('iPadOS native handle drag (#6226)', () => {
     expect(await handleHeldAt(300, 382, 830)).toBe(1);
   });
 
+  test('a mouse holds no handle, so where it is counts', async () => {
+    areaRect = { left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844 };
+    const { result } = setup({ top: 64, right: 18, bottom: 44, left: 18 });
+    const mouse = (clientX: number, clientY: number) =>
+      ({ pointerType: 'mouse', button: 0, buttons: 1, clientX, clientY }) as PointerEvent;
+    setSelection(true);
+    caretRect = { left: 200, right: 200, top: 390, bottom: 410 };
+    result.current.handlePointerDown(doc, 0, mouse(203, 418));
+    result.current.handlePointerMove(doc, 0, mouse(203, 418));
+    result.current.handlePointerMove(doc, 0, mouse(376, 808));
+    result.current.handleSelectionchange(doc, 0);
+    result.current.handlePointerMove(doc, 0, mouse(376, 808));
+    await advance();
+    expect(h.view.next).toHaveBeenCalledTimes(1);
+  });
+
   test('native release cancels the dwell even without a DOM touchend', async () => {
     const { result } = startDrag();
     dragToCorner(result);

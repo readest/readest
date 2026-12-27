@@ -768,7 +768,7 @@ export const useTextSelector = (
   const handleGrabOffset = (doc: Document, finger: Point): Point => {
     const none = { x: 0, y: 0 };
     const sel = doc.getSelection();
-    if (!sel || !isValidSelection(sel)) return none;
+    if (lastPointerType.current === 'mouse' || !sel || !isValidSelection(sel)) return none;
     const reach = (end: Point | null) =>
       end ? Math.hypot(finger.x - end.x, finger.y - end.y) : Infinity;
     const anchor = caretWindowPos(doc, sel.anchorNode, sel.anchorOffset);
