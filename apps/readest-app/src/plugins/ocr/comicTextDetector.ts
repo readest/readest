@@ -5,6 +5,7 @@ import { loadModelAsset, MODELS_URL, type ModelAsset } from './modelAssets';
 import { LazyModel } from './lazyModel';
 import { createOnnxSession, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
 import { createOcrCanvas } from './canvas';
+import { yieldToCancellation } from './yieldToCancellation';
 
 // PP-OCRv6 tiny, fine-tuned on manga by Kellenok, Apache-2.0. It marks text lines.
 const MODEL: ModelAsset = {
@@ -609,7 +610,7 @@ export class ComicTextDetector {
         input.width,
       ]);
       const outputs = await session.run({ x });
-      options.signal?.throwIfAborted();
+      await yieldToCancellation(options.signal);
       this.#model.throwIfTerminated();
       const map = outputs[session.outputNames[0]!]!.data as Float32Array;
       // Reject faint noise in manga without splitting thin strokes off a line.
