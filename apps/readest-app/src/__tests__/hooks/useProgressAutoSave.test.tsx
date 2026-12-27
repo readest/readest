@@ -381,3 +381,24 @@ test('takes that mark off when the reader turns away and back before a save', as
   await flushDebouncedSave();
   expect(h.state.config.positionTime).toEqual({ location: first, at: expect.any(Number) });
 });
+
+test('saves that the mark is off when the reader is back on the saved page', async () => {
+  const first = 'epubcfi(/6/2!/4,/2,/6)';
+  h.state.config = { updatedAt: 0 };
+  h.state.progress = null;
+  const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+  const show = (location: string) => {
+    h.state.config = { ...h.state.config, location };
+    h.state.progress = { location };
+    rerender();
+  };
+  show(first);
+  await flushDebouncedSave();
+  show('epubcfi(/6/2!/4,/8,/12)');
+  show(first);
+  await flushDebouncedSave();
+  expect(h.saveConfigMock.mock.calls.at(-1)?.[2]).toHaveProperty('positionTime', {
+    location: first,
+    at: expect.any(Number),
+  });
+});

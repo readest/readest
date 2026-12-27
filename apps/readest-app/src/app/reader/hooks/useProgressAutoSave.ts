@@ -121,6 +121,8 @@ export const useProgressAutoSave = (bookKey: string) => {
       !isAway(location)
     ) {
       setConfig(bookKey, { positionTime: { location, at: Date.now() } });
+      // Saved even when the reader is back on the page that was saved with it.
+      lastSavedLocationRef.current = '';
     }
     saveBookConfig();
     // eslint-disable-next-line react-hooks/exhaustive-deps

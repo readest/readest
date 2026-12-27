@@ -341,9 +341,8 @@ export const useFileSync = (bookKey: string) => {
   const pushNow = useCallback(async () => {
     if (!isReady) return;
     if (useReaderStore.getState().getViewState(bookKey)?.previewMode) return;
-    const config = getConfig(bookKey);
     const book = getBookData(bookKey)?.book;
-    if (!config || !book) return;
+    if (!book) return;
 
     const pushedKinds: FileSyncBackendKind[] = [];
     let isWaiting = false;
@@ -353,6 +352,9 @@ export const useFileSync = (bookKey: string) => {
       const wantProgress = ps?.syncProgress ?? true;
       const wantNotes = ps?.syncNotes ?? true;
       if (!wantProgress && !wantNotes) continue;
+      // Read per backend: a pull can merge a place while another upload runs.
+      const config = getConfig(bookKey);
+      if (!config) break;
       // It would go over a place there that couldn't be read.
       if (allowsPull(kind) && !pulledRef.current.has(engine) && isFirstOpenPage(config)) {
         isWaiting = true;

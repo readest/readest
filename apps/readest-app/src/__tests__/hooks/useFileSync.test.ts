@@ -739,6 +739,27 @@ describe('a book opened here for the first time', () => {
     await waitFor(() => expect(bookDataState.config.location).toBe(elsewhere));
   });
 
+  test('sends the place merged while an upload to another backend was running', async () => {
+    routing.backends = ['webdav', 'gdrive'];
+    const { settings } = settingsState;
+    settingsState.settings = { ...settings, webdav: { ...settings.webdav, strategy: 'send' } };
+    const elsewhere = 'epubcfi(/6/16!/4,/2,/8)';
+    const read = Promise.withResolvers<RemoteBookConfig>();
+    const upload = Promise.withResolvers<undefined>();
+    readBookConfig.mockReturnValueOnce(read.promise);
+    pushBookConfig.mockReturnValueOnce(upload.promise);
+    const { result } = renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(readBookConfig).toHaveBeenCalledTimes(1));
+    const pushing = result.current.pushNow();
+    expect(pushBookConfig.mock.lastCall![1].location).toBe(firstPage);
+
+    read.resolve(remoteConfig({ updatedAt: 2000, location: elsewhere }));
+    await waitFor(() => expect(bookDataState.config.location).toBe(elsewhere));
+    upload.resolve(undefined);
+    await act(async () => pushing);
+    expect(pushBookConfig.mock.lastCall![1].location).toBe(elsewhere);
+  });
+
   test('does not send it to another server before reading that one', async () => {
     const { result, rerender } = renderHook(() => useFileSync('h1-view1'));
     await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
