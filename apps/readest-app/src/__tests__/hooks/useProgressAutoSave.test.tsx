@@ -19,9 +19,9 @@ const h = vi.hoisted(() => {
 
   const state = {
     config: { location: 'cfi-loc', updatedAt: 1000 } as {
-      location: string;
+      location?: string;
       updatedAt: number;
-      positionTime?: { location: string; at: number };
+      positionTime?: { location: string; at: number; isFirst?: true };
     },
     progress: { location: 'cfi-loc' } as Progress,
     previewMode: false,
@@ -311,4 +311,30 @@ describe('useProgressAutoSave', () => {
       positionTime: h.state.config.positionTime,
     });
   });
+});
+
+test('marks the page a book never read here opens at, until another one is turned to', async () => {
+  const first = 'epubcfi(/6/2!/4,/2,/6)';
+  const next = 'epubcfi(/6/2!/4,/8,/12)';
+  h.state.config = { updatedAt: 0 };
+  h.state.progress = null;
+  const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+  const show = (location: string) => {
+    h.state.config = { ...h.state.config, location };
+    h.state.progress = { location };
+    rerender();
+  };
+  // At once: the first pull can come before the save.
+  show(first);
+  expect(h.state.config.positionTime).toMatchObject({ location: first, isFirst: true });
+  await flushDebouncedSave();
+  expect(h.saveConfigMock.mock.calls.at(-1)?.[2]).toMatchObject({
+    positionTime: { location: first, isFirst: true },
+  });
+
+  for (const location of [next, first]) {
+    show(location);
+    await flushDebouncedSave();
+    expect(h.state.config.positionTime).toEqual({ location, at: expect.any(Number) });
+  }
 });

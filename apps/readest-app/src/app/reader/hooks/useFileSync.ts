@@ -11,6 +11,7 @@ import { debounce } from '@/utils/debounce';
 import { eventDispatcher } from '@/utils/event';
 import { pickNewerTTSRoles } from '@/utils/ttsRoles';
 import { pickNewerUserStylesheets } from '@/utils/userStylesheets';
+import { isFirstOpenPage } from '@/utils/positionTime';
 import type { BookNote } from '@/types/book';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import { FileSyncEngine } from '@/services/sync/file/engine';
@@ -142,6 +143,8 @@ export const useFileSync = (bookKey: string) => {
   /** Last successful pull timestamp; gates window-focus and open-book pulls. */
   const lastPulledAtRef = useRef(0);
   const hasPulledOnce = useRef(false);
+  /** Backends whose config this instance has read. */
+  const pulledRef = useRef(new Set<FileSyncBackendKind>());
   /** Backends whose book binary this instance already pushed. */
   const fileSyncedRef = useRef(new Set<FileSyncBackendKind>());
   /** Backends whose cover this instance already pushed. */
@@ -159,6 +162,7 @@ export const useFileSync = (bookKey: string) => {
   const activeKindsKey = activeKinds.join(',');
   useEffect(() => {
     hasPulledOnce.current = false;
+    pulledRef.current.clear();
     fileSyncedRef.current.clear();
     coverSyncedRef.current.clear();
     lastPulledAtRef.current = 0;
@@ -346,6 +350,8 @@ export const useFileSync = (bookKey: string) => {
       const wantProgress = ps?.syncProgress ?? true;
       const wantNotes = ps?.syncNotes ?? true;
       if (!wantProgress && !wantNotes) continue;
+      // It would go over a place there that couldn't be read.
+      if (allowsPull(kind) && !pulledRef.current.has(kind) && isFirstOpenPage(config)) continue;
       try {
         await engine.pushBookConfig(book, config, ensureDeviceId(kind));
         recordFlow({ ...flowOf(kind, wantProgress), direction: 'push', bookTitle: book.title });
@@ -374,6 +380,7 @@ export const useFileSync = (bookKey: string) => {
     getConfig,
     getBookData,
     allowsPush,
+    allowsPull,
     sliceFor,
     ensureDeviceId,
     updateLastSyncedAt,
@@ -487,6 +494,7 @@ export const useFileSync = (bookKey: string) => {
       try {
         const remote = await engine.readBookConfig(book);
         lastPulledAtRef.current = Date.now();
+        pulledRef.current.add(kind);
         authNotifiedRef.current.delete(kind);
         pulled.push({ kind, wantProgress, wantNotes, remote });
       } catch (error) {

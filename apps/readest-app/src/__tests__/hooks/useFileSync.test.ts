@@ -676,3 +676,30 @@ describe('useFileSync characters of Read Aloud', () => {
     }
   });
 });
+
+describe('a book opened here for the first time', () => {
+  const firstPage = 'epubcfi(/6/2!/4,/2,/6)';
+  const nextPage = 'epubcfi(/6/2!/4,/8,/12)';
+  beforeEach(() => {
+    routing.backends = ['webdav'];
+    const positionTime = { location: firstPage, at: 3000, isFirst: true } as const;
+    bookDataState.config = { updatedAt: 3000, location: firstPage, positionTime };
+  });
+
+  test('does not send its first page when the place of another device could not be read', async () => {
+    readBookConfig.mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(readBookConfig).toHaveBeenCalledTimes(1));
+    await act(async () => result.current.pushNow());
+    expect(pushBookConfig).not.toHaveBeenCalled();
+
+    setConfigMock('h1-view1', { location: nextPage });
+    await act(async () => result.current.pushNow());
+    expect(pushBookConfig).toHaveBeenCalledTimes(1);
+  });
+
+  test('sends its first page when no other device has a place', async () => {
+    renderHook(() => useFileSync('h1-view1'));
+    await waitFor(() => expect(pushBookConfig).toHaveBeenCalledTimes(1));
+  });
+});
