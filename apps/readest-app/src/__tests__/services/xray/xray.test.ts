@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   spoilerFree: true,
   targetLang: 'de',
   location: '',
+  goTo: vi.fn(),
   generateChatText: vi.fn(),
   bookData: {} as Record<string, unknown>,
   appService: {} as Record<string, unknown>,
@@ -55,6 +56,7 @@ vi.mock('@/store/readerStore', () => ({
         translateTargetLang: h.targetLang,
         xraySpoilerFree: h.spoilerFree,
       }),
+      getView: () => ({ goTo: h.goTo }),
     }),
   },
 }));
@@ -72,8 +74,11 @@ import { __resetXRayStoreForTests } from '@/services/xray/store';
 import {
   clearBookXRay,
   countBookMentions,
+  endQuoteVisit,
   getBookMentions,
   getBookXRay,
+  openMention,
+  openQuote,
   stopXRayUpdate,
   updateXRay,
   useXRayStore,
@@ -82,6 +87,7 @@ import type { XRayData } from '@/services/xray/types';
 import { type BookDoc, DocumentLoader } from '@/libs/document';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
+import { eventDispatcher } from '@/utils/event';
 
 const BOOK = 'hash-1';
 const mergeXRay = (batches: XRayData[]) => {
@@ -1059,6 +1065,86 @@ describe('updateXRay', () => {
     h.generateChatText.mockClear();
     await updateXRay(BOOK);
     expect(h.generateChatText).not.toHaveBeenCalled();
+  });
+
+  describe('a jump to a quote', () => {
+    const names = async () => (await getBookXRay(BOOK))?.entities.map(({ name }) => name);
+    const readTo = async (section: number) => {
+      h.location = pageAt(section);
+      h.generateChatText.mockResolvedValueOnce(
+        reply(entity(`Name ${section}`, CHAPTERS[section - 1]!.trim())),
+      );
+      await updateXRay(BOOK);
+    };
+    beforeEach(() => h.goTo.mockReset());
+
+    it('is one the reader asked for: it closes the Notebook and offers Go Back', async () => {
+      const key = 'hash-asked';
+      h.location = pageAt(1);
+      const onNavigate = vi.fn();
+      eventDispatcher.on('navigate', onNavigate);
+      onTestFinished(() => eventDispatcher.off('navigate', onNavigate));
+
+      openQuote(key, 'cfi-quote');
+      expect(onNavigate.mock.calls.map(([event]) => event.detail)).toEqual([
+        { bookKey: key, cfi: 'cfi-quote' },
+      ]);
+      expect(h.goTo).toHaveBeenCalledWith('cfi-quote', { focus: true, step: 'xray' });
+
+      const [mention] = (await getBookMentions(key, ['Anna'], 2)).mentions;
+      await openMention(key, mention!);
+      expect(onNavigate).toHaveBeenCalledTimes(2);
+      expect(h.goTo).toHaveBeenLastCalledWith(expect.stringMatching(/^epubcfi/), {
+        focus: true,
+        step: 'xray',
+      });
+    });
+
+    it('keeps the X-Ray and the mentions the reader left, up to that page', async () => {
+      const key = 'hash-jump';
+      const xrayOf = async () => (await getBookXRay(key))?.entities.map(({ name }) => name);
+      const mentionsOf = async () => (await getBookMentions(key, ['Boris'], 2)).count;
+      await readTo(1);
+      await readTo(2);
+      const mentions = await mentionsOf();
+      expect(await xrayOf()).toEqual(['Name 1', 'Name 2']);
+
+      openQuote(key, pageAt(0));
+      h.location = pageAt(0);
+      expect(await xrayOf()).toEqual(['Name 1', 'Name 2']);
+      expect(await mentionsOf()).toBe(mentions);
+      // From there to another quote, and a page turn there.
+      openQuote(key, pageAt(1));
+      h.location = pageAt(1, 30);
+      expect(await xrayOf()).toEqual(['Name 1', 'Name 2']);
+      expect(await mentionsOf()).toBe(mentions);
+
+      // Another reader of the same book didn't jump: it stays spoiler-free.
+      h.location = pageAt(0);
+      expect(await names()).toBeUndefined();
+    });
+
+    it('shows nothing past the page it left', async () => {
+      const key = 'hash-ahead';
+      await readTo(1);
+      await readTo(2);
+      h.location = pageAt(1);
+      openQuote(key, pageAt(0));
+      h.location = pageAt(0);
+      expect((await getBookXRay(key))?.entities.map(({ name }) => name)).toEqual(['Name 1']);
+      // Back on that page by Go Back, a Go Forward finds it kept.
+      endQuoteVisit(key, pageAt(1));
+      expect((await getBookXRay(key))?.entities.map(({ name }) => name)).toEqual(['Name 1']);
+      // Read on past that page, the X-Ray goes with the reader again.
+      h.location = pageAt(2);
+      expect((await getBookXRay(key))?.entities.map(({ name }) => name)).toEqual([
+        'Name 1',
+        'Name 2',
+      ]);
+      endQuoteVisit(key, h.location);
+      h.location = pageAt(0);
+      expect(await getBookXRay(key)).toBeNull();
+    });
   });
 
   it('stays spoiler-free when the reader goes back, and never asks twice', async () => {
