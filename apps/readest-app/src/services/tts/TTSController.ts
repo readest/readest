@@ -534,12 +534,12 @@ export class TTSController extends EventTarget {
     return this.view?.tts ?? this.#tts;
   }
 
-  #terminate(reason: 'ended' | 'error') {
+  #terminate(reason: 'ended' | 'error', message?: string) {
     if (this.#terminated) return;
     this.#terminated = true;
     stopAudioKeepAlive();
     queueMicrotask(() => {
-      this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason } }));
+      this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason, message } }));
     });
   }
 
@@ -2812,6 +2812,7 @@ export class TTSController extends EventTarget {
           signal,
         );
         let lastCode;
+        let lastMessage: string | undefined;
         // A step mode switched on mid-paragraph still has to stop where the
         // sentence now sounding ends: on its 'end' (engines that speak mark by
         // mark), or else at the next sentence's boundary.
@@ -2828,7 +2829,7 @@ export class TTSController extends EventTarget {
         // waits on the network; the next paragraphs should not).
         const preloadTimer = setTimeout(preloadNext, PRELOAD_NEXT_AFTER_MS);
         signal.addEventListener('abort', () => clearTimeout(preloadTimer), { once: true });
-        for await (const { code, mark } of iter) {
+        for await (const { code, mark, message } of iter) {
           // Anything the iterator yields means the client is done waiting:
           // 'boundary' is the first audible chunk, 'end'/'error' resolve the
           // wait the other way.
@@ -2838,6 +2839,7 @@ export class TTSController extends EventTarget {
             return;
           }
           lastCode = code;
+          lastMessage = message;
           // A system voice plays out a sentence paused near its end.
           const endedPaused = code === 'end' && (this.state as TTSState) === 'paused';
           if (oneTime || (this.state !== 'playing' && !endedPaused)) continue;
@@ -2912,7 +2914,7 @@ export class TTSController extends EventTarget {
           // Stop cleanly rather than skip to the end of the book or leave the
           // controls wedged in 'playing'.
           resolve();
-          this.#terminate('error');
+          this.#terminate('error', lastMessage);
           await this.stop();
         }
         resolve();
