@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
-  saveViewSettings: vi.fn(async () => {}),
+  // The other open books, each with its settings; `book` has `viewSettings`.
+  others: {} as Record<string, Record<string, unknown>>,
+  saveViewSettings: vi.fn(async (..._args: unknown[]) => {}),
   recreateViewer: vi.fn(),
   viewSettings: {} as Record<string, unknown>,
   customFonts: { fonts: [], getFontFamilies: () => ['Plane 2', 'Plane 3'] },
@@ -31,7 +33,8 @@ vi.mock('@/context/EnvContext', () => {
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     getView: () => ({ language: { isCJK: true } }),
-    getViewSettings: () => h.viewSettings,
+    getViewSettings: (key: string) => h.others[key] ?? h.viewSettings,
+    bookKeys: ['book', ...Object.keys(h.others)],
     recreateViewer: h.recreateViewer,
   }),
 }));
@@ -51,6 +54,12 @@ const renderPanel = (settings: Record<string, unknown> = {}) => {
   h.viewSettings = { ...DEFAULT_BOOK_FONT, ...settings };
   render(<FontPanel bookKey='book' onRegisterReset={(reset) => (h.reset = reset)} />);
   h.saveViewSettings.mockClear();
+  // As the real one does, for the books that the setting applies to.
+  h.saveViewSettings.mockImplementation(async (...[, , key, value]: unknown[]) => {
+    for (const settings of [h.viewSettings, ...Object.values(h.others)]) {
+      if (settings['isGlobal'] !== false) settings[key as string] = value;
+    }
+  });
 };
 const rows = () =>
   screen
@@ -64,6 +73,7 @@ const saved = () => h.saveViewSettings.mock.calls.map((call) => (call as unknown
 
 beforeEach(() => {
   h.recreateViewer.mockClear();
+  h.others = {};
 });
 afterEach(cleanup);
 
@@ -88,6 +98,17 @@ describe('Fallback Fonts', () => {
     await add('Plane 2');
     fireEvent.click(screen.getByRole('button', { name: 'Remove Plane 3' }));
     expect(h.recreateViewer).toHaveBeenCalledTimes(1);
+  });
+
+  it('lays out every open book that gets its first one', async () => {
+    h.others = {
+      same: { fallbackFonts: [] },
+      before: { fallbackFonts: ['Plane 2'] },
+      own: { fallbackFonts: [], isGlobal: false },
+    };
+    renderPanel();
+    await add('Plane 3');
+    expect(h.recreateViewer.mock.calls.map(([, key]) => key)).toEqual(['book', 'same']);
   });
 
   it('removes a font', async () => {

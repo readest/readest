@@ -1612,13 +1612,13 @@ const getStandardFont = () => {
  * starts with a comma (see getFontStyles).
  *
  * A value that can't take another font (`inherit`, `caption`, an invalid name)
- * is kept: with var() in it, it would win the cascade and then fail. So is
- * @font-face, which can't contain var().
+ * is kept: with var() in it, it would win the cascade and then fail. So are
+ * @font-face, which can't contain var(), and strings and comments.
  */
 export const addFallbackFonts = (css: string, { fallbackFonts }: ViewSettings) => {
   if (!fallbackFonts?.length) return css;
   return css.replace(
-    /@font-face[^{}]*{[^}]*}|((?:^|[\s;{])(font(?:-family)?)\s*:)([^;{}!]*)/gi,
+    /@font-face[^{}]*{[^}]*}|\/\*[\s\S]*?\*\/|"[^"\n]*"|'[^'\n]*'|((?:^|[\s;{])(font(?:-family)?)\s*:)([^;{}!]*)/gi,
     (match: string, prefix?: string, property = '', value = '') => {
       const list = value.trimEnd();
       if (!prefix || list.includes('--fallback-fonts')) return match;

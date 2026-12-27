@@ -32,7 +32,9 @@ const BOOK_CSS = `
   #unset { font-family: Embedded; font-family: inherit; }
   #invalid { font-family: Embedded; }
   #invalid { font-family: 3D Songti; }
-  p[title="font-family: x"] { letter-spacing: 3px; }
+  p[title=" font-family: x;"] { letter-spacing: 3px; }
+  #selector::before { content: " font-family: x;"; } /* It's: font-family: x; */
+  #after-string { font-family: Embedded; }
   #mixed { font-family: PublisherMixed, serif, monospace; }
   #mixed-short { font: 16px PublisherMixed, serif, monospace; }
 `;
@@ -47,7 +49,7 @@ const BODY =
   '<p id="commented-inline" style="font-family: PublisherSerif, /* fallback */ serif">m</p>' +
   '<p id="embedded">n</p><p id="unset">o</p><p id="invalid">p</p>' +
   '<p id="inline-only" style="font-family: 宋体 !important">q</p>' +
-  '<p id="selector" title="font-family: x">r</p>' +
+  '<p id="selector" title=" font-family: x;">r</p><p id="after-string">t</p>' +
   '<style>#block { font-family: Block; }</style><p id="block">s</p>';
 
 const render = async (fallbackFonts?: string[]) => {
@@ -231,7 +233,10 @@ describe('fallback fonts', () => {
     expect(font('unset')).toBe(font('plain'));
     // A name that isn't valid CSS still leaves the earlier rule in charge.
     expect(font('invalid')).toMatch(/^Embedded, .*"Plane 2"$/);
+    // Neither is text that only reads like a declaration one.
     expect(style('selector').letterSpacing).toBe('3px');
+    expect(rules.find((rule) => rule.includes('::before'))).toContain('" font-family: x;"');
+    expect(font('after-string')).toMatch(/^Embedded, .*"Plane 2"$/);
   });
 
   it('go away again, live', async () => {

@@ -100,7 +100,7 @@ const FontFace = ({
 const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
-  const { getView, getViewSettings, recreateViewer } = useReaderStore();
+  const { bookKeys, getView, getViewSettings, recreateViewer } = useReaderStore();
   const { settings, fontPanelView, setFontPanelView } = useSettingsStore();
   const { fonts: allCustomFonts, getFontFamilies } = useCustomFontStore();
   const viewSettings = getViewSettings(bookKey) || settings.globalViewSettings;
@@ -162,9 +162,11 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
 
   const handleFallbackFonts = async (fonts: string[]) => {
     setFallbackFonts(fonts);
+    const hasFallback = (key: string) => !!getViewSettings(key)?.fallbackFonts?.length;
+    const without = bookKeys.filter((key) => !hasFallback(key));
     await saveViewSettings(envConfig, bookKey, 'fallbackFonts', fonts);
     // A book's own font lists take them from when it is laid out (addFallbackFonts).
-    if (!fallbackFonts.length && fonts.length) recreateViewer(envConfig, bookKey);
+    for (const key of without) if (hasFallback(key)) recreateViewer(envConfig, key);
   };
 
   const handleReset = () => {
