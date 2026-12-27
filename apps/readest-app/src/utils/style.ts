@@ -400,28 +400,6 @@ const getColorStyles = (
   // ink over the page color Override Book Color paints behind them. Invert
   // Image In Dark Mode inverts them like every other image instead.
   const darkInk = isDarkMode && !invertImgColorInDark;
-  // In light mode this has to be the `color` property itself, or the white text
-  // on a book's black box (`background-color:#000`) turns dark too, and the
-  // value has to end there, or `#000` also matches the start of a navy
-  // `#00007f`. Dark mode matches both: the theme text color is readable on a
-  // black box, and a color that close to black isn't on a dark page.
-  const inlineBlackText = ['#000', '#000000', 'black', 'rgb(0,0,0)', 'rgb(0, 0, 0)']
-    .flatMap((black) => [`color: ${black}`, `color:${black}`])
-    .map((color) => {
-      if (isDarkMode) return `*[style*="${color}"]`;
-      const starts = [';', ' ', '\\9 ', '\\a ']; // CSS escapes for tab and newline
-      const exact = [
-        `[style="${color}"]`,
-        ...starts.map((start) => `[style$="${start}${color}"]`),
-        ...[';', ' ', '!'].flatMap((end) => [
-          `[style^="${color}${end}"]`,
-          ...starts.map((start) => `[style*="${start}${color}${end}"]`),
-        ]),
-      ];
-      // :where() rules most elements out before the exact checks
-      return `:where([style*="${color}"]):is(${exact.join(', ')})`;
-    })
-    .join(', ');
   const colorStyles = `
     html {
       --bg-texture-id: ${backgroundTextureId};
@@ -594,11 +572,18 @@ const getColorStyles = (
       ${isDarkMode && overrideColor ? `background: color-mix(in srgb, ${bg} 80%, #000);` : ''}
       ${isDarkMode && overrideColor ? `background-color: color-mix(in srgb, ${bg} 80%, #000);` : ''}
     }
-    /* override inline hardcoded text color */
+    ${
+      isDarkMode
+        ? `/* A book's hardcoded black, and any color that starts like it, is
+       unreadable on a dark page. A light page keeps the book's colors. */
     font[color="#000000"], font[color="#000"], font[color="black"],
     font[color="rgb(0,0,0)"], font[color="rgb(0, 0, 0)"],
-    ${inlineBlackText} {
+    *[style*="color: rgb(0,0,0)"], *[style*="color: rgb(0, 0, 0)"], *[style*="color: black"],
+    *[style*="color:rgb(0,0,0)"], *[style*="color:rgb(0, 0, 0)"], *[style*="color:black"],
+    *[style*="color: #000"], *[style*="color:#000"] {
       color: ${fg} !important;
+    }`
+        : ''
     }
     ${isDarkMode && !overrideColor ? getDarkModeLightBackgroundOverrides(bg) : ''}
     /* for the Gutenberg eBooks */

@@ -1271,65 +1271,31 @@ describe('link hit area in link-dense sections', () => {
   });
 });
 
-describe('inline black text override (via getStyles)', () => {
+// Books are designed for a light page, so only a dark one changes their colors.
+describe('hardcoded text colors (via getStyles)', () => {
   const takesThemeColor = (style: string, isDarkMode: boolean) => {
     const css = getStyles(makeViewSettings(), makeThemeCode({ isDarkMode }));
-    const selector = css.match(/font\[color="#000000"\][^{]*/)![0];
+    const selector = css.match(/font\[color="#000000"\][^{]*/)?.[0];
     const el = document.createElement('span');
     el.setAttribute('style', style);
-    return el.matches(selector);
+    return !!selector && el.matches(selector);
   };
 
   it.each([
     'color:#000',
-    'color: #000',
-    'color:#000;',
     'color: #000000; margin: 0',
-    'color:#000000 !important',
     'color:#000!important',
     'color:black',
     'color: rgb(0, 0, 0)',
-  ])('gives "%s" the theme text color', (style) => {
-    expect(takesThemeColor(style, false)).toBe(true);
-    expect(takesThemeColor(style, true)).toBe(true);
-  });
-
-  it.each([
+    // near-black colors are unreadable on a dark page too
     'color:#00007f',
     'color: #000080;',
-    'color:#0000FF',
-    'color: #00008b; margin: 0',
-  ])('keeps "%s" on a light page and gives it the theme text color on a dark one', (style) => {
-    expect(takesThemeColor(style, false)).toBe(false);
-    // near-black colors would be unreadable there
-    expect(takesThemeColor(style, true)).toBe(true);
-  });
-
-  it.each([
+    // white text on a black box
     'background-color:#000;color:#fff',
-    'background-color: #000000; color: #ffffff;',
-    'color:#fff;background-color:#000',
-    'background-color:black;color:white',
-    'background-color: rgb(0, 0, 0); color: white',
-    'background-color:rgb(0,0,0);color:#fff',
+    'background-color: black; color: white',
     'border-color:#000;color:#cc0000',
-  ])('keeps the text color of "%s" on a light page', (style) => {
+  ])('gives "%s" the theme text color on a dark page only', (style) => {
     expect(takesThemeColor(style, false)).toBe(false);
-    // the light theme text color is readable on black, so nothing changes there
-    expect(takesThemeColor(style, true)).toBe(true);
-  });
-
-  it.each([
-    'background-color:#fff;color:#000',
-    'background-color: white; color: black',
-    'border-color:#000;color:#000',
-    'border-color: black; color: rgb(0, 0, 0);',
-    // a MOBI's sections are parsed as HTML, which keeps these as they are
-    'background-color:#fff;\ncolor:#000;',
-    'background-color:#fff;\tcolor:#000',
-    '\n\tcolor:black;',
-  ])('gives the black text of "%s" the theme text color', (style) => {
-    expect(takesThemeColor(style, false)).toBe(true);
     expect(takesThemeColor(style, true)).toBe(true);
   });
 });
