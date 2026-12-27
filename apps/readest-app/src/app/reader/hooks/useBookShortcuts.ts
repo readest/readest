@@ -314,9 +314,11 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
 
   const turnOnePage = (forward: boolean) => {
     const view = getView(sideBarBookKey);
-    if (view?.renderer.turnOnePage && !isTurnTaken(view, forward)) {
-      view.renderer.turnOnePage(forward);
-    }
+    // Leave the keys to Next and Previous Page.
+    if (!view?.renderer.turnOnePage || view.renderer.scrolled) return false;
+    if (moveReadingRuler(forward ? 'down' : 'up')) return true;
+    if (!isTurnTaken(view, forward)) view.renderer.turnOnePage(forward);
+    return true;
   };
 
   // Home / End (#5660). The view is registered in the store before its opening
@@ -690,10 +692,11 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
       onGoRight: goRight,
       onGoUp: goUp,
       onGoDown: goDown,
-      onGoPrev: goPrev,
-      onGoNext: goNext,
+      // Ahead of Previous and Next Page, which share its keys (#9705).
       onGoNextOnePage: () => turnOnePage(true),
       onGoPrevOnePage: () => turnOnePage(false),
+      onGoPrev: goPrev,
+      onGoNext: goNext,
       onGoHalfPageDown: goHalfPageDown,
       onGoHalfPageUp: goHalfPageUp,
       onGoPrevSection: goPrevSection,

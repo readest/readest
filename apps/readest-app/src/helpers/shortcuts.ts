@@ -297,12 +297,13 @@ const DEFAULT_SHORTCUTS = {
   },
   onGoNextOnePage: {
     // Two-page view of fixed-layout books: the right page moves to the left.
-    keys: ['.'],
+    // Elsewhere it declines, and Next Page gets the shared key.
+    keys: ['shift+ArrowRight'],
     description: _('Advance One Page'),
     section: 'Navigation',
   },
   onGoPrevOnePage: {
-    keys: [','],
+    keys: ['shift+ArrowLeft'],
     description: _('Go Back One Page'),
     section: 'Navigation',
   },

@@ -339,19 +339,50 @@ describe('useBookShortcuts', () => {
 
   it('turns a two-page view by one page where the renderer can (#9705)', () => {
     render(<Harness />);
-    // Reflowable books have no such turn: the keys do nothing.
-    shortcutState.actions?.['onGoNextOnePage']?.();
-    expect(mockView.next).not.toHaveBeenCalled();
+    const actions = shortcutState.actions!;
+    // Declining leaves Shift+Left/Right to Previous and Next Page.
+    expect(actions['onGoNextOnePage']?.()).toBe(false);
+    expect(actions['onGoPrevOnePage']?.()).toBe(false);
 
     const turnOnePage = vi.fn();
+    const { scrolled } = mockView.renderer;
     Object.assign(mockView.renderer, { turnOnePage });
     try {
+      expect(actions['onGoNextOnePage']?.()).not.toBe(false);
+      expect(actions['onGoPrevOnePage']?.()).not.toBe(false);
+      expect(turnOnePage.mock.calls).toEqual([[true], [false]]);
+
+      Object.assign(mockView.renderer, { scrolled: true });
+      expect(actions['onGoNextOnePage']?.()).toBe(false);
+      expect(turnOnePage).toHaveBeenCalledTimes(2);
+    } finally {
+      Object.assign(mockView.renderer, { scrolled });
+      Reflect.deleteProperty(mockView.renderer, 'turnOnePage');
+    }
+  });
+
+  it('offers Shift+Left/Right to the one-page turn before the page turn (#9705)', () => {
+    render(<Harness />);
+    const order = Object.keys(shortcutState.actions!);
+    expect(order.indexOf('onAdjustTextSelection')).toBeLessThan(order.indexOf('onGoNextOnePage'));
+    expect(order.indexOf('onGoNextOnePage')).toBeLessThan(order.indexOf('onGoNext'));
+    expect(order.indexOf('onGoPrevOnePage')).toBeLessThan(order.indexOf('onGoPrev'));
+  });
+
+  it('moves the reading ruler rather than the page on a one-page turn (#9705)', () => {
+    const turnOnePage = vi.fn();
+    Object.assign(mockView.renderer, { turnOnePage });
+    const dispatchSpy = vi
+      .spyOn(eventDispatcher, 'dispatchSync')
+      .mockImplementation((name) => name === 'reading-ruler-move');
+    try {
+      render(<Harness />);
       shortcutState.actions?.['onGoNextOnePage']?.();
-      shortcutState.actions?.['onGoPrevOnePage']?.();
+      expect(dispatchSpy).toHaveBeenCalledWith('reading-ruler-move', expect.anything());
+      expect(turnOnePage).not.toHaveBeenCalled();
     } finally {
       Reflect.deleteProperty(mockView.renderer, 'turnOnePage');
     }
-    expect(turnOnePage.mock.calls).toEqual([[true], [false]]);
   });
 
   it('jumps to the start of the book on Home, ignoring the reading ruler (#5660)', () => {

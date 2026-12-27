@@ -335,8 +335,6 @@ describe('Default bindings that always fire', () => {
     'onGoRight',
     'onGoPrev',
     'onGoNext',
-    'onGoNextOnePage',
-    'onGoPrevOnePage',
     'onGoHalfPageDown',
     'onGoHalfPageUp',
     'onGoPrevSection',
@@ -375,6 +373,16 @@ describe('Default bindings that always fire', () => {
       }
     }
     expect(shadowed).toEqual([]);
+  });
+});
+
+describe('One-page turn bindings (#9705)', () => {
+  it('shares Shift+Left/Right with Previous and Next Page, which get them when it declines', async () => {
+    const shortcuts = await getDefaults();
+    expect(shortcuts.onGoNextOnePage.keys).toEqual(['shift+ArrowRight']);
+    expect(shortcuts.onGoPrevOnePage.keys).toEqual(['shift+ArrowLeft']);
+    expect(shortcuts.onGoNext.keys).toContain('shift+ArrowRight');
+    expect(shortcuts.onGoPrev.keys).toContain('shift+ArrowLeft');
   });
 });
 
