@@ -8,7 +8,7 @@ import { SYNC_NOTES_INTERVAL_SEC } from '@/services/constants';
 import { throttle } from '@/utils/throttle';
 import { getXPointerFromCFI, getCFIFromXPointer, createXPointerRangeConverter } from '@/utils/xcfi';
 import { createCrossPointConverter } from '@/utils/crosspointClipping';
-import { getIndexFromCfi } from '@/utils/cfi';
+import { getSectionIndex } from '@/utils/cfi';
 import { getCFIFromPageText, needsPageTextAnchor } from '@/utils/pageTextAnchor';
 import { incomingNoteWins, latestChangeAt, nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { mergeInkNotes } from '@/services/handwriting/inkMerge';
@@ -393,7 +393,7 @@ export const useNotesSync = (bookKey: string) => {
         }
         const merged = processNewNote(note);
         if (!merged.deletedAt && merged.type === 'annotation' && merged.cfi) {
-          const index = getIndexFromCfi(merged.cfi);
+          const index = getSectionIndex(view?.book, merged.cfi);
           if (index === view?.renderer.primaryIndex) {
             view.addAnnotation(merged);
           }

@@ -81,7 +81,7 @@ import {
 import { Insets } from '@/types/misc';
 import { runSimpleCC } from '@/utils/simplecc';
 import { getWordCount, isSingleLookupTerm } from '@/utils/word';
-import { getIndexFromCfi } from '@/utils/cfi';
+import { getSectionIndex } from '@/utils/cfi';
 import { writeTextToClipboard } from '@/utils/clipboard';
 import { formatCitation, getPublishedYear, getTocPathLabels } from '@/utils/citation';
 import { AnnotationLinkType, buildAnnotationUrl } from '@/utils/deeplink';
@@ -1052,7 +1052,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // 1. Draw native overlays only for notes whose anchor (cfi) lives
     //    inside this section — same as before.
     activeAnnotations
-      .filter((booknote) => getIndexFromCfi(booknote.cfi) === detail.index)
+      .filter((booknote) => getSectionIndex(view?.book, booknote.cfi) === detail.index)
       .map((annotation) => {
         try {
           view?.addAnnotation(annotation);

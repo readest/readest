@@ -95,6 +95,17 @@ describe('deleteBook from Readest Cloud', () => {
     expect(deleteCloudFileMock.mock.calls.map(([key]) => key)).toEqual(deleted);
   });
 
+  test('removes the articles a feed synced (#9348)', async () => {
+    listFilesMock.mockResolvedValue({
+      files: [{ file_key: 'u1/Readest/Books/h/articles/a.json' }],
+    });
+    const url = buildFeedBookUrl('https://librivox.org/rss/latest_releases');
+    await deleteBook(fs, { ...makeBook(), url, uploadedAt: null }, 'cloud');
+    await vi.waitFor(() =>
+      expect(purgeFilesMock).toHaveBeenCalledWith(['u1/Readest/Books/h/articles/a.json'], true),
+    );
+  });
+
   test('fails when a feed cover cannot be deleted', async () => {
     deleteCloudFileMock.mockRejectedValue(new Error('network error'));
     const url = buildFeedBookUrl('https://librivox.org/rss/latest_releases');
