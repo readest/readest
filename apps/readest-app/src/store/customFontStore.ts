@@ -119,6 +119,10 @@ const keepListedFonts = (loaded: CustomFont[], folderFonts: FontStoreState['fold
     return listed;
   });
 
+// Lists show a folder font in its own face up to this size. The browser reads the
+// whole file for that and keeps it, and a folder can hold a GB of CJK fonts.
+const MAX_PREVIEW_SIZE = 1024 * 1024;
+
 // What is being read right now, so nothing is read twice at once.
 const scanningFolders = new Set<string>();
 const loadingFolderFonts = new Set<string>();
@@ -463,6 +467,7 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
           const loadedFolderFonts = keepListedFonts(get().loadedFolderFonts, folderFonts);
           set({ folderFonts, loadedFolderFonts });
           for (const font of fonts ?? []) {
+            if ((font.byteSize ?? 0) > MAX_PREVIEW_SIZE) continue;
             // Lists preview a font from its own file, which the browser reads
             // when it shows up.
             const blobUrl = await appService.getImageURL(font.path);

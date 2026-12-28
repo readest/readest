@@ -756,6 +756,18 @@ describe('font folders', () => {
     expect(store().getAllFonts()).toEqual([]);
   });
 
+  test('shows a large font in its own face only once a book uses it', async () => {
+    const { appService, sizes } = createFolderService({ [folder]: ['Large.ttf'] });
+    sizes['Large.ttf'] = 20 * 1024 * 1024;
+    await scan(appService, [folder]);
+    expect(store().getFontFamilies()).toEqual(['Liberation Sans']);
+    // Scrolling a font list would read the whole file, and keep it in memory.
+    expect(document.head.textContent).not.toContain('@font-face');
+
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    expect(document.head.textContent).toContain('blob:');
+  });
+
   test('loads a family once a book uses it', async () => {
     const { appService, openFile } = createFolderService({ [folder]: ['A.ttf', 'B.ttf'] });
     await scan(appService, [folder]);
