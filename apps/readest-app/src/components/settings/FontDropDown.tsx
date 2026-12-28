@@ -76,6 +76,8 @@ const FontItem: React.FC<FontItemProps> = ({ index, style, data }) => {
 // The list sets left to right itself, whatever the direction of the page.
 const LIST_STYLE: React.CSSProperties = { direction: 'inherit' };
 
+const SEPARATOR = <hr aria-hidden='true' className='border-base-300 mx-2 my-1' />;
+
 const PANEL_MARGIN = 8;
 const MIN_LIST_HEIGHT = 80;
 
@@ -230,22 +232,25 @@ const FontDropdown: React.FC<DropdownProps> = ({
         }}
       >
         {searchable && (
-          // Laid out like a font, so the icon is above the check mark.
-          <label className='border-base-300 focus-within:border-base-content eink:border-base-content eink:focus-within:border-b-2 -mt-1 mb-1 flex h-10 w-full items-center gap-2 border-b px-2'>
-            <MdSearch
-              aria-hidden='true'
-              className='text-base-content/60 shrink-0'
-              size={iconSize}
-            />
-            <input
-              type='search'
-              placeholder={_('Search...')}
-              aria-label={_('Search...')}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className='placeholder:text-base-content/60 h-full min-w-0 flex-1 bg-transparent text-sm focus:outline-hidden'
-            />
-          </label>
+          <>
+            {/* Laid out like a font, so the icon is above the check mark. */}
+            <label className='group/search flex h-8 w-full items-center gap-2 px-2'>
+              <MdSearch
+                aria-hidden='true'
+                className='text-base-content/60 group-focus-within/search:text-base-content group-focus-within/search:[&>path:last-child]:stroke-1 shrink-0'
+                size={iconSize}
+              />
+              <input
+                type='search'
+                placeholder={_('Search...')}
+                aria-label={_('Search...')}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className='placeholder:text-base-content/60 h-full min-w-0 flex-1 bg-transparent text-sm focus:outline-hidden'
+              />
+            </label>
+            {SEPARATOR}
+          </>
         )}
 
         {/* Virtualized main options, or the search results */}
@@ -310,7 +315,7 @@ const FontDropdown: React.FC<DropdownProps> = ({
 
         {!term && override && (
           <>
-            <hr aria-hidden='true' className='border-base-300 mx-2 my-1' />
+            {SEPARATOR}
             <li className='px-2'>
               <div
                 role='checkbox'
