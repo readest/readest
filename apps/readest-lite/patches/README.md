@@ -403,6 +403,9 @@
 - `blitz-dom` events/pointer, document: a finger whose long press selected text
   (`start_touch_selection`, called by the runtime's long press) starts no pan when it moves: its
   drag extends the selection, as a touch selection takes the drag on Android and iOS.
+- `blitz-dom` events: a finger that lands leaves a highlighted selection, and one that taps removes it,
+  as in Chromium. It was removed as the finger landed, also when it then slid: the text beside
+  Readest's toolbar lost its highlight, though the page still had it selected.
 - `blitz-dom` layout/columns, node, document: a point above or below the text of a column is on the
   page itself, and its caret is the start or end of that column's text (Chromium's values). Blitz
   went on into the text of the column beside it, on another page of the book: a selection dragged
