@@ -107,6 +107,17 @@ export async function readAndClose(file: File): Promise<ArrayBuffer> {
   }
 }
 
+/** Close a picked file, and discard the temporary copy it may have been read from. */
+export async function releasePickedFile(file: File): Promise<void> {
+  const picked = file as Partial<ClosableFile>;
+  try {
+    await picked.close?.();
+    await picked.discardTemporaryCopy?.();
+  } catch (error) {
+    console.warn('Failed to release the picked file:', error);
+  }
+}
+
 export class NativeFile extends File implements ClosableFile {
   #fp: string;
   #name: string;
