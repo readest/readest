@@ -152,6 +152,8 @@
   "Read": "படிக்க",
   "#{{number}} isn't in your library": "#{{number}} உங்கள் நூலகத்தில் இல்லை",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} உங்கள் நூலகத்தில் இல்லை",
+  "Translator: {{translator}}": "மொழிபெயர்ப்பாளர்: {{translator}}",
+  "Publisher: {{publisher}}": "வெளியீட்டாளர்: {{publisher}}",
   "In the cloud": "மேகக்கணியில்",
   "Previous Section": "முந்தைய பிரிவு",
   "Next Page": "அடுத்த பக்கம்",

@@ -259,6 +259,8 @@
   "Read": "Ler",
   "#{{number}} isn't in your library": "O #{{number}} não está na sua biblioteca",
   "#{{first}}–#{{last}} aren't in your library": "Os #{{first}}–#{{last}} não estão na sua biblioteca",
+  "Translator: {{translator}}": "Tradutor: {{translator}}",
+  "Publisher: {{publisher}}": "Editora: {{publisher}}",
   "In the cloud": "Na nuvem",
   "Previous Section": "Seção anterior",
   "Next Page": "Próxima página",

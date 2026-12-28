@@ -259,6 +259,8 @@
   "Read": "Lezen",
   "#{{number}} isn't in your library": "#{{number}} staat niet in je bibliotheek",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} staan niet in je bibliotheek",
+  "Translator: {{translator}}": "Vertaler: {{translator}}",
+  "Publisher: {{publisher}}": "Uitgever: {{publisher}}",
   "In the cloud": "In de cloud",
   "Previous Section": "Vorige sectie",
   "Next Page": "Volgende pagina",

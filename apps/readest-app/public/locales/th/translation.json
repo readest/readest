@@ -143,6 +143,8 @@
   "Read": "อ่าน",
   "#{{number}} isn't in your library": "#{{number}} ไม่มีในคลังของคุณ",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} ไม่มีในคลังของคุณ",
+  "Translator: {{translator}}": "ผู้แปล: {{translator}}",
+  "Publisher: {{publisher}}": "สำนักพิมพ์: {{publisher}}",
   "In the cloud": "อยู่บนคลาวด์",
   "Previous Section": "ส่วนก่อนหน้า",
   "Next Page": "หน้าถัดไป",

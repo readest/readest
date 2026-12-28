@@ -259,6 +259,8 @@
   "Read": "ཀློག",
   "#{{number}} isn't in your library": "#{{number}} ཁྱེད་ཀྱི་དཔེ་མཛོད་ནང་མི་འདུག",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} ཁྱེད་ཀྱི་དཔེ་མཛོད་ནང་མི་འདུག",
+  "Translator: {{translator}}": "སྒྱུར་བ་པོ། {{translator}}",
+  "Publisher: {{publisher}}": "དཔེ་སྐྲུན་ཁང་། {{publisher}}",
   "In the cloud": "སྤྲིན་ནང་།",
   "Previous Section": "ལེའུ་སྔོན་མ།",
   "Next Page": "ཤོག་ལྷེ་རྗེས་མ།",
