@@ -356,6 +356,21 @@ describe('OpenAICompatibleSpeechProvider', () => {
     expect(headers.map((h) => h.get('authorization'))).toEqual(['Token abc', 'Token abc']);
   });
 
+  it('asks for the voices again once the headers change', async () => {
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) =>
+      Response.json({ voices: [new Headers(init.headers).get('x-tenant') ?? 'none'] }),
+    );
+    const names = async (customHeaders?: Record<string, string>) => {
+      services = [service({ customHeaders })];
+      return (await provider.getAllVoices()).map((v) => v.name);
+    };
+    expect(await names()).toEqual(['none']);
+    expect(await names({ 'X-Tenant': 'a' })).toEqual(['a']);
+    expect(await names({ 'X-Tenant': 'b' })).toEqual(['b']);
+    expect(await names({ 'X-Tenant': 'b' })).toEqual(['b']);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   // MOSS TTS takes the voice as `voice_id` (#9920).
   it('sends the extra request fields, with the voice under another name', async () => {
     services = [

@@ -1014,6 +1014,19 @@ describe('mergeRestoredSettings', () => {
       expect(mergeRestoredSettings(device, { opdsCatalogs }).opdsCatalogs).toEqual(opdsCatalogs);
     });
 
+    it("keeps a backup's own headers for a service that signs in with them alone", () => {
+      const lists = (header: string) => {
+        const { customTranslators, customTTSServices } = makeSettings();
+        const signIn = { apiKey: undefined, customHeaders: { 'X-Secret': header } };
+        return {
+          customTranslators: [{ ...customTranslators![0]!, ...signIn }],
+          customTTSServices: [{ ...customTTSServices![0]!, ...signIn }],
+        };
+      };
+      const merged = mergeRestoredSettings(makeSettings(lists('device')), lists('backup'));
+      expect(merged).toMatchObject(lists('backup'));
+    });
+
     it('never gives a sign-in to another address', () => {
       const other = makeSettings({
         opdsCatalogs: [{ id: 'cat-1', name: 'Moved', url: 'https://other.example/opds' }],

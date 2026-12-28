@@ -17,6 +17,19 @@ vi.mock('@/utils/access', () => ({
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 vi.mock('@/services/ai/utils/httpFetch', () => ({ getAIFetch: () => fetchMock }));
 
+const onDevice = vi.hoisted(() => ({ supported: false }));
+vi.mock('@/services/translators/custom/onDevice', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/translators/custom/onDevice')>()),
+  isOnDeviceLLMSupported: () => onDevice.supported,
+  prepareOnDevice: async () => {
+    throw new Error('asked on this device');
+  },
+}));
+vi.mock('@/utils/bridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/bridge')>()),
+  getOnDeviceLLMStatus: async () => ({ available: true }),
+}));
+
 import CustomTranslatorEditor from '@/components/settings/CustomTranslatorEditor';
 import {
   chooseContextService,
@@ -160,6 +173,18 @@ describe('the advanced fields of an AI service', () => {
     press('Save');
     expect(screen.getByText('Extra request fields must be a JSON object')).toBeTruthy();
     expect(stored()).toEqual(own('first'));
+  });
+
+  it('do not stop a test of Apple Intelligence, which hides them', async () => {
+    onDevice.supported = true;
+    render(<CustomTranslatorEditor parentLabel='' targetLang='en' onBack={() => {}} />);
+    edit('Extra Request Fields (optional)', '{');
+    fireEvent.change(await screen.findByLabelText('Type'), {
+      target: { value: 'apple-intelligence' },
+    });
+    press('Test');
+    expect(await screen.findByText('asked on this device')).toBeTruthy();
+    onDevice.supported = false;
   });
 
   it('are not offered for DeepL, which takes neither', () => {

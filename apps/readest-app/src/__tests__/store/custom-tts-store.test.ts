@@ -87,6 +87,12 @@ describe('customTTSStore', () => {
     expect(headers()).toEqual({});
   });
 
+  it('does not send the local headers to an address another device changed', () => {
+    useCustomTTSStore.setState({ services: [remote({ customHeaders: { 'X-Token': 't' } })] });
+    useCustomTTSStore.getState().applyRemoteService(remote({ baseUrl: 'https://other.example' }));
+    expect(useCustomTTSStore.getState().services[0]!.customHeaders).toBeUndefined();
+  });
+
   it('lists enabled services, reading settings before the store hydrates', () => {
     useSettingsStore.getState().settings.customTTSServices = [
       remote({ id: 'a' }),

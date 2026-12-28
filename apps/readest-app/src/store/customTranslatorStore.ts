@@ -134,11 +134,13 @@ export const useCustomTranslatorStore = create<CustomTranslatorState>((set, get)
   applyRemoteTranslator: (remote) => {
     const old = get().translators.find((t) => t.id === remote.id);
     // A row pushed while the publisher's CryptoSession was locked carries no
-    // apiKey or headers; keep the local ones instead of wiping them.
+    // apiKey or headers; keep the local ones instead of wiping them. Headers can
+    // be secrets, so not for another address.
     const translator: CustomTranslator = {
       ...remote,
       apiKey: remote.apiKey ?? old?.apiKey,
-      customHeaders: remote.customHeaders ?? old?.customHeaders,
+      customHeaders:
+        remote.customHeaders ?? (old?.baseUrl === remote.baseUrl ? old?.customHeaders : undefined),
       lastSeenCipher: remote.lastSeenCipher ?? old?.lastSeenCipher,
       deletedAt: undefined,
     };

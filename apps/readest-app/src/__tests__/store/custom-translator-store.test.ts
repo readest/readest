@@ -50,6 +50,15 @@ describe('customTranslatorStore replica apply', () => {
     expect(headers()).toEqual({});
   });
 
+  it('applyRemoteTranslator does not send the local headers to a changed address', () => {
+    useCustomTranslatorStore.setState({
+      translators: [remote({ customHeaders: { 'X-Token': 't' } })],
+    });
+    const moved = remote({ baseUrl: 'https://other.example/v1' });
+    useCustomTranslatorStore.getState().applyRemoteTranslator(moved);
+    expect(useCustomTranslatorStore.getState().translators[0]!.customHeaders).toBeUndefined();
+  });
+
   it('applyRemoteTranslator accepts a decrypted remote apiKey', () => {
     useCustomTranslatorStore.setState({ translators: [remote({ apiKey: 'sk-old' })] });
     useCustomTranslatorStore.getState().applyRemoteTranslator(remote({ apiKey: 'sk-new' }));

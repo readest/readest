@@ -83,5 +83,6 @@ describe('custom headers', () => {
       authorization: 'Token t',
     });
     expect(withCustomHeaders(headers, undefined)).toEqual(headers);
+    expect(withCustomHeaders({}, { 'X-Id': 'old', 'x-id': 'new' })).toEqual({ 'x-id': 'new' });
   });
 });

@@ -99,6 +99,9 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
     setResult(null);
   };
 
+  // Hidden for the other types, which take neither field.
+  const readOptions = () => (isOpenAI ? requestOptions.read() : {});
+
   const handleFetchModels = async () => {
     const options = requestOptions.read();
     if (!options) return;
@@ -119,7 +122,7 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
   };
 
   const handleTest = async () => {
-    const options = requestOptions.read();
+    const options = readOptions();
     if (!options) return;
     setTesting(true);
     setResult(null);
@@ -153,7 +156,7 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
   };
 
   const handleSave = () => {
-    const options = isOpenAI ? requestOptions.read() : {};
+    const options = readOptions();
     if (!options) return;
     const store = useCustomTranslatorStore.getState();
     const cleaned: Draft = {

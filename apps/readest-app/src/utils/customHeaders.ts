@@ -35,9 +35,11 @@ export const withCustomHeaders = (
   customHeaders?: CustomHeaders | null,
 ): CustomHeaders => {
   const custom = normalizeCustomHeaders(customHeaders);
-  const names = new Set(Object.keys(custom).map((name) => name.toLowerCase()));
-  const kept = Object.entries(headers).filter(([name]) => !names.has(name.toLowerCase()));
-  return { ...Object.fromEntries(kept), ...custom };
+  const merged = new Map<string, [string, string]>();
+  for (const entry of [...Object.entries(headers), ...Object.entries(custom)]) {
+    merged.set(entry[0].toLowerCase(), entry);
+  }
+  return Object.fromEntries(merged.values());
 };
 
 export const parseCustomHeadersInput = (

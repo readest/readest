@@ -36,8 +36,14 @@ interface Item {
   cancelled?: boolean;
 }
 
-interface PendingBatch {
+/** The requests that translate one book with one prompt. */
+interface Chat {
   system: string;
+  session: string;
+}
+
+interface PendingBatch {
+  chat: Chat;
   items: Item[];
   chars: number;
   timer?: ReturnType<typeof setTimeout>;
@@ -209,16 +215,17 @@ const toTranslatorError = (err: unknown): Error => {
 };
 
 export const createOpenAICompatibleTranslator = (config: CustomTranslator): TranslationProvider => {
-  const pending = new Map<string, PendingBatch>();
+  const pending = new Map<Chat, PendingBatch>();
   const queue: PendingBatch[] = [];
   let inflight = 0;
-  // One session for each system prompt, which names the book and the languages:
-  // it lasts while the app is open, so a service can route and cache by it.
-  const sessions = new Map<string, string>();
-  const sessionOf = (system: string) => {
-    const session = sessions.get(system) ?? crypto.randomUUID();
-    sessions.set(system, session);
-    return session;
+  // A book keeps its session while the app is open, so a service can route and
+  // cache by it. The prompt needn't name the book.
+  const chats = new Map<string, Chat>();
+  const chatOf = (system: string, context?: TranslationContext) => {
+    const key = JSON.stringify([system, context?.bookTitle, context?.bookAuthor]);
+    const chat = chats.get(key) ?? { system, session: crypto.randomUUID() };
+    chats.set(key, chat);
+    return chat;
   };
   // Apple's on-device model shares a small window between input and reply.
   let maxBatchChars = MAX_BATCH_CHARS;
@@ -231,7 +238,7 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
       bookAuthor: context?.bookAuthor,
     });
 
-  const callModel = async (system: string, rules: string, prompt: string): Promise<string> => {
+  const callModel = async (chat: Chat, rules: string, prompt: string): Promise<string> => {
     // Not AbortSignal.timeout: tauriFetch cancels from the signal's abort
     // listener without handling the result, so a timer that fires after the
     // reply leaves an unhandled "resource id is invalid" rejection.
@@ -239,9 +246,9 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       const text = await generateChatText(config, {
-        system: `${system}\n\n${rules}`,
+        system: `${chat.system}\n\n${rules}`,
         prompt,
-        session: sessionOf(system),
+        session: chat.session,
         maxRetries: 2,
         abortSignal: controller.signal,
       });
@@ -253,13 +260,13 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
     }
   };
 
-  const translateBatch = async (system: string, items: Item[]) => {
+  const translateBatch = async (chat: Chat, items: Item[]) => {
     if (items.length === 1) {
-      items[0]!.resolve(await callModel(system, SINGLE_RULES, items[0]!.text));
+      items[0]!.resolve(await callModel(chat, SINGLE_RULES, items[0]!.text));
       return;
     }
     const prompt = items.map((item, i) => `[${i + 1}]\n${item.text}`).join('\n\n');
-    const reply = await callModel(system, batchRules(items.length), prompt);
+    const reply = await callModel(chat, batchRules(items.length), prompt);
     const blocks = splitNumbered(reply, items.length);
     if (blocks) {
       items.forEach((item, i) => item.resolve(blocks[i]!));
@@ -269,7 +276,7 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
     await Promise.all(
       items.map(async (item) => {
         try {
-          item.resolve(await callModel(system, SINGLE_RULES, item.text));
+          item.resolve(await callModel(chat, SINGLE_RULES, item.text));
         } catch (err) {
           item.reject(err);
         }
@@ -283,7 +290,7 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
       const items = batch.items.filter((item) => !item.cancelled);
       if (items.length === 0) continue;
       inflight++;
-      translateBatch(batch.system, items)
+      translateBatch(batch.chat, items)
         .catch((err) => items.forEach((item) => item.reject(err)))
         .finally(() => {
           inflight--;
@@ -292,28 +299,28 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
     }
   };
 
-  const flush = (system: string) => {
-    const batch = pending.get(system);
+  const flush = (chat: Chat) => {
+    const batch = pending.get(chat);
     if (!batch) return;
     clearTimeout(batch.timer);
-    pending.delete(system);
+    pending.delete(chat);
     queue.push(batch);
     pump();
   };
 
-  const enqueue = (system: string, item: Item) => {
-    const batch = pending.get(system);
+  const enqueue = (chat: Chat, item: Item) => {
+    const batch = pending.get(chat);
     if (
       batch &&
       (batch.items.length >= MAX_BATCH_ITEMS || batch.chars + item.text.length > maxBatchChars)
     ) {
-      flush(system);
+      flush(chat);
     }
-    let current = pending.get(system);
+    let current = pending.get(chat);
     if (!current) {
-      current = { system, items: [], chars: 0 };
-      current.timer = setTimeout(() => flush(system), BATCH_DELAY_MS);
-      pending.set(system, current);
+      current = { chat, items: [], chars: 0 };
+      current.timer = setTimeout(() => flush(chat), BATCH_DELAY_MS);
+      pending.set(chat, current);
     }
     current.items.push(item);
     current.chars += item.text.length;
@@ -334,13 +341,13 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
         maxBatchChars = onDeviceInputChars((await prepareOnDevice(targetLang)).contextSize);
         signal?.throwIfAborted();
       }
-      const system = renderSystem(sourceLang, targetLang, context);
+      const chat = chatOf(renderSystem(sourceLang, targetLang, context), context);
       const items: Item[] = [];
       const queueText = (text: string) =>
         new Promise<string>((resolve, reject) => {
           const item: Item = { text, resolve, reject };
           items.push(item);
-          enqueue(system, item);
+          enqueue(chat, item);
         });
       // Chinese and Japanese run sentences together; other languages space them.
       const joiner = /^(zh|ja)\b/i.test(targetLang) ? '' : ' ';

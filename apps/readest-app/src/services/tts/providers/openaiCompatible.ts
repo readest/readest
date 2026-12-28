@@ -433,7 +433,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     if (typed?.length) return typed.map((name) => ({ name }));
     if (isMiMoService(service)) return MIMO_VOICES;
     if (isFishService(service)) return FISH_VOICES;
-    const key = `${service.id} ${service.baseUrl}`;
+    const key = JSON.stringify([service.id, service.baseUrl, service.customHeaders]);
     const known = this.#lists.get(key);
     if (known) return known;
     const listed = await requestVoiceList(service);

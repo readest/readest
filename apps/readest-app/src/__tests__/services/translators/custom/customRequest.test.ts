@@ -9,6 +9,7 @@ import {
   createOpenAICompatibleTranslator,
   generateChatText,
 } from '@/services/translators/custom/openaiCompatible';
+import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import type { CustomTranslator } from '@/types/translation';
 
 const config = (extra: Partial<CustomTranslator> = {}): CustomTranslator => ({
@@ -96,6 +97,24 @@ describe('{{session}}', () => {
     await first.translate('Zadig');
     await run().translate('Candide');
     expect(new Set(sent('x-session')).size).toBe(3);
+  });
+
+  it('is another one for another book when the prompt names neither', async () => {
+    const prompt = { id: 'plain', name: 'Plain', systemPrompt: 'Translate.' };
+    useCustomTranslatorStore.setState({ prompts: [{ ...prompt, addedAt: 0, updatedAt: 0 }] });
+    const translator = createOpenAICompatibleTranslator(config({ customHeaders }));
+    const translate = (bookTitle: string) =>
+      translator.translate(['Hi'], 'en', 'fr', null, false, undefined, {
+        promptId: 'plain',
+        bookTitle,
+      });
+    // Both open side by side.
+    await Promise.all([translate('Candide'), translate('Zadig')]);
+    await translate('Candide');
+    const ids = sent('x-session');
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(2);
+    expect(ids[2]).toBe(ids[0]);
   });
 
   it('is a new one for each request of the other AI features', async () => {
