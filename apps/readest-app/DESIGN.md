@@ -815,7 +815,8 @@ moves one step. Two share a row only where the words at their ends have room.
 
 Use `SearchInput`. It has the app's round clear button instead of the browser's,
 a blue cross in Chromium, and clearing keeps the focus in the field.
-`src/__tests__/components/search-clear-button.test.ts` enforces this.
+`src/__tests__/components/search-clear-button.test.ts` names any field that still
+shows the browser's button.
 
 #### Toast
 

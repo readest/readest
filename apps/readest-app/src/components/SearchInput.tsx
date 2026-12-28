@@ -44,7 +44,7 @@ const SearchInput: React.FC<SearchInputProps> = ({
             inputRef.current?.focus();
             onChange('');
           }}
-          className='touch-target shrink-0'
+          className='-me-2 flex w-8 shrink-0 items-center justify-center self-stretch'
         >
           <IoMdCloseCircle className='text-base-content/60 h-4 w-4' />
         </button>
