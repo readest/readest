@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import React, { useMemo, useRef, useState } from 'react';
 import { FixedSizeList as List } from 'react-window';
 import { FiChevronUp, FiChevronLeft } from 'react-icons/fi';
-import { MdCheck } from 'react-icons/md';
+import { MdCheck, MdSearch } from 'react-icons/md';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
@@ -72,6 +72,9 @@ const FontItem: React.FC<FontItemProps> = ({ index, style, data }) => {
     </li>
   );
 };
+
+// The list sets left to right itself, whatever the direction of the page.
+const LIST_STYLE: React.CSSProperties = { direction: 'inherit' };
 
 const PANEL_MARGIN = 8;
 const MIN_LIST_HEIGHT = 80;
@@ -227,16 +230,22 @@ const FontDropdown: React.FC<DropdownProps> = ({
         }}
       >
         {searchable && (
-          <div className='px-2 pb-2'>
+          // Laid out like a font, so the icon is above the check mark.
+          <label className='border-base-300 eink:border-base-content -mt-1 mb-1 flex h-10 w-full items-center gap-2 border-b px-2'>
+            <MdSearch
+              aria-hidden='true'
+              className='text-base-content/60 shrink-0'
+              size={iconSize}
+            />
             <input
               type='search'
               placeholder={_('Search...')}
               aria-label={_('Search...')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className='input input-sm eink-bordered w-full'
+              className='placeholder:text-base-content/60 h-full min-w-0 flex-1 bg-transparent text-sm focus:outline-hidden'
             />
-          </div>
+          </label>
         )}
 
         {/* Virtualized main options, or the search results */}
@@ -250,6 +259,7 @@ const FontDropdown: React.FC<DropdownProps> = ({
               itemCount={matches.length}
               itemSize={ITEM_HEIGHT}
               itemData={mainListData}
+              style={LIST_STYLE}
             >
               {FontItem}
             </List>
@@ -289,6 +299,7 @@ const FontDropdown: React.FC<DropdownProps> = ({
                   itemCount={moreOptions.length}
                   itemSize={ITEM_HEIGHT}
                   itemData={moreListData}
+                  style={LIST_STYLE}
                 >
                   {FontItem}
                 </List>

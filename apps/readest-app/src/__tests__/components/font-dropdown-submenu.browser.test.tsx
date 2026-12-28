@@ -106,6 +106,35 @@ describe('FontDropdown font search', () => {
     expect(document.body.textContent).toContain('No search results found');
   });
 
+  it.each(['ltr', 'rtl'])('lines its icon and text up with the fonts in %s', async (dir) => {
+    render(
+      <div dir={dir} style={{ padding: 400 }}>
+        <FontDropdown
+          family='serif'
+          selected='Lora'
+          options={fonts(Array.from({ length: 10 }, (_, i) => (i ? `Font ${i}` : 'Lora')))}
+          onSelect={() => {}}
+          onGetFontFamily={(option) => option}
+        />
+      </div>,
+    );
+    await page.elementLocator(document.querySelector('button.btn')!).click();
+    const input = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const font = document.querySelector('[aria-label="Lora"]')!;
+    const start = (el: Element) => {
+      const { left, right } = el.getBoundingClientRect();
+      const { paddingInlineStart, borderInlineStartWidth } = getComputedStyle(el);
+      const inset = parseFloat(paddingInlineStart) + parseFloat(borderInlineStartWidth);
+      return dir === 'rtl' ? right - inset : left + inset;
+    };
+    // The placeholder and the typed text start where the names do.
+    expect(start(input)).toBe(start(font.querySelector('[title]')!));
+    expect(start(input.parentElement!.querySelector('svg')!)).toBe(
+      start(font.querySelector('svg')!),
+    );
+    expect(getComputedStyle(input).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  });
+
   it('has no search field when every font fits', async () => {
     renderDropdown();
     await page.elementLocator(document.querySelector('button.btn')!).click();
