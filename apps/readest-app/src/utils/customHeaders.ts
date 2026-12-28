@@ -114,11 +114,18 @@ export const deserializeCustomHeaders = (value?: string | null): CustomHeaders =
   }
 };
 
-/** The encrypted fields an edit cleared, for `publishReplicaUpsert`. */
-export const clearedHeaderFields = (
-  old: { customHeaders?: CustomHeaders },
-  edited: { customHeaders?: CustomHeaders },
-): string[] =>
-  hasCustomHeaders(old.customHeaders) && !hasCustomHeaders(edited.customHeaders)
+interface HeaderService {
+  baseUrl?: string;
+  customHeaders?: CustomHeaders;
+}
+
+/**
+ * The encrypted fields an edit clears, for `publishReplicaUpsert`. A new address
+ * without headers clears them too: this device may never have received those
+ * that are synced, and the other devices would send them to that address.
+ */
+export const clearedHeaderFields = (old: HeaderService, edited: HeaderService): string[] =>
+  !hasCustomHeaders(edited.customHeaders) &&
+  (hasCustomHeaders(old.customHeaders) || old.baseUrl !== edited.baseUrl)
     ? ['customHeaders']
     : [];

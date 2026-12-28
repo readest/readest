@@ -104,6 +104,16 @@ describe('customTTSStore', () => {
     expect(publishReplicaUpsert.mock.lastCall![4]).toEqual([]);
   });
 
+  // The server keeps the headers this device left out or never received.
+  it('clears the synced headers when the address changes and it has none to send', () => {
+    const store = useCustomTTSStore.getState();
+    const { id } = store.addService(input);
+    store.updateService(id, { baseUrl: 'https://other.example' });
+    expect(publishReplicaUpsert.mock.lastCall![4]).toEqual(['customHeaders']);
+    store.updateService(id, { baseUrl: 'https://third.example', customHeaders: { 'X-Id': '1' } });
+    expect(publishReplicaUpsert.mock.lastCall![4]).toEqual([]);
+  });
+
   it('lists enabled services, reading settings before the store hydrates', () => {
     useSettingsStore.getState().settings.customTTSServices = [
       remote({ id: 'a' }),

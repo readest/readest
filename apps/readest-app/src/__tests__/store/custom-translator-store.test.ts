@@ -72,6 +72,18 @@ describe('customTranslatorStore replica apply', () => {
     expect(cleared()).toEqual([]);
   });
 
+  // The server keeps the headers this device left out or never received.
+  it('clears the synced headers when the address changes and it has none to send', () => {
+    const cleared = () => vi.mocked(publishReplicaUpsert).mock.lastCall![4];
+    useCustomTranslatorStore.setState({ translators: [remote({})] });
+    const { updateTranslator } = useCustomTranslatorStore.getState();
+    updateTranslator('t-1', { baseUrl: 'https://other.example/v1' });
+    expect(cleared()).toEqual(['customHeaders']);
+    const customHeaders = { 'X-Id': '1' };
+    updateTranslator('t-1', { baseUrl: 'https://third.example/v1', customHeaders });
+    expect(cleared()).toEqual([]);
+  });
+
   it('applyRemoteTranslator accepts a decrypted remote apiKey', () => {
     useCustomTranslatorStore.setState({ translators: [remote({ apiKey: 'sk-old' })] });
     useCustomTranslatorStore.getState().applyRemoteTranslator(remote({ apiKey: 'sk-new' }));
