@@ -70,6 +70,16 @@ const backgroundOf = (element: Element): string => {
     : backgroundOf(element.parentElement!);
 };
 
+/** The color on screen where the elements' backgrounds lie over each other, some see-through. */
+const paint = (...elements: Element[]) => {
+  const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+  for (const element of elements) {
+    context.fillStyle = getComputedStyle(element).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+  }
+  return [...context.getImageData(0, 0, 1, 1).data];
+};
+
 describe('Theme Mode switch in the footer Color panel', () => {
   it.each(['light', 'dark'] as const)('keeps its icons readable on e-ink in %s mode', (mode) => {
     const { track } = show(mode, true);
@@ -83,8 +93,8 @@ describe('Theme Mode switch in the footer Color panel', () => {
 
   it.each(['light', 'dark'] as const)('sets its track off from the panel in %s mode', (mode) => {
     const { track, panel } = show(mode, false);
-    expect(getComputedStyle(track).backgroundColor).not.toBe(
-      getComputedStyle(panel).backgroundColor,
-    );
+    const [plain, painted] = [paint(panel), paint(panel, track)];
+    const difference = Math.max(...painted.map((channel, i) => Math.abs(channel - plain[i]!)));
+    expect(difference).toBeGreaterThan(2); // more than rounding
   });
 });

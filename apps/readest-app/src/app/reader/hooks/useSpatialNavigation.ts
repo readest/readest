@@ -103,6 +103,8 @@ export function useSpatialNavigation(
         e.stopPropagation();
         e.preventDefault();
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        // A list opens and moves with these keys. Open, it has the focus on an option.
+        if ((e.target as Element).closest('select')) return;
         const target =
           e.key === 'ArrowDown'
             ? document.querySelector<HTMLElement>('.footer-bar')

@@ -1,9 +1,11 @@
+import { useRef } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { ColorPanel } from '@/app/reader/components/footerbar/ColorPanel';
 import { FontLayoutPanel } from '@/app/reader/components/footerbar/FontLayoutPanel';
+import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
 
 await import('@/styles/globals.css');
 
@@ -91,4 +93,29 @@ it('shows where the keyboard is on the font list', async () => {
   await userEvent.tab();
   expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Font' }));
   expect(getComputedStyle(row).boxShadow).not.toBe(before);
+});
+
+const FooterBarWithKeys = ({ children }: { children: React.ReactNode }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useSpatialNavigation(ref, true);
+  return (
+    <div ref={ref} className='footer-bar'>
+      {children}
+      <button type='button'>Contents</button>
+    </div>
+  );
+};
+
+it('leaves the arrow keys to the font list', async () => {
+  await page.viewport(390, 844);
+  render(<FooterBarWithKeys>{footer(fontPanel())}</FooterBarWithKeys>);
+  const fonts = screen.getByRole('combobox', { name: 'Font' });
+  fonts.focus();
+  await userEvent.keyboard('{ArrowDown}');
+  expect(fonts.contains(document.activeElement)).toBe(true);
+  // The open list has the focus on an option.
+  const first = document.activeElement;
+  await userEvent.keyboard('{ArrowDown}');
+  expect(fonts.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement).not.toBe(first);
 });
