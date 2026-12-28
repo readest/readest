@@ -54,6 +54,9 @@ const rows = Array.from(
   (_, i) => `<mtr><mtd><mi>x</mi><mo>=</mo><mn>${i}</mn></mtd></mtr>`,
 ).join('');
 const TALL = paragraph(`<math display="block"><mtable>${rows}</mtable></math>`);
+const TALL_IN_BOX = paragraph(
+  `<math display="block" style="height: 100px"><mtable>${rows}</mtable></math>`,
+);
 
 let iframe: HTMLIFrameElement | null = null;
 
@@ -121,6 +124,14 @@ describe('a swipe over a display equation that overflows scrolls it instead of t
     expect(last.bottom, 'last row scrolls into view').toBeLessThanOrEqual(
       box!.getBoundingClientRect().bottom + 1,
     );
+  });
+
+  it('scrolls an equation taller than the height the book gives it', async () => {
+    const { math } = await loadSection(TALL_IN_BOX, true);
+
+    const box = findScrollableBox(math.querySelector('mtd'));
+    expect(box, 'swipe over the equation finds a scroll box').not.toBeNull();
+    expect(shouldTableScrollConsumeTouch(box!, 2, -40), 'vertical swipe scrolls it').toBe(true);
   });
 
   it('scrolls an equation that fit at load but overflows after a relayout', async () => {
