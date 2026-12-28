@@ -495,7 +495,7 @@ describe('BookOrbit bookshelf sync against the store', () => {
         syncProgress: true,
         strategy: 'prompt',
       });
-      Object.assign(config, { location: 'epubcfi(/6/4)', updatedAt: 0 });
+      Object.assign(config, { location: 'epubcfi(/6/4)', updatedAt: 0, positionTime: undefined });
       server.setReadStatus.mockClear();
       server.getProgressTime.mockReset().mockResolvedValue(0);
       const book = makeBook({ downloadedAt: 50, progress: [80, 200], metadata: linked });
@@ -559,6 +559,90 @@ describe('BookOrbit bookshelf sync against the store', () => {
       expect(server.setReadStatus.mock.calls).toEqual([[42, 'unread']]);
     });
 
+    it('keeps a change made while the server answers, and sends it next', async () => {
+      setServerStatus('reading', 1000);
+      await sync();
+      server.setReadStatus.mockImplementationOnce(async (_id, status) => {
+        const onHold = { readingStatus: 'abandoned', readingStatusUpdatedAt: 5500 } as const;
+        useLibraryStore.setState({ library: [{ ...shelf(), ...onHold }] });
+        return { status, updatedAt: at(6000) };
+      });
+      await sync({ readingStatus: 'finished', readingStatusUpdatedAt: 5000 });
+      expect(shelf().readingStatus).toBe('abandoned');
+      setServerStatus('read', 6000);
+      expect((await sync()).readingStatus).toBe('abandoned');
+      expect(server.setReadStatus.mock.calls).toEqual([
+        [42, 'read'],
+        [42, 'abandoned'],
+      ]);
+    });
+
+    it('sends the status of a linked book whose file has no hash yet', async () => {
+      server.hashes = new Map();
+      server.cards[0]!.files = [{ id: 101, format: 'epub', role: 'primary' }];
+      const metadata = makeMeta({ bookOrbitSource: 'bookorbit:ebook:42:101' });
+      await sync({ metadata });
+      await sync({ readingStatus: 'finished', readingStatusUpdatedAt: 5000 });
+      expect(server.setReadStatus.mock.calls).toEqual([[42, 'read']]);
+    });
+
+    it.each([
+      { enabled: false },
+      { syncLibrary: false },
+      { syncBookStates: false },
+    ])('stops sending once the settings change to %o', async (patch) => {
+      const other = {
+        hash: 'other',
+        metadata: { ...linked, bookOrbitSource: 'bookorbit:ebook:43:102' },
+      };
+      useLibraryStore.setState({ library: [shelf(), { ...shelf(), ...other }] });
+      server.cards.push(
+        makeCard({
+          id: 43,
+          readStatus: { status: 'unread', updatedAt: at(1000) },
+          files: [{ id: 102, format: 'epub', role: 'primary', fileHash: 'other' }],
+        }),
+      );
+      await syncBookOrbitLibrary(app());
+      const finished = { readingStatus: 'finished', readingStatusUpdatedAt: 5000 } as const;
+      const library = useLibraryStore.getState().library.map((book) => ({ ...book, ...finished }));
+      useLibraryStore.setState({ library });
+      server.setReadStatus.mockImplementationOnce(async (_id, status) => {
+        setBookOrbit(patch);
+        return { status, updatedAt: at(6000) };
+      });
+      await syncBookOrbitLibrary(app());
+      expect(server.setReadStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends its status and takes none with Send only', async () => {
+      await sync();
+      setBookOrbit({ strategy: 'send' });
+      setServerStatus('read', 6000);
+      expect((await sync()).readingStatus).toBe('unread');
+      await sync({ readingStatus: 'abandoned', readingStatusUpdatedAt: 5000 });
+      expect(shelf().readingStatus).toBe('abandoned');
+      expect(server.setReadStatus.mock.calls).toEqual([[42, 'abandoned']]);
+    });
+
+    it('takes what changed on the server once Send only is switched off', async () => {
+      await sync();
+      setBookOrbit({ strategy: 'send' });
+      setServerStatus('read', 6000);
+      await sync();
+      setBookOrbit({ strategy: 'silent' });
+      expect((await sync()).readingStatus).toBe('finished');
+    });
+
+    it('takes a status and sends none with Receive only', async () => {
+      await sync();
+      setBookOrbit({ strategy: 'receive' });
+      await sync({ readingStatus: 'abandoned', readingStatusUpdatedAt: 5000 });
+      expect(server.setReadStatus).not.toHaveBeenCalled();
+      setServerStatus('read', 6000);
+      expect((await sync()).readingStatus).toBe('finished');
+    });
+
     // The server dates a status it is sent today, so an old Finished stays here.
     it('does not send a status from before the first sync', async () => {
       const finished = { readingStatus: 'finished', readingStatusUpdatedAt: 5000 } as const;
@@ -585,6 +669,14 @@ describe('BookOrbit bookshelf sync against the store', () => {
       config.updatedAt = 2000;
       expect((await sync()).progress).toEqual([150, 200]);
       expect(server.getProgressTime.mock.calls).toEqual([['abc123hash']]);
+    });
+
+    it('compares with the last page turn here, not with a note saved since', async () => {
+      server.cards[0]!.readingProgress = 75;
+      server.getProgressTime.mockResolvedValue(3000);
+      const { location } = config;
+      Object.assign(config, { updatedAt: 4000, positionTime: { location, at: 2000 } });
+      expect((await sync()).progress).toEqual([150, 200]);
     });
 
     // Without a saved config, loading one gives it the current time.
@@ -652,6 +744,7 @@ describe('BookOrbit bookshelf sync against the store', () => {
     'new',
     'catalog',
     'duplicate',
+    'status changed here',
   ])('keeps progress saved by another window (%s)', async (kind) => {
     enableSync();
     const hash = 'c3fb0267501e739bcaba03de24d1d974';
@@ -665,6 +758,9 @@ describe('BookOrbit bookshelf sync against the store', () => {
         bookOrbitSource: source,
         bookOrbitFileHash: kind !== 'new' ? hash : undefined,
       }),
+      ...(kind === 'status changed here'
+        ? { readingStatus: 'abandoned', readingStatusUpdatedAt: 90 }
+        : {}),
     });
     useLibraryStore.setState({ library: [stub], libraryLoaded: true });
     server.cards = [

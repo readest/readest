@@ -21,6 +21,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+test('waits for the library when the settings are there first', async () => {
+  useSettingsStore.setState({
+    settings: { bookorbit: { enabled: true, syncLibrary: true } } as SystemSettings,
+  });
+  renderHook(() => useBookOrbitLibrarySync());
+  expect(syncBookOrbitLibrary).not.toHaveBeenCalled();
+
+  await act(async () => useLibraryStore.setState({ libraryLoaded: true }));
+  expect(syncBookOrbitLibrary).toHaveBeenCalledTimes(1);
+});
+
 // The app service is ready before the settings and the library are loaded.
 test('syncs once the library has loaded, not five minutes later', async () => {
   renderHook(() => useBookOrbitLibrarySync());
