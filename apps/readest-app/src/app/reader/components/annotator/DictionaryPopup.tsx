@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React from 'react';
 
 import Popup from '@/components/Popup';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { Position } from '@/utils/sel';
+import { usePopupBox } from '@/app/reader/hooks/usePopupBox';
+import ResizeGrip from '../ResizeGrip';
 import {
   useDictionaryResults,
   DictionaryResultsHeader,
@@ -40,99 +42,6 @@ interface DictionaryPopupProps {
   onPin?: (lookup: UseDictionaryResultsArgs) => void;
 }
 
-type Box = { x: number; y: number; w: number; h: number };
-
-const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
-
-// Corner-grip resizing (#7344) and title-row moving (#7713), like the full
-// Read Aloud player's grip. The box lives in this component only, so the next
-// lookup opens at the default size. A resized or moved popup lets go of the
-// word: it drops its triangle, stays inside the book's cell, grows from its
-// top-start corner and never gets smaller than the size it opened at.
-const usePopupBox = (padding: number) => {
-  const [box, setBox] = useState<Box | null>(null);
-  const openedRef = useRef<Box | null>(null);
-  const dragRef = useRef<{
-    move: boolean;
-    x: number;
-    y: number;
-    start: Box;
-    rtl: boolean;
-    cellW: number;
-    cellH: number;
-  } | null>(null);
-
-  const startDrag = (e: React.PointerEvent<HTMLDivElement>, move: boolean) => {
-    const el = e.currentTarget.closest<HTMLElement>('.popup-container');
-    const cell = el?.offsetParent;
-    if (e.button !== 0 || !el || !cell) return;
-    const start = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
-    openedRef.current ??= start;
-    dragRef.current = {
-      move,
-      x: e.clientX,
-      y: e.clientY,
-      start,
-      rtl: getComputedStyle(el).direction === 'rtl',
-      cellW: cell.clientWidth,
-      cellH: cell.clientHeight,
-    };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    e.preventDefault();
-  };
-
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    const opened = openedRef.current;
-    if (!drag || !opened) return;
-    const { start, rtl, cellW, cellH } = drag;
-    if (drag.move) {
-      const dx = e.clientX - drag.x;
-      const dy = e.clientY - drag.y;
-      // A tap, or a click's jitter, on the title row keeps the popup on its word.
-      if (!box && Math.hypot(dx, dy) < 4) return;
-      setBox({
-        x: clamp(start.x + dx, padding, cellW - padding - start.w),
-        y: clamp(start.y + dy, padding, cellH - padding - start.h),
-        w: start.w,
-        h: start.h,
-      });
-      return;
-    }
-    const dx = (e.clientX - drag.x) * (rtl ? -1 : 1);
-    const w = clamp(start.w + dx, opened.w, cellW - 2 * padding);
-    const h = clamp(start.h + e.clientY - drag.y, opened.h, cellH - 2 * padding);
-    // The corner opposite the grip stays put until the cell's edge pushes it in.
-    const x = rtl ? start.x + start.w - w : start.x;
-    setBox({
-      x: clamp(x, padding, cellW - padding - w),
-      y: clamp(start.y, padding, cellH - padding - h),
-      w,
-      h,
-    });
-  };
-
-  const onPointerUp = () => {
-    dragRef.current = null;
-  };
-
-  const dragProps = { onPointerMove, onPointerUp, onPointerCancel: onPointerUp };
-  return {
-    box,
-    gripProps: {
-      ...dragProps,
-      onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => startDrag(e, false),
-    },
-    moveProps: {
-      ...dragProps,
-      // The title row's back, speak and gear buttons keep their clicks.
-      onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!(e.target as Element).closest('button')) startDrag(e, true);
-      },
-    },
-  };
-};
-
 const DictionaryPopup: React.FC<DictionaryPopupProps> = ({
   word,
   lang,
@@ -151,7 +60,13 @@ const DictionaryPopup: React.FC<DictionaryPopupProps> = ({
   const state = useDictionaryResults({ word, lang, selection, capture, contextOnly, xrayOnly });
   const handlePin = () =>
     onPin?.(lookupToPin({ word, lang, selection, capture, contextOnly, xrayOnly }, state));
-  const { box, gripProps, moveProps } = usePopupBox(useResponsiveSize(10));
+  const padding = useResponsiveSize(10);
+  const { box, gripProps, moveProps } = usePopupBox({
+    top: padding,
+    right: padding,
+    bottom: padding,
+    left: padding,
+  });
   return (
     <Popup
       width={popupWidth}
@@ -184,25 +99,7 @@ const DictionaryPopup: React.FC<DictionaryPopupProps> = ({
           <DictionaryResultsBody {...state} />
         </div>
       </div>
-      {/* Pointer affordance in the bottom-end corner; the popup container is
-          its containing block. The 16px icon sits 4px in from the corner, and
-          its 32px hit area (DESIGN.md's minimum) reaches 12px past the popup's
-          edges, so inside it stays below the body's pb-5. */}
-      <div
-        {...gripProps}
-        data-dictionary-popup-resize
-        aria-hidden
-        className='text-base-content/40 absolute -bottom-3 -end-3 z-20 h-8 w-8 cursor-nwse-resize touch-none rtl:cursor-nesw-resize'
-      >
-        <svg viewBox='0 0 16 16' className='absolute bottom-4 end-4 h-4 w-4 rtl:-scale-x-100'>
-          <path
-            d='M15 6 6 15M15 11l-4 4'
-            stroke='currentColor'
-            strokeWidth='1.5'
-            strokeLinecap='round'
-          />
-        </svg>
-      </div>
+      <ResizeGrip {...gripProps} data-dictionary-popup-resize />
     </Popup>
   );
 };

@@ -161,6 +161,7 @@ import AutoScrollSpeedOverlay from './AutoScrollSpeedOverlay';
 import Spinner from '@/components/Spinner';
 import KOSyncConflictResolver from './KOSyncResolver';
 import ImageViewer from './ImageViewer';
+import type { PinnedImageData } from './PinnedImage';
 import ImageContextMenu from './ImageContextMenu';
 import TableViewer from './TableViewer';
 import ExternalLinkConfirm from './ExternalLinkConfirm';
@@ -223,7 +224,8 @@ const FoliateViewer: React.FC<{
   config: BookConfig;
   gridInsets: Insets;
   contentInsets: Insets;
-}> = ({ bookKey, bookDoc, config, gridInsets, contentInsets: insets }) => {
+  onPinImage?: (image: PinnedImageData) => void;
+}> = ({ bookKey, bookDoc, config, gridInsets, contentInsets: insets, onPinImage }) => {
   const _ = useTranslation();
   const searchParams = useSearchParams();
   const { appService, envConfig } = useEnv();
@@ -1941,6 +1943,13 @@ const FoliateViewer: React.FC<{
           onClose={handleCloseImage}
           onPrevious={currentImageIndex > 0 ? handlePreviousImage : undefined}
           onNext={currentImageIndex < imageList.length - 1 ? handleNextImage : undefined}
+          onPin={
+            onPinImage &&
+            ((image) => {
+              onPinImage(image);
+              handleCloseImage();
+            })
+          }
         />
       )}
       {selectedTableHtml && (

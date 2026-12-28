@@ -17,6 +17,7 @@ import {
   type ImageInk,
   type ImageRenderStyle,
 } from '@/app/reader/utils/imageRenderStyle';
+import type { PinnedImageData } from './PinnedImage';
 import ZoomControls from './ZoomControls';
 import { ImageMenu } from './ImageContextMenu';
 
@@ -36,6 +37,7 @@ interface ImageViewerProps {
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
+  onPin?: (image: PinnedImageData) => void;
 }
 
 const MIN_SCALE = 0.5;
@@ -60,6 +62,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
   onClose,
   onPrevious,
   onNext,
+  onPin,
   gridInsets,
 }) => {
   const _ = useTranslation();
@@ -649,8 +652,26 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
   }, [src, fromPage, pagePlateIsPaper]);
 
   const plate = resolveImagePlate({ pagePlate, filter: imageFilter, ink });
+  // Reproduce what the page painted: its filter (less the white transparency),
+  // and the plate it filled the image's transparent area with. Without them a
+  // line drawing whose white background is alpha renders as dark ink on the
+  // dimmed backdrop (see `ImageRenderStyle`).
+  const pageStyle = {
+    ...(imageFilter && imageFilter !== 'none' ? { filter: imageFilter } : {}),
+    ...(plate ? { backgroundColor: plate } : {}),
+  };
 
   if (!src) return null;
+
+  const handlePin = () => {
+    const { naturalWidth, naturalHeight } = imageRef.current!;
+    onPin?.({
+      src: decodeURIComponent(src),
+      alt: caption ?? '',
+      ratio: naturalWidth / naturalHeight || 1,
+      style: pageStyle,
+    });
+  };
 
   // Desktop right-click gets the same image menu as an image in the book.
   const handleContextMenu = (e: React.MouseEvent) => {
@@ -693,6 +714,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
             canShare={canShare}
             onClose={onClose}
             onSave={handleSaveImage}
+            onPin={onPin && handlePin}
             onZoomIn={handleZoomIn}
             onZoomOut={handleZoomOut}
             onReset={handleReset}
@@ -754,13 +776,7 @@ const ImageViewer: React.FC<ImageViewerProps> = ({
             onDoubleClick={onDoubleClick}
             onContextMenu={handleContextMenu}
             style={{
-              // Reproduce what the page painted: its filter (less the white
-              // transparency), and the plate it filled the image's transparent
-              // area with. Without them a line drawing whose white background is
-              // alpha renders as dark ink on the dimmed backdrop (see
-              // `ImageRenderStyle`).
-              ...(imageFilter && imageFilter !== 'none' ? { filter: imageFilter } : {}),
-              ...(plate ? { backgroundColor: plate } : {}),
+              ...pageStyle,
               // Once measured, the layout size is explicit so committed zoom can
               // grow it past the container (`flexShrink` keeps the centering
               // flexbox from clamping it back to the container size).

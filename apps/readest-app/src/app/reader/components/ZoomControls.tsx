@@ -7,6 +7,7 @@ import {
   IoShareOutline,
   IoDownloadOutline,
 } from 'react-icons/io5';
+import { MdOutlinePushPin } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useThemeStore } from '@/store/themeStore';
 import { Insets } from '@/types/misc';
@@ -17,6 +18,8 @@ interface ZoomControlsProps {
   canShare?: boolean;
   onClose: () => void;
   onSave?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Keep the image over the page while reading on (#9843). */
+  onPin?: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onReset: () => void;
@@ -27,6 +30,7 @@ const ZoomControls: React.FC<ZoomControlsProps> = ({
   canShare,
   onClose,
   onSave,
+  onPin,
   onZoomIn,
   onZoomOut,
   onReset,
@@ -35,7 +39,7 @@ const ZoomControls: React.FC<ZoomControlsProps> = ({
   const { systemUIVisible, statusBarHeight, isIPhoneDuo } = useThemeStore();
   return (
     <div
-      className='absolute right-4 top-2 z-10 grid grid-cols-1 gap-4 text-white'
+      className='absolute right-4 top-2 z-10 grid grid-cols-1 gap-[min(1rem,2.5vh)] text-white'
       style={{
         marginTop: systemUIVisible
           ? `${Math.max(gridInsets.top, statusBarHeight)}px`
@@ -65,6 +69,17 @@ const ZoomControls: React.FC<ZoomControlsProps> = ({
           ) : (
             <IoDownloadOutline className='h-6 w-6' />
           )}
+        </button>
+      )}
+
+      {onPin && (
+        <button
+          onClick={onPin}
+          className='eink-bordered flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-black/50 transition-colors hover:bg-black/70'
+          aria-label={_('Pin Image')}
+          title={_('Pin Image')}
+        >
+          <MdOutlinePushPin className='h-6 w-6' />
         </button>
       )}
 
