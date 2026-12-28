@@ -200,7 +200,9 @@ describe('importBook TXT ClosableFile lifecycle', () => {
     service.getFs().openFile.mockResolvedValue(source);
     if (fails) mockConvert.mockRejectedValue(new Error('No chapters detected.'));
 
-    await service.importBook('content://com.example.documents/document/42', []).catch(() => {});
+    const importing = service.importBook('content://com.example.documents/document/42', []);
+    if (fails) await expect(importing).rejects.toThrow('No chapters detected.');
+    else expect(await importing).not.toBeNull();
 
     expect(source.discardTemporaryCopy).toHaveBeenCalledOnce();
     expect(mockClose).toHaveBeenCalledBefore(vi.mocked(source.discardTemporaryCopy));

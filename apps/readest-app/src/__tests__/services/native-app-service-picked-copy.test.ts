@@ -74,8 +74,9 @@ describe('nativeFileSystem.openFile with a file picked on Android', () => {
     expect(file.discardTemporaryCopy).toBeUndefined();
   });
 
-  test('removes the copy when it cannot be opened', async () => {
+  test('removes the copy when it cannot be opened, and reports the open error', async () => {
     openMock.mockRejectedValue(new Error('open failed'));
+    removeMock.mockRejectedValueOnce(new Error('remove failed'));
 
     await expect(openPicked('content://com.example.documents/document/Alice.epub')).rejects.toThrow(
       'open failed',
