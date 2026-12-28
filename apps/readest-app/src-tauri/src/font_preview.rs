@@ -10,12 +10,18 @@
 
 use crate::transfer_file::ensure_path_allowed;
 use allsorts::binary::read::ReadScope;
+use allsorts::binary::write::{WriteBinary, WriteBuffer};
+use allsorts::cff::outline::CFF2Outlines;
 use allsorts::cff::{cff2::CFF2, Operator};
 use allsorts::error::ParseError;
 use allsorts::font::read_cmap_subtable;
 use allsorts::font_data::FontData;
+use allsorts::outline::{OutlineBuilder, OutlineSink};
+use allsorts::pathfinder_geometry::{line_segment::LineSegment2F, vector::Vector2F};
 use allsorts::subset::{subset, CmapTarget, SubsetProfile};
-use allsorts::tables::glyf::Glyph;
+use allsorts::tables::glyf::{
+    BoundingBox, Glyph, Point, SimpleGlyph, SimpleGlyphFlag, SimpleGlyphFlags,
+};
 use allsorts::tables::variable_fonts::fvar::FvarTable;
 use allsorts::tables::{cmap::Cmap, Fixed, FontTableProvider, SfntVersion};
 use allsorts::{tag, variations};
@@ -190,6 +196,9 @@ impl<S: Read + Seek> Source<S> {
         let font = ReadScope::new(&font)
             .read::<FontData>()?
             .table_provider(0)?;
+        if font.has_table(tag::CFF2) {
+            return create_subset(&to_true_type(&font, &glyphs)?, &glyphs);
+        }
         create_subset(&font, &glyphs)
     }
 
@@ -311,6 +320,118 @@ fn keep_char_strings(cff2: &mut [u8], glyphs: &BTreeSet<u16>) -> Result<()> {
     Ok(())
 }
 
+/// A `CFF2` font with TrueType outlines of `glyphs`. `subset` would write a
+/// `CFF`, in which macOS leaves holes where strokes cross, and those of a
+/// variable font do.
+fn to_true_type(font: &impl FontTableProvider, glyphs: &BTreeSet<u16>) -> Result<Tables> {
+    let mut tables = HashMap::new();
+    for tag in TABLES {
+        if let Some(data) = font.table_data(tag)? {
+            tables.insert(tag, data.into_owned());
+        }
+    }
+    let cff2 = tables.remove(&tag::CFF2).context("no outlines")?;
+    let cff2 = ReadScope::new(&cff2).read::<CFF2>()?;
+    let mut hmtx = tables.remove(&tag::HMTX).context("missing hmtx")?;
+    let maxp = tables.get_mut(&tag::MAXP).context("missing maxp")?;
+    let mut offsets = vec![0];
+    let mut glyf = WriteBuffer::new();
+    let (mut most_points, mut most_contours) = (0, 0);
+    for glyph in 0..u16::try_from(read_offset(maxp.get(4..6).context("bad maxp")?))? {
+        if glyphs.contains(&glyph) {
+            let mut outline = Outline::default();
+            CFF2Outlines { table: &cff2 }.visit(glyph, None, &mut outline)?;
+            let Outline(points, ends) = outline;
+            most_points = most_points.max(u16::try_from(points.len())?);
+            most_contours = most_contours.max(ends.len() as u16);
+            if !points.is_empty() {
+                let bounding_box = BoundingBox::from_points(points.iter().map(|&(_, point)| point));
+                // An outline is drawn from its left edge in `hmtx`.
+                let edge = usize::from(glyph) * 4 + 2;
+                hmtx.get_mut(edge..edge + 2)
+                    .context("bad hmtx")?
+                    .copy_from_slice(&bounding_box.x_min.to_be_bytes());
+                let outline = SimpleGlyph {
+                    bounding_box,
+                    end_pts_of_contours: ends,
+                    instructions: Box::default(),
+                    coordinates: points,
+                    phantom_points: None,
+                };
+                SimpleGlyph::write(&mut glyf, outline)?;
+            }
+        }
+        offsets.push(glyf.bytes().len());
+    }
+    // Version 1, of which only these and the number of zones matter here.
+    maxp[..4].copy_from_slice(&[0, 1, 0, 0]);
+    maxp.truncate(6);
+    for value in [most_points, most_contours, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] {
+        maxp.extend(value.to_be_bytes());
+    }
+    let head = tables.get_mut(&tag::HEAD).context("missing head")?;
+    *head.get_mut(51).context("bad head")? = 1;
+    let (width, unit) = offset_format(true);
+    tables.insert(tag::LOCA, write_offsets(&offsets, width, unit));
+    tables.insert(tag::GLYF, glyf.into_inner());
+    tables.insert(tag::HMTX, hmtx);
+    Ok(Tables {
+        version: 0x10000,
+        tables,
+    })
+}
+
+/// The points of a TrueType outline, and the last one of each contour.
+#[derive(Default)]
+struct Outline(Vec<(SimpleGlyphFlags, Point)>, Vec<u16>);
+
+impl Outline {
+    fn add(&mut self, flags: SimpleGlyphFlags, point: Vector2F) {
+        let point = Point(point.x().round() as i16, point.y().round() as i16);
+        self.0.push((flags, point));
+    }
+}
+
+impl OutlineSink for Outline {
+    fn move_to(&mut self, to: Vector2F) {
+        self.line_to(to);
+    }
+
+    fn line_to(&mut self, to: Vector2F) {
+        self.add(SimpleGlyphFlag::ON_CURVE_POINT.into(), to);
+    }
+
+    fn quadratic_curve_to(&mut self, control: Vector2F, to: Vector2F) {
+        self.add(SimpleGlyphFlags::empty(), control);
+        self.line_to(to);
+    }
+
+    /// Four quadratic curves are as good as the same here.
+    fn cubic_curve_to(&mut self, control: LineSegment2F, to: Vector2F) {
+        let Some(&(_, Point(x, y))) = self.0.last() else {
+            return;
+        };
+        let from = Vector2F::new(x.into(), y.into());
+        let at = |t: f32| {
+            let u = 1.0 - t;
+            (from * u + control.from() * (3.0 * t)) * (u * u)
+                + (control.to() * (3.0 * u) + to * t) * (t * t)
+        };
+        for start in [0.0, 0.25, 0.5, 0.75] {
+            let end = at(start + 0.25);
+            let control = at(start + 0.125) * 2.0 - (at(start) + end) * 0.5;
+            self.quadratic_curve_to(control, end);
+        }
+    }
+
+    fn close(&mut self) {
+        // A space has no points.
+        if let Some(last) = self.0.len().checked_sub(1) {
+            self.1.push(last as u16);
+        }
+    }
+}
+
 /// The data of the `wanted` glyphs, and the offsets that make all others empty.
 fn keep_wanted(
     offsets: &[usize],
@@ -364,10 +485,8 @@ fn u32_at(data: &[u8], start: usize) -> Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use allsorts::cff::outline::{CFF2Outlines, CFFOutlines};
+    use allsorts::cff::outline::CFFOutlines;
     use allsorts::cff::CFF;
-    use allsorts::outline::{OutlineBuilder, OutlineSink};
-    use allsorts::pathfinder_geometry::{line_segment::LineSegment2F, vector::Vector2F};
     use allsorts::tables::glyf::{GlyfVisitorContext, LocaGlyf};
     use std::path::PathBuf;
 
@@ -380,27 +499,37 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(path)
     }
 
-    /// The lines and curves of a glyph.
-    struct Strokes(Vec<String>);
+    /// Points along the lines and curves of a glyph: eight on a cubic curve, and
+    /// two on each of the four quadratic ones it is made into.
+    struct Strokes(Vec<Vector2F>);
 
     impl OutlineSink for Strokes {
         fn move_to(&mut self, to: Vector2F) {
-            self.0.push(format!("M {to:?}"));
+            self.0.push(to);
         }
         fn line_to(&mut self, to: Vector2F) {
-            self.0.push(format!("L {to:?}"));
+            self.0.push(to);
         }
         fn quadratic_curve_to(&mut self, control: Vector2F, to: Vector2F) {
-            self.0.push(format!("Q {control:?} {to:?}"));
+            let from = *self.0.last().unwrap();
+            self.0.push((from + control * 2.0 + to) * 0.25);
+            self.0.push(to);
         }
         fn cubic_curve_to(&mut self, control: LineSegment2F, to: Vector2F) {
-            self.0.push(format!("C {control:?} {to:?}"));
+            let from = *self.0.last().unwrap();
+            for t in (1..=8).map(|step| step as f32 / 8.0) {
+                let line = |a: Vector2F, b: Vector2F| a + (b - a) * t;
+                let middle = line(control.from(), control.to());
+                let start = line(line(from, control.from()), middle);
+                self.0
+                    .push(line(start, line(middle, line(control.to(), to))));
+            }
         }
         fn close(&mut self) {}
     }
 
     /// `None` when the font doesn't have the character.
-    fn draw(font: &[u8], character: char) -> Option<Vec<String>> {
+    fn draw(font: &[u8], character: char) -> Option<Vec<Vector2F>> {
         let font = ReadScope::new(font).read::<FontData>().unwrap();
         let font = font.table_provider(0).unwrap();
         let cmap = font.read_table_data(tag::CMAP).unwrap();
@@ -458,18 +587,36 @@ mod tests {
     #[test]
     fn draws_a_variable_font_in_regular() {
         for (path, text) in [
-            (VARIABLE, "思源黑é"),
-            (VARIABLE_CFF2, "思源黑é"),
-            (VARIABLE_WOFF2, "Interé"),
+            (VARIABLE, "思源 黑é"),
+            (VARIABLE_CFF2, "思源 黑é"),
+            (VARIABLE_WOFF2, "Inter é"),
         ] {
             let preview = create_preview(&app_file(path), text).unwrap();
             let regular = create_instance(path, 400);
             for character in text.chars() {
                 let strokes = draw(&preview, character).unwrap();
-                assert!(!strokes.is_empty(), "{character} is blank");
-                assert_eq!(Some(strokes), draw(&regular, character), "{character}");
+                let whole = draw(&regular, character).unwrap();
+                assert_eq!(strokes.is_empty(), character == ' ', "{character}");
+                assert_eq!(strokes.len(), whole.len(), "{character}");
+                for (point, expected) in strokes.iter().zip(whole) {
+                    let distance = (*point - expected).length();
+                    assert!(distance < 1.5, "{character}: {point:?}, not {expected:?}");
+                }
             }
             assert_eq!(draw(&preview, 'N'), None, "it has more than the name");
+            // macOS leaves holes in a `CFF` where strokes cross, as they do here.
+            let preview = ReadScope::new(&preview).read::<FontData>().unwrap();
+            let preview = preview.table_provider(0).unwrap();
+            assert!(preview.has_table(tag::GLYF), "{path} is not TrueType");
+            // The left edge in `hmtx` is where a TrueType outline gets drawn.
+            let mut outlines = LocaGlyf::load(&preview).unwrap();
+            let hmtx = preview.read_table_data(tag::HMTX).unwrap();
+            for glyph in 1..text.chars().count() {
+                let edge = &hmtx[glyph * 4 + 2..][..2];
+                if let Some(outline) = outlines.glyph(glyph as u16).unwrap().bounding_box() {
+                    assert_eq!(edge, outline.x_min.to_be_bytes(), "{path}: {glyph}");
+                }
+            }
         }
         // The default of this one is not Regular.
         let thin = create_instance(VARIABLE, 100);
