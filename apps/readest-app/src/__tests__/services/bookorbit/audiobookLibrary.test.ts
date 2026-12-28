@@ -146,6 +146,21 @@ describe('BookOrbit audiobooks on the bookshelf', () => {
     expect(await sync()).toMatchObject({ hash, duration: 3600 });
   });
 
+  it('waits for a length: without one the player has nothing to play', async () => {
+    server.getManifest.mockResolvedValueOnce({ book: { id: 7 }, assets: [] });
+    expect(await sync()).toBeUndefined();
+    expect(await sync()).toMatchObject({ hash, duration: 3600 });
+  });
+
+  it('keeps a position the player saves while the sync is running', async () => {
+    await sync();
+    server.fetchCover.mockImplementationOnce(async () => {
+      change({ progress: [1200, 3600], updatedAt: Date.now() + 1000 });
+      return new Response(null, { status: 404 });
+    });
+    expect((await sync({ readingProgress: 25 })).progress).toEqual([1200, 3600]);
+  });
+
   it('removes an audiobook the server no longer lists, and lists it again later', async () => {
     await sync();
     expect(await sync(null)).toBeUndefined();
@@ -155,6 +170,8 @@ describe('BookOrbit audiobooks on the bookshelf', () => {
 
   it('removes its audiobooks when sync is turned off', async () => {
     await sync();
+    // As file sync leaves a row that another device changed.
+    change({ syncedAt: 5 });
     await removeBookOrbitLibraryBooks(app);
     expect(shelf()).toEqual([]);
   });

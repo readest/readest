@@ -16,7 +16,10 @@ import {
 } from '@/services/sync/cloudSyncProvider';
 import { isDemoBook } from '@/services/demoBooks';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
-import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import {
+  isBookOrbitSyncedAudiobook,
+  isBookOrbitSyncedBook,
+} from '@/services/bookorbit/librarySync';
 import { ensureFeedBookCover } from '@/services/rss/feedBook';
 import { fetchAbsBookCover } from '@/services/audiobookshelf/librarySync';
 import { mergeBookMetadata, shouldApplyRemoteBookMetadata } from '@/services/sync/file/merge';
@@ -70,7 +73,9 @@ export const useBooksSync = () => {
       // user's content — they never go to the cloud (issue #5049).
       .filter(
         (book) =>
-          !isDemoBook(book) && !(isBookOrbitSyncedBook(book) && !book.syncedAt && !book.uploadedAt),
+          !isDemoBook(book) &&
+          !isBookOrbitSyncedAudiobook(book) &&
+          !(isBookOrbitSyncedBook(book) && !book.syncedAt && !book.uploadedAt),
       )
       .filter(
         (book) =>

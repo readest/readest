@@ -414,7 +414,7 @@ const isAudiobookOnly = (card: BookOrbitBookCard): boolean =>
   !selectPrimaryEbookFile(card.files) && hasBookOrbitAudiobook(card.files);
 
 /** An audiobook the library sync listed. One added from the OPDS catalog has no source. */
-const isSyncedAudiobook = (book: Book): boolean =>
+export const isBookOrbitSyncedAudiobook = (book: Pick<Book, 'metadata'>): boolean =>
   isBookOrbitAudioFilePath(book.metadata?.bookOrbitSource);
 
 /** The rows of the audiobooks without an ebook, by BookOrbit book id. */
@@ -442,7 +442,7 @@ const loadAudiobookDurations = async (
       return (
         isAudiobookOnly(card) &&
         !book?.duration &&
-        (!book || !!book.deletedAt || isSyncedAudiobook(book))
+        (!book || !!book.deletedAt || isBookOrbitSyncedAudiobook(book))
       );
     }),
     MANIFEST_CONCURRENCY,
@@ -473,9 +473,11 @@ const reconcileBookOrbitAudiobooks = (input: {
   cards: BookOrbitBookCard[];
   library: Book[];
   durations: Map<number, number>;
+  /** When the listing was requested. */
+  listedAt: number;
   now: number;
 }): { upserts: Book[]; tombstoneHashes: string[] } => {
-  const { cards, library, durations, now } = input;
+  const { cards, library, durations, listedAt, now } = input;
   const audiobooks = findAudiobooks(library);
   const listedIds = new Set<number>();
   const upserts: Book[] = [];
@@ -483,10 +485,12 @@ const reconcileBookOrbitAudiobooks = (input: {
     if (!isAudiobookOnly(card)) continue;
     listedIds.add(card.id);
     const existing = audiobooks.get(card.id);
-    if (existing && !existing.deletedAt && !isSyncedAudiobook(existing)) continue;
+    if (existing && !existing.deletedAt && !isBookOrbitSyncedAudiobook(existing)) continue;
+    // Changed here since, as by the player: the next listing is compared with it.
+    if (existing && existing.updatedAt > listedAt) continue;
     const duration = existing?.duration || durations.get(card.id);
-    // Without its manifest the player can't open it either.
-    if (duration === undefined) continue;
+    // Without its manifest and tracks the player can't open it either.
+    if (!duration) continue;
 
     const { title, author, tags, series, seriesIndex, subject, readingStatus } = describeCard(card);
     const keepMetadata = !!existing?.metadataUpdatedAt;
@@ -521,7 +525,9 @@ const reconcileBookOrbitAudiobooks = (input: {
     upserts.push({ ...updated, updatedAt: now });
   }
   const tombstoneHashes = [...audiobooks]
-    .filter(([id, book]) => !book.deletedAt && isSyncedAudiobook(book) && !listedIds.has(id))
+    .filter(
+      ([id, book]) => !book.deletedAt && isBookOrbitSyncedAudiobook(book) && !listedIds.has(id),
+    )
     .map(([, book]) => book.hash);
   return { upserts, tombstoneHashes };
 };
@@ -582,6 +588,7 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   const client = createBookOrbitClient();
   if (!client) return;
 
+  const listedAt = Date.now();
   const libraries = await client.getLibraries();
   const selectedLibraries = bo.libraryIds
     ? libraries.filter((lib) => bo.libraryIds!.includes(lib.id))
@@ -623,7 +630,13 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     library: useLibraryStore.getState().library,
     now,
   });
-  const initialAudiobooks = reconcileBookOrbitAudiobooks({ cards, library, durations, now });
+  const initialAudiobooks = reconcileBookOrbitAudiobooks({
+    cards,
+    library,
+    durations,
+    listedAt,
+    now,
+  });
   const coverMap = new Map<
     string,
     Pick<Book, 'coverHash' | 'coverImageUrl' | 'coverDownloadedAt'>
@@ -673,6 +686,7 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     cards,
     library: live.library,
     durations,
+    listedAt,
     now,
   });
   for (const book of [...upserts, ...audiobooks.upserts]) {
@@ -793,9 +807,10 @@ export const removeBookOrbitLibraryBooks = async (appService: AppService): Promi
   const { library } = useLibraryStore.getState();
   let changed = false;
   const newLibrary = library.map((book) => {
-    if (book.deletedAt || !(isBookOrbitSyncedBook(book) || isSyncedAudiobook(book))) return book;
+    const isAudio = isBookOrbitSyncedAudiobook(book);
+    if (book.deletedAt || !(isBookOrbitSyncedBook(book) || isAudio)) return book;
     changed = true;
-    if (!isBookOrbitOnly(book)) {
+    if (!isAudio && !isBookOrbitOnly(book)) {
       return {
         ...book,
         updatedAt: now,
