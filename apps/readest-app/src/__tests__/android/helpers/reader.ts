@@ -16,6 +16,20 @@ export const APP_PKG = 'com.bilingify.readest';
 const CDP_PORT = Number(process.env['READEST_CDP_PORT'] ?? 9333);
 const REMOTE_FIXTURE_DIR = '/sdcard/Download';
 
+export const ALIASES = ['LauncherDefault', 'LauncherEink'] as const;
+export type Alias = (typeof ALIASES)[number];
+
+export const component = (alias: Alias) => `${APP_PKG}/.${alias}`;
+
+/** The launcher icon of the app that is switched on. */
+export const enabledAlias = async (): Promise<Alias | undefined> => {
+  const resolved = await adbShell(
+    `cmd package resolve-activity --brief -a android.intent.action.MAIN ` +
+      `-c android.intent.category.LAUNCHER ${APP_PKG}`,
+  );
+  return ALIASES.find((alias) => resolved.includes(component(alias)));
+};
+
 export interface AndroidEnv {
   serial: string;
 }
@@ -134,8 +148,12 @@ export const openFixtureBook = async (
     // fall back to the file:// URI (works when the app has storage access)
   }
 
+  // The icon is an activity alias, which only starts by its name.
+  const icon = afterLauncher ? component((await enabledAlias())!) : '';
   await adbShell(
-    (afterLauncher ? `am start ${APP_PKG} && ` : '') +
+    (icon &&
+      `am start -n ${icon} -a android.intent.action.MAIN ` +
+        `-c android.intent.category.LAUNCHER && `) +
       `am start -a android.intent.action.VIEW -d "${uri}" -t application/epub+zip ` +
       `--grant-read-uri-permission ${APP_PKG}`,
   );
