@@ -58,6 +58,7 @@ vi.mock('@/store/themeStore', () => ({
 vi.mock('@/store/customFontStore', () => ({
   useCustomFontStore: () => ({
     getLoadedFonts: () => [],
+    loadUsedFonts: async () => {},
     getAvailableFonts: () => [],
     loadFolderFonts: async () => {},
   }),

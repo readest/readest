@@ -23,6 +23,7 @@ export const useCustomFonts = () => {
     if (!appService) return;
     if (!settings?.customFonts) return;
     void loadCustomFonts(envConfig);
+    // It reads the fonts that the settings use, which can be others after a change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appService, settings?.customFonts, envConfig]);
+  }, [appService, settings?.customFonts, settings?.globalViewSettings, envConfig]);
 };

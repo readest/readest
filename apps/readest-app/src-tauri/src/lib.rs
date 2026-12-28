@@ -50,6 +50,7 @@ mod eink_identity;
 mod epub_parser;
 #[cfg(desktop)]
 mod file_reveal;
+mod font_preview;
 #[cfg(all(target_os = "linux", any(feature = "cef", test)))]
 mod linux_display;
 #[cfg(all(target_os = "linux", any(feature = "cef", test)))]
@@ -789,7 +790,8 @@ pub fn run() {
         // Serves local file byte-ranges to `RemoteFile` via `?path=&start=&end=`
         // (range-in-URL, not a `Range` header) so Android's WebView doesn't
         // re-apply the offset. Scope-gated by `asset_protocol_scope`.
-        .register_asynchronous_uri_scheme_protocol(range_file::SCHEME, range_file::handle);
+        .register_asynchronous_uri_scheme_protocol(range_file::SCHEME, range_file::handle)
+        .register_asynchronous_uri_scheme_protocol(font_preview::SCHEME, font_preview::handle);
 
     #[cfg(desktop)]
     let builder = builder.plugin(

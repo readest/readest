@@ -19,6 +19,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
+import { getFontNameFamily, useFontPreviews } from '@/hooks/useFontPreviews';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { getOSPlatform, isCJKEnv } from '@/utils/misc';
 import { getSysFontsList } from '@/utils/bridge';
@@ -59,7 +60,7 @@ interface FontFaceProps {
 }
 
 const handleFontFaceFont = (option: string, family: string) => {
-  return `'${option}', ${family}`;
+  return getFontNameFamily(option, family);
 };
 
 const filterNonFreeFonts = (font: string) => {
@@ -213,6 +214,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   useEffect(() => {
     mountAdditionalFonts(document);
   }, []);
+  useFontPreviews();
 
   useEffect(() => {
     if (isTauriAppPlatform() && appService && !appService.isAndroidApp) {

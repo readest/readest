@@ -69,7 +69,7 @@ vi.mock('@/store/themeStore', () => ({
   useThemeStore: { getState: () => ({ isDarkMode: false, isIPhoneDuo: false }) },
 }));
 vi.mock('@/store/customFontStore', () => ({
-  useCustomFontStore: () => ({ getLoadedFonts: () => [] }),
+  useCustomFontStore: () => ({ getLoadedFonts: () => [], loadUsedFonts: async () => {} }),
 }));
 vi.mock('@/utils/style', () => ({
   applyLinkHitArea: () => {},

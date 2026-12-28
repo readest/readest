@@ -234,10 +234,11 @@ const FoliateViewer: React.FC<{
   const duoPose = useDuoPose();
   const { settings } = useSettingsStore();
   const {
+    fonts,
     folderFonts,
-    loadedFolderFonts,
     loadFont,
     loadFolderFonts,
+    loadUsedFonts,
     loadCustomFonts,
     getLoadedFonts,
     getAvailableFonts,
@@ -732,6 +733,7 @@ const FoliateViewer: React.FC<{
       getLoadedFonts().forEach((font) => {
         mountCustomFont(detail.doc, font);
       });
+      void loadUsedFonts(envConfig, viewSettings, detail.doc);
 
       if (bookDoc.rendition?.layout === 'pre-paginated') {
         const format = bookData.book?.format;
@@ -1619,6 +1621,14 @@ const FoliateViewer: React.FC<{
     footnotePopupShown,
   ]);
 
+  const getOpenDocs = () => {
+    const renderer = viewRef.current?.renderer;
+    if (!renderer) return [];
+    return bookDoc.rendition?.layout === 'pre-paginated'
+      ? getFixedLayoutDocs(renderer)
+      : renderer.getContents().map(({ doc }) => doc);
+  };
+
   useEffect(() => {
     if (viewRef.current && viewRef.current.renderer) {
       const renderer = viewRef.current.renderer;
@@ -1626,11 +1636,8 @@ const FoliateViewer: React.FC<{
       const pageSettings = getPageViewSettings(viewSettings);
       viewRef.current.renderer.setStyles?.(getStyles(viewSettings, undefined, getLoadedFonts()));
       const isFixedLayout = bookDoc.rendition?.layout === 'pre-paginated';
-      const docs = isFixedLayout
-        ? getFixedLayoutDocs(renderer)
-        : renderer.getContents().map(({ doc }) => doc);
       // A section still loading has no body yet; its load handler stamps it.
-      docs.forEach((doc) => {
+      getOpenDocs().forEach((doc) => {
         if (!doc.body) return;
         if (isFixedLayout) {
           applyFixedlayoutStyles(doc, pageSettings, undefined, bookData?.book?.format);
@@ -1760,37 +1767,34 @@ const FoliateViewer: React.FC<{
       defaultCJKFont,
       ...fallbackFonts,
     ]);
+    void loadUsedFonts(envConfig, viewSettings, ...getOpenDocs());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     appService,
+    fonts,
     folderFonts,
     viewSettings?.serifFont,
     viewSettings?.sansSerifFont,
     viewSettings?.monospaceFont,
     viewSettings?.defaultCJKFont,
     viewSettings?.fallbackFonts,
+    viewSettings?.userStylesheet,
+    viewSettings?.userUIStylesheet,
   ]);
 
-  // They are read after the chapters on screen have loaded. Mounted there, they
+  // They are read after the open chapters have loaded. Mounted there, they
   // stay when a change in Settings sets the book's styles again.
+  const loadedFonts = getLoadedFonts();
+  const loadedFontUrls = loadedFonts.map((font) => font.blobUrl).join();
   useEffect(() => {
-    viewRef.current?.renderer.getContents().forEach(({ doc }) => {
-      loadedFolderFonts.forEach((font) => mountCustomFont(doc, font));
-    });
-  }, [loadedFolderFonts]);
+    for (const doc of [document, ...getOpenDocs()]) {
+      loadedFonts.forEach((font) => mountCustomFont(doc, font));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedFontUrls]);
 
   useEffect(() => {
-    const mountCustomFonts = async () => {
-      await loadCustomFonts(envConfig);
-      getLoadedFonts().forEach((font) => {
-        mountCustomFont(document, font);
-        const docs = viewRef.current?.renderer.getContents();
-        docs?.forEach(({ doc }) => mountCustomFont(doc, font));
-      });
-    };
-    if (settings.customFonts) {
-      mountCustomFonts();
-    }
+    if (settings.customFonts) void loadCustomFonts(envConfig);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.customFonts, envConfig]);
 
