@@ -6433,7 +6433,37 @@ diff -ruN blitz/packages/blitz-dom/src/scrolling.rs blitz/packages/blitz-dom/src
      }
  
      /// Duration (in milliseconds) of an animated scroll.
-@@ -728,17 +755,20 @@
+@@ -486,22 +513,24 @@
+                         )
+                     })
+                     .unwrap_or((false, false));
++                // It stays where it is, which is not always 0: a script can scroll a hidden axis.
++                let offset = *node.scroll_offset();
+                 let (min, max) = node.scroll_range();
+                 let min = Point {
+-                    x: if can_x_scroll { min.x } else { 0.0 },
+-                    y: if can_y_scroll { min.y } else { 0.0 },
++                    x: if can_x_scroll { min.x } else { offset.x },
++                    y: if can_y_scroll { min.y } else { offset.y },
+                 };
+                 let max = Point {
+                     x: match can_x_scroll {
+                         true => max.x,
+-                        false => 0.0,
++                        false => offset.x,
+                     },
+                     y: match can_y_scroll {
+                         true => max.y,
+-                        false => 0.0,
++                        false => offset.y,
+                     },
+                 };
+-                (*node.scroll_offset(), min, max)
++                (offset, min, max)
+             }
+         }
+     }
+@@ -728,17 +757,20 @@
  
                  let time_diff_ms = time_ms - fling_state.last_seen_time;
  

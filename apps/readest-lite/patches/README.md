@@ -407,6 +407,8 @@
   page itself, and its caret is the start or end of that column's text (Chromium's values). Blitz
   went on into the text of the column beside it, on another page of the book: a selection dragged
   to the bottom of the page took it in, and a tap there could open its link.
+- `blitz-dom` scrolling: a user scroll leaves an axis it can't scroll where a script put it. It took
+  an `overflow: hidden` box to 0, and the pages of a book in foliate-js are one.
 - `blitz-dom` scrolling, events, resolve: a frame's document that can't take a user scroll (a
   pan, its fling, the wheel) records it (`outer_scroll`), and the document around the frame
   scrolls by it from the frame's parent after forwarding the event, or after resolving the frame
