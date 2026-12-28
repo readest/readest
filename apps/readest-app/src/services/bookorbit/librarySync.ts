@@ -224,6 +224,7 @@ export const reconcileBookOrbitBooks = (input: {
   newerSaved?: Set<Book>;
   /** Whether the reader's own copies take a reading status from the server. */
   syncStatus?: boolean;
+  syncProgress?: boolean;
   /** The reader's own copies send their status and take none. */
   sendOnly?: boolean;
   /**
@@ -239,6 +240,8 @@ export const reconcileBookOrbitBooks = (input: {
   replacedPairs: Array<{ from: Book; to: Book }>;
 } => {
   const { cards, library, now } = input;
+  /** Whether the reader's own copy takes what it has none of. */
+  const mayFill = (enabled = true) => enabled && !input.sendOnly;
 
   const existingByBookId = new Map<number, Book>();
   const existingByHash = new Map<string, Book>();
@@ -331,14 +334,14 @@ export const reconcileBookOrbitBooks = (input: {
           ? serverProgress
           : progressIsNewer && serverPercent
             ? toPagesOf(existing, serverPercent)
-            : (existing.progress ?? (input.sendOnly ? undefined : serverProgress));
+            : (existing.progress ?? (mayFill(input.syncProgress) ? serverProgress : undefined));
       const nextStatus = pullStatus
         ? readingStatus
         : keepReading || (existing.readingStatusUpdatedAt && !existing.deletedAt)
           ? existing.readingStatus
           : catalogOnly
             ? (readingStatus ?? existing.readingStatus)
-            : (existing.readingStatus ?? (input.sendOnly ? undefined : readingStatus));
+            : (existing.readingStatus ?? (mayFill(input.syncStatus) ? readingStatus : undefined));
       const nextStatusAt = pullStatus
         ? Math.max(
             Math.min(Date.parse(card.readStatus?.updatedAt ?? '') || now, now),
@@ -690,6 +693,7 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     cards,
     library: useLibraryStore.getState().library,
     syncStatus: bo.syncBookStates,
+    syncProgress: bo.syncProgress,
     sendOnly,
     newerProgress,
     now,
@@ -737,6 +741,7 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     library: newerSaved.size ? Array.from(merged.values()) : live.library,
     newerSaved,
     syncStatus: latestBo.syncBookStates,
+    syncProgress: latestBo.syncProgress,
     sendOnly: nowSendOnly,
     newerProgress: latestBo.syncProgress && !nowSendOnly ? newerProgress : undefined,
     now,

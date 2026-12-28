@@ -626,13 +626,16 @@ describe('BookOrbit bookshelf sync against the store', () => {
       expect(server.setReadStatus.mock.calls).toEqual([[42, 'abandoned']]);
     });
 
-    it('fills a missing status and progress from the server, but not with Send only', async () => {
+    it.each([
+      [{ strategy: 'send' }, undefined, undefined],
+      [{ syncBookStates: false }, undefined, [40, 100]],
+      [{ syncProgress: false }, 'finished', undefined],
+    ])('fills in a missing status and progress, except with %o', async (patch, status, progress) => {
       setServerStatus('read', 1000);
-      setBookOrbit({ strategy: 'send' });
-      const blank = await sync({ progress: undefined });
-      expect(blank.readingStatus).toBeUndefined();
-      expect(blank.progress).toBeUndefined();
-      setBookOrbit({ strategy: 'silent' });
+      setBookOrbit(patch);
+      const book = await sync({ progress: undefined });
+      expect([book.readingStatus, book.progress]).toEqual([status, progress]);
+      setBookOrbit({ strategy: 'prompt', syncBookStates: true, syncProgress: true });
       expect(await sync()).toMatchObject({ readingStatus: 'finished', progress: [40, 100] });
     });
 
