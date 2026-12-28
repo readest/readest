@@ -2525,6 +2525,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "«{{name}}» має пріоритет, далі ексклюзивні полиці йдуть у порядку вкладок",
   "Matching books belong to the first enabled exclusive shelf": "Відповідні книги потрапляють на першу ввімкнену ексклюзивну полицю",
   "Include books from exclusive shelves": "Включати книги з ексклюзивних полиць",
+  "Share X-Ray across bookshelf": "Ділитися X-Ray на полиці",
+  "Only when Spoiler-Free is off": "Коли «Без спойлерів» вимкнено",
   "Bookshelf preview": "Попередній перегляд полиці",
   "Live preview": "Живий перегляд",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "Показано: {{displayed}} · Відповідає: {{matching}} · Виключено: {{excluded}}",

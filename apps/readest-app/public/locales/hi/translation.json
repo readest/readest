@@ -2401,6 +2401,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” को प्राथमिकता मिलती है, फिर विशिष्ट शेल्फ टैब क्रम का पालन करती हैं",
   "Matching books belong to the first enabled exclusive shelf": "मेल खाने वाली पुस्तकें पहली सक्षम विशिष्ट शेल्फ में जाती हैं",
   "Include books from exclusive shelves": "विशिष्ट शेल्फ की पुस्तकें शामिल करें",
+  "Share X-Ray across bookshelf": "इस शेल्फ पर X-Ray साझा करें",
+  "Only when Spoiler-Free is off": "केवल जब “स्पॉइलर-मुक्त” बंद हो",
   "Bookshelf preview": "पुस्तक शेल्फ पूर्वावलोकन",
   "Live preview": "लाइव पूर्वावलोकन",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} प्रदर्शित · {{matching}} मेल खाती · {{excluded}} बाहर रखी गईं",

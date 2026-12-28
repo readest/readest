@@ -1,6 +1,7 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import type { DatabaseRow, DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
+import { addSharedBatch } from './series';
 import { XRay } from './snapshot';
 import type { XRayData } from './types';
 
@@ -59,6 +60,27 @@ export const readXRay = async (appService: AppService, bookHash: string): Promis
     [bookHash],
   );
   return rows.map(({ payload }) => JSON.parse(payload) as XRayData);
+};
+
+/** Shelf members have no reading order. Read their batches in bounded groups. */
+export const readShelfXRay = async (appService: AppService, hashes: string[]) => {
+  const db = await openDb(appService);
+  let result: XRay | null = null;
+  for (let i = 0; i < hashes.length; i += 100) {
+    const ids = hashes.slice(i, i + 100);
+    const rows = await inTurn(() =>
+      db.select<DatabaseRow & { payload: string }>(
+        `SELECT payload FROM xray_batches WHERE book_hash IN (${ids.map(() => '?').join(',')})
+       ORDER BY book_hash, position`,
+        ids,
+      ),
+    );
+    for (const { payload } of rows) {
+      result ??= new XRay();
+      addSharedBatch(result, JSON.parse(payload) as XRayData);
+    }
+  }
+  return result;
 };
 
 /** Which X-Ray of a book the stored one is: each Clear starts the next. */

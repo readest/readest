@@ -2341,6 +2341,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "「{{name}}」が優先され、その後の排他本棚はタブの順に従います",
   "Matching books belong to the first enabled exclusive shelf": "一致する本は最初に有効な排他本棚に属します",
   "Include books from exclusive shelves": "排他本棚の本を含める",
+  "Share X-Ray across bookshelf": "本棚内でX-Rayを共有",
+  "Only when Spoiler-Free is off": "「ネタバレなし」がオフのときのみ",
   "Bookshelf preview": "本棚のプレビュー",
   "Live preview": "ライブプレビュー",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "表示：{{displayed}} · 一致：{{matching}} · 除外：{{excluded}}",

@@ -2401,6 +2401,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}“ უპირატესია, შემდეგ ექსკლუზიური თაროები ჩანართების რიგით მიჰყვება",
   "Matching books belong to the first enabled exclusive shelf": "შესაბამისი წიგნები ეკუთვნის პირველ ჩართულ ექსკლუზიურ თაროს",
   "Include books from exclusive shelves": "ექსკლუზიური თაროების წიგნების ჩართვა",
+  "Share X-Ray across bookshelf": "X-Ray-ის გაზიარება ამ თაროზე",
+  "Only when Spoiler-Free is off": "თუ „სპოილერების გარეშე“ გამორთულია",
   "Bookshelf preview": "თაროს წინასწარი ხედი",
   "Live preview": "ცოცხალი წინასწარი ხედი",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "ნაჩვენებია {{displayed}} · ემთხვევა {{matching}} · გამორიცხულია {{excluded}}",

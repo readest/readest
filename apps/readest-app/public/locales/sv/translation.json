@@ -2401,6 +2401,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "”{{name}}” prioriteras, sedan följer exklusiva hyllor flikordningen",
   "Matching books belong to the first enabled exclusive shelf": "Matchande böcker hör till den första aktiverade exklusiva hyllan",
   "Include books from exclusive shelves": "Inkludera böcker från exklusiva hyllor",
+  "Share X-Ray across bookshelf": "Dela X-Ray i bokhyllan",
+  "Only when Spoiler-Free is off": "Bara när Spoilerfri är av",
   "Bookshelf preview": "Förhandsgranskning av bokhylla",
   "Live preview": "Liveförhandsgranskning",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} visas · {{matching}} matchar · {{excluded}} exkluderas",

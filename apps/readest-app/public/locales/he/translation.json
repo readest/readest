@@ -2463,6 +2463,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "ל-\"{{name}}\" יש עדיפות, ואחריו המדפים הבלעדיים לפי סדר הלשוניות",
   "Matching books belong to the first enabled exclusive shelf": "ספרים תואמים שייכים למדף הבלעדי המופעל הראשון",
   "Include books from exclusive shelves": "כלול ספרים ממדפים בלעדיים",
+  "Share X-Ray across bookshelf": "שיתוף X-Ray בין הספרים במדף",
+  "Only when Spoiler-Free is off": "רק כשמצב ״ללא ספוילרים״ כבוי",
   "Bookshelf preview": "תצוגה מקדימה של מדף הספרים",
   "Live preview": "תצוגה מקדימה חיה",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} מוצגים · {{matching}} תואמים · {{excluded}} מוחרגים",

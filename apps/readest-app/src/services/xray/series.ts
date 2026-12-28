@@ -5,14 +5,18 @@ import type { XRayData, XRayEntity } from './types';
  * What the earlier books of a series tell of their names (#8242): entries and
  * relationships, without the quotes and events, which point into those books.
  */
+export const addSharedBatch = (xray: XRay, { entities, relationships }: XRayData) => {
+  xray.add({
+    entities: entities.map((entity) => ({ ...entity, quotes: [] })),
+    relationships: relationships.map((relationship) => ({ ...relationship, quotes: [] })),
+    events: [],
+  });
+};
+
 export const seriesXRay = (books: readonly XRayData[][]): XRay => {
   const xray = new XRay();
-  for (const { entities, relationships } of books.flat()) {
-    xray.add({
-      entities: entities.map((entity) => ({ ...entity, quotes: [] })),
-      relationships: relationships.map((relationship) => ({ ...relationship, quotes: [] })),
-      events: [],
-    });
+  for (const book of books) {
+    for (const batch of book) addSharedBatch(xray, batch);
   }
   return xray;
 };

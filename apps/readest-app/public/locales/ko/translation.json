@@ -2339,6 +2339,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}”이(가) 우선하며, 그다음 배타적 책장은 탭 순서를 따릅니다",
   "Matching books belong to the first enabled exclusive shelf": "일치하는 책은 첫 번째로 활성화된 배타적 책장에 속합니다",
   "Include books from exclusive shelves": "배타적 책장의 책 포함",
+  "Share X-Ray across bookshelf": "책장 내에서 X-Ray 공유",
+  "Only when Spoiler-Free is off": "‘스포일러 없음’이 꺼진 경우에만",
   "Bookshelf preview": "책장 미리보기",
   "Live preview": "실시간 미리보기",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "표시 {{displayed}} · 일치 {{matching}} · 제외 {{excluded}}",

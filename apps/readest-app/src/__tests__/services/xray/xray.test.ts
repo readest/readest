@@ -51,7 +51,9 @@ vi.mock('@/store/bookDataStore', () => ({
 }));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: {
+    subscribe: () => () => {},
     getState: () => ({
+      viewStates: { 'other-1': {} },
       getViewSettings: () => ({
         translateTargetLang: h.targetLang,
         xraySpoilerFree: h.spoilerFree,
@@ -70,8 +72,10 @@ import { extractXRay, groundXRay } from '@/services/xray/extract';
 import { estimateTokens } from '@/services/xray/tokens';
 import { XRay } from '@/services/xray/snapshot';
 import { cfiOfMention, countMentions, findMentions } from '@/services/xray/mentions';
+import { getDisplayXRay } from '@/services/xray/shelves';
 import { __resetXRayStoreForTests } from '@/services/xray/store';
 import {
+  __resetXRaySeriesForTests,
   clearBookXRay,
   countBookMentions,
   endQuoteVisit,
@@ -931,6 +935,22 @@ describe('updateXRay', () => {
     });
     return { book, primary, setContextOptions };
   };
+
+  it('shows shelf entries only outside Spoiler-Free and keeps them out of the receiving book', async () => {
+    await openAlice();
+    onTestFinished(__resetXRaySeriesForTests);
+    h.location = pageAt(4);
+    h.generateChatText.mockResolvedValue(reply(entity('Alice', 'Alice was beginning')));
+    await updateXRay(BOOK);
+    const shared = () => getDisplayXRay('other-1', ['hash']);
+    expect(await shared()).toBeNull();
+    h.spoilerFree = false;
+    expect((await shared())?.find('Alice')?.quotes).toEqual([]);
+    expect(await getDisplayXRay('other-1', [])).toBeNull();
+    expect(await getBookXRay('other-1')).toBeNull();
+    h.spoilerFree = true;
+    expect(await shared()).toBeNull();
+  });
 
   it.each(['opt out', 'disable', 'delete'])('stops a split retry after %s', async (change) => {
     const { primary, setContextOptions } = await openAlice();

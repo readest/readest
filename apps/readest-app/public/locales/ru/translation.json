@@ -2525,6 +2525,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "«{{name}}» имеет приоритет, далее эксклюзивные полки идут в порядке вкладок",
   "Matching books belong to the first enabled exclusive shelf": "Подходящие книги попадают на первую включённую эксклюзивную полку",
   "Include books from exclusive shelves": "Включать книги с эксклюзивных полок",
+  "Share X-Ray across bookshelf": "Общий X-Ray для книг на полке",
+  "Only when Spoiler-Free is off": "Если «Без спойлеров» выключено",
   "Bookshelf preview": "Предпросмотр полки",
   "Live preview": "Живой предпросмотр",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "Показано: {{displayed}} · Подходит: {{matching}} · Исключено: {{excluded}}",

@@ -2408,6 +2408,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” önceliklidir, ardından münhasır kitaplıklar sekme sırasını izler",
   "Matching books belong to the first enabled exclusive shelf": "Eşleşen kitaplar etkin olan ilk münhasır kitaplığa aittir",
   "Include books from exclusive shelves": "Münhasır kitaplıklardaki kitapları dahil et",
+  "Share X-Ray across bookshelf": "Bu kitaplıkta X-Ray’i paylaş",
+  "Only when Spoiler-Free is off": "Yalnızca “Spoiler yok” kapalıyken",
   "Bookshelf preview": "Kitaplık önizlemesi",
   "Live preview": "Canlı önizleme",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} gösterilen · {{matching}} eşleşen · {{excluded}} hariç tutulan",

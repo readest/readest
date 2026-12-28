@@ -2339,6 +2339,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” มาก่อน จากนั้นชั้นเฉพาะจะเป็นไปตามลำดับแท็บ",
   "Matching books belong to the first enabled exclusive shelf": "หนังสือที่ตรงกันจะอยู่ในชั้นเฉพาะชั้นแรกที่เปิดใช้งาน",
   "Include books from exclusive shelves": "รวมหนังสือจากชั้นเฉพาะ",
+  "Share X-Ray across bookshelf": "แชร์ X-Ray ในชั้นหนังสือนี้",
+  "Only when Spoiler-Free is off": "เมื่อปิดโหมด “ไม่สปอยล์” เท่านั้น",
   "Bookshelf preview": "ดูตัวอย่างชั้นวางหนังสือ",
   "Live preview": "ดูตัวอย่างสด",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "แสดง {{displayed}} · ตรงกัน {{matching}} · ยกเว้น {{excluded}}",

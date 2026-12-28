@@ -2463,6 +2463,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "« {{name}} » est prioritaire, puis les étagères exclusives suivent l'ordre des onglets",
   "Matching books belong to the first enabled exclusive shelf": "Les livres correspondants appartiennent à la première étagère exclusive activée",
   "Include books from exclusive shelves": "Inclure les livres des étagères exclusives",
+  "Share X-Ray across bookshelf": "Partager X-Ray sur cette étagère",
+  "Only when Spoiler-Free is off": "Si « Sans spoilers » est désactivé",
   "Bookshelf preview": "Aperçu de l'étagère",
   "Live preview": "Aperçu en direct",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} affichés · {{matching}} correspondants · {{excluded}} exclus",

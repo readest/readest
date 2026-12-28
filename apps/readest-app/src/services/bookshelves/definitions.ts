@@ -174,6 +174,7 @@ export const persistedBookshelfSchema: z.ZodType<BookshelfDefinition> = z
     limit: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
     exclusive: z.boolean(),
     includeExclusiveBooks: z.boolean(),
+    shareXRay: z.boolean().optional(),
   })
   .loose()
   .refine((s) => isBuiltinBookshelf(s.id) || !!s.name.trim(), {

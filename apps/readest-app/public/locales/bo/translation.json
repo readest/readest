@@ -2339,6 +2339,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” གཙོ་རིམ་ཡིན། དེ་རྗེས་ཁེར་སྤྱོད་དེབ་སྡེབས་རྣམས་ཤོག་བྱང་གི་གོ་རིམ་ལྟར།",
   "Matching books belong to the first enabled exclusive shelf": "མཐུན་པའི་དཔེ་དེབ་ནི་སྤྱོད་བཞིན་པའི་ཁེར་སྤྱོད་དེབ་སྡེབས་དང་པོར་གཏོགས།",
   "Include books from exclusive shelves": "ཁེར་སྤྱོད་དེབ་སྡེབས་ཀྱི་དཔེ་དེབ་འདུས་པ།",
+  "Share X-Ray across bookshelf": "དེབ་སྡེབས་འདིར་ X-Ray མཉམ་སྤྱོད་བྱེད་པ།",
+  "Only when Spoiler-Free is off": "«སྔོན་བརྡ་མེད་པ།» བཀག་དུས་ཁོ་ན།",
   "Bookshelf preview": "དེབ་སྡེབས་ཀྱི་སྔོན་ལྟ།",
   "Live preview": "ཐད་གཏོང་སྔོན་ལྟ།",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "མངོན་པ། {{displayed}} · མཐུན་པ། {{matching}} · ཕུད་པ། {{excluded}}",

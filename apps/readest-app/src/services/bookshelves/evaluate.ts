@@ -158,6 +158,18 @@ export const assignBookshelfOwnership = (
   }
   return owners;
 };
+
+export const booksOnShelf = (
+  definition: BookshelfDefinition,
+  matches: Book[],
+  owners: Map<string, string>,
+) =>
+  matches.filter((b) =>
+    definition.exclusive
+      ? owners.get(b.hash) === definition.id
+      : definition.includeExclusiveBooks || !owners.has(b.hash),
+  );
+
 export const evaluateBookshelves = (
   books: Book[],
   definitions: BookshelfDefinition[],
@@ -171,11 +183,7 @@ export const evaluateBookshelves = (
     .filter((s) => s.enabled)
     .map((definition) => {
       const raw = matches.get(definition.id) || [];
-      const available = raw.filter((b) =>
-        definition.exclusive
-          ? owners.get(b.hash) === definition.id
-          : definition.includeExclusiveBooks || !owners.has(b.hash),
-      );
+      const available = booksOnShelf(definition, raw, owners);
       const { by, thenBy, ascending, thenAscending } = definition.sort;
       const order = resolveBookshelfSortOrder(definition, globalSortOrder);
       const compare = createBookSorter(

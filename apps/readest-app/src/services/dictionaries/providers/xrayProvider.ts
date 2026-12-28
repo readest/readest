@@ -6,7 +6,8 @@
 import i18n from '@/i18n/i18n';
 import type { XRay } from '@/services/xray/snapshot';
 import { inQuotes, type XRayEntity } from '@/services/xray/types';
-import { getBookXRay, isXRayAvailable, openQuote } from '@/services/xray/xrayService';
+import { getDisplayXRay } from '@/services/xray/shelves';
+import { isXRayAvailable, openQuote } from '@/services/xray/xrayService';
 import type { DictionaryProvider } from '../types';
 import { BUILTIN_PROVIDER_IDS } from '../types';
 
@@ -73,7 +74,7 @@ export const xrayProvider: DictionaryProvider = {
   async lookup(word, { container, selection, signal }) {
     const bookKey = selection?.bookKey;
     if (!bookKey || !isXRayAvailable()) return { ok: false, reason: 'unsupported' };
-    const xray = await getBookXRay(bookKey);
+    const xray = await getDisplayXRay(bookKey);
     if (signal.aborted) return { ok: false, reason: 'error', message: 'aborted' };
     const entity = xray?.find(word);
     if (!xray || !entity) return { ok: false, reason: 'empty' };
