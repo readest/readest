@@ -171,12 +171,7 @@ export class OcrSession {
   async setEnabled(enabled: boolean): Promise<void> {
     if (this.#terminated || this.#enabled === enabled) return;
     this.#enabled = enabled;
-    if (!enabled) return this.#stop();
-    await Promise.all(
-      [...this.#documents].map(([index, { doc }]) =>
-        this.processDocument(doc, index, { priority: index === this.#currentPageIndex }),
-      ),
-    );
+    if (!enabled) await this.#stop();
   }
 
   terminate(): Promise<void> {

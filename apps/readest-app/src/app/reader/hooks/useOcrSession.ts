@@ -123,8 +123,8 @@ export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument =>
           },
         });
         sessionRef.current = session;
-        processKnownDocuments(session);
         void session.setEnabled(latest.current.enabled);
+        if (latest.current.enabled) processKnownDocuments(session);
       })
       .catch((error: unknown) => {
         if (isActive()) latest.current.onError?.(error, -1);
@@ -140,8 +140,8 @@ export const useOcrSession = (options: UseOcrSessionOptions): ProcessDocument =>
   useEffect(() => {
     const session = sessionRef.current;
     if (!session) return;
-    if (enabled) processKnownDocuments(session);
     void session.setEnabled(enabled);
+    if (enabled) processKnownDocuments(session);
   }, [enabled, processKnownDocuments]);
 
   useEffect(

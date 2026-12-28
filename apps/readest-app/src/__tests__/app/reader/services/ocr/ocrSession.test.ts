@@ -107,6 +107,8 @@ describe('OcrSession', () => {
     expect(engine.recognize).not.toHaveBeenCalled();
 
     await session.setEnabled(true);
+    expect(engine.recognize).not.toHaveBeenCalled();
+    await session.processDocument(doc, 3);
     const layer = doc.querySelector<HTMLElement>(OCR_TEXT_LAYER_SELECTOR)!;
     expect(layer.textContent).toBe('日本語');
     expect([layer.style.width, layer.style.height]).toEqual(['1200px', '1800px']);
@@ -125,14 +127,16 @@ describe('OcrSession', () => {
     );
     const termination = Promise.withResolvers<never>();
     engine.terminate.mockReturnValueOnce(termination.promise);
-    const active = session.setEnabled(true);
+    await session.setEnabled(true);
+    const active = session.processDocument(doc, 3);
     await vi.waitFor(() => expect(engine.recognize).toHaveBeenCalledTimes(2));
     const disabled = session.setEnabled(false);
     expect(engine.recognize.mock.calls[1]?.[2]?.aborted).toBe(true);
     await vi.waitFor(() =>
       expect(engine.terminate.mock.results.at(-1)?.value).toBe(termination.promise),
     );
-    const resumed = session.setEnabled(true);
+    await session.setEnabled(true);
+    const resumed = session.processDocument(doc, 3);
     termination.reject(new Error('Old engine cleanup failed'));
     await Promise.all([active, disabled, resumed]);
     expect(onError).not.toHaveBeenCalled();
@@ -174,11 +178,11 @@ describe('OcrSession', () => {
     let session = new OcrSession(options);
 
     try {
-      await session.processDocument(firstPage.doc, 3);
+      await session.setEnabled(true);
       const append = vi.spyOn(firstPage.doc.body, 'append');
-      const enabled = session.setEnabled(true);
+      const first = session.processDocument(firstPage.doc, 3);
       const pending = session.processDocument(firstPage.doc, 3, { priority: true });
-      await Promise.all([enabled, pending]);
+      await Promise.all([first, pending]);
       expect(append).toHaveBeenCalledOnce();
 
       const layer = firstPage.doc.querySelector(OCR_TEXT_LAYER_SELECTOR)!;
