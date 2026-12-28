@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { hasReaderModal } from '@/app/reader/utils/readerOverlay';
+import { useReaderStore } from '@/store/readerStore';
 
 // Track last keyboard activity to distinguish keyboard vs mouse activation.
 // Pointer events from iframes don't bubble to the main document, but keyboard
@@ -19,7 +20,7 @@ if (typeof document !== 'undefined') {
   );
 }
 
-const bookCellOf = (bar: Element) => bar.closest('[id^="gridcell-"]');
+const bookCellOf = (bar: Element | null) => bar?.closest('[id^="gridcell-"]') ?? null;
 
 function getButtons(container: HTMLElement): HTMLButtonElement[] {
   return Array.from(container.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
@@ -52,6 +53,7 @@ function focusFirstButton(container: HTMLElement) {
  * Arrow key navigation for toolbar containers (header bar, footer bar).
  * Left/Right navigate between buttons within the toolbar.
  * Up/Down move focus between the header bar and footer bar.
+ * Escape hides the bars and leaves them.
  * Auto-focuses the first button when the toolbar becomes visible.
  */
 export function useSpatialNavigation(
@@ -62,18 +64,19 @@ export function useSpatialNavigation(
   const wasKeyboardActivated = useRef(false);
   useEffect(() => {
     if (isVisible) {
-      // If recent keyboard activity, this was keyboard-activated (Enter key)
-      wasKeyboardActivated.current = Date.now() - lastKeyboardTime < 200;
+      // If recent keyboard activity, this was keyboard-activated (Enter key). Unless it shows
+      // because a button in this book's bars took focus, which then stays there.
+      const focusedBar = document.activeElement?.closest('.header-bar, .footer-bar');
+      const isOwnBarFocused =
+        !!focusedBar && bookCellOf(focusedBar) === bookCellOf(containerRef.current);
+      wasKeyboardActivated.current = Date.now() - lastKeyboardTime < 200 && !isOwnBarFocused;
     }
-  }, [isVisible]);
+  }, [isVisible, containerRef]);
 
   useEffect(() => {
     if (!isVisible || !wasKeyboardActivated.current) return;
     const container = containerRef.current;
     if (!container) return;
-    // A closed sheet gave the focus back to its button in this book's bars: it stays there.
-    const focusedBar = document.activeElement?.closest('.header-bar, .footer-bar');
-    if (focusedBar && bookCellOf(focusedBar) === bookCellOf(container)) return;
     const timer = setTimeout(() => {
       // A dialog may have opened since the bar showed: it keeps the focus (#9396).
       if (!hasReaderModal()) focusFirstButton(container);
@@ -113,6 +116,10 @@ export function useSpatialNavigation(
           e.stopPropagation();
           e.preventDefault();
         }
+      } else if (e.key === 'Escape' && e.target instanceof HTMLButtonElement) {
+        // Back to the page, whose keys turn it, as Android's Back does.
+        useReaderStore.getState().setHoveredBookKey('');
+        e.target.blur();
       }
     };
 

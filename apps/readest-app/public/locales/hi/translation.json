@@ -1743,7 +1743,7 @@
   "Reading aloud": "उच्च स्वर में पढ़ा जा रहा है",
   "Open Book": "पुस्तक खोलें",
   "Stop reading aloud": "उच्च स्वर में पढ़ना रोकें",
-  "Enter at least two words": "कम से कम दो शब्द दर्ज करें",
+  "Enter at least two different words": "कम से कम दो अलग-अलग शब्द दर्ज करें",
   "Search failed": "खोज विफल रही",
   "Search with regex": "रेगुलर एक्सप्रेशन से खोजें",
   "Words to find near each other": "एक-दूसरे के पास खोजे जाने वाले शब्द",
@@ -3353,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} और",
   "Highlights with notes are kept": "नोट वाले हाइलाइट रखे जाते हैं",
   "{{count}} highlights deleted_one": "{{count}} हाइलाइट हटाया गया",
-  "{{count}} highlights deleted_other": "{{count}} हाइलाइट हटाए गए"
+  "{{count}} highlights deleted_other": "{{count}} हाइलाइट हटाए गए",
+  "Edit Crop Area": "क्रॉप क्षेत्र संपादित करें",
+  "Mirror Odd/Even Pages": "विषम/सम पृष्ठ दर्पण करें",
+  "Top Edge": "ऊपरी किनारा",
+  "Bottom Edge": "निचला किनारा",
+  "Left Edge": "बायाँ किनारा",
+  "Right Edge": "दायाँ किनारा"
 }

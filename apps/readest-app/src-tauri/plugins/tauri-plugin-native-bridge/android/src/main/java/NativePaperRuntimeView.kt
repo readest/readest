@@ -118,6 +118,8 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
         if (!pages.containsKey(from) || !pages.containsKey(to)) {
             done(IllegalStateException("Native page textures are not ready")); return
         }
+        // Used last, so [upload] drops the page farther from the reader than these two.
+        for (key in arrayOf(from, to)) pages[key] = pages.remove(key)!!
         current = from; destination = to; forward = forwards; rtl = mirrored
         draw(p, y)
         done(null)

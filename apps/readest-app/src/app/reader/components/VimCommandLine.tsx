@@ -103,7 +103,7 @@ const VimCommandLine: React.FC<VimCommandLineProps> = ({ bookKey, gridInsets }) 
             code === 'INVALID_REGEX'
               ? _('Invalid regular expression')
               : code === 'NEARBY_NEEDS_TWO_WORDS'
-                ? _('Enter at least two words')
+                ? _('Enter at least two different words')
                 : _('Search failed');
           useVimFindStore.setState({ searching: false, error: message });
           return;

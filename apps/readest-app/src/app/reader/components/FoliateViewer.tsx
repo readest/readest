@@ -80,7 +80,11 @@ import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
-import { getPDFPage, withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
+import {
+  getPDFPage,
+  withCustomPDFCrop,
+  withTrimmedPDFMargins,
+} from '@/app/reader/utils/trimPDFMargins';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
 import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
@@ -1180,9 +1184,12 @@ const FoliateViewer: React.FC<{
         setCoverSpread(bookDoc, viewSettings.keepCoverSpread);
       }
 
-      const trimPDF = bookData?.book?.format === 'PDF' && viewSettings.trimPDFMargins;
+      const isPDF = bookData?.book?.format === 'PDF';
+      const crop = isPDF && viewSettings.pdfCrop?.enabled ? viewSettings.pdfCrop : undefined;
+      const trimPDF = isPDF && viewSettings.trimPDFMargins;
+      if (crop && !trimPDF) withCustomPDFCrop(view, crop);
       const { sections } = bookDoc;
-      await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view) : bookDoc);
+      await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view, crop) : bookDoc);
       // make sure we can listen renderer events after opening book
       if (cancelled) {
         view.close();

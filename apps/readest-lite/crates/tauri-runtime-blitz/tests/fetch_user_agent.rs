@@ -13,6 +13,9 @@ fn agents(script: &str) -> Vec<String> {
         // search, hash, origin
         "globalThis.__tauri = {
             origin: 'tauri://localhost',
+            storageLoad() {},
+            sessionLoad() {},
+            fetchId: () => 1,
             parseUrl: (href) => [href, 'https:', '', '', 'example.com', 'example.com', '', '/', '', '', 'https://example.com'],
             fetch(id, url, method, headers) {
                 const i = headers.indexOf('user-agent');

@@ -1778,7 +1778,7 @@
   "Reading aloud": "מקריא בקול",
   "Open Book": "פתח ספר",
   "Stop reading aloud": "הפסק הקראה בקול",
-  "Enter at least two words": "הזן לפחות שתי מילים",
+  "Enter at least two different words": "הזן לפחות שתי מילים שונות",
   "Search failed": "החיפוש נכשל",
   "Search with regex": "חיפוש עם ביטוי רגולרי",
   "Words to find near each other": "מילים לחיפוש בסמיכות זו לזו",
@@ -3437,5 +3437,11 @@
   "Highlights with notes are kept": "הדגשות עם הערות נשמרות",
   "{{count}} highlights deleted_one": "{{count}} הדגשה נמחקה",
   "{{count}} highlights deleted_two": "{{count}} הדגשות נמחקו",
-  "{{count}} highlights deleted_other": "{{count}} הדגשות נמחקו"
+  "{{count}} highlights deleted_other": "{{count}} הדגשות נמחקו",
+  "Edit Crop Area": "עריכת אזור החיתוך",
+  "Mirror Odd/Even Pages": "שיקוף עמודים אי-זוגיים/זוגיים",
+  "Top Edge": "קצה עליון",
+  "Bottom Edge": "קצה תחתון",
+  "Left Edge": "קצה שמאלי",
+  "Right Edge": "קצה ימני"
 }

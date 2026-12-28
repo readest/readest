@@ -1702,7 +1702,7 @@
   "Reading aloud": "སྒྲ་ཀློག་བྱེད་བཞིན་པ།",
   "Open Book": "དཔེ་དེབ་ཁ་ཕྱེ་བ།",
   "Stop reading aloud": "སྒྲ་ཀློག་མཚམས་འཇོག",
-  "Enter at least two words": "ཉུང་མཐར་ཚིག་གཉིས་ནང་འཇུག་བྱེད་རོགས།",
+  "Enter at least two different words": "ཉུང་མཐར་ཚིག་མི་འདྲ་བ་གཉིས་ནང་འཇུག་བྱེད་རོགས།",
   "Search failed": "འཚོལ་བཤེར་མ་ཐུབ།",
   "Search with regex": "Regex བེད་སྤྱད་ནས་འཚོལ་བཤེར་བྱེད།",
   "Words to find near each other": "ཕན་ཚུན་ཉེ་སར་འཚོལ་བྱའི་ཚིག་རྣམས།",
@@ -3269,5 +3269,11 @@
   "The audiobook's format can't be played on this device": "སྒྲ་དེབ་ཀྱི་རྣམ་གཞག་འདི་སྒྲིག་ཆས་འདིའི་ཐོག་གཏོང་མི་ཐུབ།",
   "{{title}} + {{count}} more_other": "{{title}} + གཞན་ {{count}}",
   "Highlights with notes are kept": "ཟིན་བྲིས་ཡོད་པའི་གཙོ་གནད་ཉར་ཡོད།",
-  "{{count}} highlights deleted_other": "གཙོ་གནད་ {{count}} བསུབས་ཟིན།"
+  "{{count}} highlights deleted_other": "གཙོ་གནད་ {{count}} བསུབས་ཟིན།",
+  "Edit Crop Area": "འབྲེག་ཁོངས་རྩོམ་སྒྲིག",
+  "Mirror Odd/Even Pages": "ཆ་ཡ་ཤོག་ངོས་མེ་ལོང་ཆ་སྙོམས།",
+  "Top Edge": "སྟེང་མཐའ།",
+  "Bottom Edge": "འོག་མཐའ།",
+  "Left Edge": "གཡོན་མཐའ།",
+  "Right Edge": "གཡས་མཐའ།"
 }

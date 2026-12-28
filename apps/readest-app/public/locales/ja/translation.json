@@ -1710,7 +1710,7 @@
   "Reading aloud": "読み上げ中",
   "Open Book": "本を開く",
   "Stop reading aloud": "読み上げを停止",
-  "Enter at least two words": "単語を2つ以上入力してください",
+  "Enter at least two different words": "異なる単語を2つ以上入力してください",
   "Search failed": "検索できませんでした",
   "Search with regex": "正規表現で検索",
   "Words to find near each other": "互いに近くにある単語",
@@ -3271,5 +3271,11 @@
   "The audiobook's format can't be played on this device": "このデバイスではオーディオブックの形式を再生できません",
   "{{title}} + {{count}} more_other": "{{title}} ほか{{count}}冊",
   "Highlights with notes are kept": "メモ付きのハイライトは残されます",
-  "{{count}} highlights deleted_other": "{{count}}件のハイライトを削除しました"
+  "{{count}} highlights deleted_other": "{{count}}件のハイライトを削除しました",
+  "Edit Crop Area": "切り抜き範囲を編集",
+  "Mirror Odd/Even Pages": "奇数・偶数ページを反転",
+  "Top Edge": "上端",
+  "Bottom Edge": "下端",
+  "Left Edge": "左端",
+  "Right Edge": "右端"
 }

@@ -1743,7 +1743,7 @@
   "Reading aloud": "در حال خواندن با صدای بلند",
   "Open Book": "باز کردن کتاب",
   "Stop reading aloud": "توقف خواندن با صدای بلند",
-  "Enter at least two words": "حداقل دو کلمه وارد کنید",
+  "Enter at least two different words": "حداقل دو کلمه متفاوت وارد کنید",
   "Search failed": "جستجو ناموفق بود",
   "Search with regex": "جستجو با عبارت باقاعده",
   "Words to find near each other": "کلماتی که باید نزدیک هم پیدا شوند",
@@ -3353,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} کتاب دیگر",
   "Highlights with notes are kept": "برجسته‌های دارای یادداشت نگه داشته می‌شوند",
   "{{count}} highlights deleted_one": "{{count}} برجسته حذف شد",
-  "{{count}} highlights deleted_other": "{{count}} برجسته حذف شد"
+  "{{count}} highlights deleted_other": "{{count}} برجسته حذف شد",
+  "Edit Crop Area": "ویرایش محدوده برش",
+  "Mirror Odd/Even Pages": "قرینه صفحات فرد و زوج",
+  "Top Edge": "لبهٔ بالا",
+  "Bottom Edge": "لبهٔ پایین",
+  "Left Edge": "لبهٔ چپ",
+  "Right Edge": "لبهٔ راست"
 }

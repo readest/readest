@@ -1723,7 +1723,7 @@
   "Reading aloud": "正在朗读",
   "Open Book": "打开书籍",
   "Stop reading aloud": "停止朗读",
-  "Enter at least two words": "请至少输入两个单词",
+  "Enter at least two different words": "请至少输入两个不同的单词",
   "Search failed": "搜索失败",
   "Search with regex": "使用正则表达式搜索",
   "Words to find near each other": "要就近查找的单词",
@@ -3269,5 +3269,11 @@
   "The audiobook's format can't be played on this device": "此设备无法播放该有声书的格式",
   "{{title}} + {{count}} more_other": "{{title}} 及另外 {{count}} 本",
   "Highlights with notes are kept": "带有笔记的高亮会保留",
-  "{{count}} highlights deleted_other": "已删除 {{count}} 个高亮"
+  "{{count}} highlights deleted_other": "已删除 {{count}} 个高亮",
+  "Edit Crop Area": "编辑裁剪区域",
+  "Mirror Odd/Even Pages": "奇偶页对称",
+  "Top Edge": "上边缘",
+  "Bottom Edge": "下边缘",
+  "Left Edge": "左边缘",
+  "Right Edge": "右边缘"
 }

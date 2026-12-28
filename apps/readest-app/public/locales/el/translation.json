@@ -1743,7 +1743,7 @@
   "Reading aloud": "Ανάγνωση σε εξέλιξη",
   "Open Book": "Άνοιγμα βιβλίου",
   "Stop reading aloud": "Διακοπή ανάγνωσης",
-  "Enter at least two words": "Εισαγάγετε τουλάχιστον δύο λέξεις",
+  "Enter at least two different words": "Εισαγάγετε τουλάχιστον δύο διαφορετικές λέξεις",
   "Search failed": "Η αναζήτηση απέτυχε",
   "Search with regex": "Αναζήτηση με regex",
   "Words to find near each other": "Λέξεις που πρέπει να βρίσκονται κοντά η μία στην άλλη",
@@ -3353,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} ακόμη",
   "Highlights with notes are kept": "Οι επισημάνσεις με σημειώσεις διατηρούνται",
   "{{count}} highlights deleted_one": "Διαγράφηκε {{count}} επισήμανση",
-  "{{count}} highlights deleted_other": "Διαγράφηκαν {{count}} επισημάνσεις"
+  "{{count}} highlights deleted_other": "Διαγράφηκαν {{count}} επισημάνσεις",
+  "Edit Crop Area": "Επεξεργασία περιοχής περικοπής",
+  "Mirror Odd/Even Pages": "Κατοπτρισμός μονών/ζυγών σελίδων",
+  "Top Edge": "Επάνω άκρη",
+  "Bottom Edge": "Κάτω άκρη",
+  "Left Edge": "Αριστερή άκρη",
+  "Right Edge": "Δεξιά άκρη"
 }

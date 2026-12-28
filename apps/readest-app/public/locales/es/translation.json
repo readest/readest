@@ -1778,7 +1778,7 @@
   "Reading aloud": "Leyendo en voz alta",
   "Open Book": "Abrir libro",
   "Stop reading aloud": "Detener la lectura en voz alta",
-  "Enter at least two words": "Introduce al menos dos palabras",
+  "Enter at least two different words": "Introduce al menos dos palabras diferentes",
   "Search failed": "Búsqueda fallida",
   "Search with regex": "Buscar con regex",
   "Words to find near each other": "Palabras que deben aparecer cerca unas de otras",
@@ -3437,5 +3437,11 @@
   "Highlights with notes are kept": "Los resaltados con notas se conservan",
   "{{count}} highlights deleted_one": "{{count}} resaltado eliminado",
   "{{count}} highlights deleted_many": "{{count}} resaltados eliminados",
-  "{{count}} highlights deleted_other": "{{count}} resaltados eliminados"
+  "{{count}} highlights deleted_other": "{{count}} resaltados eliminados",
+  "Edit Crop Area": "Editar área de recorte",
+  "Mirror Odd/Even Pages": "Reflejar páginas pares/impares",
+  "Top Edge": "Borde superior",
+  "Bottom Edge": "Borde inferior",
+  "Left Edge": "Borde izquierdo",
+  "Right Edge": "Borde derecho"
 }

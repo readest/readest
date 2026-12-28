@@ -63,6 +63,12 @@ beforeEach(() => {
 });
 
 describe('invokeSystemDictionary — native dispatch', () => {
+  it('leaves out soft hyphens, which no dictionary has in its words', async () => {
+    await invokeSystemDictionary('hel\u00ADlo ');
+
+    expect(invokeMock).toHaveBeenCalledWith(PLUGIN_CMD, { payload: { word: 'hello' } });
+  });
+
   it('routes iPad (isIOSApp true) to the iOS plugin command', async () => {
     appService.value = flags('ios'); // iPad: isIOSApp despite the desktop UA
 

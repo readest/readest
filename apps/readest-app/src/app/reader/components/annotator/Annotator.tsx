@@ -321,6 +321,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   );
   const [contentEpoch, setContentEpoch] = useState(0);
   const [showAnnotPopup, setShowAnnotPopup] = useState(false);
+  // The toolbar as the page listeners see it: they outlive the render that added them.
+  const showAnnotPopupRef = useRef(showAnnotPopup);
+  showAnnotPopupRef.current = showAnnotPopup;
+  // A touch that moved put the toolbar away, and the selection hasn't changed since.
+  const toolbarHiddenByTouch = useRef(false);
   const [showDictionaryPopup, setShowDictionaryPopup] = useState(false);
   // Decided when the lookup opens, as for the note editor: the keyboard for a
   // Learning word's hint field must not swap the popup for the sheet (#7570).
@@ -354,6 +359,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const [annotationNotes, setAnnotationNotes] = useState<BookNote[]>([]);
   const [editingAnnotation, setEditingAnnotation] = useState<BookNote | null>(null);
   const [externalDragPoint, setExternalDragPoint] = useState<Point | null>(null);
+  // Whether a handle of the highlight being edited is dragged
+  const isHandleDragged = useRef(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [selectionQRCode, setSelectionQRCode] = useState<string | null>(null);
   const [quoteCard, setQuoteCard] = useState<{
@@ -958,11 +965,20 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const handleTouchmove = (ev: TouchEvent) => {
       // Available on iOS, on Android not fired
       // To make the popup not follow the selection while dragging
+      if (showAnnotPopupRef.current) toolbarHiddenByTouch.current = true;
       setShowAnnotPopup(false);
       if (!isInstantAnnotating.current) {
         setEditingAnnotation(null);
       }
       handleTouchMove(ev);
+    };
+    // A selection that changed under the finger is published with its toolbar.
+    // One that a palm or a finger only slid beside needs it back (#9821).
+    const restoreToolbar = () => {
+      if (toolbarHiddenByTouch.current && doc.getSelection()?.isCollapsed === false) {
+        setShowAnnotPopup(true);
+      }
+      toolbarHiddenByTouch.current = false;
     };
 
     // Attach generic selection listeners for all formats, including PDF.
@@ -986,9 +1002,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     detail.doc?.addEventListener('touchmove', handleTouchmove, opts);
     // A selectionchange deferred during the drag is processed (and the popup
     // shown once) when the gesture ends.
-    detail.doc?.addEventListener('touchend', () => handleTouchEnd());
+    detail.doc?.addEventListener('touchend', () => {
+      handleTouchEnd();
+      restoreToolbar();
+    });
     if (!appService?.isIOSApp && !appService?.isAndroidApp) {
-      detail.doc?.addEventListener('touchcancel', () => handleTouchCancel());
+      detail.doc?.addEventListener('touchcancel', () => {
+        handleTouchCancel();
+        restoreToolbar();
+      });
     }
     // Re-arm the instant quick action at the start of each gesture. Android does
     // this via the native-touch touchstart above; iOS/desktop have no such path,
@@ -1017,7 +1039,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // A selection moving under a finger puts the toolbar away until the release
     // publishes it (#8220).
     detail.doc?.addEventListener('selectionchange', () => {
-      if (handleSelectionchange(doc, index)) setShowAnnotPopup(false);
+      if (!handleSelectionchange(doc, index)) return;
+      toolbarHiddenByTouch.current = false;
+      setShowAnnotPopup(false);
     });
 
     // Fixed-layout books used to wire their own `contextmenu` listener here that
@@ -1149,7 +1173,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // over unrelated text. Same-position settle relocates (e.g. fractional
     // DPR snap adjustments after a tap) must not close a just-opened popup,
     // so only a real location change dismisses. Skip while a selection drag
-    // is in flight so cross page auto turns keep their popup flow intact.
+    // is in flight, or a highlight's own handle is dragged, so cross page auto
+    // turns keep their popup flow intact.
     // The page is compared by where it starts: when the text reflows after
     // the page is shown, the re-anchor that keeps the page moves only the
     // end of its range (#8060).
@@ -1159,7 +1184,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const moved = lastRelocateStartRef.current !== null && start !== lastRelocateStartRef.current;
     lastRelocateStartRef.current = start;
     if (!moved) return;
-    if (isTextSelected.current || isInstantAnnotating.current) return;
+    if (isTextSelected.current || isInstantAnnotating.current || isHandleDragged.current) return;
     handleDismissPopup();
   };
 
@@ -1355,7 +1380,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const view = getView(bookKey);
     if (!view?.renderer) return;
     const onScroll = () => {
-      if (showingPopup) {
+      if (showingPopup || toolbarHiddenByTouch.current) {
         repositionPopups();
       }
     };
@@ -3445,6 +3470,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           selection={selection}
           handleColor={selectedColor}
           externalDragPoint={externalDragPoint}
+          isHandleDragged={isHandleDragged}
           getAnnotationText={getAnnotationText}
           setSelection={setSelection}
           onStartEdit={handleStartEditAnnotation}

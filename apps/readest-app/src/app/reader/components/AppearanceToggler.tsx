@@ -6,6 +6,7 @@ import { useDropdownContext } from '@/context/DropdownContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { hasVisibleFocus } from '@/utils/tabFocus';
 import Button from '@/components/Button';
 import Dialog from '@/components/Dialog';
 import Dropdown from '@/components/Dropdown';
@@ -70,7 +71,7 @@ const AppearanceToggler: React.FC<AppearanceTogglerProps> = ({ bookKey, onToggle
   const openSheet = ({ currentTarget }: React.MouseEvent<HTMLButtonElement>) => {
     // After a tap the focus stays off the hidden button: Space there would open
     // the sheet again instead of turning the page.
-    returnsFocusRef.current = currentTarget.matches(':focus-visible');
+    returnsFocusRef.current = hasVisibleFocus(currentTarget);
     // Another toolbar menu can still be open for a keyboard user.
     dropdowns?.closeAll();
     onToggle(false);

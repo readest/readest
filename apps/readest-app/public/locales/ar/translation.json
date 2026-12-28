@@ -1883,7 +1883,7 @@
   "Reading aloud": "جارٍ القراءة بصوت عالٍ",
   "Open Book": "فتح الكتاب",
   "Stop reading aloud": "إيقاف القراءة بصوت عالٍ",
-  "Enter at least two words": "أدخل كلمتين على الأقل",
+  "Enter at least two different words": "أدخل كلمتين مختلفتين على الأقل",
   "Search failed": "فشل البحث",
   "Search with regex": "البحث بالتعابير النمطية",
   "Words to find near each other": "كلمات يُبحث عنها بالقرب من بعضها",
@@ -3689,5 +3689,11 @@
   "{{count}} highlights deleted_two": "تم حذف تمييزين",
   "{{count}} highlights deleted_few": "تم حذف {{count}} تمييزات",
   "{{count}} highlights deleted_many": "تم حذف {{count}} تمييزًا",
-  "{{count}} highlights deleted_other": "تم حذف {{count}} تمييز"
+  "{{count}} highlights deleted_other": "تم حذف {{count}} تمييز",
+  "Edit Crop Area": "تعديل منطقة القص",
+  "Mirror Odd/Even Pages": "عكس الصفحات الفردية والزوجية",
+  "Top Edge": "الحافة العلوية",
+  "Bottom Edge": "الحافة السفلية",
+  "Left Edge": "الحافة اليسرى",
+  "Right Edge": "الحافة اليمنى"
 }

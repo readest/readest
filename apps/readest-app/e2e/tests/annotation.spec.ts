@@ -11,6 +11,35 @@ test.describe('Annotation', () => {
     await expect(reader.popupTool('Highlight')).toBeVisible();
   });
 
+  test('brings the toolbar back after a finger slid over the page (#9821)', async ({
+    page,
+    openBook,
+  }) => {
+    const reader = await openBook();
+    await reader.openTocChapter(3);
+    const { width, height } = page.viewportSize()!;
+    await page.mouse.dblclick(width * 0.4, height * 0.4);
+    await expect(reader.annotationPopup).toBeVisible();
+    const selections = () =>
+      Promise.all(page.frames().map((frame) => frame.evaluate(() => `${getSelection()}`)));
+    const selected = await selections();
+    expect(selected.join('')).toMatch(/\w/);
+
+    const cdp = await page.context().newCDPSession(page);
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', dx = 0) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x: width * 0.75 + dx, y: height * 0.8 }],
+      });
+    await finger('touchStart');
+    for (let dx = -5; dx >= -40; dx -= 5) await finger('touchMove', dx);
+    await expect(reader.annotationPopup).toBeHidden();
+    await finger('touchEnd');
+
+    await expect(reader.annotationPopup).toBeVisible();
+    expect(await selections()).toEqual(selected);
+  });
+
   test('shares the selected book text as a local QR code', async ({ page, openBook, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const reader = await openBook();
@@ -301,6 +330,55 @@ test.describe('Annotation', () => {
     // one: no toolbar to return to and no editor to bring back.
     await expect(reader.annotationPopup).toBeHidden();
     await expect(reader.rangeHandles).toHaveCount(0);
+  });
+
+  // The page turn closed the editor whose handle was turning the page (#9787).
+  test('extends a highlight onto the next page', async ({ openBook }) => {
+    const reader = await openBook();
+    const { page } = reader;
+
+    await reader.openTocChapter(3);
+    const word = await reader.foliateView.evaluate((view) => {
+      const page = (view as unknown as { lastLocation: { range: Range } }).lastLocation.range;
+      const doc = page.startContainer.ownerDocument!;
+      const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+      let text = texts.nextNode() as Text;
+      while (!page.intersectsNode(text) || !/[A-Za-z]{4}/.test(text.data))
+        text = texts.nextNode() as Text;
+      const { 0: found, index } = /[A-Za-z]{4,}/.exec(text.data)!;
+      const range = doc.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + found.length);
+      const { x, y, width, height } = range.getBoundingClientRect();
+      const frame = doc.defaultView!.frameElement!.getBoundingClientRect();
+      return { text: found, x: frame.x + x + width / 2, y: frame.y + y + height / 2 };
+    });
+    await page.mouse.dblclick(word.x, word.y);
+    await reader.highlightSelection();
+    await reader.dismissPopup();
+    // Let the previous popup's close settle before reopening the highlight.
+    await page.waitForTimeout(500);
+    // A real click, which also clears the selection.
+    await page.mouse.click(word.x, word.y);
+    await expect(reader.rangeHandles).toHaveCount(2);
+
+    const { width, height } = page.viewportSize()!;
+    const place = await reader.locationFraction();
+    const handle = (await reader.rangeHandles.last().boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(width - 10, height - 10, { steps: 5 });
+    await expect.poll(() => reader.locationFraction()).toBeGreaterThan(place);
+    // It closed half a second after the turn.
+    await page.waitForTimeout(1000);
+    await page.mouse.move(width / 2, height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect(reader.rangeHandles).toHaveCount(2);
+
+    await reader.openAnnotationsTab();
+    const item = reader.annotationItems.first();
+    await expect(item).toContainText(word.text);
+    expect((await item.textContent())!.length).toBeGreaterThan(200);
   });
 
   test('changes the highlight color', async ({ openBook }) => {

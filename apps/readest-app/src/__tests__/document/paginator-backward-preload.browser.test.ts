@@ -89,6 +89,45 @@ describe('paginator loads the section before the page (browser)', () => {
     }
   }, 30000);
 
+  // readest#9795: a font that loads late reaches a chapter that was read through
+  it.each([
+    ['1', 'ltr', 'larger'],
+    ['1', 'ltr', 'smaller'],
+    ['1', 'rtl', 'larger'],
+    ['2', 'ltr', 'larger'],
+  ])('keeps the page as the chapter read before it reflows (%s columns, %s, %s)', async (columns, dir, change) => {
+    const direction = `<style>body { direction: ${dir}; }</style>`;
+    const { el } = open(
+      [text('a', 40), pages('b', 6), pages('c', 6)].map((body) => makeSection(direction + body)),
+    );
+    el.setAttribute('max-column-count', columns);
+    await el.goTo({ index: 0 });
+    for (let i = 0; i < 30 && el.primaryIndex === 0; i++) await el.next();
+    await el.next();
+    await sleep(500);
+    const shown = () => {
+      const view = el.getBoundingClientRect();
+      return el.getContents().flatMap(({ doc }) => {
+        const frame = doc.defaultView!.frameElement!.getBoundingClientRect();
+        return [...doc.querySelectorAll('div, p')]
+          .filter((node) => {
+            const left = frame.left + node.getBoundingClientRect().left;
+            return left >= view.left && left < view.right;
+          })
+          .map((node) => node.textContent!.slice(0, 8));
+      });
+    };
+    const before = shown();
+    expect(before[0]).toMatch(/^b page/);
+    const a = el.getContents().find(({ index }) => index === 0)!.doc;
+    const font = a.createElement('style');
+    font.textContent = `p { font-size: ${change === 'larger' ? 24 : 10}px; }`;
+    a.head.append(font);
+    await sleep(500);
+    expect(shown()).toEqual(before);
+    expect(el.primaryIndex).toBe(1);
+  });
+
   it.each([
     ['its own side of a spread', { ...makeSection(pages('a', 2)), pageSpread: 'right' }],
     ['page breaks', makeSection(pages('a', 3))],
@@ -540,6 +579,134 @@ describe('paginator loads the section before the page (browser)', () => {
       expect(el.primaryIndex).toBe(0);
       expect(el.page).toBe(el.pages - 1);
       expect(back, 'how far b slid back first').toBeLessThan(1);
+    });
+
+    // readest#9394: the check that follows a scroll came mid-swipe and took the
+    // section before for the one being read, so laying it out again moved the
+    // page under the finger, and the swipe turned one page too many
+    it('turns onto the last page of a section laid out again under a resting finger', async () => {
+      const { el } = open([makeSection(pages('a', 6)), makeSection(pages('b', 6))]);
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(0));
+      await sleep(300);
+      fireTouch(el, 'touchstart', 400);
+      for (const x of [420, 460]) {
+        await sleep(16);
+        fireTouch(el, 'touchmove', x);
+      }
+      await sleep(400);
+      el.setStyles!('html { color: black; }');
+      await sleep(100);
+      for (const x of [520, 600]) {
+        fireTouch(el, 'touchmove', x);
+        await sleep(16);
+      }
+      fireTouch(el, 'touchend', 600);
+      await vi.waitFor(() => expect(el.primaryIndex).toBe(0), { timeout: 3000 });
+      await sleep(700);
+      expect(el.page, "a's last page").toBe(el.pages - 1);
+    });
+
+    it('turns onto the last page of a section laid out again before the swipe settles', async () => {
+      const { el } = open([makeSection(pages('a', 6)), makeSection(pages('b', 6))]);
+      el.setAttribute('animated', '');
+      await el.goTo({ index: 1 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(0));
+      await sleep(300);
+      // The frame that settles the swipe comes late
+      const raf = window.requestAnimationFrame;
+      const late = vi.spyOn(window, 'requestAnimationFrame');
+      late.mockImplementation((f) => raf(f));
+      await swipe(el, -1, (i) => {
+        if (i === 3) late.mockImplementation((f) => window.setTimeout(() => raf(f), 500));
+      });
+      late.mockRestore();
+      await sleep(350);
+      el.setStyles!('html { color: black; }');
+      await vi.waitFor(() => expect(el.primaryIndex).toBe(0), { timeout: 3000 });
+      await sleep(700);
+      expect(el.page, "a's last page").toBe(el.pages - 1);
+    });
+
+    it('turns on from the text on the page when it reflows under the finger', async () => {
+      // The page after the one that shows b's text once it is laid out again
+      const turn = async (go: (el: Renderer, restyle: () => void) => Promise<void>) => {
+        const { el } = open([text('a', 40), text('b', 200)].map(makeSection));
+        el.setAttribute('animated', '');
+        await el.goTo({ index: 1 });
+        await sleep(300);
+        for (let i = 0; i < 4; i++) await el.next();
+        await sleep(400);
+        const from = el.page;
+        await go(el, () => el.setStyles!('html, body { font-size: 24px !important; }'));
+        await sleep(900);
+        const page = el.page;
+        el.destroy();
+        el.remove();
+        return { from, page };
+      };
+      const still = await turn(async (el, restyle) => {
+        restyle();
+        await sleep(500);
+        await el.next();
+      });
+      const swiped = await turn((el, restyle) => swipe(el, 1, (i) => i === 1 && restyle()));
+      paginator = null;
+      expect(still.page, 'the reflow moves the text').toBeGreaterThan(still.from + 1);
+      expect(swiped).toEqual(still);
+    });
+
+    // A font that comes in late for the section before makes that one longer
+    // mid-swipe. Its text reflows at once and its pages are counted after the
+    // swipe, so look for its last line, not only at the page numbers.
+    it.each([
+      ['loaded before the page', 2, 1, false],
+      ['loaded before the page', 2, 2, false],
+      ['read through before it', 1, 1, false],
+      ['read through before it', 1, 2, false],
+      ['read through before it', 1, 2, true],
+    ])('turns back to the end of a section that gets longer mid-swipe (%s, opened at %i, %i columns, others loading: %s)', async (_, from, columns, loading) => {
+      const sections = ['z', 'a', 'b', 'c'].map((name) => makeSection(text(name, 40)));
+      const others = loading ? [hold(sections[0]!), hold(sections[3]!)] : [];
+      const { el } = open(sections);
+      el.setAttribute('animated', '');
+      el.setAttribute('max-column-count', `${columns}`);
+      await el.goTo({ index: from });
+      for (let i = 0; i < 20 && el.primaryIndex < 2; i++)
+        await Promise.race([el.next(), sleep(700)]);
+      await vi.waitFor(() => expect(loaded(el)).toEqual(expect.arrayContaining([1, 2])));
+      await sleep(400);
+      expect({ index: el.primaryIndex, page: el.page }).toEqual({ index: 2, page: 0 });
+      const { doc } = el.getContents().find((c) => c.index === 1)!;
+      const frame = doc.defaultView!.frameElement!;
+      const width = frame.getBoundingClientRect().width;
+      const style = doc.createElement('style');
+      style.textContent = 'p { font-size: 24px; }';
+      await swipe(el, -1, (i) => i === 1 && doc.head.append(style));
+      await vi.waitFor(() => expect(frame.getBoundingClientRect().width).toBeGreaterThan(width));
+      await sleep(400);
+      expect({ index: el.primaryIndex, page: el.page }).toEqual({ index: 1, page: el.pages - 1 });
+      const lines = [...doc.querySelectorAll('p')].at(-1)!.getClientRects();
+      const left = frame.getBoundingClientRect().left + lines[lines.length - 1]!.left;
+      const view = el.getBoundingClientRect();
+      expect(left, "a's last line").toBeGreaterThanOrEqual(view.left);
+      expect(left, "a's last line").toBeLessThan(view.right);
+      others.forEach((other) => other.release());
+    });
+
+    it('takes the section at the start of the page for the one read once a finger lifts', async () => {
+      const { el } = open([makeSection(pages('a', 3)), makeSection(pages('b', 6))]);
+      await el.goTo({ index: 0 });
+      await vi.waitFor(() => expect(loaded(el)).toContain(1));
+      await sleep(500);
+      // b starts beside a's last page
+      await el.goTo({ index: 1 });
+      expect(el.primaryIndex).toBe(1);
+      fireTouch(el, 'touchstart');
+      await sleep(400);
+      fireTouch(el, 'touchend');
+      await vi.waitFor(() => expect(el.primaryIndex).toBe(0), { timeout: 2000 });
     });
 
     // readest#8857: only the section a turn heads into holds it. A slow load

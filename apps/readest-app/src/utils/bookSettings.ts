@@ -6,6 +6,7 @@ export const BOOK_SETTINGS = [
   'proofreadRules',
   'referencePageCount',
   'xraySpoilerFree',
+  'pdfCrop',
   'userStylesheet',
   'userUIStylesheet',
   'userStylesheetsUpdatedAt',

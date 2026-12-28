@@ -63,7 +63,6 @@ export interface ViewState {
   autoScrollEnabled: boolean;
   /* True while drawing mode is on for this view; session-only. */
   drawingEnabled: boolean;
-  syncing: boolean;
   gridInsets: Insets | null;
   /* True while the reader is showing a position requested by an external
      deep link (e.g. ?cfi=...) that the user hasn't yet confirmed by reading.
@@ -126,7 +125,6 @@ interface ReaderStore {
   setDrawingEnabled: (key: string, enabled: boolean) => void;
   setAutoScrollEnabled: (key: string, enabled: boolean) => void;
   setIsLoading: (key: string, loading: boolean) => void;
-  setIsSyncing: (key: string, syncing: boolean) => void;
   setProgress: (
     key: string,
     location: string,
@@ -314,7 +312,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
           ttsEnabled: false,
           autoScrollEnabled: false,
           drawingEnabled: false,
-          syncing: false,
           gridInsets: null,
           previewMode: false,
           viewSettings: null,
@@ -571,7 +568,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             ttsEnabled: false,
             autoScrollEnabled: false,
             drawingEnabled: false,
-            syncing: false,
             gridInsets: null,
             previewMode: false,
             viewSettings: { ...globalViewSettings, ...configViewSettings, ...ownLook, ...shared },
@@ -596,7 +592,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             ttsEnabled: false,
             autoScrollEnabled: false,
             drawingEnabled: false,
-            syncing: false,
             gridInsets: null,
             previewMode: false,
             viewSettings: null,
@@ -771,9 +766,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
   // book closed; recreating its view state then blocks the next open.
   setIsLoading: (key: string, loading: boolean) =>
     set((state) => (state.viewStates[key] ? withViewState(state, key, { loading }) : state)),
-
-  setIsSyncing: (key: string, syncing: boolean) =>
-    set((state) => withViewState(state, key, { syncing: syncing })),
 
   getGridInsets: (key: string) =>
     get().viewStates[key]?.gridInsets || { top: 0, right: 0, bottom: 0, left: 0 },

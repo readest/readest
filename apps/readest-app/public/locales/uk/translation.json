@@ -1813,7 +1813,7 @@
   "Reading aloud": "Читання вголос",
   "Open Book": "Відкрити книгу",
   "Stop reading aloud": "Зупинити читання вголос",
-  "Enter at least two words": "Введіть щонайменше два слова",
+  "Enter at least two different words": "Введіть щонайменше два різні слова",
   "Search failed": "Не вдалося виконати пошук",
   "Search with regex": "Пошук за регулярним виразом",
   "Words to find near each other": "Слова, які потрібно знайти поруч",
@@ -3521,5 +3521,11 @@
   "{{count}} highlights deleted_one": "Видалено {{count}} виділення",
   "{{count}} highlights deleted_few": "Видалено {{count}} виділення",
   "{{count}} highlights deleted_many": "Видалено {{count}} виділень",
-  "{{count}} highlights deleted_other": "Видалено {{count}} виділення"
+  "{{count}} highlights deleted_other": "Видалено {{count}} виділення",
+  "Edit Crop Area": "Редагувати область обрізки",
+  "Mirror Odd/Even Pages": "Дзеркально для парних/непарних",
+  "Top Edge": "Верхній край",
+  "Bottom Edge": "Нижній край",
+  "Left Edge": "Лівий край",
+  "Right Edge": "Правий край"
 }

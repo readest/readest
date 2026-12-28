@@ -1743,7 +1743,7 @@
   "Reading aloud": "উচ্চস্বরে পড়া হচ্ছে",
   "Open Book": "বই খুলুন",
   "Stop reading aloud": "উচ্চস্বরে পড়া বন্ধ করুন",
-  "Enter at least two words": "কমপক্ষে দুটি শব্দ লিখুন",
+  "Enter at least two different words": "কমপক্ষে দুটি ভিন্ন শব্দ লিখুন",
   "Search failed": "অনুসন্ধান ব্যর্থ হয়েছে",
   "Search with regex": "রেগুলার এক্সপ্রেশন দিয়ে খুঁজুন",
   "Words to find near each other": "একে অপরের কাছাকাছি খোঁজার শব্দ",
@@ -3353,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + আরও {{count}}টি",
   "Highlights with notes are kept": "নোটসহ হাইলাইটগুলো রেখে দেওয়া হয়",
   "{{count}} highlights deleted_one": "{{count}}টি হাইলাইট মুছে ফেলা হয়েছে",
-  "{{count}} highlights deleted_other": "{{count}}টি হাইলাইট মুছে ফেলা হয়েছে"
+  "{{count}} highlights deleted_other": "{{count}}টি হাইলাইট মুছে ফেলা হয়েছে",
+  "Edit Crop Area": "ক্রপ এলাকা সম্পাদনা করুন",
+  "Mirror Odd/Even Pages": "বিজোড়/জোড় পৃষ্ঠা প্রতিফলিত করুন",
+  "Top Edge": "উপরের প্রান্ত",
+  "Bottom Edge": "নিচের প্রান্ত",
+  "Left Edge": "বাম প্রান্ত",
+  "Right Edge": "ডান প্রান্ত"
 }

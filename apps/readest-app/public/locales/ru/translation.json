@@ -1813,7 +1813,7 @@
   "Reading aloud": "Чтение вслух",
   "Open Book": "Открыть книгу",
   "Stop reading aloud": "Остановить чтение вслух",
-  "Enter at least two words": "Введите не менее двух слов",
+  "Enter at least two different words": "Введите не менее двух разных слов",
   "Search failed": "Не удалось выполнить поиск",
   "Search with regex": "Поиск по регулярному выражению",
   "Words to find near each other": "Слова, которые нужно найти рядом",
@@ -3521,5 +3521,11 @@
   "{{count}} highlights deleted_one": "Удалено {{count}} выделение",
   "{{count}} highlights deleted_few": "Удалено {{count}} выделения",
   "{{count}} highlights deleted_many": "Удалено {{count}} выделений",
-  "{{count}} highlights deleted_other": "Удалено {{count}} выделения"
+  "{{count}} highlights deleted_other": "Удалено {{count}} выделения",
+  "Edit Crop Area": "Изменить область обрезки",
+  "Mirror Odd/Even Pages": "Зеркально для чётных/нечётных",
+  "Top Edge": "Верхний край",
+  "Bottom Edge": "Нижний край",
+  "Left Edge": "Левый край",
+  "Right Edge": "Правый край"
 }
