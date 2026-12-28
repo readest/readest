@@ -197,10 +197,10 @@ fn a_finger_the_page_took_as_it_landed_selects_nothing() {
     }
 }
 
-/// A long press on the middle word of a paragraph in a scroller (`in_frame`: in a frame sized to
+/// A long press on the character `at` of a paragraph in a scroller (`in_frame`: in a frame sized to
 /// its content there, as foliate-js shows a section), then the finger moved 40px up: how far the
 /// scroller scrolled, and what is selected.
-fn long_press_in_scroller(in_frame: bool) -> (String, String) {
+fn long_press_in_scroller(in_frame: bool, at: usize) -> (String, String) {
     // 80px down, so that the finger stays over the paragraph's box (and frame) as it moves.
     let p = "<p id='p' style='margin: 80px 0 0; font: 16px/20px Bullet'>•• ◦◦◦ ▪▪</p>";
     let first = if in_frame {
@@ -221,6 +221,7 @@ fn long_press_in_scroller(in_frame: bool) -> (String, String) {
     };
     let mut doc = QjsDocument::from_html(&html, config);
     doc.inner_mut().resolve(0.0);
+    doc.eval(&format!("globalThis.at = {at};"), "test");
     doc.eval(
         "globalThis.Intl = { Segmenter: class {
           segment(t) { return [...t.matchAll(/\\S+|\\s+/g)].map((m) => ({ segment: m[0], index: m.index, isWordLike: /\\S/.test(m[0]) })); }
@@ -228,8 +229,8 @@ fn long_press_in_scroller(in_frame: bool) -> (String, String) {
         const f = document.querySelector('iframe');
         globalThis.d = f ? f.contentDocument : document;
         const r = d.createRange();
-        r.setStart(d.getElementById('p').firstChild, 4);
-        r.setEnd(d.getElementById('p').firstChild, 5);
+        r.setStart(d.getElementById('p').firstChild, at);
+        r.setEnd(d.getElementById('p').firstChild, at + 1);
         const b = r.getBoundingClientRect(), o = f ? f.getBoundingClientRect() : { x: 0, y: 0 };
         console.log((o.x + b.x + b.width / 2) + ' ' + (o.y + b.y + b.height / 2));",
         "test",
@@ -264,12 +265,19 @@ fn long_press_in_scroller(in_frame: bool) -> (String, String) {
 fn a_drag_after_a_long_press_that_selected_pans_nothing() {
     for in_frame in [false, true] {
         assert_eq!(
-            long_press_in_scroller(in_frame),
+            long_press_in_scroller(in_frame, 4),
             // above the text: up to its start
             ("0".to_owned(), "•• ◦◦◦".to_owned()),
             "in a frame: {in_frame}"
         );
     }
+}
+
+// Off the text the caret nearest the finger can be in the word held, or at its start: that left the
+// word out.
+#[test]
+fn a_drag_off_the_text_keeps_the_word_held() {
+    assert_eq!(long_press_in_scroller(false, 0).1, "••");
 }
 
 // A book's page is a frame, with the margins of the page around it. A selection dragged into the

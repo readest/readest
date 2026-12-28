@@ -3334,14 +3334,11 @@
   function dragPress(p, x, y) {
     const to = wordAt(p.doc, x, y) ?? p.doc.caretRangeFromPoint(x, y);
     if (!to) return;
+    const start = to.compareBoundaryPoints(Range.START_TO_START, p.word) < 0 ? to : p.word;
+    const end = to.compareBoundaryPoints(Range.END_TO_END, p.word) > 0 ? to : p.word;
     const r = p.doc.createRange();
-    if (to.compareBoundaryPoints(Range.START_TO_START, p.word) < 0) {
-      r.setStart(to.startContainer, to.startOffset);
-      r.setEnd(p.word.endContainer, p.word.endOffset);
-    } else {
-      r.setStart(p.word.startContainer, p.word.startOffset);
-      r.setEnd(to.endContainer, to.endOffset);
-    }
+    r.setStart(start.startContainer, start.startOffset);
+    r.setEnd(end.endContainer, end.endOffset);
     const sel = p.doc.getSelection();
     const was = sel.rangeCount ? sel.getRangeAt(0) : null;
     const same = (how) => was.compareBoundaryPoints(how, r) === 0;
