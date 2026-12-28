@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PiSelectionAll, PiSelectionAllFill } from 'react-icons/pi';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,7 @@ import {
 } from '@/app/reader/components/handwriting/HandwritingBars';
 import QuickActionMenu from '@/app/reader/components/annotator/QuickActionMenu';
 import { HANDWRITING_COLORS, MARKER_COLORS } from '@/services/handwriting/model';
+import { eventDispatcher } from '@/utils/event';
 
 const h = vi.hoisted(() => ({ scrolled: false, dispatch: vi.fn() }));
 
@@ -21,9 +22,11 @@ vi.mock('@/hooks/useTranslation', () => ({
 }));
 vi.mock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: (n: number) => n }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
-vi.mock('@/utils/event', () => ({
-  eventDispatcher: { dispatch: h.dispatch, onSync: () => {}, offSync: () => {} },
-}));
+vi.mock('@/utils/event', async (importOriginal) => {
+  const { eventDispatcher } = await importOriginal<typeof import('@/utils/event')>();
+  eventDispatcher.dispatch = h.dispatch;
+  return { eventDispatcher };
+});
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({ getViewSettings: () => ({ scrolled: h.scrolled }) }),
 }));
@@ -151,6 +154,23 @@ describe('drawing tools', () => {
     const swatches = screen.getAllByRole('button', { name: 'Ink Color' });
     expect(swatches).toHaveLength(MARKER_COLORS.length);
     expect(swatches[0]!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('puts the options away on Back, and leaves the next Back to the reader', () => {
+    render(<HandwritingTools {...toolProps()} />);
+    const press = (keyName: string) => {
+      let taken = false;
+      act(() => {
+        taken = eventDispatcher.dispatchSync('native-key-down', { keyName });
+      });
+      return taken;
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
+    expect(press('VolumeUp')).toBe(false);
+    expect(screen.queryByRole('slider')).not.toBeNull();
+    expect(press('Back')).toBe(true);
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(press('Back')).toBe(false);
   });
 
   it('keeps the slider open while a width is chosen, and puts it away for the next stroke', () => {
