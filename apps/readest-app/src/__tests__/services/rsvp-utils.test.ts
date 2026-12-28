@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, test, expect } from 'vitest';
 import {
+  formatTimeRemaining,
   isCJK,
   containsCJK,
   isCJKPunctuation,
@@ -13,6 +14,15 @@ import {
 } from '@/services/rsvp/utils';
 
 describe('rsvp/utils', () => {
+  test.each([
+    [594, '1m 59s'],
+    [599, '2m'],
+    [17999, '1h 0m'],
+    [35999, '2h 0m'],
+  ] as const)('formats %i words left at 300 wpm', (words, expected) => {
+    expect(formatTimeRemaining(words / 300)).toBe(expected);
+  });
+
   describe('isCJK', () => {
     test('returns true for CJK Unified Ideographs', () => {
       expect(isCJK('\u4e00')).toBe(true); // first CJK character
