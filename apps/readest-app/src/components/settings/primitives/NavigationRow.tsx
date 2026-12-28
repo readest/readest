@@ -68,7 +68,7 @@ const NavigationRow: React.FC<NavigationRowProps> = ({
         {status && (
           <span
             dir='auto'
-            className='text-base-content/65 truncate text-[0.85em] [text-align:-webkit-match-parent] [text-align:match-parent]'
+            className='text-base-content/65 -me-5 line-clamp-2 break-words pe-5 text-[0.85em] [text-align:-webkit-match-parent] [text-align:match-parent]'
           >
             {status}
           </span>

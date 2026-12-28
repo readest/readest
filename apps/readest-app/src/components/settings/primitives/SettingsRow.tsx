@@ -8,8 +8,7 @@ interface SettingsRowProps {
   /**
    * Optional secondary line under the label (description / status hint).
    * Keep it short — settings rows aren't meant to host paragraphs; it is
-   * clamped to a single line (ellipsis on overflow) to keep row heights
-   * uniform across narrow (mobile) widths.
+   * clamped to two lines (ellipsis on overflow).
    */
   description?: React.ReactNode;
   /** Trailing slot — typically the control (toggle, select, input, button). */
@@ -68,7 +67,7 @@ const SettingsRow: React.FC<SettingsRowProps> = ({
       <div className='flex min-w-0 flex-col'>
         <SettingLabel>{label}</SettingLabel>
         {description && (
-          <span className='text-base-content/65 line-clamp-1 text-[0.8em] leading-snug'>
+          <span className='text-base-content/65 line-clamp-2 break-words text-[0.8em] leading-snug'>
             {description}
           </span>
         )}

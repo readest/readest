@@ -1093,7 +1093,9 @@ const IntegrationRow: React.FC<IntegrationRowProps> = ({ icon: Icon, title, stat
       </span>
       <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
         <SettingLabel>{title}</SettingLabel>
-        <span className='text-base-content/65 truncate text-[0.85em]'>{status}</span>
+        <span className='text-base-content/65 line-clamp-2 break-words text-[0.85em]'>
+          {status}
+        </span>
       </div>
       <MdChevronRight className='text-base-content/50 h-5 w-5 shrink-0 rtl:-scale-x-100' />
     </button>
@@ -1156,7 +1158,9 @@ const CloudProviderRow: React.FC<CloudProviderRowProps> = ({
         </span>
         <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
           <SettingLabel>{title}</SettingLabel>
-          <span className='text-base-content/65 truncate text-[0.85em]'>{status}</span>
+          <span className='text-base-content/65 line-clamp-2 break-words text-[0.85em]'>
+            {status}
+          </span>
         </div>
       </button>
       {badge && <span className='badge badge-sm badge-ghost shrink-0'>{badge}</span>}
@@ -1216,7 +1220,9 @@ const IntegrationToggleRow: React.FC<IntegrationToggleRowProps> = ({
       </span>
       <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
         <SettingLabel>{title}</SettingLabel>
-        <span className='text-base-content/65 truncate text-[0.85em]'>{description}</span>
+        <span className='text-base-content/65 line-clamp-2 break-words text-[0.85em]'>
+          {description}
+        </span>
       </div>
       <input type='checkbox' className='toggle shrink-0' checked={checked} onChange={onChange} />
     </label>
