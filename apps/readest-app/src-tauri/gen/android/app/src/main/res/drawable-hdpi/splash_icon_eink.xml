@@ -17,6 +17,11 @@
         android:scaleX="0.82"
         android:scaleY="0.82"
         android:translateY="-14.4">
+        <!-- White behind the ink, for launchers that draw the icon straight onto a
+             dark background. -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M951,252L946,248L922,241L918,232L910,229L904,199L841,191L837,179L837,138L832,131L736,146L651,172L580,207L515,256L468,222L435,204L396,191L354,182L282,181L123,202L118,229L111,233L107,241L82,248L78,253L78,862L89,865L276,860L441,862L473,882L512,890L550,884L581,864L600,862L608,865L612,870L611,921L618,928L643,909L655,905L666,909L688,927L695,926L699,916L698,860L948,865L951,861L951,819Z" />
         <path
             android:fillColor="#000000"
             android:fillType="evenOdd"
