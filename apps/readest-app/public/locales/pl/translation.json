@@ -3530,5 +3530,6 @@
   "Top Edge": "Górna krawędź",
   "Bottom Edge": "Dolna krawędź",
   "Left Edge": "Lewa krawędź",
-  "Right Edge": "Prawa krawędź"
+  "Right Edge": "Prawa krawędź",
+  "Unable to search {{dictionaries}}": "Nie można wyszukać w: {{dictionaries}}"
 }

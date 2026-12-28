@@ -3530,5 +3530,6 @@
   "Top Edge": "Верхний край",
   "Bottom Edge": "Нижний край",
   "Left Edge": "Левый край",
-  "Right Edge": "Правый край"
+  "Right Edge": "Правый край",
+  "Unable to search {{dictionaries}}": "Не удалось выполнить поиск: {{dictionaries}}"
 }

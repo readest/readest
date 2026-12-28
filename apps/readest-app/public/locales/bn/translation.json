@@ -3362,5 +3362,6 @@
   "Top Edge": "উপরের প্রান্ত",
   "Bottom Edge": "নিচের প্রান্ত",
   "Left Edge": "বাম প্রান্ত",
-  "Right Edge": "ডান প্রান্ত"
+  "Right Edge": "ডান প্রান্ত",
+  "Unable to search {{dictionaries}}": "{{dictionaries}}-এ খোঁজা যায়নি"
 }

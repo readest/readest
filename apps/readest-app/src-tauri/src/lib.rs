@@ -131,7 +131,7 @@ fn allow_dir_in_scopes<R: tauri::Runtime>(app: &AppHandle<R>, dir: &PathBuf) {
 ///
 /// Security:
 ///
-///   - On desktop, this command refuses to extend `asset_protocol_scope`
+///   - On desktop and Android, this command refuses to extend `asset_protocol_scope`
 ///     for any path that is not already allowed in `fs_scope`. The
 ///     `fs_scope` there is populated only by the Tauri `dialog` plugin
 ///     (when the user picks through the OS picker) or by
@@ -210,9 +210,18 @@ fn allow_paths_in_scopes<R: tauri::Runtime>(
     }
     #[cfg(target_os = "android")]
     {
-        // Android picker already routes through register_select_directory_callback
-        // for directories; files go through SAF / content-URIs and don't use
-        // asset_protocol_scope. Nothing to do here.
+        // Files go through SAF / content-URIs. The folder picker allows a folder
+        // in both scopes (register_select_directory_callback), but only fs_scope
+        // is kept for the next start, and `rangefile` checks the other one.
+        if _is_directory {
+            for path in _paths {
+                if !_app.fs_scope().is_allowed(&path) {
+                    log::warn!("allow_paths_in_scopes refused (path not in fs_scope): {path:?}");
+                } else if let Err(e) = _app.asset_protocol_scope().allow_directory(&path, true) {
+                    log::error!("Failed to allow directory in asset_protocol_scope: {e}");
+                }
+            }
+        }
     }
 }
 
