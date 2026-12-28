@@ -3240,7 +3240,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
 diff -ruN blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs
 --- blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs
 +++ blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,172 @@
 +//! The `…` that ends a line `text-overflow: ellipsis` or `line-clamp` cuts.
 +
 +use blitz_traits::node_id::NodeId;
@@ -3326,12 +3326,23 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs blitz/packages/
 +    }
 +}
 +
-+fn overflows(line: &Line<'_, TextBrush>, edge: f32, rtl: bool) -> bool {
++/// The coordinate a line's text ends at, before the white space that hangs past it.
++fn text_end(line: &Line<'_, TextBrush>, rtl: bool) -> f32 {
 +    let m = line.metrics();
++    // A line beside a float starts at `inline_min_coord`.
++    let start = m.inline_min_coord + m.offset;
 +    if rtl {
-+        m.offset + m.hanging_advance < edge - EPSILON
++        start + m.hanging_advance
 +    } else {
-+        m.offset + m.advance - m.hanging_advance > edge + EPSILON
++        start + m.advance - m.hanging_advance
++    }
++}
++
++fn overflows(line: &Line<'_, TextBrush>, edge: f32, rtl: bool) -> bool {
++    if rtl {
++        text_end(line, rtl) < edge - EPSILON
++    } else {
++        text_end(line, rtl) > edge + EPSILON
 +    }
 +}
 +
@@ -3381,13 +3392,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs blitz/packages/
 +        units.reverse();
 +    }
 +
-+    // The white space a line ends with hangs: the ellipsis takes its place.
-+    let m = line.metrics();
-+    let text_end = if rtl {
-+        m.offset + m.hanging_advance
-+    } else {
-+        m.offset + m.advance - m.hanging_advance
-+    };
++    let text_end = text_end(line, rtl);
 +    let fits = |&(start, end, _): &(f32, f32, Option<NodeId>)| {
 +        if rtl {
 +            start >= text_end.max(edge + dots) - EPSILON
@@ -8600,7 +8605,25 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                      },
                      node.id,
                      &mut self.draw_text_context.borrow_mut(),
-@@ -482,10 +512,19 @@
+@@ -424,6 +454,17 @@
+             return;
+         };
+ 
++        // An ellipsis stands in for the boxes past it on its line
++        let ellipsis = node
++            .layout_parent
++            .get()
++            .and_then(|id| self.dom.as_ref().tree()[id].element_data())
++            .and_then(|parent| parent.inline_layout_data.as_ref())
++            .and_then(|layout| layout.ellipsis.as_ref());
++        if ellipsis.is_some_and(|e| e.hidden.contains(&node_id)) {
++            return;
++        }
++
+         // Hide inputs with type=hidden
+         // Implemented here rather than using the style engine for performance reasons
+         if node.local_name() == "input" && node.attr(local_name!("type")) == Some("hidden") {
+@@ -482,10 +523,19 @@
          // Cull elements that fall entirely outside the current clip rectangle. In addition to
          // the viewport, `clip_rect` is narrowed by any ancestor scrollport (see below), so this
          // also culls elements scrolled out of view inside a clipping/scrolling container.
@@ -8624,7 +8647,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          {
              return;
          }
-@@ -541,6 +580,13 @@
+@@ -541,6 +591,13 @@
  
          // Compute clip-path (if any) and wrap all rendering in a clip layer
          let clip_path_shape = cx.clip_path_shape();
@@ -8638,7 +8661,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          let has_clip_path = clip_path_shape.is_some();
          let default_clip = cx.frame.border_box_path();
          let mut clip_path_for_layer = clip_path_shape.unwrap_or(default_clip);
-@@ -585,7 +631,6 @@
+@@ -585,7 +642,6 @@
  
          let paints_own_box = !node.is_inline_with_only_block_children();
  
@@ -8646,7 +8669,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          if paints_own_box {
              cx.draw_outset_box_shadow(scene);
          }
-@@ -601,6 +646,10 @@
+@@ -601,6 +657,10 @@
              None,
              None,
              |scene| {
@@ -8657,7 +8680,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  // If the element has a CSS `mask`, then push an isolation layer for the
                  // masked content. The mask is applied when the layer is popped below.
                  let mask_layer_pushed = cx.maybe_push_css_mask_layer(scene);
-@@ -642,14 +691,34 @@
+@@ -642,14 +702,34 @@
                      filter,
                      backdrop_filter,
                      |scene| {
@@ -8695,7 +8718,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                          }
                          cx.stroke_devtools(scene);
  
-@@ -683,12 +752,13 @@
+@@ -683,12 +763,13 @@
                                  cx.draw_svg(scene);
                                  #[cfg(feature = "custom-widget")]
                                  cx.draw_custom_widget(scene);
@@ -8711,7 +8734,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                              },
                          );
  
-@@ -699,6 +769,12 @@
+@@ -699,6 +780,12 @@
                              cx.transform = unscrolled_transform;
                              cx.draw_scrollbars(scene);
                          }
@@ -8724,7 +8747,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                      },
                  );
  
-@@ -708,6 +784,10 @@
+@@ -708,6 +795,10 @@
              },
          );
  
@@ -8735,7 +8758,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          self.layer_manager
              .maybe_pop_layer(scene, blend_layer_pushed);
          self.layer_manager
-@@ -794,8 +874,13 @@
+@@ -794,8 +885,13 @@
  
  /// The transform from an SVG's rendered tree to a viewport of the given size.
  #[cfg(feature = "svg")]
@@ -8751,7 +8774,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
      Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
  }
  
-@@ -804,10 +889,10 @@
+@@ -804,10 +900,10 @@
      peniko::ImageBrush {
          image: ImageData {
              data: image.data.clone(),
@@ -8764,7 +8787,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          },
          sampler: ImageSampler {
              x_extend: peniko::Extend::Repeat,
-@@ -836,6 +921,82 @@
+@@ -836,6 +932,82 @@
      custom_widget_scene: Option<&'a Scene>,
  }
  
@@ -8847,7 +8870,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  /// Converts parley BoundingBox into peniko Rect
  fn convert_rect(rect: &parley::BoundingBox) -> kurbo::Rect {
      peniko::kurbo::Rect::new(rect.x0, rect.y0, rect.x1, rect.y1)
-@@ -982,8 +1143,7 @@
+@@ -982,8 +1154,7 @@
                  x: pos.x + subpixel_offset.x as f64,
                  y: pos.y + subpixel_offset.y as f64 + text_layout.block_offset as f64,
              };
@@ -8857,7 +8880,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  
              // Render inline element backgrounds (e.g. `<span style="background: ...">`)
              // behind the text and selection highlight.
-@@ -993,18 +1153,37 @@
+@@ -993,18 +1164,37 @@
                  self.context.dom,
                  transform,
                  self.node.id,
@@ -8899,7 +8922,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  
              // Render text
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
-@@ -1014,12 +1193,36 @@
+@@ -1014,12 +1204,36 @@
                  self.context.dom,
                  transform,
                  TextPaintOptions {
@@ -8937,7 +8960,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          }
      }
  
-@@ -1028,25 +1231,24 @@
+@@ -1028,25 +1242,24 @@
          if let Some(input_data) = self.text_input {
              // For single-line inputs, add an offset to vertically center the text input layout
              // within the content box of it's node.
@@ -8969,7 +8992,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  
              if self.node.is_focussed() {
                  // Render selection/caret
-@@ -1076,6 +1278,49 @@
+@@ -1076,6 +1289,49 @@
                  };
              }
  
@@ -9019,7 +9042,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
              // Render text
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
              crate::text::stroke_text(
-@@ -1084,8 +1329,9 @@
+@@ -1084,8 +1340,9 @@
                  self.context.dom,
                  transform,
                  TextPaintOptions {
@@ -9030,7 +9053,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  },
                  self.node.id,
                  &mut draw_text_context,
-@@ -1133,8 +1379,7 @@
+@@ -1133,8 +1390,7 @@
                  y: pos.y + (content_box_subpixel_offset.y + y_offset) as f64,
              };
  
@@ -9040,7 +9063,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
              crate::text::stroke_text(
-@@ -1143,8 +1388,9 @@
+@@ -1143,8 +1399,9 @@
                  self.context.dom,
                  transform,
                  TextPaintOptions {
@@ -9051,7 +9074,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  },
                  self.node.id,
                  &mut draw_text_context,
-@@ -1152,6 +1398,70 @@
+@@ -1152,6 +1409,70 @@
          }
      }
  
@@ -9122,19 +9145,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
      fn draw_children(
          &self,
          scene: &mut impl PaintScene,
-@@ -1177,13 +1487,21 @@
-         }
- 
-         // Regular children
-+        let ellipsis = self.element.inline_layout_data.as_ref();
-+        let ellipsis = ellipsis.and_then(|layout| layout.ellipsis.as_ref());
-         if let Some(children) = &*self.node.paint_children.borrow() {
-             for child_id in children {
-+                // An ellipsis stands in for the boxes past it.
-+                if ellipsis.is_some_and(|e| e.hidden.contains(child_id)) {
-+                    continue;
-+                }
-                 // Fixed-position children of the root element are positioned against
+@@ -1183,7 +1504,9 @@
                  // the viewport and do not scroll with it, so cancel out the viewport
                  // scroll (applied in `paint_scene`). A fixed box contained by a
                  // transformed ancestor scrolls with it like any out-of-flow box.
@@ -9145,7 +9156,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  let child_transform = if child.taffy_position() == taffy::Position::Fixed
                      && Some(self.node.id) == self.context.root_element_id
                  {
-@@ -1193,6 +1511,15 @@
+@@ -1193,6 +1516,15 @@
                          y: scroll.y * self.scale,
                      })
                  } else if let Some(offset) = child.lifted_paint_offset(self.node.id) {
@@ -9161,7 +9172,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                      parent_style_transform.pre_translate(kurbo::Vec2 {
                          x: offset.x as f64 * self.scale,
                          y: offset.y as f64 * self.scale,
-@@ -1200,7 +1527,37 @@
+@@ -1200,7 +1532,37 @@
                  } else {
                      parent_style_transform
                  };
@@ -9200,7 +9211,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
              }
          }
  
-@@ -1269,7 +1626,7 @@
+@@ -1269,7 +1631,7 @@
          let x = x + x_offset.px() as f64;
          let y = y + y_offset.px() as f64;
  
@@ -9209,7 +9220,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          let transform = (self.transform * viewport).then_translate(Vec2 { x, y });
  
          self.with_replaced_content_clip(
-@@ -1377,19 +1734,28 @@
+@@ -1377,19 +1739,28 @@
          }
      }
  
@@ -9247,7 +9258,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  &sub_doc,
                  scale,
                  width,
-@@ -1398,6 +1764,15 @@
+@@ -1398,6 +1769,15 @@
                  initial_y,
                  self.custom_widget_scenes,
              );

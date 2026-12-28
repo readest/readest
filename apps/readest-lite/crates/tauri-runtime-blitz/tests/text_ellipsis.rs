@@ -59,8 +59,12 @@ fn width(text: &str) -> f64 {
 
 /// How much of `text` a 150 px wide line shows before its ellipsis: all that fits beside it.
 fn fitting(text: &str) -> &str {
+    fitting_in(150.0, text)
+}
+
+fn fitting_in(line: f64, text: &str) -> &str {
     let ends = text.char_indices().map(|(i, _)| i);
-    let room = 150.0 - width("…");
+    let room = line - width("…");
     ends.map(|i| &text[..i])
         .take_while(|t| width(t) <= room)
         .last()
@@ -86,22 +90,17 @@ fn truncated_text_ends_in_an_ellipsis() {
 
 #[test]
 fn a_clamped_line_ends_in_an_ellipsis() {
-    for lines in [1, 2] {
-        let plain = painted(&format!(
-            "<div style='width:150px; height:{}px; overflow:hidden'>{HINT}</div>",
-            lines * 20
-        ));
+    // The lines break after "native-" and "above".
+    let (first, rest) = (
+        "Show a short native-",
+        "language hint above difficult words.",
+    );
+    let one = format!("{}{DOTS}", fitting(HINT));
+    let two = format!("{first}<br>{}{DOTS}", fitting(rest));
+    for (lines, expected) in [(1, one), (2, two)] {
         let clamped = painted(&format!("<div style='{CLAMP}{lines}'>{HINT}</div>"));
-        let stride = clamped.len() / H as usize;
-        let last = (lines - 1) * 20 * stride;
-        assert!(
-            clamped[..last] == plain[..last],
-            "{lines}: the lines before the last are whole"
-        );
-        assert!(
-            clamped[last..] != plain[last..],
-            "{lines}: the last line ends in an ellipsis"
-        );
+        let expected = painted(&format!("<div style='white-space:pre'>{expected}</div>"));
+        assert!(clamped == expected, "{lines} lines");
     }
     let forced = painted(&format!("<div style='{CLAMP}1'>Word<br>Lens</div>"));
     assert!(
@@ -155,6 +154,13 @@ fn a_box_past_the_cut_is_hidden() {
     let text = fitting(HINT);
     let past = painted(&format!("<div style='{TRUNCATE}'>{text}{icon}{HINT}</div>"));
     assert_eq!(red(&past), 0, "the ellipsis takes its place");
+    // painted from the list of a stacking context instead
+    let lifted = icon.replace("style='", "style='position:relative; z-index:1; ");
+    let context = format!("{TRUNCATE}; position:relative; z-index:0");
+    let lifted = painted(&format!(
+        "<div style='{context}'>{text}{lifted}{HINT}</div>"
+    ));
+    assert_eq!(red(&lifted), 0, "in a stacking context");
     let expected = painted(&format!("<div style='white-space:pre'>{text}{DOTS}</div>"));
     assert!(past == expected);
 }
@@ -177,4 +183,27 @@ fn an_underline_stops_at_the_cut() {
         .max()
         .unwrap();
     assert!(off < 32, "{off}");
+}
+
+#[test]
+fn a_line_beside_a_float_is_cut_at_its_own_edges() {
+    let float = "<span style='float:left; width:40px; height:20px'></span>";
+    // wider than the 110 px beside the float, not than the box
+    let text = "Show a short nati";
+    assert!(width(text) > 110.0 && width(text) < 150.0);
+    let cut = painted(&format!("<div style='{TRUNCATE}'>{float}{text}</div>"));
+    let shown = fitting_in(110.0, text);
+    let expected = painted(&format!(
+        "<div style='white-space:pre; padding-left:40px'>{shown}{DOTS}</div>"
+    ));
+    assert!(cut == expected, "left to right");
+
+    // fits beside the float, at the right
+    let rtl = |style: &str| {
+        painted(&format!(
+            "<div dir='rtl' style='{style}'>{float}إظهار تلميح</div>"
+        ))
+    };
+    let clipped = TRUNCATE.replace("ellipsis", "clip");
+    assert!(rtl(TRUNCATE) == rtl(&clipped), "right to left");
 }
