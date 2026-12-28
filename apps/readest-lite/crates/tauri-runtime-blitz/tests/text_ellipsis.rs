@@ -48,6 +48,16 @@ fn painted(body: &str) -> Vec<u8> {
     surface.data().unwrap().to_vec()
 }
 
+/// The first and last column where two pictures differ.
+fn changed(a: &[u8], b: &[u8]) -> (usize, usize) {
+    let differs = (0..a.len() / 4).filter(|&i| a[i * 4..i * 4 + 3] != b[i * 4..i * 4 + 3]);
+    let columns: Vec<_> = differs.map(|i| i % W as usize).collect();
+    (
+        *columns.iter().min().unwrap(),
+        *columns.iter().max().unwrap(),
+    )
+}
+
 fn width(text: &str) -> f64 {
     let doc = document(&format!(
         "<span id='s' style='white-space:pre'>{text}</span>"
@@ -110,6 +120,36 @@ fn a_clamped_line_ends_in_an_ellipsis() {
 }
 
 #[test]
+fn a_justified_line_is_cut_where_its_text_ends() {
+    // The line breaks after "very"; justifying it widens each of its three spaces by `gap`.
+    let line = "Show me a very";
+    let gap = (150.0 - width(line)) / 3.0;
+    let end = |text: &str| width(text) + gap * text.matches(' ').count() as f64;
+    let room = 150.0 - width("…");
+    assert!(width(line) < room);
+    let shown = (1..=line.len()).map(|i| end(&line[..i]));
+    let shown = shown.take_while(|end| *end <= room).last().unwrap();
+
+    let justified = |clamp: &str| {
+        painted(&format!(
+            "<div style='{clamp}; width:150px; height:20px; overflow:hidden; text-align:justify'>\
+             {line} extraordinarily long word</div>"
+        ))
+    };
+    let cut = justified(&format!("{CLAMP}1"));
+    let (first, _) = changed(&cut, &justified(""));
+    assert!(
+        (first as f64 - shown).abs() < 2.0,
+        "cut at {first} px, not {shown}"
+    );
+    let (_, last) = changed(&cut, &painted(""));
+    assert!(
+        last as f64 > shown + 5.0,
+        "no ellipsis after {shown} px: {last}"
+    );
+}
+
+#[test]
 fn text_that_fits_has_no_ellipsis() {
     let plain = painted("<div>Word Lens</div>");
     assert!(painted(&format!("<div style='{TRUNCATE}'>Word Lens</div>")) == plain);
@@ -133,13 +173,9 @@ fn right_to_left_text_is_cut_at_its_left() {
     let plain = painted(&format!(
         "<div dir='rtl' style='{clipped}; margin:0'>{text}</div>"
     ));
-    let differs: Vec<_> = (0..px.len() / 4)
-        .filter(|&i| px[i * 4..i * 4 + 3] != plain[i * 4..i * 4 + 3])
-        .map(|i| i % W as usize)
-        .collect();
-    let (first, last) = (differs.iter().min().unwrap(), differs.iter().max().unwrap());
+    let (first, last) = changed(&px, &plain);
     assert!(
-        *first < 15 && *last < 45,
+        first < 15 && last < 45,
         "changed between {first} and {last} px"
     );
 }

@@ -3240,7 +3240,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
 diff -ruN blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs
 --- blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs
 +++ blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,170 @@
 +//! The `…` that ends a line `text-overflow: ellipsis` or `line-clamp` cuts.
 +
 +use blitz_traits::node_id::NodeId;
@@ -3392,7 +3392,13 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs blitz/packages/
 +        units.reverse();
 +    }
 +
-+    let text_end = text_end(line, rtl);
++    // Not `text_end`, which leaves out the space that justifying the line adds.
++    let hanging = line.metrics().hanging_advance;
++    let text_end = match units.last() {
++        Some(unit) if rtl => unit.0 + hanging,
++        Some(unit) => unit.1 - hanging,
++        None => return text_end(line, rtl),
++    };
 +    let fits = |&(start, end, _): &(f32, f32, Option<NodeId>)| {
 +        if rtl {
 +            start >= text_end.max(edge + dots) - EPSILON
@@ -3400,18 +3406,10 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs blitz/packages/
 +            end <= text_end.min(edge - dots) + EPSILON
 +        }
 +    };
-+    let shown = units
-+        .iter()
-+        .take_while(|unit| fits(unit))
-+        .count()
-+        .max(1)
-+        .min(units.len());
++    let shown = units.iter().take_while(|unit| fits(unit)).count().max(1);
 +    hidden.extend(units[shown..].iter().filter_map(|unit| unit.2));
-+    match units[..shown].last() {
-+        Some(unit) if rtl => unit.0,
-+        Some(unit) => unit.1,
-+        None => text_end,
-+    }
++    let last = units[shown - 1];
++    if rtl { last.0 } else { last.1 }
 +}
 diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/blitz-dom/src/layout/inline/layout.rs
 --- blitz/packages/blitz-dom/src/layout/inline/layout.rs
