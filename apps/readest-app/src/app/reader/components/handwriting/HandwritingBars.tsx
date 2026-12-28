@@ -18,6 +18,7 @@ import type { Insets } from '@/types/misc';
 import type { BarPlace, DrawingToolsPlaces } from '@/types/settings';
 import { MARKER_WIDTHS, type InkTool } from '@/services/handwriting/model';
 import { useTranslation } from '@/hooks/useTranslation';
+import { eventDispatcher } from '@/utils/event';
 import HandwritingOptions from './HandwritingOptions';
 import InkColors from './InkColors';
 
@@ -195,14 +196,23 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
   useEffect(() => {
     onLayoutChange();
   }, [optionsOpen, vertical, compact, cell.width, cell.height, insets, saved, onLayoutChange]);
-  // The next stroke puts the options away.
+  // The next stroke puts the options away, and so does Back.
   useEffect(() => {
     if (!optionsOpen) return;
     const onDown = (event: PointerEvent) => {
       if (!barRef.current?.contains(event.target as Node)) setOptionsOpen(false);
     };
+    const onBack = (event: CustomEvent) => {
+      if (event.detail.keyName !== 'Back') return false;
+      setOptionsOpen(false);
+      return true;
+    };
     document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
+    eventDispatcher.onSync('native-key-down', onBack);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      eventDispatcher.offSync('native-key-down', onBack);
+    };
   }, [optionsOpen]);
 
   const rule = (
