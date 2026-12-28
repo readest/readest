@@ -146,6 +146,7 @@ import { isCJKLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { isMetered } from '@/utils/network';
 import { eventDispatcher } from '@/utils/event';
+import { releaseScreen } from '@/utils/holdScreen';
 import { isFontType } from '@/utils/font';
 import { getScrollGapAttr } from '@/utils/webtoon';
 import { observeDynamicResources } from '@/utils/dynamicResources';
@@ -1418,6 +1419,7 @@ const FoliateViewer: React.FC<{
         setPreviewMode(bookKey, true);
       }
       setViewInited(bookKey, true);
+      releaseScreen();
       if (overrideLocation && searchParams?.get('highlight') === 'search') {
         const timer = await showTransientHighlight(
           view,
