@@ -5,7 +5,7 @@
  * rows are `w-full overflow-hidden`, so a shrink-to-fit menu collapses to 0px.
  */
 
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, onTestFinished, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import { page } from 'vitest/browser';
 
@@ -133,6 +133,26 @@ describe('FontDropdown font search', () => {
       start(font.querySelector('svg')!),
     );
     expect(getComputedStyle(input).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  });
+
+  it.each([false, true])('shows on its line that it has the focus, e-ink: %s', async (eink) => {
+    if (eink) document.documentElement.setAttribute('data-eink', 'true');
+    onTestFinished(() => document.documentElement.removeAttribute('data-eink'));
+    render(
+      <FontDropdown
+        selected='Font 1'
+        options={fonts(Array.from({ length: 10 }, (_, i) => `Font ${i + 1}`))}
+        onSelect={() => {}}
+        onGetFontFamily={(option) => option}
+      />,
+    );
+    const input = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const line = () => getComputedStyle(input.parentElement!).borderBottom;
+    document.querySelector<HTMLElement>('button.btn')!.focus();
+    const unfocused = line();
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    expect(line()).not.toBe(unfocused);
   });
 
   it('has no search field when every font fits', async () => {

@@ -231,7 +231,7 @@ const FontDropdown: React.FC<DropdownProps> = ({
       >
         {searchable && (
           // Laid out like a font, so the icon is above the check mark.
-          <label className='border-base-300 eink:border-base-content -mt-1 mb-1 flex h-10 w-full items-center gap-2 border-b px-2'>
+          <label className='border-base-300 focus-within:border-base-content eink:border-base-content eink:focus-within:border-b-2 -mt-1 mb-1 flex h-10 w-full items-center gap-2 border-b px-2'>
             <MdSearch
               aria-hidden='true'
               className='text-base-content/60 shrink-0'
