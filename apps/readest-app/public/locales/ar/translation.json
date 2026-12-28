@@ -3698,5 +3698,6 @@
   "Top Edge": "الحافة العلوية",
   "Bottom Edge": "الحافة السفلية",
   "Left Edge": "الحافة اليسرى",
-  "Right Edge": "الحافة اليمنى"
+  "Right Edge": "الحافة اليمنى",
+  "Unable to search {{dictionaries}}": "تعذّر البحث في {{dictionaries}}"
 }

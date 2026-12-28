@@ -48,7 +48,7 @@ vi.mock('@/context/EnvContext', () => ({
 
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: () => ({
-    settings: { globalReadSettings: { customHighlightColors: {} } },
+    settings: { globalReadSettings: { customHighlightColors: {} }, globalViewSettings: {} },
   }),
 }));
 

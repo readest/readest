@@ -153,6 +153,8 @@ export interface DictionaryResultsState {
   canGoBack: boolean;
   goBack: () => void;
   visibleDefinitionProviders: DictionaryProvider[];
+  /** The dictionaries that didn't have the word, while none is visible. */
+  missedProviders: DictionaryProvider[];
   webSearchProviders: DictionaryProvider[];
   /** Whether the web-search section renders above the dictionaries one (#5083). */
   webSearchFirst: boolean;
@@ -578,6 +580,8 @@ export function useDictionaryResults({
     return card.loadKey !== loadKey || card.state === 'loading' || card.state === 'loaded';
   });
 
+  const missedProviders = visibleDefinitionProviders.length > 0 ? [] : definitionProviders;
+
   const resolveWebSearchUrl = useCallback(
     (id: string): string | undefined => {
       if (id.startsWith('web:builtin:')) {
@@ -613,6 +617,7 @@ export function useDictionaryResults({
     canGoBack,
     goBack,
     visibleDefinitionProviders,
+    missedProviders,
     webSearchProviders,
     webSearchFirst,
     cards,
@@ -876,6 +881,7 @@ interface DictionaryResultsBodyProps extends DictionaryResultsState {
 
 export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   visibleDefinitionProviders,
+  missedProviders,
   webSearchProviders,
   webSearchFirst,
   cards,
@@ -1004,6 +1010,27 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
     </section>
   );
 
+  // Wikipedia and Wiktionary answer 404 for a word they don't have.
+  const failedProviders = missedProviders.filter((p) => {
+    const outcome = cards[p.id]?.outcome;
+    return outcome?.ok === false && outcome.reason === 'error' && outcome.message !== 'HTTP 404';
+  });
+  const missedSection = missedProviders.length > 0 && (
+    <section className={clsx(sectionClassName, 'text-sm')}>
+      <h3 className='not-eink:opacity-60 mb-2 text-xs font-medium uppercase tracking-wide'>
+        {_('Dictionaries')}
+      </h3>
+      {failedProviders.length < missedProviders.length && <p>{_('No results found')}</p>}
+      {failedProviders.length > 0 && (
+        <p>
+          {_('Unable to search {{dictionaries}}', {
+            dictionaries: failedProviders.map((p) => _(p.label)).join(', '),
+          })}
+        </p>
+      )}
+    </section>
+  );
+
   const webSearchSection = webSearchProviders.length > 0 && (
     <section className={sectionClassName}>
       <h3 className='not-eink:opacity-60 mb-2 text-xs font-medium uppercase tracking-wide'>
@@ -1049,11 +1076,11 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
         ) : webSearchFirst ? (
           <>
             {webSearchSection}
-            {definitionsSection}
+            {definitionsSection || missedSection}
           </>
         ) : (
           <>
-            {definitionsSection}
+            {definitionsSection || missedSection}
             {webSearchSection}
           </>
         )}
