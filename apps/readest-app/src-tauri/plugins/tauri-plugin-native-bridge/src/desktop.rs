@@ -20,6 +20,60 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
     Ok(NativeBridge(app.clone()))
 }
 
+/// The system's fonts and their families. A style such as "Georgia Bold" has an
+/// entry of its own only where its name works as a font family on the page.
+fn list_system_fonts() -> HashMap<String, String> {
+    let mut fonts = HashMap::new();
+    #[cfg(target_os = "linux")]
+    let families = list_fontconfig_families();
+    for font in font_enumeration::Collection::new().unwrap().all() {
+        #[cfg(target_os = "linux")]
+        let is_family = families.contains(&font.font_name);
+        // WebKit also finds a font by its full name.
+        // FIXME: temporarily disable font name with style for windows
+        #[cfg(not(target_os = "linux"))]
+        let is_family = cfg!(target_os = "macos");
+        let name = if is_family {
+            &font.font_name
+        } else {
+            &font.family_name
+        };
+        fonts.insert(name.clone(), font.family_name.clone());
+    }
+    fonts
+}
+
+/// Every name that fontconfig, and so Chromium, finds as a family. A font can
+/// have two: its family's and "Noto Serif CJK SC Medium". The bold and italic
+/// of a family have only the first (#9904).
+#[cfg(target_os = "linux")]
+fn list_fontconfig_families() -> std::collections::HashSet<String> {
+    use fontconfig::{list_fonts, Fontconfig, ObjectSet, Pattern, FC_FAMILY};
+    use fontconfig_sys::{FcPatternGetString, FcResultMatch};
+
+    let mut families = std::collections::HashSet::new();
+    let Some(fc) = Fontconfig::new() else {
+        return families;
+    };
+    let mut objects = ObjectSet::new(&fc);
+    objects.add(FC_FAMILY);
+    for mut font in list_fonts(&Pattern::new(&fc), Some(&objects)).iter() {
+        for index in 0.. {
+            let mut name = std::ptr::null_mut();
+            // SAFETY: the name belongs to `font`, and is copied before that is dropped.
+            unsafe {
+                let font = font.as_mut_ptr();
+                if FcPatternGetString(font, FC_FAMILY.as_ptr(), index, &mut name) != FcResultMatch {
+                    break;
+                }
+                let name = std::ffi::CStr::from_ptr(name.cast());
+                families.insert(name.to_string_lossy().into_owned());
+            }
+        }
+    }
+    families
+}
+
 #[cfg(target_os = "macos")]
 fn install_default_keyring_store() {
     match apple_native_keyring_store::keychain::Store::new() {
@@ -108,17 +162,10 @@ impl<R: Runtime> NativeBridge<R> {
     }
 
     pub fn get_sys_fonts_list(&self) -> crate::Result<GetSysFontsListResponse> {
-        let font_collection = font_enumeration::Collection::new().unwrap();
-        let mut fonts = HashMap::new();
-        for font in font_collection.all() {
-            if cfg!(target_os = "windows") {
-                // FIXME: temporarily disable font name with style for windows
-                fonts.insert(font.family_name.clone(), font.family_name.clone());
-            } else {
-                fonts.insert(font.font_name.clone(), font.family_name.clone());
-            }
-        }
-        Ok(GetSysFontsListResponse { fonts, error: None })
+        Ok(GetSysFontsListResponse {
+            fonts: list_system_fonts(),
+            error: None,
+        })
     }
 
     pub fn intercept_keys(&self, _payload: InterceptKeysRequest) -> crate::Result<()> {
@@ -750,6 +797,53 @@ mod tests {
         decode_windows_secure_item_value, encode_windows_secure_item_value,
         WINDOWS_SECURE_ITEM_PREFIX,
     };
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn lists_only_font_names_that_work_as_a_family() {
+        let apps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+        let dir = std::env::temp_dir().join(format!("readest-fonts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let liberation = "../packages/foliate-js/vendor/pdfjs/standard_fonts/LiberationSans";
+        for font in [
+            format!("{liberation}-Regular.ttf"),
+            format!("{liberation}-Bold.ttf"),
+            format!("{liberation}-Italic.ttf"),
+            format!("{liberation}-BoldItalic.ttf"),
+            "readest-lite/crates/tauri-runtime-blitz/tests/fixtures/kindle/NotoSerifKR-Medium.ttf"
+                .to_string(),
+        ] {
+            let font = apps.join(font);
+            std::fs::copy(&font, dir.join(font.file_name().unwrap())).unwrap();
+        }
+        let config = dir.join("fonts.conf");
+        let path = dir.display();
+        // Many fonts name a style such as Medium as a second family. The rule
+        // gives the one here such a name.
+        let xml = format!(
+            r#"<fontconfig><dir>{path}</dir><cachedir>{path}</cachedir>
+            <match target="scan">
+              <test name="fullname"><string>NotoSerifKR Medium</string></test>
+              <edit name="family" mode="append"><string>NotoSerifKR Medium</string></edit>
+            </match></fontconfig>"#
+        );
+        std::fs::write(&config, xml).unwrap();
+        std::env::set_var("FONTCONFIG_FILE", &config);
+
+        let fonts = super::list_system_fonts();
+        std::fs::remove_dir_all(&dir).unwrap();
+        let expected = [
+            ("Liberation Sans", "Liberation Sans"),
+            ("NotoSerifKR Medium", "NotoSerifKR"),
+        ];
+        assert_eq!(
+            fonts,
+            expected
+                .map(|(k, v)| (k.into(), v.into()))
+                .into_iter()
+                .collect()
+        );
+    }
 
     #[test]
     fn windows_secure_item_uses_utf8_without_losing_round_trip_fidelity() {
