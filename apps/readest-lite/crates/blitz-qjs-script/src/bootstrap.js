@@ -368,24 +368,32 @@
   }
 
   class NamedNodeMap {}
+  // Called without an object, these act on the window (Web IDL): react-colorful, Readest's color
+  // picker, does `const add = window.addEventListener; add(...)`.
   class EventTarget {
     addEventListener(type, cb, opts) {
       if (!cb) return;
+      const target = this ?? globalThis;
       const capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture);
       const once = !!(opts && typeof opts === 'object' && opts.once);
-      const map = this._listeners || (this._listeners = Object.create(null));
+      const map = target._listeners || (target._listeners = Object.create(null));
       const list = map[type] || (map[type] = []);
       if (!list.some((l) => l.cb === cb && l.capture === capture)) list.push({ cb, capture, once });
     }
     removeEventListener(type, cb, opts) {
+      const map = (this ?? globalThis)._listeners;
       const capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture);
-      const list = this._listeners && this._listeners[type];
-      if (list) this._listeners[type] = list.filter((l) => !(l.cb === cb && l.capture === capture));
+      const list = map && map[type];
+      if (list) map[type] = list.filter((l) => !(l.cb === cb && l.capture === capture));
     }
     dispatchEvent(ev) {
       const path = [];
       // An event that is not composed stops at the shadow root.
-      for (let t = this; t; t = t instanceof ShadowRoot && !ev.composed ? null : t._parentTarget())
+      for (
+        let t = this ?? globalThis;
+        t;
+        t = t instanceof ShadowRoot && !ev.composed ? null : t._parentTarget()
+      )
         path.push(t);
       return !dispatch(path, ev);
     }
