@@ -152,12 +152,14 @@ describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', () => {
     expect(releases()).toHaveLength(2);
   });
 
-  it('reports a build that did not go to the public testers, without uploading it twice', () => {
-    const { run, releases, notified } = setup();
+  it('reports a build that did not go to the public testers and sends it on the next run', () => {
+    const { run, steps, releases, notified } = setup();
     expect(run({ FAIL: 'submit-testflight-nightly' }).status).not.toBe(0);
     expect(notified()).toBe(true);
 
     expect(run().status).toBe(0);
+    expect(steps().at(-1)!.args[0]).toBe('submit-testflight-nightly');
+    expect(steps().filter(({ args }) => args[0] === 'submit-testflight-nightly')).toHaveLength(2);
     expect(releases()).toHaveLength(1);
   });
 });
