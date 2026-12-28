@@ -11,6 +11,35 @@ test.describe('Annotation', () => {
     await expect(reader.popupTool('Highlight')).toBeVisible();
   });
 
+  test('brings the toolbar back after a finger slid over the page (#9821)', async ({
+    page,
+    openBook,
+  }) => {
+    const reader = await openBook();
+    await reader.openTocChapter(3);
+    const { width, height } = page.viewportSize()!;
+    await page.mouse.dblclick(width * 0.4, height * 0.4);
+    await expect(reader.annotationPopup).toBeVisible();
+    const selections = () =>
+      Promise.all(page.frames().map((frame) => frame.evaluate(() => `${getSelection()}`)));
+    const selected = await selections();
+    expect(selected.join('')).toMatch(/\w/);
+
+    const cdp = await page.context().newCDPSession(page);
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', dx = 0) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x: width * 0.75 + dx, y: height * 0.8 }],
+      });
+    await finger('touchStart');
+    for (let dx = -5; dx >= -40; dx -= 5) await finger('touchMove', dx);
+    await expect(reader.annotationPopup).toBeHidden();
+    await finger('touchEnd');
+
+    await expect(reader.annotationPopup).toBeVisible();
+    expect(await selections()).toEqual(selected);
+  });
+
   test('shares the selected book text as a local QR code', async ({ page, openBook, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const reader = await openBook();
