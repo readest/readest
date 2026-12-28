@@ -89,6 +89,7 @@ const Dropdown: React.FC<DropdownProps> = ({
   const isOpen = context ? context.openDropdownId === dropdownId : false;
   const containerRef = useRef<HTMLDivElement>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const [isFocused, setIsFocused] = useState(false);
   const navigationBarInsets = useThemeStore((s) => s.navigationBarInsets);
 
@@ -130,6 +131,9 @@ const Dropdown: React.FC<DropdownProps> = ({
 
   const setIsDropdownOpen = (open: boolean) => {
     if (disabled) return;
+    // The item in focus goes away with the menu. Its button takes focus first, so a dialog
+    // the item opens gives it back there. Not after a click: Space turns the page then.
+    if (!open && detailsRef.current?.querySelector(':focus-visible')) toggleRef.current?.focus();
     if (context) {
       if (open) {
         context.openDropdown(dropdownId);
@@ -198,6 +202,7 @@ const Dropdown: React.FC<DropdownProps> = ({
       {isOpen && <Overlay onDismiss={() => setIsDropdownOpen(false)} />}
       <div className={clsx('relative', isOpen && 'z-50')}>
         <button
+          ref={toggleRef}
           tabIndex={0}
           aria-haspopup='menu'
           aria-expanded={isOpen}

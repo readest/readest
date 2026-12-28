@@ -94,6 +94,16 @@ describe('useToolbarKeyNavigation', () => {
       expect(document.activeElement).not.toBe(document.querySelector('[data-testid="btn-1"]'));
     });
 
+    it('leaves the focus on the toolbar button that made it show', async () => {
+      const { getByTestId, rerender } = render(<TestHeaderFooter isVisible={false} />);
+      // Such as View Options, as Settings gives focus back to it on Escape.
+      simulateKeyboardActivation();
+      getByTestId('header-btn-2').focus();
+      rerender(<TestHeaderFooter isVisible={true} />);
+      await waitForAutoFocus();
+      expect(document.activeElement).toBe(getByTestId('header-btn-2'));
+    });
+
     it('leaves the focus in a dialog that opens after the toolbar shows', async () => {
       simulateKeyboardActivation();
       render(<TestToolbar isVisible={true} />);

@@ -60,8 +60,11 @@ export function useSpatialNavigation(
   const wasKeyboardActivated = useRef(false);
   useEffect(() => {
     if (isVisible) {
-      // If recent keyboard activity, this was keyboard-activated (Enter key)
-      wasKeyboardActivated.current = Date.now() - lastKeyboardTime < 200;
+      // If recent keyboard activity, this was keyboard-activated (Enter key). Unless it shows
+      // because a toolbar button took focus, which then stays there.
+      wasKeyboardActivated.current =
+        Date.now() - lastKeyboardTime < 200 &&
+        !document.activeElement?.closest('.header-bar, .footer-bar');
     }
   }, [isVisible]);
 

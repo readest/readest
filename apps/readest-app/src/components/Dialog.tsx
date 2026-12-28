@@ -112,6 +112,7 @@ const Dialog: React.FC<DialogProps> = ({
   const dragOffsetRef = useRef(0);
   const pendingSwipeRef = useRef<{ x: number; y: number } | null>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
+  const openedFromKeyboardRef = useRef(false);
   // Set while a Tab that started inside the dialog moves focus.
   const tabFromInsideRef = useRef<'forward' | 'back' | null>(null);
   // The key listeners below are bound once per open, so they read the latest handler here.
@@ -268,6 +269,7 @@ const Dialog: React.FC<DialogProps> = ({
     }
 
     previousActiveElementRef.current = document.activeElement as HTMLElement;
+    openedFromKeyboardRef.current = !!document.activeElement?.matches(':focus-visible');
 
     setIsFullHeightInMobile(!snapHeight && isMobile);
     window.addEventListener('keydown', handleKeyDown);
@@ -297,6 +299,17 @@ const Dialog: React.FC<DialogProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  // Settings and others are taken away while open. Focus goes back then too, unless it was a
+  // click that opened them (Space turns the page again) or something else has it by now.
+  useEffect(
+    () => () => {
+      if (openedFromKeyboardRef.current && document.activeElement === document.body) {
+        previousActiveElementRef.current?.focus();
+      }
+    },
+    [],
+  );
 
   const handleDragMove = (data: { clientY: number; deltaY: number }) => {
     if (!dismissible || !isMobile || !dialogRef.current) return;
