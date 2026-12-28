@@ -210,6 +210,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
     if (!entered) return;
     setBusy(testOnly ? 'testing' : 'connecting');
     const result = await new BookOrbitClient({ ...settings.bookorbit, ...entered }).connect();
+    setBusy(null);
 
     if (!result.success) {
       eventDispatcher.dispatch('toast', {
@@ -220,6 +221,8 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
       if (!testOnly) {
         // A library sync may have saved its own fields while the server answered.
         const latest = useSettingsStore.getState().settings;
+        // Disconnected meanwhile: nothing is left to edit.
+        if (isConfigured && !latest.bookorbit.userkey && !latest.bookorbit.apiKey) return;
         const newSettings = { ...latest, bookorbit: { ...latest.bookorbit, ...entered } };
         setSettings(newSettings);
         await saveSettings(envConfig, newSettings);
@@ -231,7 +234,6 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
         eventDispatcher.dispatch('toast', { message: _('Connected'), type: 'success' });
       }
     }
-    setBusy(null);
   };
 
   const handleEditCredentials = () => {

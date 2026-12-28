@@ -109,13 +109,12 @@ describe('BookOrbitClient', () => {
       });
     });
 
-    it('recognizes a page that is not BookOrbit', async () => {
-      const html = {
-        ok: true,
-        status: 200,
-        json: async () => JSON.parse('<!DOCTYPE html>'),
-      };
-      answer({ '/auth/me': html });
+    it.each([
+      '<!DOCTYPE html>',
+      '{}',
+      'null',
+    ])('recognizes a server that is not BookOrbit by its answer (%s)', async (body) => {
+      answer({ '/auth/me': { ok: true, status: 200, json: async () => JSON.parse(body) } });
 
       expect(await new BookOrbitClient(keyOnly).connect()).toEqual({
         success: false,

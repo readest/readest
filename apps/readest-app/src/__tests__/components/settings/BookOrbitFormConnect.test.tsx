@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { md5 } from 'js-md5';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -214,6 +214,32 @@ describe('BookOrbitForm editing the credentials of a connection (#9384)', () => 
 
     await waitFor(() => expect(saved().apiKey).toBe('bok_new'));
     expect(saved().enabled).toBe(false);
+  });
+
+  test('stays disconnected when a save finishes after Disconnect', async () => {
+    connectedAs(connection);
+    let answer!: (result: { success: boolean }) => void;
+    server.connect.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    edit();
+    type('API Key (optional)', 'bok_new');
+    fireEvent.click(button('Save'));
+    fireEvent.click(screen.getByText('BookOrbit'));
+    fireEvent.click(button('Disconnect'));
+    await waitFor(() => expect(saved().apiKey).toBe(''));
+
+    await act(async () => answer({ success: true }));
+    expect(saved()).toMatchObject({ enabled: false, userkey: '', apiKey: '' });
+  });
+
+  test('frees Save once the server has answered, also when the settings are not written', async () => {
+    connectedAs(connection);
+    useSettingsStore.setState({ saveSettings: () => new Promise(() => {}) } as never);
+    edit();
+    type('API Key (optional)', 'bok_new');
+    fireEvent.click(button('Save'));
+
+    await waitFor(() => expect(saved().apiKey).toBe('bok_new'));
+    expect(button('Save').disabled).toBe(false);
   });
 
   test('asks for the password when the key it replaced is removed', () => {

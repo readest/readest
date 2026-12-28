@@ -161,8 +161,7 @@ export class BookOrbitClient {
       { onTokensUpdated: () => {} },
     );
     try {
-      await client.checkAuth();
-      return undefined;
+      return (await client.checkAuth()) ? undefined : { refused: false, message: NOT_BOOKORBIT };
     } catch (e) {
       if (e instanceof BookOrbitAuthError) {
         return { refused: true, message: _('Invalid or expired API key.') };

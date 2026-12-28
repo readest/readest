@@ -281,9 +281,10 @@ export class BookOrbitClient {
     this.#onTokensUpdated({ accessToken });
   }
 
-  /** Throws unless the server accepts the credentials. */
-  async checkAuth(): Promise<void> {
-    await this.#request('/api/v1/auth/me');
+  /** Throws when the credentials are refused. False when the answer isn't BookOrbit's. */
+  async checkAuth(): Promise<boolean> {
+    const user = await this.#request<{ username?: string } | null>('/api/v1/auth/me');
+    return !!user?.username;
   }
 
   async getManifest(bookId: number): Promise<BookOrbitManifest> {
