@@ -1,11 +1,14 @@
 import { create } from 'zustand';
-import { EnvConfigType } from '@/services/environment';
+import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
+import type { ViewSettings } from '@/types/book';
 import type { AppService } from '@/types/system';
 import {
   CustomFont,
   createCustomFont,
+  createFontFamily,
   getFontFormat,
   getMimeType,
+  getNamedFonts,
   mountCustomFont,
 } from '@/styles/fonts';
 import { readAndClose } from '@/utils/file';
@@ -78,6 +81,12 @@ interface FontStoreState {
   loadFont: (envConfig: EnvConfigType, fontId: string) => Promise<CustomFont>;
   loadFonts: (envConfig: EnvConfigType, fontIds: string[]) => Promise<CustomFont[]>;
   loadAllFonts: (envConfig: EnvConfigType) => Promise<CustomFont[]>;
+  /** Reads the imported fonts that the settings use or name, or that a chapter names. */
+  loadUsedFonts: (
+    envConfig: EnvConfigType,
+    viewSettings: ViewSettings,
+    chapter?: Document,
+  ) => Promise<void>;
   unloadFont: (fontId: string) => boolean;
   unloadAllFonts: () => void;
 
@@ -112,20 +121,15 @@ const keepListedFonts = (loaded: CustomFont[], folderFonts: FontStoreState['fold
     );
     if (!listed) {
       URL.revokeObjectURL(font.blobUrl!);
-      // Not the preview of a file that replaced it at the same path.
-      const style = document.getElementById(`custom-font-${font.id}`);
-      if (style?.textContent?.includes(font.blobUrl!)) style.remove();
+      document.getElementById(`custom-font-${font.id}`)?.remove();
     }
     return listed;
   });
 
-// Lists show a folder font in its own face up to this size. The browser reads the
-// whole file for that and keeps it, and a folder can hold a GB of CJK fonts.
-const MAX_PREVIEW_SIZE = 1024 * 1024;
-
 // What is being read right now, so nothing is read twice at once.
 const scanningFolders = new Set<string>();
 const loadingFolderFonts = new Set<string>();
+const loadingUsedFonts = new Set<string>();
 
 export const useCustomFontStore = create<FontStoreState>((set, get) => ({
   fonts: [],
@@ -384,6 +388,30 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
     return await get().loadFonts(envConfig, fontIds);
   },
 
+  loadUsedFonts: async (envConfig, viewSettings, chapter) => {
+    const unread = get()
+      .getAvailableFonts()
+      .filter((font) => !font.loaded && !font.unavailable && !font.error);
+    if (!unread.length) return;
+    const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
+    const { fallbackFonts = [], userStylesheet, userUIStylesheet } = viewSettings;
+    const selected = [serifFont, sansSerifFont, monospaceFont, defaultCJKFont, ...fallbackFonts];
+    const named = [chapter && getNamedFonts(chapter), userStylesheet, userUIStylesheet]
+      .join()
+      .toLowerCase();
+    const used = unread
+      .filter((font) => {
+        const family = createFontFamily(font.family || font.name);
+        return selected.includes(family) || named.includes(family.toLowerCase());
+      })
+      .map((font) => font.id)
+      .filter((id) => !loadingUsedFonts.has(id));
+    if (!used.length) return;
+    used.forEach((id) => loadingUsedFonts.add(id));
+    await get().loadFonts(envConfig, used);
+    used.forEach((id) => loadingUsedFonts.delete(id));
+  },
+
   unloadFont: (fontId) => {
     const font = get().getFont(fontId);
 
@@ -419,7 +447,8 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
   getFontFamilies: () => {
     const folderFonts = Object.values(get().folderFonts).flatMap((fonts) => fonts ?? []);
     return get()
-      .getLoadedFonts()
+      .getAvailableFonts()
+      .filter((font) => !font.unavailable && !font.error)
       .concat(folderFonts)
       .map((font) => font.family || font.name)
       .filter((value, index, self) => self.indexOf(value) === index)
@@ -466,14 +495,6 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
           const folderFonts = { ...get().folderFonts, [folder]: fonts };
           const loadedFolderFonts = keepListedFonts(get().loadedFolderFonts, folderFonts);
           set({ folderFonts, loadedFolderFonts });
-          for (const font of fonts ?? []) {
-            if ((font.byteSize ?? 0) > MAX_PREVIEW_SIZE) continue;
-            // Lists preview a font from its own file, which the browser reads
-            // when it shows up.
-            const blobUrl = await appService.getImageURL(font.path);
-            if (get().loadedFolderFonts.some(({ id }) => id === font.id)) continue;
-            mountCustomFont(document, { ...font, blobUrl });
-          }
         } finally {
           scanningFolders.delete(folder);
         }
@@ -534,12 +555,17 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
           return {
             ...font,
             loaded: existingFont?.loaded || false,
-            error: existingFont?.error,
+            error: undefined, // another try
             blobUrl: existingFont?.blobUrl,
           };
         });
         set({ fonts });
-        await get().loadAllFonts(envConfig);
+        // The app's font lists don't need the files (useFontPreviews).
+        if (isTauriAppPlatform()) {
+          await get().loadUsedFonts(envConfig, settings.globalViewSettings);
+        } else {
+          await get().loadAllFonts(envConfig);
+        }
         // Mount @font-face on the main document so settings UI / library
         // chrome can render in the actual face. The Reader mounts again
         // into book documents on top of this; mountCustomFont keys by

@@ -48,6 +48,7 @@ vi.mock('@/helpers/settings', () => ({ saveSysSettings: () => {} }));
 vi.mock('@/store/customFontStore', () => ({
   useCustomFontStore: () => ({
     getLoadedFonts: () => [],
+    loadUsedFonts: async () => {},
     getAvailableFonts: () => [],
     loadFolderFonts: async () => {},
   }),

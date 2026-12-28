@@ -55,7 +55,7 @@ vi.mock('@/store/themeStore', () => {
 vi.mock('@/store/customFontStore', () => ({
   // FoliateViewer's calibration fingerprint reads the loaded-font list at
   // render, so the minimal store mock has to provide it.
-  useCustomFontStore: () => ({ getLoadedFonts: () => [] }),
+  useCustomFontStore: () => ({ getLoadedFonts: () => [], loadUsedFonts: async () => {} }),
 }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({}) }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => null }));

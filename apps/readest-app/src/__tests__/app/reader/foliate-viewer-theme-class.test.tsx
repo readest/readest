@@ -17,10 +17,11 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
       envState: {} as { appService?: object },
       fontState: {
         folderFonts: {},
-        loadedFolderFonts: [] as object[],
+        fonts: [] as object[],
         loadFolderFonts: vi.fn(async () => {}),
+        loadUsedFonts: vi.fn(async (..._args: unknown[]) => {}),
         loadCustomFonts: async () => {},
-        getLoadedFonts: () => [],
+        getLoadedFonts: () => [] as object[],
         getAvailableFonts: () => [],
       },
       bookDataState: { bookData: { book: {} } as unknown },
@@ -261,13 +262,42 @@ it('asks for the folder fonts it uses and mounts them in the open chapters once 
 
   const doc = document.implementation.createHTMLDocument();
   rendererState.contents = [{ doc, index: 0 }];
-  fontState.loadedFolderFonts = [
-    { id: 'p2', name: 'Plane 2', path: '/p2.ttf', blobUrl: 'blob:p2' },
-  ];
+  const loaded = [{ id: 'p2', name: 'Plane 2', path: '/p2.ttf', blobUrl: 'blob:p2' }];
+  fontState.getLoadedFonts = () => loaded;
   rerender(<FoliateViewer {...props} />);
   // Not in the book's styles only: a change in Settings sets those again without it.
   expect(doc.getElementById('custom-font-p2')?.textContent).toContain('blob:p2');
+  // The paragraph and speed reading views are outside the chapters.
+  expect(document.getElementById('custom-font-p2')?.textContent).toContain('blob:p2');
+  fontState.getLoadedFonts = () => [];
   rendererState.contents = null;
+  delete envState.appService;
+});
+
+it('asks for the imported fonts it uses again once there are more or the settings change', async () => {
+  const props = {
+    bookKey: 'test-book',
+    bookDoc: { metadata: {} },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  rendererState.setStyles.mockClear();
+  envState.appService = {};
+  const { rerender } = render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(rendererState.setStyles).toHaveBeenCalled());
+  const asked = fontState.loadUsedFonts.mock.calls;
+
+  asked.length = 0;
+  fontState.fonts = [{}];
+  rerender(<FoliateViewer {...props} />);
+  expect(asked).toHaveLength(1);
+  viewSettings.serifFont = 'Imported Serif';
+  rerender(<FoliateViewer {...props} />);
+  expect(asked).toHaveLength(2);
+  expect(asked[1]![1]).toMatchObject({ serifFont: 'Imported Serif' });
+  rerender(<FoliateViewer {...props} />);
+  expect(asked).toHaveLength(2);
   delete envState.appService;
 });
 

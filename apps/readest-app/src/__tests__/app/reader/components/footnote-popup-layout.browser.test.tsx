@@ -44,7 +44,7 @@ vi.mock('@/store/themeStore', () => ({
   useThemeStore: { getState: () => ({ isDarkMode: false }) },
 }));
 vi.mock('@/store/customFontStore', () => ({
-  useCustomFontStore: () => ({ getLoadedFonts: () => [] }),
+  useCustomFontStore: () => ({ getLoadedFonts: () => [], loadUsedFonts: async () => {} }),
 }));
 vi.mock('@/styles/fonts', () => ({
   createFontCSS: () => '',

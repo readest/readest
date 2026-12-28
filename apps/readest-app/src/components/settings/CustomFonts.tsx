@@ -9,6 +9,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useTransferStore } from '@/store/transferStore';
 import { useFileSelector } from '@/hooks/useFileSelector';
+import { getFontNameFamily } from '@/hooks/useFontPreviews';
 import { isTauriAppPlatform } from '@/services/environment';
 import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { CustomFont, mountCustomFont } from '@/styles/fonts';
@@ -137,8 +138,10 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
           saveCustomFonts(envConfig);
           console.log('Added custom font:', customFont);
           if (customFont && !customFont.error) {
-            const loadedFont = await loadFont(envConfig, customFont.id);
-            mountCustomFont(document, loadedFont);
+            // The app shows a preview here, and loads the font once a book uses it.
+            if (!isTauriAppPlatform()) {
+              mountCustomFont(document, await loadFont(envConfig, customFont.id));
+            }
             if (appService) void queueReplicaBinaryUpload('font', customFont, appService);
           }
         }
@@ -323,7 +326,10 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
             <div className='card-body flex items-center justify-center p-2'>
               {typeof importingFont === 'object' ? (
                 <div
-                  style={{ fontFamily: `"${importingFont.family}", sans-serif`, fontWeight: 400 }}
+                  style={{
+                    fontFamily: getFontNameFamily(importingFont.family, 'sans-serif'),
+                    fontWeight: 400,
+                  }}
                   className='text-base-content line-clamp-1 break-all'
                 >
                   {importingFont.family}
@@ -388,7 +394,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
                 )}
                 <div
                   style={{
-                    fontFamily: `"${family.name}", sans-serif`,
+                    fontFamily: getFontNameFamily(family.name, 'sans-serif'),
                     fontWeight: 400,
                   }}
                   className='text-base-content line-clamp-1 break-all'

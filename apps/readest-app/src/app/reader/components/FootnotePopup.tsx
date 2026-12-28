@@ -157,10 +157,10 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
   };
 
   const _ = useTranslation();
-  const { appService } = useEnv();
+  const { appService, envConfig } = useEnv();
   const getBookData = useBookDataStore((s) => s.getBookData);
   const { getView, getViewSettings } = useReaderStore();
-  const { getLoadedFonts } = useCustomFontStore();
+  const { getLoadedFonts, loadUsedFonts } = useCustomFontStore();
   const view = getView(bookKey);
   const viewSettings = getViewSettings(bookKey)!;
   const isVertical = popupVertical ?? !!viewSettings.vertical;
@@ -507,9 +507,9 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
           isCJKLang(bookData.book?.primaryLanguage),
           getViewSettings(bookKey)!,
         );
-        getLoadedFonts().forEach((font) => {
-          mountCustomFont(doc, font);
-        });
+        const mountFonts = () => getLoadedFonts().forEach((font) => mountCustomFont(doc, font));
+        mountFonts();
+        void loadUsedFonts(envConfig, viewSettings, doc).then(mountFonts);
 
         // Surface text selections made inside the popup document to the
         // Annotator. The CFI is mapped into the pristine section when the

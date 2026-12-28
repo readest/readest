@@ -84,7 +84,7 @@ type FontSettings = Pick<
 >;
 
 // A `font` shorthand with var() in it (see addFallbackFonts) has no fontFamily.
-const getNamedFonts = (document: Document) => {
+export const getNamedFonts = (document: Document) => {
   const names = Array.from(
     document.querySelectorAll<HTMLElement>('[style*="font" i]'),
     ({ style }) => style.fontFamily || style.font,

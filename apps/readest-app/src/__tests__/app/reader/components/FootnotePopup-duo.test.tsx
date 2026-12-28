@@ -74,7 +74,7 @@ vi.mock('@/store/themeStore', () => ({
   },
 }));
 vi.mock('@/store/customFontStore', () => ({
-  useCustomFontStore: () => ({ getLoadedFonts: () => [] }),
+  useCustomFontStore: () => ({ getLoadedFonts: () => [], loadUsedFonts: async () => {} }),
 }));
 vi.mock('@/utils/style', () => ({
   applyLinkHitArea: () => {},
