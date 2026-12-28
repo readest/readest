@@ -2339,6 +2339,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” diprioritaskan, lalu rak eksklusif mengikuti urutan tab",
   "Matching books belong to the first enabled exclusive shelf": "Buku yang cocok masuk ke rak eksklusif aktif pertama",
   "Include books from exclusive shelves": "Sertakan buku dari rak eksklusif",
+  "Share X-Ray across bookshelf": "Bagikan X-Ray di rak ini",
+  "Only when Spoiler-Free is off": "Hanya saat Bebas spoiler nonaktif",
   "Bookshelf preview": "Pratinjau rak buku",
   "Live preview": "Pratinjau langsung",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} ditampilkan · {{matching}} cocok · {{excluded}} dikecualikan",

@@ -2525,6 +2525,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}” ma pierwszeństwo, a pozostałe półki wyłączne według kolejności kart",
   "Matching books belong to the first enabled exclusive shelf": "Pasujące książki należą do pierwszej włączonej półki wyłącznej",
   "Include books from exclusive shelves": "Uwzględnij książki z półek wyłącznych",
+  "Share X-Ray across bookshelf": "Udostępniaj X-Ray na tej półce",
+  "Only when Spoiler-Free is off": "Gdy „Bez spoilerów” jest wyłączone",
   "Bookshelf preview": "Podgląd półki",
   "Live preview": "Podgląd na żywo",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "Wyświetlane: {{displayed}} · pasujące: {{matching}} · wykluczone: {{excluded}}",

@@ -2463,6 +2463,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}” are prioritate, apoi rafturile exclusive urmează ordinea filelor",
   "Matching books belong to the first enabled exclusive shelf": "Cărțile potrivite aparțin primului raft exclusiv activat",
   "Include books from exclusive shelves": "Include cărțile din rafturile exclusive",
+  "Share X-Ray across bookshelf": "Partajează X-Ray pe acest raft",
+  "Only when Spoiler-Free is off": "Doar cu „Fără spoilere” dezactivat",
   "Bookshelf preview": "Previzualizarea raftului",
   "Live preview": "Previzualizare în timp real",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} afișate · {{matching}} potrivite · {{excluded}} excluse",

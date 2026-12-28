@@ -2401,6 +2401,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "«{{name}}» اولویت دارد، سپس قفسه‌های انحصاری به ترتیب زبانه‌ها می‌آیند",
   "Matching books belong to the first enabled exclusive shelf": "کتاب‌های منطبق به نخستین قفسه‌ی انحصاری فعال تعلق دارند",
   "Include books from exclusive shelves": "شامل کتاب‌های قفسه‌های انحصاری",
+  "Share X-Ray across bookshelf": "اشتراک X-Ray در این قفسه",
+  "Only when Spoiler-Free is off": "فقط وقتی «بدون اسپویل» خاموش است",
   "Bookshelf preview": "پیش‌نمایش قفسه‌ی کتاب",
   "Live preview": "پیش‌نمایش زنده",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} نمایش‌داده‌شده · {{matching}} منطبق · {{excluded}} مستثنا",

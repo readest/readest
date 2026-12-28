@@ -2401,6 +2401,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}” élvez elsőbbséget, utána a kizárólagos polcok a lapok sorrendjét követik",
   "Matching books belong to the first enabled exclusive shelf": "Az egyező könyvek az első engedélyezett kizárólagos polchoz tartoznak",
   "Include books from exclusive shelves": "Könyvek belefoglalása a kizárólagos polcokról",
+  "Share X-Ray across bookshelf": "X-Ray megosztása a polcon",
+  "Only when Spoiler-Free is off": "Ha a Spoilermentes mód ki van kapcsolva",
   "Bookshelf preview": "Könyvespolc előnézete",
   "Live preview": "Élő előnézet",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} megjelenítve · {{matching}} egyező · {{excluded}} kizárva",

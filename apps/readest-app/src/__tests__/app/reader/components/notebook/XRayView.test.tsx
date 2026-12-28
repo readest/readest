@@ -43,6 +43,8 @@ vi.mock('@/services/xray/xrayService', async () => {
     getBookMentions: h.getBookMentions,
     isXRayAvailable: () => h.available,
     useXRaySpoilerFree: () => h.spoilerFree,
+    isXRaySpoilerFree: () => h.spoilerFree,
+    forgetShelfXRay: vi.fn(),
     openQuote: h.openQuote,
     openMention: h.openMention,
     updateXRay: h.updateXRay,

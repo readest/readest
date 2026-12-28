@@ -2649,6 +2649,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "«{{name}}» له الأولوية، ثم تتبع الرفوف الحصرية ترتيب علامات التبويب",
   "Matching books belong to the first enabled exclusive shelf": "تنتمي الكتب المطابقة إلى أول رف حصري مفعّل",
   "Include books from exclusive shelves": "تضمين الكتب من الرفوف الحصرية",
+  "Share X-Ray across bookshelf": "مشاركة X-Ray بين كتب الرف",
+  "Only when Spoiler-Free is off": "فقط عند إيقاف «بلا حرق للأحداث»",
   "Bookshelf preview": "معاينة رف الكتب",
   "Live preview": "معاينة مباشرة",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} معروض · {{matching}} مطابق · {{excluded}} مستبعد",

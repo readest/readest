@@ -2339,6 +2339,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}”优先，其余独占书架按标签顺序排列",
   "Matching books belong to the first enabled exclusive shelf": "匹配的书籍归入第一个启用的独占书架",
   "Include books from exclusive shelves": "包含独占书架中的书籍",
+  "Share X-Ray across bookshelf": "在书架内共享 X-Ray",
+  "Only when Spoiler-Free is off": "仅在关闭防剧透时生效",
   "Bookshelf preview": "书架预览",
   "Live preview": "实时预览",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "显示 {{displayed}} 本 · 匹配 {{matching}} 本 · 排除 {{excluded}} 本",

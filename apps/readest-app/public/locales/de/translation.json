@@ -2401,6 +2401,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}“ hat Vorrang, danach folgen exklusive Regale in Tab-Reihenfolge",
   "Matching books belong to the first enabled exclusive shelf": "Passende Bücher gehören zum ersten aktivierten exklusiven Regal",
   "Include books from exclusive shelves": "Bücher aus exklusiven Regalen einbeziehen",
+  "Share X-Ray across bookshelf": "X-Ray im Bücherregal teilen",
+  "Only when Spoiler-Free is off": "Nur wenn „Spoilerfrei“ aus ist",
   "Bookshelf preview": "Vorschau des Bücherregals",
   "Live preview": "Live-Vorschau",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} angezeigt · {{matching}} passend · {{excluded}} ausgeschlossen",

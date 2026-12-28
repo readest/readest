@@ -2339,6 +2339,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” được ưu tiên, sau đó các kệ độc quyền theo thứ tự tab",
   "Matching books belong to the first enabled exclusive shelf": "Sách khớp thuộc về kệ độc quyền đầu tiên được bật",
   "Include books from exclusive shelves": "Bao gồm sách từ các kệ độc quyền",
+  "Share X-Ray across bookshelf": "Chia sẻ X-Ray trong kệ sách",
+  "Only when Spoiler-Free is off": "Khi tắt “Không tiết lộ nội dung”",
   "Bookshelf preview": "Xem trước kệ sách",
   "Live preview": "Xem trước trực tiếp",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} hiển thị · {{matching}} khớp · {{excluded}} bị loại trừ",

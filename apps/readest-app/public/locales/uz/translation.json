@@ -2401,6 +2401,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” ustun turadi, keyin eksklyuziv javonlar yorliqlar tartibida keladi",
   "Matching books belong to the first enabled exclusive shelf": "Mos kitoblar birinchi yoqilgan eksklyuziv javonga tegishli boʻladi",
   "Include books from exclusive shelves": "Eksklyuziv javonlardagi kitoblarni qoʻshish",
+  "Share X-Ray across bookshelf": "Javondagi kitoblar orasida X-Ray ulashish",
+  "Only when Spoiler-Free is off": "Faqat “Spoylersiz” oʻchiq boʻlsa",
   "Bookshelf preview": "Javonni oldindan koʻrish",
   "Live preview": "Jonli koʻrish",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} koʻrsatilgan · {{matching}} mos · {{excluded}} chiqarilgan",

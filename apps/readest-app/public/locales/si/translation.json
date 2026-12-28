@@ -2401,6 +2401,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” ප්‍රමුඛත්වය ගනී, ඉන්පසු සුවිශේෂී රාක්ක ටැබ් අනුපිළිවෙළ අනුගමනය කරයි",
   "Matching books belong to the first enabled exclusive shelf": "ගැළපෙන පොත් සක්‍රීය කළ පළමු සුවිශේෂී රාක්කයට අයත් වේ",
   "Include books from exclusive shelves": "සුවිශේෂී රාක්කවල පොත් ඇතුළත් කරන්න",
+  "Share X-Ray across bookshelf": "මෙම රාක්කයේ X-Ray බෙදාගන්න",
+  "Only when Spoiler-Free is off": "“ස්පොයිලර් රහිත” අක්‍රිය විට පමණි",
   "Bookshelf preview": "පොත් රාක්ක පෙර දසුන",
   "Live preview": "සජීවී පෙර දසුන",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} පෙන්වයි · {{matching}} ගැළපේ · {{excluded}} බැහැර කළ",

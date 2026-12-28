@@ -51,7 +51,9 @@ vi.mock('@/store/bookDataStore', () => ({
 }));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: {
+    subscribe: () => () => {},
     getState: () => ({
+      viewStates: { 'other-1': {} },
       getViewSettings: () => ({
         translateTargetLang: h.targetLang,
         xraySpoilerFree: h.spoilerFree,
@@ -61,6 +63,11 @@ vi.mock('@/store/readerStore', () => ({
   },
 }));
 
+import { HlcGenerator } from '@/libs/crdt';
+import { createBookshelf, defaultBookshelves } from '@/services/bookshelves/definitions';
+import { applyBookshelfDraft } from '@/services/bookshelves/state';
+import { useLibraryStore } from '@/store/libraryStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { migrate } from '@/services/database/migrate';
 import { getMigrations } from '@/services/database/migrations';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
@@ -70,8 +77,10 @@ import { extractXRay, groundXRay } from '@/services/xray/extract';
 import { estimateTokens } from '@/services/xray/tokens';
 import { XRay } from '@/services/xray/snapshot';
 import { cfiOfMention, countMentions, findMentions } from '@/services/xray/mentions';
+import { getDisplayXRay } from '@/services/xray/shelves';
 import { __resetXRayStoreForTests } from '@/services/xray/store';
 import {
+  __resetXRaySeriesForTests,
   clearBookXRay,
   countBookMentions,
   endQuoteVisit,
@@ -931,6 +940,76 @@ describe('updateXRay', () => {
     });
     return { book, primary, setContextOptions };
   };
+
+  it('shows shelf entries only outside Spoiler-Free and keeps them out of the receiving book', async () => {
+    await openAlice();
+    onTestFinished(__resetXRaySeriesForTests);
+    h.location = pageAt(4);
+    h.generateChatText.mockResolvedValue(reply(entity('Alice', 'Alice was beginning')));
+    await updateXRay(BOOK);
+    const { settings } = useSettingsStore.getState();
+    const { visibleLibrary } = useLibraryStore.getState();
+    onTestFinished(() => {
+      useSettingsStore.setState({ settings });
+      useLibraryStore.setState({ visibleLibrary });
+    });
+    const base = defaultBookshelves({});
+    const shelf = { ...createBookshelf('Carroll'), shareXRay: true };
+    shelf.filters.children.push({
+      type: 'rule',
+      field: 'created',
+      kind: 'date',
+      operator: 'withinLast',
+      value: 1,
+      unit: 'days',
+    });
+    const clock = new HlcGenerator('test');
+    const { state } = applyBookshelfDraft({ rows: {} }, base, [...base, shelf], {
+      userId: '',
+      deviceId: 'test',
+      next: () => clock.next(),
+    });
+    useSettingsStore.setState({ settings: { ...settings, bookshelves: state } });
+    const midnight = Date.UTC(2026, 11, 28);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(midnight - 1);
+    onTestFinished(() => now.mockRestore());
+    const alice = {
+      hash: 'hash',
+      format: 'EPUB' as const,
+      title: 'Alice in Wonderland',
+      author: 'Lewis Carroll',
+      createdAt: Date.UTC(2026, 11, 26),
+      updatedAt: 1,
+    };
+    const other = {
+      ...alice,
+      hash: 'other',
+      title: 'Through the Looking-Glass',
+      createdAt: midnight - 1,
+    };
+    useLibraryStore.setState({ visibleLibrary: [alice, other] });
+    const shared = () => getDisplayXRay('other-1');
+    expect(await shared()).toBeNull();
+    h.spoilerFree = false;
+    expect((await shared())?.find('Alice')?.quotes).toEqual([]);
+    const unchanged = shared();
+    useLibraryStore.setState({ visibleLibrary: [other, { ...alice, updatedAt: 2 }] });
+    expect((await unchanged)?.find('Alice')?.quotes).toEqual([]);
+    const removed = shared();
+    useLibraryStore.setState({ visibleLibrary: [other] });
+    expect(await removed).toBeNull();
+    useLibraryStore.setState({ visibleLibrary: [alice, other] });
+    const pending = shared();
+    expect(await getDisplayXRay('other-1', [])).toBeNull();
+    expect(await pending).toBeNull();
+    const overnight = shared();
+    now.mockReturnValue(midnight);
+    expect(await overnight).toBeNull();
+    now.mockReturnValue(midnight - 1);
+    expect(await getBookXRay('other-1')).toBeNull();
+    h.spoilerFree = true;
+    expect(await shared()).toBeNull();
+  });
 
   it.each(['opt out', 'disable', 'delete'])('stops a split retry after %s', async (change) => {
     const { primary, setContextOptions } = await openAlice();

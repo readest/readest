@@ -2525,6 +2525,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}“ ima prednost, nato izključne police sledijo vrstnemu redu zavihkov",
   "Matching books belong to the first enabled exclusive shelf": "Ujemajoče se knjige pripadajo prvi omogočeni izključni polici",
   "Include books from exclusive shelves": "Vključi knjige iz izključnih polic",
+  "Share X-Ray across bookshelf": "Deli X-Ray na tej polici",
+  "Only when Spoiler-Free is off": "Ko je »Brez razkritij« izklopljeno",
   "Bookshelf preview": "Predogled knjižne police",
   "Live preview": "Predogled v živo",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "Prikazano: {{displayed}} · ujemajočih: {{matching}} · izključenih: {{excluded}}",
