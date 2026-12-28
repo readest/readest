@@ -64,9 +64,6 @@ final class PageFlipModel {
   static let runs = 4
   /// Floats `frame` writes: the profile, its runs, then the cast shadow.
   static let frameSize = points * 4 + runs * 4 + 4
-  /// Where a backward drag's finger starts: the sheet stands just short of upright, so it
-  /// shows from the first move.
-  static let minPressedEdgeX = 0.14
   /// Seconds a tapped turn takes to swing over.
   private static let tapSeconds = 0.72
   /// Of a tapped turn, where the hand lets go of the edge.
@@ -74,11 +71,8 @@ final class PageFlipModel {
   /// How far a tap lifts the edge ahead of the sheet, and a held sheet bends it ahead, in radians.
   private static let tapLead = 0.55
   private static let heldLead = 0.35
-  /// Bisection steps that find the turn putting the point held under the finger.
+  /// Bisection steps that find the turn putting the free edge where the finger took it.
   private static let heldSolveSteps = 24
-  /// A finger that takes the sheet nearer the spine than this has no grip on it: the sheet stays
-  /// put.
-  private static let weakGripX = 0.25
   /// How far the paper beyond `curlFold` rolls up off the stack, in radians.
   private static let tapCurl = 0.9
   private static let heldCurl = 1.1
@@ -122,8 +116,7 @@ final class PageFlipModel {
   private var previousX = [Float](repeating: 0, count: points)
   private var previousZ = [Float](repeating: 0, count: points)
 
-  private var grabX = 1.0
-  private var weakGrip = false
+  private var backward = false
   private var lastTime = 0.0
   private var turn = 0.0
   private var turnSpeed = 0.0
@@ -174,31 +167,30 @@ final class PageFlipModel {
     flatteningRate = 0
   }
 
-  /// A finger takes the sheet at `x` (page widths from the spine); time in seconds.
-  func beginDrag(_ x: Double, _ y: Double, _ time: Double) {
+  /// A finger takes the sheet by its free edge; time in seconds.
+  func beginDrag(_ backward: Bool, _ time: Double) {
     reset()
     mode = .drag
-    grabX = x
-    weakGrip = x < Self.weakGripX
+    self.backward = backward
     lastTime = time
-    hold(x, 0)
+    hold(0, 0)
   }
 
-  /// The finger moves to `x`. The sheet swings so the point it holds stays under the finger.
-  func moveDrag(_ x: Double, _ y: Double, _ time: Double) {
+  /// The finger has moved `distance` page widths in all, and the free edge moves as far on screen.
+  func moveDrag(_ distance: Double, _ time: Double) {
     guard mode == .drag else { return }
     let dt = max(0.001, time - lastTime)
     let before = turn
-    hold(x, dt)
+    hold(distance, dt)
     let speed = clamp((turn - before) / dt, -Self.maxTrackedSpeed, Self.maxTrackedSpeed)
     turnSpeed += (speed - turnSpeed) * (1 - exp(-dt / Self.velocityTimeConstant))
     lastTime = time
   }
 
-  /// End a drag with the caller's outcome: the sheet falls on with its speed. A tap, or a drag
-  /// with no grip, plays the whole turn.
+  /// End a drag with the caller's outcome: the sheet falls on with its speed. A tap plays the
+  /// whole turn.
   func release(_ commit: Bool, _ time: Double) {
-    guard mode == .drag && !weakGrip else {
+    guard mode == .drag else {
       reset()
       if commit { mode = .tap }
       return
@@ -226,37 +218,32 @@ final class PageFlipModel {
 
   private func moving() -> Bool { mode == .tap || mode == .fall }
 
-  private func hold(_ x: Double, _ dt: Double) {
-    if weakGrip { return }
-    let rigid = acos(clamp(x / grabX, -1, 1)) / Double.pi
+  private func hold(_ distance: Double, _ dt: Double) {
+    // The free edge leaves the outer edge of the page, or comes in from the spine.
+    let x = backward ? -distance : 1 - distance
+    let rigid = acos(clamp(x, -1, 1)) / Double.pi
     bend = Self.heldLead * sin(Double.pi * rigid)
-    curl =
-      Self.heldCurl * smoothstep(0, 0.3, grabX - x) * (0.35 + 0.65 * sin(Double.pi * rigid))
-    turn = rigid
-    // Held inside its edge, the sheet swings less than a rigid one would, so
-    // the point held stays under the finger on screen while the paper beyond
-    // it lifts. Held by the very edge (a backward drag, which callers start
-    // past upright so it shows from the first move), it swings rigidly.
-    if grabX < 1 {
-      var low = 0.0
-      var high = 1.0
-      for _ in 0..<Self.heldSolveSteps {
-        turn = (low + high) / 2
-        if heldScreenX() > x { low = turn } else { high = turn }
-      }
+    curl = Self.heldCurl * smoothstep(0, 0.3, 1 - x) * (0.35 + 0.65 * sin(Double.pi * rigid))
+    // Bent and seen in perspective, the edge shows elsewhere than a rigid
+    // sheet's would: find the turn that puts it where it belongs on screen.
+    var low = 0.0
+    var high = distance > 0 || backward ? 1.0 : 0.0
+    for _ in 0..<Self.heldSolveSteps {
+      turn = (low + high) / 2
+      let short = backward ? edgeScreenX() < distance : edgeScreenX() > 1 - distance
+      if short { low = turn } else { high = turn }
     }
     build(dt)
   }
 
-  /// Where the point held lies on screen, for the current turn, bend and curl.
-  private func heldScreenX() -> Double {
+  /// Where the free edge shows on screen, for the current turn, bend and curl.
+  private func edgeScreenX() -> Double {
     let segments = Self.segments
     let swing = Double.pi * turn
     let away = 1 - 2 * smoothstep(0.42, 0.58, turn)
-    let held = Int((grabX * Double(segments)).rounded())
     var x = 0.0
     var z = 0.0
-    for segment in 0..<held {
+    for segment in 0..<segments {
       let s = (Double(segment) + 0.5) / Double(segments)
       let roll = max(0, (s - Self.curlFold) / (1 - Self.curlFold))
       let angle = clamp(swing + bend * s * s + away * curl * roll, 0, Double.pi)
@@ -264,7 +251,7 @@ final class PageFlipModel {
       z += sin(angle) / Double(segments)
     }
     let scale = min(Self.maxPerspectiveScale, Self.cameraDistance / (Self.cameraDistance - z))
-    return 0.5 + (x - 0.5) * scale
+    return 0.5 + ((backward ? -x : x) - 0.5) * scale
   }
 
   private func step(_ dt: Double) {

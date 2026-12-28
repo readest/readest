@@ -130,6 +130,8 @@ interface TurnRenderer {
   selectAdjacent?(forward: boolean): boolean;
   /** Whether an idle GPU surface survived context eviction. */
   isUsable?(): boolean;
+  /** The pose that has moved the page's edge as far as the finger; without it the pose is the distance. */
+  follow?(distance: number, grabY: number, row: number): { progress: number; grabY: number };
   render(progress: number, grab: CurlGrab, rtl: boolean): void;
   animateSettle?(options: PageSlideSettleOptions): Animation | null;
   /** Cancel active work and release prepared surfaces, captures, and animation resources. */
@@ -138,8 +140,11 @@ interface TurnRenderer {
 
 interface DragSession {
   startedAt: number;
+  /** How far the finger has moved, in page widths. */
   progress: number;
   grabY: number;
+  /** Where down the page the finger took it, 0 to 1. */
+  row: number;
 }
 
 interface CaptureRect {
@@ -531,7 +536,12 @@ export class CapturedPageTurn {
     // touchend. Cancel that specific request before queueing the new one;
     // token matching keeps the synthesized cancellation on its own overlay.
     this.#cancelOpenDrag();
-    const session: DragSession = { progress: 0, grabY: 0.5, startedAt: performance.now() };
+    const session: DragSession = {
+      progress: 0,
+      grabY: 0.5,
+      row: 0.5,
+      startedAt: performance.now(),
+    };
     this.#dragSession = session;
     this.#busyDragSessions.add(session);
     const run = this.#pending.then(async () => {
@@ -571,11 +581,12 @@ export class CapturedPageTurn {
   }
 
   /** Scrub the turn from the finger. Safe to call while beginDrag is pending. */
-  moveDrag(progress: number, grabY: number) {
+  moveDrag(progress: number, grabY: number, row = 0.5) {
     const session = this.#dragSession;
     if (!session) return;
     session.progress = Math.min(1, Math.max(0, progress));
     session.grabY = grabY;
+    session.row = row;
     const active = this.#active;
     // A following drag can be queued while the previous overlay is settling.
     // Never paint the new gesture's sample onto that older page.
@@ -583,8 +594,6 @@ export class CapturedPageTurn {
     // WebView can deliver several forwarded touch samples between paints.
     // Buffer the latest pose and submit one mesh per display frame instead
     // of making the GPU draw every intermediate, already obsolete position.
-    active.progress = session.progress;
-    active.grabY = session.grabY;
     if (active.waitingForReturning || active.dragRaf) return;
     active.dragRaf = requestAnimationFrame(() => {
       active.dragRaf = 0;
@@ -1003,6 +1012,8 @@ export class CapturedPageTurn {
         check();
         active.renderer.setReturning?.(bitmap);
         active.waitingForReturning = false;
+        // Only now does the renderer know the sheet comes back.
+        if (active.dragSession) this.#follow(active, active.dragSession);
         this.#draw(active);
       } finally {
         bitmap.close();
@@ -1074,12 +1085,18 @@ export class CapturedPageTurn {
     }
   }
 
+  /** Pose the sheet for where the finger is. */
+  #follow(active: ActiveTurn, { progress, grabY, row }: DragSession) {
+    const pose = active.renderer.follow?.(progress, grabY, row) ?? { progress, grabY };
+    active.progress = pose.progress;
+    active.grabY = pose.grabY;
+  }
+
   /** Apply the newest buffered gesture pose to a newly ready surface. */
   #applyDragSession(active: ActiveTurn, session: DragSession) {
     cancelAnimationFrame(active.dragRaf);
     active.dragRaf = 0;
-    active.progress = session.progress;
-    active.grabY = session.grabY;
+    this.#follow(active, session);
     if (!active.waitingForReturning) {
       this.#draw(active);
     }

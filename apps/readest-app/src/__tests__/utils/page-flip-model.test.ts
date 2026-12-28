@@ -1,11 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import {
-  FLIP_FRAME_SIZE,
-  FLIP_MIN_PRESSED_EDGE_X,
-  FLIP_POINTS,
-  PageFlipModel,
-} from '@/utils/pageFlipModel';
+import { FLIP_FRAME_SIZE, FLIP_POINTS, PageFlipModel } from '@/utils/pageFlipModel';
 
 const tick = 1 / 120;
 const out = new Float32Array(FLIP_FRAME_SIZE);
@@ -42,31 +37,18 @@ describe('PageFlipModel', () => {
     expect(whip).toBeGreaterThan(0.1);
   });
 
-  it('keeps the point held under the finger as a forward drag swings the sheet', () => {
-    const model = new PageFlipModel();
-    model.beginDrag(0.9, 0.5, 0);
-    for (const finger of [0.7, 0.5, 0.3, 0.1]) {
-      model.moveDrag(finger, 0.5, 1 - finger);
-      model.frame(out, false);
-      expect(out[Math.round(0.9 * 64) * 4], `finger at ${finger}`).toBeCloseTo(finger, 2);
-    }
-  });
-
-  it('keeps a sheet taken near the spine flat while it drags, then turns it like a tap', () => {
-    const flat = xs(new PageFlipModel(), false);
-    for (const grab of [0, 0.1]) {
+  it('moves the free edge as far as the finger, in from either side', () => {
+    for (const backward of [false, true]) {
       const model = new PageFlipModel();
-      model.beginDrag(grab, 0.5, 0);
-      for (const finger of [grab - 0.05, grab - 0.2, -0.5]) {
-        model.moveDrag(finger, 0.5, 0.1);
-        expect(maxJump(xs(model, false), flat), `grab ${grab}, finger at ${finger}`).toBe(0);
-      }
-      model.release(true, 0.2);
-      const tap = new PageFlipModel();
-      tap.release(true, 0);
-      for (let frames = 0; tap.advance(tick); frames++) {
-        expect(model.advance(tick)).toBe(true);
-        expect(maxJump(xs(model, false), xs(tap, false)), `grab ${grab}, frame ${frames}`).toBe(0);
+      model.beginDrag(backward, 0);
+      for (const distance of [0.02, 0.05, 0.1, 0.2, 0.35, 0.5, 0.7, 0.9]) {
+        model.moveDrag(distance, distance);
+        const edge = xs(model, backward)[FLIP_POINTS - 1]!;
+        // A forward sheet leaves the outer edge of the page, a backward one the spine.
+        expect(backward ? edge : 1 - edge, `backward=${backward}, finger ${distance}`).toBeCloseTo(
+          distance,
+          3,
+        );
       }
     }
   });
@@ -93,8 +75,8 @@ describe('PageFlipModel', () => {
 
   it('lands the free edge after the sheet when a drag falls back', () => {
     const model = new PageFlipModel();
-    model.beginDrag(0.9, 0.5, 0);
-    model.moveDrag(0.3, 0.5, 0.2);
+    model.beginDrag(false, 0);
+    model.moveDrag(0.6, 0.2);
     model.release(false, 0.2);
     let edgeWhenLanded = -1;
     for (let frames = 0; model.advance(tick); frames++) {
@@ -133,9 +115,8 @@ describe('PageFlipModel', () => {
 
   it('shows a backward sheet from the first move of its drag', () => {
     const model = new PageFlipModel();
-    model.beginDrag(1, 0.5, 0);
-    expect(model.frame(out, true)).toBe(false);
-    model.moveDrag(FLIP_MIN_PRESSED_EDGE_X - (1 + FLIP_MIN_PRESSED_EDGE_X) * 0.05, 0.5, 0.016);
+    model.beginDrag(true, 0);
+    model.moveDrag(0.02, 0.016);
     expect(model.frame(out, true)).toBe(true);
   });
 
@@ -150,10 +131,8 @@ describe('PageFlipModel', () => {
   it('unwinds a drag cancelled past the fold without a jump', () => {
     for (const backward of [false, true]) {
       const model = new PageFlipModel();
-      const edge = FLIP_MIN_PRESSED_EDGE_X;
-      const start = backward ? 1 : 0.9;
-      model.beginDrag(start, 0.5, 0);
-      model.moveDrag(backward ? edge - (1 + edge) * 0.4 : start - 0.95, 0.5, 0.2);
+      model.beginDrag(backward, 0);
+      model.moveDrag(backward ? 0.4 : 0.95, 0.2);
       let previous = xs(model, backward);
       model.release(false, 0.2);
       let frames = 0;

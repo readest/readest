@@ -39,6 +39,27 @@ history or relocation events. Theme changes, reflow, backgrounding, and owner
 changes invalidate cached pixels; a reader-state write that changes no field
 does not.
 
+## Following a finger
+
+A dragged page's edge moves on screen exactly as far as the finger has since it
+touched down, measured at the height where it touched down, so the two keep the
+same speed. The edge is the leaf's free edge, with one exception: a single
+curled page coming back keeps its free edge off the page for most of the way,
+so the outline of its roll is what follows the finger there. Page Flip's edge
+leaves the outer side of the page going forward and comes in from the spine
+going back.
+
+A tilted fold and the camera also carry lifted paper up the page, so the point
+of the edge followed is the one that shows at that height, not the one that lay
+there. Perspective and the paper's bend make the pose for that a nonlinear
+function of the finger's distance, found by bisection: `curlFollowing` and
+`PageFlipModel.hold` in TypeScript, `NativePaperMesh.following` and
+`PageFlipModel` in Kotlin and Swift. Change them together. The curl's tilt is
+eased in over the first half leaf, or the far corner would jump well ahead of
+the finger. Whether a release turns the page still depends on the finger's
+distance and speed, not on the pose. On Android and iOS a released curl leaves
+at the finger's speed and gathers pace; a tapped one turns evenly.
+
 ## iOS
 
 iOS keeps the same commands and page identities. `WKWebView.takeSnapshot`
