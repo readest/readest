@@ -30,6 +30,7 @@ vi.mock('@/store/readerStore', () => ({
     getView: () => null,
     getViewSettings: () => ({
       defaultFontSize: 16,
+      minimumFontSize: 8,
       lineHeight: 1.6,
       gapPercent: 5,
     }),

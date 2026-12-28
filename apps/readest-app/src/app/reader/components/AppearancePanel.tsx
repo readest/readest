@@ -78,7 +78,7 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
         })}
       </div>
       {!isFixedLayout && (
-        <div className='flex flex-col gap-3 px-4'>
+        <div className='flex flex-col gap-4 px-4'>
           <TextSettings bookKey={bookKey} />
         </div>
       )}

@@ -119,3 +119,14 @@ it('leaves the arrow keys to the font list', async () => {
   expect(fonts.contains(document.activeElement)).toBe(true);
   expect(document.activeElement).not.toBe(first);
 });
+
+// The words at their ends are cut off by the knob in a narrow one.
+it.each([
+  ['side by side on a phone', 390, true],
+  ['on rows of their own on a narrow one', 320, false],
+])('sets Page Margin and Line Spacing %s', async (_name, width, sideBySide) => {
+  await page.viewport(width, 844);
+  render(footer(fontPanel()));
+  const top = (name: string) => screen.getByRole('slider', { name }).getBoundingClientRect().top;
+  expect(top('Page Margin') === top('Line Spacing')).toBe(sideBySide);
+});

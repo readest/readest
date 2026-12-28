@@ -17,6 +17,9 @@ interface SliderProps {
   minClassName?: string;
   maxClassName?: string;
   bubbleClassName?: string;
+  // A tap on either end moves the value one step, instead of jumping there.
+  stepEnds?: boolean;
+  disabled?: boolean;
   onChange?: (value: number) => void;
   valueToPosition?: (value: number, min: number, max: number) => number;
   positionToValue?: (position: number, min: number, max: number) => number;
@@ -39,6 +42,8 @@ const Slider: React.FC<SliderProps> = ({
   minClassName = '',
   maxClassName = '',
   bubbleClassName = '',
+  stepEnds = false,
+  disabled = false,
   onChange,
   valueToPosition,
   positionToValue,
@@ -50,20 +55,19 @@ const Slider: React.FC<SliderProps> = ({
     return ((val - minVal) / (maxVal - minVal)) * 100;
   };
 
-  const defaultPositionToValue = (pos: number, minVal: number, maxVal: number) => {
-    return minVal + (pos / 100) * (maxVal - minVal);
-  };
-
   const valueToPos = valueToPosition || defaultValueToPosition;
-  const posToValue = positionToValue || defaultPositionToValue;
 
-  const handleChange = (e: React.ChangeEvent) => {
-    const position = parseInt((e.target as HTMLInputElement).value, 10);
-    const newValue = Math.round(posToValue(position, min, max) / step) * step;
+  const changeValue = (target: number) => {
+    const newValue = Math.round(target / step) * step;
     setValue(newValue);
     if (onChange) {
       onChange(newValue);
     }
+  };
+
+  const handleChange = (e: React.ChangeEvent) => {
+    const input = parseFloat((e.target as HTMLInputElement).value);
+    changeValue(positionToValue ? positionToValue(input, min, max) : input);
   };
 
   // Follows initialValue during render rather than in an effect, so a new
@@ -98,7 +102,10 @@ const Slider: React.FC<SliderProps> = ({
   // document loads, and the panels are mounted before that. The input mirrored
   // and the visuals did not, so the thumb ran away from the drag (#6157).
   return (
-    <div aria-label={label} className={`slider bg-base-200 mx-auto w-full rounded-xl ${className}`}>
+    <div
+      aria-label={label}
+      className={`slider bg-base-200 mx-auto w-full rounded-full ${disabled ? 'opacity-50' : ''} ${className}`}
+    >
       <div className='relative' style={{ height: `${heightPx}px` }}>
         {/* Background track */}
         <div className='bg-base-300/40 absolute h-full w-full rounded-full'></div>
@@ -137,19 +144,41 @@ const Slider: React.FC<SliderProps> = ({
         </div>
         <input
           type='range'
-          min={0}
-          max={100}
+          // In values, so that an arrow key moves one step. With a scale of its own, in percent.
+          min={positionToValue ? 0 : min}
+          max={positionToValue ? 100 : max}
           step={step}
-          value={percentage}
+          value={positionToValue ? percentage : value}
           className='slider-input absolute inset-0 h-full min-h-12 w-full cursor-pointer opacity-0'
+          disabled={disabled}
           onChange={handleChange}
           aria-label={label}
           aria-valuemin={min}
           aria-valuemax={max}
           aria-valuenow={value}
-          aria-valuetext={`${value}`}
+          aria-valuetext={bubbleLabel || `${value}`}
           aria-orientation='horizontal'
         />
+        {/* Over the input, and never over the thumb, which stays free to drag.
+            Not buttons: the arrow keys of the reader's bars stop at those, and
+            keyboards and screen readers step the input itself. */}
+        {stepEnds &&
+          !disabled &&
+          [-1, 1].map((direction) => (
+            <div
+              key={direction}
+              aria-hidden='true'
+              className={`absolute inset-y-0 touch-manipulation ${direction < 0 ? 'start-0' : 'end-0'}`}
+              style={{
+                width: `min(${heightPx * 1.5}px, calc((100% - ${heightPx}px) * ${(direction < 0 ? percentage : 100 - percentage) / 100}))`,
+              }}
+              onClick={() =>
+                changeValue(
+                  direction < 0 ? Math.max(min, value - step) : Math.min(max, value + step),
+                )
+              }
+            />
+          ))}
       </div>
     </div>
   );
