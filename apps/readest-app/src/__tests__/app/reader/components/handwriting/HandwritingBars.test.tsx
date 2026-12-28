@@ -99,15 +99,21 @@ describe('drawing tools', () => {
     expect(props.onSelectWidth).toHaveBeenCalledWith(0.012);
   });
 
+  const COLORS = Array(3).fill('Ink Color');
   it.each([
-    ['black and white e-ink, which has no colors', { isEink: true, isColorEink: false }, 0, 1],
-    ['color e-ink', { isEink: true, isColorEink: true }, 3, 2],
-    ['a screen', { isEink: false, isColorEink: false }, 3, 2],
-  ])('has one line between each two groups on %s', (_on, look, colors, lines) => {
+    ['black and white e-ink, which has no colors', { isEink: true, isColorEink: false }, ['|']],
+    ['color e-ink', { isEink: true, isColorEink: true }, ['|', ...COLORS, '|']],
+    ['a screen', { isEink: false, isColorEink: false }, ['|', ...COLORS, '|']],
+  ])('has one line between each two groups on %s', (_on, look, between) => {
     h.look = look;
     render(<HandwritingTools {...toolProps()} />);
-    expect(screen.queryAllByRole('button', { name: 'Ink Color' })).toHaveLength(colors);
-    expect(screen.getByRole('toolbar').querySelectorAll(':scope > span')).toHaveLength(lines);
+    const row = [...screen.getByRole('toolbar').children].map(
+      (part) => part.getAttribute('aria-label')?.replace(/ \d$/, '') ?? '|',
+    );
+    expect(row.slice(row.indexOf('Select') + 1)).toEqual([
+      ...between,
+      ...Array(3).fill('Pen Size'),
+    ]);
   });
 
   it('keeps the color in use at hand, whichever it is', () => {
