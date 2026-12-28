@@ -5,7 +5,7 @@
  * rows are `w-full overflow-hidden`, so a shrink-to-fit menu collapses to 0px.
  */
 
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, onTestFinished, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 import { page } from 'vitest/browser';
 
@@ -106,6 +106,58 @@ describe('FontDropdown font search', () => {
     expect(document.body.textContent).toContain('No search results found');
   });
 
+  it.each(['ltr', 'rtl'])('lines its icon and text up with the fonts in %s', async (dir) => {
+    render(
+      <div dir={dir} style={{ padding: 400 }}>
+        <FontDropdown
+          family='serif'
+          selected='Lora'
+          options={fonts(Array.from({ length: 10 }, (_, i) => (i ? `Font ${i}` : 'Lora')))}
+          onSelect={() => {}}
+          onGetFontFamily={(option) => option}
+        />
+      </div>,
+    );
+    await page.elementLocator(document.querySelector('button.btn')!).click();
+    const input = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const font = document.querySelector('[aria-label="Lora"]')!;
+    const start = (el: Element) => {
+      const { left, right } = el.getBoundingClientRect();
+      const { paddingInlineStart, borderInlineStartWidth } = getComputedStyle(el);
+      const inset = parseFloat(paddingInlineStart) + parseFloat(borderInlineStartWidth);
+      return dir === 'rtl' ? right - inset : left + inset;
+    };
+    // The placeholder and the typed text start where the names do.
+    expect(start(input)).toBe(start(font.querySelector('[title]')!));
+    expect(start(input.parentElement!.querySelector('svg')!)).toBe(
+      start(font.querySelector('svg')!),
+    );
+    expect(getComputedStyle(input).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  });
+
+  it.each([false, true])('shows on its icon that it has the focus, e-ink: %s', async (eink) => {
+    if (eink) document.documentElement.setAttribute('data-eink', 'true');
+    onTestFinished(() => document.documentElement.removeAttribute('data-eink'));
+    render(
+      <FontDropdown
+        selected='Font 1'
+        options={fonts(Array.from({ length: 10 }, (_, i) => `Font ${i + 1}`))}
+        onSelect={() => {}}
+        onGetFontFamily={(option) => option}
+      />,
+    );
+    const input = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    // The icon is an unseen square and the magnifying glass.
+    const strokes = () =>
+      Array.from(input.parentElement!.querySelectorAll('svg path'), (path) => {
+        return getComputedStyle(path).strokeWidth;
+      });
+    document.querySelector<HTMLElement>('button.btn')!.focus();
+    expect(strokes()).toEqual(['0px', '0px']);
+    input.focus();
+    expect(strokes()).toEqual(['0px', '1px']);
+  });
+
   it('has no search field when every font fits', async () => {
     renderDropdown();
     await page.elementLocator(document.querySelector('button.btn')!).click();
@@ -158,12 +210,30 @@ describe('FontDropdown Override Book Font entry', () => {
 
   it('is set apart from the fonts by a separator', async () => {
     const menu = await openMenu({ checked: false, disabled: false, onToggle: () => {} });
-    const separator = menu.querySelector('hr')!.getBoundingClientRect();
+    const separator = menu.querySelector('hr:last-of-type')!.getBoundingClientRect();
     const systemFonts = menu.querySelector('[aria-haspopup=listbox]')!.getBoundingClientRect();
     const entry = menu.querySelector('[role=checkbox]')!.getBoundingClientRect();
     expect(separator.top).toBeGreaterThan(systemFonts.bottom);
     expect(separator.bottom).toBeLessThan(entry.top);
     expect(separator.width).toBe(entry.width);
+  });
+
+  it.each([false, true])('has the same separator as the search field, e-ink: %s', async (eink) => {
+    if (eink) document.documentElement.setAttribute('data-eink', 'true');
+    onTestFinished(() => document.documentElement.removeAttribute('data-eink'));
+    const menu = await openMenu({ checked: false, disabled: false, onToggle: () => {} });
+    const look = (line: Element) => {
+      const { left, width, top, bottom } = line.getBoundingClientRect();
+      const above = top - line.previousElementSibling!.getBoundingClientRect().bottom;
+      const below = line.nextElementSibling!.getBoundingClientRect().top - bottom;
+      return { left, width, above, below, border: getComputedStyle(line).borderTop };
+    };
+    const lines = Array.from(menu.querySelectorAll('hr'), look);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toEqual(lines[1]);
+    // Nothing else draws a line under the field.
+    const field = menu.querySelector('input')!.parentElement!;
+    expect(getComputedStyle(field).borderBottomWidth).toBe('0px');
   });
 
   it('keeps the menu open while it is used', async () => {
