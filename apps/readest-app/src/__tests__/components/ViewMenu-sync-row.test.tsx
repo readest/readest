@@ -138,6 +138,23 @@ describe('ViewMenu sync row (issue #5910)', () => {
     expect(screen.getByText('Synced via {{provider}}')).toBeTruthy();
   });
 
+  // #9822: the menu is as wide as its widest row, often this one, and "Syncing…" is shorter.
+  it('keeps its size when a sync starts, also without a tap', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(294);
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(68);
+    const { rerender } = render(<ViewMenu bookKey='book-1' />);
+
+    mockSyncStatus = { ...mockSyncStatus, syncing: true, label: 'Syncing…' };
+    rerender(<ViewMenu bookKey='book-1' />);
+
+    const row = screen.getByText('Syncing…').closest<HTMLElement>('[style*="min-height"]');
+    // Up to the screen's width: a phone can be turned while the menu is open.
+    expect(row?.style.minWidth).toBe('min(294px, 100vw - 52px)');
+    expect(row?.style.minHeight).toBe('68px');
+    width.mockRestore();
+    height.mockRestore();
+  });
+
   it('syncs every selected provider on tap, not just Readest Cloud', () => {
     render(<ViewMenu bookKey='book-1' />);
 

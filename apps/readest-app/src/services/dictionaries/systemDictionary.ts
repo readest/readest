@@ -132,7 +132,7 @@ export const invokeSystemDictionary = async (
   word: string,
   anchor?: SystemDictionaryAnchor,
 ): Promise<boolean> => {
-  const trimmed = word.trim();
+  const trimmed = word.replace(/\u00AD/g, '').trim();
   if (!trimmed) return false;
   if (!isTauriAppPlatform()) return false;
 
