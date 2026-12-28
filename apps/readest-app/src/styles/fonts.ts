@@ -86,7 +86,7 @@ type FontSettings = Pick<
 /** The CSS and attributes of a chapter that can name a font. */
 export const getNamedFonts = (document: Document) => {
   const names = Array.from(
-    document.querySelectorAll('[style*="font" i], [face], [font-family]'),
+    document.querySelectorAll('[style*="font" i], [style*="--"], [face], [font-family]'),
     (element) => ['style', 'face', 'font-family'].map((name) => element.getAttribute(name)).join(),
   );
   const readSheet = (sheet: CSSStyleSheet | CSSGroupingRule) => {

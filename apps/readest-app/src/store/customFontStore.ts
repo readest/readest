@@ -93,7 +93,7 @@ interface FontStoreState {
   loadUsedFonts: (
     envConfig: EnvConfigType,
     viewSettings: ViewSettings,
-    chapter?: Document,
+    ...chapters: Document[]
   ) => Promise<void>;
   unloadFont: (fontId: string) => boolean;
   unloadAllFonts: () => void;
@@ -401,7 +401,7 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
     return await get().loadFonts(envConfig, fontIds);
   },
 
-  loadUsedFonts: async (envConfig, viewSettings, chapter) => {
+  loadUsedFonts: async (envConfig, viewSettings, ...chapters) => {
     const unread = get()
       .getAvailableFonts()
       .filter((font) => !font.loaded && !font.unavailable && !font.error);
@@ -412,13 +412,13 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
     // The font lists go on with these (buildFontFamilyLists).
     selected.push(...SERIF_FONTS, ...SANS_SERIF_FONTS, ...MONOSPACE_FONTS, ...FALLBACK_FONTS);
     selected.push(...CJK_SERIF_FONTS, ...CJK_SANS_SERIF_FONTS);
-    const named = [chapter && getNamedFonts(chapter), userStylesheet, userUIStylesheet]
+    const named = [...chapters.map(getNamedFonts), userStylesheet, userUIStylesheet]
       .join()
       .toLowerCase();
     const used = unread
       .filter((font) => {
-        const family = createFontFamily(font.family || font.name);
-        return selected.includes(family) || named.includes(family.toLowerCase());
+        const family = createFontFamily(font.family || font.name).toLowerCase();
+        return selected.some((name) => name?.toLowerCase() === family) || named.includes(family);
       })
       .map((font) => font.id);
     if (used.length) await get().loadFonts(envConfig, used);

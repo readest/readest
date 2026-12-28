@@ -604,6 +604,11 @@ describe('customFontStore', () => {
       ['a font element', '', '<font face="book css">Text</font>'],
       ['an SVG', '', '<svg><text font-family="Book Css">Text</text></svg>'],
       ['a variable', ':root { --body: "Book Css" } p { font-family: var(--body) }', ''],
+      [
+        'an inline variable',
+        'p { font-family: var(--body) }',
+        '<div style="--body: \'Book Css\'"><p>Text</p></div>',
+      ],
       ['a font shorthand', '@media all { p { font: 1em "Book Css", serif } }', ''],
     ])('the app reads a font that %s names', async (_place, css, body) => {
       await open('tauri');
@@ -622,9 +627,12 @@ describe('customFontStore', () => {
       expect(read).toEqual(['Book Css']);
     });
 
-    test('the app reads an imported font that every font list ends with', async () => {
-      const [name] = FALLBACK_FONTS;
-      families.push(name!);
+    // CSS doesn't tell the case of a family name apart.
+    test.each([
+      FALLBACK_FONTS[0]!,
+      FALLBACK_FONTS[0]!.toLowerCase(),
+    ])('the app reads an imported font that every font list ends with: %s', async (name) => {
+      families.push(name);
       await open('tauri');
       families.pop();
       expect(read).toContain(name);

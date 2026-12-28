@@ -29,6 +29,8 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
       // The sections `renderer.getContents()` lists, when a test sets them.
       rendererState: {
         contents: null as { doc: Document; index: number }[] | null,
+        // Holds the pages of a fixed-layout book, when a test sets it.
+        shadowRoot: null as Element | null,
         setStyles: vi.fn(),
       },
       viewSettings,
@@ -80,6 +82,7 @@ vi.mock('@/types/view', () => ({
       renderer: new Proxy(() => anyCall, {
         get: (_, key) => {
           if (key === 'setStyles') return rendererState.setStyles;
+          if (key === 'shadowRoot') return rendererState.shadowRoot;
           if (key !== 'getContents' || !rendererState.contents) return anyCall;
           return () => rendererState.contents;
         },
@@ -289,16 +292,53 @@ it('asks for the imported fonts it uses again once there are more or the setting
   const asked = fontState.loadUsedFonts.mock.calls;
 
   asked.length = 0;
+  const doc = document.implementation.createHTMLDocument();
+  rendererState.contents = [{ doc, index: 0 }];
   fontState.fonts = [{}];
   rerender(<FoliateViewer {...props} />);
   expect(asked).toHaveLength(1);
+  // An open chapter can name the font that was just imported.
+  expect(asked[0]![2]).toBe(doc);
   viewSettings.serifFont = 'Imported Serif';
   rerender(<FoliateViewer {...props} />);
   expect(asked).toHaveLength(2);
   expect(asked[1]![1]).toMatchObject({ serifFont: 'Imported Serif' });
   rerender(<FoliateViewer {...props} />);
   expect(asked).toHaveLength(2);
+  rendererState.contents = null;
   delete envState.appService;
+});
+
+// A fixed-layout book keeps the pages beside the one on screen, hidden. They
+// don't load again when they are shown.
+it('mounts a font in the hidden pages of a fixed-layout book once it is read', async () => {
+  const props = {
+    bookKey: 'test-book',
+    bookDoc: { metadata: {}, rendition: { layout: 'pre-paginated' } },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  rendererState.setStyles.mockClear();
+  const { rerender } = render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(rendererState.setStyles).toHaveBeenCalled());
+
+  const pages = document.createElement('div');
+  pages.append(document.createElement('iframe'), document.createElement('iframe'));
+  document.body.append(pages);
+  const [shown, hidden] = Array.from(pages.children, (page) => {
+    return (page as HTMLIFrameElement).contentDocument!;
+  });
+  rendererState.shadowRoot = pages;
+  rendererState.contents = [{ doc: shown!, index: 0 }];
+  fontState.getLoadedFonts = () => [{ id: 'fxl', path: '/f.ttf', name: 'F', blobUrl: 'blob:f' }];
+  rerender(<FoliateViewer {...props} />);
+  expect(shown!.getElementById('custom-font-fxl')).not.toBeNull();
+  expect(hidden!.getElementById('custom-font-fxl')).not.toBeNull();
+  fontState.getLoadedFonts = () => [];
+  rendererState.contents = null;
+  rendererState.shadowRoot = null;
+  pages.remove();
 });
 
 // The paginator takes the page color off the body once the load handlers are

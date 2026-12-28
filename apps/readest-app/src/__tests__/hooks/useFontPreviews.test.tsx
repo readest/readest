@@ -73,7 +73,8 @@ it('does not reload the previews when a font is loaded for a book', async () => 
   await act(async () => {
     useCustomFontStore.getState().updateFont('ab/Song.ttf', { loaded: true, blobUrl: 'blob:1' });
   });
-  expect(styles()).toEqual([style]);
+  expect(styles()).toHaveLength(1);
+  expect(styles()[0]).toBe(style);
 
   await act(async () => {
     useCustomFontStore.getState().updateFont('ef/Cloud.ttf', { unavailable: undefined });
