@@ -272,6 +272,8 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
   // so a cancel returns to it even after the next drag has started.
   const leftZoomedPageRef = useRef<EdgeTurn | null>(null);
   const programmaticTurnsInFlightRef = useRef(new Set<symbol>());
+  // Swipes the finger has let go of that are still turning.
+  const releasedDragsRef = useRef(0);
   const schedulePreparedCaptureRef = useRef<(() => void) | null>(null);
   const cancelPreparedCaptureScheduleRef = useRef<(() => void) | null>(null);
   // Whether the current touch gesture is claimed by another interaction and
@@ -629,6 +631,8 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     let prepareNotBefore = 0;
     let cleanedUp = false;
     let pixelsChangedMidTurn = false;
+    const isTurnInFlight = () =>
+      programmaticTurnsInFlightRef.current.size > 0 || releasedDragsRef.current > 0;
     const cancelPreparedCaptureSchedule = () => {
       if (prepareTimer !== null) clearTimeout(prepareTimer);
       if (prepareRaf) cancelAnimationFrame(prepareRaf);
@@ -670,7 +674,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
             schedulePreparedCapture(PREPARED_CAPTURE_DELAY_MS);
             return;
           }
-          if (pixelsChangedMidTurn && programmaticTurnsInFlightRef.current.size === 0) {
+          if (pixelsChangedMidTurn && !isTurnInFlight()) {
             pixelsChangedMidTurn = false;
             invalidatePagePixels();
             controller.invalidatePreparedCapture();
@@ -940,13 +944,11 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     // The pinned image moved, zoomed or closed, and the kept pages show it (#9843).
-    // It can still glide while a tap or key turns the page, which would cut off
-    // that turn's capture.
+    // It can still glide while the page turns, which would cut off that turn's
+    // capture.
     const handlePinnedImageChanged = (event: CustomEvent) => {
       if (event.detail?.bookKey !== bookKey) return;
-      handlePixelsChanged(
-        isLayeredTurnTouchActive(bookKey) || programmaticTurnsInFlightRef.current.size > 0,
-      );
+      handlePixelsChanged(isLayeredTurnTouchActive(bookKey) || isTurnInFlight());
     };
     eventDispatcher.on('pinned-image-changed', handlePinnedImageChanged);
     schedulePreparedCapture();
@@ -1110,8 +1112,10 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     if (leftZoomedPageRef.current === edgeTurn) leftZoomedPageRef.current = null;
   };
   const afterDrag = (state: DragState, ending: Promise<void>) => {
+    releasedDragsRef.current += 1;
     ending
       .finally(() => {
+        releasedDragsRef.current -= 1;
         forgetEdgeTurn(state);
         schedulePreparedCaptureRef.current?.();
       })

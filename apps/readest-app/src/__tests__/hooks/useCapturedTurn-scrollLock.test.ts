@@ -355,6 +355,41 @@ describe('useCapturedTurn scroll-lock gate', () => {
     }
   });
 
+  // A quick swipe is over before its pages are captured, so the finger no
+  // longer holds the glide back.
+  test('lets a released swipe finish while the pinned image glides', async () => {
+    vi.useFakeTimers();
+    const view = makeView();
+    const { unmount } = renderHook(() => useCapturedTurn('book-1', { current: view }));
+    const glide = () => eventDispatcher.dispatch('pinned-image-changed', { bookKey: 'book-1' });
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      let finish = () => {};
+      h.controller.endDrag.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)));
+      dispatchTouchInterceptors('book-1', detail('start', 0, 0, 0, 500));
+      dispatchTouchInterceptors('book-1', detail('move', -60, 0, 16, 500));
+      dispatchTouchInterceptors('book-1', detail('end', -240, 0, 32, 500));
+      endLayeredTurnTouch('book-1');
+      expect(h.controller.endDrag).toHaveBeenCalledOnce();
+      h.controller.invalidatePreparedCapture.mockClear();
+      glide();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(h.controller.invalidatePreparedCapture).not.toHaveBeenCalled();
+
+      finish();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(h.controller.invalidatePreparedCapture).toHaveBeenCalledOnce();
+    } finally {
+      unmount();
+    }
+  });
+
   test("takes the pages' pictures again when this book's pinned image changed (#9843)", () => {
     renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
     h.controller.invalidatePreparedCapture.mockClear();
