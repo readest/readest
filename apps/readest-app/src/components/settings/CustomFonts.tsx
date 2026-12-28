@@ -396,6 +396,8 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
                   style={{
                     fontFamily: getFontNameFamily(family.name, 'sans-serif'),
                     fontWeight: 400,
+                    // Asks for the previews of the cards in view only.
+                    contentVisibility: 'auto',
                   }}
                   className='text-base-content line-clamp-1 break-all'
                 >

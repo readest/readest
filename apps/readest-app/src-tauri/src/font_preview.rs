@@ -62,8 +62,8 @@ const TABLES: [u32; 20] = [
     tag::STAT,
 ];
 
-/// A menu asks for many previews at once, and one can take as much memory as its
-/// font file: `CFF` outlines are read whole.
+/// A page asks for many previews at once, and one can take as much memory as its
+/// font file: `CFF` outlines and packed fonts are read whole.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 pub fn handle<R: Runtime>(
@@ -105,7 +105,6 @@ fn read_preview<R: Runtime>(app: &AppHandle<R>, request: &Request<Vec<u8>>) -> R
     let path = decode(uri.path().trim_start_matches('/'));
     let text = decode(uri.query().unwrap_or("").trim_start_matches("text="));
     let path = ensure_path_allowed(app, &path)?;
-    let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     create_preview(&path, &text).with_context(|| format!("no preview of {path:?}"))
 }
 
@@ -117,7 +116,9 @@ fn create_preview(path: &Path, text: &str) -> Result<Vec<u8>> {
     // The tables are listed at the start, in 16 bytes each.
     let mut start = Vec::new();
     (&mut file).take(4096).read_to_end(&mut start)?;
+    let one_at_a_time = || ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     if start.starts_with(b"wOF") {
+        let _guard = one_at_a_time();
         let data = std::fs::read(path)?;
         let mut directory = Directory::new();
         let packed = ReadScope::new(&data)
@@ -131,7 +132,12 @@ fn create_preview(path: &Path, text: &str) -> Result<Vec<u8>> {
         }
         return Source(Cursor::new(unpacked), directory).preview(packed.sfnt_version(), text);
     }
-    Source(file, read_directory(&start)?).preview(u32_at(&start, 0)?, text)
+    let directory = read_directory(&start)?;
+    let is_read_whole = [tag::CFF, tag::CFF2]
+        .iter()
+        .any(|tag| directory.contains_key(tag));
+    let _guard = is_read_whole.then(one_at_a_time);
+    Source(file, directory).preview(u32_at(&start, 0)?, text)
 }
 
 fn read_directory(start: &[u8]) -> Result<Directory> {

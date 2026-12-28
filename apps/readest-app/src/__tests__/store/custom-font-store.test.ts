@@ -25,6 +25,7 @@ vi.mock('@/utils/misc', async () => {
 
 import { useCustomFontStore, migrateLegacyFonts } from '@/store/customFontStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { FALLBACK_FONTS } from '@/services/constants';
 import { CustomFont } from '@/styles/fonts';
 import { ViewSettings } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
@@ -596,6 +597,50 @@ describe('customFontStore', () => {
       await load();
       expect(read).toEqual(['Book Css']);
       expect(useCustomFontStore.getState().isFontLoaded('Book Css')).toBe(true);
+    });
+
+    test.each([
+      ['a style sheet that another one imports', '@import', ''],
+      ['a font element', '', '<font face="book css">Text</font>'],
+      ['an SVG', '', '<svg><text font-family="Book Css">Text</text></svg>'],
+      ['a variable', ':root { --body: "Book Css" } p { font-family: var(--body) }', ''],
+      ['a font shorthand', '@media all { p { font: 1em "Book Css", serif } }', ''],
+    ])('the app reads a font that %s names', async (_place, css, body) => {
+      await open('tauri');
+      read.length = 0;
+      const doc = document.implementation.createHTMLDocument();
+      doc.body.innerHTML = body;
+      const readSheet = (text: string) => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(text);
+        return sheet;
+      };
+      const imported = { styleSheet: readSheet('p { font-family: "Book Css" }') };
+      const sheet = css === '@import' ? { cssRules: [imported] } : readSheet(css);
+      Object.defineProperty(doc, 'styleSheets', { value: [sheet] });
+      await useCustomFontStore.getState().loadUsedFonts(envConfig, globalViewSettings, doc);
+      expect(read).toEqual(['Book Css']);
+    });
+
+    test('the app reads an imported font that every font list ends with', async () => {
+      const [name] = FALLBACK_FONTS;
+      families.push(name!);
+      await open('tauri');
+      families.pop();
+      expect(read).toContain(name);
+    });
+
+    test('whoever asks for a font that is being read gets it too', async () => {
+      await open('tauri');
+      read.length = 0;
+      const { loadUsedFonts, loadFont, isFontLoaded } = useCustomFontStore.getState();
+      const first = loadUsedFonts(envConfig, globalViewSettings, createChapter());
+      // Such as a footnote opened meanwhile, or a download that has just ended.
+      await loadUsedFonts(envConfig, globalViewSettings, createChapter());
+      expect(isFontLoaded('Book Css')).toBe(true);
+      await first;
+      await Promise.all([loadFont(envConfig, 'Unused'), loadFont(envConfig, 'Unused')]);
+      expect(read).toEqual(['Book Css', 'Unused']);
     });
 
     test('a font that cannot be read is not tried again for every chapter', async () => {

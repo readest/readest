@@ -1,5 +1,13 @@
 import { create } from 'zustand';
 import { EnvConfigType, isTauriAppPlatform } from '@/services/environment';
+import {
+  CJK_SANS_SERIF_FONTS,
+  CJK_SERIF_FONTS,
+  FALLBACK_FONTS,
+  MONOSPACE_FONTS,
+  SANS_SERIF_FONTS,
+  SERIF_FONTS,
+} from '@/services/constants';
 import type { ViewSettings } from '@/types/book';
 import type { AppService } from '@/types/system';
 import {
@@ -129,7 +137,7 @@ const keepListedFonts = (loaded: CustomFont[], folderFonts: FontStoreState['fold
 // What is being read right now, so nothing is read twice at once.
 const scanningFolders = new Set<string>();
 const loadingFolderFonts = new Set<string>();
-const loadingUsedFonts = new Set<string>();
+const loadingFonts = new Map<string, Promise<CustomFont>>();
 
 export const useCustomFontStore = create<FontStoreState>((set, get) => ({
   fonts: [],
@@ -330,38 +338,43 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
       return font;
     }
 
-    try {
-      get().updateFont(fontId, {
-        loaded: false,
-        error: undefined,
-      });
+    const read = async () => {
+      try {
+        const appService = await envConfig.getAppService();
+        get().updateFont(fontId, {
+          loaded: false,
+          error: undefined,
+        });
 
-      const appService = await envConfig.getAppService();
-      const fontFile = await appService.openFile(font.path, 'Fonts');
+        const fontFile = await appService.openFile(font.path, 'Fonts');
 
-      const format = getFontFormat(font.path);
-      const mimeType = getMimeType(format);
-      const blob = new Blob([await readAndClose(fontFile)], { type: mimeType });
-      const blobUrl = URL.createObjectURL(blob);
+        const format = getFontFormat(font.path);
+        const mimeType = getMimeType(format);
+        const blob = new Blob([await readAndClose(fontFile)], { type: mimeType });
+        const blobUrl = URL.createObjectURL(blob);
 
-      get().updateFont(fontId, {
-        blobUrl,
-        loaded: true,
-        error: undefined,
-      });
+        get().updateFont(fontId, {
+          blobUrl,
+          loaded: true,
+          error: undefined,
+        });
 
-      const updatedFont = get().getFont(fontId)!;
-      return updatedFont;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      get().updateFont(fontId, {
-        loaded: false,
-        error: errorMessage,
-        blobUrl: undefined,
-      });
+        const updatedFont = get().getFont(fontId)!;
+        return updatedFont;
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        get().updateFont(fontId, {
+          loaded: false,
+          error: errorMessage,
+          blobUrl: undefined,
+        });
 
-      throw error;
-    }
+        throw error;
+      }
+    };
+    const loading = loadingFonts.get(font.path) ?? read();
+    loadingFonts.set(font.path, loading);
+    return loading.finally(() => loadingFonts.delete(font.path));
   },
 
   loadFonts: async (envConfig, fontIds) => {
@@ -396,6 +409,9 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
     const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
     const { fallbackFonts = [], userStylesheet, userUIStylesheet } = viewSettings;
     const selected = [serifFont, sansSerifFont, monospaceFont, defaultCJKFont, ...fallbackFonts];
+    // The font lists go on with these (buildFontFamilyLists).
+    selected.push(...SERIF_FONTS, ...SANS_SERIF_FONTS, ...MONOSPACE_FONTS, ...FALLBACK_FONTS);
+    selected.push(...CJK_SERIF_FONTS, ...CJK_SANS_SERIF_FONTS);
     const named = [chapter && getNamedFonts(chapter), userStylesheet, userUIStylesheet]
       .join()
       .toLowerCase();
@@ -404,12 +420,8 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
         const family = createFontFamily(font.family || font.name);
         return selected.includes(family) || named.includes(family.toLowerCase());
       })
-      .map((font) => font.id)
-      .filter((id) => !loadingUsedFonts.has(id));
-    if (!used.length) return;
-    used.forEach((id) => loadingUsedFonts.add(id));
-    await get().loadFonts(envConfig, used);
-    used.forEach((id) => loadingUsedFonts.delete(id));
+      .map((font) => font.id);
+    if (used.length) await get().loadFonts(envConfig, used);
   },
 
   unloadFont: (fontId) => {
