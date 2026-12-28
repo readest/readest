@@ -34,7 +34,11 @@ vi.mock('@/services/environment', () => ({
 }));
 
 import { addPluginListener } from '@tauri-apps/api/core';
-import { startAmbientLightUpdates, stopAmbientLightUpdates } from '@/utils/bridge';
+import {
+  getSystemColorScheme,
+  startAmbientLightUpdates,
+  stopAmbientLightUpdates,
+} from '@/utils/bridge';
 import { useThemeStore, loadDataTheme, initSystemThemeListener } from '@/store/themeStore';
 import type { AppService } from '@/types/system';
 import type { EnvConfigType } from '@/services/environment';
@@ -45,6 +49,7 @@ describe('themeStore', () => {
   beforeEach(() => {
     localStorage.clear();
     delete window.onNativeColorSchemeChange;
+    vi.mocked(getSystemColorScheme).mockResolvedValue({ colorScheme: 'light' });
     // Reset store to initial state
     useThemeStore.setState({
       themeMode: 'auto',
@@ -443,7 +448,12 @@ describe('themeStore', () => {
       expect(typeof window.onNativeColorSchemeChange).toBe('function');
     });
 
-    test('does not register the native callback on non-iOS platforms', () => {
+    test('registers window.onNativeColorSchemeChange on Android', () => {
+      initSystemThemeListener(makeAppService({ isAndroidApp: true }));
+      expect(typeof window.onNativeColorSchemeChange).toBe('function');
+    });
+
+    test('does not register the native callback on non-mobile platforms', () => {
       initSystemThemeListener(makeAppService({ isIOSApp: false }));
       expect(window.onNativeColorSchemeChange).toBeUndefined();
     });
@@ -466,6 +476,98 @@ describe('themeStore', () => {
       expect(useThemeStore.getState().systemIsDarkMode).toBe(false);
       expect(useThemeStore.getState().isDarkMode).toBe(false);
       expect(localStorage.getItem('systemIsDarkMode')).toBe('false');
+    });
+
+    test('reads the Android system color scheme from the native bridge', async () => {
+      vi.mocked(getSystemColorScheme).mockResolvedValue({ colorScheme: 'dark' });
+      useThemeStore.setState({
+        themeMode: 'auto',
+        readerThemeMode: 'auto',
+        systemIsDarkMode: false,
+        isDarkMode: false,
+      });
+
+      initSystemThemeListener(makeAppService({ isAndroidApp: true }));
+
+      await vi.waitFor(() => {
+        expect(useThemeStore.getState().systemIsDarkMode).toBe(true);
+        expect(useThemeStore.getState().isDarkMode).toBe(true);
+      });
+    });
+
+    test('refreshes the Android system color scheme when returning to the foreground', async () => {
+      useThemeStore.setState({
+        themeMode: 'auto',
+        readerThemeMode: 'auto',
+        systemIsDarkMode: false,
+        isDarkMode: false,
+      });
+      const callsBeforeInit = vi.mocked(getSystemColorScheme).mock.calls.length;
+      initSystemThemeListener(makeAppService({ isAndroidApp: true }));
+      await vi.waitFor(() => {
+        expect(vi.mocked(getSystemColorScheme).mock.calls.length).toBeGreaterThan(callsBeforeInit);
+      });
+
+      vi.mocked(getSystemColorScheme).mockResolvedValue({ colorScheme: 'dark' });
+      Object.defineProperty(document, 'visibilityState', {
+        value: 'visible',
+        configurable: true,
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+
+      await vi.waitFor(() => {
+        expect(useThemeStore.getState().systemIsDarkMode).toBe(true);
+        expect(useThemeStore.getState().isDarkMode).toBe(true);
+      });
+    });
+
+    test('does not change an explicit theme when the Android system scheme changes', () => {
+      useThemeStore.setState({
+        themeMode: 'dark',
+        readerThemeMode: 'dark',
+        systemIsDarkMode: false,
+        isDarkMode: true,
+      });
+      initSystemThemeListener(makeAppService({ isAndroidApp: true }));
+
+      window.onNativeColorSchemeChange!('light');
+
+      expect(useThemeStore.getState().systemIsDarkMode).toBe(false);
+      expect(useThemeStore.getState().isDarkMode).toBe(true);
+    });
+
+    test('falls back to the WebView media query when the native query fails', async () => {
+      vi.mocked(getSystemColorScheme).mockRejectedValueOnce(new Error('unsupported'));
+      const matchMedia = vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query) =>
+          ({
+            matches: true,
+            media: query,
+            onchange: null,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            addListener: vi.fn(),
+            removeListener: vi.fn(),
+            dispatchEvent: vi.fn(() => false),
+          }) as MediaQueryList,
+      );
+      useThemeStore.setState({
+        themeMode: 'auto',
+        readerThemeMode: 'auto',
+        systemIsDarkMode: false,
+        isDarkMode: false,
+      });
+
+      try {
+        initSystemThemeListener(makeAppService({ isAndroidApp: true }));
+
+        await vi.waitFor(() => {
+          expect(useThemeStore.getState().systemIsDarkMode).toBe(true);
+          expect(useThemeStore.getState().isDarkMode).toBe(true);
+        });
+      } finally {
+        matchMedia.mockRestore();
+      }
     });
   });
 

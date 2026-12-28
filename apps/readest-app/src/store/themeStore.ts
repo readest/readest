@@ -554,6 +554,8 @@ export const initSystemThemeListener = (appService: AppService) => {
   if (typeof window === 'undefined' || !appService) return;
 
   const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  const readsNativeColorScheme = appService.isIOSApp || appService.isAndroidApp;
+  let colorThemeRequest = 0;
   const applySystemTheme = (systemIsDarkMode: boolean) => {
     if (typeof window !== 'undefined' && localStorage) {
       localStorage.setItem('systemIsDarkMode', systemIsDarkMode ? 'true' : 'false');
@@ -561,14 +563,33 @@ export const initSystemThemeListener = (appService: AppService) => {
     useThemeStore.getState().handleSystemThemeChange(systemIsDarkMode);
   };
   const updateColorTheme = async () => {
+    const request = ++colorThemeRequest;
     let systemIsDarkMode;
-    if (appService.isIOSApp) {
-      const res = await getSystemColorScheme();
-      systemIsDarkMode = res.colorScheme === 'dark';
+    if (readsNativeColorScheme) {
+      try {
+        const res = await getSystemColorScheme();
+        systemIsDarkMode = res.colorScheme === 'dark';
+      } catch {
+        // Older Android builds do not expose the native query. Keep the app
+        // usable there and fall back to the WebView media query.
+        systemIsDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      }
     } else {
-      systemIsDarkMode = mediaQuery.matches;
+      systemIsDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
     }
-    applySystemTheme(systemIsDarkMode);
+    if (request === colorThemeRequest) {
+      applySystemTheme(systemIsDarkMode);
+    }
+  };
+  const handleMediaQueryChange = (event: MediaQueryListEvent) => {
+    if (readsNativeColorScheme) {
+      // Some Android WebViews retain a stale media-query value after the app
+      // was backgrounded. Ask the native configuration instead of trusting it.
+      void updateColorTheme();
+    } else {
+      colorThemeRequest++;
+      applySystemTheme(event.matches);
+    }
   };
 
   const updateWindowTheme = async () => {
@@ -588,19 +609,22 @@ export const initSystemThemeListener = (appService: AppService) => {
     }
   };
 
-  mediaQuery?.addEventListener('change', updateColorTheme);
+  mediaQuery?.addEventListener('change', handleMediaQueryChange);
   document.addEventListener('visibilitychange', () => {
-    void updateColorTheme();
+    if (document.visibilityState === 'visible') {
+      void updateColorTheme();
+    }
     syncAmbientForVisibility();
   });
   window.addEventListener('resize', updateWindowTheme);
 
-  // iOS WKWebView never fires the `prefers-color-scheme` media query
-  // `change` event while the app stays foregrounded (e.g. toggling dark
-  // mode from Control Center), so the native plugin pushes the new
-  // appearance through this callback instead.
-  if (appService.isIOSApp) {
+  // WKWebView and Android WebView do not reliably refresh the CSS media query
+  // after appearance changes. The native plugins push the authoritative
+  // configuration through this callback: iOS for foreground trait changes and
+  // Android when its activity resumes.
+  if (readsNativeColorScheme) {
     window.onNativeColorSchemeChange = (colorScheme) => {
+      colorThemeRequest++;
       applySystemTheme(colorScheme === 'dark');
     };
   }

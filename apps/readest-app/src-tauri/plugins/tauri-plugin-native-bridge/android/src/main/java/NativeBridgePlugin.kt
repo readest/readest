@@ -524,7 +524,10 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     // Tauri declares Plugin.onResume but never registers the observer that calls it.
     private val lifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityResumed(resumed: Activity) {
-            if (resumed === activity) releaseBrightnessOverride()
+            if (resumed === activity) {
+                releaseBrightnessOverride()
+                notifySystemColorScheme()
+            }
         }
 
         override fun onActivityCreated(a: Activity, b: Bundle?) {}
@@ -542,6 +545,22 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
         layoutParams.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         activity.window.attributes = layoutParams
     }
+
+    // The activity handles uiMode itself, so Android does not recreate the
+    // WebView when the system appearance changes in the background. Push the
+    // fresh native configuration when the activity resumes instead of relying
+    // on the WebView's possibly stale prefers-color-scheme media query.
+    private fun notifySystemColorScheme() {
+        val webView = webViewRef ?: return
+        val colorScheme = systemColorScheme()
+        webView.evaluateJavascript(
+            "try { window.onNativeColorSchemeChange && window.onNativeColorSchemeChange('$colorScheme'); } catch (_) {}",
+            null,
+        )
+    }
+
+    private fun systemColorScheme(): String =
+        systemColorSchemeForUiMode(activity.resources.configuration.uiMode)
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
@@ -1280,6 +1299,15 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
             ret.put("brightness", -1.0)
         }
         invoke.resolve(ret)
+    }
+
+    @Command
+    fun get_system_color_scheme(invoke: Invoke) {
+        try {
+            invoke.resolve(JSObject().put("colorScheme", systemColorScheme()))
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "Failed to read the system color scheme")
+        }
     }
 
     @Command
