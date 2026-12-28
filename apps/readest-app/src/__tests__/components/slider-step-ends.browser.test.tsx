@@ -95,6 +95,41 @@ describe('Slider with stepping ends (#9600)', () => {
     expect(onChange).toHaveBeenLastCalledWith(30);
   });
 
+  // Settings takes a size like 14.5.
+  it.each([
+    ['smaller', 30, 14],
+    ['larger', WIDTH - 30, 15],
+  ])('steps from a fraction to the next whole value, %s', async (_name, x, expected) => {
+    const { click, onChange } = mount(14.5);
+    await click(x);
+    expect(onChange).toHaveBeenLastCalledWith(expected);
+  });
+
+  it('shows a ring for the keyboard only', async () => {
+    const { track, click } = mount(19);
+    const plain = getComputedStyle(track).boxShadow;
+    await userEvent.tab();
+    expect(document.activeElement).toBe(track.querySelector('input'));
+    expect(getComputedStyle(track).boxShadow).not.toBe(plain);
+    (document.activeElement as HTMLElement).blur();
+    await click(WIDTH / 2);
+    expect(getComputedStyle(track).boxShadow).toBe(plain);
+  });
+
+  it('has a border around the track and the knob on e-ink', () => {
+    document.documentElement.setAttribute('data-eink', 'true');
+    try {
+      const { track, container } = mount(19);
+      const knob = container.querySelector('.slider-thumb > div')!;
+      expect([track, knob].map((el) => getComputedStyle(el).borderTopWidth)).toEqual([
+        '1px',
+        '1px',
+      ]);
+    } finally {
+      document.documentElement.removeAttribute('data-eink');
+    }
+  });
+
   it('moves one step with an arrow key', async () => {
     const { container, onChange } = mount(19);
     container.querySelector('input')!.focus();

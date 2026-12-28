@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import React, { useState } from 'react';
 
 interface SliderProps {
@@ -104,7 +105,13 @@ const Slider: React.FC<SliderProps> = ({
   return (
     <div
       aria-label={label}
-      className={`slider bg-base-200 mx-auto w-full rounded-full ${disabled ? 'opacity-50' : ''} ${className}`}
+      className={clsx(
+        'slider eink-bordered bg-base-200 mx-auto w-full rounded-full',
+        // The input is invisible, and its focus outline with it.
+        'has-focus-visible:ring-base-content/15 eink:has-focus-visible:ring-base-content has-focus-visible:ring-2',
+        disabled && 'opacity-50',
+        className,
+      )}
     >
       <div className='relative' style={{ height: `${heightPx}px` }}>
         {/* Background track */}
@@ -136,7 +143,7 @@ const Slider: React.FC<SliderProps> = ({
           }}
         >
           <div
-            className={`bg-base-200 flex h-full items-center justify-center rounded-full text-xs shadow-md ${bubbleClassName}`}
+            className={`eink-bordered bg-base-200 flex h-full items-center justify-center rounded-full text-xs shadow-md ${bubbleClassName}`}
             style={{ width: `${heightPx}px` }}
           >
             {bubbleElement || bubbleLabel}
@@ -173,8 +180,11 @@ const Slider: React.FC<SliderProps> = ({
                 width: `min(${heightPx * 1.5}px, calc((100% - ${heightPx}px) * ${(direction < 0 ? percentage : 100 - percentage) / 100}))`,
               }}
               onClick={() =>
+                // From a fraction, to the next whole step.
                 changeValue(
-                  direction < 0 ? Math.max(min, value - step) : Math.min(max, value + step),
+                  direction < 0
+                    ? Math.max(min, (Math.ceil(value / step) - 1) * step)
+                    : Math.min(max, (Math.floor(value / step) + 1) * step),
                 )
               }
             />
