@@ -195,11 +195,13 @@ describe('FontDropdown font search', () => {
     await page.getByRole('searchbox').fill('Font 7');
     expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
     // The browser's own button, blue in Chromium, would be at the end of the field.
-    const { width, height } = input.getBoundingClientRect();
+    const { width, height, right, top } = input.getBoundingClientRect();
+    // None of the field takes a tap for the button.
+    expect(document.elementFromPoint(right - 1, top + height / 2)).toBe(input);
     await page.getByRole('searchbox').click({ position: { x: width - 10, y: height / 2 } });
     expect(input.value).toBe('Font 7');
-    // It ends where the separator below does.
-    expect(clear.element().getBoundingClientRect().right).toBe(
+    // Its icon ends where the separator below does.
+    expect(clear.element().querySelector('svg')!.getBoundingClientRect().right).toBe(
       document.querySelector('hr')!.getBoundingClientRect().right,
     );
 

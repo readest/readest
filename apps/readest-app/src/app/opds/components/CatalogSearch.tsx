@@ -4,6 +4,7 @@ import { MdChevronRight, MdExpandMore } from 'react-icons/md';
 import type { OPDSCatalog, OPDSPublication, OPDSSearch } from '@/types/opds';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getOPDSLocalizedText } from '@/services/opds/metadata';
+import SearchInput from '@/components/SearchInput';
 import { isSameOrigin } from '../utils/opdsAuth';
 import {
   expandOPDSSearchTemplate,
@@ -170,15 +171,14 @@ export function CatalogSearch({
               </label>
             ))}
         <div className='flex gap-2'>
-          <input
+          <SearchInput
             aria-label={_('Search')}
             placeholder={_('Title, Author, Tag, etc...')}
-            type='search'
             className='input eink-bordered min-h-11 min-w-0 flex-1'
             value={term}
-            onChange={(e) => {
+            onChange={(value) => {
               reset();
-              setTerm(e.target.value);
+              setTerm(value);
             }}
           />
           <button className='btn btn-contrast min-h-11' disabled={!term.trim() || !selected.length}>

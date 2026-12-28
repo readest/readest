@@ -811,6 +811,13 @@ the same in the menu and in the panels. No thin track with a dark fill, and no r
 buttons beside it: that is Material's slider, not ours. With `stepEnds`, a tap on an end
 moves one step. Two share a row only where the words at their ends have room.
 
+#### Search fields
+
+Use `SearchInput`. It has the app's round clear button instead of the browser's,
+a blue cross in Chromium, and clearing keeps the focus in the field.
+`src/__tests__/components/search-clear-button.test.ts` names any field that still
+shows the browser's button.
+
 #### Toast
 
 One surface for every type: `bg-base-100`, a `border-base-300` border, `rounded-lg`, soft
