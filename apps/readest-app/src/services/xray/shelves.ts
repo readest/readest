@@ -52,8 +52,11 @@ export const xrayShelfBooks = (
 // Only the reader and dictionary use this view. Extraction and saved voices use getBookXRay.
 const displayed = new WeakMap<XRay, { own: XRay; result: XRay }>();
 
+const utcDay = () => Math.floor(Date.now() / 86400000);
+
 export const getDisplayXRay = async (bookKey: string, peers?: string[]) => {
   const spoilerFree = isXRaySpoilerFree(bookKey);
+  const day = utcDay();
   const currentPeers = () => xrayShelfBooks(bookKey.split('-')[0]!);
   const hashes = spoilerFree ? [] : (peers ?? currentPeers());
   if (!hashes.length || !getBookProgress(bookKey)?.location) {
@@ -77,7 +80,7 @@ export const getDisplayXRay = async (bookKey: string, peers?: string[]) => {
   if (
     !shelf ||
     settings !== useSettingsStore.getState().settings.bookshelves ||
-    (library !== useLibraryStore.getState().visibleLibrary &&
+    ((library !== useLibraryStore.getState().visibleLibrary || day !== utcDay()) &&
       !sameBookHashes(hashes, currentPeers()))
   )
     return own;

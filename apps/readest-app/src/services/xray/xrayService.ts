@@ -1,5 +1,6 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import { emit, listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { create } from 'zustand';
 import {
   getAITranslator,
@@ -32,6 +33,7 @@ import {
   getXRay,
   getXRayEnd,
   getXRayGeneration,
+  invalidateXRay,
   readXRay,
   readShelfXRay,
   replaceXRay,
@@ -182,7 +184,6 @@ export const isCurrentShelfXRay = (bookKey: string, request: Promise<XRay | null
 
 export const getShelfXRay = (bookKey: string, hashes: string[]) => {
   if (!useReaderStore.getState().viewStates[bookKey]) return Promise.resolve(null);
-  getTabs();
   const previous = shelves.get(bookKey);
   if (previous && sameBookHashes(previous.hashes, hashes)) return previous.xray;
   const xray = environmentConfig.getAppService().then((app) => readShelfXRay(app, hashes));
@@ -227,7 +228,6 @@ export const __resetXRaySeriesForTests = () => {
 const getSeriesXRay = (bookKey: string): Promise<XRay | null> => {
   const hashes = earlierInSeries(bookKey);
   if (!hashes.length) return Promise.resolve(null);
-  getTabs();
   if (!series || !sameBookHashes(series.hashes, hashes)) {
     const xray = environmentConfig.getAppService().then(async (appService) => {
       const books = await Promise.all(hashes.map((hash) => readXRay(appService, hash)));
@@ -272,6 +272,7 @@ let shown: { own: XRay | null; series: XRay; xray: XRay } | null = null;
 export const getBookXRay = async (bookKey: string): Promise<XRay | null> => {
   const location = getReadLocation(bookKey);
   if (!location) return null;
+  getTabs();
   const end = isXRaySpoilerFree(bookKey) ? location : undefined;
   const appService = await environmentConfig.getAppService();
   const [own, earlier] = await Promise.all([
@@ -340,7 +341,7 @@ const CHANGED_EVENT = 'book-xray-changed';
 let tabs: BroadcastChannel | undefined;
 
 const refreshPeer = (hash: string) => {
-  if (series?.hashes.includes(hash)) return bump(hash);
+  if (invalidateXRay(hash) || series?.hashes.includes(hash)) return bump(hash);
   for (const shelf of shelves.values()) {
     if (shelf.hashes.includes(hash)) return bump(hash);
   }
@@ -364,7 +365,7 @@ const getTabs = () => {
 const notifyPeers = (bookHash: string) => {
   getTabs()?.postMessage(bookHash);
   if (isTauriAppPlatform()) {
-    void emit(CHANGED_EVENT, bookHash).catch((err) =>
+    void emit(CHANGED_EVENT, { bookHash, sourceLabel: getCurrentWindow().label }).catch((err) =>
       console.warn('Failed to notify other windows of an X-Ray change', err),
     );
   }
@@ -412,7 +413,9 @@ export const purgeBookXRay = async (appService: AppService, bookHash: string) =>
 // The Tauri static export also loads this module in Node, where there is no
 // window.
 if (isTauriAppPlatform() && typeof window !== 'undefined') {
-  void listen<string>(CHANGED_EVENT, ({ payload }) => refreshPeer(payload));
+  void listen<{ bookHash: string; sourceLabel: string }>(CHANGED_EVENT, ({ payload }) => {
+    if (payload.sourceLabel !== getCurrentWindow().label) refreshPeer(payload.bookHash);
+  });
   void listen<string>(PURGED_EVENT, ({ payload: bookHash }) => {
     void environmentConfig
       .getAppService()

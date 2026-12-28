@@ -955,6 +955,14 @@ describe('updateXRay', () => {
     });
     const base = defaultBookshelves({});
     const shelf = { ...createBookshelf('Carroll'), shareXRay: true };
+    shelf.filters.children.push({
+      type: 'rule',
+      field: 'created',
+      kind: 'date',
+      operator: 'withinLast',
+      value: 1,
+      unit: 'days',
+    });
     const clock = new HlcGenerator('test');
     const { state } = applyBookshelfDraft({ rows: {} }, base, [...base, shelf], {
       userId: '',
@@ -962,15 +970,23 @@ describe('updateXRay', () => {
       next: () => clock.next(),
     });
     useSettingsStore.setState({ settings: { ...settings, bookshelves: state } });
+    const midnight = Date.UTC(2026, 11, 28);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(midnight - 1);
+    onTestFinished(() => now.mockRestore());
     const alice = {
       hash: 'hash',
       format: 'EPUB' as const,
       title: 'Alice in Wonderland',
       author: 'Lewis Carroll',
-      createdAt: 1,
+      createdAt: Date.UTC(2026, 11, 26),
       updatedAt: 1,
     };
-    const other = { ...alice, hash: 'other', title: 'Through the Looking-Glass' };
+    const other = {
+      ...alice,
+      hash: 'other',
+      title: 'Through the Looking-Glass',
+      createdAt: midnight - 1,
+    };
     useLibraryStore.setState({ visibleLibrary: [alice, other] });
     const shared = () => getDisplayXRay('other-1');
     expect(await shared()).toBeNull();
@@ -986,6 +1002,10 @@ describe('updateXRay', () => {
     const pending = shared();
     expect(await getDisplayXRay('other-1', [])).toBeNull();
     expect(await pending).toBeNull();
+    const overnight = shared();
+    now.mockReturnValue(midnight);
+    expect(await overnight).toBeNull();
+    now.mockReturnValue(midnight - 1);
     expect(await getBookXRay('other-1')).toBeNull();
     h.spoilerFree = true;
     expect(await shared()).toBeNull();

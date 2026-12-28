@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   emitted: [] as [string, string][],
 }));
 
+vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'reader' }) }));
+
 // Tauri's window events, as one bus for every window.
 vi.mock('@tauri-apps/api/event', () => ({
   emit: async (event: string, payload: string) => {
@@ -382,6 +384,24 @@ describe('the X-Ray of an open book', () => {
     await updateXRay(BOOK);
     expect(h.generateChatText).toHaveBeenCalledTimes(1);
     expect((await getBookXRay(BOOK))!.entities.map(({ name }) => name)).toEqual(['Anna']);
+  });
+
+  it('refreshes the open book after another window saves its X-Ray', async () => {
+    const app = on(await device());
+    h.location = page(1);
+    expect(await getBookXRay(BOOK)).toBeNull();
+    const db = await app.openDatabase('xray', 'xray.db', 'Data');
+    await db.execute(
+      'INSERT INTO xray_batches (book_hash, position, end_cfi, payload) VALUES (?, ?, ?, ?)',
+      ['hash', 0, page(0), JSON.stringify(data('Alice'))],
+    );
+    const { revision } = useXRayStore.getState();
+    await emit('book-xray-changed', { bookHash: 'hash', sourceLabel: 'reader' });
+    await emit('book-xray-changed', { bookHash: 'unrelated', sourceLabel: 'other' });
+    expect(useXRayStore.getState().revision).toBe(revision);
+    await emit('book-xray-changed', { bookHash: 'hash', sourceLabel: 'other' });
+    expect((await getBookXRay(BOOK))?.find('Alice')).toBeDefined();
+    expect(useXRayStore.getState().revision).toBe(revision + 1);
   });
 
   it('clears the X-Ray on other devices too', async () => {

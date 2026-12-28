@@ -14,7 +14,16 @@ export interface XRayBatch {
 let opening: Promise<DatabaseService> | null = null;
 // The book being read, with its first `count` batches merged. Page turns only
 // compare CFIs; one that admits another batch adds that one.
-let cached: { bookHash: string; batches: XRayBatch[]; count: number; merged: XRay } | null = null;
+type BookXRay = { bookHash: string; batches: XRayBatch[]; count: number; merged: XRay };
+let cached: BookXRay | null = null;
+const loading = new Map<string, Promise<BookXRay>>();
+
+export const invalidateXRay = (bookHash: string) => {
+  const pending = loading.delete(bookHash);
+  if (cached?.bookHash !== bookHash) return pending;
+  cached = null;
+  return true;
+};
 
 const openDb = (appService: AppService): Promise<DatabaseService> => {
   if (!opening) {
@@ -28,11 +37,11 @@ const openDb = (appService: AppService): Promise<DatabaseService> => {
 
 export const __resetXRayStoreForTests = () => {
   opening = null;
+  loading.clear();
   cached = null;
 };
 
-const load = async (appService: AppService, bookHash: string) => {
-  if (cached?.bookHash === bookHash) return cached;
+const readBook = async (appService: AppService, bookHash: string) => {
   const db = await openDb(appService);
   const rows = await db.select<
     DatabaseRow & { position: number; end_cfi: string; payload: string }
@@ -44,8 +53,25 @@ const load = async (appService: AppService, bookHash: string) => {
     endCfi: end_cfi,
     data: JSON.parse(payload) as XRayData,
   }));
-  cached = { bookHash, batches, count: 0, merged: new XRay() };
-  return cached;
+  return { bookHash, batches, count: 0, merged: new XRay() };
+};
+
+const load = async (appService: AppService, bookHash: string): Promise<BookXRay> => {
+  if (cached?.bookHash === bookHash) return cached;
+  const pending = loading.get(bookHash);
+  if (pending) return pending;
+  const read: Promise<BookXRay> = readBook(appService, bookHash)
+    .then((book) => {
+      // A save in another window may have invalidated this read before it returned.
+      if (loading.get(bookHash) !== read) return load(appService, bookHash);
+      cached = book;
+      return book;
+    })
+    .finally(() => {
+      if (loading.get(bookHash) === read) loading.delete(bookHash);
+    });
+  loading.set(bookHash, read);
+  return read;
 };
 
 /** The stored batches of a book, in reading order. */
@@ -148,6 +174,7 @@ const insert = async (appService: AppService, bookHash: string, batch: XRayBatch
     'INSERT OR REPLACE INTO xray_batches (book_hash, position, end_cfi, payload) VALUES (?, ?, ?, ?)',
     [bookHash, batch.position, batch.endCfi, JSON.stringify(batch.data)],
   );
+  loading.delete(bookHash);
   if (cached?.bookHash === bookHash) cached.batches.push(batch);
 };
 
@@ -172,7 +199,7 @@ export const replaceXRay = (
     await db.execute('BEGIN');
     try {
       await db.execute('DELETE FROM xray_batches WHERE book_hash = ?', [bookHash]);
-      if (cached?.bookHash === bookHash) cached = null;
+      invalidateXRay(bookHash);
       for (const batch of batches) await insert(appService, bookHash, batch);
       await db.execute(
         'INSERT OR REPLACE INTO xray_generations (book_hash, generation) VALUES (?, ?)',
@@ -184,7 +211,7 @@ export const replaceXRay = (
       throw err;
     } finally {
       // A read while this ran may have kept part of it.
-      if (cached?.bookHash === bookHash) cached = null;
+      invalidateXRay(bookHash);
     }
   };
   return inTurn(replace);
@@ -196,7 +223,7 @@ export const deleteXRay = (appService: AppService, bookHash: string): Promise<vo
     const db = await openDb(appService);
     await db.execute('DELETE FROM xray_batches WHERE book_hash = ?', [bookHash]);
     await db.execute('DELETE FROM xray_generations WHERE book_hash = ?', [bookHash]);
-    if (cached?.bookHash === bookHash) cached = null;
+    invalidateXRay(bookHash);
   });
 
 /** Turso has no auto-checkpoint: fold the WAL into the file after an update. */
