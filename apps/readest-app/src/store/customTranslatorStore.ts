@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { EnvConfigType } from '@/services/environment';
 import type { CustomTranslator, TranslationPrompt } from '@/types/translation';
+import { clearedHeaderFields } from '@/utils/customHeaders';
 import { useSettingsStore } from './settingsStore';
 import { isOnDeviceLLMSupported } from '@/services/translators/custom/onDevice';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
@@ -96,7 +97,13 @@ export const useCustomTranslatorStore = create<CustomTranslatorState>((set, get)
     if (!old) return;
     const translator = { ...old, ...patch, updatedAt: Date.now() };
     set((state) => ({ translators: replace(state.translators, translator) }));
-    void publishReplicaUpsert(CUSTOM_TRANSLATOR_KIND, translator, id, translator.reincarnation);
+    void publishReplicaUpsert(
+      CUSTOM_TRANSLATOR_KIND,
+      translator,
+      id,
+      translator.reincarnation,
+      clearedHeaderFields(old, translator),
+    );
   },
 
   removeTranslator: (id) => {
@@ -134,10 +141,13 @@ export const useCustomTranslatorStore = create<CustomTranslatorState>((set, get)
   applyRemoteTranslator: (remote) => {
     const old = get().translators.find((t) => t.id === remote.id);
     // A row pushed while the publisher's CryptoSession was locked carries no
-    // apiKey; keep the local one instead of wiping it.
+    // apiKey or headers; keep the local ones instead of wiping them. Headers can
+    // be secrets, so not for another address.
     const translator: CustomTranslator = {
       ...remote,
       apiKey: remote.apiKey ?? old?.apiKey,
+      customHeaders:
+        remote.customHeaders ?? (old?.baseUrl === remote.baseUrl ? old?.customHeaders : undefined),
       lastSeenCipher: remote.lastSeenCipher ?? old?.lastSeenCipher,
       deletedAt: undefined,
     };

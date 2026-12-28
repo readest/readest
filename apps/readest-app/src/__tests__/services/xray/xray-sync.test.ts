@@ -7,11 +7,14 @@ const h = vi.hoisted(() => ({
   bookData: {} as Record<string, unknown>,
   appService: {} as Record<string, unknown>,
   toolbar: [] as string[],
+  more: [] as string[],
   destinations: [] as unknown[],
   lookups: 0,
   listeners: {} as Record<string, ((event: { payload: string }) => void)[]>,
   emitted: [] as [string, string][],
 }));
+
+vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'reader' }) }));
 
 // Tauri's window events, as one bus for every window.
 vi.mock('@tauri-apps/api/event', () => ({
@@ -49,7 +52,11 @@ vi.mock('@/store/bookDataStore', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: {
     getState: () => ({
-      getViewSettings: () => ({ annotationToolbarItems: h.toolbar, xraySpoilerFree: true }),
+      getViewSettings: () => ({
+        annotationToolbarItems: h.toolbar,
+        annotationToolbarMoreItems: h.more,
+        xraySpoilerFree: true,
+      }),
     }),
   },
 }));
@@ -357,6 +364,7 @@ describe('the X-Ray of an open book', () => {
     };
     h.generateChatText.mockReset();
     h.toolbar = [];
+    h.more = [];
     useCustomTranslatorStore.setState({
       loaded: true,
       translators: [
@@ -382,6 +390,49 @@ describe('the X-Ray of an open book', () => {
     await updateXRay(BOOK);
     expect(h.generateChatText).toHaveBeenCalledTimes(1);
     expect((await getBookXRay(BOOK))!.entities.map(({ name }) => name)).toEqual(['Anna']);
+  });
+
+  it('keeps each reader to its own page while the X-Ray loads', async () => {
+    const app = on(await device());
+    await replaceXRay(app, BOOK, 1000, [
+      { position: 0, endCfi: page(0), data: data('Anna') },
+      { position: 1, endCfi: page(1), data: data('Boris') },
+    ]);
+    const read = [getXRay(app, BOOK, page(0)), getXRay(app, BOOK, page(1))];
+    const [earlier, later] = await Promise.all(read);
+    expect(later!.entities.map(({ name }) => name)).toEqual(['Anna', 'Boris']);
+    expect(earlier!.entities.map(({ name }) => name)).toEqual(['Anna']);
+  });
+
+  it('keeps an X-Ray already shown to its page when another pane reads on', async () => {
+    const app = on(await device());
+    await replaceXRay(app, BOOK, 1000, [
+      { position: 0, endCfi: page(0), data: data('Anna') },
+      { position: 1, endCfi: page(1), data: data('Boris') },
+    ]);
+    const earlier = await getXRay(app, BOOK, page(0));
+    const later = await getXRay(app, BOOK, page(1));
+    expect(later!.entities.map(({ name }) => name)).toEqual(['Anna', 'Boris']);
+    expect(earlier!.entities.map(({ name }) => name)).toEqual(['Anna']);
+    expect(earlier!.find('Boris')).toBeUndefined();
+  });
+
+  it('refreshes the open book after another window saves its X-Ray', async () => {
+    const app = on(await device());
+    h.location = page(1);
+    expect(await getBookXRay(BOOK)).toBeNull();
+    const db = await app.openDatabase('xray', 'xray.db', 'Data');
+    await db.execute(
+      'INSERT INTO xray_batches (book_hash, position, end_cfi, payload) VALUES (?, ?, ?, ?)',
+      ['hash', 0, page(0), JSON.stringify(data('Alice'))],
+    );
+    const { revision } = useXRayStore.getState();
+    await emit('book-xray-changed', { bookHash: 'hash', sourceLabel: 'reader' });
+    await emit('book-xray-changed', { bookHash: 'unrelated', sourceLabel: 'other' });
+    expect(useXRayStore.getState().revision).toBe(revision);
+    await emit('book-xray-changed', { bookHash: 'hash', sourceLabel: 'other' });
+    expect((await getBookXRay(BOOK))?.find('Alice')).toBeDefined();
+    expect(useXRayStore.getState().revision).toBe(revision + 1);
   });
 
   it('clears the X-Ray on other devices too', async () => {
@@ -587,5 +638,10 @@ describe('the X-Ray of an open book', () => {
     h.toolbar = ['xray'];
     await syncBookXRay(BOOK);
     expect(dest.lists).toBe(1);
+    // In the toolbar's More drawer it is on all the same.
+    h.toolbar = [];
+    h.more = ['xray'];
+    await syncBookXRay(BOOK);
+    expect(dest.lists).toBe(2);
   });
 });

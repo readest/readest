@@ -104,7 +104,10 @@ vi.mock('@/components/settings/PageTurnerSettings', () => ({
   default: () => null,
 }));
 
-vi.mock('@/utils/style', () => ({ getStyles: () => '' }));
+vi.mock('@/utils/style', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/style')>()),
+  getStyles: () => '',
+}));
 vi.mock('@/utils/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/config')>()),
   getMaxInlineSize: () => 720,

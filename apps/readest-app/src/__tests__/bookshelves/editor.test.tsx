@@ -990,6 +990,19 @@ describe('bookshelf editor', () => {
       expect(JSON.parse(JSON.stringify(saved))).not.toHaveProperty('coverOnly');
     });
   });
+  it('offers to share X-Ray on custom shelves alone and drops the key when off (#8432)', async () => {
+    render(<BookshelvesEditor />);
+    expect(screen.queryByLabelText(/^Share X-Ray across bookshelf/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    const custom = () => (save.mock.calls.at(-1)?.[2] as BookshelfDefinition[] | undefined)?.[1];
+    const toggle = () => fireEvent.click(screen.getByLabelText(/^Share X-Ray across bookshelf/));
+    toggle();
+    await waitFor(() => expect(custom()).toMatchObject({ shareXRay: true }));
+    toggle();
+    await waitFor(() =>
+      expect(JSON.parse(JSON.stringify(custom()))).not.toHaveProperty('shareXRay'),
+    );
+  });
   it('uses the library language for preview sorting', async () => {
     localStorage.setItem('i18nextLng', 'sv');
     useLibraryStore.setState({

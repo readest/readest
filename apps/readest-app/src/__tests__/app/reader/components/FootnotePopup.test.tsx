@@ -88,6 +88,8 @@ vi.mock('@/services/xray/xrayService', async () => {
     useXRayStore: create(() => ({ revision: 0 })),
     isXRayAvailable: () => true,
     useXRaySpoilerFree: () => true,
+    isXRaySpoilerFree: () => true,
+    forgetShelfXRay: vi.fn(),
     getBookXRay: async () => ({ entities: [{ name: 'Alice', aliases: ['Miss Alice'] }] }),
   };
 });

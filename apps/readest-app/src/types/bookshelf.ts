@@ -78,6 +78,7 @@ export interface BookshelfDefinition {
   limit?: number;
   exclusive: boolean;
   includeExclusiveBooks: boolean;
+  shareXRay?: boolean;
 }
 export interface BookshelfReplicaRow extends ReplicaRow {
   /** Cache of a new anonymous shelf whose journal is authoritative until publication. */

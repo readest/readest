@@ -876,6 +876,15 @@ export function BookshelvesEditor({
                 disabled={selected.exclusive}
                 onChange={() => update({ includeExclusiveBooks: !selected.includeExclusiveBooks })}
               />
+              {!isBuiltinBookshelf(selected.id) && (
+                <SettingsSwitchRow
+                  label={_('Share X-Ray across bookshelf')}
+                  description={_('Only when Spoiler-Free is off')}
+                  checked={!!selected.shareXRay}
+                  // Off clears the key: older app versions reject a definition carrying it.
+                  onChange={() => update({ shareXRay: selected.shareXRay ? undefined : true })}
+                />
+              )}
             </BoxedList>
             <div className='me-px flex justify-end gap-8 pe-4'>
               <button
@@ -983,6 +992,7 @@ export function BookshelvesEditor({
                         filters: s.filters,
                         exclusive: s.exclusive,
                         includeExclusiveBooks: s.includeExclusiveBooks,
+                        shareXRay: s.shareXRay,
                       };
                       return {
                         ...defaults,

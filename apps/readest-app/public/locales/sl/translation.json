@@ -1723,7 +1723,6 @@
   "Share text after selection": "Deli besedilo po izbiri",
   "Customize Toolbar": "Prilagodi orodno vrstico",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Povlecite orodja med vrsticami, da jih prikažete ali skrijete in prerazporedite orodno vrstico. Orodje lahko tudi tapnete, da ga premaknete.",
-  "In toolbar": "V orodni vrstici",
   "Available": "Na voljo",
   "All tools are in the toolbar.": "Vsa orodja so v orodni vrstici.",
   "Add all": "Dodaj vse",
@@ -2525,6 +2524,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}“ ima prednost, nato izključne police sledijo vrstnemu redu zavihkov",
   "Matching books belong to the first enabled exclusive shelf": "Ujemajoče se knjige pripadajo prvi omogočeni izključni polici",
   "Include books from exclusive shelves": "Vključi knjige iz izključnih polic",
+  "Share X-Ray across bookshelf": "Deli X-Ray na tej polici",
+  "Only when Spoiler-Free is off": "Ko je »Brez razkritij« izklopljeno",
   "Bookshelf preview": "Predogled knjižne police",
   "Live preview": "Predogled v živo",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "Prikazano: {{displayed}} · ujemajočih: {{matching}} · izključenih: {{excluded}}",
@@ -3537,5 +3538,11 @@
   "Advance One Page": "Eno stran naprej",
   "Go Back One Page": "Eno stran nazaj",
   "Pen": "Pero",
-  "Marker": "Marker"
+  "Marker": "Marker",
+  "Toolbar": "Orodna vrstica",
+  "Extra Request Fields (optional)": "Dodatna polja zahteve (neobvezno)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Vsaki zahtevi dodajte objekt JSON. Če želite polje izpustiti, ga nastavite na null.",
+  "Extra request fields must be a JSON object": "Dodatna polja zahteve morajo biti objekt JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} se nadomesti z ID-jem, ki ostane enak, dokler prevajate knjigo",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} se nadomesti z ID-jem izbranega glasu"
 }

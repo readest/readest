@@ -1618,7 +1618,6 @@
   "Share text after selection": "Bagikan teks setelah pemilihan",
   "Customize Toolbar": "Sesuaikan Bilah Alat",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Seret alat di antara baris untuk menampilkan atau menyembunyikannya dan mengatur ulang bilah alat. Anda juga dapat mengetuk alat untuk memindahkannya.",
-  "In toolbar": "Di bilah alat",
   "Available": "Tersedia",
   "All tools are in the toolbar.": "Semua alat ada di bilah alat.",
   "Add all": "Tambah semua",
@@ -2339,6 +2338,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” diprioritaskan, lalu rak eksklusif mengikuti urutan tab",
   "Matching books belong to the first enabled exclusive shelf": "Buku yang cocok masuk ke rak eksklusif aktif pertama",
   "Include books from exclusive shelves": "Sertakan buku dari rak eksklusif",
+  "Share X-Ray across bookshelf": "Bagikan X-Ray di rak ini",
+  "Only when Spoiler-Free is off": "Hanya saat Bebas spoiler nonaktif",
   "Bookshelf preview": "Pratinjau rak buku",
   "Live preview": "Pratinjau langsung",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} ditampilkan · {{matching}} cocok · {{excluded}} dikecualikan",
@@ -3285,5 +3286,11 @@
   "Advance One Page": "Maju satu halaman",
   "Go Back One Page": "Mundur satu halaman",
   "Pen": "Pena",
-  "Marker": "Spidol"
+  "Marker": "Spidol",
+  "Toolbar": "Bilah alat",
+  "Extra Request Fields (optional)": "Bidang Permintaan Tambahan (opsional)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Tambahkan objek JSON ke setiap permintaan. Atur bidang ke null untuk menghilangkannya.",
+  "Extra request fields must be a JSON object": "Bidang permintaan tambahan harus berupa objek JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} diganti dengan ID yang tetap sama selama Anda menerjemahkan sebuah buku",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} diganti dengan ID suara yang dipilih"
 }

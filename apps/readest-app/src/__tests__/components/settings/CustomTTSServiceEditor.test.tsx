@@ -123,4 +123,62 @@ describe('CustomTTSServiceEditor', () => {
       'https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps',
     );
   });
+
+  it('tests and saves the custom headers and extra request fields', async () => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => new Response('', { status: 500 }));
+    render(<CustomTTSServiceEditor service={{ ...service, voices: 'v-1' }} onBack={vi.fn()} />);
+    const extraBody = '{"voice": null, "voice_id": "{{voice}}"}';
+    fireEvent.change(screen.getByLabelText('Custom Headers (optional)'), {
+      target: { value: 'X-Tenant: books' },
+    });
+    fireEvent.change(screen.getByLabelText('Extra Request Fields (optional)'), {
+      target: { value: ` ${extraBody}\n` },
+    });
+    fireEvent.click(screen.getByText('Test'));
+    await screen.findByText(/HTTP 500/);
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(new Headers(init.headers).get('x-tenant')).toBe('books');
+    expect(JSON.parse(init.body)).toMatchObject({ voice_id: 'v-1' });
+    fireEvent.click(screen.getByText('Save'));
+    expect(store.updateService).toHaveBeenLastCalledWith(
+      's1',
+      expect.objectContaining({ customHeaders: { 'X-Tenant': 'books' }, extraBody }),
+    );
+  });
+
+  it('saves cleared headers as empty, so other devices drop them too', () => {
+    const customHeaders = { 'X-Tenant': 'books' };
+    render(
+      <CustomTTSServiceEditor
+        service={{ ...service, customHeaders, extraBody: '{"seed": 1}' }}
+        onBack={vi.fn()}
+      />,
+    );
+    for (const label of ['Custom Headers (optional)', 'Extra Request Fields (optional)']) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: '' } });
+    }
+    fireEvent.click(screen.getByText('Save'));
+    expect(store.updateService).toHaveBeenLastCalledWith(
+      's1',
+      expect.objectContaining({ customHeaders: {}, extraBody: undefined }),
+    );
+  });
+
+  it('says what is wrong with the advanced fields instead of saving', () => {
+    store.updateService.mockClear();
+    render(<CustomTTSServiceEditor service={service} onBack={vi.fn()} />);
+    const body = screen.getByLabelText('Extra Request Fields (optional)');
+    fireEvent.change(body, { target: { value: '{"seed": 1' } });
+    fireEvent.click(screen.getByText('Save'));
+    expect(screen.getByText('Extra request fields must be a JSON object')).toBeTruthy();
+    fireEvent.change(body, { target: { value: '{"seed": 1}' } });
+    fireEvent.change(screen.getByLabelText('Custom Headers (optional)'), {
+      target: { value: 'My Header: x' },
+    });
+    fireEvent.click(screen.getByText('Save'));
+    expect(screen.queryByText('Extra request fields must be a JSON object')).toBeNull();
+    expect(screen.getByText(/invalid header name/)).toBeTruthy();
+    expect(store.updateService).not.toHaveBeenCalled();
+  });
 });

@@ -43,6 +43,8 @@ vi.mock('@/services/xray/xrayService', async () => {
     getBookMentions: h.getBookMentions,
     isXRayAvailable: () => h.available,
     useXRaySpoilerFree: () => h.spoilerFree,
+    isXRaySpoilerFree: () => h.spoilerFree,
+    forgetShelfXRay: vi.fn(),
     openQuote: h.openQuote,
     openMention: h.openMention,
     updateXRay: h.updateXRay,
@@ -169,6 +171,21 @@ describe('XRayView', () => {
     h.getBookMentions.mockClear();
     await renderView();
     expect(h.getBookMentions).not.toHaveBeenCalled();
+  });
+
+  it('keeps a card open when the X-Ray is read further', async () => {
+    const { container } = await renderView();
+    const card = () => screen.getByText('Boris').closest('details')!;
+    card().open = true;
+    fireEvent(card(), new Event('toggle'));
+    const further = new XRay();
+    further.add(data);
+    further.add({ entities: [entity('Carl')], relationships: [], events: [] });
+    h.xray = further;
+    await act(async () => useXRayStore.setState({ revision: 1 }));
+    expect(screen.getByText('Carl')).toBeTruthy();
+    expect(card().open).toBe(true);
+    expect(container.querySelectorAll('details[open]')).toHaveLength(1);
   });
 
   it('browses by kind, and the timeline', async () => {

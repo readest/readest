@@ -6,6 +6,7 @@ import {
   normalizeCustomHeaders,
   parseCustomHeadersInput,
   serializeCustomHeaders,
+  withCustomHeaders,
 } from '@/utils/customHeaders';
 
 describe('custom headers', () => {
@@ -73,5 +74,15 @@ describe('custom headers', () => {
         'CF-Access-Client-Secret': 'secret',
       }),
     ).toBe('CF-Access-Client-Id: client-id\nCF-Access-Client-Secret: secret');
+  });
+
+  it('puts custom headers over the ones of the same name in any case', () => {
+    const headers = { Authorization: 'Bearer k', Accept: '*/*' };
+    expect(withCustomHeaders(headers, { authorization: 'Token t', 'Bad Name': 'x' })).toEqual({
+      Accept: '*/*',
+      authorization: 'Token t',
+    });
+    expect(withCustomHeaders(headers, undefined)).toEqual(headers);
+    expect(withCustomHeaders({}, { 'X-Id': 'old', 'x-id': 'new' })).toEqual({ 'x-id': 'new' });
   });
 });

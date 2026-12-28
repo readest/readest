@@ -22,7 +22,7 @@ import {
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { INK_FILENAME, joinInk, unpackInkNotes } from '@/services/handwriting/inkFile';
 import { mergeInkNotes } from '@/services/handwriting/inkMerge';
-import { hasCustomHeaders } from '@/utils/customHeaders';
+import { type CustomHeaders, hasCustomHeaders } from '@/utils/customHeaders';
 
 /** Book file extensions for identifying book files in backup directories. */
 const BOOK_EXTS = new Set(Object.values(EXTS));
@@ -227,8 +227,10 @@ const BACKUP_SETTINGS_LIST_CREDENTIALS = [
     address: 'url',
     credentials: ['username', 'password', 'accessToken', 'refreshToken'],
   },
-  { list: 'customTranslators', address: 'baseUrl', credentials: ['apiKey'] },
-  { list: 'customTTSServices', address: 'baseUrl', credentials: ['apiKey'] },
+  // Only a backup with credentials has custom headers here. One of OPDS catalogs
+  // can have them without: earlier versions kept them.
+  { list: 'customTranslators', address: 'baseUrl', credentials: ['apiKey', 'customHeaders'] },
+  { list: 'customTTSServices', address: 'baseUrl', credentials: ['apiKey', 'customHeaders'] },
 ] as const;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -300,14 +302,14 @@ export function sanitizeSettingsForBackup(
     if (Array.isArray(clone.customTranslators)) {
       clone.customTranslators = clone.customTranslators.map((translator) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { apiKey: _apiKey, ...rest } = translator;
+        const { apiKey: _apiKey, customHeaders: _customHeaders, ...rest } = translator;
         return rest;
       });
     }
     if (Array.isArray(clone.customTTSServices)) {
       clone.customTTSServices = clone.customTTSServices.map((service) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { apiKey: _apiKey, ...rest } = service;
+        const { apiKey: _apiKey, customHeaders: _customHeaders, ...rest } = service;
         return rest;
       });
     }
@@ -354,14 +356,16 @@ export function mergeRestoredSettings(
     const entries = source[list];
     const own = base[list];
     if (!Array.isArray(entries) || !Array.isArray(own)) continue;
-    // An OPDS catalog's custom headers can be its sign-in, or part of it.
+    // An entry's custom headers can be its sign-in, or part of it.
     const signIn = [...credentials, 'customHeaders'];
+    const isSet = (entry: Record<string, unknown>, key: string) =>
+      key === 'customHeaders'
+        ? hasCustomHeaders(entry[key] as CustomHeaders | undefined)
+        : !!entry[key];
     source[list] = entries.map((entry) => {
-      if (credentials.some((key) => entry[key])) return entry;
+      if (credentials.some((key) => isSet(entry, key))) return entry;
       const signedIn = own.filter(
-        (o) =>
-          o[address] === entry[address] &&
-          (credentials.some((key) => o[key]) || hasCustomHeaders(o.customHeaders)),
+        (o) => o[address] === entry[address] && signIn.some((key) => isSet(o, key)),
       );
       const match =
         signedIn.find((o) => o.id === entry.id) ?? (entry[address] ? signedIn[0] : undefined);

@@ -294,14 +294,15 @@ export class ReaderPage extends BasePage {
   }
 
   /**
-   * Add an annotation tool to the selection toolbar via
+   * Add an annotation tool to the selection toolbar, or to its More drawer, via
    * Settings -> Behavior -> Customize Toolbar, by its chip label.
    */
-  async enableAnnotationTool(name: string): Promise<void> {
+  async enableAnnotationTool(name: string, to: 'Toolbar' | 'More' = 'Toolbar'): Promise<void> {
     await this.openSettings();
     await this.page.locator('[data-tab="Control"]').click();
     await this.page.locator('[data-setting-id="settings.control.customizeToolbar"]').click();
     await this.page.getByRole('button', { name, exact: true }).click();
+    await this.page.getByRole('menuitem', { name: `${to} - OFF` }).click();
     // Settings sub-pages pop one level on Escape (the sub-page back stack),
     // so leaving Settings from inside Customize Toolbar takes two: the first
     // steps back to the Control panel, the second closes the dialog.

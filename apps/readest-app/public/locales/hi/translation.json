@@ -1653,7 +1653,6 @@
   "Share text after selection": "चयन के बाद टेक्स्ट साझा करें",
   "Customize Toolbar": "टूलबार अनुकूलित करें",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "टूल को पंक्तियों के बीच खींचकर उन्हें दिखाएँ या छिपाएँ और टूलबार का क्रम बदलें। आप किसी टूल को स्थानांतरित करने के लिए उस पर टैप भी कर सकते हैं।",
-  "In toolbar": "टूलबार में",
   "Available": "उपलब्ध",
   "All tools are in the toolbar.": "सभी टूल टूलबार में हैं।",
   "Add all": "सभी जोड़ें",
@@ -2401,6 +2400,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” को प्राथमिकता मिलती है, फिर विशिष्ट शेल्फ टैब क्रम का पालन करती हैं",
   "Matching books belong to the first enabled exclusive shelf": "मेल खाने वाली पुस्तकें पहली सक्षम विशिष्ट शेल्फ में जाती हैं",
   "Include books from exclusive shelves": "विशिष्ट शेल्फ की पुस्तकें शामिल करें",
+  "Share X-Ray across bookshelf": "इस शेल्फ पर X-Ray साझा करें",
+  "Only when Spoiler-Free is off": "केवल जब “स्पॉइलर-मुक्त” बंद हो",
   "Bookshelf preview": "पुस्तक शेल्फ पूर्वावलोकन",
   "Live preview": "लाइव पूर्वावलोकन",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} प्रदर्शित · {{matching}} मेल खाती · {{excluded}} बाहर रखी गईं",
@@ -3369,5 +3370,11 @@
   "Advance One Page": "एक पृष्ठ आगे",
   "Go Back One Page": "एक पृष्ठ पीछे",
   "Pen": "पेन",
-  "Marker": "मार्कर"
+  "Marker": "मार्कर",
+  "Toolbar": "टूलबार",
+  "Extra Request Fields (optional)": "अतिरिक्त अनुरोध फ़ील्ड (वैकल्पिक)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "हर अनुरोध में एक JSON ऑब्जेक्ट जोड़ें। किसी फ़ील्ड को हटाने के लिए उसे null पर सेट करें।",
+  "Extra request fields must be a JSON object": "अतिरिक्त अनुरोध फ़ील्ड एक JSON ऑब्जेक्ट होने चाहिए",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} की जगह एक ID आती है, जो किताब का अनुवाद करते समय वही रहती है",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} की जगह चुनी गई आवाज़ की ID आती है"
 }
