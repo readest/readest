@@ -38,8 +38,6 @@ const SEGMENTS = FLIP_POINTS - 1;
 export const FLIP_RUNS = 4;
 /** Floats `frame` writes: the profile, its runs, then the cast shadow. */
 export const FLIP_FRAME_SIZE = FLIP_POINTS * 4 + FLIP_RUNS * 4 + 4;
-/** Where a backward drag's finger starts: the sheet stands just short of upright, so it shows from the first move. */
-export const FLIP_MIN_PRESSED_EDGE_X = 0.14;
 /** Seconds a tapped turn takes to swing over. */
 const TAP_SECONDS = 0.72;
 /** Of a tapped turn, where the hand lets go of the edge. */
@@ -47,10 +45,8 @@ const TAP_LET_GO = 0.4;
 /** How far a tap lifts the edge ahead of the sheet, and a held sheet bends it ahead, in radians. */
 const TAP_LEAD = 0.55;
 const HELD_LEAD = 0.35;
-/** Bisection steps that find the turn putting the point held under the finger. */
+/** Bisection steps that find the turn putting the free edge where the finger took it. */
 const HELD_SOLVE_STEPS = 24;
-/** A finger that takes the sheet nearer the spine than this has no grip on it: the sheet stays put. */
-const WEAK_GRIP_X = 0.25;
 /** How far the paper beyond `CURL_FOLD` rolls up off the stack, in radians. */
 const TAP_CURL = 0.9;
 const HELD_CURL = 1.1;
@@ -117,8 +113,7 @@ export class PageFlipModel {
   private previousX = new Float32Array(FLIP_POINTS);
   private previousZ = new Float32Array(FLIP_POINTS);
 
-  private grabX = 1;
-  private weakGrip = false;
+  private backward = false;
   private lastTime = 0;
   private turn = 0;
   private turnSpeed = 0;
@@ -168,30 +163,29 @@ export class PageFlipModel {
     this.flatteningRate = 0;
   }
 
-  /** A finger takes the sheet at `x` (page widths from the spine); time in seconds. */
-  beginDrag(x: number, _y: number, time: number) {
+  /** A finger takes the sheet by its free edge; time in seconds. */
+  beginDrag(backward: boolean, time: number) {
     this.reset();
     this.mode = 'drag';
-    this.grabX = x;
-    this.weakGrip = x < WEAK_GRIP_X;
+    this.backward = backward;
     this.lastTime = time;
-    this.hold(x, 0);
+    this.hold(0, 0);
   }
 
-  /** The finger moves to `x`. The sheet swings so the point it holds stays under the finger. */
-  moveDrag(x: number, _y: number, time: number) {
+  /** The finger has moved `distance` page widths in all, and the free edge moves as far on screen. */
+  moveDrag(distance: number, time: number) {
     if (this.mode !== 'drag') return;
     const dt = Math.max(0.001, time - this.lastTime);
     const before = this.turn;
-    this.hold(x, dt);
+    this.hold(distance, dt);
     const speed = clamp((this.turn - before) / dt, -MAX_TRACKED_SPEED, MAX_TRACKED_SPEED);
     this.turnSpeed += (speed - this.turnSpeed) * (1 - Math.exp(-dt / VELOCITY_TIME_CONSTANT));
     this.lastTime = time;
   }
 
-  /** End a drag with the caller's outcome: the sheet falls on with its speed. A tap, or a drag with no grip, plays the whole turn. */
+  /** End a drag with the caller's outcome: the sheet falls on with its speed. A tap plays the whole turn. */
   release(commit: boolean, time: number) {
-    if (this.mode !== 'drag' || this.weakGrip) {
+    if (this.mode !== 'drag') {
       this.reset();
       if (commit) this.mode = 'tap';
       return;
@@ -220,37 +214,34 @@ export class PageFlipModel {
     return this.mode === 'tap' || this.mode === 'fall';
   }
 
-  private hold(x: number, dt: number) {
-    if (this.weakGrip) return;
-    const rigid = Math.acos(clamp(x / this.grabX, -1, 1)) / Math.PI;
+  private hold(distance: number, dt: number) {
+    // The free edge leaves the outer edge of the page, or comes in from the spine.
+    const x = this.backward ? -distance : 1 - distance;
+    const rigid = Math.acos(clamp(x, -1, 1)) / Math.PI;
     this.bend = HELD_LEAD * Math.sin(Math.PI * rigid);
-    this.curl =
-      HELD_CURL * smoothstep(0, 0.3, this.grabX - x) * (0.35 + 0.65 * Math.sin(Math.PI * rigid));
-    this.turn = rigid;
-    // Held inside its edge, the sheet swings less than a rigid one would, so
-    // the point held stays under the finger on screen while the paper beyond
-    // it lifts. Held by the very edge (a backward drag, which callers start
-    // past upright so it shows from the first move), it swings rigidly.
-    if (this.grabX < 1) {
-      let low = 0;
-      let high = 1;
-      for (let i = 0; i < HELD_SOLVE_STEPS; i++) {
-        this.turn = (low + high) / 2;
-        if (this.heldScreenX() > x) low = this.turn;
-        else high = this.turn;
-      }
+    this.curl = HELD_CURL * smoothstep(0, 0.3, 1 - x) * (0.35 + 0.65 * Math.sin(Math.PI * rigid));
+    // Bent and seen in perspective, the edge shows elsewhere than a rigid
+    // sheet's would: find the turn that puts it where it belongs on screen.
+    let low = 0;
+    let high = distance > 0 || this.backward ? 1 : 0;
+    for (let i = 0; i < HELD_SOLVE_STEPS; i++) {
+      this.turn = (low + high) / 2;
+      const short = this.backward
+        ? this.edgeScreenX() < distance
+        : this.edgeScreenX() > 1 - distance;
+      if (short) low = this.turn;
+      else high = this.turn;
     }
     this.build(dt);
   }
 
-  /** Where the point held lies on screen, for the current turn, bend and curl. */
-  private heldScreenX() {
+  /** Where the free edge shows on screen, for the current turn, bend and curl. */
+  private edgeScreenX() {
     const swing = Math.PI * this.turn;
     const away = 1 - 2 * smoothstep(0.42, 0.58, this.turn);
-    const held = Math.round(this.grabX * SEGMENTS);
     let x = 0;
     let z = 0;
-    for (let segment = 0; segment < held; segment++) {
+    for (let segment = 0; segment < SEGMENTS; segment++) {
       const s = (segment + 0.5) / SEGMENTS;
       const roll = Math.max(0, (s - CURL_FOLD) / (1 - CURL_FOLD));
       const angle = clamp(swing + this.bend * s * s + away * this.curl * roll, 0, Math.PI);
@@ -258,7 +249,7 @@ export class PageFlipModel {
       z += Math.sin(angle) / SEGMENTS;
     }
     const scale = Math.min(MAX_PERSPECTIVE_SCALE, CAMERA_DISTANCE / (CAMERA_DISTANCE - z));
-    return 0.5 + (x - 0.5) * scale;
+    return 0.5 + ((this.backward ? -x : x) - 0.5) * scale;
   }
 
   private step(dt: number) {

@@ -60,8 +60,6 @@ internal class PageFlipModel {
         const val RUNS = 4
         /** Floats [frame] writes: the profile, its runs, then the cast shadow. */
         const val FRAME_SIZE = POINTS * 4 + RUNS * 4 + 4
-        /** Where a backward drag's finger starts: the sheet stands just short of upright, so it shows from the first move. */
-        const val MIN_PRESSED_EDGE_X = 0.14
         /** Seconds a tapped turn takes to swing over. */
         private const val TAP_SECONDS = 0.72
         /** Of a tapped turn, where the hand lets go of the edge. */
@@ -69,10 +67,8 @@ internal class PageFlipModel {
         /** How far a tap lifts the edge ahead of the sheet, and a held sheet bends it ahead, in radians. */
         private const val TAP_LEAD = 0.55
         private const val HELD_LEAD = 0.35
-        /** Bisection steps that find the turn putting the point held under the finger. */
+        /** Bisection steps that find the turn putting the free edge where the finger took it. */
         private const val HELD_SOLVE_STEPS = 24
-        /** A finger that takes the sheet nearer the spine than this has no grip on it: the sheet stays put. */
-        private const val WEAK_GRIP_X = 0.25
         /** How far the paper beyond [CURL_FOLD] rolls up off the stack, in radians. */
         private const val TAP_CURL = 0.9
         private const val HELD_CURL = 1.1
@@ -122,7 +118,7 @@ internal class PageFlipModel {
     private val previousX = FloatArray(POINTS)
     private val previousZ = FloatArray(POINTS)
 
-    private var grabX = 1.0; private var weakGrip = false; private var lastTime = 0.0
+    private var backward = false; private var lastTime = 0.0
     private var turn = 0.0; private var turnSpeed = 0.0; private var goal = 0.0
     private var age = 0.0; private var restingFor = 0.0; private var curl = 0.0
     private var bend = 0.0; private var bendSpeed = 0.0
@@ -145,30 +141,28 @@ internal class PageFlipModel {
         maxLift = 0.0; meanSpeed = 0.0; edgeVelocityX = 0.0; curvature = 0.0; flatteningRate = 0.0
     }
 
-    /** A finger takes the sheet at [x] (page widths from the spine); time in seconds. */
-    @Suppress("UNUSED_PARAMETER")
-    fun beginDrag(x: Double, y: Double, time: Double) {
+    /** A finger takes the sheet by its free edge; time in seconds. */
+    fun beginDrag(backward: Boolean, time: Double) {
         reset()
         mode = Mode.DRAG
-        grabX = x; weakGrip = x < WEAK_GRIP_X; lastTime = time
-        hold(x, 0.0)
+        this.backward = backward; lastTime = time
+        hold(0.0, 0.0)
     }
 
-    /** The finger moves to [x]. The sheet swings so the point it holds stays under the finger. */
-    @Suppress("UNUSED_PARAMETER")
-    fun moveDrag(x: Double, y: Double, time: Double) {
+    /** The finger has moved [distance] page widths in all, and the free edge moves as far on screen. */
+    fun moveDrag(distance: Double, time: Double) {
         if (mode != Mode.DRAG) return
         val dt = max(0.001, time - lastTime)
         val before = turn
-        hold(x, dt)
+        hold(distance, dt)
         val speed = ((turn - before) / dt).coerceIn(-MAX_TRACKED_SPEED, MAX_TRACKED_SPEED)
         turnSpeed += (speed - turnSpeed) * (1 - exp(-dt / VELOCITY_TIME_CONSTANT))
         lastTime = time
     }
 
-    /** End a drag with the caller's outcome: the sheet falls on with its speed. A tap, or a drag with no grip, plays the whole turn. */
+    /** End a drag with the caller's outcome: the sheet falls on with its speed. A tap plays the whole turn. */
     fun release(commit: Boolean, time: Double) {
-        if (mode != Mode.DRAG || weakGrip) {
+        if (mode != Mode.DRAG) {
             reset()
             if (commit) mode = Mode.TAP
             return
@@ -193,40 +187,36 @@ internal class PageFlipModel {
 
     private fun moving() = mode == Mode.TAP || mode == Mode.FALL
 
-    private fun hold(x: Double, dt: Double) {
-        if (weakGrip) return
-        val rigid = acos((x / grabX).coerceIn(-1.0, 1.0)) / PI
+    private fun hold(distance: Double, dt: Double) {
+        // The free edge leaves the outer edge of the page, or comes in from the spine.
+        val x = if (backward) -distance else 1 - distance
+        val rigid = acos(x.coerceIn(-1.0, 1.0)) / PI
         bend = HELD_LEAD * sin(PI * rigid)
-        curl = HELD_CURL * smoothstep(0.0, 0.3, grabX - x) * (0.35 + 0.65 * sin(PI * rigid))
-        turn = rigid
-        // Held inside its edge, the sheet swings less than a rigid one would, so
-        // the point held stays under the finger on screen while the paper beyond
-        // it lifts. Held by the very edge (a backward drag, which callers start
-        // past upright so it shows from the first move), it swings rigidly.
-        if (grabX < 1) {
-            var low = 0.0; var high = 1.0
-            repeat(HELD_SOLVE_STEPS) {
-                turn = (low + high) / 2
-                if (heldScreenX() > x) low = turn else high = turn
-            }
+        curl = HELD_CURL * smoothstep(0.0, 0.3, 1 - x) * (0.35 + 0.65 * sin(PI * rigid))
+        // Bent and seen in perspective, the edge shows elsewhere than a rigid
+        // sheet's would: find the turn that puts it where it belongs on screen.
+        var low = 0.0; var high = if (distance > 0 || backward) 1.0 else 0.0
+        repeat(HELD_SOLVE_STEPS) {
+            turn = (low + high) / 2
+            val short = if (backward) edgeScreenX() < distance else edgeScreenX() > 1 - distance
+            if (short) low = turn else high = turn
         }
         build(dt)
     }
 
-    /** Where the point held lies on screen, for the current turn, bend and curl. */
-    private fun heldScreenX(): Double {
+    /** Where the free edge shows on screen, for the current turn, bend and curl. */
+    private fun edgeScreenX(): Double {
         val swing = PI * turn
         val away = 1 - 2 * smoothstep(0.42, 0.58, turn)
-        val held = (grabX * SEGMENTS).roundToInt()
         var x = 0.0; var z = 0.0
-        for (segment in 0 until held) {
+        for (segment in 0 until SEGMENTS) {
             val s = (segment + 0.5) / SEGMENTS
             val roll = max(0.0, (s - CURL_FOLD) / (1 - CURL_FOLD))
             val angle = (swing + bend * s * s + away * curl * roll).coerceIn(0.0, PI)
             x += cos(angle) / SEGMENTS; z += sin(angle) / SEGMENTS
         }
         val scale = min(MAX_PERSPECTIVE_SCALE, CAMERA_DISTANCE / (CAMERA_DISTANCE - z))
-        return 0.5 + (x - 0.5) * scale
+        return 0.5 + ((if (backward) -x else x) - 0.5) * scale
     }
 
     private fun step(dt: Double) {

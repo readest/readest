@@ -171,6 +171,8 @@ interface DragState {
   visualOriginDistance: number;
   progress: number;
   grabY: number;
+  /** Where down the cell the finger took the page, 0 to 1. */
+  row: number;
   releaseSamples: { distance: number; time: number }[];
   lastMovementTime: number;
   lastDomSampleAt: number;
@@ -1128,7 +1130,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     updateDragSample(state, detail, viewSettings?.rtl ?? false);
     // Store the release position before endDrag joins the controller's
     // serialized queue. This ordering also covers touchcancel.
-    controller.moveDrag(state.progress, state.grabY);
+    controller.moveDrag(state.progress, state.grabY, state.row);
     if (detail.phase === 'move') return;
     dragRef.current = null;
     if (detail.phase === 'cancel') {
@@ -1356,6 +1358,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
             visualOriginDistance: 0,
             progress: 0,
             grabY: 0.5,
+            row: getGrabRow(rect, detail),
             releaseSamples: [{ distance: 0, time: 0 }],
             lastMovementTime: 0,
             lastDomSampleAt: performance.now(),
@@ -1373,7 +1376,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
           const beginning = controller.beginDrag(forward, viewSettings.rtl, style);
           // moveDrag buffers this initial sample even while native capture is
           // pending, then applies it before a queued release can settle.
-          controller.moveDrag(startedState.progress, startedState.grabY);
+          controller.moveDrag(startedState.progress, startedState.grabY, startedState.row);
           beginning
             .then((ok) => {
               if (!ok) {
@@ -1468,6 +1471,13 @@ const createTurnGestureIntent = (
 
 const shouldClaimTurnGesture = (intent: TurnGestureIntent, detail: TouchDetail) =>
   shouldClaimArenaGesture(intent, detail, TOUCH_SWIPE_THRESHOLD_PX);
+
+/** Where down the cell the touch began, 0 to 1. */
+const getGrabRow = (rect: DOMRect | undefined, { touchStart }: TouchDetail) => {
+  if (!rect || rect.height <= 0) return 0.5;
+  const windowScreenY = Number.isFinite(window.screenY) ? window.screenY : 0;
+  return Math.max(0, Math.min(1, (touchStart.screenY - windowScreenY - rect.top) / rect.height));
+};
 
 const dragDistance = (state: DragState, deltaX: number, rtl: boolean) => {
   const along = rtl ? -deltaX : deltaX;

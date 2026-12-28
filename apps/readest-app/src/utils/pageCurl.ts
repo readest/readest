@@ -1,4 +1,4 @@
-import { buildPageCurlMesh } from './pageCurlMesh';
+import { buildPageCurlMesh, curlFollowing } from './pageCurlMesh';
 import { PageFlipLayer } from './pageFlip';
 
 /** Captured paper rendered as 64 hinged strips, with perspective and a translucent back. */
@@ -344,6 +344,17 @@ export class PageCurlRenderer {
   }
 
   /**
+   * The pose whose page edge has moved as far as a finger: `distance` in page
+   * widths, from `row` down the page (0 to 1). A flipped sheet is posed by the
+   * distance itself.
+   */
+  follow(distance: number, grabY: number, row: number) {
+    if (this.flipping) return { progress: distance, grabY };
+    const { width, height, columns } = this;
+    return curlFollowing(width, height, distance, grabY, row, !this.returning, columns);
+  }
+
+  /**
    * Draw the curl at `progress` (0 = flat, 1 = fully turned). `grab` picks
    * the vertical finger displacement (0.5 is stationary). The diagonal
    * fold straightens as the turn completes. `rtl` mirrors the direction:
@@ -353,7 +364,7 @@ export class PageCurlRenderer {
     const gl = this.gl;
     if (!gl) return;
     if (this.flipping && this.flip) {
-      this.flip.pose(progress, grab.y, this.returning);
+      this.flip.pose(progress, this.returning);
       return this.renderFlip(rtl);
     }
     const { width: w, height: h } = this;

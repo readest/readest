@@ -105,20 +105,20 @@ class PageFlipLutTest {
             }
         }
         // As NativePaperTurn drives it: a finger dragging the sheet across, then its settle.
-        for (backward in listOf(false, true)) for (grabY in doubleArrayOf(0.2, 0.5, 0.8)) {
+        for (backward in listOf(false, true)) {
             val model = PageFlipModel()
             var time = 0.0
-            model.beginDrag(0.9, grabY, time)
-            for (step in 1..18) {
+            model.beginDrag(backward, time)
+            for (step in 1..54) {
                 time += 1.0 / 60
-                model.moveDrag(0.9 - step * 0.1, grabY, time)
+                model.moveDrag(step / 54.0, time)
                 model.advance(1.0 / 60)
-                if (model.frame(frame, backward) && monotonicRuns(frame)) check("drag backward=$backward grabY=$grabY step=$step")
+                if (model.frame(frame, backward) && monotonicRuns(frame)) check("drag backward=$backward step=$step")
             }
             model.release(commit = true, time = time)
             var tick = 0
             while (model.advance(1.0 / 120.0) && tick++ < 600) {
-                if (model.frame(frame, backward) && monotonicRuns(frame)) check("settle backward=$backward grabY=$grabY tick=$tick")
+                if (model.frame(frame, backward) && monotonicRuns(frame)) check("settle backward=$backward tick=$tick")
             }
         }
         assertTrue("frames checked ($checked)", checked > 60)

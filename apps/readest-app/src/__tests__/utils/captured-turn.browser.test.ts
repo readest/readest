@@ -4,6 +4,7 @@ import {
   CapturedTurnHost,
   type CapturedTurnStyle,
 } from '@/app/reader/utils/capturedTurn';
+import { curlFollowing } from '@/utils/pageCurlMesh';
 import { PageCurlRenderer } from '@/utils/pageCurl';
 import { PagePushRenderer } from '@/utils/pagePush';
 import { PageSlideRenderer } from '@/utils/pageSlide';
@@ -433,7 +434,8 @@ describe('CapturedPageTurn (browser)', () => {
       expect(render).not.toHaveBeenCalled();
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       expect(render).toHaveBeenCalledOnce();
-      expect(render).toHaveBeenLastCalledWith(0.5, { x: 1, y: 0.5 }, false);
+      const { progress, grabY } = curlFollowing(W, H, 0.5, 0.5, 0.5, true, 1);
+      expect(render).toHaveBeenLastCalledWith(progress, { x: 1, y: grabY }, false);
       await controller.endDrag(true);
     } finally {
       render.mockRestore();
@@ -1624,7 +1626,9 @@ describe('CapturedPageTurn (browser)', () => {
       const ending = paced.endDrag(true, 1.5);
       await vi.waitFor(() => expect(frames).toHaveLength(1));
 
-      const expectedDuration = 500 / 1.5;
+      // The page's edge is where the finger let go, so more than half the turn is left.
+      const { progress } = curlFollowing(W, H, 0.5, 0.5, 0.5, true, 1);
+      const expectedDuration = (1000 * (1 - progress)) / 1.5;
       frames.shift()!(expectedDuration - 1);
       expect(paced.active).toBe(true);
       expect(frames).toHaveLength(1);
