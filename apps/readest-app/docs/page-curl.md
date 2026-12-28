@@ -51,14 +51,16 @@ going back.
 
 A tilted fold and the camera also carry lifted paper up the page, so the point
 of the edge followed is the one that shows at that height, not the one that lay
-there. Perspective and the paper's bend make the pose for that a nonlinear
-function of the finger's distance, found by bisection: `curlFollowing` and
-`PageFlipModel.hold` in TypeScript, `NativePaperMesh.following` and
-`PageFlipModel` in Kotlin and Swift. Change them together. The curl's tilt is
-eased in over the first half leaf, or the far corner would jump well ahead of
-the finger. Whether a release turns the page still depends on the finger's
-distance and speed, not on the pose. On Android and iOS a released curl leaves
-at the finger's speed and gathers pace; a tapped one turns evenly.
+there. In a steep drag the whole edge can leave that height; its nearest corner
+is followed then. Perspective and the paper's bend make the pose for that a
+nonlinear function of the finger's distance, found by bisection:
+`curlFollowing` and `PageFlipModel.hold` in TypeScript,
+`NativePaperMesh.following` and `PageFlipModel` in Kotlin and Swift. Change
+them together. The curl's tilt is eased in over the first half leaf, or the far
+corner would jump well ahead of the finger. Whether a release turns the page
+still depends on the finger's distance and speed, not on the pose. On Android
+and iOS a released curl leaves at the finger's speed and gathers pace; a tapped
+one turns evenly.
 
 ## iOS
 
