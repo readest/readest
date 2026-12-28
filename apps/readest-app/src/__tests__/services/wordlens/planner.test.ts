@@ -215,6 +215,36 @@ describe('planGlosses vocabulary marks (#6613)', () => {
     expect(planGlosses('the the the', withLemma, o)).toHaveLength(2);
   });
 
+  describe('in a book with soft hyphens inside its words', () => {
+    const text = 'A cryp\u00ADtic ice cre\u00ADam\u00AD';
+    // `tic` is a word too, but not one in this text.
+    const withTic: GlossSource = {
+      ...withLemma,
+      lookup: (word) => (word === 'tic' ? { rank: 9000, gloss: '抽搐' } : withLemma.lookup(word)),
+    };
+    const plan = (vocabulary: Parameters<typeof opts>[0]) =>
+      planGlosses(text, withTic, opts(vocabulary)).map((o) => {
+        expect(o.word).toBe(text.slice(o.start, o.end));
+        return [o.word, o.gloss];
+      });
+
+    it('hints the whole word, not a part of it', () => {
+      expect(plan({})).toEqual([['cryp\u00ADtic', '晦涩的']]);
+    });
+
+    it('hints a Learning phrase', () => {
+      expect(plan({ learning: [['ice cream', '冰淇淋']] })).toEqual([
+        ['cryp\u00ADtic', '晦涩的'],
+        ['ice cre\u00ADam', '冰淇淋'],
+      ]);
+    });
+
+    it.each(['cryptic', 'cryp\u00ADtic'])('knows a word saved as %j', (word) => {
+      expect(plan({ mastered: [word] })).toEqual([]);
+      expect(plan({ learning: [[word, '神秘']] })).toEqual([['cryp\u00ADtic', '神秘']]);
+    });
+  });
+
   it('hints a Learning phrase as one occurrence with its saved hint (#7325)', () => {
     const text = 'The matter is decreed, Divine aid is at hand.';
     const occ = planGlosses(text, withLemma, opts({ learning: [['matter is decreed', 'test']] }));

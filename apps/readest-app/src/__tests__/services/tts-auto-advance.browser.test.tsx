@@ -227,7 +227,6 @@ const seedStores = (view: FoliateView, viewSettings: ViewSettings) => {
         ttsEnabled: false,
         autoScrollEnabled: false,
         drawingEnabled: false,
-        syncing: false,
         gridInsets: null,
         previewMode: false,
         viewSettings,

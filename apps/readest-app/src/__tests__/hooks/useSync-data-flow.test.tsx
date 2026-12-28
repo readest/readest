@@ -81,10 +81,6 @@ vi.mock('@/store/bookDataStore', () => {
   };
 });
 
-vi.mock('@/store/readerStore', () => ({
-  useReaderStore: () => ({ setIsSyncing: vi.fn() }),
-}));
-
 vi.mock('@/utils/nav', () => ({ navigateToLogin: vi.fn() }));
 
 vi.mock('@/utils/transform', () => ({
