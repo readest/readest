@@ -133,6 +133,8 @@ fn a_finger_that_slides_leaves_a_highlighted_selection() {
     for style in ["", "p { touch-action: none }"] {
         let (mut doc, requests) = load(style);
         highlight(&mut doc);
+        let selected = doc.inner().get_selected_text();
+        assert!(selected.is_some());
         let redraws = || requests.redraws.load(Ordering::Relaxed);
         let before = redraws();
         doc.handle_ui_event(finger(80.0, 25.0, true));
@@ -144,7 +146,7 @@ fn a_finger_that_slides_leaves_a_highlighted_selection() {
         }
         doc.handle_ui_event(finger(20.0, 25.0, false));
         assert_eq!(doc.take_js_errors(), Vec::<String>::new());
-        assert!(doc.inner().has_text_selection(), "{style}");
+        assert_eq!(doc.inner().get_selected_text(), selected, "{style}");
         assert_eq!(redraws(), before, "{style}");
     }
 }
