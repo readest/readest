@@ -256,6 +256,8 @@ export const formatDescription = (description?: string | LanguageMap) => {
   return text
     .replace(/<[a-z/!?][^>]*(>|$)/gi, '') // in HTML, any other "<" is text: "5 < 6"
     .replace(/&#?\w+;/g, decodeEntity)
+    .replace(/\u00a0/g, ' ') // a search types a plain space
+    .replace(/[\u00ad\u200b]/g, '') // and no soft hyphen or zero-width space
     .trim();
 };
 

@@ -8,10 +8,7 @@ describe('formatDescription', () => {
   it.each([
     ['<p>Don&#8217;t miss it: Rock &amp; Roll.</p>', 'Don’t miss it: Rock & Roll.'],
     ['<p>Caf&#233;, caf&#xE9;, caf&eacute;</p>', 'Café, café, café'],
-    [
-      'She said &quot;I&#39;m in&quot;&nbsp;and left &#128512;',
-      'She said "I\'m in"\u00a0and left 😀',
-    ],
+    ['She said &quot;I&#39;m in&quot;&nbsp;and left &#128512;', 'She said "I\'m in" and left 😀'],
     ['<p>&nbsp;</p>', ''],
     // One level only: an escaped entity or tag is text.
     ['Caf&amp;#233; &lt;b&gt;bold&lt;/b&gt;', 'Caf&#233; <b>bold</b>'],
@@ -43,5 +40,20 @@ describe('formatDescription', () => {
     const metadata = { description: '<p>Caf&#233; de Flore &amp; Co.</p>' };
     const book = { hash: 'cafe', title: 'Cafe', author: 'A', format: 'EPUB', metadata } as Book;
     expect(createBookFilter('description:"café de flore & co"')(book)).toBe(true);
+  });
+
+  it.each([
+    ['Rock&nbsp;Roll', '"rock roll"'],
+    ['Rock&#160;Roll', '"rock roll"'],
+    ['An extra&#173;ordinary tale', 'extraordinary'],
+    ['An extra&#8203;ordinary tale', 'extraordinary'],
+  ])('finds the words of %j as they are typed', (description, words) => {
+    const metadata = { description };
+    const book = { hash: 'typed', title: 'T', author: 'A', format: 'EPUB', metadata } as Book;
+    expect(createBookFilter(`description:${words}`)(book)).toBe(true);
+  });
+
+  it('keeps the joiners that Persian words and emoji are written with', () => {
+    expect(formatDescription('می&zwnj;خواهم 👩&zwj;🚀')).toBe('می\u200cخواهم 👩\u200d🚀');
   });
 });
