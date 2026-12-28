@@ -386,6 +386,18 @@ describe('the X-Ray of an open book', () => {
     expect((await getBookXRay(BOOK))!.entities.map(({ name }) => name)).toEqual(['Anna']);
   });
 
+  it('keeps each reader to its own page while the X-Ray loads', async () => {
+    const app = on(await device());
+    await replaceXRay(app, BOOK, 1000, [
+      { position: 0, endCfi: page(0), data: data('Anna') },
+      { position: 1, endCfi: page(1), data: data('Boris') },
+    ]);
+    const read = [getXRay(app, BOOK, page(0)), getXRay(app, BOOK, page(1))];
+    const [earlier, later] = await Promise.all(read);
+    expect(later!.entities.map(({ name }) => name)).toEqual(['Anna', 'Boris']);
+    expect(earlier!.entities.map(({ name }) => name)).toEqual(['Anna']);
+  });
+
   it('refreshes the open book after another window saves its X-Ray', async () => {
     const app = on(await device());
     h.location = page(1);

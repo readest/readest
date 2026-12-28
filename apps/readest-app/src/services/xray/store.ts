@@ -59,7 +59,8 @@ const readBook = async (appService: AppService, bookHash: string) => {
 const load = async (appService: AppService, bookHash: string): Promise<BookXRay> => {
   if (cached?.bookHash === bookHash) return cached;
   const pending = loading.get(bookHash);
-  if (pending) return pending;
+  // Merged apart from the first reader's, which may be at another page.
+  if (pending) return pending.then((book) => ({ ...book, count: 0, merged: new XRay() }));
   const read: Promise<BookXRay> = readBook(appService, bookHash)
     .then((book) => {
       // A save in another window may have invalidated this read before it returned.
