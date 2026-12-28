@@ -394,7 +394,7 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     private fun hasConnectedGamepad(): Boolean {
         val inputManager = inputManager ?: return false
         return hasGamepadDevice(inputManager.inputDeviceIds) { deviceId ->
-            inputManager.getInputDevice(deviceId)?.sources
+            inputManager.getInputDevice(deviceId)?.let { it.name to it.sources }
         }
     }
 
