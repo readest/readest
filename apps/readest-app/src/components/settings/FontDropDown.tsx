@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import React, { useMemo, useRef, useState } from 'react';
 import { FixedSizeList as List } from 'react-window';
 import { FiChevronUp, FiChevronLeft } from 'react-icons/fi';
+import { IoMdCloseCircle } from 'react-icons/io';
 import { MdCheck, MdSearch } from 'react-icons/md';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -114,6 +115,7 @@ const FontDropdown: React.FC<DropdownProps> = ({
   const [query, setQuery] = useState('');
   const menuRef = useRef<HTMLUListElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [placement, setPlacement] = useState({
     opensBelow: false,
     overlap: 0,
@@ -241,13 +243,28 @@ const FontDropdown: React.FC<DropdownProps> = ({
                 size={iconSize}
               />
               <input
+                ref={searchRef}
                 type='search'
                 placeholder={_('Search...')}
                 aria-label={_('Search...')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className='placeholder:text-base-content/60 h-full min-w-0 flex-1 bg-transparent text-sm focus:outline-hidden'
+                className='placeholder:text-base-content/60 h-full min-w-0 flex-1 bg-transparent text-sm focus:outline-hidden [&::-webkit-search-cancel-button]:hidden'
               />
+              {query && (
+                <button
+                  type='button'
+                  aria-label={_('Clear search')}
+                  onClick={() => {
+                    // Before the button is gone, or the menu loses the focus and closes.
+                    searchRef.current?.focus();
+                    setQuery('');
+                  }}
+                  className='touch-target shrink-0'
+                >
+                  <IoMdCloseCircle className='text-base-content/60' size={iconSize} />
+                </button>
+              )}
             </label>
             {SEPARATOR}
           </>
@@ -281,10 +298,10 @@ const FontDropdown: React.FC<DropdownProps> = ({
               tabIndex={0}
               aria-haspopup='listbox'
               onClick={(e) => e.currentTarget.focus()}
-              className='flex items-center px-0 text-sm'
+              className='flex min-h-10 items-center px-0 text-sm'
             >
               <span style={{ minWidth: `${iconSize}px` }}>
-                <FiChevronLeft size={iconSize} />
+                <FiChevronLeft className='rtl:-scale-x-100' size={iconSize} />
               </span>
               <span>{_('System Fonts')}</span>
             </div>

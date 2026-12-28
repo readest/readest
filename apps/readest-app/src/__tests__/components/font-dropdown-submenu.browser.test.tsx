@@ -67,6 +67,24 @@ describe('FontDropdown system fonts sub-list', () => {
     await page.getByRole('button', { name: 'Avenir' }).click();
     expect(onSelect).toHaveBeenCalledWith('Avenir');
   });
+
+  it.each(['ltr', 'rtl'])('points its arrow to the side it opens on in %s', async (dir) => {
+    document.documentElement.dir = dir;
+    onTestFinished(() => document.documentElement.removeAttribute('dir'));
+    const { list, subList } = renderDropdown();
+    await page.elementLocator(document.querySelector('button.btn')!).click();
+    await page.getByText('System Fonts').click();
+    const menu = list.getBoundingClientRect();
+    const sub = subList.getBoundingClientRect();
+    if (dir === 'ltr') expect(sub.right).toBeLessThan(menu.left);
+    else expect(sub.left).toBeGreaterThan(menu.right);
+    // The tip of the arrow is the middle one of its three points.
+    const arrow = list.querySelector<SVGPolylineElement>('[aria-haspopup=listbox] polyline')!;
+    const [end, tip] = Array.from(arrow.points, (point) => {
+      return point.matrixTransform(arrow.getScreenCTM()!).x;
+    });
+    expect(tip! < end!).toBe(dir === 'ltr');
+  });
 });
 
 describe('FontDropdown font search', () => {
@@ -158,6 +176,42 @@ describe('FontDropdown font search', () => {
     expect(strokes()).toEqual(['0px', '1px']);
   });
 
+  it('clears the search with a button of its own', async () => {
+    render(
+      <div style={{ padding: 400 }}>
+        <FontDropdown
+          selected='Font 1'
+          options={fonts(Array.from({ length: 10 }, (_, i) => `Font ${i + 1}`))}
+          onSelect={() => {}}
+          onGetFontFamily={(option) => option}
+        />
+      </div>,
+    );
+    await page.elementLocator(document.querySelector('button.btn')!).click();
+    const input = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const clear = page.getByRole('button', { name: 'Clear search' });
+    expect(clear.query()).toBeNull();
+
+    await page.getByRole('searchbox').fill('Font 7');
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(1);
+    // The browser's own button, blue in Chromium, would be at the end of the field.
+    const { width, height } = input.getBoundingClientRect();
+    await page.getByRole('searchbox').click({ position: { x: width - 10, y: height / 2 } });
+    expect(input.value).toBe('Font 7');
+    // It ends where the separator below does.
+    expect(clear.element().getBoundingClientRect().right).toBe(
+      document.querySelector('hr')!.getBoundingClientRect().right,
+    );
+
+    await clear.click();
+    expect(input.value).toBe('');
+    expect(clear.query()).toBeNull();
+    expect(document.querySelectorAll('[role="option"]').length).toBeGreaterThan(1);
+    // The next search can be typed right away.
+    expect(document.activeElement).toBe(input);
+    expect(visible(document.querySelector<HTMLElement>('.dropdown-content')!)).toBe(true);
+  });
+
   it('has no search field when every font fits', async () => {
     renderDropdown();
     await page.elementLocator(document.querySelector('button.btn')!).click();
@@ -196,14 +250,26 @@ describe('FontDropdown Override Book Font entry', () => {
     expect(menu.height).toBeLessThanOrEqual(plain.height + 9);
   });
 
-  it('looks like an ordinary font of the list', async () => {
+  it.each([true, false])('keeps its size while typing, with the entry: %s', async (entry) => {
+    const menu = await openMenu(
+      entry ? { checked: true, disabled: false, onToggle: () => {} } : undefined,
+    );
+    const before = menu.getBoundingClientRect().toJSON();
+    await page.getByRole('searchbox').fill('font');
+    expect(menu.getBoundingClientRect().toJSON()).toEqual(before);
+  });
+
+  it.each([
+    ['Override Book Font', '[role=checkbox]'],
+    ['System Fonts', '[aria-haspopup=listbox]'],
+  ])('lays out %s like a font of the list', async (_name, entry) => {
     const menu = await openMenu({ checked: true, disabled: false, onToggle: () => {} });
     const layout = (entry: Element) => ({
       mark: entry.querySelector('svg')!.getBoundingClientRect().left,
       label: entry.querySelector('span:last-child')!.getBoundingClientRect().left,
       height: entry.getBoundingClientRect().height,
     });
-    expect(layout(menu.querySelector('[role=checkbox]')!)).toEqual(
+    expect(layout(menu.querySelector(entry)!)).toEqual(
       layout(menu.querySelector('[aria-label="Font 1"]')!),
     );
   });
