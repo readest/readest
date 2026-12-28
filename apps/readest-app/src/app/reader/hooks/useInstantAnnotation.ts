@@ -5,7 +5,7 @@ import {
   TextSelection,
   getWordRangeFromPoint,
   isOcrNode,
-  snapRangeToWords,
+  snapDragToWords,
 } from '@/utils/sel';
 import { getPdfCaretPosition, getPdfCfiRange, type PdfDrag } from '@/utils/pdfText';
 import { useEnv } from '@/context/EnvContext';
@@ -161,17 +161,15 @@ export const useInstantAnnotation = ({
         // text's container (a PDF text layer past its last line) flipped the
         // range.
         newRange.setStart(startPos.node, startPos.offset);
-        if (newRange.comparePoint(endPos.node, endPos.offset) < 0) {
-          newRange.setStart(endPos.node, endPos.offset);
-        } else {
-          newRange.setEnd(endPos.node, endPos.offset);
-        }
+        const forward = newRange.comparePoint(endPos.node, endPos.offset) >= 0;
+        if (forward) newRange.setEnd(endPos.node, endPos.offset);
+        else newRange.setStart(endPos.node, endPos.offset);
 
         if (newRange.collapsed) {
           return null;
         }
 
-        snapRangeToWords(newRange);
+        snapDragToWords(newRange, forward);
         return newRange;
       } catch (e) {
         console.warn('Failed to create range:', e);

@@ -47,6 +47,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
             ../packages
             ../patches
 
+            ../.cargo
+
             ../package.json
             ../pnpm-lock.yaml
             ../pnpm-workspace.yaml
@@ -120,7 +122,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   };
 
   cargoRoot = "../..";
-  cargoHash = "sha256-hpZg3o8ZtV/vuXxI/gR0mbaNixr83k4XGzMYhZXrRic=";
+  cargoHash = "sha256-ENTxrExucfy8E/G9XwnUQuBHCrRXipNpuO7PNo9AlVI=";
 
   buildAndTestSubdir = "src-tauri";
 
@@ -225,6 +227,10 @@ rustPlatform.buildRustPackage (finalAttrs: {
     printf '{"type": "minimal", "name": "%s", "sha1": "%s"}\n' \
       "${finalAttrs.cefDist.archiveName}" "${finalAttrs.cefDist.sha1}" > "$CEF_PATH/archive.json"
   '' + ''
+    # Cargo's setup hook asks for a system AWS-LC. Build the crate's own copy:
+    # .cargo/config.toml turns off its seeding from CPU timing, which can abort.
+    export AWS_LC_SYS_USE_SYSTEM=0
+
     # set up pdfjs and simplecc
     pnpm setup-vendors
 

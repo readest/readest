@@ -27,7 +27,7 @@ afterEach(() => {
 describe('PageTurnHint', () => {
   test('marks nothing while no edge is armed', () => {
     const { container } = render(
-      <PageTurnHint bookKey='book-1' contentInsets={INSETS} hint={null} />,
+      <PageTurnHint bookKey='book-1' contentInsets={INSETS} rtl={false} hint={null} />,
     );
     expect(container.firstChild).toBe(null);
   });
@@ -37,6 +37,7 @@ describe('PageTurnHint', () => {
       <PageTurnHint
         bookKey='book-1'
         contentInsets={INSETS}
+        rtl={false}
         hint={{ corner: 'br', turned: false }}
       />,
     );
@@ -58,6 +59,7 @@ describe('PageTurnHint', () => {
       <PageTurnHint
         bookKey='book-1'
         contentInsets={INSETS}
+        rtl={false}
         hint={{ corner: 'tl', turned: false }}
       />,
     );
@@ -68,12 +70,37 @@ describe('PageTurnHint', () => {
     expect(foot!.style.transformOrigin).toBe('left');
   });
 
+  test('draws the other side in a book read right to left', () => {
+    const at = (corner: 'br' | 'tl') =>
+      bars(
+        render(
+          <PageTurnHint
+            bookKey='book-1'
+            contentInsets={INSETS}
+            rtl
+            hint={{ corner, turned: false }}
+          />,
+        ).container,
+      );
+    const [side, foot] = at('br');
+    expect(side!.className).toContain('left-0');
+    expect(foot!.className).toContain('bottom-0');
+    expect(side!.style.transformOrigin).toBe('bottom');
+    expect(foot!.style.transformOrigin).toBe('left');
+
+    const [backSide, head] = at('tl');
+    expect(backSide!.className).toContain('right-0');
+    expect(head!.className).toContain('top-0');
+    expect(head!.style.transformOrigin).toBe('right');
+  });
+
   test('draws the armed edge solid on e-ink, which cannot run a bar out', () => {
     document.documentElement.setAttribute('data-eink', 'true');
     const { container } = render(
       <PageTurnHint
         bookKey='book-1'
         contentInsets={INSETS}
+        rtl={false}
         hint={{ corner: 'br', turned: false }}
       />,
     );
@@ -88,17 +115,19 @@ describe('PageTurnHint', () => {
       <PageTurnHint
         bookKey='book-1'
         contentInsets={INSETS}
+        rtl={false}
         hint={{ corner: 'br', turned: false }}
       />,
     );
     const dwelling = bars(container)[0]!;
-    expect(dwelling.style.transitionDuration).toBe('500ms');
+    expect(dwelling.style.transitionDuration).toBe('1000ms');
     const dwellOpacity = Number(dwelling.style.opacity);
 
     rerender(
       <PageTurnHint
         bookKey='book-1'
         contentInsets={INSETS}
+        rtl={false}
         hint={{ corner: 'br', turned: true }}
       />,
     );

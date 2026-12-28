@@ -19,6 +19,8 @@ const h = vi.hoisted(() => {
     format: 'TXT',
     title: 'A Book Without Cover',
     author: 'Jane Doe',
+    coverUpdatedAt: undefined as number | undefined,
+    coverDownloadedAt: undefined as number | null | undefined,
   };
   return {
     fallbackBytes,
@@ -67,6 +69,8 @@ describe('useBookCoverAutoSave', () => {
     h.settings.savedBookCoverForLockScreenPath = '';
     h.isTauri = false;
     h.book.format = 'TXT';
+    h.book.coverUpdatedAt = undefined;
+    h.book.coverDownloadedAt = undefined;
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -127,5 +131,48 @@ describe('useBookCoverAutoSave', () => {
     expect([filename, base]).toEqual(['last-book-cover.png', 'Images']);
     expect(Array.from(new Uint8Array(data as ArrayBuffer))).toEqual([0x89, 0x50, 0x4e, 0x47]);
     expect(await (h.svg2png.mock.calls[0]![0] as Blob).text()).toBe(new TextDecoder().decode(svg));
+  });
+
+  // #9772: the file of the book still holds its original cover.
+  test('a cover the user picked is saved instead of the one in the file', async () => {
+    h.isTauri = true;
+    h.book.format = 'EPUB';
+    h.book.coverUpdatedAt = 1000;
+    h.appService.exists.mockResolvedValue(true);
+    h.invoke.mockResolvedValue({ bytes: [1, 2, 3], mime: 'image/png' });
+
+    await runAutoSave();
+
+    expect(h.appService.copyFile).toHaveBeenCalledWith(
+      '/Books/abc123/cover.png',
+      'None',
+      'last-book-cover.png',
+      'Images',
+    );
+    expect(h.appService.writeFile).not.toHaveBeenCalled();
+  });
+
+  test('a new cover of the last book is saved the next time it opens, once', async () => {
+    h.settings.savedBookCoverForLockScreen = 'abc123';
+    h.book.coverUpdatedAt = 1000;
+    h.appService.exists.mockResolvedValue(true);
+
+    await runAutoSave();
+    expect(h.appService.copyFile).toHaveBeenCalledTimes(1);
+    await runAutoSave();
+    expect(h.appService.copyFile).toHaveBeenCalledTimes(1);
+  });
+
+  // Sync names the new cover also when its download failed, and tries again later.
+  test('a cover that arrives after its download failed is saved too', async () => {
+    h.book.coverUpdatedAt = 1000;
+    h.book.coverDownloadedAt = null;
+    h.appService.exists.mockResolvedValue(true);
+
+    await runAutoSave();
+    expect(h.appService.copyFile).toHaveBeenCalledTimes(1);
+    h.book.coverDownloadedAt = 2000;
+    await runAutoSave();
+    expect(h.appService.copyFile).toHaveBeenCalledTimes(2);
   });
 });

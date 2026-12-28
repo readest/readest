@@ -7,6 +7,7 @@ import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages
 import { cropPDFPage, getPDFPage, withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
 import { DocumentLoader } from '@/libs/document';
 import type { FoliateView } from '@/types/view';
+import { delayStops } from './delay-stops';
 
 const HASH = 'spread';
 let view: FoliateView | null = null;
@@ -270,9 +271,11 @@ describe('Split Wide Pages in vertical scrolling (#2611)', () => {
     };
     /** Waits until the strip stands still, and for a page that has yet to load. */
     const settle = async (r: FoliateView['renderer']) => {
+      // A swipe is over once the browser no longer stops it at the pages.
+      const rest = () => (r.style.scrollSnapType ? NaN : r.scrollTop);
       let last = -1;
-      for (let tries = 0; tries < 15 && (last !== r.scrollTop || !whole(r)); tries++) {
-        last = r.scrollTop;
+      for (let tries = 0; tries < 15 && (last !== rest() || !whole(r)); tries++) {
+        last = rest();
         await new Promise((resolve) => setTimeout(resolve, 300));
       }
     };
@@ -311,10 +314,14 @@ describe('Split Wide Pages in vertical scrolling (#2611)', () => {
       expect(whole(r)).toBe('2b');
     });
 
-    it.each(cases)(
-      'swipes to the next half, near or far (%s, %i px wide)',
-      async (kind, width) => {
+    it.each([
+      ...cases.map(([kind, width]) => [kind, width, 'an idle'] as const),
+      ['pdf', 700, 'a busy'] as const,
+    ])(
+      'swipes to the next half, near or far (%s, %i px wide) on %s machine',
+      async (kind, width, machine) => {
         const r = await openAt(kind, width, 1);
+        if (machine === 'a busy') delayStops(r);
         const swipe = async (from: number, to: number) => {
           let [x, y] = [width / 2, 0];
           for (let w: Window = window; w !== w.parent; w = w.parent) {

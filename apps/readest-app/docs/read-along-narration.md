@@ -238,6 +238,16 @@ or the app can't decode a codec the server names for its tracks (AAC on standard
 Linux builds, ALAC and Dolby in Chromium). Once the audiobook plays, a failure
 stops Read Aloud, as with any other recording.
 
+Read Aloud says so when it starts, and why when it knows (#9711). For a server
+that can't be reached or doesn't answer, the message offers **Retry**: the voice
+reads on while the recording is looked for again, and the narrator takes over
+where it is. A missing sign-in or server needs Settings first, so Read Aloud
+looks again the next time it starts. A length or format that doesn't fit is
+said once per run of the app. A reader who picked a synthetic voice for the
+book, or whose book has no recording to miss, is told nothing.
+`loadOverlayRecording` returns the reason, `TTSController.narrationProblem`
+keeps it, and `src/app/reader/utils/narrationProblem.ts` words it.
+
 #### Paired with the audiobook
 
 An audio-stripped EPUB paired with the audiobook its SMIL was made from plays
@@ -252,9 +262,11 @@ The pairing wins over the EPUB's own Audiobookshelf item, unless it is that
 item's audiobook, which is then read from the server as above. When the lengths
 differ by more than 3 s, Read Aloud plays the pairing chapter by chapter without
 highlights, as for any other ebook, or a synthetic voice when no chapter is
-mapped. Several local files play as one timeline, which on desktop and the web
-goes through the web view; M4A or M4B files, which it can't decode on standard
-Linux builds, play chapter by chapter there instead.
+mapped. A streamed pairing's server is asked for the audiobook first. When it
+can't be reached or refuses the sign-in, the pairing's chapters can't play
+either, and a synthetic voice reads. Several local files play as one timeline,
+which on desktop and the web goes through the web view; M4A or M4B files, which
+it can't decode on standard Linux builds, play chapter by chapter there instead.
 
 ### How it works
 

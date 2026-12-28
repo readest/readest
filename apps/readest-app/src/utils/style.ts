@@ -47,11 +47,13 @@ const buildFontFamilyLists = (
   sansSerif: string,
   monospace: string,
   defaultCJKFont: string,
+  fallbackFonts: string[] = [],
 ) => {
   const lastSerifFonts = ['Georgia', 'Times New Roman'];
   const serifFonts = [
     serif,
     ...(defaultCJKFont !== serif ? [defaultCJKFont] : []),
+    ...fallbackFonts,
     ...SERIF_FONTS.filter(
       (font) => font !== serif && font !== defaultCJKFont && !lastSerifFonts.includes(font),
     ),
@@ -64,16 +66,20 @@ const buildFontFamilyLists = (
   const sansSerifFonts = [
     sansSerif,
     ...(defaultCJKFont !== sansSerif ? [defaultCJKFont] : []),
+    ...fallbackFonts,
     ...SANS_SERIF_FONTS.filter((font) => font !== sansSerif && font !== defaultCJKFont),
     ...CJK_SANS_SERIF_FONTS.filter((font) => font !== sansSerif && font !== defaultCJKFont),
     ...FALLBACK_FONTS,
   ];
   const monospaceFonts = [monospace, ...MONOSPACE_FONTS.filter((font) => font !== monospace)];
   const quote = (fonts: string[]) => fonts.map((font) => `"${font}"`).join(', ');
+  // For the end of a list, after its generic.
+  const fallback = fallbackFonts.length ? `, ${quote(fallbackFonts)}` : '';
   return {
     serif: `${quote(serifFonts)}, serif`,
     sansSerif: `${quote(sansSerifFonts)}, sans-serif`,
-    monospace: `${quote(monospaceFonts)}, monospace`,
+    monospace: `${quote(monospaceFonts)}, monospace${fallback}`,
+    fallback,
   };
 };
 
@@ -90,6 +96,7 @@ export const getBaseFontFamily = (viewSettings: ViewSettings): string => {
     viewSettings.sansSerifFont!,
     viewSettings.monospaceFont!,
     viewSettings.defaultCJKFont!,
+    viewSettings.fallbackFonts,
   );
   return viewSettings.defaultFont!.toLowerCase() === 'serif' ? families.serif : families.sansSerif;
 };
@@ -104,6 +111,7 @@ export const getFontFamilies = (viewSettings: ViewSettings) => {
     viewSettings.sansSerifFont!,
     viewSettings.monospaceFont!,
     viewSettings.defaultCJKFont!,
+    viewSettings.fallbackFonts,
   );
   return { serif: families.serif, sans: families.sansSerif };
 };
@@ -132,8 +140,9 @@ const getFontStyles = (
   fontWeight: number,
   overrideFont: boolean,
   ignorePublisherFonts: string[],
+  fallbackFonts?: string[],
 ) => {
-  const families = buildFontFamilyLists(serif, sansSerif, monospace, defaultCJKFont);
+  const families = buildFontFamilyLists(serif, sansSerif, monospace, defaultCJKFont, fallbackFonts);
   const defaultFontFamily = defaultFont.toLowerCase() === 'serif' ? '--serif' : '--sans-serif';
   // Linux fonts such as DejaVu Sans carry black-and-white glyphs for emoji like
   // 😭, and Chromium draws them in place of the color emoji font when the font
@@ -164,6 +173,7 @@ const getFontStyles = (
       --serif: ${families.serif};
       --sans-serif: ${families.sansSerif};
       --monospace: ${families.monospace};
+      ${families.fallback && `--fallback-fonts: ${families.fallback};`}
       ${overrideFont ? '' : ignorePublisherFonts.map((f) => `--book-${f}: var(--${f});`).join(' ')}
       --font-size: ${fontSize}px;
       --min-font-size: ${minFontSize}px;
@@ -400,21 +410,14 @@ const getColorStyles = (
   // ink over the page color Override Book Color paints behind them. Invert
   // Image In Dark Mode inverts them like every other image instead.
   const darkInk = isDarkMode && !invertImgColorInDark;
-  // The hex value has to end there, or `#000` also matches the start of a
-  // book's navy `#00007f`. Dark mode keeps matching the start: a color that
-  // close to black is unreadable on a dark page.
-  const inlineBlackHex = ['color: #000', 'color:#000', 'color: #000000', 'color:#000000']
-    .flatMap((color) =>
-      isDarkMode
-        ? `*[style*="${color}"]`
-        : [`*[style$="${color}"]`, ...[';', ' ', '!'].map((end) => `*[style*="${color}${end}"]`)],
-    )
-    .join(', ');
+  // Books are designed for a light page, so their hardcoded black only takes the
+  // theme color where it would be unreadable, or where the reader asked for it.
+  const replaceBlackText = isDarkMode || overrideColor;
   const colorStyles = `
     html {
       --bg-texture-id: ${backgroundTextureId};
       --theme-bg-color: ${bg};
-      --theme-fg-color: ${fg};
+      --theme-fg-color: ${fg};${replaceBlackText ? `\n      --black-text-color: ${fg};` : ''}
       --theme-primary-color: ${primary};
       --override-color: ${overrideColor};${overrideBookTextColor ? `\n      --override-text-color: ${fg};` : ''}
       color-scheme: ${isDarkMode ? 'dark' : 'light'};
@@ -582,13 +585,18 @@ const getColorStyles = (
       ${isDarkMode && overrideColor ? `background: color-mix(in srgb, ${bg} 80%, #000);` : ''}
       ${isDarkMode && overrideColor ? `background-color: color-mix(in srgb, ${bg} 80%, #000);` : ''}
     }
-    /* override inline hardcoded text color */
+    ${
+      replaceBlackText
+        ? `/* override inline hardcoded text color, and any color that starts like
+       black: it is unreadable on a dark page too */
     font[color="#000000"], font[color="#000"], font[color="black"],
     font[color="rgb(0,0,0)"], font[color="rgb(0, 0, 0)"],
     *[style*="color: rgb(0,0,0)"], *[style*="color: rgb(0, 0, 0)"], *[style*="color: black"],
     *[style*="color:rgb(0,0,0)"], *[style*="color:rgb(0, 0, 0)"], *[style*="color:black"],
-    ${inlineBlackHex} {
+    *[style*="color: #000"], *[style*="color:#000"] {
       color: ${fg} !important;
+    }`
+        : ''
     }
     ${isDarkMode && !overrideColor ? getDarkModeLightBackgroundOverrides(bg) : ''}
     /* for the Gutenberg eBooks */
@@ -1440,6 +1448,7 @@ export const getStyles = (
     viewSettings.fontWeight!,
     viewSettings.overrideFont!,
     viewSettings.ignorePublisherFonts ?? [],
+    viewSettings.fallbackFonts,
   );
   // Inline `@font-face` rules for the caller-supplied custom fonts so
   // they ship to the iframe synchronously with the rest of the
@@ -1508,7 +1517,7 @@ export const applyTranslationStyle = (viewSettings: ViewSettings) => {
   document.head.appendChild(styleElement);
 };
 
-// "Ignore publisher font names" (#7276): a list that names a generic family is
+// Override Book Font in one font's menu (#7276): a list naming its generic is
 // wrapped as `var(--book-serif, Palatino, serif)`. --book-serif is only defined
 // while that category's switch is on, so until then the book's list applies.
 const wrapPublisherFonts = (families: string, rewriteGenerics = false) => {
@@ -1578,6 +1587,49 @@ const FONT_SHORTHAND_REGEX = /((?:^|[\s;{])font\s*:)([^;{}]*)/gi;
 
 const wrapFontFamily = (_match: string, prefix: string, families: string) =>
   prefix + wrapPublisherFonts(families);
+
+// The generic that is the browser's standard font, the one it draws text in when
+// none of the named fonts are there: sans-serif on Android, serif in most others.
+// CSS has no name for it. Measured once.
+let standardFont: string | undefined;
+const getStandardFont = () => {
+  if (standardFont) return standardFont;
+  const context = document.createElement('canvas').getContext('2d');
+  const width = (family: string) => {
+    if (!context) return 0;
+    context.font = `40px ${family}`;
+    return context.measureText('Latin abc').width;
+  };
+  standardFont = width('no-such-font') === width('serif') ? 'serif' : 'sans-serif';
+  return standardFont;
+};
+
+/**
+ * Put the reader's fallback fonts after each font list of a book, for the
+ * characters that its own fonts lack. The standard font goes before them where
+ * the list has no generic: the browser uses it only after the whole list, so
+ * they would draw all the text of a font that isn't there. --fallback-fonts
+ * starts with a comma (see getFontStyles).
+ *
+ * A value that can't take another font (`inherit`, `caption`, an invalid name)
+ * is kept: with var() in it, it would win the cascade and then fail. So are
+ * @font-face, which can't contain var(), and strings and comments.
+ */
+export const addFallbackFonts = (css: string, { fallbackFonts }: ViewSettings) => {
+  if (!fallbackFonts?.length) return css;
+  return css.replace(
+    /@font-face[^{}]*{[^}]*}|\/\*[\s\S]*?\*\/|"[^"\n]*"|'[^'\n]*'|((?:^|[\s;{])(font(?:-family)?)\s*:)([^;{}!]*)/gi,
+    (match: string, prefix?: string, property = '', value = '') => {
+      const list = value.trimEnd();
+      if (!prefix || list.includes('--fallback-fonts')) return match;
+      if (!CSS.supports(property, `${list}, serif`)) return match;
+      // wrapPublisherFonts has wrapped the lists with the other generics.
+      const hasGeneric = /var\(--book-|\b(?:cursive|fantasy|system-ui)$/i.test(list);
+      const standard = hasGeneric ? '' : `, ${getStandardFont()}`;
+      return `${prefix}${list}${standard} var(--fallback-fonts, )${value.slice(list.length)}`;
+    },
+  );
+};
 
 // Android WebView applies the system font size as a text zoom (#7972): it
 // grows the computed font-size and line-height by this factor, while em and
@@ -2028,13 +2080,13 @@ export const transformStylesheet = (
       return prefix + wrapPublisherFonts(families, true) + (important ? important[0] : '');
     })
     .replace(/([\s;])font-weight\s*:\s*normal/gi, '$1font-weight: var(--font-weight)')
-    .replace(/([\s;])color\s*:\s*black/gi, '$1color: var(--theme-fg-color)')
-    // the whole hex value, or `#000` would also match the start of `#0000FF` (#6858)
+    // Unset on a light page (see replaceBlackText), --black-text-color falls back
+    // to the book's black. The whole hex value has to match, or `#000` would also
+    // match the start of `#0000FF` (#6858).
     .replace(
-      /([\s;])color\s*:\s*#(?:000f?|000000(?:ff)?)(?![0-9a-f])/gi,
-      '$1color: var(--theme-fg-color)',
-    )
-    .replace(/([\s;])color\s*:\s*rgb\(0,\s*0,\s*0\)/gi, '$1color: var(--theme-fg-color)');
+      /([\s;])color\s*:\s*(black|#(?:000f?|000000(?:ff)?)(?![0-9a-f])|rgb\(0,\s*0,\s*0\))/gi,
+      '$1color: var(--black-text-color, $2)',
+    );
   css = wrapImportantColors(css);
 
   const { isDarkMode, bg } = getThemeCode();

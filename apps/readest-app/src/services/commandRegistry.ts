@@ -197,21 +197,27 @@ const fontPanelItems = [
     section: 'CJK Font',
   },
   {
+    id: 'settings.font.fallbackFonts',
+    labelKey: _('Fallback Fonts'),
+    keywords: ['font', 'fallback', 'missing', 'rare', 'characters', 'glyph', 'cjk'],
+    section: 'CJK Font',
+  },
+  {
     id: 'settings.font.serifFont',
     labelKey: _('Serif Font'),
-    keywords: ['font', 'serif', 'family', 'typeface'],
+    keywords: ['font', 'serif', 'family', 'typeface', 'override', 'publisher'],
     section: 'Preferred Font',
   },
   {
     id: 'settings.font.sansSerifFont',
     labelKey: _('Sans-Serif Font'),
-    keywords: ['font', 'sans', 'serif', 'family', 'typeface'],
+    keywords: ['font', 'sans', 'serif', 'family', 'typeface', 'override', 'publisher'],
     section: 'Preferred Font',
   },
   {
     id: 'settings.font.monospaceFont',
     labelKey: _('Monospace Font'),
-    keywords: ['font', 'monospace', 'mono', 'code', 'fixed', 'width'],
+    keywords: ['font', 'monospace', 'mono', 'code', 'fixed', 'width', 'override', 'publisher'],
     section: 'Preferred Font',
   },
 ];

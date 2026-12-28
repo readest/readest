@@ -14,6 +14,9 @@ interface DropdownProps {
   moreOptions?: { option: string; label?: string }[];
   onSelect: (option: string) => void;
   onGetFontFamily: (option: string, family: string) => string;
+  override?: { checked: boolean; disabled: boolean; onToggle: () => void };
+  /** The button's text while no option is selected, for a menu that adds to a list. */
+  placeholder?: string;
 }
 
 interface FontItemProps {
@@ -77,16 +80,23 @@ const FontDropdown: React.FC<DropdownProps> = ({
   moreOptions,
   onSelect,
   onGetFontFamily,
+  override,
+  placeholder,
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const iconSize = useResponsiveSize(16);
   const allOptions = [...options, ...(moreOptions ?? [])];
-  const selectedOption = allOptions.find((option) => option.option === selected) ?? allOptions[0]!;
+  const selectedOption =
+    allOptions.find((option) => option.option === selected) ??
+    (placeholder ? { option: '', label: placeholder } : allOptions[0]!);
   const [query, setQuery] = useState('');
 
   const ITEM_HEIGHT = 40;
-  const MAX_HEIGHT = 320;
+  const SEPARATOR_HEIGHT = 9;
+  // Override Book Font takes the place of one font: the menu opens upward, and a
+  // taller one would push the search field out of the panel.
+  const MAX_HEIGHT = override ? 280 : 320;
   const listHeight = Math.min(options.length * ITEM_HEIGHT, MAX_HEIGHT);
   // Search only when the fonts don't fit in one list without scrolling.
   const searchable = allOptions.length * ITEM_HEIGHT > MAX_HEIGHT;
@@ -100,7 +110,9 @@ const FontDropdown: React.FC<DropdownProps> = ({
     : options;
   // While searching, results fill the space the lists had, so the menu keeps
   // its size and the search field stays where it is.
-  const resultsHeight = term ? listHeight + (moreOptions?.length ? ITEM_HEIGHT : 0) : listHeight;
+  const belowList =
+    (moreOptions?.length ? ITEM_HEIGHT : 0) + (override ? SEPARATOR_HEIGHT + ITEM_HEIGHT : 0);
+  const resultsHeight = term ? listHeight + belowList : listHeight;
 
   const mainListData = useMemo(
     () => ({
@@ -229,6 +241,36 @@ const FontDropdown: React.FC<DropdownProps> = ({
               </div>
             </ul>
           </li>
+        )}
+
+        {!term && override && (
+          <>
+            <hr aria-hidden='true' className='border-base-300 mx-2 my-1' />
+            <li className='px-2'>
+              <div
+                role='checkbox'
+                tabIndex={0}
+                aria-checked={override.checked}
+                aria-disabled={override.disabled}
+                onClick={() => !override.disabled && override.onToggle()}
+                onKeyDown={(e) => {
+                  if (!override.disabled && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    override.onToggle();
+                  }
+                }}
+                className={clsx(
+                  'flex min-h-10 items-center px-0 text-sm',
+                  override.disabled && 'text-base-content/60 pointer-events-none',
+                )}
+              >
+                <span style={{ minWidth: `${iconSize}px` }}>
+                  {override.checked && <MdCheck size={iconSize} />}
+                </span>
+                <span>{_('Override Book Font')}</span>
+              </div>
+            </li>
+          </>
         )}
       </ul>
     </div>

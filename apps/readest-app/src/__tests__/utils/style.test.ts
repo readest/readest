@@ -450,39 +450,45 @@ describe('transformStylesheet', () => {
     });
   });
 
-  describe('color black to var(--theme-fg-color)', () => {
+  // getStyles leaves --black-text-color unset on a light page, which keeps the book's black.
+  describe('color black to var(--black-text-color)', () => {
     it('replaces color: black', () => {
       const css = '.text { color: black; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--theme-fg-color)');
+      expect(result).toContain('color: var(--black-text-color, black);');
     });
 
     it('replaces color: #000000', () => {
       const css = '.text { color: #000000; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--theme-fg-color)');
+      expect(result).toContain('color: var(--black-text-color, #000000);');
     });
 
     it('replaces color: #000', () => {
       const css = '.text { color: #000; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--theme-fg-color)');
+      expect(result).toContain('color: var(--black-text-color, #000);');
     });
 
     it('replaces color: rgb(0, 0, 0)', () => {
       const css = '.text { color: rgb(0, 0, 0); }';
       const result = transformStylesheet(css, VW, VH, VERTICAL);
-      expect(result).toContain('color: var(--theme-fg-color)');
+      expect(result).toContain('color: var(--black-text-color, rgb(0, 0, 0));');
     });
 
     it('replaces black written with an alpha digit', () => {
       for (const black of ['#000f', '#000000ff']) {
         const result = transformStylesheet(`.text { color: ${black}; }`, VW, VH, VERTICAL);
-        expect(result).toContain('color: var(--theme-fg-color);');
+        expect(result).toContain(`color: var(--black-text-color, ${black});`);
       }
     });
 
-    // `#000` matched the start of `#0000FF`, leaving `var(--theme-fg-color)0FF`,
+    it('replaces black only once when transformed twice', () => {
+      const once = transformStylesheet('.text { color: black; }', VW, VH, VERTICAL);
+      expect(transformStylesheet(once, VW, VH, VERTICAL)).toBe(once);
+    });
+
+    // `#000` matched the start of `#0000FF`, leaving `var(…)0FF`,
     // which is invalid when computed, so the link fell back to the text color (#6858)
     it('keeps a color that only starts like black', () => {
       for (const color of ['#0000FF', '#000080', '#0001', '#00000080']) {
@@ -559,7 +565,7 @@ describe('transformStylesheet', () => {
     it('still transforms reflowable stylesheets', () => {
       const css = '.text { color: #000000; }';
       const result = transformStylesheet(css, VW, VH, VERTICAL, false);
-      expect(result).toContain('color: var(--theme-fg-color)');
+      expect(result).toContain('color: var(--black-text-color, #000000)');
     });
   });
 
