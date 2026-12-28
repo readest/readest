@@ -1827,6 +1827,14 @@ diff -ruN blitz/packages/blitz-dom/src/events/mod.rs blitz/packages/blitz-dom/sr
  
          if set_focus {
              generate_focus_events(
+@@ -196,6 +197,7 @@
+                 event.page_y(),
+                 event.button,
+                 event.mods,
++                event.is_finger(),
+                 &mut dispatch_event,
+             );
+         }
 diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-dom/src/events/pointer.rs
 --- blitz/packages/blitz-dom/src/events/pointer.rs
 +++ blitz/packages/blitz-dom/src/events/pointer.rs
@@ -1913,7 +1921,15 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
              return changed;
          }
  
-@@ -408,6 +436,8 @@
+@@ -388,6 +416,7 @@
+     y: f32,
+     button: MouseEventButton,
+     mods: Modifiers,
++    is_finger: bool,
+     dispatch_event: &mut dyn FnMut(DomEvent),
+ ) {
+     // Compute click count using the previous mousedown position (before updating)
+@@ -408,6 +437,8 @@
      // Update mousedown tracking for next click and selection drag detection
      doc.last_mousedown_time = Some(Instant::now());
      doc.mousedown_position = taffy::Point { x, y };
@@ -1922,30 +1938,36 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
      doc.drag_mode = DragMode::None;
      doc.scroll_animation = ScrollAnimationState::None;
  
-@@ -499,13 +529,20 @@
+@@ -499,12 +530,22 @@
      match click_target {
          ClickTarget::Disabled => (),
          ClickTarget::SelectableText => {
 -            // Handle text selection for non-input elements
-+            // Handle text selection for non-input elements. The collapsed selection a press
-+            // starts paints nothing: repaint only to remove a highlighted one.
-+            let had_selection = doc.has_text_selection();
-             if let Some((inline_root_id, byte_offset)) = doc.find_text_position(x, y) {
-                 doc.set_text_selection(inline_root_id, byte_offset, inline_root_id, byte_offset);
+-            if let Some((inline_root_id, byte_offset)) = doc.find_text_position(x, y) {
+-                doc.set_text_selection(inline_root_id, byte_offset, inline_root_id, byte_offset);
 -                doc.shell_provider.request_redraw();
-             } else {
-                 doc.clear_text_selection();
-             }
-+            if had_selection {
-+                doc.shell_provider.request_redraw();
+-            } else {
+-                doc.clear_text_selection();
++            // Handle text selection for non-input elements. The collapsed selection a press
++            // starts paints nothing: repaint only to remove a highlighted one. A finger starts
++            // none, and removes one as it taps: it may still slide.
++            if !is_finger {
++                let had_selection = doc.has_text_selection();
++                if let Some((node, offset)) = doc.find_text_position(x, y) {
++                    doc.set_text_selection(node, offset, node, offset);
++                } else {
++                    doc.clear_text_selection();
++                }
++                if had_selection {
++                    doc.shell_provider.request_redraw();
++                }
 +            }
 +            if button == MouseEventButton::Main {
 +                focus_on_press(doc, actual_target, dispatch_event);
-+            }
+             }
          }
          ClickTarget::TextInput {
-             content_box_offset,
-@@ -553,6 +590,41 @@
+@@ -553,6 +594,41 @@
      }
  }
  
@@ -1987,13 +2009,22 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
  pub(crate) fn handle_pointerup<F: FnMut(DomEvent)>(
      doc: &mut BaseDocument,
      target: NodeId,
-@@ -598,8 +670,25 @@
+@@ -598,8 +674,34 @@
          }
      }
  
 -    // Dispatch a click event
 +    // A tap (finger or pen) fires the compatibility mouse events before its click
 +    if do_click && event.button == MouseEventButton::Main && !event.is_mouse() {
++        // not the lift of a long press that selected text, nor of a slide that couldn't pan
++        if event.is_finger()
++            && !doc.touch_selecting
++            && !doc.touch_left_slop
++            && doc.has_text_selection()
++        {
++            doc.clear_text_selection();
++            doc.shell_provider.request_redraw();
++        }
 +        let mut down = event.clone();
 +        down.buttons |= MouseEventButtons::Primary;
 +        dispatch_event(DomEvent::new(target, DomEventData::MouseDown(down)));
@@ -2014,7 +2045,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
          dispatch_event(DomEvent::new(target, DomEventData::Click(event.clone())));
      }
  
-@@ -621,7 +710,8 @@
+@@ -621,7 +723,8 @@
      let double_click_event = event.clone();
  
      let mut maybe_node_id = Some(target);
@@ -2024,7 +2055,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
          while let Some(node_id) = maybe_node_id {
              let maybe_element = {
                  let node = &mut doc.nodes[node_id];
-@@ -804,6 +894,11 @@
+@@ -804,6 +907,11 @@
                  _ => {}
              }
  
@@ -2036,7 +2067,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
              // No match. Recurse up to parent.
              maybe_node_id = doc.nodes[node_id].parent;
          }
-@@ -812,11 +907,6 @@
+@@ -812,11 +920,6 @@
          false
      };
  

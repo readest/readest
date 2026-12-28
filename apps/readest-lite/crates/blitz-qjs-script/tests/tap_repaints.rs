@@ -111,9 +111,8 @@ fn a_tap_on_text_with_a_hover_style_repaints_it() {
     assert!(doc.inner_mut().take_damage());
 }
 
-#[test]
-fn a_tap_that_clears_a_highlighted_selection_repaints() {
-    let (mut doc, requests) = load("");
+/// Highlights the first line's text, but for its last bullets.
+fn highlight(doc: &mut QjsDocument) {
     let p = doc.inner().get_element_by_id("p").unwrap();
     let text = doc.inner().get_node(p).unwrap().children[0];
     let root = doc
@@ -125,6 +124,35 @@ fn a_tap_that_clears_a_highlighted_selection_repaints() {
         .id;
     doc.inner_mut().set_text_selection(root, 0, root, 4);
     assert!(doc.inner().has_text_selection());
+}
+
+// A hand or a finger that only slides over the page selects nothing else, as in Chromium: Readest
+// brings its toolbar back after it, and the text beside the toolbar had lost its highlight.
+#[test]
+fn a_finger_that_slides_leaves_a_highlighted_selection() {
+    for style in ["", "p { touch-action: none }"] {
+        let (mut doc, requests) = load(style);
+        highlight(&mut doc);
+        let redraws = || requests.redraws.load(Ordering::Relaxed);
+        let before = redraws();
+        doc.handle_ui_event(finger(80.0, 25.0, true));
+        for x in [60.0, 40.0, 20.0] {
+            let UiEvent::PointerDown(p) = finger(x, 25.0, true) else {
+                unreachable!()
+            };
+            doc.handle_ui_event(UiEvent::PointerMove(p));
+        }
+        doc.handle_ui_event(finger(20.0, 25.0, false));
+        assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+        assert!(doc.inner().has_text_selection(), "{style}");
+        assert_eq!(redraws(), before, "{style}");
+    }
+}
+
+#[test]
+fn a_tap_that_clears_a_highlighted_selection_repaints() {
+    let (mut doc, requests) = load("");
+    highlight(&mut doc);
     let redraws = || requests.redraws.load(Ordering::Relaxed);
     let before = redraws();
     tap(&mut doc, 20.0, 25.0);
