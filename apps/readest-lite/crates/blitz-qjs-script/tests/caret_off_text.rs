@@ -130,3 +130,72 @@ fn a_point_below_the_text_in_the_last_column_is_a_caret_at_its_end() {
     );
     assert_eq!(logs, ["true p3.t0 59 p3.t0 59 59"]);
 }
+
+/// Logs `what(x, y)` for each `y` (a line) and `x`, in a book's pages as foliate-js lays them out:
+/// paragraph `a` fills the first and starts the second, `b` has the third and `c` the last, each a
+/// line too tall for the page before. Under the text of the first three is blank page.
+fn pages(rtl: &str, what: &str, xs: &str, ys: &str) -> Vec<String> {
+    run(
+        (1200, 260),
+        &format!(
+            "margin:0; width:240px; height:260px; padding:30px 20px; box-sizing:border-box; {rtl} \
+            column-width:200px; column-gap:40px; column-fill:auto; overflow:hidden"
+        ),
+        &format!(
+            "margin:0; font:20px/40px Bullet'><p id='a' style='margin:0'>{}</p>\
+            <p id='b' style='margin:0; line-height:160px'>{T}</p>\
+            <p id='c' style='margin:0; line-height:80px'>{T}</p></body>",
+            [T; 7].join("<br>")
+        ),
+        &format!(
+            "const hit = (x, y) => document.elementFromPoint(x, y).id || '-';
+            for (const y of {ys}) console.log({xs}.map((x) => {what}(x, y)).join(', '));"
+        ),
+    )
+}
+
+// A selection dragged to the bottom corner of the page took in text of the page after it.
+#[test]
+fn a_point_below_the_text_of_a_column_is_a_caret_at_the_end_of_that_text() {
+    let xs = "[238, 252, 300, 455, 520, 700, 740, 900]";
+    let rest = "a.t12 4, a.t12 4, a.t12 4, b.t0 4, b.t0 4, c.t0 4, c.t0 4";
+    let below = format!("a.t8 4, {rest}");
+    assert_eq!(pages("", "at", xs, "[215, 235, 255]"), [&*below, &below, &below]);
+    assert_eq!(pages("", "at", "[2, 252]", "[150, 235]"), ["a.t6 0, a.t12 4", "a.t8 4, a.t12 4"]);
+    let xs = "[238, 300, 485, 520, 725, 760, 900]";
+    let below = "c.t0 4, c.t0 4, b.t0 4, b.t0 4, a.t12 4, a.t12 4, a.t12 4";
+    assert_eq!(pages("direction:rtl;", "at", xs, "[215, 235]"), [below, below]);
+}
+
+// foliate-js shifts the root past the blank page before a section that starts on a spread's second
+// page. (On the root's own padding, the second row here, Chromium takes the column that would be
+// there unshifted.)
+#[test]
+fn a_point_below_the_text_of_a_shifted_column_is_a_caret_at_the_end_of_that_text() {
+    let below = "a.t8 4, a.t12 4, a.t12 4, b.t0 4, b.t0 4, c.t0 4";
+    assert_eq!(
+        pages("transform:translateX(240px);", "at", "[478, 540, 695, 760, 940, 980]", "[215, 235]"),
+        [below, below]
+    );
+    let below = "c.t0 4, b.t0 4, b.t0 4, a.t12 4, a.t12 4, a.t8 4";
+    assert_eq!(
+        pages("direction:rtl; transform:translateX(-240px);", "at", "[60, 280, 460, 520, 660, 800]", "[215, 235]"),
+        [below, below]
+    );
+}
+
+#[test]
+fn a_point_above_the_text_of_a_column_is_a_caret_at_the_start_of_that_text() {
+    let xs = "[60, 238, 252, 455, 485, 700, 740, 900]";
+    let above = "a.t0 0, a.t0 0, a.t10 0, a.t10 0, b.t0 0, b.t0 0, c.t0 0, c.t0 0";
+    assert_eq!(pages("", "at", xs, "[10]"), [above]);
+}
+
+// A tap there opened a link at the top of the page after.
+#[test]
+fn a_point_above_or_below_the_text_of_a_column_is_not_on_the_text_beside_it() {
+    assert_eq!(
+        pages("", "hit", "[60, 300, 520, 780]", "[10, 50, 150, 215, 235, 255]"),
+        ["-, -, -, -", "a, a, b, c", "a, -, b, -", "a, -, -, -", "-, -, -, -", "-, -, -, -"]
+    );
+}

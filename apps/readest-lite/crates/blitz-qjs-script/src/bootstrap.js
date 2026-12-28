@@ -3206,16 +3206,34 @@
   // Readest's selection handles capture the finger that drags them.
   const captures = new Map();
   function captured(type, init) {
-    if (!/^pointer(move|up|cancel)$/.test(type)) return null;
-    const el = captures.get(init.pointerId || 1);
+    // A browser leaves every touch with what it landed on; here, one that selects.
+    const landed = press?.word && init.pointerType === 'touch' ? press.target : null;
+    if (
+      !(landed ? /^(pointer|touch)(move|up|end|cancel)$/ : /^pointer(move|up|cancel)$/).test(type)
+    )
+      return null;
+    const el = captures.get(init.pointerId || 1) ?? landed;
     if (!el?.isConnected) return null;
-    // screenX/Y are the window's client coordinates.
-    const [left, top] = frameOrigin(el);
-    const x = init.screenX - left;
-    const y = init.screenY - top;
+    // screenX/Y are the window's client coordinates; an iframe's document starts at its frame's
+    // content box, and foliate-js scales the frame of a fixed-layout page.
+    const pointIn = (doc) => {
+      const f = doc.defaultView?.frameElement;
+      if (!f) return [init.screenX, init.screenY];
+      const [x, y] = pointIn(f.ownerDocument);
+      const r = f.getBoundingClientRect();
+      const s = getComputedStyle(f);
+      return [
+        (x - r.left) / (r.width / f.offsetWidth || 1) -
+          parseFloat(s.borderLeftWidth) -
+          parseFloat(s.paddingLeft),
+        (y - r.top) / (r.height / f.offsetHeight || 1) -
+          parseFloat(s.borderTopWidth) -
+          parseFloat(s.paddingTop),
+      ];
+    };
+    const [x, y] = pointIn(el.ownerDocument);
     const path = [];
-    for (let e = el; e; e = e.parentNode) path.push(e);
-    path.push(el.ownerDocument.defaultView ?? window);
+    for (let t = el; t; t = t._parentTarget()) path.push(t);
     return { path, init: { ...init, clientX: x, clientY: y } };
   }
   // ---- <input type=range> ----
@@ -3311,18 +3329,15 @@
   }
   // A finger moved after a long press drags the selection's end from word to word, as
   // Chromium's touch selection does: from the word held to the word under the finger, before it
-  // or after.
+  // or after; off the text, to the caret nearest the finger.
   function dragPress(p, x, y) {
-    const to = wordAt(p.doc, x, y);
+    const to = wordAt(p.doc, x, y) ?? p.doc.caretRangeFromPoint(x, y);
     if (!to) return;
+    const start = to.compareBoundaryPoints(Range.START_TO_START, p.word) < 0 ? to : p.word;
+    const end = to.compareBoundaryPoints(Range.END_TO_END, p.word) > 0 ? to : p.word;
     const r = p.doc.createRange();
-    if (to.compareBoundaryPoints(Range.START_TO_START, p.word) < 0) {
-      r.setStart(to.startContainer, to.startOffset);
-      r.setEnd(p.word.endContainer, p.word.endOffset);
-    } else {
-      r.setStart(p.word.startContainer, p.word.startOffset);
-      r.setEnd(to.endContainer, to.endOffset);
-    }
+    r.setStart(start.startContainer, start.startOffset);
+    r.setEnd(end.endContainer, end.endOffset);
     const sel = p.doc.getSelection();
     const was = sel.rangeCount ? sel.getRangeAt(0) : null;
     const same = (how) => was.compareBoundaryPoints(how, r) === 0;
