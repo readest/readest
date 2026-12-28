@@ -113,40 +113,6 @@ describe('useToolbarKeyNavigation', () => {
       expect(document.activeElement).toBe(getByTestId('header-btn-2'));
     });
 
-    // A sheet opened from the toolbar gives the focus back to its button (#5296).
-    it("leaves the focus on a button in the same book's bars", async () => {
-      const book = (isVisible: boolean) => (
-        <div id='gridcell-a'>
-          <TestHeaderFooter isVisible={isVisible} />
-        </div>
-      );
-      const { rerender, getByTestId } = render(book(false));
-      simulateKeyboardActivation();
-      getByTestId('header-btn-2').focus();
-      rerender(book(true));
-      await waitForAutoFocus();
-      expect(document.activeElement).toBe(getByTestId('header-btn-2'));
-    });
-
-    it("takes the focus from another book's hidden toolbar", async () => {
-      const books = (isVisible: boolean) => (
-        <>
-          <div id='gridcell-a' className='header-bar'>
-            <button data-testid='other-book'>Other</button>
-          </div>
-          <div id='gridcell-b'>
-            <TestHeaderFooter isVisible={isVisible} />
-          </div>
-        </>
-      );
-      const { rerender, getByTestId } = render(books(false));
-      simulateKeyboardActivation();
-      getByTestId('other-book').focus();
-      rerender(books(true));
-      await waitForAutoFocus();
-      expect(document.activeElement).toBe(getByTestId('footer-btn-1'));
-    });
-
     it('leaves the focus in a dialog that opens after the toolbar shows', async () => {
       simulateKeyboardActivation();
       render(<TestToolbar isVisible={true} />);
@@ -254,34 +220,6 @@ describe('useToolbarKeyNavigation', () => {
 
       footerBtn.focus();
       pressKey(footerBtn, 'ArrowUp');
-      expect(document.activeElement).toBe(headerBtn1);
-    });
-
-    it("stays in the same book's bars with two books open", async () => {
-      render(
-        <>
-          <div id='gridcell-a'>
-            <div className='header-bar'>
-              <button>Other header</button>
-            </div>
-            <div className='footer-bar'>
-              <button>Other footer</button>
-            </div>
-          </div>
-          <div id='gridcell-b'>
-            <TestHeaderFooter isVisible={true} />
-          </div>
-        </>,
-      );
-      await waitForAutoFocus();
-
-      const headerBtn1 = document.querySelector<HTMLElement>('[data-testid="header-btn-1"]')!;
-      const footerBtn1 = document.querySelector<HTMLElement>('[data-testid="footer-btn-1"]')!;
-
-      headerBtn1.focus();
-      pressKey(headerBtn1, 'ArrowDown');
-      expect(document.activeElement).toBe(footerBtn1);
-      pressKey(footerBtn1, 'ArrowUp');
       expect(document.activeElement).toBe(headerBtn1);
     });
 

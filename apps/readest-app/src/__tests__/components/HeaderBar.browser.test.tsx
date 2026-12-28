@@ -42,8 +42,6 @@ vi.mock('@/store/sidebarStore', () => ({
   useSidebarStore: storeHook(() => ({ isSideBarVisible: false, getIsSideBarVisible: () => false })),
 }));
 let hoveredBookKey = 'book-1';
-// Every tool a phone's toolbar can hold, Translate and Quick Actions included.
-let showAllTools = false;
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: storeHook(() => ({
     // a book whose first page is on screen
@@ -52,7 +50,7 @@ vi.mock('@/store/readerStore', () => ({
     hoveredBookKey,
     getView: () => null,
     getViewSettings: () => ({
-      enableAnnotationQuickActions: showAllTools,
+      enableAnnotationQuickActions: false,
       showInstantDrawButton: true,
       marginTopPx: 44,
     }),
@@ -90,13 +88,9 @@ vi.mock('@/hooks/useKeyDownActions', () => ({ useKeyDownActions: () => {} }));
 vi.mock('@/app/reader/components/SidebarToggler', () => ({
   default: () => <button type='button'>sidebar-toggler</button>,
 }));
-const tool = (name: string) =>
-  showAllTools ? <button type='button' title={name} className='h-8 w-8 shrink-0' /> : null;
-vi.mock('@/app/reader/components/BookmarkToggler', () => ({ default: () => tool('bookmark') }));
-vi.mock('@/app/reader/components/NotebookToggler', () => ({ default: () => tool('notebook') }));
-vi.mock('@/app/reader/components/TranslationToggler', () => ({
-  default: () => tool('translation'),
-}));
+vi.mock('@/app/reader/components/BookmarkToggler', () => ({ default: () => null }));
+vi.mock('@/app/reader/components/NotebookToggler', () => ({ default: () => null }));
+vi.mock('@/app/reader/components/TranslationToggler', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/ViewMenu', () => ({
   default: () => (
     <Menu
@@ -144,7 +138,6 @@ const renderHeader = () =>
 
 beforeEach(() => {
   hoveredBookKey = 'book-1';
-  showAllTools = false;
   statusBarHeight = 36 / 1.4875000715255737;
   useEnvMock.mockReturnValue({ envConfig: {}, appService: { isMobile: true, isAndroidApp: true } });
 });
@@ -176,17 +169,6 @@ describe('tablet header hit testing (#6242)', () => {
       expect(button.contains(hit), button.title || button.ariaLabel || 'header button').toBe(true);
     }
   });
-});
-
-it.each([
-  360, 375, 390,
-])('shows every tool without scrolling the toolbar at %ipx', async (width) => {
-  showAllTools = true;
-  await page.viewport(width, 800);
-  const { container } = renderHeader();
-  expect(screen.getByRole('button', { name: 'Appearance' })).toBeTruthy();
-  const scroller = container.querySelector('.header-tools-start > .no-scrollbar') as HTMLElement;
-  expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
 });
 
 it('lets the page-title strip receive taps while the toolbar is hidden', async () => {

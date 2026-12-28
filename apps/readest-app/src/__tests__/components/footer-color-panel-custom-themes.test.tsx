@@ -51,8 +51,6 @@ const renderPanel = () =>
 describe('footer Color panel custom themes (#7481)', () => {
   afterEach(() => {
     cleanup();
-    theme.themeColor = 'default';
-    theme.themeMode = 'light';
     theme.setThemeColor.mockReset();
   });
 
@@ -68,13 +66,5 @@ describe('footer Color panel custom themes (#7481)', () => {
   it('paints a custom theme in its own colors', () => {
     renderPanel();
     expect(screen.getByRole('button', { name: 'Paper' }).style.backgroundColor).toBe('#f4ecd8');
-  });
-
-  it('shows the selected custom theme on the dark-mode button', () => {
-    theme.themeColor = 'a1b2c3';
-    const { container } = renderPanel();
-    const buttons = container.querySelectorAll('button');
-    const modeButton = buttons[buttons.length - 1]!;
-    expect(modeButton.style.backgroundColor).toBe('#1e1b16');
   });
 });

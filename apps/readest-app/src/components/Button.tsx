@@ -4,7 +4,7 @@ import { useEnv } from '@/context/EnvContext';
 
 interface ButtonProps {
   icon: React.ReactNode;
-  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onClick: () => void;
   disabled?: boolean;
   label?: string;
   className?: string;

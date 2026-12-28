@@ -1,0 +1,137 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import AppearancePanel from '@/app/reader/components/AppearancePanel';
+import { ColorPanel } from '@/app/reader/components/footerbar/ColorPanel';
+import { FontLayoutPanel } from '@/app/reader/components/footerbar/FontLayoutPanel';
+import { saveViewSettings } from '@/helpers/settings';
+import { useCustomFontStore } from '@/store/customFontStore';
+import { useSettingsStore } from '@/store/settingsStore';
+import type { CustomFont } from '@/styles/fonts';
+import type { SystemSettings } from '@/types/settings';
+
+// A store hook called with a selector, or without one for the whole state.
+const { storeHook, theme } = vi.hoisted(() => ({
+  storeHook:
+    <T extends object>(state: () => T) =>
+    (select?: (s: T) => unknown) =>
+      select ? select(state()) : state(),
+  theme: {
+    themeMode: 'light',
+    themeColor: 'default',
+    isDarkMode: false,
+    setThemeMode: vi.fn(),
+    setThemeColor: vi.fn(),
+  },
+}));
+
+vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ envConfig: {}, appService: { hasAmbientLightSensor: true } }),
+}));
+vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn(() => Promise.resolve()) }));
+vi.mock('@/store/themeStore', () => ({ useThemeStore: storeHook(() => theme) }));
+vi.mock('@/store/bookDataStore', () => ({ useBookData: () => ({ isFixedLayout: false }) }));
+vi.mock('@/store/readerStore', () => ({
+  useReaderStore: storeHook(() => ({
+    viewStates: {},
+    getView: () => null,
+    getViewSettings: () => ({
+      defaultFont: 'Serif',
+      serifFont: 'Bitter',
+      sansSerifFont: 'Roboto',
+      defaultFontSize: 16,
+      minimumFontSize: 8,
+      lineHeight: 1.4,
+      gapPercent: 5,
+    }),
+    setHoveredBookKey: vi.fn(),
+  })),
+}));
+
+const paper = {
+  name: 'a1b2c3',
+  label: 'Paper',
+  colors: {
+    light: { bg: '#f4ecd8', fg: '#3b3024', primary: '#8a5a2b' },
+    dark: { bg: '#1e1b16', fg: '#d8cbb0', primary: '#c08a4a' },
+  },
+};
+
+const footerPanels = () => (
+  <>
+    <ColorPanel actionTab='color' bottomOffset='0px' forceMobileLayout />
+    <FontLayoutPanel bookKey='book-1' actionTab='font' bottomOffset='0px' forceMobileLayout />
+  </>
+);
+
+/** Every control by the group it is in and its name, whatever element it is. */
+const controls = () =>
+  [...document.querySelectorAll('button, select, input')].map((control) => {
+    const group = control.closest('[role="group"]')?.getAttribute('aria-label');
+    const name =
+      control.getAttribute('aria-label') ??
+      control.closest('label')?.querySelector('[dir="auto"]')?.textContent ??
+      control.textContent;
+    return group ? `${group}: ${name}` : name;
+  });
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  useCustomFontStore.setState({ fonts: [] });
+});
+
+describe('phone footer panels and the Appearance menu (#5296)', () => {
+  it('has every setting of the menu in the Color and Font & Layout panels', () => {
+    useSettingsStore.setState({
+      settings: { globalReadSettings: { customThemes: [paper] } } as unknown as SystemSettings,
+    });
+    render(<AppearancePanel bookKey='book-1' onClose={vi.fn()} />);
+    const inMenu = controls();
+    cleanup();
+    expect(inMenu).toEqual(
+      expect.arrayContaining(['Ambient Mode', 'Sepia', 'Paper', 'Font', 'Font Size: Increase']),
+    );
+
+    render(footerPanels());
+    expect(controls()).toEqual(expect.arrayContaining(inMenu));
+  });
+
+  it('sets the theme mode from the Color panel', () => {
+    render(footerPanels());
+    const modes = within(screen.getByRole('radiogroup', { name: 'Theme Mode' }));
+    expect(modes.getByRole('radio', { name: 'Light Mode' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    fireEvent.click(modes.getByRole('radio', { name: 'Dark Mode' }));
+    expect(theme.setThemeMode).toHaveBeenCalledWith('dark');
+  });
+
+  it('sets the font and the page margin from the Font & Layout panel', () => {
+    render(footerPanels());
+    fireEvent.change(screen.getByRole('combobox', { name: 'Font' }), {
+      target: { value: 'Literata' },
+    });
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Page Margin' })).getByRole('button', {
+        name: 'Increase',
+      }),
+    );
+    expect(vi.mocked(saveViewSettings).mock.calls.map(([, , key, value]) => [key, value])).toEqual([
+      ['serifFont', 'Literata'],
+      ['gapPercent', 6],
+    ]);
+  });
+
+  // Unlike the menu, the panel is there before the fonts of the reader have loaded.
+  it('lists a custom font that loads after the panel', async () => {
+    render(footerPanels());
+    expect(screen.queryByRole('option', { name: 'My Font' })).toBeNull();
+    useCustomFontStore.setState({
+      fonts: [{ id: 'f', name: 'My Font', path: 'f.ttf', loaded: true } as CustomFont],
+    });
+    expect(await screen.findByRole('option', { name: 'My Font' })).toBeTruthy();
+  });
+});

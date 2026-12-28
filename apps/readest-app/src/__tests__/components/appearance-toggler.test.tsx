@@ -59,20 +59,9 @@ vi.mock('@/store/readerStore', () => ({
 
 const onToggle = vi.fn();
 
-// Media queries follow happy-dom's own viewport. It takes one to be false until
-// the first resize, so there is one at the old width before the change.
-const setWidth = (width: number) =>
-  act(() => {
-    window.dispatchEvent(new Event('resize'));
-    const { happyDOM } = window as unknown as {
-      happyDOM: { setViewport: (viewport: { width: number }) => void };
-    };
-    happyDOM.setViewport({ width });
-  });
-
-const toolbar = () => (
+const toolbar = (hasFooterPanels = false) => (
   <DropdownProvider>
-    <AppearanceToggler bookKey='book-1' onToggle={onToggle} />
+    <AppearanceToggler bookKey='book-1' hasFooterPanels={hasFooterPanels} onToggle={onToggle} />
     <Dropdown label='View Options' toggleButton={<span>⋮</span>}>
       <div>view menu</div>
     </Dropdown>
@@ -81,10 +70,10 @@ const toolbar = () => (
 
 const appearanceButton = () => screen.getByRole('button', { name: 'Appearance' });
 
-const open = (width = 1280) => {
-  setWidth(width);
-  render(toolbar());
+const open = () => {
+  const view = render(toolbar());
   fireEvent.click(appearanceButton());
+  return view;
 };
 
 const saved = () => vi.mocked(saveViewSettings).mock.calls.map(([, , key, value]) => [key, value]);
@@ -118,88 +107,43 @@ afterEach(() => {
 });
 
 describe('Appearance button in the reader toolbar (#5296)', () => {
-  it('opens a menu under the button on a wide window, and holds the toolbar open', () => {
-    open(1280);
+  it('opens a menu under the button, and holds the toolbar open', () => {
+    open();
     expect(document.querySelector('.dropdown-content')).not.toBeNull();
-    expect(document.querySelector('dialog')).toBeNull();
     expect(onToggle).toHaveBeenCalledWith(true);
   });
 
-  it('opens a bottom sheet on a phone, with the bars out of the way of the page', () => {
-    open(390);
-    expect(document.querySelector('.dropdown-content')).toBeNull();
-    expect(document.querySelector('dialog')!.getAttribute('aria-label')).toBe('Appearance');
-    expect(reader.setHoveredBookKey).toHaveBeenCalledWith('');
+  // Its Color and Font & Layout panels have the same settings.
+  it('is left out where the phone footer is in use', () => {
+    render(toolbar(true));
+    expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
   });
 
-  it('opens the sheet on a narrow window after another menu took the place of its own', () => {
-    open(1280);
-    const viewOptions = screen.getByRole('button', { name: 'View Options' });
-    fireEvent.click(viewOptions);
-    fireEvent.click(viewOptions);
-    setWidth(390);
-    fireEvent.click(appearanceButton());
-    expect(document.querySelector('dialog')).not.toBeNull();
-  });
-
-  // Tab gets from an open menu to this button. The menu would take the sheet's Escape.
-  it('closes another toolbar menu as it opens the sheet', () => {
-    setWidth(390);
-    render(toolbar());
-    fireEvent.click(screen.getByRole('button', { name: 'View Options' }));
-    expect(screen.getByText('view menu')).toBeTruthy();
-    fireEvent.click(appearanceButton());
-    expect(document.querySelector('dialog')).not.toBeNull();
-    expect(screen.queryByText('view menu')).toBeNull();
-    expect(onToggle).toHaveBeenLastCalledWith(false);
-  });
-
-  it('gives the focus back from the sheet to a keyboard user, and shows the bar', () => {
-    setWidth(390);
-    render(toolbar());
-    appearanceButton().focus();
-    fireEvent.click(appearanceButton());
-    document.querySelector('dialog')!.focus();
-    fireEvent.keyDown(document.querySelector('dialog')!, { key: 'Escape' });
-    expect(document.querySelector('dialog')).toBeNull();
-    expect(document.activeElement).toBe(appearanceButton());
-    expect(reader.setHoveredBookKey).toHaveBeenLastCalledWith('book-1');
-  });
-
-  it('follows the window across the breakpoint while it is closed', () => {
-    setWidth(390);
-    render(toolbar());
-    setWidth(1280);
-    fireEvent.click(appearanceButton());
+  // Gone at once, it would leave the toolbar waiting for the menu to close.
+  it('keeps an open menu as a tablet is turned upright, until it closes', () => {
+    const { rerender } = open();
+    rerender(toolbar(true));
     expect(document.querySelector('.dropdown-content')).not.toBeNull();
-    expect(document.querySelector('dialog')).toBeNull();
+    fireEvent.click(appearanceButton());
+    expect(onToggle).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
   });
 
-  it('gives the focus back to the button of a window widened under the sheet', () => {
-    setWidth(390);
-    render(toolbar());
-    appearanceButton().focus();
-    fireEvent.click(appearanceButton());
-    setWidth(1280);
-    const sheet = document.querySelector('dialog')!;
-    sheet.focus();
-    fireEvent.keyDown(sheet, { key: 'Escape' });
-    expect(appearanceButton().getAttribute('aria-haspopup')).toBe('menu');
-    expect(document.activeElement).toBe(appearanceButton());
+  it('is left out after another menu took the place of its own', () => {
+    const { rerender } = open();
+    fireEvent.click(screen.getByRole('button', { name: 'View Options' }));
+    rerender(toolbar(true));
+    expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
   });
 
   // Settings remembers what had the focus as it opens. More Settings is gone by then.
-  it.each([
-    ['sheet', 390],
-    ['menu', 1280],
-  ])('gets the focus back from the Settings its %s opened', (_name, width) => {
+  it('gets the focus back from the Settings its menu opened', () => {
     const SettingsStandIn = () =>
       useSettingsStore((s) => s.isSettingsDialogOpen) ? (
         <Dialog isOpen onClose={vi.fn()}>
           <p>Settings</p>
         </Dialog>
       ) : null;
-    setWidth(width);
     render(
       <>
         {toolbar()}
@@ -215,15 +159,6 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
     act(() => useSettingsStore.setState({ isSettingsDialogOpen: false }));
     expect(document.querySelector('dialog')).toBeNull();
     expect(document.activeElement).toBe(appearanceButton());
-  });
-
-  // Space on the hidden button would open the sheet again, not turn the page.
-  it('keeps the focus off the hidden bar when the sheet was opened with a tap', () => {
-    open(390);
-    fireEvent.keyDown(document.querySelector('dialog')!, { key: 'Escape' });
-    expect(document.querySelector('dialog')).toBeNull();
-    expect(document.activeElement).toBe(document.body);
-    expect(reader.setHoveredBookKey).toHaveBeenLastCalledWith('');
   });
 
   it('steps the font size, line spacing and page margin', () => {

@@ -20,8 +20,6 @@ if (typeof document !== 'undefined') {
   );
 }
 
-const bookCellOf = (bar: Element | null) => bar?.closest('[id^="gridcell-"]') ?? null;
-
 function getButtons(container: HTMLElement): HTMLButtonElement[] {
   return Array.from(container.querySelectorAll<HTMLButtonElement>('button:not([disabled])'));
 }
@@ -65,13 +63,12 @@ export function useSpatialNavigation(
   useEffect(() => {
     if (isVisible) {
       // If recent keyboard activity, this was keyboard-activated (Enter key). Unless it shows
-      // because a button in this book's bars took focus, which then stays there.
-      const focusedBar = document.activeElement?.closest('.header-bar, .footer-bar');
-      const isOwnBarFocused =
-        !!focusedBar && bookCellOf(focusedBar) === bookCellOf(containerRef.current);
-      wasKeyboardActivated.current = Date.now() - lastKeyboardTime < 200 && !isOwnBarFocused;
+      // because a toolbar button took focus, which then stays there.
+      wasKeyboardActivated.current =
+        Date.now() - lastKeyboardTime < 200 &&
+        !document.activeElement?.closest('.header-bar, .footer-bar');
     }
-  }, [isVisible, containerRef]);
+  }, [isVisible]);
 
   useEffect(() => {
     if (!isVisible || !wasKeyboardActivated.current) return;
@@ -106,10 +103,10 @@ export function useSpatialNavigation(
         e.stopPropagation();
         e.preventDefault();
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        const book = bookCellOf(container) ?? document;
-        const target = book.querySelector<HTMLElement>(
-          e.key === 'ArrowDown' ? '.footer-bar' : '.header-bar',
-        );
+        const target =
+          e.key === 'ArrowDown'
+            ? document.querySelector<HTMLElement>('.footer-bar')
+            : document.querySelector<HTMLElement>('.header-bar');
 
         if (target) {
           focusFirstButton(target);
