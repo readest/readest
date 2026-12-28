@@ -86,10 +86,10 @@ export async function scanFontFolder(
     if (relativePath.split(/[\\/]/).some((part) => part.startsWith('.'))) continue;
     // Only the file itself may be read when a link leads out of the folder.
     const path = target ?? joinScannedPath(folder, relativePath);
-    const id = getFontId(path);
     // Several links can lead to one file.
-    if (seen.has(id)) continue;
-    seen.add(id);
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const id = getFontId(path);
     const knownFont = knownById.get(id);
     if (knownFont?.byteSize === size) {
       fonts.push(knownFont);

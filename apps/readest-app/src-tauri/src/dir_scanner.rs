@@ -137,14 +137,17 @@ fn read_dir_sync(
 
     // Callers strip the requested root to obtain relative paths. Preserve its
     // spelling even when authorization resolves symlinks or Windows prefixes.
+    let respell = |file: &str| {
+        let relative = Path::new(file).strip_prefix(&path_buf)?;
+        let requested = Path::new(requested_path).join(relative);
+        Ok::<_, std::path::StripPrefixError>(requested.to_string_lossy().into_owned())
+    };
     for file in &mut files {
-        let relative = Path::new(&file.path)
-            .strip_prefix(&path_buf)
-            .map_err(|e| e.to_string())?;
-        file.path = Path::new(requested_path)
-            .join(relative)
-            .to_string_lossy()
-            .into_owned();
+        file.path = respell(&file.path).map_err(|e| e.to_string())?;
+        // A link to a file of the same folder names it as its own entry does.
+        if let Some(Ok(target)) = file.target.as_deref().map(respell) {
+            file.target = Some(target);
+        }
     }
     Ok(files)
 }
@@ -252,6 +255,7 @@ mod tests {
         symlink(store.join("a.ttf"), fonts.join("absolute.ttf")).unwrap();
         symlink("../../.store/b.ttf", fonts.join("sub/relative.ttf")).unwrap();
         symlink(store.join("pkg"), fonts.join("folder")).unwrap();
+        symlink("own.ttf", fonts.join("alias.ttf")).unwrap();
         // Not fonts, whatever the links are called.
         symlink(store.join("key"), fonts.join("key.ttf")).unwrap();
         symlink(store.join("gone.ttf"), fonts.join("gone.ttf")).unwrap();
@@ -279,6 +283,8 @@ mod tests {
             all,
             [
                 ("/picked/absolute.ttf".into(), linked("a.ttf")),
+                // The same spelling as the file's own entry.
+                ("/picked/alias.ttf".into(), Some("/picked/own.ttf".into())),
                 ("/picked/folder/c.ttf".into(), linked("pkg/c.ttf")),
                 ("/picked/own.ttf".into(), None),
                 ("/picked/sub/relative.ttf".into(), linked("b.ttf")),

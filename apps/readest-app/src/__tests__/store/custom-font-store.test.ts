@@ -1170,6 +1170,12 @@ describe('font folders', () => {
     expect(openFile).toHaveBeenCalledTimes(2);
   });
 
+  test('lists two fonts whose short ids are the same', async () => {
+    const { appService } = createFolderService({ '/fonts': ['Font3907.ttf', 'Font9687.ttf'] });
+    await scan(appService, ['/fonts']);
+    expect(listed('/fonts')).toEqual(['/fonts/Font3907.ttf', '/fonts/Font9687.ttf']);
+  });
+
   test('marks a folder it cannot read and still lists the others', async () => {
     const { appService } = createFolderService({
       [folder]: ['Sans.ttf'],
