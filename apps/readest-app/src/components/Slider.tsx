@@ -29,7 +29,7 @@ interface SliderProps {
 const Slider: React.FC<SliderProps> = ({
   label,
   min = 0,
-  max = 100,
+  max: maxOffered = 100,
   step = 1,
   initialValue = 50,
   heightPx = 44,
@@ -74,10 +74,14 @@ const Slider: React.FC<SliderProps> = ({
   // Follows initialValue during render rather than in an effect, so a new
   // value lands in the commit that brings it instead of one commit later.
   const [shownInitialValue, setShownInitialValue] = useState(initialValue);
+  // A larger value, set elsewhere, stays within reach after moving down from it.
+  const [highest, setHighest] = useState(initialValue);
   if (initialValue !== shownInitialValue) {
     setShownInitialValue(initialValue);
     setValue(initialValue);
+    setHighest(Math.max(highest, initialValue));
   }
+  const max = Math.max(maxOffered, highest);
 
   const percentage = Math.max(0, Math.min(100, valueToPos(value, min, max)));
   const thumbRadius = heightPx / 2;

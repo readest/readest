@@ -92,7 +92,7 @@ const TextSettings: React.FC<{ bookKey: string; fontRowClassName?: string }> = (
         minClassName='text-xs'
         maxClassName='text-base'
         min={minimumFontSize}
-        max={Math.max(30, fontSize, minimumFontSize + 1)}
+        max={Math.max(30, minimumFontSize + 1)}
         onChange={(value) => saveViewSettings(envConfig, bookKey, 'defaultFontSize', value)}
       />
       {/* Side by side where the words at their ends have room, or each on its own row. */}
@@ -106,7 +106,7 @@ const TextSettings: React.FC<{ bookKey: string; fontRowClassName?: string }> = (
           bubbleLabel={`${gapPercent}%`}
           minLabel={_('Small')}
           maxLabel={_('Large')}
-          max={Math.max(10, gapPercent)}
+          max={10}
           onChange={(value) =>
             saveViewSettings(envConfig, bookKey, 'gapPercent', value, false, false)
           }
@@ -122,7 +122,7 @@ const TextSettings: React.FC<{ bookKey: string; fontRowClassName?: string }> = (
           minLabel={_('Small')}
           maxLabel={_('Large')}
           min={8}
-          max={Math.max(24, Math.round(lineHeight * 10))}
+          max={24}
           disabled={viewSettings.useBookLayout}
           onChange={(value) => saveViewSettings(envConfig, bookKey, 'lineHeight', value / 10)}
         />

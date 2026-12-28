@@ -105,6 +105,23 @@ describe('Slider with stepping ends (#9600)', () => {
     expect(onChange).toHaveBeenLastCalledWith(expected);
   });
 
+  // Settings takes larger values than the slider offers.
+  it('keeps a value above its range within reach', async () => {
+    const slider = (value: number) => (
+      <div style={{ width: `${WIDTH}px` }}>
+        <Slider label='Font Size' min={8} max={30} initialValue={value} />
+      </div>
+    );
+    const { container, rerender } = render(slider(40));
+    const input = container.querySelector('input')!;
+    const knob = container.querySelector('.slider-thumb')!;
+    const right = knob.getBoundingClientRect().right;
+    expect([input.value, input.max]).toEqual(['40', '40']);
+    rerender(slider(20));
+    expect([input.value, input.max]).toEqual(['20', '40']);
+    expect(knob.getBoundingClientRect().right).toBeLessThan(right - 40);
+  });
+
   it('shows a ring for the keyboard only', async () => {
     const { track, click } = mount(19);
     const plain = getComputedStyle(track).boxShadow;
