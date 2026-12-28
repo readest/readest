@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PiSelectionAll, PiSelectionAllFill } from 'react-icons/pi';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -10,6 +11,7 @@ import {
   HandwritingTools,
   insideDrawingBars,
 } from '@/app/reader/components/handwriting/HandwritingBars';
+import languages from '../../../../../../i18n-langs.json';
 import QuickActionMenu from '@/app/reader/components/annotator/QuickActionMenu';
 import { HANDWRITING_COLORS, MARKER_COLORS } from '@/services/handwriting/model';
 
@@ -83,6 +85,20 @@ describe('drawing tools', () => {
     expect(props.onToggleErase).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Select' }));
     expect(props.onToggleSelect).toHaveBeenCalled();
+  });
+
+  it('has the name of every tool in every language', () => {
+    render(<HandwritingTools {...toolProps()} />);
+    const names = screen
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label')!.replace(/ \d$/, ''));
+    expect(names).toContain('Marker');
+    const missing = languages.flatMap((language) => {
+      const file = readFileSync(`public/locales/${language}/translation.json`, 'utf8');
+      const translations = JSON.parse(file) as Record<string, string>;
+      return names.filter((name) => !translations[name]).map((name) => `${language}: ${name}`);
+    });
+    expect(missing).toEqual([]);
   });
 
   it('picks a color or a width in one tap on a tablet', () => {

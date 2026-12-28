@@ -20,10 +20,11 @@ import { MARKER_WIDTHS, type InkTool } from '@/services/handwriting/model';
 import { useTranslation } from '@/hooks/useTranslation';
 import HandwritingOptions from './HandwritingOptions';
 import InkColors from './InkColors';
+import { stubTranslation as _ } from '@/utils/misc';
 
 const TOOLS: { tool: InkTool; label: string; Icon: IconType }[] = [
-  { tool: 'pen', label: 'Pen', Icon: RiPencilLine },
-  { tool: 'marker', label: 'Marker', Icon: RiMarkPenLine },
+  { tool: 'pen', label: _('Pen'), Icon: RiPencilLine },
+  { tool: 'marker', label: _('Marker'), Icon: RiMarkPenLine },
 ];
 
 /** The widths at hand; the slider in the options has the rest. */
