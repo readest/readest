@@ -3233,8 +3233,7 @@
     };
     const [x, y] = pointIn(el.ownerDocument);
     const path = [];
-    for (let e = el; e; e = e.parentNode) path.push(e);
-    path.push(el.ownerDocument.defaultView ?? window);
+    for (let t = el; t; t = t._parentTarget()) path.push(t);
     return { path, init: { ...init, clientX: x, clientY: y } };
   }
   // ---- <input type=range> ----

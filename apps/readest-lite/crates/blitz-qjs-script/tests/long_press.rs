@@ -353,3 +353,40 @@ fn a_selection_dragged_out_of_a_scaled_frame_is_told_the_point_in_its_page() {
         ]
     );
 }
+
+// Readest shows the definitions of an MDict dictionary in a shadow root.
+#[test]
+fn the_finger_that_selected_in_a_shadow_root_lifts_for_the_page_around_it_too() {
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 100, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(
+        "<!DOCTYPE html><html><body style='margin: 0; font: 16px/20px Bullet'><div id='host'></div></body></html>",
+        config,
+    );
+    doc.eval(
+        "globalThis.Intl = { Segmenter: class {
+           segment(t) { return [{ segment: t, index: 0, isWordLike: true }]; }
+         } };
+         const host = document.getElementById('host');
+         host.attachShadow({ mode: 'open' }).innerHTML = '<p style=\"margin: 0\">◦◦◦</p>';
+         for (const [name, t] of [['host', host], ['document', document], ['window', window]])
+           for (const type of ['pointerup', 'touchend'])
+             t.addEventListener(type, () => console.log(type + ' ' + name));",
+        "test",
+    );
+    doc.inner_mut().resolve(0.0);
+    doc.handle_ui_event(finger(8.0, 10.0, Some(true)));
+    std::thread::sleep(Duration::from_millis(600));
+    doc.run_due_timers();
+    doc.take_messages();
+    doc.handle_ui_event(finger(8.0, 10.0, Some(false)));
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+    assert_eq!(
+        doc.take_messages(),
+        ["pointerup", "touchend"]
+            .map(|t| ["host", "document", "window"].map(|n| format!("log: {t} {n}")))
+            .concat()
+    );
+}
