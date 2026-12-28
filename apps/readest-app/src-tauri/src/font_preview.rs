@@ -131,8 +131,9 @@ fn create_preview(path: &Path, text: &str) -> Result<Vec<u8>> {
 fn read_directory(start: &[u8]) -> Result<Directory> {
     let count = read_offset(start.get(4..6).context("not a font")?);
     let records = start.get(12..12 + 16 * count).context("not a font")?;
+    let (records, _) = records.as_chunks::<16>();
     records
-        .chunks_exact(16)
+        .iter()
         .map(|record| {
             let (offset, length) = (u32_at(record, 8)?, u32_at(record, 12)?);
             Ok((u32_at(record, 0)?, (offset.into(), length as usize)))
