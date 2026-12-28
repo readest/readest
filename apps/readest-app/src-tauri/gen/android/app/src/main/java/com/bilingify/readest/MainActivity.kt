@@ -587,6 +587,9 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
     }
 
     override fun onNewIntent(intent: Intent) {
+        // A file opened right after the app was started can arrive before the
+        // plugins are there. They read the activity's intent when they load.
+        setIntent(intent)
         super.onNewIntent(intent)
         intent?.let { handleIncomingIntent(it) }
     }
