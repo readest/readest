@@ -2,6 +2,8 @@ import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { Book } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
 import { useSettingsStore } from '@/store/settingsStore';
+import { isAudiobook } from '@/utils/audiobook';
+import { holdScreen } from '@/utils/holdScreen';
 import { MIN_BOOK_DETAILS_WIDTH, MIN_SHELF_WIDTH } from '@/components/metadata/BookDetailSidebar';
 
 // The first tap already shows the details, so a generous window costs nothing.
@@ -56,6 +58,7 @@ export const useBookTap = (
       let leaving = false;
       try {
         leaving = await openBook(book);
+        if (leaving && !isAudiobook(book)) holdScreen();
       } finally {
         if (!leaving) setOpening(false);
       }
