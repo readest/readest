@@ -504,6 +504,12 @@ describe('mountAdditionalFonts', () => {
       expect(cjkFonts(doc)).toContain('Huiwen-MinchoGBK');
     });
 
+    it('mounts a fallback font', async () => {
+      const doc = chapter();
+      await mountAdditionalFonts(doc, true, { ...settings, fallbackFonts: ['KingHwa_OldSong'] });
+      expect(cjkFonts(doc)).toContain('KingHwa_OldSong');
+    });
+
     it("mounts a font the book's own styles name", async () => {
       const doc = chapter(
         `<p style="font-family: LXGW WenKai TC">\u5317</p>

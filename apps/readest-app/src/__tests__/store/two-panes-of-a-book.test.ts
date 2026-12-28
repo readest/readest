@@ -96,10 +96,11 @@ describe('two panes of a book', () => {
   test.each([
     ['referencePageCount', 320],
     ['xraySpoilerFree', false],
+    ['pdfCrop', { enabled: true, top: 0.1, right: 0, bottom: 0, left: 0.2, mirror: true }],
   ] as const)('share %s, which is the book’s', async (key, value) => {
     await saveViewSettings(envConfig, SECOND, key, value, true, false);
-    expect(viewOf(FIRST)[key]).toBe(value);
-    expect(onDisk.viewSettings?.[key]).toBe(value);
+    expect(viewOf(FIRST)[key]).toEqual(value);
+    expect(onDisk.viewSettings?.[key]).toEqual(value);
   });
 
   test('share the proofreading rules, wherever they are made', async () => {
@@ -254,5 +255,14 @@ describe('two panes of a book', () => {
     useReaderStore.getState().recreateViewer(envConfig, FIRST);
     await vi.waitFor(() => expect(viewOf(FIRST)).toBeTruthy());
     expect(useReaderStore.getState().getViewState(FIRST)!.isPrimary).toBe(true);
+  });
+
+  // A feed that got an article between the others (#9348).
+  test('the second keeps its look when it shares what the first read again', async () => {
+    await saveViewSettings(envConfig, SECOND, 'defaultFontSize', 30);
+    const { initViewState } = useReaderStore.getState();
+    await initViewState(envConfig, 'rain', FIRST, true, true);
+    await initViewState(envConfig, 'rain', SECOND, false);
+    expect([FIRST, SECOND].map((key) => viewOf(key).defaultFontSize)).toEqual([16, 30]);
   });
 });

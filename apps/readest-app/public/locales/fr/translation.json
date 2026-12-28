@@ -218,6 +218,8 @@
   "{{value}} hour": "{{value}} heure",
   "{{value}} hours": "{{value}} heures",
   "CJK Font": "Police CJK",
+  "Fallback Fonts": "Polices de secours",
+  "Used in this order for missing characters": "Utilisées dans cet ordre pour les caractères manquants",
   "Clear Search": "Effacer la recherche",
   "Header & Footer": "En-tête et pied de page",
   "A new version of Readest is available!": "Avis de mise à jour",
@@ -1776,7 +1778,7 @@
   "Reading aloud": "Lecture à haute voix",
   "Open Book": "Ouvrir le livre",
   "Stop reading aloud": "Arrêter la lecture à haute voix",
-  "Enter at least two words": "Saisissez au moins deux mots",
+  "Enter at least two different words": "Saisissez au moins deux mots différents",
   "Search failed": "Échec de la recherche",
   "Search with regex": "Rechercher avec une regex",
   "Words to find near each other": "Mots à trouver à proximité les uns des autres",
@@ -3435,5 +3437,11 @@
   "Highlights with notes are kept": "Les surlignages avec notes sont conservés",
   "{{count}} highlights deleted_one": "{{count}} surlignage supprimé",
   "{{count}} highlights deleted_many": "{{count}} surlignages supprimés",
-  "{{count}} highlights deleted_other": "{{count}} surlignages supprimés"
+  "{{count}} highlights deleted_other": "{{count}} surlignages supprimés",
+  "Edit Crop Area": "Modifier la zone de rognage",
+  "Mirror Odd/Even Pages": "Symétrie pages paires/impaires",
+  "Top Edge": "Bord supérieur",
+  "Bottom Edge": "Bord inférieur",
+  "Left Edge": "Bord gauche",
+  "Right Edge": "Bord droit"
 }

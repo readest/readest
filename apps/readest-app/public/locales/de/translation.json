@@ -217,6 +217,8 @@
   "{{value}} hour": "{{value}} Stunde",
   "{{value}} hours": "{{value}} Stunden",
   "CJK Font": "CJK-Schriftart",
+  "Fallback Fonts": "Ersatzschriftarten",
+  "Used in this order for missing characters": "Für fehlende Zeichen in dieser Reihenfolge verwendet",
   "Clear Search": "Suche löschen",
   "Header & Footer": "Kopf- & Fußzeile",
   "A new version of Readest is available!": "Eine neue Version von Readest ist verfügbar!",
@@ -1741,7 +1743,7 @@
   "Reading aloud": "Vorlesen läuft",
   "Open Book": "Buch öffnen",
   "Stop reading aloud": "Vorlesen stoppen",
-  "Enter at least two words": "Mindestens zwei Wörter eingeben",
+  "Enter at least two different words": "Mindestens zwei verschiedene Wörter eingeben",
   "Search failed": "Suche fehlgeschlagen",
   "Search with regex": "Mit Regex suchen",
   "Words to find near each other": "Wörter, die nahe beieinander stehen sollen",
@@ -3351,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} weitere",
   "Highlights with notes are kept": "Markierungen mit Notizen bleiben erhalten",
   "{{count}} highlights deleted_one": "{{count}} Markierung gelöscht",
-  "{{count}} highlights deleted_other": "{{count}} Markierungen gelöscht"
+  "{{count}} highlights deleted_other": "{{count}} Markierungen gelöscht",
+  "Edit Crop Area": "Zuschnittbereich bearbeiten",
+  "Mirror Odd/Even Pages": "Ungerade/gerade Seiten spiegeln",
+  "Top Edge": "Obere Kante",
+  "Bottom Edge": "Untere Kante",
+  "Left Edge": "Linke Kante",
+  "Right Edge": "Rechte Kante"
 }

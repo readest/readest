@@ -15,6 +15,8 @@ interface DropdownProps {
   onSelect: (option: string) => void;
   onGetFontFamily: (option: string, family: string) => string;
   override?: { checked: boolean; disabled: boolean; onToggle: () => void };
+  /** The button's text while no option is selected, for a menu that adds to a list. */
+  placeholder?: string;
 }
 
 interface FontItemProps {
@@ -79,12 +81,15 @@ const FontDropdown: React.FC<DropdownProps> = ({
   onSelect,
   onGetFontFamily,
   override,
+  placeholder,
 }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const iconSize = useResponsiveSize(16);
   const allOptions = [...options, ...(moreOptions ?? [])];
-  const selectedOption = allOptions.find((option) => option.option === selected) ?? allOptions[0]!;
+  const selectedOption =
+    allOptions.find((option) => option.option === selected) ??
+    (placeholder ? { option: '', label: placeholder } : allOptions[0]!);
   const [query, setQuery] = useState('');
 
   const ITEM_HEIGHT = 40;

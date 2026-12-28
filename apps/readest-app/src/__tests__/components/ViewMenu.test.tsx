@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TranslationFunc } from '@/hooks/useTranslation';
+import { eventDispatcher } from '@/utils/event';
 import ja from '../../../public/locales/ja/translation.json';
 
 import ViewMenu from '@/app/reader/components/ViewMenu';
@@ -40,6 +41,7 @@ const currentViewSettings = {
   invertImgColorInDark: false,
   applyThemeToPDF: false,
   trimPDFMargins: false,
+  pdfCrop: { enabled: false, top: 0, right: 0, bottom: 0, left: 0, mirror: false },
   vertical: false,
   writingMode: 'auto',
 };
@@ -394,6 +396,60 @@ describe('ViewMenu Trim White Margins (#4021)', () => {
     render(<ViewMenu bookKey='book-1' />);
     fireEvent.click(screen.getByText('Trim White Margins'));
     expect(mockSaveViewSettings).toHaveBeenCalledWith({}, 'book-1', key, true, true, false);
+  });
+});
+
+describe('ViewMenu custom PDF crop (#4021)', () => {
+  const crop = { enabled: false, top: 0.1, right: 0.1, bottom: 0.1, left: 0.1, mirror: false };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+    Object.assign(currentViewSettings, { pdfCrop: crop, trimPDFMargins: false });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    mockBookData.book.format = 'PDF';
+    Object.assign(currentViewSettings, {
+      pdfCrop: { enabled: false, top: 0, right: 0, bottom: 0, left: 0, mirror: false },
+      trimPDFMargins: false,
+    });
+  });
+
+  it('offers the custom crop button alongside Trim White Margins for PDFs only', () => {
+    mockBookData.book.format = 'CBZ';
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByRole('button', { name: 'Edit Crop Area' })).toBeNull();
+  });
+
+  it('opens the crop overlay from the Edit Crop Area button without toggling auto trim', () => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const closeMenu = vi.fn();
+    render(<ViewMenu bookKey='book-1' setIsDropdownOpen={closeMenu} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Crop Area' }));
+    expect(dispatch).toHaveBeenCalledWith('open-pdf-crop', { bookKey: 'book-1' });
+    expect(closeMenu).toHaveBeenCalledWith(false);
+    expect(mockSaveViewSettings).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['on', 'OFF', false],
+    ['off', 'ON', true],
+  ])('turns trimming %s inside a crop, and leaves the crop alone', (_name, shown, trim) => {
+    Object.assign(currentViewSettings, {
+      pdfCrop: { ...crop, enabled: true },
+      trimPDFMargins: trim,
+    });
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.getByRole('menuitem', { name: `Trim White Margins - ${shown}` })).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Trim White Margins'));
+    expect(mockSaveViewSettings.mock.calls).toEqual([
+      [{}, 'book-1', 'trimPDFMargins', !trim, true, false],
+    ]);
   });
 });
 

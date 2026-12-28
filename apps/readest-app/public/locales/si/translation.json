@@ -224,6 +224,8 @@
   "Minimum Font Size": "අවම අකුරු ප්‍රමාණය",
   "Font Weight": "අකුරු බර",
   "CJK Font": "CJK අකුරු",
+  "Fallback Fonts": "ආදේශක අකුරු",
+  "Used in this order for missing characters": "නොමැති අක්ෂර සඳහා මෙම අනුපිළිවෙළින් භාවිත වේ",
   "Monospace Font": "Monospace අකුරු",
   "Language": "භාෂාව",
   "Interface Language": "අතුරුමුහුණතේ භාෂාව",
@@ -1741,7 +1743,7 @@
   "Reading aloud": "පවසා කියවමින්",
   "Open Book": "පොත විවෘත කරන්න",
   "Stop reading aloud": "පවසා කියවීම නවත්වන්න",
-  "Enter at least two words": "අවම වශයෙන් වචන දෙකක් ඇතුළත් කරන්න",
+  "Enter at least two different words": "අවම වශයෙන් වෙනස් වචන දෙකක් ඇතුළත් කරන්න",
   "Search failed": "සෙවීම අසාර්ථක විය",
   "Search with regex": "regex සමඟ සොයන්න",
   "Words to find near each other": "එකිනෙකට ආසන්නව සෙවීමට වචන",
@@ -3351,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + තවත් {{count}}ක්",
   "Highlights with notes are kept": "සටහන් සහිත ඉස්මතු කිරීම් තබා ගනී",
   "{{count}} highlights deleted_one": "ඉස්මතු කිරීම් {{count}}ක් මකා දමන ලදී",
-  "{{count}} highlights deleted_other": "ඉස්මතු කිරීම් {{count}}ක් මකා දමන ලදී"
+  "{{count}} highlights deleted_other": "ඉස්මතු කිරීම් {{count}}ක් මකා දමන ලදී",
+  "Edit Crop Area": "කප්පාදු ප්‍රදේශය සංස්කරණය කරන්න",
+  "Mirror Odd/Even Pages": "ඔත්තේ/ඉරට්ටේ පිටු දර්පණය කරන්න",
+  "Top Edge": "ඉහළ දාරය",
+  "Bottom Edge": "පහළ දාරය",
+  "Left Edge": "වම් දාරය",
+  "Right Edge": "දකුණු දාරය"
 }

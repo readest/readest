@@ -1110,6 +1110,8 @@
   "Minimum Font Size": "Tamanho mínimo da fonte",
   "Font Weight": "Peso da fonte",
   "CJK Font": "Fonte CJK",
+  "Fallback Fonts": "Fontes alternativas",
+  "Used in this order for missing characters": "Usadas nesta ordem para caracteres ausentes",
   "Monospace Font": "Fonte monoespaçada",
   "Source and Translated": "Fonte e traduzido",
   "Translated Only": "Apenas traduzido",
@@ -1776,7 +1778,7 @@
   "Reading aloud": "Lendo em voz alta",
   "Open Book": "Abrir livro",
   "Stop reading aloud": "Parar a leitura em voz alta",
-  "Enter at least two words": "Digite pelo menos duas palavras",
+  "Enter at least two different words": "Digite pelo menos duas palavras diferentes",
   "Search failed": "A pesquisa falhou",
   "Search with regex": "Pesquisar com regex",
   "Words to find near each other": "Palavras a serem encontradas próximas umas das outras",
@@ -3435,5 +3437,11 @@
   "Highlights with notes are kept": "Os destaques com notas são mantidos",
   "{{count}} highlights deleted_one": "{{count}} destaque excluído",
   "{{count}} highlights deleted_many": "{{count}} destaques excluídos",
-  "{{count}} highlights deleted_other": "{{count}} destaques excluídos"
+  "{{count}} highlights deleted_other": "{{count}} destaques excluídos",
+  "Edit Crop Area": "Editar área de recorte",
+  "Mirror Odd/Even Pages": "Espelhar páginas ímpares/pares",
+  "Top Edge": "Borda superior",
+  "Bottom Edge": "Borda inferior",
+  "Left Edge": "Borda esquerda",
+  "Right Edge": "Borda direita"
 }

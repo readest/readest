@@ -8,6 +8,10 @@ import base from './vitest.browser.config.mts';
 // in CI when that rule regresses; in Chromium alone it passes either way.
 export default defineConfig({
   ...base,
+  // Vite prebundles only what the tests listed here import. In a cache shared
+  // with Chromium, the next Chromium run would find packages missing, and
+  // reload the page in the middle of a test.
+  cacheDir: 'node_modules/.vite/browser-webkit',
   test: {
     ...base.test,
     include: [

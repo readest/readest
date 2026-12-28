@@ -466,6 +466,8 @@
   "Minimum Font Size": "Minsta teckenstorlek",
   "Font Weight": "Typsnittsvikt",
   "CJK Font": "CJK-typsnitt",
+  "Fallback Fonts": "Reservtypsnitt",
+  "Used in this order for missing characters": "Används i den här ordningen för tecken som saknas",
   "Monospace Font": "Monospace-typsnitt",
   "Interface Language": "Gränssnittsspråk",
   "Translation": "Översättning",
@@ -1741,7 +1743,7 @@
   "Reading aloud": "Läser upp",
   "Open Book": "Öppna bok",
   "Stop reading aloud": "Sluta läsa upp",
-  "Enter at least two words": "Ange minst två ord",
+  "Enter at least two different words": "Ange minst två olika ord",
   "Search failed": "Sökningen misslyckades",
   "Search with regex": "Sök med regex",
   "Words to find near each other": "Ord som ska hittas nära varandra",
@@ -3351,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} till",
   "Highlights with notes are kept": "Markeringar med anteckningar behålls",
   "{{count}} highlights deleted_one": "{{count}} markering borttagen",
-  "{{count}} highlights deleted_other": "{{count}} markeringar borttagna"
+  "{{count}} highlights deleted_other": "{{count}} markeringar borttagna",
+  "Edit Crop Area": "Redigera beskärningsområde",
+  "Mirror Odd/Even Pages": "Spegla udda/jämna sidor",
+  "Top Edge": "Överkant",
+  "Bottom Edge": "Nederkant",
+  "Left Edge": "Vänsterkant",
+  "Right Edge": "Högerkant"
 }

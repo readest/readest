@@ -337,6 +337,22 @@ export interface BookLayout {
   autoScrollRunning: boolean;
 }
 
+/** A part of a page, by how far in from each edge it is, as fractions of the page. */
+export interface PageInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** The area of every page of a PDF to read, chosen by the reader (#4021). The insets are
+ *  those of pages at an even index; with `mirror`, pages at an odd index swap left and right,
+ *  as the binding of a scanned book alternates sides. */
+export interface PDFCrop extends PageInsets {
+  enabled: boolean;
+  mirror: boolean;
+}
+
 export interface BookStyle {
   zoomLevel: number;
   paragraphMargin: number;
@@ -382,6 +398,8 @@ export interface BookStyle {
   transparentImageBackground: boolean;
   applyThemeToPDF: boolean;
   trimPDFMargins: boolean;
+  // With trimPDFMargins on too, the margins left inside it are trimmed.
+  pdfCrop: PDFCrop;
   contrast: number;
   // What tapping the contrast at 100% goes back to (#9248).
   lastContrast?: number;
@@ -395,6 +413,8 @@ export interface BookFont {
   ignorePublisherFonts: ('serif' | 'sans-serif' | 'monospace')[];
   defaultFont: string;
   defaultCJKFont: string;
+  // Tried in order for a character that the fonts above don't have.
+  fallbackFonts?: string[];
   defaultFontSize: number;
   minimumFontSize: number;
   fontWeight: number;
@@ -823,8 +843,10 @@ export interface BookConfig {
    * When the reader turned to the page at `location`, for telling which device
    * read last; see getPositionTime. Tied to its page, so a position that comes
    * from elsewhere without it can't take over an old time. Device-local.
+   * `isFirst`: nobody turned to it, the book only opened there the first time.
+   * `at` is 0 until that page is saved.
    */
-  positionTime?: { location: string; at: number };
+  positionTime?: { location: string; at: number; isFirst?: true };
 
   lastSyncedAtConfig?: number;
   lastSyncedAtNotes?: number;

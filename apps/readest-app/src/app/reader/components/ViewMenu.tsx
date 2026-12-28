@@ -1,13 +1,12 @@
 import clsx from 'clsx';
-import React, { useEffect } from 'react';
-import { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BiMoon, BiSun } from 'react-icons/bi';
 import { PiGear, PiChartBar, PiCardsThree } from 'react-icons/pi';
 import { TbSunMoon } from 'react-icons/tb';
 import { MdZoomOut, MdZoomIn, MdCheck, MdInfoOutline, MdOutlineSensors } from 'react-icons/md';
 import { MdRemove, MdAdd, MdContrast } from 'react-icons/md';
-import { MdSync, MdSyncProblem } from 'react-icons/md';
+import { MdSync, MdSyncProblem, MdCrop } from 'react-icons/md';
 import { IoMdExpand } from 'react-icons/io';
 import { IoShareOutline } from 'react-icons/io5';
 import { setReadingStatsDialogVisible } from '@/components/stats/ReadingStatsDialog';
@@ -25,7 +24,6 @@ import {
   CONTRAST_STEP,
 } from '@/services/constants';
 import { useEnv } from '@/context/EnvContext';
-import { useAuth } from '@/context/AuthContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookConfig, useBookData } from '@/store/bookDataStore';
@@ -58,7 +56,6 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 }) => {
   const _ = useTranslation();
   const router = useRouter();
-  const { user } = useAuth();
   const { envConfig, appService } = useEnv();
   const { setSettingsDialogOpen, setSettingsDialogBookKey } = useSettingsStore();
   const { getView, getViewSettings, getViewState, getProgress, setViewSettings, recreateViewer } =
@@ -67,6 +64,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const bookData = useBookData(bookKey)!;
   const trimKey = bookData.book?.format === 'PDF' ? 'trimPDFMargins' : 'trimComicMargins';
   const viewSettings = getViewSettings(bookKey)!;
+  const pdfCrop = bookData.book?.format === 'PDF' ? viewSettings.pdfCrop : undefined;
   const viewState = getViewState(bookKey);
 
   const { themeMode, setThemeMode } = useThemeStore();
@@ -178,6 +176,14 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   );
   // Every provider the user actually selected, not just Readest Cloud (#5910).
   const syncStatus = useCloudSyncStatus(nativeLastSyncTime, bookKey);
+  // Its row is often the widest and can wrap, so the menu would shrink at "Syncing…": the row
+  // keeps the largest size it has had, up to what a menu on this screen has room for.
+  const syncRowRef = useRef<HTMLDivElement>(null);
+  const [syncRowSize, setSyncRowSize] = useState<React.CSSProperties>();
+  useLayoutEffect(() => {
+    const { offsetWidth, offsetHeight } = syncRowRef.current!;
+    setSyncRowSize({ minWidth: `min(${offsetWidth}px, 100vw - 52px)`, minHeight: offsetHeight });
+  }, [syncStatus.label]);
 
   const handleSync = () => {
     // Only Readest Cloud needs an account. With a third-party backend
@@ -216,6 +222,11 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const toggleAutoScroll = () => {
     setIsDropdownOpen?.(false);
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
+  };
+
+  const openPDFCrop = () => {
+    setIsDropdownOpen?.(false);
+    eventDispatcher.dispatch('open-pdf-crop', { bookKey });
   };
 
   const handleShare = () => {
@@ -623,6 +634,22 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
                 const trim = !viewSettings[trimKey];
                 saveViewSettings(envConfig, bookKey, trimKey, trim, true, false);
               }}
+              siblings={
+                pdfCrop && (
+                  <button
+                    type='button'
+                    aria-label={_('Edit Crop Area')}
+                    title={_('Edit Crop Area')}
+                    className={clsx(
+                      'hover:bg-base-300 text-base-content/70 eink:text-base-content mx-1 flex min-h-11 min-w-11 items-center justify-center rounded-md px-2',
+                      pdfCrop.enabled && 'bg-base-300/75',
+                    )}
+                    onClick={openPDFCrop}
+                  >
+                    <MdCrop size={16} />
+                  </button>
+                )
+              }
             />
           )}
           {/* A PDF's text layer reads like any book's text (#8182). */}
@@ -648,40 +675,40 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
 
       <hr aria-hidden='true' className='border-base-300 my-1' />
 
-      <MenuItem
-        label={syncStatus.label}
-        description={
-          // Which provider the status belongs to. Only worth saying when a
-          // third-party backend is in play — with Readest Cloud alone the row
-          // means what it always meant.
-          syncStatus.providers.length > 1
-            ? // Several names in full would overrun the row; show a count.
-              // `count` (not a plain var) so i18next applies each locale's
-              // plural rule.
-              _('Synced via {{count}} providers', { count: syncStatus.providers.length })
-            : syncStatus.providers[0] && syncStatus.providers[0].kind !== 'readest'
-              ? _('Synced via {{provider}}', { provider: syncStatus.providers[0].name })
-              : undefined
-        }
-        Icon={syncStatus.needsSignIn || syncStatus.failed ? MdSyncProblem : MdSync}
-        iconClassName={
-          syncStatus.syncing || (user && viewState?.syncing) ? 'animate-reverse-spin' : ''
-        }
-        onClick={handleSync}
-        siblings={
-          <button
-            aria-label={_('Sync Info')}
-            title={_('Sync Info')}
-            className='hover:bg-base-300 text-base-content/70 mx-1 rounded-md px-2'
-            onClick={() => {
-              setIsDropdownOpen?.(false);
-              onShowMetaHashDialog?.();
-            }}
-          >
-            <MdInfoOutline size={16} />
-          </button>
-        }
-      />
+      <div ref={syncRowRef} style={syncRowSize}>
+        <MenuItem
+          label={syncStatus.label}
+          description={
+            // Which provider the status belongs to. Only worth saying when a
+            // third-party backend is in play — with Readest Cloud alone the row
+            // means what it always meant.
+            syncStatus.providers.length > 1
+              ? // Several names in full would overrun the row; show a count.
+                // `count` (not a plain var) so i18next applies each locale's
+                // plural rule.
+                _('Synced via {{count}} providers', { count: syncStatus.providers.length })
+              : syncStatus.providers[0] && syncStatus.providers[0].kind !== 'readest'
+                ? _('Synced via {{provider}}', { provider: syncStatus.providers[0].name })
+                : undefined
+          }
+          Icon={syncStatus.needsSignIn || syncStatus.failed ? MdSyncProblem : MdSync}
+          iconClassName={syncStatus.syncing ? 'animate-reverse-spin' : ''}
+          onClick={handleSync}
+          siblings={
+            <button
+              aria-label={_('Sync Info')}
+              title={_('Sync Info')}
+              className='hover:bg-base-300 text-base-content/70 mx-1 rounded-md px-2'
+              onClick={() => {
+                setIsDropdownOpen?.(false);
+                onShowMetaHashDialog?.();
+              }}
+            >
+              <MdInfoOutline size={16} />
+            </button>
+          }
+        />
+      </div>
 
       <hr aria-hidden='true' className='border-base-300 my-1' />
 
