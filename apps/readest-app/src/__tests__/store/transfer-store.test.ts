@@ -252,6 +252,16 @@ describe('transferStore', () => {
         run(older, 'completed');
         expect(Object.keys(useTransferStore.getState().transfers)).toEqual([older]);
       });
+
+      test('an automatic retry that works clears a failure from before the retry', () => {
+        const uploading = add.book('one');
+        run(uploading, 'pending');
+        vi.advanceTimersByTime(1000);
+        run(add.book('one'), 'failed');
+        vi.advanceTimersByTime(1000);
+        run(uploading, 'completed');
+        expect(Object.keys(useTransferStore.getState().transfers)).toEqual([uploading]);
+      });
     });
 
     test('is a no-op for a non-existent transfer', () => {

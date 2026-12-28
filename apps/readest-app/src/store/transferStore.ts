@@ -374,7 +374,7 @@ export const useTransferStore = create<TransferState>((set, get) => ({
         updates.cancelReason = cancelReason ?? transfer.cancelReason ?? 'user';
       }
 
-      if (status === 'in_progress' && !transfer.startedAt) {
+      if (status === 'in_progress' && transfer.status !== 'in_progress') {
         updates.startedAt = Date.now();
       }
 
