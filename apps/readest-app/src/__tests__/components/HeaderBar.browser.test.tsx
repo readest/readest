@@ -16,6 +16,9 @@ const { storeHook } = vi.hoisted(() => ({
       select ? select(state()) : state(),
 }));
 
+// Its size is what the real ones have.
+const tool = <button type='button' className='btn btn-ghost h-8 min-h-8 w-8 p-0' />;
+
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
 }));
@@ -88,9 +91,9 @@ vi.mock('@/hooks/useKeyDownActions', () => ({ useKeyDownActions: () => {} }));
 vi.mock('@/app/reader/components/SidebarToggler', () => ({
   default: () => <button type='button'>sidebar-toggler</button>,
 }));
-vi.mock('@/app/reader/components/BookmarkToggler', () => ({ default: () => null }));
-vi.mock('@/app/reader/components/NotebookToggler', () => ({ default: () => null }));
-vi.mock('@/app/reader/components/TranslationToggler', () => ({ default: () => null }));
+vi.mock('@/app/reader/components/BookmarkToggler', () => ({ default: () => tool }));
+vi.mock('@/app/reader/components/NotebookToggler', () => ({ default: () => tool }));
+vi.mock('@/app/reader/components/TranslationToggler', () => ({ default: () => tool }));
 vi.mock('@/app/reader/components/ViewMenu', () => ({
   default: () => (
     <Menu
@@ -108,13 +111,13 @@ vi.mock('@/components/ModalPortal', () => ({ default: () => null }));
 
 const insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-const renderHeader = () =>
+const renderHeader = (bookTitle = 'Book') =>
   render(
     <DropdownProvider>
       <div className='relative h-screen w-full'>
         <HeaderBar
           bookKey='book-1'
-          bookTitle='Book'
+          bookTitle={bookTitle}
           isTopLeft={false}
           isHoveredAnim={false}
           gridInsets={insets}
@@ -145,6 +148,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   document.documentElement.classList.remove('ui-rtl');
+  document.documentElement.removeAttribute('dir');
   document.documentElement.removeAttribute('data-eink');
   useEnvMock.mockReset();
 });
@@ -224,4 +228,40 @@ it('keeps the desktop menu aligned with its toggle', async () => {
   fireEvent.click(toggle);
   const menu = container.querySelector('.view-menu') as HTMLElement;
   expect(menu.getBoundingClientRect().right).toBe(toggle.getBoundingClientRect().right);
+});
+
+describe('the book title', () => {
+  const LONG = "Alice's Adventures in Wonderland, With Forty-Two Illustrations by John Tenniel";
+  const boxes = (container: HTMLElement) =>
+    ['.header-tools-start', '.header-title > div', '.header-tools-end'].map((selector) =>
+      container.querySelector(selector)!.getBoundingClientRect(),
+    );
+
+  it.each([
+    [660, false],
+    [820, false],
+    [1000, false],
+    [820, true],
+    [1280, false],
+  ])('is not covered by the buttons at %ipx (RTL: %s)', async (width, rtl) => {
+    document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+    await page.viewport(width, 900);
+    const { container } = renderHeader(LONG);
+    await vi.waitFor(() => {
+      const [start, title, end] = boxes(container);
+      const [left, right] = rtl ? [end!, start!] : [start!, end!];
+      expect(title!.width).toBeGreaterThan(100);
+      expect(title!.left).toBeGreaterThanOrEqual(left.right);
+      expect(title!.right).toBeLessThanOrEqual(right.left);
+    });
+  });
+
+  it('is in the middle of a wide bar', async () => {
+    await page.viewport(1280, 900);
+    const { container } = renderHeader();
+    await vi.waitFor(() => {
+      const title = boxes(container)[1]!;
+      expect(title.left + title.width / 2).toBeCloseTo(640, 0);
+    });
+  });
 });
