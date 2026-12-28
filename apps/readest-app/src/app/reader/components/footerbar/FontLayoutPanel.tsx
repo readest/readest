@@ -65,8 +65,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
         ...insetStyle,
       }}
     >
-      {/* The step buttons' own base-200 is the panel's color. */}
-      <div className='settings-content grid w-full gap-x-8 gap-y-3 [--btn-color:var(--color-base-300)] sm:grid-cols-2'>
+      <div className='settings-content flex w-full flex-col gap-y-5'>
         <TextSettings bookKey={bookKey} />
       </div>
       {/* `self-end` follows `dir`, so it mirrors in RTL. */}

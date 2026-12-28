@@ -73,17 +73,22 @@ export async function scanFontFolder(
   known: CustomFont[] = [],
 ): Promise<CustomFont[]> {
   const knownById = new Map(known.map((font) => [font.id, font]));
-  const files = await appService.readDirectory(folder, 'None', FONT_EXTENSIONS);
+  const files = await appService.readDirectory(folder, 'None', FONT_EXTENSIONS, true);
   // A folder that is gone, such as an unplugged drive, reads as an empty one.
   if (!files.length && !(await appService.isDirectory(folder, 'None'))) {
     throw new Error('Font folder not found');
   }
   const fonts: CustomFont[] = [];
-  for (const { path: relativePath, size } of files) {
+  const seen = new Set<string>();
+  for (const { path: relativePath, size, target } of files) {
     if (!FONT_EXTENSIONS.includes(getFileExtension(relativePath))) continue;
     // Also skips the `._Font.ttf` files macOS leaves on other file systems.
     if (relativePath.split(/[\\/]/).some((part) => part.startsWith('.'))) continue;
-    const path = joinScannedPath(folder, relativePath);
+    // Only the file itself may be read when a link leads out of the folder.
+    const path = target ?? joinScannedPath(folder, relativePath);
+    // Several links can lead to one file.
+    if (seen.has(path)) continue;
+    seen.add(path);
     const id = getFontId(path);
     const knownFont = knownById.get(id);
     if (knownFont?.byteSize === size) {

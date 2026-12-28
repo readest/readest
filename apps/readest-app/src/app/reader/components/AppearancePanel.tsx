@@ -78,7 +78,7 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
         })}
       </div>
       {!isFixedLayout && (
-        <div className='flex flex-col gap-3 px-4'>
+        <div className='flex flex-col gap-4 px-4'>
           {/* The phone's panel has no such ring: on iOS it stays after a font is picked. */}
           <TextSettings
             bookKey={bookKey}
