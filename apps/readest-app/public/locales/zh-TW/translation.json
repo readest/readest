@@ -3271,5 +3271,9 @@
   "Highlights with notes are kept": "附有筆記的標記會保留",
   "{{count}} highlights deleted_other": "已刪除 {{count}} 個標記",
   "Edit Crop Area": "編輯裁切區域",
-  "Mirror Odd/Even Pages": "奇偶頁對稱"
+  "Mirror Odd/Even Pages": "奇偶頁對稱",
+  "Top Edge": "上邊緣",
+  "Bottom Edge": "下邊緣",
+  "Left Edge": "左邊緣",
+  "Right Edge": "右邊緣"
 }

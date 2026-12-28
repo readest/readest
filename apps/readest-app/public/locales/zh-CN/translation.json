@@ -3271,5 +3271,9 @@
   "Highlights with notes are kept": "带有笔记的高亮会保留",
   "{{count}} highlights deleted_other": "已删除 {{count}} 个高亮",
   "Edit Crop Area": "编辑裁剪区域",
-  "Mirror Odd/Even Pages": "奇偶页对称"
+  "Mirror Odd/Even Pages": "奇偶页对称",
+  "Top Edge": "上边缘",
+  "Bottom Edge": "下边缘",
+  "Left Edge": "左边缘",
+  "Right Edge": "右边缘"
 }

@@ -3355,5 +3355,9 @@
   "{{count}} highlights deleted_one": "{{count}} برجسته حذف شد",
   "{{count}} highlights deleted_other": "{{count}} برجسته حذف شد",
   "Edit Crop Area": "ویرایش محدوده برش",
-  "Mirror Odd/Even Pages": "قرینه صفحات فرد و زوج"
+  "Mirror Odd/Even Pages": "قرینه صفحات فرد و زوج",
+  "Top Edge": "لبهٔ بالا",
+  "Bottom Edge": "لبهٔ پایین",
+  "Left Edge": "لبهٔ چپ",
+  "Right Edge": "لبهٔ راست"
 }

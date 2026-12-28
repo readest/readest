@@ -3439,5 +3439,9 @@
   "{{count}} highlights deleted_two": "{{count}} הדגשות נמחקו",
   "{{count}} highlights deleted_other": "{{count}} הדגשות נמחקו",
   "Edit Crop Area": "עריכת אזור החיתוך",
-  "Mirror Odd/Even Pages": "שיקוף עמודים אי-זוגיים/זוגיים"
+  "Mirror Odd/Even Pages": "שיקוף עמודים אי-זוגיים/זוגיים",
+  "Top Edge": "קצה עליון",
+  "Bottom Edge": "קצה תחתון",
+  "Left Edge": "קצה שמאלי",
+  "Right Edge": "קצה ימני"
 }

@@ -3523,5 +3523,9 @@
   "{{count}} highlights deleted_few": "Izbrisane {{count}} označbe",
   "{{count}} highlights deleted_other": "Izbrisanih {{count}} označb",
   "Edit Crop Area": "Uredi območje obrezovanja",
-  "Mirror Odd/Even Pages": "Zrcali lihe/sode strani"
+  "Mirror Odd/Even Pages": "Zrcali lihe/sode strani",
+  "Top Edge": "Zgornji rob",
+  "Bottom Edge": "Spodnji rob",
+  "Left Edge": "Levi rob",
+  "Right Edge": "Desni rob"
 }

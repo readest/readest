@@ -3355,5 +3355,9 @@
   "{{count}} highlights deleted_one": "წაიშალა {{count}} მარკირება",
   "{{count}} highlights deleted_other": "წაიშალა {{count}} მარკირება",
   "Edit Crop Area": "ჩამოჭრის არის რედაქტირება",
-  "Mirror Odd/Even Pages": "კენტი/ლუწი გვერდების არეკვლა"
+  "Mirror Odd/Even Pages": "კენტი/ლუწი გვერდების არეკვლა",
+  "Top Edge": "ზედა კიდე",
+  "Bottom Edge": "ქვედა კიდე",
+  "Left Edge": "მარცხენა კიდე",
+  "Right Edge": "მარჯვენა კიდე"
 }

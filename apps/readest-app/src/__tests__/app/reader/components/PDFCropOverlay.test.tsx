@@ -274,6 +274,21 @@ describe('PDFCropOverlay (#4021)', () => {
     expect(mockViewSettings.trimPDFMargins).toBe(true);
   });
 
+  it('names each handle after the edges it moves', () => {
+    renderOverlay();
+    const names = screen.getAllByRole('slider').map((el) => el.getAttribute('aria-label'));
+    expect(names).toEqual([
+      'Top Edge, Left Edge',
+      'Top Edge',
+      'Top Edge, Right Edge',
+      'Right Edge',
+      'Bottom Edge, Right Edge',
+      'Bottom Edge',
+      'Bottom Edge, Left Edge',
+      'Left Edge',
+    ]);
+  });
+
   it('pads horizontal safe-area insets on iPhone Duo only (#6307)', () => {
     const notch: Insets = { top: 59, right: 62, bottom: 34, left: 62 };
     mockHasSafeAreaInset = true;

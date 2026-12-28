@@ -3439,5 +3439,9 @@
   "{{count}} highlights deleted_many": "{{count}} evidenziazioni eliminate",
   "{{count}} highlights deleted_other": "{{count}} evidenziazioni eliminate",
   "Edit Crop Area": "Modifica area di ritaglio",
-  "Mirror Odd/Even Pages": "Specchia pagine pari/dispari"
+  "Mirror Odd/Even Pages": "Specchia pagine pari/dispari",
+  "Top Edge": "Bordo superiore",
+  "Bottom Edge": "Bordo inferiore",
+  "Left Edge": "Bordo sinistro",
+  "Right Edge": "Bordo destro"
 }

@@ -3523,5 +3523,9 @@
   "{{count}} highlights deleted_many": "Удалено {{count}} выделений",
   "{{count}} highlights deleted_other": "Удалено {{count}} выделения",
   "Edit Crop Area": "Изменить область обрезки",
-  "Mirror Odd/Even Pages": "Зеркально для чётных/нечётных"
+  "Mirror Odd/Even Pages": "Зеркально для чётных/нечётных",
+  "Top Edge": "Верхний край",
+  "Bottom Edge": "Нижний край",
+  "Left Edge": "Левый край",
+  "Right Edge": "Правый край"
 }

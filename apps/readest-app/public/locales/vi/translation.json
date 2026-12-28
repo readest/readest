@@ -3271,5 +3271,9 @@
   "Highlights with notes are kept": "Các đánh dấu có ghi chú được giữ lại",
   "{{count}} highlights deleted_other": "Đã xóa {{count}} đánh dấu",
   "Edit Crop Area": "Chỉnh sửa vùng cắt",
-  "Mirror Odd/Even Pages": "Đối xứng trang lẻ/chẵn"
+  "Mirror Odd/Even Pages": "Đối xứng trang lẻ/chẵn",
+  "Top Edge": "Cạnh trên",
+  "Bottom Edge": "Cạnh dưới",
+  "Left Edge": "Cạnh trái",
+  "Right Edge": "Cạnh phải"
 }

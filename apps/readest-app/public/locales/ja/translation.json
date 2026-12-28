@@ -3273,5 +3273,9 @@
   "Highlights with notes are kept": "メモ付きのハイライトは残されます",
   "{{count}} highlights deleted_other": "{{count}}件のハイライトを削除しました",
   "Edit Crop Area": "切り抜き範囲を編集",
-  "Mirror Odd/Even Pages": "奇数・偶数ページを反転"
+  "Mirror Odd/Even Pages": "奇数・偶数ページを反転",
+  "Top Edge": "上端",
+  "Bottom Edge": "下端",
+  "Left Edge": "左端",
+  "Right Edge": "右端"
 }

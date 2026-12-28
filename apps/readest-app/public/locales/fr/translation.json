@@ -3439,5 +3439,9 @@
   "{{count}} highlights deleted_many": "{{count}} surlignages supprimés",
   "{{count}} highlights deleted_other": "{{count}} surlignages supprimés",
   "Edit Crop Area": "Modifier la zone de rognage",
-  "Mirror Odd/Even Pages": "Symétrie pages paires/impaires"
+  "Mirror Odd/Even Pages": "Symétrie pages paires/impaires",
+  "Top Edge": "Bord supérieur",
+  "Bottom Edge": "Bord inférieur",
+  "Left Edge": "Bord gauche",
+  "Right Edge": "Bord droit"
 }

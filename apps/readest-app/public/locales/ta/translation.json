@@ -3355,5 +3355,9 @@
   "{{count}} highlights deleted_one": "{{count}} சிறப்பம்சம் நீக்கப்பட்டது",
   "{{count}} highlights deleted_other": "{{count}} சிறப்பம்சங்கள் நீக்கப்பட்டன",
   "Edit Crop Area": "வெட்டும் பகுதியைத் திருத்து",
-  "Mirror Odd/Even Pages": "ஒற்றை/இரட்டைப் பக்கங்களை பிரதிபலி"
+  "Mirror Odd/Even Pages": "ஒற்றை/இரட்டைப் பக்கங்களை பிரதிபலி",
+  "Top Edge": "மேல் விளிம்பு",
+  "Bottom Edge": "கீழ் விளிம்பு",
+  "Left Edge": "இடது விளிம்பு",
+  "Right Edge": "வலது விளிம்பு"
 }

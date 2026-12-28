@@ -3439,5 +3439,9 @@
   "{{count}} highlights deleted_many": "{{count}} destaques excluídos",
   "{{count}} highlights deleted_other": "{{count}} destaques excluídos",
   "Edit Crop Area": "Editar área de recorte",
-  "Mirror Odd/Even Pages": "Espelhar páginas ímpares/pares"
+  "Mirror Odd/Even Pages": "Espelhar páginas ímpares/pares",
+  "Top Edge": "Borda superior",
+  "Bottom Edge": "Borda inferior",
+  "Left Edge": "Borda esquerda",
+  "Right Edge": "Borda direita"
 }

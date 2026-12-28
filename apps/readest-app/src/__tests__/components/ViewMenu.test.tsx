@@ -435,14 +435,20 @@ describe('ViewMenu custom PDF crop (#4021)', () => {
     expect(mockSaveViewSettings).not.toHaveBeenCalled();
   });
 
-  it('trims the margins inside a crop on and off, and leaves the crop alone', () => {
-    Object.assign(currentViewSettings, { pdfCrop: { ...crop, enabled: true } });
+  it.each([
+    ['on', 'OFF', false],
+    ['off', 'ON', true],
+  ])('turns trimming %s inside a crop, and leaves the crop alone', (_name, shown, trim) => {
+    Object.assign(currentViewSettings, {
+      pdfCrop: { ...crop, enabled: true },
+      trimPDFMargins: trim,
+    });
     render(<ViewMenu bookKey='book-1' />);
-    expect(screen.getByRole('menuitem', { name: 'Trim White Margins - OFF' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: `Trim White Margins - ${shown}` })).toBeTruthy();
 
     fireEvent.click(screen.getByText('Trim White Margins'));
     expect(mockSaveViewSettings.mock.calls).toEqual([
-      [{}, 'book-1', 'trimPDFMargins', true, true, false],
+      [{}, 'book-1', 'trimPDFMargins', !trim, true, false],
     ]);
   });
 });

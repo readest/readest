@@ -11,6 +11,7 @@ import {
 import { useEnv } from '@/context/EnvContext';
 import { saveViewSettings } from '@/helpers/settings';
 import { useKeyDownActions } from '@/hooks/useKeyDownActions';
+import { useModalFocus } from '@/hooks/useModalFocus';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { BookDoc } from '@/libs/document';
 import { useReaderStore } from '@/store/readerStore';
@@ -226,11 +227,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
   }, [bookKey, box, envConfig, mirror, onClose, pageIndex]);
 
   const dialogRef = useKeyDownActions({ onCancel: onClose, onConfirm: handleApply });
-
-  useEffect(() => {
-    const el = dialogRef.current;
-    if (el && !el.contains(document.activeElement)) el.focus();
-  }, [dialogRef]);
+  useModalFocus(dialogRef);
 
   const startDrag = (mode: DragMode, e: React.PointerEvent<HTMLElement>) => {
     const rect = stageRef.current?.getBoundingClientRect();
@@ -299,6 +296,12 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
     left: `${box.left * 100}%`,
   };
   const hasSafeArea = !!appService?.hasSafeAreaInset;
+  const edgeNames = {
+    n: _('Top Edge'),
+    s: _('Bottom Edge'),
+    w: _('Left Edge'),
+    e: _('Right Edge'),
+  };
 
   return (
     <div
@@ -315,7 +318,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
         ...getHorizontalInsetStyle(gridInsets, isIPhoneDuo),
       }}
     >
-      <div className='eink-bordered bg-base-100 border-base-200 flex shrink-0 items-center justify-between gap-2 border-b px-2 py-1.5 sm:px-4'>
+      <div className='eink-bordered bg-base-100 border-base-200 flex shrink-0 items-center justify-between gap-1 border-b px-1 py-1.5 sm:gap-2 sm:px-4'>
         <button
           type='button'
           aria-label={_('Back')}
@@ -326,7 +329,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
           <MdChevronLeft size={24} className='rtl:-scale-x-100' />
         </button>
 
-        <div className='flex items-center gap-1'>
+        <div className='flex items-center sm:gap-1'>
           <button
             type='button'
             aria-label={_('Previous Page')}
@@ -352,7 +355,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
           </button>
         </div>
 
-        <div className='flex items-center gap-1'>
+        <div className='flex items-center sm:gap-1'>
           <button
             type='button'
             aria-label={_('Auto Detect')}
@@ -427,7 +430,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
                 type='button'
                 role='slider'
                 data-handle={id}
-                aria-label={_('Edit Crop Area')}
+                aria-label={[...id].map((edge) => edgeNames[edge as 'n']).join(', ')}
                 aria-orientation={
                   id === 'n' || id === 's'
                     ? 'vertical'
@@ -485,7 +488,7 @@ const PDFCropOverlay: React.FC<PDFCropOverlayProps> = ({
             >
               {mirror && <MdCheck size={14} />}
             </span>
-            <span className='whitespace-nowrap'>{_('Mirror Odd/Even Pages')}</span>
+            <span className='text-start leading-tight'>{_('Mirror Odd/Even Pages')}</span>
           </button>
           <div aria-hidden='true' className='bg-base-200 eink:bg-base-content h-6 w-[1px]' />
           <button

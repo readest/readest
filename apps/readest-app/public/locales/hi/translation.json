@@ -3355,5 +3355,9 @@
   "{{count}} highlights deleted_one": "{{count}} हाइलाइट हटाया गया",
   "{{count}} highlights deleted_other": "{{count}} हाइलाइट हटाए गए",
   "Edit Crop Area": "क्रॉप क्षेत्र संपादित करें",
-  "Mirror Odd/Even Pages": "विषम/सम पृष्ठ दर्पण करें"
+  "Mirror Odd/Even Pages": "विषम/सम पृष्ठ दर्पण करें",
+  "Top Edge": "ऊपरी किनारा",
+  "Bottom Edge": "निचला किनारा",
+  "Left Edge": "बायाँ किनारा",
+  "Right Edge": "दायाँ किनारा"
 }

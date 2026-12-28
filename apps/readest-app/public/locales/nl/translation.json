@@ -3355,5 +3355,9 @@
   "{{count}} highlights deleted_one": "{{count}} markering verwijderd",
   "{{count}} highlights deleted_other": "{{count}} markeringen verwijderd",
   "Edit Crop Area": "Bijsnijdgebied bewerken",
-  "Mirror Odd/Even Pages": "Oneven/even pagina’s spiegelen"
+  "Mirror Odd/Even Pages": "Oneven/even pagina’s spiegelen",
+  "Top Edge": "Bovenrand",
+  "Bottom Edge": "Onderrand",
+  "Left Edge": "Linkerrand",
+  "Right Edge": "Rechterrand"
 }

@@ -3355,5 +3355,9 @@
   "{{count}} highlights deleted_one": "ඉස්මතු කිරීම් {{count}}ක් මකා දමන ලදී",
   "{{count}} highlights deleted_other": "ඉස්මතු කිරීම් {{count}}ක් මකා දමන ලදී",
   "Edit Crop Area": "කප්පාදු ප්‍රදේශය සංස්කරණය කරන්න",
-  "Mirror Odd/Even Pages": "ඔත්තේ/ඉරට්ටේ පිටු දර්පණය කරන්න"
+  "Mirror Odd/Even Pages": "ඔත්තේ/ඉරට්ටේ පිටු දර්පණය කරන්න",
+  "Top Edge": "ඉහළ දාරය",
+  "Bottom Edge": "පහළ දාරය",
+  "Left Edge": "වම් දාරය",
+  "Right Edge": "දකුණු දාරය"
 }

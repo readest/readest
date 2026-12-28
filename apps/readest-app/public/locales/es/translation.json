@@ -3439,5 +3439,9 @@
   "{{count}} highlights deleted_many": "{{count}} resaltados eliminados",
   "{{count}} highlights deleted_other": "{{count}} resaltados eliminados",
   "Edit Crop Area": "Editar área de recorte",
-  "Mirror Odd/Even Pages": "Reflejar páginas pares/impares"
+  "Mirror Odd/Even Pages": "Reflejar páginas pares/impares",
+  "Top Edge": "Borde superior",
+  "Bottom Edge": "Borde inferior",
+  "Left Edge": "Borde izquierdo",
+  "Right Edge": "Borde derecho"
 }

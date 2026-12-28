@@ -3271,5 +3271,9 @@
   "Highlights with notes are kept": "ไฮไลต์ที่มีบันทึกจะถูกเก็บไว้",
   "{{count}} highlights deleted_other": "ลบไฮไลต์ {{count}} รายการแล้ว",
   "Edit Crop Area": "แก้ไขพื้นที่ครอบตัด",
-  "Mirror Odd/Even Pages": "สะท้อนหน้าคี่/คู่"
+  "Mirror Odd/Even Pages": "สะท้อนหน้าคี่/คู่",
+  "Top Edge": "ขอบบน",
+  "Bottom Edge": "ขอบล่าง",
+  "Left Edge": "ขอบซ้าย",
+  "Right Edge": "ขอบขวา"
 }

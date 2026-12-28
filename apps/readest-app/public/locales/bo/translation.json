@@ -3271,5 +3271,9 @@
   "Highlights with notes are kept": "ཟིན་བྲིས་ཡོད་པའི་གཙོ་གནད་ཉར་ཡོད།",
   "{{count}} highlights deleted_other": "གཙོ་གནད་ {{count}} བསུབས་ཟིན།",
   "Edit Crop Area": "འབྲེག་ཁོངས་རྩོམ་སྒྲིག",
-  "Mirror Odd/Even Pages": "ཆ་ཡ་ཤོག་ངོས་མེ་ལོང་ཆ་སྙོམས།"
+  "Mirror Odd/Even Pages": "ཆ་ཡ་ཤོག་ངོས་མེ་ལོང་ཆ་སྙོམས།",
+  "Top Edge": "སྟེང་མཐའ།",
+  "Bottom Edge": "འོག་མཐའ།",
+  "Left Edge": "གཡོན་མཐའ།",
+  "Right Edge": "གཡས་མཐའ།"
 }

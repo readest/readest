@@ -3271,5 +3271,9 @@
   "Highlights with notes are kept": "Serlahan dengan nota dikekalkan",
   "{{count}} highlights deleted_other": "{{count}} serlahan dipadam",
   "Edit Crop Area": "Edit Kawasan Pangkas",
-  "Mirror Odd/Even Pages": "Cerminkan Halaman Ganjil/Genap"
+  "Mirror Odd/Even Pages": "Cerminkan Halaman Ganjil/Genap",
+  "Top Edge": "Tepi atas",
+  "Bottom Edge": "Tepi bawah",
+  "Left Edge": "Tepi kiri",
+  "Right Edge": "Tepi kanan"
 }

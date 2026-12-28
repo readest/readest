@@ -3355,5 +3355,9 @@
   "{{count}} highlights deleted_one": "{{count}} markering borttagen",
   "{{count}} highlights deleted_other": "{{count}} markeringar borttagna",
   "Edit Crop Area": "Redigera beskärningsområde",
-  "Mirror Odd/Even Pages": "Spegla udda/jämna sidor"
+  "Mirror Odd/Even Pages": "Spegla udda/jämna sidor",
+  "Top Edge": "Överkant",
+  "Bottom Edge": "Nederkant",
+  "Left Edge": "Vänsterkant",
+  "Right Edge": "Högerkant"
 }
