@@ -444,6 +444,29 @@ open class NativePaperTurnTest {
         }
     }
 
+    @Test fun aFirstTouchMovesTheEdgeAsFarAsTheFingerWhereItWentDown() {
+        Harness().use { f ->
+            // The leaf's front ends and its back starts where the finger is.
+            fun edgeAt(distance: Float): Boolean {
+                val x = ((1 - distance) * w).toInt(); val y = (h * 0.7f).toInt()
+                val deadline = SystemClock.uptimeMillis() + 2000
+                while (SystemClock.uptimeMillis() < deadline) {
+                    if (absColor(f.nativePixel(x - 12, y), Color.RED) < 30 && absColor(f.nativePixel(x + 12, y), Color.RED) in 31..100) return true
+                    Thread.sleep(16)
+                }
+                return false
+            }
+            f.capture("red"); f.command("cover") { key = "red" }
+            f.color("lime"); f.capture("green"); f.color("red")
+            f.command("start") { key = "red"; destination = "green"; progress = 0.3f; grabY = 0.4f; row = 0.7f }
+            assertTrue("The edge starts at the finger", edgeAt(0.3f))
+            f.command("move") { progress = 0.5f; grabY = 0.35f; row = 0.7f }
+            assertTrue("The edge follows the finger", edgeAt(0.5f))
+            f.command("animate") { commit = true; progress = 0.5f }
+            f.color("lime"); f.command("finish")
+        }
+    }
+
     @Test fun aQueuedCompletionCannotSkipTheNextVisibleAnimation() {
         Harness().use { f ->
             f.capture("red"); f.command("cover") { key = "red" }
