@@ -79,6 +79,7 @@ export async function scanFontFolder(
     throw new Error('Font folder not found');
   }
   const fonts: CustomFont[] = [];
+  const seen = new Set<string>();
   for (const { path: relativePath, size, target } of files) {
     if (!FONT_EXTENSIONS.includes(getFileExtension(relativePath))) continue;
     // Also skips the `._Font.ttf` files macOS leaves on other file systems.
@@ -86,6 +87,9 @@ export async function scanFontFolder(
     // Only the file itself may be read when a link leads out of the folder.
     const path = target ?? joinScannedPath(folder, relativePath);
     const id = getFontId(path);
+    // Several links can lead to one file.
+    if (seen.has(id)) continue;
+    seen.add(id);
     const knownFont = knownById.get(id);
     if (knownFont?.byteSize === size) {
       fonts.push(knownFont);

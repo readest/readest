@@ -1158,6 +1158,18 @@ describe('font folders', () => {
     expect(listed()).toEqual(['/home/me/.dotfiles/new/Sans.ttf', folder + '/Own.ttf']);
   });
 
+  test('lists a font once when several links lead to it', async () => {
+    const { appService, openFile, links } = createFolderService({
+      [folder]: ['a/Sans.ttf', 'b/Sans.ttf', 'Own.ttf', 'Alias.ttf'],
+    });
+    links['a/Sans.ttf'] = links['b/Sans.ttf'] = '/nix/store/Sans.ttf';
+    links['Alias.ttf'] = folder + '/Own.ttf';
+    await scan(appService, [folder]);
+
+    expect(listed()).toEqual(['/nix/store/Sans.ttf', folder + '/Own.ttf']);
+    expect(openFile).toHaveBeenCalledTimes(2);
+  });
+
   test('marks a folder it cannot read and still lists the others', async () => {
     const { appService } = createFolderService({
       [folder]: ['Sans.ttf'],
