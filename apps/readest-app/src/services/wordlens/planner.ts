@@ -46,12 +46,15 @@ interface Token {
 }
 
 // Latin/English: Unicode letters with internal apostrophes/hyphens, offsets kept.
+// Some books have soft hyphens (U+00AD), invisible line-break hints, inside most
+// words: they are part of the text, not of the word.
 const tokenizeLatin = (text: string): Token[] => {
-  const re = /[\p{L}][\p{L}\p{M}’'-]*/gu;
+  const re = /[\p{L}][\p{L}\p{M}’'\u00AD-]*/gu;
   const tokens: Token[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
-    tokens.push({ word: m[0], start: m.index, end: m.index + m[0].length });
+    const word = m[0].replace(/\u00AD/g, '');
+    tokens.push({ word, start: m.index, end: m.index + m[0].length });
   }
   return tokens;
 };
@@ -110,13 +113,19 @@ const planPhrases = (
   // A token keeps a trailing apostrophe or hyphen (`'ice cream'` → `cream'`);
   // the phrase may end before it, as before a closing quote.
   const ends = new Set(
-    tokens.flatMap((t) => [t.end, t.start + t.word.replace(/[’'-]+$/, '').length]),
+    tokens.flatMap((t) => [
+      t.end,
+      t.start + text.slice(t.start, t.end).replace(/[’'\u00AD-]+$/, '').length,
+    ]),
   );
   for (const [key, hint] of marks.learning) {
     if (tokenize(key, opts).length < 2) continue;
     const gloss = learningGloss(hint, source.lookup(key), opts);
     if (!gloss) continue;
-    const words = key.trim().split(/\s+/).map(escapeRegExp);
+    const words = key
+      .trim()
+      .split(/\s+/)
+      .map((word) => [...word].map(escapeRegExp).join('\u00AD?'));
     const re = new RegExp(words.join('\\s+').replace(/'/g, "['’‘]"), 'giu');
     for (let m = re.exec(text); m; m = re.exec(text)) {
       const start = m.index;
@@ -163,7 +172,12 @@ export const planGlosses = (
     if (p < phrases.length && phrases[p]!.start < t.end) continue;
     const entry = source.lookup(t.word);
     if (marks) {
-      const keys = [normalizeWordKey(t.word), source.lemma?.(t.word)];
+      // A word saved from such a book is kept with its soft hyphens.
+      const keys = [
+        normalizeWordKey(text.slice(t.start, t.end)),
+        normalizeWordKey(t.word),
+        source.lemma?.(t.word),
+      ];
       if (keys.some((k) => k && marks.mastered.has(k))) continue;
       const key = keys.find((k) => k && marks.learning.has(k));
       if (key) {
