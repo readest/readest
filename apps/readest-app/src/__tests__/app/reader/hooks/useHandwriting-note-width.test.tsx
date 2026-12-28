@@ -8,6 +8,8 @@ import type { BookNote } from '@/types/book';
 
 const h = vi.hoisted(() => ({
   config: { booknotes: [] as unknown[] },
+  /** Where the margin ends, and the size of a line. */
+  frame: { limit: 800, unit: 20 },
   readerState: {
     viewStates: { 'book-1': { drawingEnabled: true } },
     setDrawingEnabled: () => {},
@@ -55,12 +57,12 @@ vi.mock('@/store/readerProgressStore', () => {
   };
 });
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
-// Text to 500 px, and a margin of 300 px at its right.
+// Text to 500 px, and a margin at its right.
 vi.mock('@/app/reader/utils/inkAnchoring', () => ({
   createInkAnchoring: () => ({
     noteFrameOf: () => ({
-      ...{ side: 'R', column: 0, edge: 500, limit: 800 },
-      ...{ top: 100, unit: 20, pageTop: 0, bottom: 600 },
+      ...{ side: 'R', column: 0, edge: 500, top: 100, pageTop: 0, bottom: 600 },
+      ...h.frame,
     }),
     screenOf: () => null,
   }),
@@ -81,6 +83,7 @@ afterEach(() => {
   cleanup();
   document.body.innerHTML = '';
   h.readerState.viewStates['book-1'].drawingEnabled = true;
+  h.frame = { limit: 800, unit: 20 };
 });
 
 /** Five words of a margin note, and the note selected. */
@@ -162,6 +165,20 @@ describe('the width of a margin note', () => {
     const shown = hook.result.current.layers.flatMap(({ strokes }) => strokes.map(({ id }) => id));
     expect(shown).toContain('pulled');
     expect((h.config.booknotes[0] as BookNote).inkMeta!.wrap!.width).toBe(4.5);
+  });
+
+  it.each([
+    [300, { side: 'R', min: 80, max: 280 }],
+    [101, { side: 'R', min: 80, max: 81 }],
+    // The narrowest a note can be set to is all there is room for, or more.
+    [100, null],
+    [70, null],
+  ])('of a small one in a margin of %i px: %j', async (margin, width) => {
+    h.frame = { limit: 500 + margin, unit: 5 };
+    const { result } = await selectNote();
+    expect(result.current.selection?.ids).toHaveLength(5);
+    const { noteWidth } = result.current;
+    expect(noteWidth).toEqual(width && { ...width, value: noteWidth?.value });
   });
 
   it('goes back when drawing ends in the middle of dragging it', async () => {

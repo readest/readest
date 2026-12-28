@@ -670,7 +670,7 @@ export function useHandwriting(bookKey: string) {
 
   const selection = inkSelectionOf(committed, selectedIds, cellRect);
 
-  // A margin note selected whole can be set to another width.
+  // A margin note selected whole can be set to another width, if there is room.
   const selectedNote =
     selection &&
     placedNotes().find(
@@ -679,12 +679,16 @@ export function useHandwriting(bookKey: string) {
         strokes.length === selection.ids.length &&
         strokes.every(({ id }) => selection.ids.includes(id)),
     );
-  const noteWidth = selectedNote && {
-    side: selectedNote.frame.side,
-    value: selectedNote.rect.width,
-    max: Math.max(MIN_NOTE_WIDTH, roomOf(selectedNote.frame)),
-    min: MIN_NOTE_WIDTH,
-  };
+  const room = selectedNote ? roomOf(selectedNote.frame) : 0;
+  const noteWidth =
+    selectedNote && room > MIN_NOTE_WIDTH
+      ? {
+          side: selectedNote.frame.side,
+          value: selectedNote.rect.width,
+          max: room,
+          min: MIN_NOTE_WIDTH,
+        }
+      : null;
   /** Sets the selected note's width (CSS px); it is saved once the drag ends. */
   const setNoteWidth = (px: number, done: boolean) => {
     if (!selectedNote || !noteWidth) return;
@@ -743,7 +747,7 @@ export function useHandwriting(bookKey: string) {
     selectTool,
     toolsPlaces: readSettings.handwritingToolsPlaces,
     placeTools,
-    noteWidth: noteWidth ?? null,
+    noteWidth,
     setNoteWidth,
     turnsBySwipe: serviceRef.current?.turnsBySwipe() ?? false,
     rtl: !!getViewSettings(bookKey)?.rtl,
