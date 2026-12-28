@@ -1,5 +1,3 @@
-import { useMemo, useSyncExternalStore } from 'react';
-import { useBookshelfDate } from '@/hooks/useBookshelfDate';
 import { isBuiltinBookshelf } from '@/services/bookshelves/definitions';
 import {
   assignBookshelfOwnership,
@@ -18,7 +16,7 @@ import type { XRay } from './snapshot';
 const shares = (shelf: BookshelfDefinition) =>
   shelf.enabled && shelf.shareXRay === true && !isBuiltinBookshelf(shelf.id);
 
-const sources = (bookshelves?: BookshelfState) => {
+export const xrayShelfSources = (bookshelves?: BookshelfState) => {
   if (!bookshelves) return [];
   const shelves = readBookshelves({ bookshelves });
   // Exclusive shelves decide which books the shared shelves actually show.
@@ -26,9 +24,9 @@ const sources = (bookshelves?: BookshelfState) => {
   return shelves.filter((s) => s.enabled && (shares(s) || s.exclusive));
 };
 
-const xrayShelfBooks = (
+export const xrayShelfBooks = (
   hash: string,
-  shelves = sources(useSettingsStore.getState().settings.bookshelves),
+  shelves = xrayShelfSources(useSettingsStore.getState().settings.bookshelves),
   library = useLibraryStore.getState().visibleLibrary,
   now = Date.now(),
 ) => {
@@ -43,31 +41,6 @@ const xrayShelfBooks = (
     for (const book of books) if (book.hash !== hash) peers.add(book.hash);
   }
   return [...peers].sort();
-};
-
-const noSubscription = () => () => {};
-const noSnapshot = () => undefined;
-const shelfSettings = () => useSettingsStore.getState().settings.bookshelves;
-const visibleBooks = () => useLibraryStore.getState().visibleLibrary;
-
-/** Relative date filters also change membership at midnight. */
-export const useXRayShelfBooks = (bookKey: string, enabled: boolean) => {
-  const state = useSyncExternalStore(
-    enabled ? useSettingsStore.subscribe : noSubscription,
-    enabled ? shelfSettings : noSnapshot,
-    noSnapshot,
-  );
-  const shelves = useMemo(() => sources(state), [state]);
-  const library = useSyncExternalStore(
-    shelves.length ? useLibraryStore.subscribe : noSubscription,
-    shelves.length ? visibleBooks : noSnapshot,
-    noSnapshot,
-  );
-  const today = useBookshelfDate(shelves);
-  return useMemo(
-    () => (library ? xrayShelfBooks(bookKey.split('-')[0]!, shelves, library, today) : []),
-    [bookKey, shelves, library, today],
-  );
 };
 
 // Only the reader and dictionary use this view. Extraction and saved voices use getBookXRay.

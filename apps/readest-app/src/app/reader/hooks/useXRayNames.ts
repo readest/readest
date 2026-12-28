@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { getDisplayXRay, useXRayShelfBooks } from '@/services/xray/shelves';
+import { getDisplayXRay } from '@/services/xray/shelves';
 import { markXRayNames } from '@/app/reader/utils/xrayNames';
 import { isXRayAvailable, useXRaySpoilerFree, useXRayStore } from '@/services/xray/xrayService';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import type { FoliateView } from '@/types/view';
+import { useXRayShelfBooks } from './useXRayShelfBooks';
 
 /**
  * Underlines the names the X-Ray knows up to the page at `location` in the

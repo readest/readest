@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { getDisplayXRay, useXRayShelfBooks } from '@/services/xray/shelves';
+import { getDisplayXRay } from '@/services/xray/shelves';
 import { useXRaySpoilerFree, useXRayStore } from '@/services/xray/xrayService';
 import type { XRay } from '@/services/xray/snapshot';
 import { useBookProgressValue } from '@/store/readerProgressStore';
+import { useXRayShelfBooks } from './useXRayShelfBooks';
 
 /** The displayed X-Ray: undefined while loading, null before it is read. */
 export const useBookXRay = (bookKey: string): XRay | null | undefined => {
