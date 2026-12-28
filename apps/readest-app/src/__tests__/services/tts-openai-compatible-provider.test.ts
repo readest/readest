@@ -118,6 +118,28 @@ describe('OpenAICompatibleSpeechProvider', () => {
     ]);
   });
 
+  it("reads a voice's stated gender from /audio/voices and falls back to Kokoro prefixes", async () => {
+    fetchMock.mockResolvedValue(
+      Response.json({
+        voices: [
+          { id: 'v-f', name: 'Narrator F', lang: 'zh-CN', gender: 'female' },
+          { id: 'v-m', name: 'Narrator M', lang: 'zh-CN', gender: ' MALE ' },
+          { id: 'v-u', name: 'Unknown', lang: 'zh-CN', gender: 'other' },
+          { id: 'af_override', name: 'Override', gender: 'male' },
+          { id: 'af_fallback', name: 'Fallback', gender: 123 },
+        ],
+      }),
+    );
+    const voices = await provider.getAllVoices();
+    expect(voices.map((v) => [v.id, v.gender])).toEqual([
+      ['s1:v-f', 'female'],
+      ['s1:v-m', 'male'],
+      ['s1:v-u', undefined],
+      ['s1:af_override', 'male'],
+      ['s1:af_fallback', 'female'],
+    ]);
+  });
+
   it("shows a listed voice's name but speaks with its id", async () => {
     fetchMock.mockResolvedValueOnce(
       Response.json({
