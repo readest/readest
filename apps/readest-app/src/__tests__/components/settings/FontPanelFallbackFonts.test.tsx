@@ -64,7 +64,7 @@ const renderPanel = (settings: Record<string, unknown> = {}) => {
 // which took seconds on a busy machine (#9876).
 const rows = () =>
   screen
-    .queryAllByLabelText(/^Remove /)
+    .queryAllByLabelText(/^Remove /, { selector: 'button' })
     .map((button) => button.getAttribute('aria-label')!.replace('Remove ', ''));
 const menu = () =>
   within(document.querySelector<HTMLElement>('[data-setting-id="settings.font.fallbackFonts"]')!);
@@ -97,7 +97,7 @@ describe('Fallback Fonts', () => {
     await add('Plane 3');
     expect(h.recreateViewer).toHaveBeenCalledTimes(1);
     await add('Plane 2');
-    fireEvent.click(screen.getByLabelText('Remove Plane 3'));
+    fireEvent.click(screen.getByLabelText('Remove Plane 3', { selector: 'button' }));
     expect(h.recreateViewer).toHaveBeenCalledTimes(1);
   });
 
@@ -120,7 +120,9 @@ describe('Fallback Fonts', () => {
 
   it('removes a font', async () => {
     renderPanel({ fallbackFonts: ['Plane 3', 'Plane 2'] });
-    await act(async () => fireEvent.click(screen.getByLabelText('Remove Plane 3')));
+    await act(async () =>
+      fireEvent.click(screen.getByLabelText('Remove Plane 3', { selector: 'button' })),
+    );
     expect(rows()).toEqual(['Plane 2']);
     expect(saved()).toEqual([['fallbackFonts', ['Plane 2']]]);
   });
