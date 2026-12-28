@@ -3237,6 +3237,177 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/build.rs blitz/packages/bli
 +    }
 +    None
 +}
+diff -ruN blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs
+--- blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs
++++ blitz/packages/blitz-dom/src/layout/inline/ellipsis.rs
+@@ -0,0 +1,167 @@
++//! The `…` that ends a line `text-overflow: ellipsis` or `line-clamp` cuts.
++
++use blitz_traits::node_id::NodeId;
++use parley::{InlineBoxKind, Layout, Line, PositionedLayoutItem};
++use style::values::specified::text::TextOverflowSide;
++
++use crate::node::{Ellipsis, LineCut, TextBrush};
++use crate::{BaseDocument, stylo_to_parley};
++
++impl BaseDocument {
++    /// The ellipses of `node_id`'s lines, laid out in a content box `width` (layout units) wide.
++    /// `clamped` is the last line `line-clamp` shows, when more lines follow it.
++    pub(super) fn ellipsis(
++        &mut self,
++        node_id: NodeId,
++        layout: &Layout<TextBrush>,
++        width: f32,
++        clips: bool,
++        clamped: Option<usize>,
++    ) -> Option<Ellipsis> {
++        let styles = self.nodes[node_id].primary_styles()?;
++        let truncates =
++            clips && styles.get_text().text_overflow.second == TextOverflowSide::Ellipsis;
++        if !truncates && clamped.is_none() {
++            return None;
++        }
++        let rtl = layout.is_rtl();
++        let cut: Vec<_> = layout
++            .lines()
++            .enumerate()
++            .filter(|(i, line)| {
++                clamped == Some(*i)
++                    || (truncates && overflows(line, line_edge(line, width, rtl), rtl))
++            })
++            .collect();
++        if cut.is_empty() {
++            return None;
++        }
++
++        let scale = self.viewport.scale();
++        let style = stylo_to_parley::style(node_id, &styles, scale);
++        let mut font_ctx = self.font_ctx.lock().unwrap();
++        let mut builder = self
++            .layout_ctx
++            .tree_builder(&mut font_ctx, scale, true, &style);
++        builder.push_text("…");
++        let mut dots = builder.build().0;
++        dots.break_all_lines(None);
++
++        let mut hidden = Vec::new();
++        let cuts = cut
++            .into_iter()
++            .map(|(index, line)| LineCut {
++                line: index,
++                end: cut_end(
++                    &line,
++                    line_edge(&line, width, rtl),
++                    dots.width(),
++                    rtl,
++                    &mut hidden,
++                ),
++                baseline: line.metrics().baseline,
++            })
++            .collect();
++        Some(Ellipsis {
++            layout: dots,
++            rtl,
++            cuts,
++            hidden,
++        })
++    }
++}
++
++/// Float error allowed before text counts as wider than its box.
++const EPSILON: f32 = 0.05;
++
++/// The coordinate of the edge a line's text ends at.
++fn line_edge(line: &Line<'_, TextBrush>, width: f32, rtl: bool) -> f32 {
++    if rtl {
++        line.metrics().inline_min_coord
++    } else {
++        line.metrics().inline_max_coord.min(width)
++    }
++}
++
++fn overflows(line: &Line<'_, TextBrush>, edge: f32, rtl: bool) -> bool {
++    let m = line.metrics();
++    if rtl {
++        m.offset + m.hanging_advance < edge - EPSILON
++    } else {
++        m.offset + m.advance - m.hanging_advance > edge + EPSILON
++    }
++}
++
++/// Where `line`'s text ends for a `dots` wide ellipsis to fit before `edge`: after the last
++/// character or box that leaves it room, and at least one (CSS Overflow 3). The boxes past it
++/// join `hidden`.
++fn cut_end(
++    line: &Line<'_, TextBrush>,
++    edge: f32,
++    dots: f32,
++    rtl: bool,
++    hidden: &mut Vec<NodeId>,
++) -> f32 {
++    // What is on the line, left to right: each character (a ligature is one) and box.
++    let mut units: Vec<(f32, f32, Option<NodeId>)> = Vec::new();
++    let mut run_index = None;
++    for item in line.items() {
++        match item {
++            PositionedLayoutItem::InlineBox(b) if b.kind == InlineBoxKind::InFlow => {
++                units.push((b.x, b.x + b.width, Some(NodeId::from_u64(b.id))));
++            }
++            // A run has a glyph run for each style in it.
++            PositionedLayoutItem::GlyphRun(r) if run_index != Some(r.run().index()) => {
++                run_index = Some(r.run().index());
++                let mut x = r.offset();
++                let mut in_ligature = false;
++                for cluster in r.run().visual_clusters() {
++                    let end = x + cluster.advance();
++                    let continues = cluster.is_ligature_continuation();
++                    let joins = if cluster.is_rtl() {
++                        in_ligature
++                    } else {
++                        continues
++                    };
++                    match units.last_mut().filter(|_| joins) {
++                        Some(unit) => unit.1 = end,
++                        None => units.push((x, end, None)),
++                    }
++                    in_ligature = continues;
++                    x = end;
++                }
++            }
++            _ => {}
++        }
++    }
++    if rtl {
++        units.reverse();
++    }
++
++    // The white space a line ends with hangs: the ellipsis takes its place.
++    let m = line.metrics();
++    let text_end = if rtl {
++        m.offset + m.hanging_advance
++    } else {
++        m.offset + m.advance - m.hanging_advance
++    };
++    let fits = |&(start, end, _): &(f32, f32, Option<NodeId>)| {
++        if rtl {
++            start >= text_end.max(edge + dots) - EPSILON
++        } else {
++            end <= text_end.min(edge - dots) + EPSILON
++        }
++    };
++    let shown = units
++        .iter()
++        .take_while(|unit| fits(unit))
++        .count()
++        .max(1)
++        .min(units.len());
++    hidden.extend(units[shown..].iter().filter_map(|unit| unit.2));
++    match units[..shown].last() {
++        Some(unit) if rtl => unit.0,
++        Some(unit) => unit.1,
++        None => text_end,
++    }
++}
 diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/blitz-dom/src/layout/inline/layout.rs
 --- blitz/packages/blitz-dom/src/layout/inline/layout.rs
 +++ blitz/packages/blitz-dom/src/layout/inline/layout.rs
@@ -3325,31 +3496,48 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
  
              let measured_size = inputs.known_dimensions.unwrap_or(taffy::Size {
                  width: width / scale,
-@@ -1030,6 +1039,23 @@
+@@ -1030,6 +1039,25 @@
              }
          }
  
 +        // `line-clamp` (and the legacy `-webkit-line-clamp`, which Chromium honours only in a
 +        // `display: -webkit-box`): the content box ends after that many lines (CSS Overflow 4);
-+        // the rest overflows, clipped by the `overflow: hidden` it comes with. No ellipsis yet.
++        // the rest overflows, clipped by the `overflow: hidden` it comes with.
 +        let clamp = self.nodes[node_id].primary_styles().and_then(|s| {
 +            match s.get_box().line_clamp.max_lines.lines {
 +                style::values::generics::Optional::Some(n) => usize::try_from(n.0).ok(),
 +                style::values::generics::Optional::None => None,
 +            }
 +        });
++        let mut clamped_line = None;
 +        if has_inline_content
 +            && let Some(n) = clamp
 +            && n < trailing_empty_line.unwrap_or(line_count)
 +            && let Some(line) = inline_layout.layout.get(n - 1)
 +        {
 +            height = line.metrics().block_max_coord;
++            clamped_line = Some(n - 1);
 +        }
 +
          #[cfg(feature = "floats")]
          {
              if is_bfc_root {
-@@ -1086,18 +1112,18 @@
+@@ -1081,23 +1109,33 @@
+             taffy::compute_block_align_content_offset(align_content, free_space)
+         };
+         inline_layout.block_offset = block_offset;
++        if inputs.run_mode == RunMode::PerformLayout {
++            let content_width = final_size.width - content_box_inset.horizontal_components().sum();
++            inline_layout.ellipsis = self.ellipsis(
++                node_id,
++                &inline_layout.layout,
++                content_width * scale,
++                overflow.x != Overflow::Visible,
++                clamped_line,
++            );
++        }
+         let line_box_top = container_pb.top + block_offset;
+ 
          // Store sizes and positions of inline boxes. Walking a line's items builds every
          // glyph run on it, so lines are only walked when there are boxes to find.
          let mut ibox_order: u32 = 0;
@@ -3373,7 +3561,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
                      let node = &self.nodes[NodeId::from_u64(ibox.id)];
                      let style = self.child_layout_style(node);
                      let padding = style
-@@ -1161,7 +1187,9 @@
+@@ -1161,7 +1199,9 @@
                          //   within the line (`ibox.y` is the baseline as out-of-flow boxes are
                          //   zero-sized) and spans the line box in the block axis.
                          // - A block-level box's rectangle spans the containing block's content
@@ -3384,7 +3572,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
                          let line_metrics = line.metrics();
                          let line_top = (line_metrics.block_min_coord / scale) + line_box_top;
                          let line_bottom = (line_metrics.block_max_coord / scale) + line_box_top;
-@@ -1175,15 +1203,13 @@
+@@ -1175,15 +1215,13 @@
                                  },
                              )
                          } else {
@@ -3402,7 +3590,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
                              )
                          };
  
-@@ -1221,6 +1247,7 @@
+@@ -1221,6 +1259,7 @@
                          // Re-measure the box to get its border-box size (this hits the layout
                          // cache). The size cannot be recovered from `ibox` dimensions as the
                          // space reserved in the line is clamped to be non-negative.
@@ -3410,7 +3598,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
                          let mut output =
                              self.compute_child_layout(taffy::NodeId::from(ibox.id), box_inputs);
                          let size = output.size;
-@@ -1283,8 +1310,82 @@
+@@ -1283,8 +1322,82 @@
              .flatten()
              .map(line_baseline);
  
@@ -3494,7 +3682,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
          }
  
          // Put layout back
-@@ -1292,7 +1393,7 @@
+@@ -1292,7 +1405,7 @@
              .data
              .downcast_element_mut()
              .unwrap()
@@ -3503,7 +3691,7 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
  
          let oof_position_inset = taffy::Rect {
              left: border.left,
-@@ -1325,6 +1426,9 @@
+@@ -1325,6 +1438,9 @@
                      rect.left = if is_rtl { rect.left } else { 0.0 };
                      rect.top = 0.0;
                  }
@@ -3516,8 +3704,9 @@ diff -ruN blitz/packages/blitz-dom/src/layout/inline/layout.rs blitz/packages/bl
 diff -ruN blitz/packages/blitz-dom/src/layout/inline/mod.rs blitz/packages/blitz-dom/src/layout/inline/mod.rs
 --- blitz/packages/blitz-dom/src/layout/inline/mod.rs
 +++ blitz/packages/blitz-dom/src/layout/inline/mod.rs
-@@ -1,4 +1,4 @@
+@@ -1,4 +1,5 @@
  mod build;
++mod ellipsis;
  mod layout;
  
 -pub(crate) use build::build_inline_layout_into;
@@ -5094,6 +5283,17 @@ diff -ruN blitz/packages/blitz-dom/src/node/element.rs blitz/packages/blitz-dom/
  #[derive(Debug, Clone, PartialEq)]
  pub enum Status {
      Ok,
+diff -ruN blitz/packages/blitz-dom/src/node/mod.rs blitz/packages/blitz-dom/src/node/mod.rs
+--- blitz/packages/blitz-dom/src/node/mod.rs
++++ blitz/packages/blitz-dom/src/node/mod.rs
+@@ -28,4 +28,6 @@
+ pub use stylo_data::ComputedStyleRef;
+ #[cfg(feature = "svg")]
+ pub use svg::{SvgImageData, SvgIntrinsicDimensions};
+-pub use text::{GeneratedTextInputEvent, TextBrush, TextInputData, TextLayout};
++pub use text::{
++    Ellipsis, GeneratedTextInputEvent, LineCut, TextBrush, TextInputData, TextLayout,
++};
 diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src/node/node.rs
 --- blitz/packages/blitz-dom/src/node/node.rs
 +++ blitz/packages/blitz-dom/src/node/node.rs
@@ -5879,7 +6079,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/svg.rs blitz/packages/blitz-dom/src/
 diff -ruN blitz/packages/blitz-dom/src/node/text.rs blitz/packages/blitz-dom/src/node/text.rs
 --- blitz/packages/blitz-dom/src/node/text.rs
 +++ blitz/packages/blitz-dom/src/node/text.rs
-@@ -29,14 +29,18 @@
+@@ -29,14 +29,52 @@
      /// Block-axis offset (in CSS px) of the line boxes from the top of the container's content
      /// box, as applied by `align-content`.
      pub block_offset: f32,
@@ -5899,10 +6099,44 @@ diff -ruN blitz/packages/blitz-dom/src/node/text.rs blitz/packages/blitz-dom/src
 +    /// `text` it became (before any collapsible white space after it; white space collapsed with
 +    /// the text before it may lead).
 +    pub text_nodes: Vec<(NodeId, usize, usize)>,
++    /// The lines that end in an ellipsis. Set by each `RunMode::PerformLayout` run.
++    pub ellipsis: Option<Ellipsis>,
++}
++
++/// The lines of a [`TextLayout`] cut by `text-overflow: ellipsis` or `line-clamp`. The text is
++/// laid out whole; paint leaves out what is past each cut and draws the ellipsis there.
++#[derive(Clone)]
++pub struct Ellipsis {
++    /// The `…`, in the block's font.
++    pub layout: parley::layout::Layout<TextBrush>,
++    /// The lines end at their left.
++    pub rtl: bool,
++    pub cuts: Vec<LineCut>,
++    /// The atomic inlines past a cut.
++    pub hidden: Vec<NodeId>,
++}
++
++#[derive(Clone, Copy)]
++pub struct LineCut {
++    pub line: usize,
++    /// The inline coordinate the line's text ends at.
++    pub end: f32,
++    pub baseline: f32,
++}
++
++impl Ellipsis {
++    /// The first and last inline coordinate of the text that shows on `line`.
++    pub fn shown(&self, line: usize) -> (f32, f32) {
++        match self.cuts.iter().find(|cut| cut.line == line) {
++            Some(cut) if self.rtl => (cut.end, f32::INFINITY),
++            Some(cut) => (f32::NEG_INFINITY, cut.end),
++            None => (f32::NEG_INFINITY, f32::INFINITY),
++        }
++    }
  }
  
  impl TextLayout {
-@@ -80,6 +84,18 @@
+@@ -80,6 +118,18 @@
      /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel
      /// position while box edges stay snapped. Set by the `writing-mode` layout pass; zero otherwise.
      pub content_box_subpixel_offset: taffy::Point<f32>,
@@ -5921,7 +6155,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/text.rs blitz/packages/blitz-dom/src
  }
  
  // FIXME: Implement Clone for PlainEditor
-@@ -97,21 +113,97 @@
+@@ -97,21 +147,97 @@
              is_multiline,
              scroll_offset: 0.0,
              content_box_subpixel_offset: taffy::Point::ZERO,
@@ -8346,7 +8580,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
      fn scrolled_transform(&self, node: &Node, transform: Affine) -> Affine {
          transform.then_translate(Vec2 {
              x: -node.scroll_offset().x * self.scale,
-@@ -366,15 +396,14 @@
+@@ -366,16 +396,16 @@
                  let y = (layout_box.padding.top + layout_box.border.top) as f64
                      - node.scroll_offset().y
                      + layout.block_offset as f64;
@@ -8362,9 +8596,11 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
 -                        scale: self.scale,
 +                        scale: self.text_scale(),
                          brush_override: Some(Color::BLACK),
++                        ellipsis: layout.ellipsis.as_ref(),
                      },
                      node.id,
-@@ -482,10 +511,19 @@
+                     &mut self.draw_text_context.borrow_mut(),
+@@ -482,10 +512,19 @@
          // Cull elements that fall entirely outside the current clip rectangle. In addition to
          // the viewport, `clip_rect` is narrowed by any ancestor scrollport (see below), so this
          // also culls elements scrolled out of view inside a clipping/scrolling container.
@@ -8388,7 +8624,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          {
              return;
          }
-@@ -541,6 +579,13 @@
+@@ -541,6 +580,13 @@
  
          // Compute clip-path (if any) and wrap all rendering in a clip layer
          let clip_path_shape = cx.clip_path_shape();
@@ -8402,7 +8638,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          let has_clip_path = clip_path_shape.is_some();
          let default_clip = cx.frame.border_box_path();
          let mut clip_path_for_layer = clip_path_shape.unwrap_or(default_clip);
-@@ -585,7 +630,6 @@
+@@ -585,7 +631,6 @@
  
          let paints_own_box = !node.is_inline_with_only_block_children();
  
@@ -8410,7 +8646,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          if paints_own_box {
              cx.draw_outset_box_shadow(scene);
          }
-@@ -601,6 +645,10 @@
+@@ -601,6 +646,10 @@
              None,
              None,
              |scene| {
@@ -8421,7 +8657,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  // If the element has a CSS `mask`, then push an isolation layer for the
                  // masked content. The mask is applied when the layer is popped below.
                  let mask_layer_pushed = cx.maybe_push_css_mask_layer(scene);
-@@ -642,14 +690,34 @@
+@@ -642,14 +691,34 @@
                      filter,
                      backdrop_filter,
                      |scene| {
@@ -8459,7 +8695,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                          }
                          cx.stroke_devtools(scene);
  
-@@ -683,12 +751,13 @@
+@@ -683,12 +752,13 @@
                                  cx.draw_svg(scene);
                                  #[cfg(feature = "custom-widget")]
                                  cx.draw_custom_widget(scene);
@@ -8475,7 +8711,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                              },
                          );
  
-@@ -699,6 +768,12 @@
+@@ -699,6 +769,12 @@
                              cx.transform = unscrolled_transform;
                              cx.draw_scrollbars(scene);
                          }
@@ -8488,7 +8724,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                      },
                  );
  
-@@ -708,6 +783,10 @@
+@@ -708,6 +784,10 @@
              },
          );
  
@@ -8499,7 +8735,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          self.layer_manager
              .maybe_pop_layer(scene, blend_layer_pushed);
          self.layer_manager
-@@ -794,8 +873,13 @@
+@@ -794,8 +874,13 @@
  
  /// The transform from an SVG's rendered tree to a viewport of the given size.
  #[cfg(feature = "svg")]
@@ -8515,7 +8751,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
      Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
  }
  
-@@ -804,10 +888,10 @@
+@@ -804,10 +889,10 @@
      peniko::ImageBrush {
          image: ImageData {
              data: image.data.clone(),
@@ -8528,7 +8764,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          },
          sampler: ImageSampler {
              x_extend: peniko::Extend::Repeat,
-@@ -836,6 +920,82 @@
+@@ -836,6 +921,82 @@
      custom_widget_scene: Option<&'a Scene>,
  }
  
@@ -8611,7 +8847,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  /// Converts parley BoundingBox into peniko Rect
  fn convert_rect(rect: &parley::BoundingBox) -> kurbo::Rect {
      peniko::kurbo::Rect::new(rect.x0, rect.y0, rect.x1, rect.y1)
-@@ -982,8 +1142,7 @@
+@@ -982,8 +1143,7 @@
                  x: pos.x + subpixel_offset.x as f64,
                  y: pos.y + subpixel_offset.y as f64 + text_layout.block_offset as f64,
              };
@@ -8621,8 +8857,11 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  
              // Render inline element backgrounds (e.g. `<span style="background: ...">`)
              // behind the text and selection highlight.
-@@ -995,16 +1154,34 @@
+@@ -993,18 +1153,37 @@
+                 self.context.dom,
+                 transform,
                  self.node.id,
++                text_layout.ellipsis.as_ref(),
              );
  
 -            // Render text selection highlight (if any) using cached selection ranges
@@ -8660,13 +8899,14 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  
              // Render text
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
-@@ -1014,12 +1191,34 @@
+@@ -1014,12 +1193,36 @@
                  self.context.dom,
                  transform,
                  TextPaintOptions {
 -                    scale: self.scale,
 +                    scale: self.text_scale(),
                      brush_override: None,
++                    ellipsis: text_layout.ellipsis.as_ref(),
                  },
                  self.node.id,
                  &mut draw_text_context,
@@ -8687,6 +8927,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
 +                    TextPaintOptions {
 +                        scale: self.text_scale(),
 +                        brush_override: Some(color.as_srgb_color()),
++                        ellipsis: text_layout.ellipsis.as_ref(),
 +                    },
 +                    self.node.id,
 +                    &mut draw_text_context,
@@ -8696,7 +8937,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          }
      }
  
-@@ -1028,25 +1227,24 @@
+@@ -1028,25 +1231,24 @@
          if let Some(input_data) = self.text_input {
              // For single-line inputs, add an offset to vertically center the text input layout
              // within the content box of it's node.
@@ -8728,7 +8969,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  
              if self.node.is_focussed() {
                  // Render selection/caret
-@@ -1076,6 +1274,48 @@
+@@ -1076,6 +1278,49 @@
                  };
              }
  
@@ -8767,6 +9008,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
 +                    TextPaintOptions {
 +                        scale: self.text_scale(),
 +                        brush_override: Some(color),
++                        ellipsis: None,
 +                    },
 +                    self.node.id,
 +                    &mut draw_text_context,
@@ -8777,16 +9019,18 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
              // Render text
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
              crate::text::stroke_text(
-@@ -1084,7 +1324,7 @@
+@@ -1084,8 +1329,9 @@
                  self.context.dom,
                  transform,
                  TextPaintOptions {
 -                    scale: self.scale,
 +                    scale: self.text_scale(),
                      brush_override: None,
++                    ellipsis: None,
                  },
                  self.node.id,
-@@ -1133,8 +1373,7 @@
+                 &mut draw_text_context,
+@@ -1133,8 +1379,7 @@
                  y: pos.y + (content_box_subpixel_offset.y + y_offset) as f64,
              };
  
@@ -8796,16 +9040,18 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
              crate::text::stroke_text(
-@@ -1143,7 +1382,7 @@
+@@ -1143,8 +1388,9 @@
                  self.context.dom,
                  transform,
                  TextPaintOptions {
 -                    scale: self.scale,
 +                    scale: self.text_scale(),
                      brush_override: None,
++                    ellipsis: None,
                  },
                  self.node.id,
-@@ -1152,6 +1391,70 @@
+                 &mut draw_text_context,
+@@ -1152,6 +1398,70 @@
          }
      }
  
@@ -8876,7 +9122,19 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
      fn draw_children(
          &self,
          scene: &mut impl PaintScene,
-@@ -1183,7 +1486,9 @@
+@@ -1177,13 +1487,21 @@
+         }
+ 
+         // Regular children
++        let ellipsis = self.element.inline_layout_data.as_ref();
++        let ellipsis = ellipsis.and_then(|layout| layout.ellipsis.as_ref());
+         if let Some(children) = &*self.node.paint_children.borrow() {
+             for child_id in children {
++                // An ellipsis stands in for the boxes past it.
++                if ellipsis.is_some_and(|e| e.hidden.contains(child_id)) {
++                    continue;
++                }
+                 // Fixed-position children of the root element are positioned against
                  // the viewport and do not scroll with it, so cancel out the viewport
                  // scroll (applied in `paint_scene`). A fixed box contained by a
                  // transformed ancestor scrolls with it like any out-of-flow box.
@@ -8887,7 +9145,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  let child_transform = if child.taffy_position() == taffy::Position::Fixed
                      && Some(self.node.id) == self.context.root_element_id
                  {
-@@ -1193,6 +1498,15 @@
+@@ -1193,6 +1511,15 @@
                          y: scroll.y * self.scale,
                      })
                  } else if let Some(offset) = child.lifted_paint_offset(self.node.id) {
@@ -8903,7 +9161,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                      parent_style_transform.pre_translate(kurbo::Vec2 {
                          x: offset.x as f64 * self.scale,
                          y: offset.y as f64 * self.scale,
-@@ -1200,7 +1514,37 @@
+@@ -1200,7 +1527,37 @@
                  } else {
                      parent_style_transform
                  };
@@ -8942,7 +9200,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
              }
          }
  
-@@ -1269,7 +1613,7 @@
+@@ -1269,7 +1626,7 @@
          let x = x + x_offset.px() as f64;
          let y = y + y_offset.px() as f64;
  
@@ -8951,7 +9209,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          let transform = (self.transform * viewport).then_translate(Vec2 { x, y });
  
          self.with_replaced_content_clip(
-@@ -1377,19 +1721,28 @@
+@@ -1377,19 +1734,28 @@
          }
      }
  
@@ -8989,7 +9247,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  &sub_doc,
                  scale,
                  width,
-@@ -1398,6 +1751,15 @@
+@@ -1398,6 +1764,15 @@
                  initial_y,
                  self.custom_widget_scenes,
              );
@@ -9008,7 +9266,19 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
 diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/text.rs
 --- blitz/packages/blitz-paint/src/text.rs
 +++ blitz/packages/blitz-paint/src/text.rs
-@@ -12,7 +12,7 @@
+@@ -1,8 +1,9 @@
+ use anyrender::PaintScene;
+ use blitz_dom::CopyStyleGetters;
+-use blitz_dom::{BaseDocument, NodeId, node::TextBrush, util::ToColorColor};
++use blitz_dom::node::{Ellipsis, TextBrush};
++use blitz_dom::{BaseDocument, NodeId, util::ToColorColor};
+ use kurbo::{Affine, BezPath, Cap, Circle, Rect, Stroke};
+-use parley::{Affinity, Cursor, Layout, Line, PositionedLayoutItem, Selection};
++use parley::{Affinity, Cursor, GlyphRun, Layout, Line, PositionedLayoutItem, Selection};
+ use peniko::Fill;
+ use std::collections::HashMap;
+ use style::properties::generated::longhands::text_decoration_style::computed_value::T as TextDecorationStyle;
+@@ -12,7 +13,7 @@
  use style::values::generics::text::{GenericTextDecorationInset, GenericTextDecorationLength};
  
  use crate::color::{Color, ToColorColor as _};
@@ -9017,7 +9287,57 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
  
  /// Draw the backgrounds of inline elements (e.g. `<span style="background: ...">`).
  ///
-@@ -151,6 +151,9 @@
+@@ -29,12 +30,17 @@
+     doc: &BaseDocument,
+     transform: Affine,
+     inline_root_id: NodeId,
++    ellipsis: Option<&Ellipsis>,
+ ) {
+-    for line in lines {
++    for (index, line) in lines.enumerate() {
++        let shown = shown_on_line(ellipsis, index);
+         for item in line.items() {
+             let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
+                 continue;
+             };
++            let Some((x0, x1)) = shown_part(&glyph_run, shown) else {
++                continue;
++            };
+ 
+             let node_id = glyph_run.style().brush.id;
+             if node_id == inline_root_id {
+@@ -56,18 +62,27 @@
+             }
+ 
+             let metrics = glyph_run.run().font_metrics();
+-            let x = glyph_run.offset() as f64;
+-            let w = glyph_run.advance() as f64;
+             let baseline = glyph_run.baseline() as f64;
+             let y0 = baseline - metrics.ascent as f64;
+             let y1 = baseline + metrics.descent as f64;
+-            let rect = Rect::new(x, y0, x + w, y1);
++            let rect = Rect::new(x0, y0, x1, y1);
+ 
+             scene.fill(Fill::NonZero, transform, bg_color, None, &rect);
+         }
+     }
+ }
+ 
++/// The first and last inline coordinate of the text that shows on line `index`.
++fn shown_on_line(ellipsis: Option<&Ellipsis>, index: usize) -> (f32, f32) {
++    ellipsis.map_or((f32::NEG_INFINITY, f32::INFINITY), |e| e.shown(index))
++}
++
++/// The start and end of what an ellipsis leaves of `run`; `None` when it leaves nothing.
++fn shown_part(run: &GlyphRun<'_, TextBrush>, (min, max): (f32, f32)) -> Option<(f64, f64)> {
++    let (start, end) = (run.offset(), run.offset() + run.advance());
++    (start < max && end > min).then(|| (start.max(min) as f64, end.min(max) as f64))
++}
++
+ /// Per-font-face cache of the OS/2 `usWinAscent / unitsPerEm` ratio, keyed by the font
+ /// blob's unique id and face index. `None` is cached for fonts without a usable OS/2 or
+ /// head table so they aren't re-parsed either.
+@@ -151,6 +166,9 @@
      fill_color: Color,
      /// The decoration this node introduces as a decorating box, if any.
      decoration: Option<ResolvedDecoration>,
@@ -9027,7 +9347,7 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
  }
  
  /// Resolve the cached style values for a single node into a [`DecorationStackEntry`].
-@@ -160,6 +163,7 @@
+@@ -160,6 +178,7 @@
              node_id,
              fill_color: Color::BLACK,
              decoration: None,
@@ -9035,7 +9355,7 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
          };
      };
  
-@@ -207,6 +211,7 @@
+@@ -207,6 +226,7 @@
          node_id,
          fill_color,
          decoration,
@@ -9043,7 +9363,7 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
      }
  }
  
-@@ -236,6 +241,8 @@
+@@ -236,6 +256,8 @@
  /// paint a single line spanning the box rather than one segment per run.
  struct LineDecoration {
      node_id: NodeId,
@@ -9052,7 +9372,36 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
      deco: ResolvedDecoration,
      min_x: f64,
      max_x: f64,
-@@ -439,7 +446,7 @@
+@@ -396,16 +418,18 @@
+ }
+ 
+ #[derive(Clone, Copy)]
+-pub(crate) struct TextPaintOptions {
++pub(crate) struct TextPaintOptions<'a> {
+     pub scale: f64,
+     pub brush_override: Option<Color>,
++    /// The lines cut short, and the `…` to draw at their ends.
++    pub ellipsis: Option<&'a Ellipsis>,
+ }
+ 
+ /// Paint the decorations accumulated for one line, one line per decorating box.
+ fn flush_line_decorations(
+     scene: &mut impl PaintScene,
+     transform: Affine,
+-    options: TextPaintOptions,
++    options: TextPaintOptions<'_>,
+     deco_boxes: &[LineDecoration],
+     win_ascent_ratios: &mut WinAscentCache,
+     inline_root_id: NodeId,
+@@ -414,6 +438,7 @@
+     let TextPaintOptions {
+         scale,
+         brush_override,
++        ..
+     } = options;
+     // Draw innermost boxes first so ancestors' decorations paint on top, matching the
+     // per-run drawing order this replaced (`stack.iter().rev()`).
+@@ -439,7 +464,7 @@
          if width <= 0.0 {
              continue;
          }
@@ -9061,7 +9410,42 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
  
          // `text-decoration-inset` shortens (or, when negative, extends) the line from the
          // inline-start/end edges. Percentages resolve against the decoration line length
-@@ -622,9 +629,12 @@
+@@ -582,13 +607,14 @@
+     lines: impl Iterator<Item = Line<'a, TextBrush>>,
+     doc: &BaseDocument,
+     transform: Affine,
+-    options: TextPaintOptions,
++    options: TextPaintOptions<'_>,
+     inline_root_id: NodeId,
+     context: &mut DrawTextContext,
+ ) {
+     let TextPaintOptions {
+         scale,
+         brush_override,
++        ..
+     } = options;
+     let DrawTextContext {
+         stack,
+@@ -607,7 +633,8 @@
+     // ancestor chain on every run, we cache each node's resolved values here and,
+     // for each run, only resolve styles for the nodes newly descended into (popping
+     // as we ascend). `path_scratch` is a reusable buffer for the run's node path.
+-    for line in lines {
++    for (index, line) in lines.enumerate() {
++        let shown = shown_on_line(options.ellipsis, index);
+         // Decorations accumulated for this line, keyed by decorating box, so each box is
+         // painted once (spanning all its runs) using its own font — matching Firefox, which
+         // draws one decoration per box rather than one stepped segment per differently-sized
+@@ -616,15 +643,21 @@
+ 
+         for item in line.items() {
+             if let PositionedLayoutItem::GlyphRun(glyph_run) = item {
++                let Some((run_x0, run_x1)) = shown_part(&glyph_run, shown) else {
++                    continue;
++                };
+                 let run = glyph_run.run();
+                 let font = run.font();
+                 let font_size = run.font_size();
                  let metrics = run.font_metrics();
                  let style = glyph_run.style();
                  let synthesis = run.synthesis();
@@ -9075,7 +9459,7 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
  
                  let css_font_size = font_size as f64 / scale;
  
-@@ -649,11 +659,18 @@
+@@ -649,11 +682,18 @@
                      .count();
                  stack.truncate(shared);
                  for &node_id in &path_scratch[shared..] {
@@ -9096,7 +9480,39 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
  
                  let embolden = if FONT_EMBOLDEN_ENABLED {
                      font_embolden(font_size as f64, fill_color, transform)
-@@ -711,6 +728,7 @@
+@@ -662,6 +702,13 @@
+                 };
+ 
+                 let normalized_coords: &[i16] = bytemuck::cast_slice(run.normalized_coords());
++                // The glyphs before the ellipsis; the tolerance is for float error.
++                let mut pen = glyph_run.offset();
++                let glyphs = glyph_run.positioned_glyphs().filter(move |glyph| {
++                    let start = pen;
++                    pen += glyph.advance;
++                    start >= shown.0 - 0.1 && pen <= shown.1 + 0.1
++                });
+                 // Zero-size text is invisible, but hinting can give its glyphs ink.
+                 if font_size > 0.0 {
+                     scene.draw_glyphs(
+@@ -675,7 +722,7 @@
+                         1.0, // alpha
+                         transform,
+                         glyph_xform,
+-                        glyph_run.positioned_glyphs().map(|glyph| anyrender::Glyph {
++                        glyphs.map(|glyph| anyrender::Glyph {
+                             id: glyph.id as _,
+                             x: glyph.x,
+                             y: glyph.y,
+@@ -699,8 +746,6 @@
+                     css_font_size,
+                 };
+                 let run_node_id = style.brush.id;
+-                let run_x0 = glyph_run.offset() as f64;
+-                let run_x1 = run_x0 + glyph_run.advance() as f64;
+ 
+                 for entry in stack.iter() {
+                     if entry.decoration.is_none() {
+@@ -711,6 +756,7 @@
                          None => {
                              deco_boxes.push(LineDecoration {
                                  node_id: entry.node_id,
@@ -9104,7 +9520,32 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
                                  deco: entry.decoration.clone().unwrap(),
                                  min_x: f64::INFINITY,
                                  max_x: f64::NEG_INFINITY,
-@@ -749,21 +767,41 @@
+@@ -745,25 +791,66 @@
+             line.metrics().baseline,
+         );
+     }
++
++    let Some(ellipsis) = options.ellipsis else {
++        return;
++    };
++    let dots = &ellipsis.layout;
++    let baseline = dots.get(0).map_or(0.0, |line| line.metrics().baseline);
++    for cut in &ellipsis.cuts {
++        let x = if ellipsis.rtl { cut.end - dots.width() } else { cut.end };
++        stroke_text(
++            scene,
++            dots.lines(),
++            doc,
++            transform * Affine::translate((x as f64, (cut.baseline - baseline) as f64)),
++            TextPaintOptions {
++                ellipsis: None,
++                ..options
++            },
++            inline_root_id,
++            context,
++        );
++    }
+ }
  
  /// Draw selection highlight rectangles for the given byte range in a layout.
  /// Uses Parley's Selection type for accurate geometry calculation.
