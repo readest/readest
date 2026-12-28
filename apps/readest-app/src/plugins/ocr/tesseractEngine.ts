@@ -130,16 +130,18 @@ const getMangaFontSize = (block: ComicTextBlock): number | undefined => {
   return Number.isFinite(fontSize) && fontSize > 0 ? fontSize : undefined;
 };
 
-const loadMangaImage = async (source: string) => {
+const loadMangaImage = async (source: string, signal?: AbortSignal) => {
   if (typeof createImageBitmap !== 'function') {
     const image = new Image();
     image.src = source;
     await image.decode();
     return image;
   }
-  const response = await fetch(source);
+  const response = await fetch(source, { signal });
   if (!response.ok) throw new Error('OCR could not decode the manga page image');
-  return createImageBitmap(await response.blob());
+  const blob = await response.blob();
+  signal?.throwIfAborted();
+  return createImageBitmap(blob);
 };
 
 // Compare the variation in column and row totals inside the page margins.
@@ -170,7 +172,7 @@ const prepareMangaImage = async (
   mangaMode: boolean,
   signal?: AbortSignal,
 ): Promise<PreparedMangaImage> => {
-  const source = typeof image === 'string' ? await loadMangaImage(image) : image;
+  const source = typeof image === 'string' ? await loadMangaImage(image, signal) : image;
   try {
     signal?.throwIfAborted();
     const size = getOcrSize(source.width, source.height);

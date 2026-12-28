@@ -11,9 +11,14 @@ let pending = Promise.resolve();
 
 startPluginWorkerServer(self, {
   recognize: ({ image, page, options }, context) => {
-    // Release cancelled bitmaps even while the previous page waits for a model.
-    if (typeof image !== 'string' && 'close' in image)
-      context.signal.addEventListener('abort', () => image.close(), { once: true });
+    // A cancelled page can sit in this queue while the previous one waits for a model.
+    const release = () => {
+      if (typeof image === 'string') return;
+      if ('close' in image) image.close();
+      else image.data.buffer.transfer?.(0);
+    };
+    if (typeof image !== 'string')
+      context.signal.addEventListener('abort', release, { once: true });
     // Keep inference serial even when the cancelled caller has already returned.
     const run = pending.then(async () => {
       let source = image;
@@ -32,8 +37,12 @@ startPluginWorkerServer(self, {
           configuration = key;
         }
         reportProgress = context.progress;
-        if (typeof source !== 'string' && 'data' in source)
+        if (typeof source !== 'string' && 'data' in source) {
+          // WebKit transfers the pixels. Keep them until the bitmap has its own copy.
+          context.signal.removeEventListener('abort', release);
           source = await createImageBitmap(source);
+          release();
+        }
         return await engine.recognize(source, page, context.signal);
       } finally {
         reportProgress = undefined;
