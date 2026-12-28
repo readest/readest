@@ -40,7 +40,7 @@ type Closable = { setIsDropdownOpen?: (open: boolean) => void };
 // As ViewMenu does: each item closes the menu, then opens its dialog.
 const Options = ({ setIsDropdownOpen, onOpen }: Closable & { onOpen: (what: string) => void }) => (
   <Menu>
-    {['Settings', 'Book Details', 'Add Feed', 'Edit Crop Area'].map((label) => (
+    {['Settings', 'Book Details', 'Add Feed', 'Import Novel', 'Edit Crop Area'].map((label) => (
       <MenuItem
         key={label}
         label={label}
@@ -80,6 +80,11 @@ const Reader = () => {
       <Dialog isOpen={open === 'Add Feed'} title='Add Feed' onClose={() => setOpen('')}>
         {open === 'Add Feed' && <input aria-label='URL' autoFocus />}
       </Dialog>
+      {open === 'Import Novel' && (
+        <Dialog isOpen title='Import Novel' onClose={() => setOpen('')}>
+          <input aria-label='URL' autoFocus />
+        </Dialog>
+      )}
       {open === 'Edit Crop Area' && (
         <ModalPortal>
           <button type='button' onClick={() => setOpen('')}>
@@ -104,7 +109,7 @@ describe('a menu used from the keyboard', () => {
     await userEvent.tab();
     expect(document.activeElement).toBe(toggle());
     await userEvent.keyboard('{Enter}');
-    for (let i = 0; i < 6 && document.activeElement !== item(name); i++) await userEvent.tab();
+    for (let i = 0; i < 7 && document.activeElement !== item(name); i++) await userEvent.tab();
     expect(document.activeElement).toBe(item(name));
   };
 
@@ -120,6 +125,7 @@ describe('a menu used from the keyboard', () => {
     'Settings',
     'Book Details',
     'Add Feed',
+    'Import Novel',
   ])('gives it back after %s closes', async (name) => {
     await open(name);
     await userEvent.keyboard('{Enter}');
