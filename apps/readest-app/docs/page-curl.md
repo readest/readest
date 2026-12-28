@@ -24,7 +24,9 @@ WebView (the CSS viewport can round a pixel or two past it), as full physical
 resolution ARGB8888 bitmaps. The bitmaps upload directly to ES2 textures, with at
 most three resident pages. Native animation commands carry page identities,
 gesture data, and completion acknowledgements; they do not carry encoded images
-or JavaScript image buffers.
+or JavaScript image buffers. A fourth page replaces the least
+recently captured, covered or turned one, so both neighbours of the current page
+stay resident when the reader changes direction. iOS follows the same rule.
 
 The native view lives in a non-touchable PopupWindow. PixelCopy reads the
 Activity window underneath it, so preparing a neighbour does not capture the

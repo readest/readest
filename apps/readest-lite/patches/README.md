@@ -408,6 +408,11 @@
   scrolls by it from the frame's parent after forwarding the event, or after resolving the frame
   for a fling (`scroll_past_frame`). foliate-js sizes each section's frame to its content in
   Scrolled Mode, and a finger drag on the book scrolled nothing.
+- `blitz-dom` scrolling, events/pointer: a fling slows down by 5% every 60th of a second however long
+  a frame takes, and none starts faster than 8000 px a second (Android's limit). The slowing down
+  went below zero after a frame of a third of a second, so Readest's library turned round after a
+  flick on a slow device and landed at its top; moves that had waited for a busy page threw it to
+  its end.
 - `blitz-dom` layout/inline/layout: measuring a text that has its final layout puts its lines back
   after (with taffy.diff). Measuring breaks them at another width, and Taffy then answers the
   final layout from its cache, so the text was drawn in the lines of the measurement: Readest's

@@ -846,6 +846,11 @@ final class NativePaperView: UIView {
     guard textures[from] != nil, textures[to] != nil else {
       throw PaperError("Native page textures are not ready")
     }
+    // Used last, so `upload` drops the page farther from the reader than these two.
+    for key in [from, to] {
+      keys.removeAll { $0 == key }
+      keys.append(key)
+    }
     current = from
     destination = to
     forward = forwards
