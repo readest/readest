@@ -15,7 +15,7 @@ import { transformBookFromDB } from '@/utils/transform';
 import { DBBook, DBBookConfig, DBBookNote } from '@/types/records';
 import { Book, BookConfig, BookDataRecord, BookNote } from '@/types/book';
 import { navigateToLogin } from '@/utils/nav';
-import { useReaderStore } from '@/store/readerStore';
+import { useReadestSyncStore } from '@/store/readestSyncStore';
 
 const transformsFromDB = {
   books: transformBookFromDB,
@@ -131,7 +131,7 @@ export function useSync(bookKey?: string) {
   const { settings, setSettings, saveSettings } = useSettingsStore();
   const getConfig = useBookDataStore((s) => s.getConfig);
   const setConfig = useBookDataStore((s) => s.setConfig);
-  const { setIsSyncing } = useReaderStore();
+  const { begin, end } = useReadestSyncStore.getState();
 
   const [syncingBooks, setSyncingBooks] = useState(false);
   const [syncingConfigs, setSyncingConfigs] = useState(false);
@@ -160,12 +160,6 @@ export function useSync(bookKey?: string) {
   const [syncedNotes, setSyncedNotes] = useState<BookNote[] | null>(null);
 
   const { syncClient } = useSyncContext();
-
-  useEffect(() => {
-    if (!bookKey) return;
-    setIsSyncing(bookKey, syncing);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookKey, syncing]);
 
   useEffect(() => {
     if (!settings.version) return;
@@ -222,6 +216,8 @@ export function useSync(bookKey?: string) {
   ) => {
     setSyncing(true);
     setSyncError(null);
+    if (bookKey) begin(bookKey);
+    let error: string | null = null;
 
     try {
       let records: BookDataRecord[] | null | undefined;
@@ -286,12 +282,8 @@ export function useSync(bookKey?: string) {
       return countSyncedRecords(type, records);
     } catch (err: unknown) {
       console.error(err);
-      recordCloudFlow(
-        'pull',
-        type,
-        0,
-        err instanceof Error ? err.message : `Error pulling ${type}`,
-      );
+      error = (err instanceof Error && err.message) || `Error pulling ${type}`;
+      recordCloudFlow('pull', type, 0, error);
       if (err instanceof Error) {
         // Read live store settings, not the stale hook closure (see below).
         const latest = useSettingsStore.getState().settings;
@@ -300,13 +292,12 @@ export function useSync(bookKey?: string) {
           setSettings(latest);
           navigateToLogin(router);
         }
-        setSyncError(err.message || `Error pulling ${type}`);
-      } else {
-        setSyncError(`Error pulling ${type}`);
       }
+      setSyncError(error);
       return 0;
     } finally {
       setSyncing(false);
+      if (bookKey) end(bookKey, error);
       // Persist the LIVE store settings, never the hook-closure `settings`
       // captured at this pull's render. On a slow connection a settings
       // change that lands mid-pull (notably a WebDAV connect, which is the
@@ -320,6 +311,8 @@ export function useSync(bookKey?: string) {
   const pushChanges = async (payload: SyncData): Promise<boolean> => {
     setSyncing(true);
     setSyncError(null);
+    if (bookKey) begin(bookKey);
+    let error: string | null = null;
     const pushedTypes = (['books', 'configs', 'notes'] as const).filter((type) => payload[type]);
 
     try {
@@ -334,16 +327,13 @@ export function useSync(bookKey?: string) {
       return true;
     } catch (err: unknown) {
       console.error(err);
-      const message = err instanceof Error ? err.message : 'Error pushing changes';
-      for (const type of pushedTypes) recordCloudFlow('push', type, 0, message);
-      if (err instanceof Error) {
-        setSyncError(err.message || 'Error pushing changes');
-      } else {
-        setSyncError('Error pushing changes');
-      }
+      error = (err instanceof Error && err.message) || 'Error pushing changes';
+      for (const type of pushedTypes) recordCloudFlow('push', type, 0, error);
+      setSyncError(error);
       return false;
     } finally {
       setSyncing(false);
+      if (bookKey) end(bookKey, error);
     }
   };
 

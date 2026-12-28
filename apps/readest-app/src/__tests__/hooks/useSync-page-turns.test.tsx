@@ -22,12 +22,6 @@ vi.mock('@/store/settingsStore', () => {
   useSettingsStore.getState = () => settingsState;
   return { useSettingsStore };
 });
-vi.mock('@/store/readerStore', () => {
-  const state = { setIsSyncing: () => {} };
-  return {
-    useReaderStore: (select?: (s: typeof state) => unknown) => (select ? select(state) : state),
-  };
-});
 
 const { useSync } = await import('@/hooks/useSync');
 
