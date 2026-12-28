@@ -174,17 +174,18 @@ pnpm worktree:rm verify/<PR> && git branch -D verify/<PR>
 
 ### On the Mac
 
-An iOS build needs its own `target/`: with the shared one it fails with
-"module '_DarwinFoundation1' is defined in both". From the worktree's root:
+Builds share the main checkout's `target/`. An iOS build has to reach it by its
+real path, not through the worktree's symlink, or it fails with "module
+'_DarwinFoundation1' is defined in both": keep `CARGO_TARGET_DIR` on every iOS
+command below. From the worktree's root:
 
 ```bash
-rm target && mkdir target    # removes the symlink only
 cd apps/readest-app          # the commands below run from here
 ```
 
 | Target | Command | Before you run it |
 | --- | --- | --- |
-| Simulator | `pnpm dev-ios-sim`, then `xcrun simctl launch booted com.bilingify.readest` | Boot exactly one, and wait for it: `xcrun simctl bootstatus <udid> -b`. The build is installed on `booted`. |
+| Simulator | `CARGO_TARGET_DIR="$(readlink ../../target)" pnpm dev-ios-sim`, then `xcrun simctl launch booted com.bilingify.readest` | Boot exactly one, and wait for it: `xcrun simctl bootstatus <udid> -b`. The build is installed on `booted`. |
 | Real iPhone or iPad | The two commands below | Needs a signing identity, and the device trusted. Ask the user to keep it unlocked: a locked one refuses to launch the app. |
 | macOS app | `pnpm dev-macos` | Opens the app on the user's own library: use a separate `HOME` and a test bundle identifier. |
 | macOS Rust | `pnpm test:rust`, `pnpm clippy:check` | Only a Mac compiles `src-tauri/src/macos/`. |
@@ -193,7 +194,7 @@ cd apps/readest-app          # the commands below run from here
 attached it can replace the app on the wrong one. Build, then name the device:
 
 ```bash
-pnpm exec dotenv -v KEEP_SOURCEMAPS=1 -e .env.tauri -- tauri ios build -- --features devtools
+CARGO_TARGET_DIR="$(readlink ../../target)" pnpm exec dotenv -v KEEP_SOURCEMAPS=1 -e .env.tauri -- tauri ios build -- --features devtools
 ideviceinstaller -u <udid> install src-tauri/gen/apple/build/arm64/Readest.ipa
 ```
 
