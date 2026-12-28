@@ -28,6 +28,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { CustomFont } from '@/styles/fonts';
 import { SystemSettings } from '@/types/settings';
 import { EnvConfigType } from '@/services/environment';
+import type { AppService } from '@/types/system';
 import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
 import { queueReplicaBinaryDelete } from '@/services/sync/replicaBinaryUpload';
 import { computeFontContentId } from '@/services/fontService';
@@ -702,5 +703,290 @@ describe('customFontStore', () => {
       expect(aFont.contentId).toBeUndefined();
       expect(bFont.contentId).toBeDefined();
     });
+  });
+});
+
+describe('font folders', () => {
+  const folder = '/home/me/Fonts';
+  const sans = '../../packages/foliate-js/vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf';
+  const store = useCustomFontStore.getState;
+  const listed = (path = folder) => store().folderFonts[path]?.map((font) => font.path);
+
+  const createFolderService = (files: Record<string, string[] | Error>) => {
+    const sizes: Record<string, number> = {};
+    const openFile = vi.fn(
+      async (path: string) => new File([await readFile(sans)], path.split('/').pop()!),
+    );
+    const appService = {
+      allowPathsInScopes: vi.fn(async () => {}),
+      readDirectory: vi.fn(async (path: string) => {
+        const names = files[path];
+        if (!Array.isArray(names)) throw names ?? new Error('missing');
+        return names.map((name) => ({ path: name, size: sizes[name] ?? 1 }));
+      }),
+      isDirectory: vi.fn(async (path: string) => path !== '/Volumes/Unplugged'),
+      openFile,
+      getImageURL: vi.fn(async (path: string) => `asset://localhost/${encodeURIComponent(path)}`),
+    } as unknown as AppService;
+    return { appService, openFile, sizes };
+  };
+
+  const scan = (appService: AppService, folders: string[]) => {
+    useSettingsStore.setState({ settings: { fontFolders: folders } as SystemSettings });
+    return store().scanFontFolders(appService, folders);
+  };
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    useCustomFontStore.setState({ folderFonts: {}, loadedFolderFonts: [] });
+    document.head.replaceChildren();
+  });
+
+  test('lists the fonts of a folder without loading or taking over their files', async () => {
+    const { appService } = createFolderService({ [folder]: ['Liberation/Sans.ttf'] });
+    await scan(appService, [folder]);
+
+    expect(store().getFontFamilies()).toEqual(['Liberation Sans']);
+    // The settings page shows a family in its own face, from the file itself.
+    expect(document.head.textContent).toContain(
+      'asset://localhost/' + encodeURIComponent(folder + '/Liberation/Sans.ttf'),
+    );
+    // No book uses it yet, and only imported fonts are saved, synced and deleted.
+    expect(store().getLoadedFonts()).toEqual([]);
+    expect(store().getAllFonts()).toEqual([]);
+  });
+
+  test('shows a large font in its own face only once a book uses it', async () => {
+    const { appService, sizes } = createFolderService({ [folder]: ['Large.ttf'] });
+    sizes['Large.ttf'] = 20 * 1024 * 1024;
+    await scan(appService, [folder]);
+    expect(store().getFontFamilies()).toEqual(['Liberation Sans']);
+    // Scrolling a font list would read the whole file, and keep it in memory.
+    expect(document.head.textContent).not.toContain('@font-face');
+
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    expect(document.head.textContent).toContain('blob:');
+  });
+
+  test('loads a family once a book uses it', async () => {
+    const { appService, openFile } = createFolderService({ [folder]: ['A.ttf', 'B.ttf'] });
+    await scan(appService, [folder]);
+    openFile.mockClear();
+
+    await store().loadFolderFonts(appService, ['Bitter']);
+    expect(openFile).not.toHaveBeenCalled();
+
+    // Two panes of a book ask at the same time.
+    await Promise.all([
+      store().loadFolderFonts(appService, ['Bitter', 'Liberation Sans']),
+      store().loadFolderFonts(appService, ['Liberation Sans']),
+    ]);
+    expect(openFile).toHaveBeenCalledTimes(2);
+    const loaded = store().getLoadedFonts();
+    expect(loaded.map((font) => font.path)).toEqual([folder + '/A.ttf', folder + '/B.ttf']);
+    // WebKit loads a file's own URL as a font only once, and each chapter is a
+    // document of its own.
+    expect(loaded.every((font) => font.blobUrl?.startsWith('blob:'))).toBe(true);
+
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    expect(openFile).toHaveBeenCalledTimes(2);
+  });
+
+  test('does not load a font twice while a slower one of its family is read', async () => {
+    const { appService, openFile } = createFolderService({ [folder]: ['A.ttf', 'B.ttf'] });
+    await scan(appService, [folder]);
+    openFile.mockClear();
+    let finish!: (file: File) => void;
+    openFile.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const loading = store().loadFolderFonts(appService, ['Liberation Sans']);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    finish(new File([await readFile(sans)], 'A.ttf'));
+    await loading;
+    expect(openFile).toHaveBeenCalledTimes(2);
+    expect(store().getLoadedFonts()).toHaveLength(2);
+  });
+
+  test('keeps the other weights when one file cannot be read', async () => {
+    const { appService, openFile } = createFolderService({ [folder]: ['A.ttf', 'B.ttf'] });
+    await scan(appService, [folder]);
+    openFile.mockRejectedValueOnce(new Error('gone'));
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    expect(store().getLoadedFonts()).toHaveLength(1);
+
+    // The next scan lists the file anew, which has the open books ask again.
+    const before = store().folderFonts;
+    await scan(appService, [folder]);
+    expect(store().folderFonts).not.toBe(before);
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    expect(store().getLoadedFonts()).toHaveLength(2);
+  });
+
+  test('reads a loaded font again once its file has changed', async () => {
+    const { appService, sizes } = createFolderService({ [folder]: ['A.ttf', 'B.ttf'] });
+    await scan(appService, [folder]);
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    const [a, b] = store().getLoadedFonts();
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+
+    sizes['A.ttf'] = 2;
+    await scan(appService, [folder]);
+    expect(store().getLoadedFonts()).toEqual([b]);
+    expect(revoke.mock.calls).toEqual([[a!.blobUrl]]);
+
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    expect(store().getLoadedFonts()).toEqual([b, expect.objectContaining({ byteSize: 2 })]);
+  });
+
+  test('keeps the preview of a file that replaced the one being loaded', async () => {
+    const { appService, openFile, sizes } = createFolderService({ [folder]: ['A.ttf'] });
+    await scan(appService, [folder]);
+    let finish!: (file: File) => void;
+    openFile.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const loading = store().loadFolderFonts(appService, ['Liberation Sans']);
+    sizes['A.ttf'] = 2;
+    await scan(appService, [folder]);
+    finish(new File([await readFile(sans)], 'A.ttf'));
+    await loading;
+    expect(store().getLoadedFonts()).toEqual([]);
+    expect(document.head.textContent).toContain('asset://localhost/');
+  });
+
+  test('reads a font that two folders list only once', async () => {
+    const { appService, openFile } = createFolderService({
+      [folder]: ['Sub/A.ttf'],
+      [folder + '/Sub']: ['A.ttf'],
+    });
+    await scan(appService, [folder, folder + '/Sub']);
+    openFile.mockClear();
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    expect(openFile).toHaveBeenCalledOnce();
+    expect(store().getLoadedFonts()).toHaveLength(1);
+
+    // It stays while one of them still lists it.
+    await scan(appService, [folder]);
+    expect(store().getLoadedFonts()).toHaveLength(1);
+  });
+
+  test('keeps a book in its font while the drive is unplugged', async () => {
+    const drive = '/Volumes/Unplugged';
+    const files: Record<string, string[]> = { [drive]: ['A.ttf'], [folder]: ['B.ttf'] };
+    const { appService } = createFolderService(files);
+    await scan(appService, [drive, folder]);
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    const loaded = store().getLoadedFonts();
+
+    files[drive] = [];
+    await scan(appService, [drive, folder]);
+    expect(store().folderFonts[drive]).toBeNull();
+    expect(store().getLoadedFonts()).toEqual(loaded);
+
+    await scan(appService, [folder]);
+    expect(store().getLoadedFonts()).toEqual(loaded.filter((font) => font.path.startsWith(folder)));
+  });
+
+  test('mounts the preview of a font that has not changed only once', async () => {
+    const drive = '/Volumes/Unplugged';
+    const files: Record<string, string[]> = { [drive]: ['A.ttf'] };
+    const { appService } = createFolderService(files);
+    await scan(appService, [drive]);
+    const rule = document.head.querySelector('style')!.firstChild;
+
+    files[drive] = [];
+    await scan(appService, [drive]);
+    files[drive] = ['A.ttf'];
+    await scan(appService, [drive]);
+    expect(listed(drive)).toHaveLength(1);
+    // WebKit would not load the file's URL a second time.
+    expect(document.head.querySelector('style')!.firstChild).toBe(rule);
+  });
+
+  test('skips hidden files and folders and files that are not fonts', async () => {
+    // The JS fallback of readDirectory ignores the extension filter.
+    const { appService } = createFolderService({
+      [folder]: ['._Sans.ttf', '.sync/Sans.ttf', 'OFL.txt', 'Sans.TTF'],
+    });
+    await scan(appService, [folder]);
+    expect(listed()).toEqual([folder + '/Sans.TTF']);
+  });
+
+  test('marks a folder it cannot read and still lists the others', async () => {
+    const { appService } = createFolderService({
+      [folder]: ['Sans.ttf'],
+      '/Empty': [],
+      '/Denied': new Error('forbidden path'),
+      // The native scan finds nothing in a folder that isn't there.
+      '/Volumes/Unplugged': [],
+    });
+    await scan(appService, ['/Volumes/Unplugged', '/Denied', '/Empty', folder]);
+    expect(store().folderFonts).toMatchObject({
+      '/Volumes/Unplugged': null,
+      '/Denied': null,
+      '/Empty': [],
+    });
+    expect(listed()).toHaveLength(1);
+  });
+
+  test('reads only new files on a rescan, and follows deleted files', async () => {
+    const files: Record<string, string[]> = { [folder]: ['A.ttf'] };
+    const { appService, openFile } = createFolderService(files);
+    await scan(appService, [folder]);
+    const before = store().folderFonts;
+    await scan(appService, [folder]);
+    expect(store().folderFonts).toBe(before);
+
+    files[folder] = ['A.ttf', 'B.ttf'];
+    await scan(appService, [folder]);
+    expect(openFile.mock.calls.map(([path]) => path)).toEqual([
+      folder + '/A.ttf',
+      folder + '/B.ttf',
+    ]);
+    // Each grant rewrites the saved scopes: once a session is enough (#5494).
+    expect(appService.allowPathsInScopes).toHaveBeenCalledTimes(1);
+
+    files[folder] = ['B.ttf'];
+    await scan(appService, [folder]);
+    expect(listed()).toEqual([folder + '/B.ttf']);
+  });
+
+  test('stops using the fonts of a removed folder', async () => {
+    // The path of the folder that stays begins the path of the one that goes.
+    const kept = '/home/me/Font';
+    const { appService } = createFolderService({ [folder]: ['A.ttf'], [kept]: ['B.ttf'] });
+    await scan(appService, [folder, kept]);
+    await store().loadFolderFonts(appService, ['Liberation Sans']);
+    const { blobUrl } = store().loadedFolderFonts.find((font) => font.path.startsWith(folder))!;
+    expect(document.head.textContent).toContain(blobUrl);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    await scan(appService, [kept]);
+    expect(revoke.mock.calls).toEqual([[blobUrl]]);
+    expect(document.head.textContent).not.toContain(blobUrl);
+    expect(Object.keys(store().folderFonts)).toEqual([kept]);
+    expect(
+      store()
+        .getLoadedFonts()
+        .map((font) => font.path),
+    ).toEqual([kept + '/B.ttf']);
+  });
+
+  test('does not bring back a font whose folder is removed while it loads', async () => {
+    const { appService } = createFolderService({ [folder]: ['A.ttf'] });
+    await scan(appService, [folder]);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const loading = store().loadFolderFonts(appService, ['Liberation Sans']);
+    await scan(appService, []);
+    await loading;
+    expect(store().getLoadedFonts()).toEqual([]);
+    expect(store().getFontFamilies()).toEqual([]);
+    expect(revoke).toHaveBeenCalledOnce();
+  });
+
+  test('does not bring back a folder that is removed while it is read', async () => {
+    const { appService } = createFolderService({ [folder]: ['A.ttf'] });
+    const scanning = scan(appService, [folder]);
+    useSettingsStore.setState({ settings: { fontFolders: [] as string[] } as SystemSettings });
+    await scanning;
+    expect(store().getFontFamilies()).toEqual([]);
   });
 });

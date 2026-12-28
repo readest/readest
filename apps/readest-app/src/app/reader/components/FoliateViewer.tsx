@@ -56,6 +56,7 @@ import {
   applyViewportUnits,
   applyFixedlayoutStyles,
   applyImageStyle,
+  applyMainTextMark,
   applyNamespacedAttributes,
   applyLinkHitArea,
   applyScrollbarStyle,
@@ -80,7 +81,11 @@ import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
-import { getPDFPage, withTrimmedPDFMargins } from '@/app/reader/utils/trimPDFMargins';
+import {
+  getPDFPage,
+  withCustomPDFCrop,
+  withTrimmedPDFMargins,
+} from '@/app/reader/utils/trimPDFMargins';
 import { layoutWarichu, relayoutWarichu } from '@/utils/warichu';
 import { refreshSectionGlosses, whenSelectionClears } from '@/app/reader/utils/wordlensSection';
 import { keepScrolledPosition } from '@/app/reader/utils/keepScrolledPosition';
@@ -141,6 +146,7 @@ import { isCJKLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { isMetered } from '@/utils/network';
 import { eventDispatcher } from '@/utils/event';
+import { releaseScreen } from '@/utils/holdScreen';
 import { isFontType } from '@/utils/font';
 import { getScrollGapAttr } from '@/utils/webtoon';
 import { observeDynamicResources } from '@/utils/dynamicResources';
@@ -230,7 +236,15 @@ const FoliateViewer: React.FC<{
     useThemeStore();
   const duoPose = useDuoPose();
   const { settings } = useSettingsStore();
-  const { loadFont, loadCustomFonts, getLoadedFonts, getAvailableFonts } = useCustomFontStore();
+  const {
+    folderFonts,
+    loadedFolderFonts,
+    loadFont,
+    loadFolderFonts,
+    loadCustomFonts,
+    getLoadedFonts,
+    getAvailableFonts,
+  } = useCustomFontStore();
   // Per-field selectors — see store/readerProgressStore.ts header for the
   // "destructure-subscribes-the-whole-store" rationale.
   const getView = useReaderStore((s) => s.getView);
@@ -816,6 +830,7 @@ const FoliateViewer: React.FC<{
       mountWhiteTransparencyFilter(detail.doc);
       mountDarkMonochromeFilter(detail.doc, getThemeCode().fg);
       applyImageStyle(detail.doc, useThemeStore.getState().isDarkMode, bookData?.isFixedLayout);
+      applyMainTextMark(detail.doc);
       applyScrollableStyle(detail.doc);
       applyTableTouchScroll(detail.doc);
       // Read the theme live: `useFoliateEvents` binds this handler once, so the
@@ -1260,9 +1275,12 @@ const FoliateViewer: React.FC<{
         setCoverSpread(bookDoc, viewSettings.keepCoverSpread);
       }
 
-      const trimPDF = bookData?.book?.format === 'PDF' && viewSettings.trimPDFMargins;
+      const isPDF = bookData?.book?.format === 'PDF';
+      const crop = isPDF && viewSettings.pdfCrop?.enabled ? viewSettings.pdfCrop : undefined;
+      const trimPDF = isPDF && viewSettings.trimPDFMargins;
+      if (crop && !trimPDF) withCustomPDFCrop(view, crop);
       const { sections } = bookDoc;
-      await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view) : bookDoc);
+      await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view, crop) : bookDoc);
       // make sure we can listen renderer events after opening book
       if (cancelled) {
         view.close();
@@ -1481,6 +1499,7 @@ const FoliateViewer: React.FC<{
         setPreviewMode(bookKey, true);
       }
       setViewInited(bookKey, true);
+      releaseScreen();
       if (overrideLocation && searchParams?.get('highlight') === 'search') {
         const timer = await showTransientHighlight(
           view,
@@ -1807,6 +1826,36 @@ const FoliateViewer: React.FC<{
     viewSettings?.userStylesheet,
     viewSettings?.userUIStylesheet,
   ]);
+
+  useEffect(() => {
+    if (!appService || !viewSettings) return;
+    const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
+    const { fallbackFonts = [] } = viewSettings;
+    void loadFolderFonts(appService, [
+      serifFont,
+      sansSerifFont,
+      monospaceFont,
+      defaultCJKFont,
+      ...fallbackFonts,
+    ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    appService,
+    folderFonts,
+    viewSettings?.serifFont,
+    viewSettings?.sansSerifFont,
+    viewSettings?.monospaceFont,
+    viewSettings?.defaultCJKFont,
+    viewSettings?.fallbackFonts,
+  ]);
+
+  // They are read after the chapters on screen have loaded. Mounted there, they
+  // stay when a change in Settings sets the book's styles again.
+  useEffect(() => {
+    viewRef.current?.renderer.getContents().forEach(({ doc }) => {
+      loadedFolderFonts.forEach((font) => mountCustomFont(doc, font));
+    });
+  }, [loadedFolderFonts]);
 
   useEffect(() => {
     const mountCustomFonts = async () => {

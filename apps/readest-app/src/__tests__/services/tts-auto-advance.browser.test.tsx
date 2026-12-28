@@ -229,7 +229,6 @@ const seedStores = (view: FoliateView, viewSettings: ViewSettings) => {
         ocrEnabled: false,
         ocrLanguage: '',
         drawingEnabled: false,
-        syncing: false,
         gridInsets: null,
         previewMode: false,
         viewSettings,

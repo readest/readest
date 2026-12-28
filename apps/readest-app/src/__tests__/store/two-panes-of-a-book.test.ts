@@ -96,10 +96,11 @@ describe('two panes of a book', () => {
   test.each([
     ['referencePageCount', 320],
     ['xraySpoilerFree', false],
+    ['pdfCrop', { enabled: true, top: 0.1, right: 0, bottom: 0, left: 0.2, mirror: true }],
   ] as const)('share %s, which is the book’s', async (key, value) => {
     await saveViewSettings(envConfig, SECOND, key, value, true, false);
-    expect(viewOf(FIRST)[key]).toBe(value);
-    expect(onDisk.viewSettings?.[key]).toBe(value);
+    expect(viewOf(FIRST)[key]).toEqual(value);
+    expect(onDisk.viewSettings?.[key]).toEqual(value);
   });
 
   test('share the proofreading rules, wherever they are made', async () => {

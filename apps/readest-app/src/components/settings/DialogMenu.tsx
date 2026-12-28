@@ -5,7 +5,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useReaderStore } from '@/store/readerStore';
 import { useCustomFontStore } from '@/store/customFontStore';
-import { saveViewSettings } from '@/helpers/settings';
+import { saveSysSettings, saveViewSettings } from '@/helpers/settings';
 import { SettingsPanelType } from './SettingsDialog';
 import Menu from '@/components/Menu';
 import MenuItem from '@/components/MenuItem';
@@ -27,7 +27,7 @@ const DialogMenu: React.FC<DialogMenuProps> = ({
 }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
-  const { setFontPanelView } = useSettingsStore();
+  const { settings, setFontPanelView } = useSettingsStore();
   const { getViewSettings } = useReaderStore();
   const { getAllFonts, removeFont, saveCustomFonts } = useCustomFontStore();
   const viewSettings = getViewSettings(bookKey);
@@ -50,7 +50,8 @@ const DialogMenu: React.FC<DialogMenuProps> = ({
     setIsDropdownOpen?.(false);
   };
 
-  const handleClearCustomFont = () => {
+  const handleClearCustomFont = async () => {
+    if (settings.fontFolders?.length) await saveSysSettings(envConfig, 'fontFolders', []);
     getAllFonts().forEach((font) => {
       if (removeFont(font.id)) {
         appService!.deleteFont(font);

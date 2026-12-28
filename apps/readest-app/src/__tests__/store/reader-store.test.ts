@@ -104,7 +104,6 @@ function seedViewState(key: string, overrides: Record<string, unknown> = {}) {
         ocrEnabled: false,
         ocrLanguage: '',
         drawingEnabled: false,
-        syncing: false,
         gridInsets: null,
         previewMode: false,
         viewSettings: null,
@@ -363,17 +362,6 @@ describe('readerStore', () => {
     });
   });
 
-  describe('setIsSyncing', () => {
-    test('sets syncing on view state', () => {
-      seedViewState('book-1');
-      useReaderStore.getState().setIsSyncing('book-1', true);
-      expect(useReaderStore.getState().viewStates['book-1']!.syncing).toBe(true);
-
-      useReaderStore.getState().setIsSyncing('book-1', false);
-      expect(useReaderStore.getState().viewStates['book-1']!.syncing).toBe(false);
-    });
-  });
-
   describe('getGridInsets / setGridInsets', () => {
     test('getGridInsets returns default insets for missing key', () => {
       const insets = useReaderStore.getState().getGridInsets('missing');
@@ -494,7 +482,6 @@ describe('readerStore', () => {
       store.setDrawingEnabled('book-1', false);
       store.setAutoScrollEnabled('book-1', false);
       store.setIsLoading('book-1', false);
-      store.setIsSyncing('book-1', false);
       store.setViewInited('book-1', false);
       store.setPreviewMode('book-1', false);
       store.setGridInsets('book-1', { top: 1, right: 2, bottom: 3, left: 4 });
