@@ -10,7 +10,6 @@ import {
   LINUX_FONTS,
   MACOS_FONTS,
   MONOSPACE_FONTS,
-  NON_FREE_FONTS,
   SANS_SERIF_FONTS,
   SERIF_FONTS,
   WINDOWS_FONTS,
@@ -24,6 +23,7 @@ import { useCustomFontStore } from '@/store/customFontStore';
 import { getOSPlatform, isCJKEnv } from '@/utils/misc';
 import { getSysFontsList } from '@/utils/bridge';
 import { isCJKStr } from '@/utils/lang';
+import { filterNonFreeFonts } from '@/utils/nonFreeFonts';
 import { isTauriAppPlatform } from '@/services/environment';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { saveViewSettings } from '@/helpers/settings';
@@ -61,10 +61,6 @@ interface FontFaceProps {
 
 const handleFontFaceFont = (option: string, family: string) => {
   return getFontNameFamily(option, family);
-};
-
-const filterNonFreeFonts = (font: string) => {
-  return !['android', 'linux'].includes(getOSPlatform()) || !NON_FREE_FONTS.includes(font);
 };
 
 const FontFace = ({

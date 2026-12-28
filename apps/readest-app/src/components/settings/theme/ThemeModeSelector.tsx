@@ -12,6 +12,8 @@ interface ThemeModeSelectorProps {
   onThemeModeChange: (mode: ThemeMode) => void;
   /** When true, shows Ambient Mode (driven by the light sensor) as a fourth segment. */
   hasAmbientLightSensor?: boolean;
+  /** The track's fill, for a surface that is itself base-200. */
+  trackClassName?: string;
   'data-setting-id'?: string;
 }
 
@@ -19,6 +21,7 @@ const ThemeModeSelector: React.FC<ThemeModeSelectorProps> = ({
   themeMode,
   onThemeModeChange,
   hasAmbientLightSensor = false,
+  trackClassName = 'bg-base-200',
   'data-setting-id': dataSettingId,
 }) => {
   const _ = useTranslation();
@@ -108,7 +111,10 @@ const ThemeModeSelector: React.FC<ThemeModeSelectorProps> = ({
       <div
         role='radiogroup'
         aria-label={_('Theme Mode')}
-        className='bg-base-200 eink-bordered inline-flex items-center rounded-full p-0.5'
+        className={clsx(
+          'eink-bordered inline-flex items-center rounded-full p-0.5',
+          trackClassName,
+        )}
       >
         {segments.map(({ mode, title, onClick, icon }) => {
           const active = themeMode === mode;

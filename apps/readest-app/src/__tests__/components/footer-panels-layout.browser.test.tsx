@@ -1,0 +1,121 @@
+import { useRef } from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
+import { page, userEvent } from 'vitest/browser';
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { ColorPanel } from '@/app/reader/components/footerbar/ColorPanel';
+import { FontLayoutPanel } from '@/app/reader/components/footerbar/FontLayoutPanel';
+import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
+
+await import('@/styles/globals.css');
+
+// A store hook called with a selector, or without one for the whole state.
+const { storeHook } = vi.hoisted(() => ({
+  storeHook:
+    <T extends object>(state: () => T) =>
+    (select?: (s: T) => unknown) =>
+      select ? select(state()) : state(),
+}));
+
+vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ envConfig: {}, appService: { hasScreenBrightness: true } }),
+}));
+vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn(), saveSysSettings: vi.fn() }));
+vi.mock('@/store/settingsStore', () => ({
+  useSettingsStore: storeHook(() => ({
+    settings: { screenBrightness: 50, globalReadSettings: { customThemes: [] } },
+  })),
+}));
+vi.mock('@/store/readerStore', () => ({
+  useReaderStore: storeHook(() => ({
+    viewStates: {},
+    getView: () => null,
+    getViewSettings: () => ({
+      defaultFont: 'Serif',
+      serifFont: 'Bitter',
+      defaultFontSize: 16,
+      minimumFontSize: 8,
+      lineHeight: 1.4,
+      gapPercent: 5,
+    }),
+  })),
+}));
+
+const HEADER_HEIGHT = 44;
+
+const footer = (panel: React.ReactNode) => (
+  <div style={{ position: 'fixed', bottom: 0, width: '100%' }}>
+    {panel}
+    <div style={{ height: 64 }} />
+  </div>
+);
+const colorPanel = () => (
+  <ColorPanel actionTab='color' bottomOffset='64px' forceMobileLayout={false} />
+);
+const fontPanel = () => (
+  <FontLayoutPanel
+    bookKey='book-1'
+    actionTab='font'
+    bottomOffset='64px'
+    forceMobileLayout={false}
+  />
+);
+
+afterEach(cleanup);
+
+// A small phone on its side, or half of a split screen.
+it.each([
+  ['Color', colorPanel],
+  ['Font & Layout', fontPanel],
+])('keeps the %s panel under the toolbar of a short window, and scrolls it', async (_name, panel) => {
+  await page.viewport(568, 320);
+  const { container } = render(footer(panel()));
+  const element = container.querySelector<HTMLElement>('[class*="footerbar-"]')!;
+  expect(element.getBoundingClientRect().top).toBeGreaterThanOrEqual(HEADER_HEIGHT);
+  expect(element.scrollHeight).toBeGreaterThan(element.clientHeight);
+  element.scrollTop = element.scrollHeight;
+  expect(element.scrollTop).toBeGreaterThan(0);
+});
+
+it('does not scroll the Font & Layout panel of a phone', async () => {
+  await page.viewport(390, 844);
+  const { container } = render(footer(fontPanel()));
+  const element = container.querySelector<HTMLElement>('.footerbar-font-mobile')!;
+  expect(element.scrollHeight).toBe(element.clientHeight);
+});
+
+it('shows where the keyboard is on the font list', async () => {
+  await page.viewport(390, 844);
+  render(footer(fontPanel()));
+  const row = screen.getByRole('combobox', { name: 'Font' }).parentElement!.parentElement!;
+  const before = getComputedStyle(row).boxShadow;
+  await userEvent.tab();
+  expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Font' }));
+  expect(getComputedStyle(row).boxShadow).not.toBe(before);
+});
+
+const FooterBarWithKeys = ({ children }: { children: React.ReactNode }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useSpatialNavigation(ref, true);
+  return (
+    <div ref={ref} className='footer-bar'>
+      {children}
+      <button type='button'>Contents</button>
+    </div>
+  );
+};
+
+it('leaves the arrow keys to the font list', async () => {
+  await page.viewport(390, 844);
+  render(<FooterBarWithKeys>{footer(fontPanel())}</FooterBarWithKeys>);
+  const fonts = screen.getByRole('combobox', { name: 'Font' });
+  fonts.focus();
+  await userEvent.keyboard('{ArrowDown}');
+  expect(fonts.contains(document.activeElement)).toBe(true);
+  // The open list has the focus on an option.
+  const first = document.activeElement;
+  await userEvent.keyboard('{ArrowDown}');
+  expect(fonts.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement).not.toBe(first);
+});
