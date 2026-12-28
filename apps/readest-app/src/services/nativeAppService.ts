@@ -564,29 +564,29 @@ export const nativeFileSystem: FileSystem = {
       return relativePath;
     };
 
-    // Use Rust WalkDir for massive performance gain on absolute paths.
+    // One Rust WalkDir call for the whole folder. The JS fallback below stats
+    // each file through the fs plugin, which runs on the main thread on iOS
+    // and re-resolves every permission rule each time (#9862).
     // `extensions` filters inside the walk, so non-matching files (e.g. the
     // covers and metadata sidecars of a Calibre-style folder) are neither
     // stat'ed nor serialized over IPC. The JS fallback below ignores the
     // filter — callers that pass it must still tolerate extra entries.
-    if (!baseDir || baseDir === 0) {
-      try {
-        const files = await invoke<{ path: string; size: number }[]>('read_dir', {
-          path: fp,
-          recursive: true,
-          extensions: extensions?.length ? extensions : ['*'],
-        });
+    try {
+      const dir = baseDir ? [await this.getPrefix(base), path].filter(Boolean).join('/') : fp;
+      const files = await invoke<{ path: string; size: number }[]>('read_dir', {
+        path: dir,
+        recursive: true,
+        extensions: extensions?.length ? extensions : ['*'],
+      });
 
-        return files.map((file) => ({
-          path: getRelativePath(file.path, fp),
-          size: file.size,
-        }));
-      } catch (e) {
-        console.error('Rust read_dir failed, falling back to JS recursion', e);
-      }
+      return files.map((file) => ({
+        path: getRelativePath(file.path, dir),
+        size: file.size,
+      }));
+    } catch (e) {
+      console.error('Rust read_dir failed, falling back to JS recursion', e);
     }
 
-    // Fallback to readDir for non-absolute paths or on error
     const entries = await readDir(fp, baseDir ? { baseDir } : undefined);
     const fileList: FileItem[] = [];
     const readDirRecursively = async (

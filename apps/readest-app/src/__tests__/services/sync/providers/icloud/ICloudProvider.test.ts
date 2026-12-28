@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   dirs: new Set<string>(),
   forbidden: false,
   ensureDownloadedCalls: [] as string[],
+  statCalls: [] as string[],
 }));
 
 const deny = (path: string) => {
@@ -89,6 +90,7 @@ vi.mock('@tauri-apps/plugin-fs', () => ({
     state.files.set(to, body);
   },
   stat: async (path: string) => {
+    state.statCalls.push(path);
     deny(path);
     if (state.dirs.has(path)) return { isDirectory: true, isFile: false, size: 0, mtime: null };
     const body = state.files.get(path);
@@ -130,6 +132,7 @@ beforeEach(() => {
   state.dirs.clear();
   state.forbidden = false;
   state.ensureDownloadedCalls = [];
+  state.statCalls = [];
   for (const dir of [DOCS, abs('/Readest'), abs('/Readest/books')]) state.dirs.add(dir);
 });
 
@@ -166,6 +169,19 @@ describe('ICloudProvider specifics', () => {
     const placeholder = entries.find((e) => e.name === 'bbb.epub')!;
     expect(placeholder.path).toBe('/Readest/books/bbb.epub');
     expect(placeholder.size).toBeUndefined();
+  });
+
+  // A sync pass lists the folder of every synced book, and on iOS each stat
+  // holds the main thread for a millisecond or more (#9862).
+  test('list does not look at each entry on its own', async () => {
+    for (const hash of ['h1', 'h2', 'h3']) state.dirs.add(abs(`/Readest/books/${hash}`));
+    const entries = await provider().list('/Readest/books');
+    expect(entries.map((e) => [e.name, e.isDirectory])).toEqual([
+      ['h1', true],
+      ['h2', true],
+      ['h3', true],
+    ]);
+    expect(state.statCalls).toEqual([]);
   });
 
   test('head reports a placeholder-only file as existing without downloading it', async () => {
