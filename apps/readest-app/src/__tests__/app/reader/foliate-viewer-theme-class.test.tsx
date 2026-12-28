@@ -303,7 +303,7 @@ it('asks for the imported fonts it uses again once there are more or the setting
 
 // The paginator takes the page color off the body once the load handlers are
 // done, so Hide Text Ahead of Highlight needs it kept before that.
-it('keeps the page color of a section that loads', async () => {
+it('keeps the page color of a section that loads, and asks for the fonts it names', async () => {
   themeState.isDarkMode = false;
   const props = {
     bookKey: 'test-book',
@@ -321,9 +321,12 @@ it('keeps the page color of a section that loads', async () => {
   document.body.append(frame);
   const doc = Object.assign(frame.contentDocument!, { isEventListenersAdded: true });
   doc.body.style.background = 'rgb(255, 244, 224)';
+  fontState.loadUsedFonts.mockClear();
   onLoad(new CustomEvent('load', { detail: { doc, index: 1 } }));
   await Promise.resolve();
   doc.body.style.background = 'none';
   expect(readDocBg(doc)).toBe('rgb(255, 244, 224)');
+  // The section can name an imported font.
+  expect(fontState.loadUsedFonts.mock.calls.map((call) => call[2])).toEqual([doc]);
   frame.remove();
 });
