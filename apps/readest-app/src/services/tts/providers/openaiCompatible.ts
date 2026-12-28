@@ -148,8 +148,8 @@ const parseGender = (value: unknown): TTSVoice['gender'] => {
   return normalized === 'female' || normalized === 'male' ? normalized : undefined;
 };
 
-// A voice's gender: the one the service states, else a Kokoro name's gender
-// letter; other services do not say.
+// A voice's gender: the one the service states, else the one a Kokoro name
+// carries, else unknown.
 const voiceGender = ({ name, gender }: ListedVoice): TTSVoice['gender'] => {
   if (gender) return gender;
   const letter = name.match(/^[a-z]([fm])_/)?.[1];
@@ -177,11 +177,8 @@ const parseVoiceList = (body: unknown): ListedVoice[] => {
     if (!voice) return [];
     const stated = typeof lang === 'string' ? lang : typeof language === 'string' ? language : '';
     const label = typeof name === 'string' && name.trim() ? name.trim() : undefined;
-    const labelGender =
-      labels && typeof labels === 'object' && !Array.isArray(labels)
-        ? (labels as Record<string, unknown>).gender
-        : undefined;
-    const statedGender = parseGender(gender) ?? parseGender(labelGender);
+    const statedGender =
+      parseGender(gender) ?? parseGender((labels as { gender?: unknown } | null)?.gender);
     return [
       {
         name: voice,
