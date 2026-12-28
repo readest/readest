@@ -403,6 +403,10 @@
 - `blitz-dom` events/pointer, document: a finger whose long press selected text
   (`start_touch_selection`, called by the runtime's long press) starts no pan when it moves: its
   drag extends the selection, as a touch selection takes the drag on Android and iOS.
+- `blitz-dom` layout/columns, node, document: a point above or below the text of a column is on the
+  page itself, and its caret is the start or end of that column's text (Chromium's values). Blitz
+  went on into the text of the column beside it, on another page of the book: a selection dragged
+  to the bottom of the page took it in, and a tap there could open its link.
 - `blitz-dom` scrolling, events, resolve: a frame's document that can't take a user scroll (a
   pan, its fling, the wheel) records it (`outer_scroll`), and the document around the frame
   scrolls by it from the frame's parent after forwarding the event, or after resolving the frame
