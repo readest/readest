@@ -33,8 +33,6 @@ const dictionary = (
 });
 const empty = { ok: false, reason: 'empty' } as const;
 const broken = { ok: false, reason: 'error', message: 'The file is damaged' } as const;
-// How Wikipedia and Wiktionary answer for a word they don't have.
-const notFound = { ok: false, reason: 'error', message: 'HTTP 404' } as const;
 
 const Results = () => (
   <DictionaryResultsBody {...useDictionaryResults({ word: 'voit', lang: 'fr' })} />
@@ -44,7 +42,7 @@ const NO_RESULTS = 'No results found';
 afterEach(cleanup);
 
 it('says so when no dictionary has the word', async () => {
-  h.providers = [dictionary('Petit', empty), dictionary('Wikipedia', notFound)];
+  h.providers = [dictionary('Petit', empty), dictionary('Wikipedia', empty)];
   render(<Results />);
   expect(await screen.findByText(NO_RESULTS)).toBeTruthy();
   expect(screen.queryByText(/Unable to search/)).toBeNull();

@@ -1010,11 +1010,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
     </section>
   );
 
-  // Wikipedia and Wiktionary answer 404 for a word they don't have.
-  const failedProviders = missedProviders.filter((p) => {
-    const outcome = cards[p.id]?.outcome;
-    return outcome?.ok === false && outcome.reason === 'error' && outcome.message !== 'HTTP 404';
-  });
+  const failedProviders = missedProviders.filter((p) => cards[p.id]?.state === 'error');
   const missedSection = missedProviders.length > 0 && (
     <section className={clsx(sectionClassName, 'text-sm')}>
       <h3 className='not-eink:opacity-60 mb-2 text-xs font-medium uppercase tracking-wide'>
