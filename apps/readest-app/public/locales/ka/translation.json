@@ -1373,7 +1373,6 @@
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "გადაათრიეთ ხელსაწყოები რიგებს შორის მათ საჩვენებლად ან დასამალად და ზოლის თანმიმდევრობის შესაცვლელად. ასევე შეგიძლიათ შეეხოთ ხელსაწყოს მის გადასატანად.",
   "Add all": "ყველას დამატება",
   "Clear all": "ყველას გასუფთავება",
-  "In toolbar": "ხელსაწყოთა ზოლში",
   "No tools, drag one here": "ხელსაწყოები არ არის, გადმოათრიეთ აქ",
   "Available": "ხელმისაწვდომი",
   "All tools are in the toolbar.": "ყველა ხელსაწყო ზოლშია.",
@@ -3371,5 +3370,6 @@
   "Advance One Page": "ერთი გვერდით წინ",
   "Go Back One Page": "ერთი გვერდით უკან",
   "Pen": "კალამი",
-  "Marker": "მარკერი"
+  "Marker": "მარკერი",
+  "Toolbar": "ხელსაწყოთა ზოლი"
 }

@@ -1618,7 +1618,6 @@
   "Share text after selection": "འདེམ་པའི་རྗེས་སུ་ཡི་གེ་མཉམ་སྤྱོད་བྱེད།",
   "Customize Toolbar": "ལག་ཆ་ཕྲ་མོའི་ཕྲེང་རང་སྒྲིག",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "ལག་ཆ་རྣམས་ཕྲེང་བར་འདྲུད་ནས་མངོན་པའམ་སྦས་ཐུབ་ལ་ལག་ཆའི་ཕྲེང་གི་གོ་རིམ་ཡང་བསྒྱུར་ཐུབ། ལག་ཆ་ཞིག་ལ་མནན་ནས་སྤོ་ཐུབ།",
-  "In toolbar": "ལག་ཆའི་ཕྲེང་ནང་།",
   "Available": "ཐོབ་རུང་།",
   "All tools are in the toolbar.": "ལག་ཆ་ཡོངས་རྫོགས་ལག་ཆའི་ཕྲེང་ནང་ཡོད།",
   "Add all": "ཚང་མ་སྣོན་པ།",
@@ -3287,5 +3286,6 @@
   "Advance One Page": "ཤོག་ངོས་གཅིག་མདུན་དུ།",
   "Go Back One Page": "ཤོག་ངོས་གཅིག་ཕྱིར་ལོག",
   "Pen": "སྨྱུ་གུ།",
-  "Marker": "གསལ་རྟགས་སྨྱུ་གུ།"
+  "Marker": "གསལ་རྟགས་སྨྱུ་གུ།",
+  "Toolbar": "ལག་ཆའི་ཕྲེང་།"
 }

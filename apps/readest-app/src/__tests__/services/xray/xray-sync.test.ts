@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   bookData: {} as Record<string, unknown>,
   appService: {} as Record<string, unknown>,
   toolbar: [] as string[],
+  more: [] as string[],
   destinations: [] as unknown[],
   lookups: 0,
   listeners: {} as Record<string, ((event: { payload: string }) => void)[]>,
@@ -51,7 +52,11 @@ vi.mock('@/store/bookDataStore', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: {
     getState: () => ({
-      getViewSettings: () => ({ annotationToolbarItems: h.toolbar, xraySpoilerFree: true }),
+      getViewSettings: () => ({
+        annotationToolbarItems: h.toolbar,
+        annotationToolbarMoreItems: h.more,
+        xraySpoilerFree: true,
+      }),
     }),
   },
 }));
@@ -359,6 +364,7 @@ describe('the X-Ray of an open book', () => {
     };
     h.generateChatText.mockReset();
     h.toolbar = [];
+    h.more = [];
     useCustomTranslatorStore.setState({
       loaded: true,
       translators: [
@@ -619,5 +625,10 @@ describe('the X-Ray of an open book', () => {
     h.toolbar = ['xray'];
     await syncBookXRay(BOOK);
     expect(dest.lists).toBe(1);
+    // In the toolbar's More drawer it is on all the same.
+    h.toolbar = [];
+    h.more = ['xray'];
+    await syncBookXRay(BOOK);
+    expect(dest.lists).toBe(2);
   });
 });

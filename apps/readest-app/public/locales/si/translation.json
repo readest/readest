@@ -1653,7 +1653,6 @@
   "Share text after selection": "තේරීමෙන් පසු පෙළ බෙදාගන්න",
   "Customize Toolbar": "මෙවලම් තීරුව අභිරුචිකරණය කරන්න",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "මෙවලම් පේළි අතර ඇද දමා ඒවා පෙන්වන්න හෝ සඟවන්න සහ මෙවලම් තීරුව නැවත පිළිවෙළට සකසන්න. මෙවලමක් ගෙනයාමට ඔබට එය මත තට්ටු කළ හැක.",
-  "In toolbar": "මෙවලම් තීරුවේ",
   "Available": "ලබා ගත හැකි",
   "All tools are in the toolbar.": "සියලුම මෙවලම් මෙවලම් තීරුවේ ඇත.",
   "Add all": "සියල්ල එක් කරන්න",
@@ -3371,5 +3370,6 @@
   "Advance One Page": "පිටුවක් ඉදිරියට",
   "Go Back One Page": "පිටුවක් ආපසු",
   "Pen": "පෑන",
-  "Marker": "මාකර් පෑන"
+  "Marker": "මාකර් පෑන",
+  "Toolbar": "මෙවලම් තීරුව"
 }

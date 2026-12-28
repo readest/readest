@@ -14,6 +14,9 @@ import {
   getToolbarGrid,
   getToolbarItems,
   getToolbarGroupStarts,
+  getMoreToolTypes,
+  getMorePanelBox,
+  hasTool,
 } from '@/utils/annotationToolbar';
 
 describe('annotationToolbar helpers', () => {
@@ -250,5 +253,162 @@ describe('getToolbarGrid', () => {
     expect(getToolbarGrid(9, 300)).toEqual({ rows: 2, columns: 5 });
     expect(getToolbarGrid(16, 300)).toEqual({ rows: 2, columns: 8 });
     expect(getToolbarGrid(16, 200)).toEqual({ rows: 4, columns: 4 });
+  });
+});
+
+describe('the More drawer', () => {
+  test('keeps its own order and drops repeated, unknown and unoffered tools', () => {
+    const more = ['xray', 'copy', 'xray', 'bogus' as never, 'share', 'systemdictionary'] as const;
+    expect(getMoreToolTypes([...more], [], true, true)).toEqual([
+      'xray',
+      'copy',
+      'share',
+      'systemdictionary',
+    ]);
+    expect(getMoreToolTypes([...more], [], false, false)).toEqual(['xray', 'copy']);
+  });
+
+  test('is empty until a tool is added', () => {
+    expect(getMoreToolTypes(undefined, undefined, true)).toEqual([]);
+  });
+
+  test('gives way to the toolbar for a tool in both, as after an older version moved it', () => {
+    expect(getMoreToolTypes(['copy', 'xray'], ['copy'], true)).toEqual(['xray']);
+    expect(getMoreToolTypes(['copy', 'xray'], undefined, true)).toEqual(['xray']);
+  });
+
+  test('takes its tools out of the Available tray', () => {
+    const available = getAvailableToolTypes(['copy'], true, true, ['xray']);
+    expect(available).not.toContain('copy');
+    expect(available).not.toContain('xray');
+    expect(available).toContain('search');
+  });
+
+  test('hasTool finds a tool on the toolbar or in More', () => {
+    expect(hasTool({ annotationToolbarItems: ['xray'] }, 'xray')).toBe(true);
+    expect(
+      hasTool({ annotationToolbarItems: [], annotationToolbarMoreItems: ['xray'] }, 'xray'),
+    ).toBe(true);
+    expect(hasTool({ annotationToolbarItems: ['copy'] }, 'xray')).toBe(false);
+    expect(hasTool(undefined, 'xray')).toBe(false);
+  });
+});
+
+describe('getMorePanelBox', () => {
+  const PADDING = 10;
+  const ROW = 36;
+  const bounds = { left: 0, top: 0, right: 1100, bottom: 680 };
+  const place = (
+    toolbar: { left: number; top: number; width?: number; height?: number },
+    dir: 'up' | 'down' | 'left' | 'right',
+    count = 8,
+    within = bounds,
+  ) => {
+    const { left, top, width = 220, height = 44 } = toolbar;
+    const rect = { left, top, right: left + width, bottom: top + height };
+    return getMorePanelBox(rect, within, dir, count, ROW, PADDING);
+  };
+
+  test('opens past the toolbar, away from the text', () => {
+    // Below the text: 8px under the toolbar, centred on it.
+    expect(place({ left: 440, top: 100 }, 'down')).toEqual({
+      left: 370,
+      top: 152,
+      width: 360,
+      height: 4 * ROW + 16,
+      columns: 2,
+    });
+    // Above the text: 8px over it.
+    expect(place({ left: 440, top: 500 }, 'up')).toMatchObject({ top: 500 - 8 - 160, height: 160 });
+  });
+
+  test('stays inside the page at either edge', () => {
+    expect(place({ left: 10, top: 100 }, 'down').left).toBe(10);
+    expect(place({ left: 870, top: 100 }, 'down').left).toBe(1100 - 10 - 360);
+  });
+
+  test('opens on the side of the text only when more of it shows there', () => {
+    // 4 rows need 160px: 70px are left below, plenty above.
+    expect(place({ left: 440, top: 548 }, 'down')).toMatchObject({
+      top: 548 - 8 - 160,
+      height: 160,
+    });
+    // Neither side holds it all, and the far side shows as much: it stays there.
+    const short = { left: 0, top: 0, right: 1100, bottom: 264 };
+    expect(place({ left: 440, top: 110 }, 'down', 8, short).top).toBe(110 + 44 + 8);
+  });
+
+  test('ends on half a row when it scrolls', () => {
+    const short = { left: 0, top: 0, right: 1100, bottom: 300 };
+    const box = place({ left: 440, top: 100 }, 'down', 15, short);
+    // 138px below the toolbar: 3.5 rows and the panel's top edge.
+    expect(box.height).toBe(8 + 3.5 * ROW);
+    expect(box.top + box.height).toBeLessThanOrEqual(300 - PADDING);
+  });
+
+  test('covers the toolbar in a book too short for a row on either side of it', () => {
+    // Two rows of tools in a 140px book, on a phone.
+    const toolbar = { left: 135, top: 17.5, right: 465, bottom: 127.5 };
+    const book = { left: 0, top: 0, right: 600, bottom: 140 };
+    expect(getMorePanelBox(toolbar, book, 'down', 1, 45, 12.5)).toMatchObject({
+      top: 140 - 12.5 - 61,
+      height: 45 + 16,
+    });
+    expect(getMorePanelBox(toolbar, book, 'up', 1, 45, 12.5)).toMatchObject({
+      top: 12.5,
+      height: 45 + 16,
+    });
+  });
+
+  test('scrolls past the toolbar where one row fits, and covers it where none does', () => {
+    const toolbar = { left: 40, top: 74 };
+    const book = (bottom: number) => ({ left: 0, top: 0, right: 600, bottom });
+    // 58px below: a row, and the top of the next one.
+    expect(place(toolbar, 'down', 5, book(194))).toMatchObject({ top: 126, height: 58 });
+    // 44px on either side: a row and the panel's top edge. Then a pixel less.
+    const higher = { left: 40, top: 62 };
+    expect(place(higher, 'down', 5, book(168))).toMatchObject({ top: 114, height: 8 + ROW });
+    expect(place({ ...higher, top: 61 }, 'down', 5, book(166))).toMatchObject({ height: 124 });
+  });
+
+  test.each([1, 5, 16])('never leaves a short book, and shows a whole row (%i tools)', (count) => {
+    for (let bottom = 90; bottom <= 400; bottom += 10) {
+      const book = { left: 0, top: 0, right: 600, bottom };
+      for (let top = PADDING; top + 44 <= bottom - PADDING; top += 5) {
+        for (const dir of ['up', 'down'] as const) {
+          const box = place({ left: 40, top }, dir, count, book);
+          const at = `${dir} of ${top} in ${bottom}`;
+          expect(box.top, at).toBeGreaterThanOrEqual(PADDING);
+          expect(box.top + box.height, at).toBeLessThanOrEqual(bottom - PADDING);
+          expect(box.height, at).toBeGreaterThanOrEqual(8 + ROW);
+        }
+      }
+    }
+  });
+
+  test('opens beside a vertical toolbar, in one column where two do not fit', () => {
+    const toolbar = { left: 500, top: 200, width: 44, height: 220 };
+    expect(place(toolbar, 'left')).toMatchObject({ left: 500 - 8 - 360, width: 360, columns: 2 });
+    expect(place(toolbar, 'right')).toMatchObject({ left: 552, width: 360, columns: 2 });
+    const narrow = { left: 0, top: 0, right: 390, bottom: 844 };
+    expect(place({ ...toolbar, left: 240 }, 'left', 8, narrow)).toMatchObject({
+      left: PADDING,
+      width: 240 - 8 - PADDING,
+      columns: 1,
+    });
+  });
+
+  test('opens above or below a vertical toolbar with no room beside it', () => {
+    const narrow = { left: 0, top: 0, right: 390, bottom: 844 };
+    const toolbar = { left: 150, top: 400, width: 44, height: 220 };
+    expect(place(toolbar, 'left', 8, narrow)).toMatchObject({ top: 400 - 8 - 160, width: 360 });
+  });
+
+  test('gives a single tool one narrow column', () => {
+    expect(place({ left: 440, top: 100 }, 'down', 1)).toMatchObject({
+      columns: 1,
+      width: 196,
+      height: ROW + 16,
+    });
   });
 });

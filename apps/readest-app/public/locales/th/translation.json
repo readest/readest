@@ -1618,7 +1618,6 @@
   "Share text after selection": "แชร์ข้อความหลังการเลือก",
   "Customize Toolbar": "ปรับแต่งแถบเครื่องมือ",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "ลากเครื่องมือระหว่างแถวเพื่อแสดงหรือซ่อน และจัดเรียงแถบเครื่องมือใหม่ คุณยังสามารถแตะเครื่องมือเพื่อย้ายได้",
-  "In toolbar": "ในแถบเครื่องมือ",
   "Available": "พร้อมใช้งาน",
   "All tools are in the toolbar.": "เครื่องมือทั้งหมดอยู่ในแถบเครื่องมือแล้ว",
   "Add all": "เพิ่มทั้งหมด",
@@ -3287,5 +3286,6 @@
   "Advance One Page": "ไปข้างหน้าหนึ่งหน้า",
   "Go Back One Page": "ย้อนกลับหนึ่งหน้า",
   "Pen": "ปากกา",
-  "Marker": "ปากกาเน้นข้อความ"
+  "Marker": "ปากกาเน้นข้อความ",
+  "Toolbar": "แถบเครื่องมือ"
 }

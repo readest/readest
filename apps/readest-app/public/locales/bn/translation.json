@@ -1653,7 +1653,6 @@
   "Share text after selection": "নির্বাচনের পর টেক্সট শেয়ার করুন",
   "Customize Toolbar": "টুলবার কাস্টমাইজ করুন",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "সারিগুলোর মধ্যে টুল টেনে এনে সেগুলো দেখান বা লুকান এবং টুলবার পুনর্বিন্যাস করুন। আপনি কোনো টুল সরাতে সেটিতে ট্যাপও করতে পারেন।",
-  "In toolbar": "টুলবারে",
   "Available": "উপলব্ধ",
   "All tools are in the toolbar.": "সব টুল টুলবারে রয়েছে।",
   "Add all": "সব যোগ করুন",
@@ -3371,5 +3370,6 @@
   "Advance One Page": "এক পৃষ্ঠা এগিয়ে যান",
   "Go Back One Page": "এক পৃষ্ঠা পিছিয়ে যান",
   "Pen": "কলম",
-  "Marker": "মার্কার"
+  "Marker": "মার্কার",
+  "Toolbar": "টুলবার"
 }

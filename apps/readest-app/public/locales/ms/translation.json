@@ -1618,7 +1618,6 @@
   "Share text after selection": "Kongsi teks selepas pemilihan",
   "Customize Toolbar": "Sesuaikan Bar Alat",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Seret alat antara baris untuk menunjukkan atau menyembunyikannya dan menyusun semula bar alat. Anda juga boleh mengetik alat untuk mengalihkannya.",
-  "In toolbar": "Dalam bar alat",
   "Available": "Tersedia",
   "All tools are in the toolbar.": "Semua alat berada dalam bar alat.",
   "Add all": "Tambah semua",
@@ -3287,5 +3286,6 @@
   "Advance One Page": "Maju satu halaman",
   "Go Back One Page": "Undur satu halaman",
   "Pen": "Pen",
-  "Marker": "Penanda"
+  "Marker": "Penanda",
+  "Toolbar": "Bar alat"
 }

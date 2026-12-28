@@ -1633,7 +1633,6 @@
   "Share text after selection": "選取後分享文字",
   "Customize Toolbar": "自訂工具列",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "在兩列之間拖曳工具即可顯示或隱藏它們並重新排列工具列。你也可以輕觸某個工具來移動它。",
-  "In toolbar": "工具列中",
   "Available": "可用",
   "All tools are in the toolbar.": "所有工具都在工具列中。",
   "Add all": "全部新增",
@@ -3287,5 +3286,6 @@
   "Advance One Page": "前進一頁（單頁）",
   "Go Back One Page": "後退一頁（單頁）",
   "Pen": "筆",
-  "Marker": "螢光筆"
+  "Marker": "螢光筆",
+  "Toolbar": "工具列"
 }

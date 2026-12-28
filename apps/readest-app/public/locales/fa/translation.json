@@ -1653,7 +1653,6 @@
   "Share text after selection": "اشتراک‌گذاری متن پس از انتخاب",
   "Customize Toolbar": "سفارشی‌سازی نوار ابزار",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "ابزارها را بین ردیف‌ها بکشید تا آن‌ها را نمایش داده یا پنهان کنید و ترتیب نوار ابزار را تغییر دهید. همچنین می‌توانید برای جابه‌جایی یک ابزار روی آن ضربه بزنید.",
-  "In toolbar": "در نوار ابزار",
   "Available": "در دسترس",
   "All tools are in the toolbar.": "همهٔ ابزارها در نوار ابزار هستند.",
   "Add all": "افزودن همه",
@@ -3371,5 +3370,6 @@
   "Advance One Page": "یک صفحه به جلو",
   "Go Back One Page": "یک صفحه به عقب",
   "Pen": "قلم",
-  "Marker": "ماژیک"
+  "Marker": "ماژیک",
+  "Toolbar": "نوار ابزار"
 }

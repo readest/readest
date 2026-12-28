@@ -1653,7 +1653,6 @@
   "Share text after selection": "Dela text efter markering",
   "Customize Toolbar": "Anpassa verktygsfältet",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Dra verktyg mellan raderna för att visa eller dölja dem och ändra ordningen i verktygsfältet. Du kan även trycka på ett verktyg för att flytta det.",
-  "In toolbar": "I verktygsfältet",
   "Available": "Tillgängliga",
   "All tools are in the toolbar.": "Alla verktyg finns i verktygsfältet.",
   "Add all": "Lägg till alla",
@@ -3371,5 +3370,6 @@
   "Advance One Page": "En sida framåt",
   "Go Back One Page": "En sida bakåt",
   "Pen": "Penna",
-  "Marker": "Märkpenna"
+  "Marker": "Märkpenna",
+  "Toolbar": "Verktygsfält"
 }
