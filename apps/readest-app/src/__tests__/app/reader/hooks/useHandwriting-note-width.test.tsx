@@ -86,9 +86,9 @@ afterEach(() => {
   h.frame = { limit: 800, unit: 20 };
 });
 
-/** Five words of a margin note, and the note selected. */
-const selectNote = async () => {
-  const words = [0, 2, 4, 6, 8].map((x, i) => ({
+/** The words of a margin note, five in a row or placed otherwise, and the note selected. */
+const selectNote = async (places: [number, number][] = [0, 2, 4, 6, 8].map((x) => [x, 0])) => {
+  const words = places.map(([x, y], i) => ({
     ...{
       id: `s${i}`,
       color: '#000',
@@ -98,9 +98,9 @@ const selectNote = async () => {
       anchor: 'epubcfi(/6/4!/4/2/1:3)',
     },
     points: [
-      [6 + x, 0.2],
-      [6.5 + x, 0.8],
-      [7 + x, 0.2],
+      [6 + x, y + 0.2],
+      [6.5 + x, y + 0.8],
+      [7 + x, y + 0.2],
     ],
   }));
   const note = { id: 'ink-1', type: 'ink', cfi: 'epubcfi(/6/4!/4/2)', note: '', ink: words };
@@ -179,6 +179,29 @@ describe('the width of a margin note', () => {
     expect(result.current.selection?.ids).toHaveLength(5);
     const { noteWidth } = result.current;
     expect(noteWidth).toEqual(width && { ...width, value: noteWidth?.value });
+  });
+
+  // As when the device is turned: the handle goes, so the drag cannot end. A
+  // note that fits the margin as it was written does not fold there.
+  it('goes back when the margin gets too narrow in the middle of dragging it', async () => {
+    h.frame = { limit: 800, unit: 12 };
+    const rows = [0, 1.5].flatMap((y) => [0, 2, 4].map((x): [number, number] => [x, y]));
+    const hook = await selectNote(rows);
+    const before = widthOf(hook);
+    act(() => hook.result.current.setNoteWidth(200, false));
+    expect(widthOf(hook), 'its rows join').toBeGreaterThan(before);
+
+    const layOut = async (margin: number) => {
+      h.frame = { limit: 500 + margin, unit: 12 };
+      document.querySelector('foliate-view > div')!.dispatchEvent(new Event('scroll'));
+      await settle();
+    };
+    await layOut(90);
+    expect(hook.result.current.selection?.ids).toHaveLength(6);
+    expect(hook.result.current.noteWidth).toBeNull();
+    await layOut(300);
+    expect(widthOf(hook)).toBe(before);
+    expect((h.config.booknotes[0] as BookNote).inkMeta).toEqual({});
   });
 
   it('goes back when drawing ends in the middle of dragging it', async () => {

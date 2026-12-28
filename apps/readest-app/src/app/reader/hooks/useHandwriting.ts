@@ -615,9 +615,6 @@ export function useHandwriting(bookKey: string) {
     setSelectedIds([]);
   }, [erasing, selecting, isFolded, placedNotes]);
 
-  // A width being dragged goes with its handle, which hides with the selection.
-  useEffect(() => setDraftWrap(null), [enabled, selectedIds]);
-
   const refreshObstructions = useCallback(() => serviceRef.current?.refreshObstructions(), []);
 
   /** Persist the tool choice globally, matching how highlight colors persist. */
@@ -689,6 +686,10 @@ export function useHandwriting(bookKey: string) {
           min: MIN_NOTE_WIDTH,
         }
       : null;
+  // A width being dragged goes with its handle, which hides with the selection
+  // or when a turned device leaves the margin too narrow.
+  const resizable = !!noteWidth;
+  useEffect(() => setDraftWrap(null), [enabled, selectedIds, resizable]);
   /** Sets the selected note's width (CSS px); it is saved once the drag ends. */
   const setNoteWidth = (px: number, done: boolean) => {
     if (!selectedNote || !noteWidth) return;
