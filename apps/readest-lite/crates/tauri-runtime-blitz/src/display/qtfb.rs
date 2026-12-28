@@ -24,6 +24,7 @@ const SOCKET: &str = "/tmp/qtfb.sock";
 const UPDATE: u8 = 1;
 const CUSTOM_INITIALIZE: u8 = 2;
 const USER_INPUT: u8 = 4;
+const REQUEST_FULL_REFRESH: u8 = 6;
 
 /// 32 bits per pixel, R G B A in memory.
 const RGBA8888: u8 = 2;
@@ -59,6 +60,7 @@ pub(super) struct Qtfb {
     socket: OwnedFd,
     pixels: Mutex<MmapMut>,
     w: usize,
+    h: usize,
 }
 
 impl Qtfb {
@@ -106,7 +108,15 @@ impl Qtfb {
         }
         let input = socket.try_clone()?;
         let pixels = Mutex::new(pixels);
-        Ok((Self { socket, pixels, w }, input))
+        Ok((
+            Self {
+                socket,
+                pixels,
+                w,
+                h,
+            },
+            input,
+        ))
     }
 
     /// Copies a box of `rows` (the window's pixels) to AppLoad and has it refreshed.
@@ -122,6 +132,25 @@ impl Qtfb {
             &message(UPDATE, &[UPDATE_PARTIAL, x, y, w, h]),
         )?;
         Ok(())
+    }
+}
+
+/// E-ink keeps a shadow of what it showed until a full refresh, and AppLoad asks for none when a
+/// window goes: the library's covers stayed on the tablet's own screens. So the window turns white and
+/// is refreshed whole before it goes. A refresh asked for before the white is on the screen comes too
+/// early, and AppLoad drops one with its window: hence the waits, as long as timj91's port for the
+/// reMarkable found them to take on a Paper Pro.
+impl Drop for Qtfb {
+    fn drop(&mut self) {
+        self.pixels.lock().unwrap().fill(0xff);
+        let all = [UPDATE_PARTIAL, 0, 0, self.w as i32, self.h as i32];
+        for (kind, ints, ms) in [(UPDATE, &all[..], 400), (REQUEST_FULL_REFRESH, &[], 1200)] {
+            // it fails once AppLoad has closed the window
+            if send(&self.socket, &message(kind, ints)).is_err() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(ms));
+        }
     }
 }
 
@@ -367,8 +396,8 @@ mod tests {
         assert_eq!(m[20..24], 40i32.to_ne_bytes());
     }
 
-    #[test]
-    fn a_window_shows_the_box_that_changed_and_passes_its_input_on() {
+    /// A window of 4 by 3 pixels with its input, AppLoad's end of the socket, and its shared memory.
+    fn window(number: i32) -> (Qtfb, OwnedFd, OwnedFd, String) {
         let (app, appload) = unsafe {
             let mut fds = [0; 2];
             assert_eq!(
@@ -377,7 +406,6 @@ mod tests {
             );
             fds.map(|fd| OwnedFd::from_raw_fd(fd)).into()
         };
-        let number = std::process::id() as i32;
         let shm = format!("/dev/shm/qtfb_{number}");
         std::fs::write(&shm, [255; 4 * 3 * 4]).unwrap();
         // AppLoad's answer waits in the socket for the app's first message
@@ -387,7 +415,13 @@ mod tests {
         assert_eq!(recv(&appload, &mut m).unwrap(), 24);
         assert_eq!(m, initialize(7, 4, 3));
         let (window, input) = opened.unwrap();
+        (window, input, appload, shm)
+    }
 
+    #[test]
+    fn a_window_shows_the_box_that_changed_and_passes_its_input_on() {
+        let (window, input, appload, shm) = window(std::process::id() as i32);
+        let mut m = [0; 24];
         window.put(&[9; 4 * 3 * 4], (1, 1, 3, 2)).unwrap();
         recv(&appload, &mut m).unwrap();
         let update = [4, 8, 12, 16, 20].map(|o| int(&m, o));
@@ -417,6 +451,26 @@ mod tests {
                 Input::Close
             ]
         );
+    }
+
+    // Without a full refresh of the white window, the library's covers stay as a shadow on the
+    // tablet's own screens.
+    #[test]
+    fn a_window_that_closes_goes_white_and_is_refreshed_whole() {
+        let (window, input, appload, shm) = window(-(std::process::id() as i32));
+        window.put(&[9; 4 * 3 * 4], (0, 0, 4, 3)).unwrap();
+        drop(window);
+        drop(input);
+        let shown = std::fs::read(&shm).unwrap();
+        std::fs::remove_file(&shm).unwrap();
+        assert_eq!(shown, [255; 4 * 3 * 4]);
+        let mut sent = Vec::new();
+        let mut m = [0; 24];
+        while recv(&appload, &mut m).unwrap() > 0 {
+            sent.push((m[0], [4, 8, 12, 16, 20].map(|o| int(&m, o))));
+        }
+        let all = (1, [1, 0, 0, 4, 3]);
+        assert_eq!(sent, [all, all, (6, [0; 5])]);
     }
 
     /// Not an input: two seconds pass.
