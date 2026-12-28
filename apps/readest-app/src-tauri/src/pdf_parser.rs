@@ -144,28 +144,34 @@ fn decode_xmp_stream(raw_stream: PdfStream, resolver: &impl Resolve) -> Option<V
     decode_xmp(&raw, stream.get_filters())
 }
 
-fn validate_trailer(source: &mut File) -> Result<(), String> {
+fn validate_trailer(source: &mut (impl Read + Seek)) -> Result<(), String> {
     let file_len = source
-        .metadata()
-        .map_err(|e| format!("read PDF metadata failed: {e}"))?
-        .len();
-    let start = file_len.saturating_sub(MAX_TRAILER_SEARCH_BYTES);
-    source
-        .seek(SeekFrom::Start(start))
+        .seek(SeekFrom::End(0))
         .map_err(|e| format!("seek PDF trailer failed: {e}"))?;
-    let mut trailer = Vec::with_capacity((file_len - start) as usize);
-    source
-        .read_to_end(&mut trailer)
-        .map_err(|e| format!("read PDF trailer failed: {e}"))?;
-    if !trailer
-        .windows(b"startxref".len())
-        .any(|window| window == b"startxref")
-    {
-        return Err(
-            "parse PDF metadata failed: startxref is missing from the bounded trailer".into(),
-        );
+    // Most PDFs have startxref near the end. Keep the wider
+    // search for files with trailing data or a marker split across the cut.
+    let mut trailer = Vec::new();
+    for limit in [4096, MAX_TRAILER_SEARCH_BYTES] {
+        let len = file_len.min(limit);
+        if len == trailer.len() as u64 {
+            break;
+        }
+        source
+            .seek(SeekFrom::Start(file_len - len))
+            .map_err(|e| format!("seek PDF trailer failed: {e}"))?;
+        trailer.resize(len as usize, 0);
+        source
+            .read_exact(&mut trailer)
+            .map_err(|e| format!("read PDF trailer failed: {e}"))?;
+        if trailer
+            .windows(b"startxref".len())
+            .rev()
+            .any(|w| w == b"startxref")
+        {
+            return Ok(());
+        }
     }
-    Ok(())
+    Err("parse PDF metadata failed: startxref is missing from the bounded trailer".into())
 }
 
 #[cfg(test)]
@@ -223,7 +229,7 @@ mod tests {
     use flate2::{write::ZlibEncoder, Compression};
     use std::{
         fs::{remove_file, OpenOptions},
-        io::Write,
+        io::{Cursor, Write},
         time::{SystemTime, UNIX_EPOCH},
     };
 
@@ -276,6 +282,59 @@ mod tests {
         let stream = Stream::from_compressed((), vec![b'x'; MAX_XMP_BYTES + 1], Vec::new());
         let raw_stream = stream.to_pdf_stream(&mut pdf::object::NoUpdate).unwrap();
         assert!(decode_xmp_stream(raw_stream, &pdf::object::NoResolve).is_none());
+    }
+
+    struct CountingReader<R> {
+        inner: R,
+        bytes_read: usize,
+    }
+
+    impl<R: Read> Read for CountingReader<R> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let read = self.inner.read(buf)?;
+            self.bytes_read += read;
+            Ok(read)
+        }
+    }
+
+    impl<R: Seek> Seek for CountingReader<R> {
+        fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(pos)
+        }
+    }
+
+    #[test]
+    fn reads_only_the_last_4_kib_when_startxref_is_near_the_end() {
+        let fixture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../src/__tests__/fixtures/data/sample-alice.pdf"
+        );
+        let mut source = CountingReader {
+            inner: File::open(fixture).unwrap(),
+            bytes_read: 0,
+        };
+
+        validate_trailer(&mut source).unwrap();
+
+        assert_eq!(source.bytes_read, 4096);
+    }
+
+    #[test]
+    fn finds_startxref_anywhere_in_the_last_1_mib() {
+        let limit = MAX_TRAILER_SEARCH_BYTES as usize;
+        // Bytes from the start of the marker to the end of the file.
+        let validate = |distance: usize| {
+            let mut pdf = vec![b' '; limit + 100];
+            let start = pdf.len() - distance;
+            pdf[start..start + 9].copy_from_slice(b"startxref");
+            validate_trailer(&mut Cursor::new(pdf))
+        };
+
+        // 4097 to 4104 split the marker across the start of the first read.
+        for distance in (4096..=4105).chain([9, 100_000, limit]) {
+            assert!(validate(distance).is_ok(), "{distance} bytes from the end");
+        }
+        assert!(validate(limit + 1).is_err());
     }
 
     #[test]
