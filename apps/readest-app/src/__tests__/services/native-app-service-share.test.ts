@@ -508,6 +508,8 @@ describe.each(['android', 'ios'] as const)('copies of picked files on %s', (os) 
     '/tmp/app-cache/thumbnail.png',
     '/tmp/app-cache/tts-0b3e7a52-9c1d-4f6e-8a7b-1c2d3e4f5a6b.mp3',
     '/tmp/app-cache/0b3e7a52.zip',
+    // A large file on its way to where it belongs (writeThroughChannel).
+    '/tmp/app-cache/1c4f8b63-0d2e-4a7f-9b8c-2d3e4f5a6b7c.part',
   ];
   const pick = os === 'ios' ? 'file:///private/Book.epub' : 'content://com.example/Book.epub';
   let listCache: () => Promise<{ path: string; size: number }[]>;
@@ -528,10 +530,8 @@ describe.each(['android', 'ios'] as const)('copies of picked files on %s', (os) 
     const service = await loadServiceWithOS(os);
     await service.init();
 
-    await vi.waitFor(() => expect(removed()).toContain(leftover));
-    expect(removed()).not.toEqual(
-      expect.arrayContaining([expect.stringMatching(/thumb|tts|52\.zip/)]),
-    );
+    const fromCache = () => removed().filter((path) => String(path).startsWith('/tmp/app-cache/'));
+    await vi.waitFor(() => expect(fromCache()).toEqual([leftover]));
   });
 
   test('are made only once the old ones are gone', async () => {

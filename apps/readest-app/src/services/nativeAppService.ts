@@ -103,8 +103,9 @@ const PICKED_FILES_DIR = 'picked-files';
 // it runs once per launch, and picks are copied only after it.
 let stalePicksRemoval: Promise<void> | undefined;
 
-// The names `openFile` gives its copies of picked files in the cache.
-const PICKED_COPY_NAME = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(\..*)?$/;
+// The names `openFile` gives its copies of picked files in the cache. A `.part`
+// is a file `writeThroughChannel` may still be writing.
+const PICKED_COPY_NAME = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(?!\.part$)(\..*)?$/;
 // Removes those an earlier launch left there, once per launch as above.
 let staleCopiesRemoval: Promise<void> | undefined;
 const removeStaleCopies = async (cacheDir: string) => {
