@@ -1,10 +1,10 @@
+import { v4 as uuidv4 } from 'uuid';
 import type { LanguageModel } from 'ai';
 import { getAIFetch } from '@/services/ai/utils/httpFetch';
 import { getPromptTemplate } from '@/store/customTranslatorStore';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { fillPlaceholders, withExtraBody } from '@/utils/extraBody';
 import { md5Fingerprint } from '@/utils/md5';
-import { randomMd5 } from '@/utils/misc';
 import type { CustomTranslator } from '@/types/translation';
 import type { OnDeviceLLMFormat } from '@/utils/bridge';
 import { ErrorCodes, TranslationContext, TranslationProvider } from '../types';
@@ -141,7 +141,7 @@ export const generateChatText = async (
 ): Promise<string> => {
   if (config.type === 'apple-intelligence') return generateOnDeviceText(config, options);
   const [{ generateText, streamText }] = await loadSDK();
-  const { json, session = randomMd5(), format: _format, onText, onProgress, ...settings } = options;
+  const { json, session = uuidv4(), format: _format, onText, onProgress, ...settings } = options;
   const run = async (thinkingOff: boolean, jsonMode: boolean) => {
     const model = await createChatModel(
       config,
@@ -218,7 +218,7 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
   const chats = new Map<string, Chat>();
   const chatOf = (system: string, context?: TranslationContext) => {
     const key = JSON.stringify([system, context?.bookTitle, context?.bookAuthor]);
-    const chat = chats.get(key) ?? { system, session: randomMd5() };
+    const chat = chats.get(key) ?? { system, session: uuidv4() };
     chats.set(key, chat);
     return chat;
   };

@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
 import { PiSpinner, PiArrowsClockwise } from 'react-icons/pi';
+import { v4 as uuidv4 } from 'uuid';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
@@ -13,7 +14,6 @@ import { getOnDeviceLLMStatus } from '@/utils/bridge';
 import { fetchOpenRouterModels } from '@/services/ai/providers/OpenRouterProvider';
 import type { CustomTranslator, CustomTranslatorType } from '@/types/translation';
 import { fillPlaceholders } from '@/utils/extraBody';
-import { randomMd5 } from '@/utils/misc';
 import {
   BoxedList,
   SettingLabel,
@@ -112,7 +112,7 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
         draft.baseUrl ?? '',
         draft.apiKey ?? '',
         undefined,
-        fillPlaceholders(options.customHeaders, { session: randomMd5() }),
+        fillPlaceholders(options.customHeaders, { session: uuidv4() }),
       );
       setModels(list.map((m) => m.id));
     } catch (err) {

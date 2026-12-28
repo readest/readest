@@ -73,7 +73,7 @@ describe('custom headers of an AI service', () => {
 
 describe('{{session}}', () => {
   const customHeaders = { 'x-session': 'id-{{session}}' };
-  const ID = /^id-[0-9a-f]{32}$/;
+  const ID = /^id-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
   it('stays the same through one book, with its one-by-one retries', async () => {
     // Two texts answered as one: each is asked again on its own.
