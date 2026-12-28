@@ -1,6 +1,9 @@
 import { XRay, xrayKey } from './snapshot';
 import type { XRayData, XRayEntity } from './types';
 
+export const sameBookHashes = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((hash, i) => hash === b[i]);
+
 /**
  * What the earlier books of a series tell of their names (#8242): entries and
  * relationships, without the quotes and events, which point into those books.

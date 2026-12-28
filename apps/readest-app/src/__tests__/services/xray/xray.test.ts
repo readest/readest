@@ -63,6 +63,11 @@ vi.mock('@/store/readerStore', () => ({
   },
 }));
 
+import { HlcGenerator } from '@/libs/crdt';
+import { createBookshelf, defaultBookshelves } from '@/services/bookshelves/definitions';
+import { applyBookshelfDraft } from '@/services/bookshelves/state';
+import { useLibraryStore } from '@/store/libraryStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { migrate } from '@/services/database/migrate';
 import { getMigrations } from '@/services/database/migrations';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
@@ -942,10 +947,42 @@ describe('updateXRay', () => {
     h.location = pageAt(4);
     h.generateChatText.mockResolvedValue(reply(entity('Alice', 'Alice was beginning')));
     await updateXRay(BOOK);
-    const shared = () => getDisplayXRay('other-1', ['hash']);
+    const { settings } = useSettingsStore.getState();
+    const { visibleLibrary } = useLibraryStore.getState();
+    onTestFinished(() => {
+      useSettingsStore.setState({ settings });
+      useLibraryStore.setState({ visibleLibrary });
+    });
+    const base = defaultBookshelves({});
+    const shelf = { ...createBookshelf('Carroll'), shareXRay: true };
+    const clock = new HlcGenerator('test');
+    const { state } = applyBookshelfDraft({ rows: {} }, base, [...base, shelf], {
+      userId: '',
+      deviceId: 'test',
+      next: () => clock.next(),
+    });
+    useSettingsStore.setState({ settings: { ...settings, bookshelves: state } });
+    const alice = {
+      hash: 'hash',
+      format: 'EPUB' as const,
+      title: 'Alice in Wonderland',
+      author: 'Lewis Carroll',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const other = { ...alice, hash: 'other', title: 'Through the Looking-Glass' };
+    useLibraryStore.setState({ visibleLibrary: [alice, other] });
+    const shared = () => getDisplayXRay('other-1');
     expect(await shared()).toBeNull();
     h.spoilerFree = false;
     expect((await shared())?.find('Alice')?.quotes).toEqual([]);
+    const unchanged = shared();
+    useLibraryStore.setState({ visibleLibrary: [other, { ...alice, updatedAt: 2 }] });
+    expect((await unchanged)?.find('Alice')?.quotes).toEqual([]);
+    const removed = shared();
+    useLibraryStore.setState({ visibleLibrary: [other] });
+    expect(await removed).toBeNull();
+    useLibraryStore.setState({ visibleLibrary: [alice, other] });
     const pending = shared();
     expect(await getDisplayXRay('other-1', [])).toBeNull();
     expect(await pending).toBeNull();

@@ -37,7 +37,7 @@ import {
   replaceXRay,
   saveXRayBatch,
 } from './store';
-import { seriesXRay, withSeries } from './series';
+import { sameBookHashes, seriesXRay, withSeries } from './series';
 import type { XRay } from './snapshot';
 import { estimateTokens } from './tokens';
 
@@ -184,12 +184,7 @@ export const getShelfXRay = (bookKey: string, hashes: string[]) => {
   if (!useReaderStore.getState().viewStates[bookKey]) return Promise.resolve(null);
   getTabs();
   const previous = shelves.get(bookKey);
-  if (
-    previous &&
-    previous.hashes.length === hashes.length &&
-    hashes.every((hash, i) => previous.hashes[i] === hash)
-  )
-    return previous.xray;
+  if (previous && sameBookHashes(previous.hashes, hashes)) return previous.xray;
   const xray = environmentConfig.getAppService().then((app) => readShelfXRay(app, hashes));
   previous?.unsubscribe();
   const stopReader = useReaderStore.subscribe(({ viewStates }) => {
@@ -233,7 +228,7 @@ const getSeriesXRay = (bookKey: string): Promise<XRay | null> => {
   const hashes = earlierInSeries(bookKey);
   if (!hashes.length) return Promise.resolve(null);
   getTabs();
-  if (series?.hashes.join('\n') !== hashes.join('\n')) {
+  if (!series || !sameBookHashes(series.hashes, hashes)) {
     const xray = environmentConfig.getAppService().then(async (appService) => {
       const books = await Promise.all(hashes.map((hash) => readXRay(appService, hash)));
       return books.some((batches) => batches.length) ? seriesXRay(books) : null;

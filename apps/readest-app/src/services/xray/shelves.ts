@@ -9,7 +9,7 @@ import { getBookProgress } from '@/store/readerProgressStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { BookshelfDefinition, BookshelfState } from '@/types/bookshelf';
-import { withSeries } from './series';
+import { sameBookHashes, withSeries } from './series';
 import {
   forgetShelfXRay,
   getBookXRay,
@@ -54,7 +54,8 @@ const displayed = new WeakMap<XRay, { own: XRay; result: XRay }>();
 
 export const getDisplayXRay = async (bookKey: string, peers?: string[]) => {
   const spoilerFree = isXRaySpoilerFree(bookKey);
-  const hashes = spoilerFree ? [] : (peers ?? xrayShelfBooks(bookKey.split('-')[0]!));
+  const currentPeers = () => xrayShelfBooks(bookKey.split('-')[0]!);
+  const hashes = spoilerFree ? [] : (peers ?? currentPeers());
   if (!hashes.length || !getBookProgress(bookKey)?.location) {
     forgetShelfXRay(bookKey);
     const own = await getBookXRay(bookKey);
@@ -76,7 +77,8 @@ export const getDisplayXRay = async (bookKey: string, peers?: string[]) => {
   if (
     !shelf ||
     settings !== useSettingsStore.getState().settings.bookshelves ||
-    library !== useLibraryStore.getState().visibleLibrary
+    (library !== useLibraryStore.getState().visibleLibrary &&
+      !sameBookHashes(hashes, currentPeers()))
   )
     return own;
   if (!own) return shelf;

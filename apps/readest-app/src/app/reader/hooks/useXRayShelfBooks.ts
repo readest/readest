@@ -1,8 +1,10 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { useBookshelfDate } from '@/hooks/useBookshelfDate';
+import { sameBookHashes } from '@/services/xray/series';
 import { xrayShelfBooks, xrayShelfSources } from '@/services/xray/shelves';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import type { Book } from '@/types/book';
 
 const noSubscription = () => () => {};
 const noSnapshot = () => undefined;
@@ -23,8 +25,14 @@ export const useXRayShelfBooks = (bookKey: string, enabled: boolean) => {
     noSnapshot,
   );
   const today = useBookshelfDate(shelves);
-  return useMemo(
-    () => (library ? xrayShelfBooks(bookKey.split('-')[0]!, shelves, library, today) : []),
-    [bookKey, shelves, library, today],
-  );
+  const selectPeers = useMemo(() => {
+    const hash = bookKey.split('-')[0]!;
+    let peers: string[] = [];
+    return (books: Book[]) => {
+      const next = xrayShelfBooks(hash, shelves, books, today);
+      if (!sameBookHashes(peers, next)) peers = next;
+      return peers;
+    };
+  }, [bookKey, shelves, today]);
+  return useMemo(() => (library ? selectPeers(library) : []), [library, selectPeers]);
 };
