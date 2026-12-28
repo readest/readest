@@ -144,10 +144,15 @@ fn a_finger_that_slides_leaves_a_highlighted_selection() {
             };
             doc.handle_ui_event(UiEvent::PointerMove(p));
         }
+        assert_eq!(redraws(), before, "{style}");
         doc.handle_ui_event(finger(20.0, 25.0, false));
         assert_eq!(doc.take_js_errors(), Vec::<String>::new());
         assert_eq!(doc.inner().get_selected_text(), selected, "{style}");
-        assert_eq!(redraws(), before, "{style}");
+        // The lift of a slide that pans starts a glide, which asks for one, if the clock counted
+        // it as quick.
+        if !style.is_empty() {
+            assert_eq!(redraws(), before, "{style}, lifted");
+        }
     }
 }
 

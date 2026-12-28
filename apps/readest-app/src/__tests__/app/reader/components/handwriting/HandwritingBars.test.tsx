@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PiSelectionAll, PiSelectionAllFill } from 'react-icons/pi';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -10,10 +11,12 @@ import {
   HandwritingTools,
   insideDrawingBars,
 } from '@/app/reader/components/handwriting/HandwritingBars';
+import languages from '../../../../../../i18n-langs.json';
 import QuickActionMenu from '@/app/reader/components/annotator/QuickActionMenu';
 import { HANDWRITING_COLORS, MARKER_COLORS } from '@/services/handwriting/model';
+import { eventDispatcher } from '@/utils/event';
 
-const h = vi.hoisted(() => ({ scrolled: false, dispatch: vi.fn() }));
+const h = vi.hoisted(() => ({ scrolled: false, dispatch: vi.fn(), look: { isEink: false } }));
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string, params?: Record<string, string>) =>
@@ -21,20 +24,23 @@ vi.mock('@/hooks/useTranslation', () => ({
 }));
 vi.mock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: (n: number) => n }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: {} }) }));
-vi.mock('@/utils/event', () => ({
-  eventDispatcher: { dispatch: h.dispatch, onSync: () => {}, offSync: () => {} },
-}));
+vi.mock('@/utils/event', async (importOriginal) => {
+  const { eventDispatcher } = await importOriginal<typeof import('@/utils/event')>();
+  eventDispatcher.dispatch = h.dispatch;
+  return { eventDispatcher };
+});
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({ getViewSettings: () => ({ scrolled: h.scrolled }) }),
 }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({ settings: { globalViewSettings: { isEink: false } } }),
+  useSettingsStore: () => ({ settings: { globalViewSettings: h.look } }),
 }));
 
 afterEach(() => {
   cleanup();
   h.dispatch.mockClear();
   h.scrolled = false;
+  h.look = { isEink: false };
 });
 
 describe('Draw in the instant annotation tools', () => {
@@ -85,6 +91,20 @@ describe('drawing tools', () => {
     expect(props.onToggleSelect).toHaveBeenCalled();
   });
 
+  it('has the name of every tool in every language', () => {
+    render(<HandwritingTools {...toolProps()} />);
+    const names = screen
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label')!.replace(/ \d$/, ''));
+    expect(names).toContain('Marker');
+    const missing = languages.flatMap((language) => {
+      const file = readFileSync(`public/locales/${language}/translation.json`, 'utf8');
+      const translations = JSON.parse(file) as Record<string, string>;
+      return names.filter((name) => !translations[name]).map((name) => `${language}: ${name}`);
+    });
+    expect(missing).toEqual([]);
+  });
+
   it('picks a color or a width in one tap on a tablet', () => {
     const props = toolProps();
     render(<HandwritingTools {...props} />);
@@ -96,6 +116,23 @@ describe('drawing tools', () => {
     expect(widths.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
     fireEvent.click(widths[2]!);
     expect(props.onSelectWidth).toHaveBeenCalledWith(0.012);
+  });
+
+  const COLORS = Array(3).fill('Ink Color');
+  it.each([
+    ['black and white e-ink, which has no colors', { isEink: true, isColorEink: false }, ['|']],
+    ['color e-ink', { isEink: true, isColorEink: true }, ['|', ...COLORS, '|']],
+    ['a screen', { isEink: false, isColorEink: false }, ['|', ...COLORS, '|']],
+  ])('has one line between each two groups on %s', (_on, look, between) => {
+    h.look = look;
+    render(<HandwritingTools {...toolProps()} />);
+    const row = [...screen.getByRole('toolbar').children].map(
+      (part) => part.getAttribute('aria-label')?.replace(/ \d$/, '') ?? '|',
+    );
+    expect(row.slice(row.indexOf('Select') + 1)).toEqual([
+      ...between,
+      ...Array(3).fill('Pen Size'),
+    ]);
   });
 
   it('keeps the color in use at hand, whichever it is', () => {
@@ -151,6 +188,23 @@ describe('drawing tools', () => {
     const swatches = screen.getAllByRole('button', { name: 'Ink Color' });
     expect(swatches).toHaveLength(MARKER_COLORS.length);
     expect(swatches[0]!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('puts the options away on Back, and leaves the next Back to the reader', () => {
+    render(<HandwritingTools {...toolProps()} />);
+    const press = (keyName: string) => {
+      let taken = false;
+      act(() => {
+        taken = eventDispatcher.dispatchSync('native-key-down', { keyName });
+      });
+      return taken;
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Pen' }));
+    expect(press('VolumeUp')).toBe(false);
+    expect(screen.queryByRole('slider')).not.toBeNull();
+    expect(press('Back')).toBe(true);
+    expect(screen.queryByRole('slider')).toBeNull();
+    expect(press('Back')).toBe(false);
   });
 
   it('keeps the slider open while a width is chosen, and puts it away for the next stroke', () => {

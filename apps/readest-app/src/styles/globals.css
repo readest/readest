@@ -878,6 +878,18 @@
     inset: -10px;
   }
 
+  /* A maximized window ends at the edge of the screen, where the pointer stops:
+     pushed up it stays on a button, and into the corner on close (#9902). The
+     tallest header has 20px above its buttons. Close also has to cover its
+     header's padding: 16px, unless the header sets another. */
+  .window-buttons[data-maximized] .window-button::before {
+    top: -20px;
+  }
+
+  .window-buttons[data-maximized] .window-button:last-child::before {
+    inset-inline-end: calc(-1 * var(--window-edge-gap, 16px));
+  }
+
   input[type='range'].slider-input {
     -webkit-appearance: none;
     appearance: none;

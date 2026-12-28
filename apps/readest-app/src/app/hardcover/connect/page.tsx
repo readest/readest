@@ -130,6 +130,7 @@ export default function HardcoverConnectPage() {
           </button>
           {appService?.hasWindowBar && (
             <WindowButtons
+              className='[--window-edge-gap:24px]'
               headerRef={headerRef}
               showMinimize={!isTrafficLightVisible}
               showMaximize={!isTrafficLightVisible}

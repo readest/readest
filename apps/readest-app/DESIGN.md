@@ -805,6 +805,19 @@ same change: a text setting goes in `TextSettings`, which both show, and a theme
 in `AppearancePanel` and `ColorPanel`. `footer-appearance-parity.test.tsx` checks it.
 The panels may hold more, such as the screen brightness.
 
+**Sliders here are the shared `Slider`**: the soft pill, with the value or an icon in its
+knob and a small and a large end. Brightness, reading progress and the text settings look
+the same in the menu and in the panels. No thin track with a dark fill, and no round − and +
+buttons beside it: that is Material's slider, not ours. With `stepEnds`, a tap on an end
+moves one step. Two share a row only where the words at their ends have room.
+
+#### Search fields
+
+Use `SearchInput`. It has the app's round clear button instead of the browser's,
+a blue cross in Chromium, and clearing keeps the focus in the field.
+`src/__tests__/components/search-clear-button.test.ts` names any field that still
+shows the browser's button.
+
 #### Toast
 
 One surface for every type: `bg-base-100`, a `border-base-300` border, `rounded-lg`, soft
