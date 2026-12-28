@@ -661,6 +661,49 @@ describe('Scrolled strip keeps the reading position (browser)', () => {
       expect(after, 'text moved when chapter 2 loaded').toBeLessThanOrEqual(1);
     });
 
+    // The host styles a chapter once the page rests, and it is drawn some frames
+    // later: a finger can go down in between.
+    it.each([
+      ['vertical', true],
+      ['horizontal', false],
+    ])('draws an earlier %s chapter only once a finger that came late lifts', async (_, vertical) => {
+      open(vertical, vertical, 6);
+      await paginator.goTo({ index: 4, anchor: 0 });
+      await settle();
+      expect(loaded()).not.toContain(2);
+
+      let before = 0;
+      let from = 0;
+      const down = new Promise<void>((resolve) =>
+        paginator.addEventListener('load', (e) => {
+          if ((e as CustomEvent<{ index: number }>).detail.index !== 2) return;
+          before = position(4, 'p20', vertical);
+          from = scrollStart(vertical);
+          touch(4, 'touchstart');
+          resolve();
+        }),
+      );
+      touch(4, 'touchstart');
+      await follow(scrollStart(vertical), scrollStart(vertical) + 100, vertical);
+      touch(4, 'touchend');
+      await down;
+      await follow(from, from + 200, vertical);
+      // The finger rests on the page, then goes on
+      await pause(400);
+      await follow(from + 200, from + 300, vertical);
+      const moved = position(4, 'p20', vertical) - before;
+      expect(moved, 'text moved by more than the finger did').toBe(vertical ? 300 : -300);
+
+      const lifted = position(4, 'p20', vertical);
+      const size = () => viewElement(2).getBoundingClientRect()[vertical ? 'width' : 'height'];
+      const page = container().getBoundingClientRect()[vertical ? 'width' : 'height'];
+      touch(4, 'touchend');
+      await waitFor(() => size() > page * 1.5, 'chapter 2 to be drawn after the finger lifted');
+      await settle();
+      const after = Math.abs(position(4, 'p20', vertical) - lifted);
+      expect(after, 'text moved when chapter 2 was drawn').toBeLessThanOrEqual(1);
+    });
+
     // iOS sends no touch events for a finger that catches a gliding page, and
     // `scrollend` only once that finger lifts.
     it('waits for a finger that caught the page as it glided', async () => {
