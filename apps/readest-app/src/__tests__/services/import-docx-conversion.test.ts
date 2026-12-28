@@ -204,6 +204,17 @@ describe('importBook DOCX/RTF conversion', () => {
     expect(mockClose).toHaveBeenCalledTimes(1);
   });
 
+  it('discards the cache copy of a picked DOCX after converting it (#9836)', async () => {
+    const source = makeSourceDoc();
+    source.discardTemporaryCopy = vi.fn(async () => undefined);
+    service.getFs().openFile.mockResolvedValue(source);
+
+    await service.importBook('content://com.example.documents/document/42', []);
+
+    expect(source.discardTemporaryCopy).toHaveBeenCalledOnce();
+    expect(mockClose).toHaveBeenCalledBefore(vi.mocked(source.discardTemporaryCopy));
+  });
+
   it('falls back to a managed copy for in-place DOCX imports', async () => {
     const source = makeSourceDoc();
     service.getFs().openFile.mockResolvedValue(source);

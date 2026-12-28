@@ -677,6 +677,8 @@ export async function importBook(
   // the opened RemoteFile/NativeFile so we can close it right after convert
   // (and still in outer `finally` for non-TXT ClosableFile paths).
   let openedSource: ClosableFile | undefined;
+  // Outlives `openedSource`, which a conversion clears once it has read the file.
+  let pickedCopy: ClosableFile | undefined;
   let rollbackBook: Book | undefined;
   let rollbackSnapshot: Book | undefined;
   // Set on a metaHash re-key: a deletedAt row carrying the hash the row is
@@ -718,6 +720,7 @@ export async function importBook(
         const maybeClosable = fileobj as ClosableFile;
         if (typeof maybeClosable.close === 'function') {
           openedSource = maybeClosable;
+          pickedCopy = maybeClosable;
         }
         if (/\.txt$/i.test(filename)) {
           const txt2epub = new TxtToEpubConverter();
@@ -1324,6 +1327,11 @@ export async function importBook(
       try {
         await openedSource.close();
       } catch {}
+    }
+    // A picked book can still read its cover after the library copy. Only
+    // release a temporary copy we opened for this import.
+    if (typeof file === 'string' && saveBook && !transient && !inPlace) {
+      await pickedCopy?.discardTemporaryCopy?.().catch(console.warn);
     }
     // As a new task, so the caller first gets to set the book's folder and tags.
     if (finishBookImport) setTimeout(finishBookImport);
