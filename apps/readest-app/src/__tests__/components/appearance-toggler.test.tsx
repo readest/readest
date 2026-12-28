@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AppearanceToggler from '@/app/reader/components/AppearanceToggler';
+import Dialog from '@/components/Dialog';
 import Dropdown from '@/components/Dropdown';
 import { DropdownProvider } from '@/context/DropdownContext';
 import { saveViewSettings } from '@/helpers/settings';
@@ -184,6 +185,35 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
     sheet.focus();
     fireEvent.keyDown(sheet, { key: 'Escape' });
     expect(appearanceButton().getAttribute('aria-haspopup')).toBe('menu');
+    expect(document.activeElement).toBe(appearanceButton());
+  });
+
+  // Settings remembers what had the focus as it opens. More Settings is gone by then.
+  it.each([
+    ['sheet', 390],
+    ['menu', 1280],
+  ])('gets the focus back from the Settings its %s opened', (_name, width) => {
+    const SettingsStandIn = () =>
+      useSettingsStore((s) => s.isSettingsDialogOpen) ? (
+        <Dialog isOpen onClose={vi.fn()}>
+          <p>Settings</p>
+        </Dialog>
+      ) : null;
+    setWidth(width);
+    render(
+      <>
+        {toolbar()}
+        <SettingsStandIn />
+      </>,
+    );
+    appearanceButton().focus();
+    fireEvent.click(appearanceButton());
+    const more = screen.getByRole('button', { name: 'More Settings' });
+    more.focus();
+    fireEvent.click(more);
+    document.querySelector('dialog')!.focus();
+    act(() => useSettingsStore.setState({ isSettingsDialogOpen: false }));
+    expect(document.querySelector('dialog')).toBeNull();
     expect(document.activeElement).toBe(appearanceButton());
   });
 

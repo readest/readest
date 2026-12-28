@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import React, { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { FiMinus, FiPlus } from 'react-icons/fi';
 import { PiGear } from 'react-icons/pi';
 
@@ -153,7 +154,8 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
   };
 
   const handleOpenSettings = () => {
-    onClose();
+    // The Aa button has the focus back before Settings remembers where to return it.
+    flushSync(onClose);
     setSettingsDialogBookKey(bookKey);
     setRequestedPanel(isFixedLayout ? 'Theme' : 'Font');
     setSettingsDialogOpen(true);

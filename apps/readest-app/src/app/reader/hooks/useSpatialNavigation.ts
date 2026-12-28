@@ -106,10 +106,10 @@ export function useSpatialNavigation(
         e.stopPropagation();
         e.preventDefault();
       } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        const target =
-          e.key === 'ArrowDown'
-            ? document.querySelector<HTMLElement>('.footer-bar')
-            : document.querySelector<HTMLElement>('.header-bar');
+        const book = bookCellOf(container) ?? document;
+        const target = book.querySelector<HTMLElement>(
+          e.key === 'ArrowDown' ? '.footer-bar' : '.header-bar',
+        );
 
         if (target) {
           focusFirstButton(target);

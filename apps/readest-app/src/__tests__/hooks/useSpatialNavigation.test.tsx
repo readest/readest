@@ -257,6 +257,34 @@ describe('useToolbarKeyNavigation', () => {
       expect(document.activeElement).toBe(headerBtn1);
     });
 
+    it("stays in the same book's bars with two books open", async () => {
+      render(
+        <>
+          <div id='gridcell-a'>
+            <div className='header-bar'>
+              <button>Other header</button>
+            </div>
+            <div className='footer-bar'>
+              <button>Other footer</button>
+            </div>
+          </div>
+          <div id='gridcell-b'>
+            <TestHeaderFooter isVisible={true} />
+          </div>
+        </>,
+      );
+      await waitForAutoFocus();
+
+      const headerBtn1 = document.querySelector<HTMLElement>('[data-testid="header-btn-1"]')!;
+      const footerBtn1 = document.querySelector<HTMLElement>('[data-testid="footer-btn-1"]')!;
+
+      headerBtn1.focus();
+      pressKey(headerBtn1, 'ArrowDown');
+      expect(document.activeElement).toBe(footerBtn1);
+      pressKey(footerBtn1, 'ArrowUp');
+      expect(document.activeElement).toBe(headerBtn1);
+    });
+
     it('ArrowDown from header calls stopPropagation', async () => {
       render(<TestHeaderFooter isVisible={true} />);
       await waitForAutoFocus();
