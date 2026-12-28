@@ -1,31 +1,46 @@
-import { render, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
 import { readDocBg } from '@/utils/aheadMask';
 
-const { readerState, bookDataState, themeState, rendererState, viewSettings } = vi.hoisted(() => {
-  const viewSettings = { writingMode: 'auto', userStylesheet: '' };
-  return {
-    bookDataState: { bookData: { book: {} } as unknown },
-    themeState: { isDarkMode: false },
-    // The sections `renderer.getContents()` lists, when a test sets them.
-    rendererState: {
-      contents: null as { doc: Document; index: number }[] | null,
-      setStyles: vi.fn(),
-    },
-    viewSettings,
-    readerState: {
-      setProgress: vi.fn(),
-      getViewState: () => ({}),
-      getViewSettings: () => ({ ...viewSettings }),
-      setView: () => {},
-      setViewInited: () => {},
-      setViewSettings: () => {},
-    },
-  };
-});
+const { readerState, bookDataState, themeState, rendererState, viewSettings, envState, fontState } =
+  vi.hoisted(() => {
+    const viewSettings = {
+      writingMode: 'auto',
+      userStylesheet: '',
+      serifFont: 'Bitter',
+      fallbackFonts: [] as string[],
+    };
+    return {
+      envState: {} as { appService?: object },
+      fontState: {
+        folderFonts: {},
+        loadedFolderFonts: [] as object[],
+        loadFolderFonts: vi.fn(async () => {}),
+        loadCustomFonts: async () => {},
+        getLoadedFonts: () => [],
+        getAvailableFonts: () => [],
+      },
+      bookDataState: { bookData: { book: {} } as unknown },
+      themeState: { isDarkMode: false },
+      // The sections `renderer.getContents()` lists, when a test sets them.
+      rendererState: {
+        contents: null as { doc: Document; index: number }[] | null,
+        setStyles: vi.fn(),
+      },
+      viewSettings,
+      readerState: {
+        setProgress: vi.fn(),
+        getViewState: () => ({}),
+        getViewSettings: () => ({ ...viewSettings }),
+        setView: () => {},
+        setViewInited: () => {},
+        setViewSettings: () => {},
+      },
+    };
+  });
 
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: (select: (s: typeof readerState) => unknown) => select(readerState),
@@ -42,9 +57,9 @@ vi.mock('@/store/themeStore', () => ({
   useThemeStore: Object.assign(() => ({ ...themeState }), { getState: () => themeState }),
 }));
 vi.mock('@/store/customFontStore', () => ({
-  useCustomFontStore: () => ({ getLoadedFonts: () => [], getAvailableFonts: () => [] }),
+  useCustomFontStore: () => ({ ...fontState }),
 }));
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({}) }));
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => envState }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => null }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
 vi.mock('@/libs/document', async (importOriginal) => ({
@@ -120,6 +135,9 @@ vi.mock('@/app/reader/components/paragraph', () => ({ ParagraphControl: () => nu
 vi.mock('@/app/reader/components/BrightnessOverlay', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/ImageViewer', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/TableViewer', () => ({ default: () => null }));
+
+// A viewer left mounted restyles through the shared `setStyles` when its loading timer fires.
+afterEach(cleanup);
 
 // `useFoliateEvents` binds its handlers once, when the view is created, so
 // the load handler is the one from that render. A section loaded after the
@@ -206,6 +224,51 @@ it('restyles the book when its CSS changes in the settings', async () => {
   viewSettings.userStylesheet = 'p { margin: 0 }';
   rerender(<FoliateViewer {...props} />);
   expect(rendererState.setStyles).toHaveBeenCalledExactlyOnceWith('p { margin: 0 }');
+});
+
+// Fonts of the shared folders are read when a book uses them (#7461). A scan can find the font
+// after the book opened, and its file arrives later still.
+it('asks for the folder fonts it uses and mounts them in the open chapters once they are read', async () => {
+  const props = {
+    bookKey: 'test-book',
+    bookDoc: { metadata: {} },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  rendererState.setStyles.mockClear();
+  envState.appService = {};
+  const { rerender } = render(<FoliateViewer {...props} />);
+  // The book is styled once when it opens, which can take longer than binding its events.
+  await waitFor(() => expect(rendererState.setStyles).toHaveBeenCalled());
+
+  fontState.loadFolderFonts.mockClear();
+  fontState.folderFonts = { '/fonts': [{}] };
+  rerender(<FoliateViewer {...props} />);
+  viewSettings.serifFont = 'Shared Serif';
+  rerender(<FoliateViewer {...props} />);
+  viewSettings.fallbackFonts = ['Plane 2', 'Plane 3'];
+  rerender(<FoliateViewer {...props} />);
+  const asked = (families: string[]) => [
+    envState.appService,
+    expect.arrayContaining<string>(families),
+  ];
+  expect(fontState.loadFolderFonts.mock.calls).toEqual([
+    asked(['Bitter']),
+    asked(['Shared Serif']),
+    asked(['Shared Serif', 'Plane 2', 'Plane 3']),
+  ]);
+
+  const doc = document.implementation.createHTMLDocument();
+  rendererState.contents = [{ doc, index: 0 }];
+  fontState.loadedFolderFonts = [
+    { id: 'p2', name: 'Plane 2', path: '/p2.ttf', blobUrl: 'blob:p2' },
+  ];
+  rerender(<FoliateViewer {...props} />);
+  // Not in the book's styles only: a change in Settings sets those again without it.
+  expect(doc.getElementById('custom-font-p2')?.textContent).toContain('blob:p2');
+  rendererState.contents = null;
+  delete envState.appService;
 });
 
 // The paginator takes the page color off the body once the load handlers are

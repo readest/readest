@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { planGlosses } from '@/services/wordlens/planner';
 import { GlossIndex } from '@/services/wordlens/glossIndex';
 import { getRankCutoff } from '@/services/wordlens/difficulty';
@@ -203,9 +203,46 @@ describe('planGlosses vocabulary marks (#6613)', () => {
     expect(planGlosses('run ran running', withLemma, masterRunning)).toEqual([]);
   });
 
+  it('looks up no lemmas when both lists are empty (#9728)', () => {
+    const lemma = vi.fn(withLemma.lemma!);
+    const occ = planGlosses('the cryptic note', { ...withLemma, lemma }, opts({}));
+    expect(occ.map((o) => o.word)).toEqual(['cryptic']);
+    expect(lemma).not.toHaveBeenCalled();
+  });
+
   it('counts Learning words toward the occurrence cap', () => {
     const o = { ...opts({ learning: [['the', undefined]] }), maxOccurrences: 2 };
     expect(planGlosses('the the the', withLemma, o)).toHaveLength(2);
+  });
+
+  describe('in a book with soft hyphens inside its words', () => {
+    const text = 'A cryp\u00ADtic ice cre\u00ADam\u00AD';
+    // `tic` is a word too, but not one in this text.
+    const withTic: GlossSource = {
+      ...withLemma,
+      lookup: (word) => (word === 'tic' ? { rank: 9000, gloss: '抽搐' } : withLemma.lookup(word)),
+    };
+    const plan = (vocabulary: Parameters<typeof opts>[0]) =>
+      planGlosses(text, withTic, opts(vocabulary)).map((o) => {
+        expect(o.word).toBe(text.slice(o.start, o.end));
+        return [o.word, o.gloss];
+      });
+
+    it('hints the whole word, not a part of it', () => {
+      expect(plan({})).toEqual([['cryp\u00ADtic', '晦涩的']]);
+    });
+
+    it('hints a Learning phrase', () => {
+      expect(plan({ learning: [['ice cream', '冰淇淋']] })).toEqual([
+        ['cryp\u00ADtic', '晦涩的'],
+        ['ice cre\u00ADam', '冰淇淋'],
+      ]);
+    });
+
+    it.each(['cryptic', 'cryp\u00ADtic'])('knows a word saved as %j', (word) => {
+      expect(plan({ mastered: [word] })).toEqual([]);
+      expect(plan({ learning: [[word, '神秘']] })).toEqual([['cryp\u00ADtic', '神秘']]);
+    });
   });
 
   it('hints a Learning phrase as one occurrence with its saved hint (#7325)', () => {

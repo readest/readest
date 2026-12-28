@@ -223,6 +223,13 @@ struct OpState {
     /// Where the page's localStorage is kept (the webview's data directory); none keeps it in
     /// memory.
     data_dir: Option<std::path::PathBuf>,
+    /// The page's sessionStorage as it left for the next page.
+    session: std::cell::RefCell<Option<String>>,
+    /// Until when the screen keeps what it shows, whatever the page draws (web.js `__blitzHoldScreen`).
+    hold: std::cell::Cell<Option<Instant>>,
+    /// The window's fetches so far: an answer to one of a page that is gone finds no fetch of the
+    /// next page's under its number.
+    fetches: std::cell::Cell<u32>,
 }
 
 /// What the page's `fetch` number `id` gets: a response, or why it failed (a network error).
@@ -325,6 +332,11 @@ pub(crate) struct BlitzWebview {
     /// BLITZ_TAURI_EVAL=file.js, evaluated once BLITZ_TAURI_EVAL_MS (default 5000) after navigate.
     probe: Option<(Instant, String)>,
     pointers: Arc<atomic_refcell::AtomicRefCell<Vec<BlitzPointerEvent>>>,
+    lifts: Arc<Lifts>,
+    /// The screen was held (`OpState::hold`) when last asked.
+    held: bool,
+    /// The finger landed on a held screen: the page isn't told of it, nor of its lift.
+    on_held: bool,
     /// The window's visibility (shared with it): a hidden window runs its page but paints nothing,
     /// so an app with `"visible": false` shows its first frame when it calls `show()`.
     pub visible: Arc<std::sync::atomic::AtomicBool>,
@@ -352,6 +364,26 @@ fn env<T: std::str::FromStr>(k: &str, d: T) -> T {
         .unwrap_or(d)
 }
 
+/// When the finger last landed, as the display saw it, and its lifts that the page hasn't got yet:
+/// whether each came before the time of a long press (bootstrap.js's `LONG_PRESS_MS`).
+#[derive(Default)]
+struct Lifts(Mutex<(Option<Instant>, std::collections::VecDeque<bool>)>);
+
+impl Lifts {
+    fn seen(&self, down: bool, at: Instant) {
+        let (landed, waiting) = &mut *self.0.lock().unwrap();
+        if down {
+            *landed = Some(at);
+        } else {
+            waiting.push_back(landed.is_some_and(|t| at - t < Duration::from_millis(500)));
+        }
+    }
+
+    fn tap_waits(&self) -> bool {
+        self.0.lock().unwrap().1.front() == Some(&true)
+    }
+}
+
 impl BlitzWebview {
     pub fn new(init: WebviewInit) -> Self {
         // BLITZ_TAURI_SIZE=WxH device pixels (default: a Paperwhite 5 portrait), BLITZ_TAURI_SCALE. A
@@ -367,9 +399,10 @@ impl BlitzWebview {
             .map(|t| t.trim().to_owned())
             .filter(|t| !t.is_empty())
             .collect();
+        let lifts = Arc::<Lifts>::default();
         #[cfg(feature = "window")]
         let display = {
-            let (tx, webview) = (init.tx.clone(), init.id);
+            let (tx, webview, lifts) = (init.tx.clone(), init.id, lifts.clone());
             crate::display::Display::from_env(
                 w,
                 h,
@@ -385,6 +418,9 @@ impl BlitzWebview {
                             t_ms(),
                             unix_ms()
                         );
+                    }
+                    if let crate::display::Input::Pointer { down, .. } = input {
+                        lifts.seen(down, Instant::now());
                     }
                     let _ = tx.send(match input {
                         crate::display::Input::Pointer { x, y, down } => Message::Pointer {
@@ -422,6 +458,9 @@ impl BlitzWebview {
                 tx: init.tx,
                 url: init.url,
                 data_dir: init.data_dir,
+                session: Default::default(),
+                hold: Default::default(),
+                fetches: Default::default(),
             }),
             init_scripts: init.init_scripts,
             page_load: init.page_load,
@@ -452,6 +491,9 @@ impl BlitzWebview {
             next_anim: None,
             probe: None,
             pointers: Default::default(),
+            lifts,
+            held: false,
+            on_held: false,
             visible: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             #[cfg(feature = "window")]
             display,
@@ -467,6 +509,8 @@ impl BlitzWebview {
             return;
         };
         *self.url.lock().unwrap() = url.to_owned();
+        // The last page first: a Kindle has no memory for two.
+        self.doc = None;
         let html = get_sync(&self.ops.protocols, &self.ops.blobs, &self.label, &parsed)
             .unwrap_or_else(|| {
                 log::error!("webview {}: cannot load {url}", self.label);
@@ -582,6 +626,7 @@ impl BlitzWebview {
                 .map(|(q, p)| p + q)
                 .filter(|&t| t > now),
             self.next_anim,
+            self.ops.hold.get(),
             self.probe.as_ref().map(|p| p.0),
         ]
         .into_iter()
@@ -628,6 +673,11 @@ impl BlitzWebview {
                     self.paint();
                 }
             }
+        }
+        // The finger has tapped, while the page was busy: the page gets its lift before its timers
+        // run, of which one would take the tap for a long press.
+        if self.lifts.tap_waits() {
+            return;
         }
         let Some(doc) = self.doc.as_mut() else { return };
         doc.poll(None);
@@ -804,6 +854,7 @@ impl BlitzWebview {
             cause(&mut self.causes, 'a');
         }
         self.report_js();
+        self.held();
         let now = Instant::now();
         // Dirty since the page changed, which may be well before the task that changed it ended.
         let changed_at = self.redraw.take_changed_at();
@@ -840,6 +891,15 @@ impl BlitzWebview {
     /// asks for it (a click that changes nothing paints nothing).
     #[cfg_attr(not(feature = "window"), allow(dead_code))]
     pub fn pointer(&mut self, x: f32, y: f32, down: bool) {
+        if !down {
+            self.lifts.0.lock().unwrap().1.pop_front();
+        }
+        if down {
+            self.on_held = self.held();
+        }
+        if self.on_held {
+            return;
+        }
         let Some(doc) = self.doc.as_mut() else { return };
         let t0 = t_ms();
         let touch = if down { Touch::Down } else { Touch::Up };
@@ -856,6 +916,9 @@ impl BlitzWebview {
     /// The finger moved while down, at device pixels `x`, `y`: over a scroller, past the touch
     /// slop, it pans.
     pub fn pointer_move(&mut self, x: f32, y: f32) {
+        if self.on_held {
+            return;
+        }
         let Some(doc) = self.doc.as_mut() else { return };
         send_pointer(
             doc,
@@ -869,11 +932,24 @@ impl BlitzWebview {
 
     /// A key pressed and released in the display window.
     pub fn key(&mut self, name: &str) {
+        if self.held() {
+            return;
+        }
         let Some(doc) = self.doc.as_mut() else { return };
         for down in [true, false] {
             send_key(doc, name, down);
         }
         self.input = true;
+    }
+
+    /// Whether the screen is held. When that ends, what the page drew meanwhile is due.
+    fn held(&mut self) -> bool {
+        let hold = &self.ops.hold;
+        hold.set(hold.get().filter(|t| Instant::now() < *t));
+        let held = hold.get().is_some();
+        self.dirty |= self.held && !held;
+        self.held = held;
+        held
     }
 
     fn report_js(&mut self) {
@@ -912,13 +988,22 @@ impl BlitzWebview {
         // ResizeObserver callbacks see the new layout, as in a browser between layout and paint.
         // If they changed the page, it is about to change again: paint once that settles (they
         // only fire on size changes, so this ends). If not, this layout is the frame's.
-        if doc.call_global("__blitzAfterLayout", ()).unwrap_or(0.0) > 0.0 {
+        let resized = doc.call_global("__blitzAfterLayout", ()).unwrap_or(0.0) > 0.0;
+        // A glide's `scroll` event is a new timer, which the loop has to wake for.
+        doc.run_jobs();
+        if resized {
             self.report_js();
             let changed =
                 |f: &std::sync::atomic::AtomicBool| f.load(std::sync::atomic::Ordering::Relaxed);
             if changed(&self.redraw.0) || changed(&self.redraw.1) {
                 return;
             }
+        }
+        if self.held() {
+            self.dirty = false;
+            self.dirty_since = None;
+            self.after_frame();
+            return;
         }
         let Some(doc) = self.doc.as_mut() else { return };
         let layout_ms = t.elapsed().as_secs_f64() * 1000.0;
@@ -1128,6 +1213,9 @@ fn should_paint(
         || dirty_since.is_some_and(|t| now.duration_since(t) >= Duration::from_millis(100))
 }
 
+/// A page that never says it is ready shows after this long.
+const HOLD_FOR: Duration = Duration::from_secs(10);
+
 /// `__tauri.*`, the native side of `web.js`.
 /// What a finger did.
 #[derive(Clone, Copy, PartialEq)]
@@ -1242,6 +1330,9 @@ fn zlib(compress: bool, format: &str, data: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn install_ops<'js>(ctx: &Ctx<'js>, st: Rc<OpState>, page: &Url) {
+    // The last page's went with it.
+    st.blobs.lock().unwrap().clear();
+    st.hold.set(None);
     let t = Object::new(ctx.clone()).unwrap();
     macro_rules! op {
         ($name:literal, $f:expr) => {
@@ -1286,6 +1377,22 @@ fn install_ops<'js>(ctx: &Ctx<'js>, st: Rc<OpState>, page: &Url) {
             log::error!("localStorage: {}: {e}", file.display());
         }
     });
+
+    // Loading another page (web.js `__loadPage`).
+    let s = st.clone();
+    op!("navigate", move |url: String| {
+        let _ = s.tx.send(Message::Navigate { webview: s.id, url });
+    });
+    let s = st.clone();
+    op!("sessionSave", move |json: String| *s.session.borrow_mut() =
+        Some(json));
+    let s = st.clone();
+    op!("sessionLoad", move || s.session.borrow_mut().take());
+
+    let s = st.clone();
+    op!("holdScreen", move |on: bool| s
+        .hold
+        .set(on.then(|| Instant::now() + HOLD_FOR)));
 
     op!("utf8Encode", |ctx: Ctx<'js>, s: String| ArrayBuffer::new(
         ctx,
@@ -1394,6 +1501,12 @@ fn install_ops<'js>(ctx: &Ctx<'js>, st: Rc<OpState>, page: &Url) {
         }
     });
 
+    let s = st.clone();
+    op!("fetchId", move || {
+        s.fetches.set(s.fetches.get() + 1);
+        s.fetches.get()
+    });
+
     let s = st;
     op!("fetch", move |id: u32,
                        url: String,
@@ -1470,17 +1583,32 @@ mod tests {
         data_dir: Option<&std::path::Path>,
         protocols: Protocols,
     ) -> QjsDocument {
-        let url = Url::parse("tauri://localhost/").unwrap();
-        let st = Rc::new(OpState {
+        page_on(op_state(tx, data_dir, protocols), script)
+    }
+
+    fn op_state(
+        tx: Sender<Message>,
+        data_dir: Option<&std::path::Path>,
+        protocols: Protocols,
+    ) -> Rc<OpState> {
+        Rc::new(OpState {
             id: 0,
             label: "test".into(),
             protocols,
             blobs: Blobs::default(),
             ipc: None,
             tx,
-            url: Arc::new(Mutex::new(url.to_string())),
+            url: Arc::new(Mutex::new("tauri://localhost/".into())),
             data_dir: data_dir.map(Into::into),
-        });
+            session: Default::default(),
+            hold: Default::default(),
+            fetches: Default::default(),
+        })
+    }
+
+    /// The page that the webview of `st` loads next.
+    fn page_on(st: Rc<OpState>, script: &str) -> QjsDocument {
+        let url = Url::parse("tauri://localhost/").unwrap();
         // At the app's URL, as a page is (fetch resolves against it).
         let config = DocumentConfig {
             base_url: Some(url.to_string()),
@@ -1626,6 +1754,91 @@ mod tests {
         assert_eq!(launch(read, Some(&dir)), ["session null null 1"]);
         assert_eq!(launch(read, None), ["null null null 0"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The blobs of a page go with it, as in a browser: a book's files and covers, on a Kindle with
+    /// 512 MB of memory.
+    #[test]
+    fn the_blobs_of_a_page_go_with_it() {
+        let st = op_state(std::sync::mpsc::channel().0, None, Protocols::default());
+        let kept = || st.blobs.lock().unwrap().len();
+        page_on(st.clone(), "URL.createObjectURL(new Blob(['a cover']))");
+        assert_eq!(kept(), 1);
+        page_on(st.clone(), "");
+        assert_eq!(kept(), 0);
+    }
+
+    /// The error page's "Your Library" sets `location.href`, and Readest's "Reload Page" calls
+    /// `location.reload()`: the window loads the page, once, with the sessionStorage of the last one
+    /// (the error page counts its reloads there, so a page that always fails isn't loaded for ever).
+    #[test]
+    fn location_loads_another_page() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let st = op_state(tx, None, Protocols::default());
+        let left = |doc: &mut QjsDocument| {
+            let urls = rx.try_iter().filter_map(|m| match m {
+                Message::Navigate { url, .. } => Some(url),
+                _ => None,
+            });
+            (urls.collect::<Vec<_>>(), logs(doc))
+        };
+        let mut doc = page_on(
+            st.clone(),
+            "sessionStorage.setItem('reloads', '1');
+             history.pushState(null, '', '/reader?ids=a');
+             for (const t of ['beforeunload', 'pagehide'])
+                 window.addEventListener(t, () => console.log(t));
+             location.reload();
+             location.reload();",
+        );
+        assert_eq!(
+            left(&mut doc),
+            (
+                vec!["tauri://localhost/reader?ids=a".to_owned()],
+                vec!["beforeunload".to_owned(), "pagehide".to_owned()]
+            )
+        );
+        let mut doc = page_on(
+            st.clone(),
+            "console.log(sessionStorage.getItem('reloads')); location.href = '/library';",
+        );
+        assert_eq!(
+            left(&mut doc),
+            (
+                vec!["tauri://localhost/library".to_owned()],
+                vec!["1".to_owned()]
+            )
+        );
+        // Not to another site, which the window can't show.
+        let mut doc = page_on(st, "location.assign('https://readest.com/');");
+        assert_eq!(left(&mut doc).0, Vec::<String>::new());
+    }
+
+    /// An answer that comes after its page is gone is nobody's: the next page numbered its own
+    /// fetches from 1 again.
+    #[test]
+    fn a_late_answer_is_not_the_next_pages() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let app: Box<UriSchemeProtocolHandler> = Box::new(|_, req, respond| {
+            let path = req.uri().path().to_owned();
+            respond(http::Response::new(path.into_bytes().into()));
+        });
+        let st = op_state(
+            tx,
+            None,
+            Arc::new(HashMap::from([("tauri".to_owned(), app)])),
+        );
+        let fetch = |path: &str| {
+            format!("fetch('/{path}').then((r) => r.text()).then((x) => console.log(x));")
+        };
+        page_on(st.clone(), &fetch("old"));
+        let mut doc = page_on(st, &fetch("new"));
+        for m in rx.try_iter() {
+            if let Message::FetchDone { id, response, .. } = m {
+                answer_fetch(&mut doc, id, response);
+            }
+        }
+        assert_eq!(logs(&mut doc), ["/new"]);
     }
 
     /// Readest's sign-in and sync talk to its servers: `fetch` to an http(s) URL goes out to
@@ -1795,6 +2008,135 @@ mod tests {
         }
         std::fs::remove_dir_all(&dir).ok();
         assert_eq!(painted, ["start", "turned", "measured"]);
+    }
+
+    // A quick tap on a page busy with its press: the finger lifts before the long press's time, and
+    // its release waits for the page. On a Kindle a tap on the book's close button did nothing once:
+    // the page took 470 ms for the press, and then the timer made it a long press. A finger that did
+    // stay down that long is one, however busy the page.
+    #[test]
+    fn a_tap_on_a_busy_page_is_not_a_long_press() {
+        let dir = std::env::temp_dir().join(format!("blitz-tap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tap.html");
+        std::fs::write(
+            &file,
+            "<!DOCTYPE html><html><body><button id='b' style='width: 200px; height: 100px'></button><p id='p'></p><script>
+            const b = document.getElementById('b');
+            for (const t of ['click', 'contextmenu'])
+                b.addEventListener(t, () => { document.getElementById('p').textContent += t; });
+            b.addEventListener('pointerdown', () => {
+                const t = Date.now();
+                while (Date.now() - t < 550) {}
+            });
+            </script></body></html>",
+        )
+        .unwrap();
+        let press = |held_ms| {
+            let mut wv = BlitzWebview::new(WebviewInit {
+                id: 0,
+                label: "test".into(),
+                url: Arc::new(Mutex::new(String::new())),
+                protocols: Arc::new(HashMap::new()),
+                ipc: None,
+                init_scripts: Vec::new(),
+                page_load: None,
+                tx: std::sync::mpsc::channel().0,
+                data_dir: None,
+            });
+            wv.navigate(Url::from_file_path(&file).unwrap().as_str());
+            wv.tick();
+            let landed = Instant::now();
+            wv.lifts.seen(true, landed);
+            wv.pointer(50.0, 50.0, true);
+            wv.lifts
+                .seen(false, landed + Duration::from_millis(held_ms));
+            wv.tick();
+            wv.pointer(50.0, 50.0, false);
+            wv.tick();
+            let doc = wv.doc.as_ref().unwrap().inner();
+            let p = doc.get_element_by_id("p").unwrap();
+            doc.get_node(p).unwrap().text_content()
+        };
+        let got = [100, 900].map(press);
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(got, ["click", "contextmenu"]);
+    }
+
+    // A book opens in pieces (an empty page, the sidebar, a spinner, the text), each a refresh of an
+    // e-ink screen: the library stays until the page says it is ready. Meanwhile the page goes on,
+    // with its layout and observers, and what is tapped in the picture isn't what lies under it.
+    #[test]
+    fn a_held_screen_shows_the_page_once_it_is_ready() {
+        let dir = std::env::temp_dir().join(format!("blitz-hold-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("hold.html");
+        std::fs::write(
+            &file,
+            "<!DOCTYPE html><html><body><div id='box' style='width: 200px; height: 100px'>shelf</div><p id='p'></p><script>
+            const box = document.getElementById('box');
+            const log = (s) => { document.getElementById('p').textContent += s + ' '; };
+            box.addEventListener('click', () => log('click'));
+            addEventListener('keydown', (e) => log(e.key));
+            new ResizeObserver(() => log(box.clientWidth)).observe(box);
+            const hold = (on) => globalThis.__blitzHoldScreen?.(on);
+            </script></body></html>",
+        )
+        .unwrap();
+        let mut wv = BlitzWebview::new(WebviewInit {
+            id: 0,
+            label: "test".into(),
+            url: Arc::new(Mutex::new(String::new())),
+            protocols: Arc::new(HashMap::new()),
+            ipc: None,
+            init_scripts: Vec::new(),
+            page_load: None,
+            tx: std::sync::mpsc::channel().0,
+            data_dir: None,
+        });
+        let settle = |wv: &mut BlitzWebview| {
+            for _ in 0..5 {
+                wv.tick();
+            }
+            wv.frames
+        };
+        wv.navigate(Url::from_file_path(&file).unwrap().as_str());
+        let shelf = settle(&mut wv);
+        wv.eval("hold(true); box.textContent = ''; box.style.width = '300px'");
+        let held = settle(&mut wv);
+        wv.pointer(50.0, 50.0, true);
+        wv.eval("box.textContent = 'page'");
+        wv.key("PageDown");
+        settle(&mut wv);
+        wv.eval("hold(false)");
+        let ready = settle(&mut wv);
+        // The finger that landed on the picture lifts from the page.
+        wv.pointer(50.0, 50.0, false);
+        settle(&mut wv);
+        let text = |wv: &BlitzWebview| {
+            let doc = wv.doc.as_ref().unwrap().inner();
+            let p = doc.get_element_by_id("p").unwrap();
+            doc.get_node(p).unwrap().text_content()
+        };
+        assert_eq!((held - shelf, ready - shelf), (0, 1), "frames");
+        assert_eq!(text(&wv), "200 300 ");
+
+        // A page that is never ready shows all the same.
+        wv.eval("hold(true); box.textContent = 'stuck'");
+        let before = settle(&mut wv);
+        wv.ops.hold.set(Some(Instant::now()));
+        assert!(wv.deadline().is_some_and(|t| t <= Instant::now()));
+        assert_eq!(settle(&mut wv) - before, 1);
+        wv.pointer(50.0, 50.0, true);
+        wv.pointer(50.0, 50.0, false);
+        settle(&mut wv);
+        assert_eq!(text(&wv), "200 300 click ");
+        // One that ran out while the page was busy is over: the loop would turn without a pause.
+        wv.eval("hold(true)");
+        wv.ops.hold.set(Some(Instant::now()));
+        settle(&mut wv);
+        assert_eq!(wv.ops.hold.get(), None);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     // A task that changes the page and then runs on: a browser's next frame comes due while it

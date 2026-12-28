@@ -81,6 +81,8 @@ vi.mock('@/utils/xcfi', () => ({
   XCFI: class {},
 }));
 
+vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveChanged: () => {} }));
+
 import { useNotesSync } from '@/app/reader/hooks/useNotesSync';
 
 describe('useNotesSync with handwriting', () => {

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { refreshFeedManifest, openFeedBookDoc } from '@/services/rss/feedReader';
 import { slotForArticleId } from '@/services/rss/feedManifest';
-import type { FileSystem } from '@/types/system';
+import type { AppService } from '@/types/system';
 import type { ParsedFeed } from '@/types/rss';
 
 function memFs() {
@@ -18,7 +18,12 @@ function memFs() {
     writeFile: async (p: string, b: string, c: string) => {
       store.set(key(p, b), c);
     },
-  } as unknown as FileSystem;
+    deleteFile: async (p: string, b: string) => void store.delete(key(p, b)),
+    readDirectory: async (dir: string, b: string) =>
+      [...store.keys()]
+        .filter((k) => k.startsWith(`${key(dir, b)}/`))
+        .map((k) => ({ path: k.slice(key(dir, b).length + 1), size: 1 })),
+  } as unknown as AppService;
 }
 
 const parsed = (items: Array<{ id: string; contentHtml?: string }>): ParsedFeed => ({
@@ -86,18 +91,21 @@ describe('openFeedBookDoc (stale-while-revalidate)', () => {
     let refreshStarted = false;
     const never = new Promise<never>(() => {});
     const doc = await openFeedBookDoc(fs, 'fh', 'https://x/feed', 'Blog', {
+      getDestinations: async () => [],
       refresh: ((): Promise<never> => {
         refreshStarted = true;
         return never;
       }) as unknown as typeof refreshFeedManifest,
     });
-    expect(refreshStarted).toBe(true); // background refresh fired
+    // The refresh runs in the background, after what other devices synced.
+    await vi.waitFor(() => expect(refreshStarted).toBe(true));
     expect(doc.sections).toHaveLength(1); // built from local manifest
   });
 
   it('first open (empty manifest) awaits the fetch', async () => {
     const fs = memFs();
     const doc = await openFeedBookDoc(fs, 'fh2', 'https://x/feed', 'Blog', {
+      getDestinations: async () => [],
       fetchAndParse: async () => parsed([{ id: 'a', contentHtml: `<p>${'x '.repeat(120)}</p>` }]),
     });
     expect(doc.sections).toHaveLength(1); // fetched then built
@@ -106,6 +114,7 @@ describe('openFeedBookDoc (stale-while-revalidate)', () => {
   it('first open survives a failing fetch with an empty book', async () => {
     const fs = memFs();
     const doc = await openFeedBookDoc(fs, 'fh3', 'https://x/feed', 'Blog', {
+      getDestinations: async () => [],
       fetchAndParse: async () => {
         throw new Error('offline');
       },

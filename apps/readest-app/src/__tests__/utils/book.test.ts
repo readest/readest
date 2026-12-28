@@ -11,6 +11,7 @@ import {
   parseSeriesPosition,
 } from '@/utils/book';
 import { pickFresherReadingStatus } from '@/app/library/utils/libraryUtils';
+import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 import type { Book } from '@/types/book';
 import type { BookDoc } from '@/libs/document';
 
@@ -238,6 +239,25 @@ describe('markBookDeleted', () => {
     expect(book.coverDownloadedAt).toBeNull();
     expect(book.updatedAt).toBe(200);
     expect(book.progress).toBeNull();
+  });
+
+  it.each([
+    [true, null, 200],
+    [false, 'custom', 150],
+  ])('a feed keeps its custom cover unless purged (purge %s, #9348)', (purge, coverHash, stamp) => {
+    // The cloud merges the cover on its own clock: without a newer stamp the
+    // old cover came back once the feed was subscribed to again.
+    const url = buildFeedBookUrl('https://example.org/feed.xml');
+    const feed = makeBook({ url, coverHash: 'custom', coverUpdatedAt: 150 });
+    markBookDeleted(feed, 200, purge);
+    expect(feed.coverHash).toBe(coverHash);
+    expect(feed.coverUpdatedAt).toBe(stamp);
+  });
+
+  it('a purged book file keeps its cover, which its file brings back', () => {
+    const book = makeBook({ coverHash: 'custom', coverUpdatedAt: 150 });
+    markBookDeleted(book, 200, true);
+    expect(book.coverHash).toBe('custom');
   });
 
   it('never lowers a future-dated updatedAt, so the tombstone still outranks the cloud row', () => {

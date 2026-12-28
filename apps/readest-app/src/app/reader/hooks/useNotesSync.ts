@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { getInitializedAppService } from '@/services/environment';
 import { useSync } from '@/hooks/useSync';
 import { BookNote, FIXED_LAYOUT_FORMATS } from '@/types/book';
 import { useBookDataStore, useBookConfig } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { SYNC_NOTES_INTERVAL_SEC } from '@/services/constants';
 import { throttle } from '@/utils/throttle';
 import { getXPointerFromCFI, getCFIFromXPointer, createXPointerRangeConverter } from '@/utils/xcfi';
 import { createCrossPointConverter } from '@/utils/crosspointClipping';
-import { getIndexFromCfi } from '@/utils/cfi';
+import { getSectionIndex } from '@/utils/cfi';
 import { getCFIFromPageText, needsPageTextAnchor } from '@/utils/pageTextAnchor';
 import { incomingNoteWins, latestChangeAt, nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { removeBookNoteOverlays } from '../utils/annotatorUtil';
+import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 export const useNotesSync = (bookKey: string) => {
   const { user } = useAuth();
@@ -294,6 +297,11 @@ export const useNotesSync = (bookKey: string) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasLocation, hasView, config?.booknotes, handleAutoSync]);
 
+  // Another device can have made or changed notes while this one was away.
+  useWindowActiveChanged((isActive) => {
+    if (isActive && hasLocation && user && useSyncInited) handleAutoSync();
+  });
+
   useEffect(() => {
     // A local copy that won the merge still takes the reply's xpointers and
     // anchor for the same range, or it would look unanchored and be stamped and
@@ -387,7 +395,7 @@ export const useNotesSync = (bookKey: string) => {
         }
         const merged = processNewNote(note);
         if (!merged.deletedAt && merged.type === 'annotation' && merged.cfi) {
-          const index = getIndexFromCfi(merged.cfi);
+          const index = getSectionIndex(view?.book, merged.cfi);
           if (index === view?.renderer.primaryIndex) {
             view.addAnnotation(merged);
           }
@@ -401,6 +409,14 @@ export const useNotesSync = (bookKey: string) => {
       // Answered: later copies of these notes are ordinary changes.
       convertedNotes.forEach((note) => pushedAtRef.current.delete(note.id));
       setConfig(bookKey, { booknotes: mergedNotes });
+
+      // An app that ends before a page is turned would lose them. Not saveConfig:
+      // its new updatedAt lets this device's position win over a newer one (#4222).
+      const appService = getInitializedAppService();
+      const merged = getConfig(bookKey);
+      if (!appService || !book || !merged) return;
+      if (useReaderStore.getState().getViewState(bookKey)?.previewMode) return;
+      await appService.saveBookConfig(book, merged, useSettingsStore.getState().settings);
     };
     processSyncedNotes();
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -439,6 +439,7 @@ export const DEFAULT_BOOK_FONT: BookFont = {
   ignorePublisherFonts: [],
   defaultFont: 'Serif',
   defaultCJKFont: 'LXGW WenKai GB Screen',
+  fallbackFonts: [],
   defaultFontSize: 16,
   minimumFontSize: 8,
   fontWeight: 400,
@@ -528,6 +529,7 @@ export const DEFAULT_BOOK_STYLE: BookStyle = {
   transparentImageBackground: false,
   applyThemeToPDF: false,
   trimPDFMargins: false,
+  pdfCrop: { enabled: false, top: 0, right: 0, bottom: 0, left: 0, mirror: false },
   contrast: 100,
 };
 

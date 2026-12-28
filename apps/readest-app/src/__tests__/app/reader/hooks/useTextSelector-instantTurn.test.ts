@@ -7,7 +7,7 @@ import { cleanup, renderHook } from '@testing-library/react';
 // the finger into the corner must turn the page so the highlight continues
 // across the boundary — the same corner-dwell auto-turn native selection uses,
 // even though instant highlight carries no DOM selection.
-const DWELL_MS = 500;
+const DWELL_MS = 1000;
 const VW = 1000;
 
 const h = vi.hoisted(() => ({
@@ -155,7 +155,7 @@ describe('useTextSelector cross-page instant highlight (corner auto-turn)', () =
 
   test('turns to the next page when the instant-highlight drag dwells in the bottom-right corner', async () => {
     const { result } = setup();
-    engageAndMoveTo(result, 970, 970);
+    engageAndMoveTo(result, 995, 995);
     expect(result.current.isInstantAnnotating.current).toBe(true);
     await advance();
 
@@ -165,7 +165,7 @@ describe('useTextSelector cross-page instant highlight (corner auto-turn)', () =
 
   test('turns to the previous page when the drag dwells in the top-left corner', async () => {
     const { result } = setup();
-    engageAndMoveTo(result, 30, 30);
+    engageAndMoveTo(result, 5, 5);
     await advance();
 
     expect(h.view.prev).toHaveBeenCalledTimes(1);
@@ -184,7 +184,7 @@ describe('useTextSelector cross-page instant highlight (corner auto-turn)', () =
   test('does not auto-turn in scrolled mode', async () => {
     h.viewSettings = { scrolled: true };
     const { result } = setup();
-    engageAndMoveTo(result, 970, 970);
+    engageAndMoveTo(result, 995, 995);
     await advance();
 
     expect(h.view.next).not.toHaveBeenCalled();

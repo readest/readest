@@ -379,7 +379,7 @@ const SearchBar: React.FC<SearchBarProps> = ({ isVisible, bookKey, onHideSearchB
               code === 'INVALID_REGEX'
                 ? _('Invalid regular expression')
                 : code === 'NEARBY_NEEDS_TWO_WORDS'
-                  ? _('Enter at least two words')
+                  ? _('Enter at least two different words')
                   : code === 'FUZZY_QUERY_TOO_LONG'
                     ? _('Search query is too long')
                     : _('Search failed');

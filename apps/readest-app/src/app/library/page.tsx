@@ -9,7 +9,7 @@ import { useState, useRef, useEffect, Suspense, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { ReadonlyURLSearchParams, useSearchParams } from 'next/navigation';
 
-import { Book, BooksGroup, type LibrarySearchConfig } from '@/types/book';
+import { Book, type BookNote, BooksGroup, type LibrarySearchConfig } from '@/types/book';
 import { AppService, DeleteAction } from '@/types/system';
 import {
   buildBookLookupIndex,
@@ -30,7 +30,7 @@ import type { LibrarySearchTarget } from '@/types/book';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
 import { splitLibraryOpenIds } from '@/utils/audiobook';
 import { listFormater, markBookDeleted } from '@/utils/book';
-import { getImportErrorMessage } from '@/services/errors';
+import { BookFileNotFoundError, getImportErrorMessage, ImportError } from '@/services/errors';
 import { ingestFile } from '@/services/ingestService';
 import { saveBookMetadataEdit } from '@/services/bookMetadataEdit';
 import { eventDispatcher } from '@/utils/event';
@@ -180,6 +180,7 @@ const IMPORT_CHECKPOINT_INTERVAL_MS = 15 * 1000;
 // index over the same live library array, so overlapping runs re-import the
 // same files as duplicate rows (#5601).
 const enqueueImportRun = createSerialRunner();
+let importNeedsSave = false;
 const LIBRARY_SEARCH_MODES: LibrarySearchConfig['mode'][] = [
   'contains',
   'whole-words',
@@ -240,6 +241,8 @@ const LibraryPageWithSearchParams = () => {
   const searchParams = useSearchParams();
   return <LibraryPageContent searchParams={searchParams} />;
 };
+
+type ImportFile = SelectedFile & { booknotes?: BookNote[] };
 
 const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchParams | null }) => {
   const router = useAppRouter();
@@ -578,18 +581,24 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   useEffect(() => {
     if (appService?.hasWindow) {
       const currentWebview = getCurrentWebview();
-      const unlisten = currentWebview.listen('close-reader-window', async () => {
-        // Reader windows are independent Tauri webviews with their own
-        // libraryStore instance — progress / readingStatus / move-to-front
-        // updates from the reader window do NOT propagate to this main
-        // window's store. Reload from disk so the library reflects the
-        // changes the reader just persisted.
+      // Reader windows are webviews with stores of their own: what they saved
+      // is reloaded from disk.
+      const reload = async () => {
         const appService = await envConfig.getAppService();
-        const settings = await appService.loadSettings();
-        const library = await appService.loadLibraryBooks();
-        setSettings(settings);
-        setLibrary(library);
-      });
+        setSettings(await appService.loadSettings());
+        // Imports show books before saving them, so the shelf waits for both.
+        // If an import's final save failed, retry it before replacing the shelf.
+        await enqueueImportRun(async () => {
+          if (importNeedsSave) {
+            await appService.saveLibraryBooks(useLibraryStore.getState().library);
+            importNeedsSave = false;
+          }
+          setLibrary(await appService.loadLibraryBooks());
+        });
+      };
+      const unlisten = currentWebview.listen('close-reader-window', () =>
+        reload().catch((error) => console.error('Failed to reload library:', error)),
+      );
       return () => {
         unlisten.then((fn) => fn());
       };
@@ -1002,21 +1011,23 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   }, [demoBooks, libraryLoaded]);
 
   const importBooks = (
-    files: SelectedFile[],
+    files: ImportFile[],
     groupId?: string,
     options: { silent?: boolean; skipped?: string[] } = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> =>
     // Whole runs are serialized (see enqueueImportRun); the lookup index is
     // built inside the run so a queued run sees everything the previous one
     // imported.
-    enqueueImportRun(() => importBooksRun(files, groupId, options));
+    enqueueImportRun(() => {
+      setLoading(true);
+      return importBooksRun(files, groupId, options).finally(() => setLoading(false));
+    });
 
   const importBooksRun = async (
-    files: SelectedFile[],
+    files: ImportFile[],
     groupId?: string,
     options: { silent?: boolean; skipped?: string[] } = {},
   ): Promise<{ failedPaths: string[]; importedCount: number }> => {
-    setLoading(true);
     const { library } = useLibraryStore.getState();
     // Build the lookup index ONCE per import batch so each book lookup is
     // O(1) instead of O(n) over the existing library. importBook also keeps
@@ -1052,7 +1063,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
     // A pack expands into its books, which land in their own groups unless the
     // import already targets a group.
-    const effectiveFiles: (SelectedFile & { packGroupName?: string })[] = [];
+    const effectiveFiles: (ImportFile & { packGroupName?: string })[] = [];
     for (const selectedFile of files) {
       const fileName = selectedFile.name || selectedFile.file?.name || selectedFile.path || '';
       if (appService && isReadestPackFile(fileName)) {
@@ -1125,6 +1136,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
             retired,
             groupId: resolvedGroupId,
             groupName: resolvedGroupName,
+            booknotes: selectedFile.booknotes,
           },
           { appService, settings: liveSettings, isLoggedIn: !!user, appBooksPrefix },
         );
@@ -1168,7 +1180,9 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
 
     // Persist whatever the last checkpoint hasn't covered.
     if (successfulImports.length > 0) {
+      importNeedsSave = true;
       await checkpoint.flush();
+      importNeedsSave = false;
     }
 
     pushLibrary();
@@ -1199,7 +1213,6 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       });
     }
 
-    setLoading(false);
     return { failedPaths, importedCount: successfulImports.length };
   };
 
@@ -1489,6 +1502,28 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     setIsSelectMode(false);
     const { importedCount } = await importBooks([{ file }], getImportTargetGroupId());
     return importedCount > 0;
+  };
+
+  const handleMergeBooks = async (books: Book[]) => {
+    if (!appService || loading) return;
+    setLoading(true);
+    try {
+      const { mergeEpubs } = await import('@/services/mergeEpubs');
+      const merged = await mergeEpubs(appService, books, useSettingsStore.getState().settings, _);
+      const { importedCount } = await importBooks([merged], getImportTargetGroupId());
+      if (importedCount) handleSetSelectMode(false);
+    } catch (error) {
+      console.error('Failed to merge EPUBs:', error);
+      const message =
+        error instanceof BookFileNotFoundError
+          ? _('Book file is not available locally')
+          : error instanceof ImportError
+            ? _(error.message)
+            : _('Failed to merge EPUBs');
+      eventDispatcher.dispatch('toast', { type: 'error', message });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleImportComicFolder = async (file: File, isReconnect: boolean) => {
@@ -2305,6 +2340,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
                   isSelectNone={isSelectNone}
                   onScrollerRef={setScroller}
                   handleImportBooks={setImportMenuAnchor}
+                  onMergeBooks={handleMergeBooks}
                   handleBookUpload={handleBookUpload}
                   handleBookDownload={handleBookDownload}
                   handleBookDelete={handleBookDelete('both')}

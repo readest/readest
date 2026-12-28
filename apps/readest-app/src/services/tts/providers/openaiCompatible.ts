@@ -171,15 +171,25 @@ const parseVoiceList = (body: unknown): ListedVoice[] => {
 
 const STANDARD_VOICES: ListedVoice[] = OPENAI_TTS_VOICES.map((name) => ({ name }));
 
-// ElevenLabs knows none of OpenAI's names; its premade voices speak for any
-// account, so they stand in when its list can't be read (a key without access
-// to voices, offline).
+// ElevenLabs knows none of OpenAI's names, so these stand in when its list
+// can't be read (a key without access to voices, offline). They replace the
+// premade Sarah, George, Alice and Brian, which expire on December 31, 2026,
+// and need a paid plan.
 const ELEVENLABS_VOICES: ListedVoice[] = [
-  { name: 'EXAVITQu4vr4xnSDxMaL', label: 'Sarah - Mature, Reassuring, Confident' },
-  { name: 'JBFqnCBsd6RMkjVDRZzb', label: 'George - Warm, Captivating Storyteller' },
-  { name: 'Xb7hH8MSUJpSbSDYk0k2', label: 'Alice - Clear, Engaging Educator' },
-  { name: 'nPczCjzI2devNBz1zQrb', label: 'Brian - Deep, Resonant and Comforting' },
+  { name: 'OZ0L6eISlOejga3XjDFt', label: 'Talia - Warm Soft Guide' },
+  { name: '6WwXjDDEMyNmFG95zycZ', label: 'Eldrin - Crisp British Baritone' },
+  { name: 'BFd5oBc2DDna33pSi4Gf', label: 'Alicia - Polished Global Anchor' },
+  { name: '8dEUmyPMdDdK91vboYih', label: 'Sawyer - Midnight Storyteller' },
 ];
+
+// The premade voices this list offered before, each with ElevenLabs' own
+// replacement. Used only when the old voice is no longer offered.
+const ELEVENLABS_REPLACEMENTS: Record<string, string> = {
+  EXAVITQu4vr4xnSDxMaL: 'OZ0L6eISlOejga3XjDFt',
+  JBFqnCBsd6RMkjVDRZzb: '6WwXjDDEMyNmFG95zycZ',
+  Xb7hH8MSUJpSbSDYk0k2: 'BFd5oBc2DDna33pSi4Gf',
+  nPczCjzI2devNBz1zQrb: '8dEUmyPMdDdK91vboYih',
+};
 
 const standardVoices = (service: CustomTTSService) =>
   isElevenLabsService(service) ? ELEVENLABS_VOICES : STANDARD_VOICES;
@@ -436,6 +446,13 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
       literalName: true,
       voices: voices.filter((voice) => voice.id.startsWith(`${service.id}:`)),
     }));
+  }
+
+  replacementVoiceId(voiceId: string): string | undefined {
+    const resolved = this.#resolve(voiceId);
+    if (!resolved || !isElevenLabsService(resolved.service)) return undefined;
+    const replacement = ELEVENLABS_REPLACEMENTS[resolved.voice];
+    return replacement && customVoiceId(resolved.service.id, replacement);
   }
 
   cacheScope(req: SpeechSynthesisRequest): string {

@@ -20,6 +20,8 @@ vi.mock('@/store/readerStore', () => {
   return { useReaderStore: Object.assign(useReaderStore, { getState: () => state }) };
 });
 
+vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveChanged: () => {} }));
+
 const { useNotesSync } = await import('@/app/reader/hooks/useNotesSync');
 
 const writeConfig = (config: Partial<BookConfig>) =>

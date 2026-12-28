@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import {
   CJK_EXCLUDE_PATTENS,
@@ -32,6 +32,7 @@ import { SettingsPanelPanelProp } from './SettingsDialog';
 import { BoxedList, NavigationRow, SettingLabel, SettingsRow } from './primitives';
 import NumberInput from './NumberInput';
 import FontDropdown from './FontDropDown';
+import FallbackFonts from './FallbackFonts';
 import CustomFonts from './CustomFonts';
 import { Toggle } from '../primitives/toggle';
 
@@ -99,9 +100,9 @@ const FontFace = ({
 const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
-  const { getView, getViewSettings } = useReaderStore();
+  const { bookKeys, getView, getViewSettings, recreateViewer } = useReaderStore();
   const { settings, fontPanelView, setFontPanelView } = useSettingsStore();
-  const { fonts: allCustomFonts, getFontFamilies } = useCustomFontStore();
+  const { fonts: allCustomFonts, folderFonts, getFontFamilies } = useCustomFontStore();
   const viewSettings = getViewSettings(bookKey) || settings.globalViewSettings;
   const view = getView(bookKey);
 
@@ -143,6 +144,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   const [minFontSize, setMinFontSize] = useState(viewSettings.minimumFontSize);
   const [overrideFont, setOverrideFont] = useState(viewSettings.overrideFont);
   const [defaultCJKFont, setDefaultCJKFont] = useState(viewSettings.defaultCJKFont);
+  const [fallbackFonts, setFallbackFonts] = useState(viewSettings.fallbackFonts ?? []);
   const [serifFont, setSerifFont] = useState(viewSettings.serifFont);
   const [sansSerifFont, setSansSerifFont] = useState(viewSettings.sansSerifFont);
   const [monospaceFont, setMonospaceFont] = useState(viewSettings.monospaceFont);
@@ -152,11 +154,21 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   const [fontWeight, setFontWeight] = useState(viewSettings.fontWeight);
 
   const [customFonts, setCustomFonts] = useState<string[]>(getFontFamilies());
-  const [CJKFonts, setCJKFonts] = useState<string[]>(() => {
-    return genCJKFontsList([...customFonts, ...sysFonts]);
-  });
+  const CJKFonts = useMemo(
+    () => genCJKFontsList([...customFonts, ...sysFonts]),
+    [customFonts, sysFonts],
+  );
 
   const resetToDefaults = useResetViewSettings();
+
+  const handleFallbackFonts = async (fonts: string[]) => {
+    setFallbackFonts(fonts);
+    const hasFallback = (key: string) => !!getViewSettings(key)?.fallbackFonts?.length;
+    const without = bookKeys.filter((key) => !hasFallback(key));
+    await saveViewSettings(envConfig, bookKey, 'fallbackFonts', fonts);
+    // A book's own font lists take them from when it is laid out (addFallbackFonts).
+    for (const key of without) if (hasFallback(key)) recreateViewer(envConfig, key);
+  };
 
   const handleReset = () => {
     resetToDefaults({
@@ -165,6 +177,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
       minimumFontSize: setMinFontSize,
       overrideFont: setOverrideFont,
       defaultCJKFont: setDefaultCJKFont,
+      fallbackFonts: handleFallbackFonts,
       serifFont: setSerifFont,
       sansSerifFont: setSansSerifFont,
       monospaceFont: setMonospaceFont,
@@ -187,15 +200,8 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   }, [appService]);
 
   useEffect(() => {
-    setCJKFonts((prev) => {
-      const newFonts = genCJKFontsList([...customFonts, ...sysFonts]);
-      return prev.length !== newFonts.length ? newFonts : prev;
-    });
-  }, [customFonts, sysFonts]);
-
-  useEffect(() => {
     setCustomFonts(getFontFamilies());
-  }, [allCustomFonts, getFontFamilies]);
+  }, [allCustomFonts, folderFonts, getFontFamilies]);
 
   useEffect(() => {
     setSerifFont(viewSettings.serifFont);
@@ -417,6 +423,12 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
             selected={defaultCJKFont}
             onSelect={setDefaultCJKFont}
             data-setting-id='settings.font.cjkFont'
+          />
+          <FallbackFonts
+            fonts={fallbackFonts}
+            options={[...new Set([...customFonts, ...CJKFonts])]}
+            moreOptions={sysFonts}
+            onChange={handleFallbackFonts}
           />
         </BoxedList>
       )}

@@ -60,13 +60,17 @@ vi.mock('@/utils/jieba', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/jieba')>()),
   isJiebaReady: () => true,
 }));
+vi.mock('@/utils/sel', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/sel')>();
+  return { ...actual, snapDragToWords: vi.fn(actual.snapDragToWords) };
+});
 vi.mock('@/app/reader/utils/annotatorUtil', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/reader/utils/annotatorUtil')>()),
   toParentViewportPoint: (_doc: Document, x: number, y: number) => ({ x, y }),
 }));
 
 import { useInstantAnnotation } from '@/app/reader/hooks/useInstantAnnotation';
-import type { TextSelection } from '@/utils/sel';
+import { snapDragToWords, type TextSelection } from '@/utils/sel';
 import type { BookNote } from '@/types/book';
 
 let p1: HTMLElement;
@@ -479,6 +483,16 @@ describe('useInstantAnnotation drag leaving the start page', () => {
 
     expect(drawn).toBe(true);
     expect(captured.selection?.range?.startContainer).toBe(t1);
+  });
+
+  test('a drag beside the text ends on the page on screen', () => {
+    // The point resolves to text of the next page there (#9750).
+    vi.mocked(snapDragToWords).mockImplementationOnce((range) => range.setEnd(t1, 5));
+    const { result, captured } = setup();
+    result.current.handleInstantAnnotationPointerDown(document, 0, pointer(10, 10));
+    result.current.handleInstantAnnotationPointerMove(document, 0, pointer(60, 10));
+    expect(captured.selection?.range?.toString()).toBe('rst');
+    expect(vi.mocked(snapDragToWords).mock.lastCall?.[1]).toBe(true);
   });
 
   // A turn re-renders a PDF page's text layer, detaching the start: nothing

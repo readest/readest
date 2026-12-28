@@ -341,11 +341,22 @@ export const getLibraryTags = (books: Book[]): string[] =>
     a.localeCompare(b),
   );
 
-export type TagSelectionState = 'all' | 'some' | 'none';
+type TagSelectionState = 'all' | 'some' | 'none';
 
-export const getTagSelectionState = (books: Book[], tag: string): TagSelectionState => {
-  const count = books.filter((book) => getBookTags(book).includes(tag)).length;
-  return count === 0 ? 'none' : count === books.length ? 'all' : 'some';
+export const getTagSelectionStates = (
+  books: Book[],
+  tags: string[],
+): Record<string, TagSelectionState> => {
+  const counts = new Map<string, number>();
+  for (const book of books) {
+    for (const tag of getBookTags(book)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  return Object.fromEntries(
+    tags.map((tag) => {
+      const count = counts.get(tag);
+      return [tag, !count ? 'none' : count === books.length ? 'all' : 'some'];
+    }),
+  );
 };
 
 // Applied to the selected books only, never to the rest of the library.

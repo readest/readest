@@ -33,7 +33,7 @@ const IGNORED_CHARS =
 // a lone one 'σ'), so the two sides could fold the same text differently.
 const foldChar = (char: string): string => char.toLowerCase();
 
-const normalizeText = (text: string): string =>
+export const normalizeText = (text: string): string =>
   Array.from(text)
     .filter((char) => !IGNORED_CHARS.test(char))
     .map(foldChar)
@@ -48,8 +48,15 @@ const collectTextNodes = (doc: Document): Text[] => {
   return nodes;
 };
 
-/** Locate `text` in a page document, ignoring spacing and hyphenation. */
-export const findPageTextRange = (doc: Document, text: string): Range | null => {
+/**
+ * Locate `text` in a page document, ignoring spacing and hyphenation: its first
+ * match, or the one closest to `near`.
+ */
+export const findPageTextRange = (
+  doc: Document,
+  text: string,
+  near?: Range | null,
+): Range | null => {
   const needle = normalizeText(text);
   if (!needle) return null;
   let haystack = '';
@@ -70,8 +77,15 @@ export const findPageTextRange = (doc: Document, text: string): Range | null => 
       offset += length;
     }
   }
-  const start = haystack.indexOf(needle);
+  let start = haystack.indexOf(needle);
   if (start < 0) return null;
+  if (near) {
+    const from = positions.findIndex(({ node, offset }) => near.comparePoint(node, offset) >= 0);
+    const at = from < 0 ? positions.length : from;
+    for (let next = start; next >= 0; next = haystack.indexOf(needle, next + 1)) {
+      if (Math.abs(next - at) < Math.abs(start - at)) start = next;
+    }
+  }
   const first = positions[start];
   const last = positions[start + needle.length - 1];
   if (!first || !last) return null;

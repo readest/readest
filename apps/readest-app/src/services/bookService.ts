@@ -661,6 +661,7 @@ export async function importBook(
     inPlace = false,
     lookupIndex,
     retired,
+    booknotes,
     osPlatform,
   } = options;
   // In-place is only meaningful for formats the reader can parse natively.
@@ -1147,7 +1148,14 @@ export async function importBook(
       // (issue #5716). Same hash means the same bytes, so an existing config
       // always belongs to this book.
       if (!(await fs.exists(getConfigFilename(book), 'Books'))) {
-        await saveBookConfigFn(book, INIT_BOOK_CONFIG);
+        // Notes it starts with are older than the last sync, but new to this
+        // book: push them all.
+        await saveBookConfigFn(
+          book,
+          booknotes?.length
+            ? { ...INIT_BOOK_CONFIG, lastSyncedAtNotes: 0, booknotes }
+            : INIT_BOOK_CONFIG,
+        );
       }
       // Concurrent imports of identical bytes (the folder-import pool) both
       // read `byHash` right after hashing but only write it here, after the

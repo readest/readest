@@ -47,11 +47,13 @@ const buildFontFamilyLists = (
   sansSerif: string,
   monospace: string,
   defaultCJKFont: string,
+  fallbackFonts: string[] = [],
 ) => {
   const lastSerifFonts = ['Georgia', 'Times New Roman'];
   const serifFonts = [
     serif,
     ...(defaultCJKFont !== serif ? [defaultCJKFont] : []),
+    ...fallbackFonts,
     ...SERIF_FONTS.filter(
       (font) => font !== serif && font !== defaultCJKFont && !lastSerifFonts.includes(font),
     ),
@@ -64,16 +66,20 @@ const buildFontFamilyLists = (
   const sansSerifFonts = [
     sansSerif,
     ...(defaultCJKFont !== sansSerif ? [defaultCJKFont] : []),
+    ...fallbackFonts,
     ...SANS_SERIF_FONTS.filter((font) => font !== sansSerif && font !== defaultCJKFont),
     ...CJK_SANS_SERIF_FONTS.filter((font) => font !== sansSerif && font !== defaultCJKFont),
     ...FALLBACK_FONTS,
   ];
   const monospaceFonts = [monospace, ...MONOSPACE_FONTS.filter((font) => font !== monospace)];
   const quote = (fonts: string[]) => fonts.map((font) => `"${font}"`).join(', ');
+  // For the end of a list, after its generic.
+  const fallback = fallbackFonts.length ? `, ${quote(fallbackFonts)}` : '';
   return {
     serif: `${quote(serifFonts)}, serif`,
     sansSerif: `${quote(sansSerifFonts)}, sans-serif`,
-    monospace: `${quote(monospaceFonts)}, monospace`,
+    monospace: `${quote(monospaceFonts)}, monospace${fallback}`,
+    fallback,
   };
 };
 
@@ -90,6 +96,7 @@ export const getBaseFontFamily = (viewSettings: ViewSettings): string => {
     viewSettings.sansSerifFont!,
     viewSettings.monospaceFont!,
     viewSettings.defaultCJKFont!,
+    viewSettings.fallbackFonts,
   );
   return viewSettings.defaultFont!.toLowerCase() === 'serif' ? families.serif : families.sansSerif;
 };
@@ -104,6 +111,7 @@ export const getFontFamilies = (viewSettings: ViewSettings) => {
     viewSettings.sansSerifFont!,
     viewSettings.monospaceFont!,
     viewSettings.defaultCJKFont!,
+    viewSettings.fallbackFonts,
   );
   return { serif: families.serif, sans: families.sansSerif };
 };
@@ -132,8 +140,9 @@ const getFontStyles = (
   fontWeight: number,
   overrideFont: boolean,
   ignorePublisherFonts: string[],
+  fallbackFonts?: string[],
 ) => {
-  const families = buildFontFamilyLists(serif, sansSerif, monospace, defaultCJKFont);
+  const families = buildFontFamilyLists(serif, sansSerif, monospace, defaultCJKFont, fallbackFonts);
   const defaultFontFamily = defaultFont.toLowerCase() === 'serif' ? '--serif' : '--sans-serif';
   // Linux fonts such as DejaVu Sans carry black-and-white glyphs for emoji like
   // 😭, and Chromium draws them in place of the color emoji font when the font
@@ -164,6 +173,7 @@ const getFontStyles = (
       --serif: ${families.serif};
       --sans-serif: ${families.sansSerif};
       --monospace: ${families.monospace};
+      ${families.fallback && `--fallback-fonts: ${families.fallback};`}
       ${overrideFont ? '' : ignorePublisherFonts.map((f) => `--book-${f}: var(--${f});`).join(' ')}
       --font-size: ${fontSize}px;
       --min-font-size: ${minFontSize}px;
@@ -1032,6 +1042,7 @@ const getParagraphLayoutStyles = (
     ${!vertical ? `margin-left: unset ${overrideLayout ? '!important' : ''};` : ''}
     ${!vertical ? `margin-right: unset ${overrideLayout ? '!important' : ''};` : ''}
   }
+  ${!vertical && overrideLayout ? 'blockquote.main-text { margin-inline: 0 !important; }' : ''}
   div${verticalBook ? `:where(:not(:has(*:not(${inlineSelector}))))` : ''} {
     ${vertical && overrideLayout ? `margin-left: ${paragraphMargin}em !important;` : ''}
     ${vertical && overrideLayout ? `margin-right: ${paragraphMargin}em !important;` : ''}
@@ -1438,6 +1449,7 @@ export const getStyles = (
     viewSettings.fontWeight!,
     viewSettings.overrideFont!,
     viewSettings.ignorePublisherFonts ?? [],
+    viewSettings.fallbackFonts,
   );
   // Inline `@font-face` rules for the caller-supplied custom fonts so
   // they ship to the iframe synchronously with the rest of the
@@ -1576,6 +1588,49 @@ const FONT_SHORTHAND_REGEX = /((?:^|[\s;{])font\s*:)([^;{}]*)/gi;
 
 const wrapFontFamily = (_match: string, prefix: string, families: string) =>
   prefix + wrapPublisherFonts(families);
+
+// The generic that is the browser's standard font, the one it draws text in when
+// none of the named fonts are there: sans-serif on Android, serif in most others.
+// CSS has no name for it. Measured once.
+let standardFont: string | undefined;
+const getStandardFont = () => {
+  if (standardFont) return standardFont;
+  const context = document.createElement('canvas').getContext('2d');
+  const width = (family: string) => {
+    if (!context) return 0;
+    context.font = `40px ${family}`;
+    return context.measureText('Latin abc').width;
+  };
+  standardFont = width('no-such-font') === width('serif') ? 'serif' : 'sans-serif';
+  return standardFont;
+};
+
+/**
+ * Put the reader's fallback fonts after each font list of a book, for the
+ * characters that its own fonts lack. The standard font goes before them where
+ * the list has no generic: the browser uses it only after the whole list, so
+ * they would draw all the text of a font that isn't there. --fallback-fonts
+ * starts with a comma (see getFontStyles).
+ *
+ * A value that can't take another font (`inherit`, `caption`, an invalid name)
+ * is kept: with var() in it, it would win the cascade and then fail. So are
+ * @font-face, which can't contain var(), and strings and comments.
+ */
+export const addFallbackFonts = (css: string, { fallbackFonts }: ViewSettings) => {
+  if (!fallbackFonts?.length) return css;
+  return css.replace(
+    /@font-face[^{}]*{[^}]*}|\/\*[\s\S]*?\*\/|"[^"\n]*"|'[^'\n]*'|((?:^|[\s;{])(font(?:-family)?)\s*:)([^;{}!]*)/gi,
+    (match: string, prefix?: string, property = '', value = '') => {
+      const list = value.trimEnd();
+      if (!prefix || list.includes('--fallback-fonts')) return match;
+      if (!CSS.supports(property, `${list}, serif`)) return match;
+      // wrapPublisherFonts has wrapped the lists with the other generics.
+      const hasGeneric = /var\(--book-|\b(?:cursive|fantasy|system-ui)$/i.test(list);
+      const standard = hasGeneric ? '' : `, ${getStandardFont()}`;
+      return `${prefix}${list}${standard} var(--fallback-fonts, )${value.slice(list.length)}`;
+    },
+  );
+};
 
 // Android WebView applies the system font size as a text zoom (#7972): it
 // grows the computed font-size and line-height by this factor, while em and
@@ -2118,6 +2173,30 @@ export const applyNamespacedAttributes = (document: Document) => {
         element.setAttributeNS(uri, name, element.getAttribute(name)!);
       }
     }
+  }
+};
+
+/**
+ * Marks the blockquotes that hold a section's own text, for Override Book
+ * Layout: some converted books wrap every paragraph in one (#9812). They are of
+ * a kind (class and style) that holds more than half of the section's text. An
+ * indent that less text has, like a quotation's, means something and stays, and
+ * so does one on a page of little text, like an epigraph's.
+ */
+export const applyMainTextMark = ({ body }: Document) => {
+  const textLength = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').length ?? 0;
+  const total = textLength(body);
+  if (total < 500) return;
+  const kinds = new Map<string, { quotes: Element[]; length: number }>();
+  for (const quote of body.querySelectorAll('blockquote:not(blockquote blockquote)')) {
+    const key = `${quote.getAttribute('class')}|${quote.getAttribute('style')}`;
+    const kind = kinds.get(key) ?? { quotes: [], length: 0 };
+    kind.quotes.push(quote);
+    kind.length += textLength(quote);
+    kinds.set(key, kind);
+  }
+  for (const { quotes, length } of kinds.values()) {
+    if (length > total / 2) quotes.forEach((quote) => quote.classList.add('main-text'));
   }
 };
 

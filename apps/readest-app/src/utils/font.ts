@@ -359,6 +359,30 @@ export const parseFontInfo = (fontData: ArrayBuffer, filename: string) => {
   }
 };
 
+/**
+ * `parseFontInfo` for a font file that isn't imported: reads the font's table
+ * directory and the tables that name it, never its glyphs. A CJK font is tens
+ * of MB, and a folder can hold hundreds.
+ */
+export const readFontInfo = async (file: File) => {
+  const read = async (offset: number, length: number) =>
+    new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+  const numTables = new DataView((await read(0, 12)).buffer).getUint16(4, false);
+  const directory = await read(0, 12 + numTables * 16);
+  const view = new DataView(directory.buffer);
+  const parts = [directory];
+  let end = directory.length;
+  for (let entry = 12; entry + 16 <= directory.length; entry += 16) {
+    const tag = String.fromCharCode(...directory.subarray(entry, entry + 4));
+    if (tag !== 'name' && tag !== 'OS/2' && tag !== 'fvar') continue;
+    const table = await read(view.getUint32(entry + 8, false), view.getUint32(entry + 12, false));
+    view.setUint32(entry + 8, end, false);
+    parts.push(table);
+    end += table.length;
+  }
+  return parseFontInfo(await new Blob(parts).arrayBuffer(), file.name);
+};
+
 export const isFontType = (mimeType: string) => {
   const fontMimeTypes = [
     'font/woff',

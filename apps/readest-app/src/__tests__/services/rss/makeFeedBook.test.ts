@@ -42,6 +42,12 @@ describe('makeFeedBook', () => {
     expect(doc0.body.textContent).toContain('body c'); // C is slot-7, date-first
   });
 
+  it('resolves an article it does not hold to no section, not to the first', async () => {
+    const book = await makeFeedBook(manifest, async (e) => `<p>body ${e.id}</p>`);
+    expect(book.resolveCFI!(`${CFI.fake.fromIndex(42)}`)!.index).toBe(1);
+    expect(book.resolveCFI!(`${CFI.fake.fromIndex(99)}`)!.index).toBe(-1);
+  });
+
   it('sorts sections by publishedAt ascending (entries with date before undated)', async () => {
     const mixedManifest: FeedManifest = {
       feedUrl: 'u',

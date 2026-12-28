@@ -46,8 +46,10 @@ interface Token {
 }
 
 // Latin/English: Unicode letters with internal apostrophes/hyphens, offsets kept.
+// Some books have soft hyphens (U+00AD), invisible line-break hints, inside most
+// words: they are part of the text, not of the word.
 const tokenizeLatin = (text: string): Token[] => {
-  const re = /[\p{L}][\p{L}\p{M}’'-]*/gu;
+  const re = /[\p{L}][\p{L}\p{M}’'\u00AD-]*/gu;
   const tokens: Token[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
@@ -110,13 +112,16 @@ const planPhrases = (
   // A token keeps a trailing apostrophe or hyphen (`'ice cream'` → `cream'`);
   // the phrase may end before it, as before a closing quote.
   const ends = new Set(
-    tokens.flatMap((t) => [t.end, t.start + t.word.replace(/[’'-]+$/, '').length]),
+    tokens.flatMap((t) => [t.end, t.start + t.word.replace(/[’'\u00AD-]+$/, '').length]),
   );
   for (const [key, hint] of marks.learning) {
     if (tokenize(key, opts).length < 2) continue;
     const gloss = learningGloss(hint, source.lookup(key), opts);
     if (!gloss) continue;
-    const words = key.trim().split(/\s+/).map(escapeRegExp);
+    const words = key
+      .trim()
+      .split(/\s+/)
+      .map((word) => [...word].map(escapeRegExp).join('\u00AD?'));
     const re = new RegExp(words.join('\\s+').replace(/'/g, "['’‘]"), 'giu');
     for (let m = re.exec(text); m; m = re.exec(text)) {
       const start = m.index;
@@ -148,8 +153,12 @@ export const planGlosses = (
   const cap = opts.maxOccurrences ?? DEFAULT_CAP;
   const tokens = tokenize(text, opts);
 
-  const marks = opts.vocabulary && expandMarks(opts.vocabulary, source);
-  const phrases = marks ? planPhrases(text, tokens, marks, source, opts) : [];
+  const { vocabulary } = opts;
+  const marks =
+    vocabulary && (vocabulary.learning.size || vocabulary.mastered.size)
+      ? expandMarks(vocabulary, source)
+      : undefined;
+  const phrases = marks?.learning.size ? planPhrases(text, tokens, marks, source, opts) : [];
   const occurrences: GlossOccurrence[] = [];
   let p = 0;
   for (const t of tokens) {
@@ -157,9 +166,11 @@ export const planGlosses = (
     // A word inside a hinted phrase is covered by the phrase's hint.
     while (p < phrases.length && phrases[p]!.end <= t.start) p++;
     if (p < phrases.length && phrases[p]!.start < t.end) continue;
-    const entry = source.lookup(t.word);
+    const word = t.word.replace(/\u00AD/g, '');
+    const entry = source.lookup(word);
     if (marks) {
-      const keys = [normalizeWordKey(t.word), source.lemma?.(t.word)];
+      // A word saved from such a book is kept with its soft hyphens.
+      const keys = [normalizeWordKey(t.word), normalizeWordKey(word), source.lemma?.(word)];
       if (keys.some((k) => k && marks.mastered.has(k))) continue;
       const key = keys.find((k) => k && marks.learning.has(k));
       if (key) {
@@ -173,7 +184,7 @@ export const planGlosses = (
     // they drop below the cutoff and aren't hinted. Gated to English source.
     if (
       opts.sourceLang === 'en' &&
-      !isDifficult(effectiveRank(t.word, entry, source), opts.rankCutoff)
+      !isDifficult(effectiveRank(word, entry, source), opts.rankCutoff)
     ) {
       continue;
     }

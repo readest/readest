@@ -59,6 +59,8 @@ vi.mock('@/store/readerStore', () => ({
   useReaderStore: h.makeStore({ getView: h.getView, getViewsById: () => [] }),
 }));
 
+vi.mock('@/app/reader/hooks/useWindowActiveChanged', () => ({ useWindowActiveChanged: () => {} }));
+
 import { useNotesSync } from '@/app/reader/hooks/useNotesSync';
 
 const highlight = (id: string, chapter: number, paragraph: number) => ({

@@ -430,7 +430,10 @@ export const createInkAnchoring = (
     return hits.find(isUnder) ?? null;
   };
 
-  /** The content found at the samples, grown to whole words, or null when there is none. */
+  /**
+   * The content found at the samples, grown to whole words, or null when there is
+   * none. Not the spaces around it: those can go on another line than the words.
+   */
   const rangeOf = (
     samples: InkPoint[],
     at: (x: number, y: number) => Range | null,
@@ -438,9 +441,9 @@ export const createInkAnchoring = (
   ) => {
     let first: Range | null = null;
     let last: Range | null = null;
-    for (const [x, y] of samples) {
-      const hit = at(x, y);
-      if (!hit) continue;
+    const hits = samples.flatMap(([x, y]) => at(x, y) ?? []);
+    const content = hits.filter((hit) => !isBlank(hit));
+    for (const hit of content.length ? content : hits) {
       if (!first || hit.compareBoundaryPoints(Range.START_TO_START, first) < 0) first = hit;
       if (!last || hit.compareBoundaryPoints(Range.END_TO_END, last) > 0) last = hit;
     }
