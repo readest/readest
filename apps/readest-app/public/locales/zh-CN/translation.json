@@ -476,6 +476,9 @@
   "Custom Fonts": "自定义字体",
   "Cancel Delete": "取消删除",
   "Import Font": "导入字体",
+  "Add Font Folder": "添加字体文件夹",
+  "Font Folders": "字体文件夹",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest 直接使用这些文件夹中的字体，不会复制或同步它们",
   "Delete Font": "删除字体",
   "Tips": "提示",
   "Custom fonts can be selected from the font lists in the Font panel": "可以在字体面板的字体列表中选择自定义字体",
@@ -3269,5 +3272,12 @@
   "The audiobook's format can't be played on this device": "此设备无法播放该有声书的格式",
   "{{title}} + {{count}} more_other": "{{title}} 及另外 {{count}} 本",
   "Highlights with notes are kept": "带有笔记的高亮会保留",
-  "{{count}} highlights deleted_other": "已删除 {{count}} 个高亮"
+  "{{count}} highlights deleted_other": "已删除 {{count}} 个高亮",
+  "Edit Crop Area": "编辑裁剪区域",
+  "Mirror Odd/Even Pages": "奇偶页对称",
+  "Top Edge": "上边缘",
+  "Bottom Edge": "下边缘",
+  "Left Edge": "左边缘",
+  "Right Edge": "右边缘",
+  "Unable to search {{dictionaries}}": "无法在 {{dictionaries}} 中查询"
 }

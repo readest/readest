@@ -483,6 +483,9 @@
   "Custom Fonts": "Özel Yazı Tipleri",
   "Cancel Delete": "Silmeyi İptal Et",
   "Import Font": "Yazı Tipi İçe Aktar",
+  "Add Font Folder": "Yazı Tipi Klasörü Ekle",
+  "Font Folders": "Yazı Tipi Klasörleri",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest bu klasörlerdeki yazı tiplerini kopyalamadan ve eşitlemeden kullanır",
   "Delete Font": "Yazı Tipini Sil",
   "Tips": "İpuçları",
   "Custom fonts can be selected from the font lists in the Font panel": "Özel yazı tipleri Yazı Tipi panelindeki yazı tipi listelerinden seçilebilir",
@@ -3353,5 +3356,12 @@
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} kitap daha",
   "Highlights with notes are kept": "Notu olan vurgular korunur",
   "{{count}} highlights deleted_one": "{{count}} vurgu silindi",
-  "{{count}} highlights deleted_other": "{{count}} vurgu silindi"
+  "{{count}} highlights deleted_other": "{{count}} vurgu silindi",
+  "Edit Crop Area": "Kırpma Alanını Düzenle",
+  "Mirror Odd/Even Pages": "Tek/Çift Sayfaları Yansıt",
+  "Top Edge": "Üst kenar",
+  "Bottom Edge": "Alt kenar",
+  "Left Edge": "Sol kenar",
+  "Right Edge": "Sağ kenar",
+  "Unable to search {{dictionaries}}": "Arama yapılamadı: {{dictionaries}}"
 }

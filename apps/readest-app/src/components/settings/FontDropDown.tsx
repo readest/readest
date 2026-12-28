@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { FixedSizeList as List } from 'react-window';
 import { FiChevronUp, FiChevronLeft } from 'react-icons/fi';
 import { MdCheck } from 'react-icons/md';
@@ -73,6 +73,22 @@ const FontItem: React.FC<FontItemProps> = ({ index, style, data }) => {
   );
 };
 
+const PANEL_MARGIN = 8;
+const MIN_LIST_HEIGHT = 80;
+
+/** The part of the screen where `el` can be seen: inside every panel that clips it. */
+const getVisibleRange = (el: HTMLElement) => {
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+    if (getComputedStyle(parent).overflowY === 'visible') continue;
+    const rect = parent.getBoundingClientRect();
+    top = Math.max(top, rect.top);
+    bottom = Math.min(bottom, rect.bottom);
+  }
+  return { top, bottom };
+};
+
 const FontDropdown: React.FC<DropdownProps> = ({
   family,
   selected,
@@ -91,13 +107,25 @@ const FontDropdown: React.FC<DropdownProps> = ({
     allOptions.find((option) => option.option === selected) ??
     (placeholder ? { option: '', label: placeholder } : allOptions[0]!);
   const [query, setQuery] = useState('');
+  const menuRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [placement, setPlacement] = useState({
+    opensBelow: false,
+    overlap: 0,
+    listRoom: Infinity,
+  });
 
   const ITEM_HEIGHT = 40;
   const SEPARATOR_HEIGHT = 9;
-  // Override Book Font takes the place of one font: the menu opens upward, and a
-  // taller one would push the search field out of the panel.
+  // Override Book Font takes the place of one font, so the menu is no taller.
   const MAX_HEIGHT = override ? 280 : 320;
-  const listHeight = Math.min(options.length * ITEM_HEIGHT, MAX_HEIGHT);
+  const fullListHeight = Math.min(options.length * ITEM_HEIGHT, MAX_HEIGHT);
+  const listHeight = Math.min(fullListHeight, placement.listRoom);
+  const moreListHeight = Math.min(
+    (moreOptions?.length ?? 0) * ITEM_HEIGHT,
+    MAX_HEIGHT,
+    placement.listRoom,
+  );
   // Search only when the fonts don't fit in one list without scrolling.
   const searchable = allOptions.length * ITEM_HEIGHT > MAX_HEIGHT;
   const term = query.trim().toLowerCase();
@@ -139,9 +167,31 @@ const FontDropdown: React.FC<DropdownProps> = ({
     [moreOptions, selected, onSelect, onGetFontFamily, family, iconSize],
   );
 
+  // The menu opens upward, or downward when there is more room below. With too
+  // little on both sides it covers the button, and in a low panel its list shrinks.
+  const placeMenu = (dropdown: HTMLElement) => {
+    if (!menuRef.current || !listRef.current) return;
+    const button = dropdown.getBoundingClientRect();
+    const visible = getVisibleRange(dropdown);
+    const above = button.top - visible.top - PANEL_MARGIN;
+    const below = visible.bottom - button.bottom - PANEL_MARGIN;
+    const aroundList = menuRef.current.offsetHeight - listRef.current.offsetHeight;
+    const listRoom = Math.max(
+      visible.bottom - visible.top - 2 * PANEL_MARGIN - aroundList,
+      MIN_LIST_HEIGHT,
+    );
+    const menuHeight = aroundList + Math.min(fullListHeight, listRoom);
+    const opensBelow = above < menuHeight && below > above;
+    const overlap = Math.max(0, menuHeight - (opensBelow ? below : above));
+    setPlacement({ opensBelow, overlap, listRoom });
+  };
+
   return (
     <div
-      className='dropdown dropdown-top'
+      className={clsx('dropdown', placement.opensBelow ? 'dropdown-bottom' : 'dropdown-top')}
+      onFocus={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) placeMenu(e.currentTarget);
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setQuery('');
       }}
@@ -164,13 +214,17 @@ const FontDropdown: React.FC<DropdownProps> = ({
         </div>
       </button>
       <ul
+        ref={menuRef}
         role='listbox'
         tabIndex={0}
         className={clsx(
-          'dropdown-content bgcolor-base-200 eink-bordered no-triangle menu rounded-box absolute z-[1] mt-4 shadow-sm',
+          'dropdown-content bgcolor-base-200 eink-bordered no-triangle menu rounded-box absolute z-[1] shadow-sm',
           'end-[-32px] w-[46vw] px-0! sm:end-0 sm:w-44',
           moreOptions?.length ? '' : 'inline overflow-hidden',
         )}
+        style={{
+          [placement.opensBelow ? 'top' : 'bottom']: `calc(100% - ${placement.overlap}px)`,
+        }}
       >
         {searchable && (
           <div className='px-2 pb-2'>
@@ -186,7 +240,7 @@ const FontDropdown: React.FC<DropdownProps> = ({
         )}
 
         {/* Virtualized main options, or the search results */}
-        <div style={{ height: resultsHeight }}>
+        <div ref={listRef} style={{ height: resultsHeight }}>
           {term && matches.length === 0 ? (
             <div className='px-4 py-2 text-sm opacity-60'>{_('No search results found')}</div>
           ) : (
@@ -228,10 +282,10 @@ const FontDropdown: React.FC<DropdownProps> = ({
               )}
             >
               {/* Virtualized more options */}
-              <div style={{ height: Math.min(moreOptions.length * ITEM_HEIGHT, MAX_HEIGHT) }}>
+              <div style={{ height: moreListHeight }}>
                 <List
                   width='100%'
-                  height={Math.min(moreOptions.length * ITEM_HEIGHT, MAX_HEIGHT)}
+                  height={moreListHeight}
                   itemCount={moreOptions.length}
                   itemSize={ITEM_HEIGHT}
                   itemData={moreListData}

@@ -208,6 +208,9 @@
   "Cancel Delete": "মুছা বাতিল",
   "Delete Font": "ফন্ট মুছুন",
   "Import Font": "ফন্ট আমদানি",
+  "Add Font Folder": "ফন্ট ফোল্ডার যোগ করুন",
+  "Font Folders": "ফন্ট ফোল্ডার",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest এই ফোল্ডারগুলির ফন্ট কপি বা সিঙ্ক না করেই ব্যবহার করে",
   "Tips": "টিপস",
   "Supported font formats: .ttf, .otf, .woff, .woff2": "সমর্থিত ফন্ট ফরম্যাট: .ttf, .otf, .woff, .woff2",
   "Custom fonts can be selected from the font lists in the Font panel": "ফন্ট প্যানেলের ফন্ট তালিকা থেকে কাস্টম ফন্ট নির্বাচন করা যায়",
@@ -3353,5 +3356,12 @@
   "{{title}} + {{count}} more_other": "{{title}} + আরও {{count}}টি",
   "Highlights with notes are kept": "নোটসহ হাইলাইটগুলো রেখে দেওয়া হয়",
   "{{count}} highlights deleted_one": "{{count}}টি হাইলাইট মুছে ফেলা হয়েছে",
-  "{{count}} highlights deleted_other": "{{count}}টি হাইলাইট মুছে ফেলা হয়েছে"
+  "{{count}} highlights deleted_other": "{{count}}টি হাইলাইট মুছে ফেলা হয়েছে",
+  "Edit Crop Area": "ক্রপ এলাকা সম্পাদনা করুন",
+  "Mirror Odd/Even Pages": "বিজোড়/জোড় পৃষ্ঠা প্রতিফলিত করুন",
+  "Top Edge": "উপরের প্রান্ত",
+  "Bottom Edge": "নিচের প্রান্ত",
+  "Left Edge": "বাম প্রান্ত",
+  "Right Edge": "ডান প্রান্ত",
+  "Unable to search {{dictionaries}}": "{{dictionaries}}-এ খোঁজা যায়নি"
 }

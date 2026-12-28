@@ -26,22 +26,21 @@ const git = (cwd: string, ...args: string[]) =>
 
 /**
  * A checkout of an origin repo whose app is at `version`, with stand-ins for the
- * tools that build and upload. `releases` holds what the release script was
- * given on each run.
+ * tools that build and upload. `steps` holds the pnpm commands of every run, and
+ * `releases` what the release script was given.
  */
 const setup = (version = '1.2.3') => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nightly-testflight-')));
   dirs.push(tmp);
   const origin = path.join(tmp, 'origin');
-  const repo = path.join(tmp, 'readest');
+  const repo = path.join(tmp, 'readest-nightly-testflight');
   const bin = path.join(tmp, 'bin');
-  const log = path.join(tmp, 'release.log');
+  const log = path.join(tmp, 'pnpm.log');
 
   const app = path.join(origin, 'apps/readest-app');
   fs.mkdirSync(path.join(app, 'scripts'), { recursive: true });
   fs.copyFileSync(SCRIPT, path.join(app, 'scripts/nightly-testflight.sh'));
   fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'app', version }));
-  fs.writeFileSync(path.join(origin, '.gitignore'), 'target\n');
   git(origin, 'init', '-q', '-b', 'main');
   git(origin, 'config', 'user.email', 'test@example.com');
   git(origin, 'config', 'user.name', 'Test');
@@ -49,7 +48,6 @@ const setup = (version = '1.2.3') => {
   git(origin, 'add', '-A');
   git(origin, 'commit', '-q', '-m', 'first');
   git(tmp, 'clone', '-q', origin, repo);
-  fs.mkdirSync(path.join(repo, 'target'));
 
   fs.mkdirSync(bin);
   const stub = (name: string, body: string) =>
@@ -58,63 +56,71 @@ const setup = (version = '1.2.3') => {
   stub('caffeinate', 'shift; exec "$@"');
   stub(
     'pnpm',
-    `set -e
-if [ "$1" = worktree:new ]; then
-  git fetch -q origin
-  git worktree remove --force '${tmp}/readest-nightly-testflight' 2>/dev/null || true
-  git worktree add -q -B "$2" '${tmp}/readest-nightly-testflight' origin/main
-  ln -s '${repo}/target' '${tmp}/readest-nightly-testflight/target'
-else
-  node -e 'const [log, ...args] = process.argv.slice(1);
-    require("fs").appendFileSync(log, JSON.stringify({ args, cwd: process.cwd(),
-      version: require(process.cwd() + "/package.json").version,
-      target: require("fs").realpathSync("../../target") }) + "\\n")' '${log}' "$@"
-  exit "\${RELEASE_EXIT:-0}"
-fi`,
+    `node -e 'const [log, ...args] = process.argv.slice(1);
+  require("fs").appendFileSync(log, JSON.stringify({ args, cwd: process.cwd(),
+    version: require("${repo}/apps/readest-app/package.json").version }) + "\\n")' '${log}' "$@"
+[ "$1" != "\${FAIL:-}" ]`,
   );
+  const steps = (): { args: string[]; cwd: string; version: string }[] =>
+    fs.existsSync(log)
+      ? fs
+          .readFileSync(log, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line))
+      : [];
 
   return {
     tmp,
     origin,
     repo,
     notified: () => fs.existsSync(path.join(tmp, 'notified')),
-    run: (env: Record<string, string> = {}) =>
-      spawnSync('bash', [path.join(repo, 'apps/readest-app/scripts/nightly-testflight.sh')], {
-        encoding: 'utf8',
-        env: { ...baseEnv, ...env, PATH: `${bin}:${process.env['PATH']}` },
-      }),
-    releases: () =>
-      fs.existsSync(log)
-        ? fs
-            .readFileSync(log, 'utf8')
-            .trim()
-            .split('\n')
-            .map((line) => JSON.parse(line))
-        : [],
+    // The launchd job moves its checkout to main, then runs the script from it.
+    run: (env: Record<string, string> = {}) => {
+      git(repo, 'fetch', '-q', 'origin', 'main');
+      git(repo, 'reset', '-q', '--hard', 'origin/main');
+      return spawnSync(
+        'bash',
+        [path.join(repo, 'apps/readest-app/scripts/nightly-testflight.sh')],
+        {
+          encoding: 'utf8',
+          env: { ...baseEnv, ...env, PATH: `${bin}:${process.env['PATH']}` },
+        },
+      );
+    },
+    steps,
+    releases: () => steps().filter(({ args }) => args[0] === 'release-ios-appstore'),
   };
 };
 
 describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', () => {
   it('builds main under a later version, with a build number below the real release', () => {
-    const { run, releases, tmp, repo } = setup();
+    const { run, releases, repo } = setup();
     const result = run();
     expect(result.stderr + result.stdout).not.toContain('No such file');
     expect(result.status).toBe(0);
 
-    const [release] = releases();
+    const release = releases()[0]!;
     expect(release.args.slice(0, 2)).toEqual(['release-ios-appstore', '--config']);
-    const config = JSON.parse(release.args[2]);
+    const config = JSON.parse(release.args[2]!);
     // 1.2.3 is live, so App Store Connect takes no more builds under it.
     expect(config.version).toBe('1.2.4');
     // The release of 1.2.4 uploads as build 1.2.4 and must be the higher one.
     expect(config.bundle.iOS.bundleVersion).toMatch(/^0\.0\.20\d{8}$/);
     // What the app shows matches the other platforms' nightlies.
     expect(release.version).toMatch(/^1\.2\.3-20\d{8}$/);
+    expect(release.cwd).toBe(path.join(repo, 'apps/readest-app'));
+  });
 
-    // Built in its own worktree and cargo target, not the main checkout's.
-    expect(release.cwd).toBe(path.join(tmp, 'readest-nightly-testflight/apps/readest-app'));
-    expect(release.target).toBe(`${repo}/target-testflight`);
-    expect(git(repo, 'status', '--porcelain', '--', 'apps')).toBe('');
+  it('updates the dependencies, uploads the build, then sends it to the public testers', () => {
+    const { run, steps } = setup();
+    expect(run().status).toBe(0);
+    expect(steps().map(({ args }) => args[0])).toEqual([
+      'install',
+      'setup-vendors',
+      'release-ios-appstore',
+      'submit-testflight-nightly',
+    ]);
   });
 
   it('goes under NEXT_READEST_VERSION until main reaches it', () => {
@@ -122,7 +128,7 @@ describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', () => {
     expect(run({ NEXT_READEST_VERSION: '1.2.10' }).status).toBe(0);
     git(origin, 'commit', '-q', '--allow-empty', '-m', 'second');
     expect(run({ NEXT_READEST_VERSION: '1.2.3' }).status).toBe(0);
-    const versions = releases().map(({ args }) => JSON.parse(args[2]).version);
+    const versions = releases().map(({ args }) => JSON.parse(args[2]!).version);
     expect(versions).toEqual(['1.2.10', '1.2.4']);
   });
 
@@ -139,10 +145,21 @@ describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', () => {
 
   it('reports a failed release and tries the same commit again', () => {
     const { run, releases, notified } = setup();
-    expect(run({ RELEASE_EXIT: '1' }).status).not.toBe(0);
+    expect(run({ FAIL: 'release-ios-appstore' }).status).not.toBe(0);
     expect(notified()).toBe(true);
 
     expect(run().status).toBe(0);
     expect(releases()).toHaveLength(2);
+  });
+
+  it('reports a build that did not go to the public testers and sends it on the next run', () => {
+    const { run, steps, releases, notified } = setup();
+    expect(run({ FAIL: 'submit-testflight-nightly' }).status).not.toBe(0);
+    expect(notified()).toBe(true);
+
+    expect(run().status).toBe(0);
+    expect(steps().at(-1)!.args[0]).toBe('submit-testflight-nightly');
+    expect(steps().filter(({ args }) => args[0] === 'submit-testflight-nightly')).toHaveLength(2);
+    expect(releases()).toHaveLength(1);
   });
 });

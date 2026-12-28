@@ -55,6 +55,15 @@ describe('parseFrontmatter', () => {
     expect(fields['cover']).toBe('http://h/i.jpg#frag');
   });
 
+  it('keeps hashes inside quotes when a comment follows the closing quote', () => {
+    const { fields } = fm(
+      `title: "Volume #2" # "source"\ncover: 'https://example.org/book.jpg' # source`,
+    );
+    const { metadata } = frontmatterToMetadata(fields);
+    expect(metadata.title).toBe('Volume #2');
+    expect(metadata.coverImageUrl).toBe('https://example.org/book.jpg');
+  });
+
   it('strips only matched surrounding quotes', () => {
     const { fields } = fm(`title: "A Book"\nauthor: 'Jane'\nseries: don't\npublisher: "half`);
     expect(fields['title']).toBe('A Book');

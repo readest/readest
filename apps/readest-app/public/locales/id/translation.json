@@ -475,6 +475,9 @@
   "Custom Fonts": "Font Kustom",
   "Cancel Delete": "Batal Hapus",
   "Import Font": "Impor Font",
+  "Add Font Folder": "Tambah Folder Font",
+  "Font Folders": "Folder Font",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest menggunakan font di folder ini tanpa menyalin atau menyinkronkannya",
   "Delete Font": "Hapus Font",
   "Tips": "Tips",
   "Custom fonts can be selected from the font lists in the Font panel": "Font kustom dapat dipilih dari daftar font di panel Font",
@@ -3269,5 +3272,12 @@
   "The audiobook's format can't be played on this device": "Format buku audio tidak dapat diputar di perangkat ini",
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} lainnya",
   "Highlights with notes are kept": "Sorotan dengan catatan tetap disimpan",
-  "{{count}} highlights deleted_other": "{{count}} sorotan dihapus"
+  "{{count}} highlights deleted_other": "{{count}} sorotan dihapus",
+  "Edit Crop Area": "Edit Area Potong",
+  "Mirror Odd/Even Pages": "Cerminkan Halaman Ganjil/Genap",
+  "Top Edge": "Tepi atas",
+  "Bottom Edge": "Tepi bawah",
+  "Left Edge": "Tepi kiri",
+  "Right Edge": "Tepi kanan",
+  "Unable to search {{dictionaries}}": "Tidak dapat mencari di {{dictionaries}}"
 }

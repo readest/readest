@@ -10,12 +10,14 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import java.lang.reflect.Method
 
 /**
  * Paints the stroke being drawn in a layer over the WebView, straight from the
@@ -70,6 +72,22 @@ internal fun inkStartsAt(pen: PenStyle, x: Float, y: Float): Boolean =
 
 private fun PenRegion.holds(x: Float, y: Float) =
     x >= left && x < left + width && y >= top && y < top + height
+
+/**
+ * iReader's firmware picks how the next frame reaches the panel. An app's frame
+ * gets a slow gray mode; its own pen gets DU, black and white and much faster.
+ * Null where the firmware has no such call.
+ */
+private val setNextPostMode: Method? by lazy {
+    try {
+        Class.forName("android.eink.EPDCDevice").getMethod("setForceNextPostMode", Integer.TYPE)
+    } catch (e: ReflectiveOperationException) {
+        null
+    }
+}
+
+/** DU, with the flag that iReader's own reader sets on every mode it forces. */
+private const val IREADER_DU = 0x01000001
 
 private class InkLayer(private val webView: WebView) :
     SurfaceView(webView.context), SurfaceHolder.Callback {
@@ -165,7 +183,7 @@ private class InkLayer(private val webView: WebView) :
         }
         lineTo(event.getX(index), event.getY(index), event.getPressure(index), dirty)
         inked.union(dirty)
-        post(Rect().also { dirty.roundOut(it) })
+        post(Rect().also { dirty.roundOut(it) }, live = true)
     }
 
     private fun lineTo(toX: Float, toY: Float, pressure: Float, dirty: RectF) {
@@ -209,13 +227,20 @@ private class InkLayer(private val webView: WebView) :
         post(area)
     }
 
-    /** Puts [area] of the bitmap on screen, and nothing outside it. */
-    private fun post(area: Rect) {
+    /** Puts [area] of the bitmap on screen, and nothing outside it. [live] ink is in a hurry. */
+    private fun post(area: Rect, live: Boolean = false) {
         val bitmap = bitmap ?: return
         if (!area.intersect(0, 0, bitmap.width, bitmap.height)) return
         val screen = holder.lockCanvas(area) ?: return
         screen.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         screen.drawBitmap(bitmap, area, area, copy)
+        if (live) {
+            try {
+                setNextPostMode?.invoke(null, IREADER_DU)
+            } catch (e: ReflectiveOperationException) {
+                Log.d("NativeInk", "post mode refused: ${e.cause}")
+            }
+        }
         holder.unlockCanvasAndPost(screen)
     }
 

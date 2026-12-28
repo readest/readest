@@ -1,6 +1,6 @@
 import { describe, test, expect, afterEach } from 'vitest';
 
-import { getStyles, ThemeCode } from '@/utils/style';
+import { applyMainTextMark, getStyles, ThemeCode } from '@/utils/style';
 import { ViewSettings } from '@/types/book';
 import {
   DEFAULT_BOOK_FONT,
@@ -64,6 +64,7 @@ const renderSection = (bookCss: string, bodyHtml: string, settings: Partial<View
   readerStyle.textContent = getStyles(makeViewSettings(settings), themeCode);
   doc.head.appendChild(readerStyle);
   doc.body.innerHTML = bodyHtml;
+  applyMainTextMark(doc);
   return { doc, win: iframe.contentWindow! };
 };
 
@@ -110,5 +111,52 @@ describe('paragraph-like blockquote margins (#6656)', () => {
     const para = win.getComputedStyle(doc.querySelector('.calibre9')!);
     expect(parseFloat(para.marginLeft)).toBeCloseTo(2 * parseFloat(para.fontSize), 1);
     expect(para.marginTop).toBe('0px');
+  });
+});
+
+// Others wrap each paragraph in a <blockquote> of its own (#9812).
+describe('a chapter whose text is in blockquotes (#9812)', () => {
+  const LINE = 'The mass of men lead lives of quiet desperation, and go to the grave so. ';
+  const CSS = `
+    .b { margin: 0 0 0 2em; }
+    .quote { margin: 1em 3em; }
+  `;
+  const PAGE = `<blockquote class="b"><p>${LINE}</p></blockquote>`.repeat(10);
+  const QUOTE = `<blockquote class="quote"><p>${LINE}</p></blockquote>`;
+  const override = { overrideLayout: true, vertical: false };
+
+  /** The side margins of the first `selector`, in em. */
+  const sides = (html: string, selector: string, settings: Partial<ViewSettings> = override) => {
+    const { doc, win } = renderSection(CSS, html, settings);
+    const style = win.getComputedStyle(doc.querySelector(selector)!);
+    const em = parseFloat(style.fontSize);
+    return [style.marginLeft, style.marginRight].map((m) => Math.round(parseFloat(m) / em));
+  };
+
+  test('override drops the side margins its paragraphs share', () => {
+    expect(sides(PAGE, '.b')).toEqual([0, 0]);
+  });
+
+  test('a quotation among them keeps its indent', () => {
+    expect(sides(PAGE + QUOTE, '.quote')).toEqual([3, 3]);
+    expect(sides(PAGE.replace(LINE, LINE + QUOTE), '.quote')).toEqual([3, 3]);
+  });
+
+  test('a long quotation keeps its indent in a chapter of plain paragraphs', () => {
+    expect(sides(`<p>${LINE}</p>`.repeat(10) + QUOTE.repeat(9), '.quote')).toEqual([3, 3]);
+  });
+
+  test('a page with an epigraph keeps its indent', () => {
+    expect(sides(QUOTE, '.quote')).toEqual([3, 3]);
+  });
+
+  test('the line breaks and tabs of the markup are not text', () => {
+    const spaced = QUOTE.replace(LINE, LINE.repeat(6)).replaceAll('><', `>\n${'\t'.repeat(40)}<`);
+    expect(sides(spaced, '.quote')).toEqual([3, 3]);
+  });
+
+  test('keeps the book margins when override is off, or in a vertical book', () => {
+    expect(sides(PAGE, '.b', { overrideLayout: false })).toEqual([2, 0]);
+    expect(sides(PAGE, '.b', { overrideLayout: true, vertical: true })).toEqual([2, 0]);
   });
 });

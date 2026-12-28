@@ -27,6 +27,7 @@ import { splitLibraryOpenIds } from '@/utils/audiobook';
 import { uniqueId } from '@/utils/misc';
 import { notifyLaunchReady } from '@/utils/launchReady';
 import { eventDispatcher } from '@/utils/event';
+import { releaseScreen } from '@/utils/holdScreen';
 import { transitionAway } from '@/utils/viewTransition';
 import {
   closeReaderWindowOrGoToLibrary,
@@ -152,6 +153,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
     initViewState(envConfig, id, key, isPrimary).catch((error) => {
       console.log('Error initializing book', key, error);
       setErrorLoading(true);
+      releaseScreen();
       eventDispatcher.dispatch('toast', {
         message: _('Unable to open book'),
         callback: async () => {

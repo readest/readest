@@ -239,15 +239,14 @@ const waitForPdfRedraw = (renderer: EventTarget) =>
     renderer.addEventListener('create-overlayer', done);
   });
 
-// Whether the visible section's document holds a non-collapsed selection —
-// the same condition the paginator's native swipe bows out on (#onTouchMove
-// selection gate), mirrored for the captured-turn interceptor.
-export const hasActiveSelection = (view: FoliateView) => {
-  const { renderer } = view;
-  const doc = renderer.getContents().find((c) => c.index === renderer.primaryIndex)?.doc;
-  const selection = doc?.getSelection();
-  return !!selection && selection.rangeCount > 0 && !selection.isCollapsed;
-};
+// Whether text is selected, the condition the paginator's native swipe bows out
+// on (#onTouchMove selection gate), mirrored for the captured-turn interceptor.
+// Two chapters can share the page, each with a selection of its own (#9817).
+export const hasActiveSelection = (view: FoliateView) =>
+  view.renderer.getContents().some(({ doc }) => {
+    const selection = doc?.getSelection();
+    return !!selection && selection.rangeCount > 0 && !selection.isCollapsed;
+  });
 
 /**
  * Drives the captured page turns (readest#555) on Tauri platforms: wraps
@@ -851,13 +850,12 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
         (state.hoveredBookKey === bookKey || previous.hoveredBookKey === bookKey);
       // The bookmark ribbon rewrites its unchanged visibility on every
       // relocation; only a changed field can change the reader's pixels.
-      // `syncing` only spins the View menu's icon, outside the page.
       const viewStateChanged =
         currentViewState !== previousViewState &&
         (!currentViewState ||
           !previousViewState ||
           (Object.keys(currentViewState) as (keyof typeof currentViewState)[]).some(
-            (field) => field !== 'syncing' && currentViewState[field] !== previousViewState[field],
+            (field) => currentViewState[field] !== previousViewState[field],
           ));
       const readerPixelsChanged = toolbarChanged || toolbarContentChanged || viewStateChanged;
       if (readerPixelsChanged) {

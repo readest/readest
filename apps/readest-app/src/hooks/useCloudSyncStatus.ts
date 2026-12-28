@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useFileSyncStore } from '@/store/fileSyncStore';
 import { useHardcoverSyncStore } from '@/store/hardcoverSyncStore';
+import { useReadestSyncStore } from '@/store/readestSyncStore';
 import { isHardcoverConnected } from '@/services/hardcover/hardcoverConnection';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatSyncTimeFromNow } from '@/utils/time';
@@ -68,7 +69,8 @@ export interface CloudSyncStatus {
  * to contribute to a timestamp. The reader's manual action still pokes it.
  *
  * `bookKey` scopes the status to one open book, which adds Hardcover: it has
- * no library-level sync.
+ * no library-level sync. It also adds whether Readest Cloud syncs that book
+ * right now, and how it went: the stamps only move when something new came in.
  */
 export const useCloudSyncStatus = (nativeLastSyncedAt = 0, bookKey?: string): CloudSyncStatus => {
   const _ = useTranslation();
@@ -79,6 +81,7 @@ export const useCloudSyncStatus = (nativeLastSyncedAt = 0, bookKey?: string): Cl
   const hardcoverSync = useHardcoverSyncStore((state) =>
     bookKey ? state.byBook[bookKey] : undefined,
   );
+  const readestSync = useReadestSyncStore((state) => (bookKey ? state.byBook[bookKey] : undefined));
 
   return useMemo(() => {
     const readestEnabled = isReadestCloudEnabled(settings);
@@ -94,11 +97,9 @@ export const useCloudSyncStatus = (nativeLastSyncedAt = 0, bookKey?: string): Cl
             {
               kind: 'readest' as const,
               name: cloudProviderDisplayName('readest'),
-              lastSyncedAt: nativeLastSyncedAt,
-              // The native channel reports neither in-flight nor failed state
-              // per book; its row is a timestamp only.
-              syncing: false,
-              failed: false,
+              lastSyncedAt: Math.max(nativeLastSyncedAt, readestSync?.lastSyncedAt ?? 0),
+              syncing: !!readestSync?.pending,
+              failed: !!readestSync?.lastError,
             },
           ]
         : []),
@@ -148,6 +149,7 @@ export const useCloudSyncStatus = (nativeLastSyncedAt = 0, bookKey?: string): Cl
     nativeLastSyncedAt,
     bookKey,
     hardcoverSync,
+    readestSync,
   ]);
 };
 

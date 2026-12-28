@@ -21,7 +21,8 @@ vi.mock('@/context/EnvContext', () => ({
 vi.mock('@/hooks/useFileSelector', () => ({
   useFileSelector: () => ({ selectFiles }),
 }));
-vi.mock('@/helpers/settings', () => ({
+vi.mock('@/helpers/settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/helpers/settings')>()),
   saveViewSettings: vi.fn(),
 }));
 vi.mock('@/services/sync/replicaBinaryUpload', () => ({
@@ -38,6 +39,7 @@ vi.mock('@/services/sync/replicaPublish', () => ({
 }));
 
 import CustomFonts from '@/components/settings/CustomFonts';
+import DialogMenu from '@/components/settings/DialogMenu';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTransferStore } from '@/store/transferStore';
@@ -70,6 +72,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
   env.appService = {};
   env.envConfig = {};
@@ -351,5 +354,75 @@ describe('CustomFonts import', () => {
       ),
     );
     expect(useCustomFontStore.getState().fonts.map((f) => f.name)).toEqual(expected);
+  });
+});
+
+describe('CustomFonts folders', () => {
+  const folder = '/home/me/Fonts';
+  const saveSettings = vi.fn(async () => {});
+  const folders = () => useSettingsStore.getState().settings.fontFolders;
+
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
+    env.appService = { selectDirectory: vi.fn(async () => folder), saveSettings };
+    env.envConfig = { getAppService: async () => env.appService };
+    useCustomFontStore.setState({ fonts: [], folderFonts: {} });
+  });
+
+  it('adds a folder once', async () => {
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('Add Font Folder'));
+    await waitFor(() => expect(folders()).toEqual([folder]));
+    expect(await screen.findByText(folder)).not.toBeNull();
+    // Not read yet.
+    expect(screen.getByText('Loading…')).not.toBeNull();
+
+    fireEvent.click(screen.getByText('Add Font Folder'));
+    await waitFor(() => expect(env.appService['selectDirectory']).toHaveBeenCalledTimes(2));
+    expect(folders()).toEqual([folder]);
+    expect(saveSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the folders when the picker is cancelled', async () => {
+    env.appService['selectDirectory'] = vi.fn(async () => null);
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('Add Font Folder'));
+    await waitFor(() => expect(env.appService['selectDirectory']).toHaveBeenCalled());
+    expect(folders()).toBeUndefined();
+    expect(screen.queryByText('Font Folders')).toBeNull();
+  });
+
+  it('says which folder it cannot read, and removes a folder', async () => {
+    useSettingsStore.getState().settings.fontFolders = [folder, '/Volumes/USB'];
+    useCustomFontStore.setState({ folderFonts: { [folder]: [], '/Volumes/USB': null } });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+    expect(screen.getByText('{{count}} files')).not.toBeNull();
+    expect(screen.getByText('Unavailable')).not.toBeNull();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[1]!);
+    await waitFor(() => expect(folders()).toEqual([folder]));
+    expect(screen.queryByText('Unavailable')).toBeNull();
+  });
+
+  it('is not offered on the web', () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+    expect(screen.queryByText('Add Font Folder')).toBeNull();
+  });
+
+  it('Clear Custom Fonts lets go of the folders and deletes only imported fonts', async () => {
+    const imported = cloudFont({ unavailable: undefined });
+    const deleteFont = vi.fn();
+    env.appService['deleteFont'] = deleteFont;
+    useSettingsStore.getState().settings.fontFolders = [folder];
+    useCustomFontStore.setState({
+      fonts: [imported],
+      folderFonts: { [folder]: [{ id: 'a', name: 'A', path: folder + '/A.ttf', loaded: true }] },
+    });
+    render(<DialogMenu bookKey='' activePanel='Font' onReset={vi.fn()} />);
+    fireEvent.click(screen.getByText('Clear Custom Fonts'));
+    await waitFor(() => expect(folders()).toEqual([]));
+    await waitFor(() => expect(deleteFont).toHaveBeenCalled());
+    expect(deleteFont.mock.calls).toEqual([[imported]]);
   });
 });
