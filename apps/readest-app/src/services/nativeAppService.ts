@@ -392,7 +392,7 @@ export const nativeFileSystem: FileSystem = {
           throw new Error('Failed to open file');
         }
         const picked: ClosableFile = new NativeFile(dst, fname, baseDir || null);
-        if (OS_TYPE === 'android' && (ext === 'pdf' || ext === 'epub')) {
+        if (OS_TYPE === 'android') {
           picked.discardTemporaryCopy = () => remove(dst);
         }
         try {
