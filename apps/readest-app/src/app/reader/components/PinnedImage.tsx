@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { IoAdd, IoClose, IoRemove } from 'react-icons/io5';
 import { usePopupBox } from '@/app/reader/hooks/usePopupBox';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useThemeStore } from '@/store/themeStore';
 import type { Insets } from '@/types/misc';
 import { eventDispatcher } from '@/utils/event';
 import ResizeGrip from './ResizeGrip';
@@ -34,8 +35,10 @@ const TOP = 52;
 /** An image of the book kept over the page while reading on (#9843). */
 const PinnedImage: React.FC<PinnedImageProps> = ({ bookKey, image, gridInsets, onClose }) => {
   const _ = useTranslation();
+  const { systemUIVisible, statusBarHeight } = useThemeStore();
+  const topInset = systemUIVisible ? Math.max(gridInsets.top, statusBarHeight) : gridInsets.top;
   const edges = {
-    top: gridInsets.top + PADDING,
+    top: topInset + PADDING,
     right: gridInsets.right + PADDING,
     bottom: gridInsets.bottom + PADDING,
     left: gridInsets.left + PADDING,
@@ -93,7 +96,7 @@ const PinnedImage: React.FC<PinnedImageProps> = ({ bookKey, image, gridInsets, o
             }
           : {
               right: edges.right,
-              top: gridInsets.top + TOP,
+              top: topInset + TOP,
               width: `max(${MIN_SIZE}px, min(45%, 22rem))`,
               maxHeight: '45%',
             }),

@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { page } from 'vitest/browser';
 import { hasReaderOverlay } from '@/app/reader/utils/readerOverlay';
+import { useThemeStore } from '@/store/themeStore';
 import { eventDispatcher } from '@/utils/event';
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
@@ -104,6 +105,19 @@ describe('PinnedImage', () => {
     const full = boxIn(panel, cell);
     expect(full.x + full.w).toBeCloseTo(CELL.w - insets.right - PADDING, 0);
     expect(full.y + full.h).toBeCloseTo(CELL.h - insets.bottom - PADDING, 0);
+  });
+
+  // Always Show Status Bar, on a phone that reports no top inset for it.
+  it('keeps clear of a status bar that shows', () => {
+    const before = useThemeStore.getState();
+    useThemeStore.setState({ systemUIVisible: true, statusBarHeight: 24 });
+    try {
+      const { panel, cell, titleRow } = renderInCell();
+      drag(titleRow, 0, -5000);
+      expect(boxIn(panel, cell).y).toBeCloseTo(24 + PADDING, 0);
+    } finally {
+      useThemeStore.setState(before);
+    }
   });
 
   it('opens inside a narrow split', () => {
