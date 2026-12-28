@@ -98,12 +98,12 @@ export interface ClosableFile extends File {
   discardTemporaryCopy?(): Promise<void>;
 }
 
-/** Read a whole file and release the native handle it may hold (#9135). */
+/** Read a whole file and release the native handle or the copy it may hold (#9135, #9889). */
 export async function readAndClose(file: File): Promise<ArrayBuffer> {
   try {
     return await file.arrayBuffer();
   } finally {
-    await (file as ClosableFile).close?.();
+    await releasePickedFile(file);
   }
 }
 
