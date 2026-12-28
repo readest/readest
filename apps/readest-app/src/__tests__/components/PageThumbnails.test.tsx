@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { render, fireEvent, act, cleanup } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BookDoc } from '@/libs/document';
 import { PageThumbnailsRow } from '@/app/reader/components/sidebar/PageThumbnails';
@@ -18,18 +18,35 @@ vi.mock('@/app/reader/utils/pageThumbnails', () => ({
 
 const bookDoc = { rendition: {} } as unknown as BookDoc;
 
-const renderRow = (comic = false) =>
-  render(
+// Delivers the crossings queued since the last callback, oldest first.
+let cross: (...isIntersecting: boolean[]) => void = () => {};
+
+const renderRow = (currentPage?: number) => {
+  vi.useFakeTimers();
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        cross = (...states) =>
+          act(() => callback(states.map((isIntersecting) => ({ isIntersecting }))));
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  return render(
     <PageThumbnailsRow
       bookKey='hash-1'
       bookDoc={bookDoc}
       depth={0}
       pages={[4]}
       columns={3}
-      comic={comic}
+      currentPage={currentPage}
       onPageClick={() => {}}
     />,
   );
+};
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 afterEach(() => {
   cleanup();
@@ -42,8 +59,8 @@ describe('PageThumbnail', () => {
   // The memory cache revokes object URLs it evicts, so a mounted image whose
   // URL was revoked must fetch the thumbnail again rather than stay broken.
   it('reloads the thumbnail once when its image fails to load', async () => {
-    vi.useFakeTimers();
     const { container } = renderRow();
+    cross(true);
     const img = container.querySelector('img')!;
     expect(img.getAttribute('src')).toBe('blob:evicted');
 
@@ -63,30 +80,20 @@ describe('PageThumbnail', () => {
   });
 });
 
-describe('PageThumbnailsRow of a comic', () => {
-  // Delivers the crossings queued since the last callback, oldest first.
-  let cross: (...isIntersecting: boolean[]) => void = () => {};
-
-  const renderComicRow = () => {
-    vi.useFakeTimers();
+describe('PageThumbnailsRow', () => {
+  beforeEach(() => {
     vi.mocked(pageThumbnails.getCachedPageThumbnail).mockReturnValueOnce(null);
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
-          cross = (...states) =>
-            act(() => callback(states.map((isIntersecting) => ({ isIntersecting }))));
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
-    return renderRow(true);
-  };
-  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  });
+
+  it('starts the current page as soon as its row is visible', async () => {
+    renderRow(4);
+    cross(true);
+    await wait(0);
+    expect(pageThumbnails.loadPageThumbnail).toHaveBeenCalledTimes(1);
+  });
 
   it('loads a thumbnail only once its row is on screen', async () => {
-    renderComicRow();
+    renderRow();
     cross(false);
     await wait(1000);
     expect(pageThumbnails.loadPageThumbnail).not.toHaveBeenCalled();
@@ -97,7 +104,7 @@ describe('PageThumbnailsRow of a comic', () => {
   });
 
   it('gives up a thumbnail whose row scrolls away', async () => {
-    renderComicRow();
+    renderRow();
     cross(true);
     await wait(50);
     cross(false);
@@ -114,7 +121,7 @@ describe('PageThumbnailsRow of a comic', () => {
   });
 
   it('goes by the last crossing when several arrive together', async () => {
-    renderComicRow();
+    renderRow();
     cross(false, true);
     await wait(200);
     expect(pageThumbnails.loadPageThumbnail).toHaveBeenCalledTimes(1);
