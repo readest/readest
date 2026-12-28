@@ -881,7 +881,8 @@ export function BookshelvesEditor({
                   label={_('Share X-Ray across bookshelf')}
                   description={_('Only when Spoiler-Free is off')}
                   checked={!!selected.shareXRay}
-                  onChange={() => update({ shareXRay: !selected.shareXRay })}
+                  // Off clears the key: older app versions reject a definition carrying it.
+                  onChange={() => update({ shareXRay: selected.shareXRay ? undefined : true })}
                 />
               )}
             </BoxedList>
