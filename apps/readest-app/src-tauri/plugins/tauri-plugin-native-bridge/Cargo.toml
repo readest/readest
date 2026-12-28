@@ -67,6 +67,9 @@ webview2-com = "0.38"
 windows-core = "0.61"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The versions font-enumeration uses.
+fontconfig = "0.9.0"
+yeslogic-fontconfig-sys = "6"
 # `vendored` statically links libdbus + openssl so we don't depend on
 # the host distribution's versions, mirroring the previous
 # `sync-secret-service` feature on keyring v3.
