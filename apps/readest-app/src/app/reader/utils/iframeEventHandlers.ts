@@ -723,6 +723,9 @@ export const handleClick = (
   }
 
   lastClickTime = now;
+  // Where the reader tapped: a page still turning can move the frame by a page
+  // before this click is posted, and the tap would land on the other side.
+  const windowPoint = getWindowPoint(event, event.view);
 
   const postSingleClick = () => {
     // Native captured-turn recognition is delivered through postMessage and
@@ -836,7 +839,7 @@ export const handleClick = (
         clientY: event.clientY,
         offsetX: event.offsetX,
         offsetY: event.offsetY,
-        ...getWindowPoint(event, event.view),
+        ...windowPoint,
         ...getKeyStatus(event),
         ...(pageMedia && { media: pageMedia }),
       },
