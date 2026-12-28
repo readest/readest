@@ -74,14 +74,16 @@ describe('FontDropdown system fonts sub-list', () => {
     const { list, subList } = renderDropdown();
     await page.elementLocator(document.querySelector('button.btn')!).click();
     await page.getByText('System Fonts').click();
-    const onTheLeft = subList.getBoundingClientRect().right < list.getBoundingClientRect().left;
-    expect(onTheLeft).toBe(dir === 'ltr');
+    const menu = list.getBoundingClientRect();
+    const sub = subList.getBoundingClientRect();
+    if (dir === 'ltr') expect(sub.right).toBeLessThan(menu.left);
+    else expect(sub.left).toBeGreaterThan(menu.right);
     // The tip of the arrow is the middle one of its three points.
     const arrow = list.querySelector<SVGPolylineElement>('[aria-haspopup=listbox] polyline')!;
     const [end, tip] = Array.from(arrow.points, (point) => {
       return point.matrixTransform(arrow.getScreenCTM()!).x;
     });
-    expect(tip! < end!).toBe(onTheLeft);
+    expect(tip! < end!).toBe(dir === 'ltr');
   });
 });
 
