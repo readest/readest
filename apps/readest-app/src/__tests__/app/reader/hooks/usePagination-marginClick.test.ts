@@ -82,11 +82,11 @@ const setup = ({ left = 0, width = 1000 } = {}) => {
     });
   };
   // A click on the page arrives from its iframe with the point in this window.
-  const tap = async (windowX: number, screenX: number) => {
+  const tap = async (tappedX: number, screenX: number, windowX = tappedX) => {
     await act(async () => {
       await result.current.handlePageFlip(
         new MessageEvent('message', {
-          data: { bookKey: BOOK_KEY, type: 'iframe-single-click', windowX, screenX },
+          data: { bookKey: BOOK_KEY, type: 'iframe-single-click', tappedX, windowX, screenX },
         }),
       );
     });
@@ -121,6 +121,21 @@ describe('usePagination click beside the page', () => {
     const { view, click } = setup();
     await click(window.innerWidth - 10);
     expect(view.next).toHaveBeenCalledOnce();
+  });
+});
+
+describe('usePagination tap while the page before is still turning', () => {
+  test('turns the way it was tapped, and tells the others where that point is now', async () => {
+    eventDispatcher.onSync('iframe-single-click', consume);
+    consume.mockReturnValueOnce(false);
+    const { view, tap } = setup();
+    // Tapped on the right; the page has since moved on by its width.
+    await tap(900, 900, -100);
+    expect(view.next).toHaveBeenCalledOnce();
+    expect(view.prev).not.toHaveBeenCalled();
+    expect(consume).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: expect.objectContaining({ windowX: -100 }) }),
+    );
   });
 });
 
