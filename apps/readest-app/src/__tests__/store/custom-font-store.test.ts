@@ -26,7 +26,7 @@ vi.mock('@/utils/misc', async () => {
 import { useCustomFontStore, migrateLegacyFonts } from '@/store/customFontStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { FALLBACK_FONTS } from '@/services/constants';
-import { CustomFont } from '@/styles/fonts';
+import { CustomFont, mountCustomFont } from '@/styles/fonts';
 import { ViewSettings } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
 import { EnvConfigType } from '@/services/environment';
@@ -831,6 +831,136 @@ describe('customFontStore', () => {
       expect(aFont.contentId).toBeUndefined();
       expect(bFont.contentId).toBeDefined();
     });
+  });
+});
+
+describe('fonts that no book uses any more (#9870)', () => {
+  const folder = '/home/me/Fonts';
+  const store = useCustomFontStore.getState;
+  const loadedNames = () =>
+    store()
+      .getLoadedFonts()
+      .map((font) => font.name);
+  const mounted = () => Array.from(document.head.children, ({ id }) => id);
+  const letters = ['A', 'B', 'C', 'D', 'E'];
+  let run = 0;
+  let openBooks: Record<string, ViewSettings>;
+  const openFile = vi.fn(async (path: string) => new File(['font'], path));
+  const appService = { openFile } as unknown as AppService;
+  const envConfig = { getAppService: async () => appService } as unknown as EnvConfigType;
+  /** What FoliateViewer does when a book opens or its settings change. */
+  const pick = async (serifFont: string, book = 'book', ...chapters: Document[]) => {
+    const viewSettings = { serifFont } as ViewSettings;
+    // The open chapters also have the styles of Readest, which name the fonts in use.
+    for (const chapter of chapters) {
+      chapter.head.innerHTML = `<style>html { --serif: "${serifFont}", serif; }</style>`;
+    }
+    openBooks[book] = viewSettings;
+    await Promise.all([
+      store().loadFolderFonts(appService, [serifFont]),
+      store().loadUsedFonts(envConfig, viewSettings, ...chapters),
+    ]);
+    store().letGoOfUnusedFonts(...Object.values(openBooks));
+  };
+  const createChapter = (style: string) => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML = `<p style="${style}">Text</p>`;
+    return doc;
+  };
+
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
+    vi.restoreAllMocks();
+    openFile.mockClear();
+    // The store remembers the fonts used last, so each test has its own.
+    run++;
+    const make = (name: string, path: string) => makeFont({ id: `${name}-${run}`, name, path });
+    useCustomFontStore.setState({
+      fonts: letters.map((name) => make(`Imported ${name}`, `Imported ${name}.ttf`)),
+      folderFonts: { [folder]: letters.map((name) => make(name, `${folder}/${name}.ttf`)) },
+      loadedFolderFonts: [],
+    });
+    openBooks = {};
+    useSettingsStore.setState({
+      settings: { fontFolders: [folder], globalViewSettings: {} } as SystemSettings,
+    });
+    document.head.replaceChildren();
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  test.each([
+    ['A', 'B', 'C', 'D', 'E'],
+    ['Imported A', 'Imported B', 'Imported C', 'Imported D', 'Imported E'],
+    ['A', 'Imported B', 'C', 'Imported D', 'Serif'],
+  ])('keeps the three fonts used before the last: %s, %s, %s, %s, %s', async (...names) => {
+    const [first, second, third, fourth, fifth] = names;
+    const chapter = createChapter('');
+    for (const name of [first, second, third, fourth]) await pick(name, 'book', chapter);
+    expect(loadedNames().sort()).toEqual([first, second, third, fourth].sort());
+    const font = store()
+      .getLoadedFonts()
+      .find(({ name }) => name === first)!;
+    mountCustomFont(document, font);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+
+    await pick(fifth);
+    const loaded = [second, third, fourth, fifth].filter((name) => name !== 'Serif');
+    expect(loadedNames().sort()).toEqual(loaded.sort());
+    expect(revoke.mock.calls).toEqual([[font.blobUrl]]);
+    expect(mounted()).not.toContain(`custom-font-${font.id}`);
+
+    // Going back and forth between them reads no file again.
+    openFile.mockClear();
+    for (const name of [second, fourth, second, third]) await pick(name);
+    expect(openFile).not.toHaveBeenCalled();
+    await pick(first);
+    expect(loadedNames()).toContain(first);
+  });
+
+  test.each([
+    ['A', 'B'],
+    ['Imported A', 'Imported B'],
+  ])('lets go of %s when it is still being read as %s is picked', async (first, second) => {
+    let finish: (() => void) | undefined;
+    openFile.mockImplementationOnce(
+      (path) => new Promise((resolve) => (finish = () => resolve(new File(['font'], path)))),
+    );
+    const slow = pick(first);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    await pick(second);
+    finish!();
+    await slow;
+    expect(loadedNames()).toEqual([second]);
+  });
+
+  test.each(['A', 'Imported A'])('keeps %s for another open book and for the app', async (name) => {
+    const others = ['B', 'C', 'D', 'E', 'Serif'];
+    await pick(name);
+    await pick(name, 'other');
+    for (const other of others) await pick(other);
+    expect(loadedNames().sort()).toEqual([name, 'C', 'D', 'E'].sort());
+
+    const { settings } = useSettingsStore.getState();
+    const globalViewSettings = { serifFont: name } as ViewSettings;
+    useSettingsStore.setState({ settings: { ...settings, globalViewSettings } });
+    for (const other of others) await pick(other, 'other');
+    expect(loadedNames().sort()).toEqual([name, 'C', 'D', 'E'].sort());
+  });
+
+  test('keeps an imported font that a chapter names or a book has got', async () => {
+    await pick('Serif', 'book', createChapter("font-family: 'Imported A'"));
+    // foliate-js holds on to the URL for the chapters to come.
+    await store().loadFont(envConfig, `Imported B-${run}`, true);
+    for (const name of ['A', 'B', 'C', 'D', 'E']) await pick(name);
+    expect(loadedNames().sort()).toEqual(['B', 'C', 'D', 'E', 'Imported A', 'Imported B']);
+  });
+
+  test('keeps every imported font on the web, whose font lists show them', async () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
+    await store().loadAllFonts(envConfig);
+    await pick('Imported A');
+    await pick('Serif');
+    expect(loadedNames()).toEqual(letters.map((name) => `Imported ${name}`));
   });
 });
 

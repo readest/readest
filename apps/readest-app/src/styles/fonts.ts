@@ -384,6 +384,15 @@ export function createCustomFont(
   };
 }
 
+/** Mounts `fonts` in a document in place of the ones it has. */
+export const mountCustomFonts = (document: Document, fonts: CustomFont[]) => {
+  const ids = fonts.map((font) => `custom-font-${font.id}`);
+  document.querySelectorAll('style[id^="custom-font-"]').forEach((style) => {
+    if (!ids.includes(style.id)) style.remove();
+  });
+  fonts.forEach((font) => mountCustomFont(document, font));
+};
+
 export const mountCustomFont = (document: Document, font: CustomFont) => {
   // An SVG spine item has no <head> to mount into.
   if (!document.head) return;
