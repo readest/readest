@@ -223,10 +223,10 @@ describe('planGlosses vocabulary marks (#6613)', () => {
       lookup: (word) => (word === 'tic' ? { rank: 9000, gloss: '抽搐' } : withLemma.lookup(word)),
     };
     const plan = (vocabulary: Parameters<typeof opts>[0]) =>
-      planGlosses(text, withTic, opts(vocabulary)).map((o) => [
-        text.slice(o.start, o.end),
-        o.gloss,
-      ]);
+      planGlosses(text, withTic, opts(vocabulary)).map((o) => {
+        expect(o.word).toBe(text.slice(o.start, o.end));
+        return [o.word, o.gloss];
+      });
 
     it('hints the whole word, not a part of it', () => {
       expect(plan({})).toEqual([['cryp\u00ADtic', '晦涩的']]);

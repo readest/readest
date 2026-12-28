@@ -53,8 +53,7 @@ const tokenizeLatin = (text: string): Token[] => {
   const tokens: Token[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
-    const word = m[0].replace(/\u00AD/g, '');
-    tokens.push({ word, start: m.index, end: m.index + m[0].length });
+    tokens.push({ word: m[0], start: m.index, end: m.index + m[0].length });
   }
   return tokens;
 };
@@ -113,10 +112,7 @@ const planPhrases = (
   // A token keeps a trailing apostrophe or hyphen (`'ice cream'` → `cream'`);
   // the phrase may end before it, as before a closing quote.
   const ends = new Set(
-    tokens.flatMap((t) => [
-      t.end,
-      t.start + text.slice(t.start, t.end).replace(/[’'\u00AD-]+$/, '').length,
-    ]),
+    tokens.flatMap((t) => [t.end, t.start + t.word.replace(/[’'\u00AD-]+$/, '').length]),
   );
   for (const [key, hint] of marks.learning) {
     if (tokenize(key, opts).length < 2) continue;
@@ -170,14 +166,11 @@ export const planGlosses = (
     // A word inside a hinted phrase is covered by the phrase's hint.
     while (p < phrases.length && phrases[p]!.end <= t.start) p++;
     if (p < phrases.length && phrases[p]!.start < t.end) continue;
-    const entry = source.lookup(t.word);
+    const word = t.word.replace(/\u00AD/g, '');
+    const entry = source.lookup(word);
     if (marks) {
       // A word saved from such a book is kept with its soft hyphens.
-      const keys = [
-        normalizeWordKey(text.slice(t.start, t.end)),
-        normalizeWordKey(t.word),
-        source.lemma?.(t.word),
-      ];
+      const keys = [normalizeWordKey(t.word), normalizeWordKey(word), source.lemma?.(word)];
       if (keys.some((k) => k && marks.mastered.has(k))) continue;
       const key = keys.find((k) => k && marks.learning.has(k));
       if (key) {
@@ -191,7 +184,7 @@ export const planGlosses = (
     // they drop below the cutoff and aren't hinted. Gated to English source.
     if (
       opts.sourceLang === 'en' &&
-      !isDifficult(effectiveRank(t.word, entry, source), opts.rankCutoff)
+      !isDifficult(effectiveRank(word, entry, source), opts.rankCutoff)
     ) {
       continue;
     }
