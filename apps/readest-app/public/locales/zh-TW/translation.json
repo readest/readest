@@ -3293,5 +3293,5 @@
   "Extra request fields must be a JSON object": "額外請求欄位必須是 JSON 物件",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} 會替換為一個 ID，在翻譯同一本書期間保持不變",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 會替換為所選聲音的 ID",
-  "Finish": "標記讀完"
+  "Finish": "標示為已讀"
 }
