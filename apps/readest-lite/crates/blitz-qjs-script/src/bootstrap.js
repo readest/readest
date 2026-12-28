@@ -368,24 +368,32 @@
   }
 
   class NamedNodeMap {}
+  // Called without an object, these act on the window (Web IDL): react-colorful, Readest's color
+  // picker, does `const add = window.addEventListener; add(...)`.
   class EventTarget {
     addEventListener(type, cb, opts) {
       if (!cb) return;
+      const target = this ?? globalThis;
       const capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture);
       const once = !!(opts && typeof opts === 'object' && opts.once);
-      const map = this._listeners || (this._listeners = Object.create(null));
+      const map = target._listeners || (target._listeners = Object.create(null));
       const list = map[type] || (map[type] = []);
       if (!list.some((l) => l.cb === cb && l.capture === capture)) list.push({ cb, capture, once });
     }
     removeEventListener(type, cb, opts) {
+      const map = (this ?? globalThis)._listeners;
       const capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture);
-      const list = this._listeners && this._listeners[type];
-      if (list) this._listeners[type] = list.filter((l) => !(l.cb === cb && l.capture === capture));
+      const list = map && map[type];
+      if (list) map[type] = list.filter((l) => !(l.cb === cb && l.capture === capture));
     }
     dispatchEvent(ev) {
       const path = [];
       // An event that is not composed stops at the shadow root.
-      for (let t = this; t; t = t instanceof ShadowRoot && !ev.composed ? null : t._parentTarget())
+      for (
+        let t = this ?? globalThis;
+        t;
+        t = t instanceof ShadowRoot && !ev.composed ? null : t._parentTarget()
+      )
         path.push(t);
       return !dispatch(path, ev);
     }
@@ -476,6 +484,8 @@
       else if (undo.changed)
         for (const type of ['input', 'change'])
           box.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
+    } else if (act?.localName === 'select' && ev.isTrusted && !ev.defaultPrevented) {
+      openOptions(act);
     } else if (act?.localName === 'label' && !ev.defaultPrevented) {
       const control = labelControl(act);
       if (control && checkable(control) && !control.disabled) {
@@ -533,6 +543,98 @@
     return label.querySelector(
       'button, input:not([type="hidden" i]), meter, output, progress, select, textarea',
     );
+  }
+  // The list of a tapped select's options, which a browser draws itself. It lies in a layer over the
+  // whole page, so a tap beside it only closes it. The layer goes into the select's dialog, which may
+  // cover the rest of the page, and into the app's page for a select in a book.
+  const LIST_MARGIN = 8;
+  function openOptions(select) {
+    const options = [...select.options];
+    if (select.disabled || select.multiple || !options.length) return;
+    const doc = window.document;
+    const add = (parent, css, text = '') => {
+      const el = doc.createElement('div');
+      el.style.cssText = css;
+      el.textContent = text;
+      return parent.appendChild(el);
+    };
+    const layer = add(
+      select.closest('dialog') ?? doc.body,
+      'position:fixed;inset:0;z-index:2147483647',
+    );
+    const list = add(
+      layer,
+      'position:absolute;box-sizing:border-box;overflow:hidden auto;padding:4px 0;' +
+        `max-width:calc(100% - ${2 * LIST_MARGIN}px);max-height:calc(100% - ${2 * LIST_MARGIN}px);` +
+        'border:1px solid;border-radius:8px;font-size:16px;line-height:24px;' +
+        'background:var(--color-base-100,#fff);color:var(--color-base-content,#000)',
+    );
+    list.setAttribute('role', 'listbox');
+    const close = () => {
+      window.removeEventListener('keydown', onKey, true);
+      layer.remove();
+    };
+    const onKey = (e) => {
+      if (!layer.isConnected) return close();
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      close();
+    };
+    window.addEventListener('keydown', onKey, true);
+    // The page under the list hears nothing of a tap on it.
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+      layer.addEventListener(type, (e) => e.stopPropagation());
+    layer.addEventListener('click', (e) => e.target === layer && close());
+
+    const chosen = select.selectedIndex;
+    const { direction } = getComputedStyle(select);
+    list.style.direction = direction;
+    options.forEach((option, i) => {
+      if (option.hidden) return;
+      const group = option.closest('optgroup');
+      if (group && option === group.querySelector('option'))
+        add(list, 'padding:8px 20px 0;opacity:.6', group.getAttribute('label') ?? '');
+      const off = option.disabled || !!group?.hasAttribute('disabled');
+      const row = add(
+        list,
+        'position:relative;padding:10px 20px;padding-inline-start:36px;white-space:nowrap;' +
+          (off ? 'opacity:.4' : 'cursor:pointer'),
+        option.getAttribute('label') || option.text,
+      );
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(i === chosen));
+      if (i === chosen)
+        add(
+          row,
+          'position:absolute;inset-inline-start:14px;top:14px;width:7px;height:12px;' +
+            'border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)',
+        );
+      if (off) return;
+      row.addEventListener('click', () => {
+        close();
+        // The page may have changed the options meanwhile.
+        const now = [...select.options].indexOf(option);
+        if (now < 0 || now === select.selectedIndex) return;
+        select.selectedIndex = now;
+        for (const type of ['input', 'change'])
+          select.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
+      });
+    });
+
+    // Under the select, or over it where there is more room, lined up with its end.
+    const from = select.getBoundingClientRect();
+    const [dx, dy] = frameOrigin(select);
+    const view = layer.getBoundingClientRect();
+    const at = { left: from.left + dx - view.left, top: from.top + dy - view.top };
+    list.style.minWidth = `${Math.min(from.width, view.width - 2 * LIST_MARGIN)}px`;
+    const { width, height } = list.getBoundingClientRect();
+    const x = direction === 'rtl' ? at.left : at.left + from.width - width;
+    const below = at.top + from.height;
+    const y = below + height + LIST_MARGIN <= view.height ? below : at.top - height;
+    const within = (v, size) => Math.max(LIST_MARGIN, Math.min(v, size - LIST_MARGIN));
+    list.style.left = `${within(x, view.width - width)}px`;
+    list.style.top = `${within(y < LIST_MARGIN ? below : y, view.height - height)}px`;
+    list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'center' });
   }
   // A submit button's activation behavior, after a click no listener cancelled: its form's
   // `submit`, which script cancels to handle the form itself (React's onSubmit). Returns whether
@@ -1352,11 +1454,14 @@
       else this._scrollNow(x, y);
     }
     _scrollNow(x, y) {
-      if (n.scrollTo(this._id, x, y) && !this._scrollEvent)
-        this._scrollEvent = setTimeout(() => {
-          this._scrollEvent = 0;
-          this.dispatchEvent(new Event('scroll'));
-        }, 0);
+      if (n.scrollTo(this._id, x, y)) this._scrolled();
+    }
+    _scrolled() {
+      if (panned?.el === this) panned.at = n.scroll(this._id);
+      this._scrollEvent ||= setTimeout(() => {
+        this._scrollEvent = 0;
+        this.dispatchEvent(new Event('scroll'));
+      }, 0);
     }
     _scrollSmoothly(x, y) {
       const [x0, y0] = [this.scrollLeft, this.scrollTop];
@@ -2335,6 +2440,15 @@
     );
   }
 
+  // What a finger last scrolled, and where its last `scroll` event left it. Blitz glides it on after
+  // the finger lifts and sends no event, so each layout looks.
+  let panned = null;
+  function checkGlide() {
+    if (!panned?.el.isConnected) return void (panned = null);
+    const [x, y] = n.scroll(panned.el._id);
+    if (x !== panned.at[0] || y !== panned.at[1]) panned.el._scrolled();
+  }
+
   // <link rel=stylesheet> inserted after parsing fires `load` once Blitz has added its sheet,
   // checked after each layout (`__blitzAfterLayout`): React holds a commit until new stylesheets
   // load. Blitz drops failed loads silently, so a sheet still missing after SHEET_MS is an `error`.
@@ -2366,6 +2480,18 @@
 
   // ---- Documents in iframes ----
   const docOf = (node) => (node.nodeType === 9 ? node : node.ownerDocument);
+  // Where the document of `el` starts in the window: an iframe's, at its frame's content box.
+  function frameOrigin(el) {
+    let [x, y] = [0, 0];
+    for (let f = el.ownerDocument.defaultView?.frameElement; f; ) {
+      const r = f.getBoundingClientRect();
+      const s = getComputedStyle(f);
+      x += r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
+      y += r.top + parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop);
+      f = f.ownerDocument.defaultView?.frameElement;
+    }
+    return [x, y];
+  }
   // An iframe document's window: the page's globals, with its own document, size, listeners
   // and frameElement. Timers, rAF and getComputedStyle are the page's.
   function frameWindow(doc) {
@@ -3576,7 +3702,7 @@
           .join(' '),
       );
   // location follows history.pushState/replaceState (Next's router reads it back). Loading
-  // another document is not supported: assign/replace/reload only warn.
+  // another document is the host's part (`__loadPage`): without one, assign/replace/reload only warn.
   let href = n.href;
   const hrefParts = () => {
     const m = /^([a-z][a-z0-9+.-]*:)(?:\/\/([^/?#]*))?([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(href) || [];
@@ -3589,7 +3715,10 @@
       hash: m[5] || '',
     };
   };
-  const navigateAway = (url) => console.warn(`location: cannot load another document (${url})`);
+  const navigateAway = (url) => {
+    if (globalThis.__loadPage) globalThis.__loadPage(new URL(String(url), href).href);
+    else console.warn(`location: cannot load another document (${url})`);
+  };
   const location = {
     get href() {
       return href;
@@ -4008,6 +4137,7 @@
     // Called by the host after a layout: delivers ResizeObserver changes; returns how many fired.
     __blitzAfterLayout() {
       for (const h of n.goneHandles()) forget(h);
+      checkGlide();
       let k = pendingSheets.size ? checkSheets() : 0;
       if (loadingFrames.size) k += checkFrames();
       k += checkImages();
@@ -4096,6 +4226,7 @@
         (path[0] instanceof HTMLInputElement || path[0] instanceof HTMLTextAreaElement)
       )
         path[0].setAttribute('value', init.value);
+      if (type === 'scroll') panned = { el: path[0], at: n.scroll(path[0]._id) };
       const p = init.kind === 'pointer';
       if (p && pressClicked(type, init)) return 1;
       if (p && type.startsWith('pointer')) trackPress(type, init, path[0], doc);

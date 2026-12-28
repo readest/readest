@@ -127,3 +127,24 @@ fn a_range_between_elements_paints_the_text_it_holds() {
     assert!(count(&px, word, true, |p| p == BLITZ_SELECTION) > area / 3);
     assert_eq!(count(&px, word, false, |p| p == BLITZ_SELECTION), 0);
 }
+
+// Parley gives a line between the first and the last the width it had before it was justified: the
+// selection stopped up to 40 px short of its end.
+#[test]
+fn a_selection_covers_justified_lines_to_their_ends() {
+    let (px, _) = painted(
+        "#p { margin: 0 !important; width: 200px; font: 10px/12px serif; text-align: justify }",
+        "const p = document.getElementById('p');
+         p.innerHTML = '<b>Sein</b> Zimmer, ein richtiges, nur etwas zu kleines Menschenzimmer, lag \
+           ruhig zwischen den vier wohlbekannten Wänden. Über dem Tisch hing das Bild.';
+         const r = document.createRange(); r.selectNodeContents(p); getSelection().addRange(r);",
+    );
+    let end = |line: usize| {
+        let rows = &px[line * 12..(line + 1) * 12];
+        rows.iter().filter_map(|row| row.iter().rposition(|&p| p == BLITZ_SELECTION)).max()
+    };
+    let ends: Vec<_> = (0..5).map_while(end).collect();
+    assert!(ends.len() > 3, "{ends:?}");
+    let (_, justified) = ends.split_last().unwrap();
+    assert!(justified.iter().all(|&x| x >= 198), "{ends:?}");
+}

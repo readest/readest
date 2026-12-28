@@ -1778,7 +1778,7 @@
   "Reading aloud": "מקריא בקול",
   "Open Book": "פתח ספר",
   "Stop reading aloud": "הפסק הקראה בקול",
-  "Enter at least two words": "הזן לפחות שתי מילים",
+  "Enter at least two different words": "הזן לפחות שתי מילים שונות",
   "Search failed": "החיפוש נכשל",
   "Search with regex": "חיפוש עם ביטוי רגולרי",
   "Words to find near each other": "מילים לחיפוש בסמיכות זו לזו",

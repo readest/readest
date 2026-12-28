@@ -1710,7 +1710,7 @@
   "Reading aloud": "読み上げ中",
   "Open Book": "本を開く",
   "Stop reading aloud": "読み上げを停止",
-  "Enter at least two words": "単語を2つ以上入力してください",
+  "Enter at least two different words": "異なる単語を2つ以上入力してください",
   "Search failed": "検索できませんでした",
   "Search with regex": "正規表現で検索",
   "Words to find near each other": "互いに近くにある単語",

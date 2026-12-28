@@ -155,6 +155,7 @@ interface AnnotationRangeEditorProps {
   selection: TextSelection;
   handleColor: HighlightColor;
   externalDragPoint?: Point | null;
+  isHandleDragged: React.RefObject<boolean>;
   getAnnotationText: (range: Range) => Promise<string>;
   setSelection: React.Dispatch<React.SetStateAction<TextSelection | null>>;
   onStartEdit: () => void;
@@ -170,6 +171,7 @@ const AnnotationRangeEditor: React.FC<AnnotationRangeEditorProps> = ({
   selection,
   handleColor,
   externalDragPoint,
+  isHandleDragged,
   getAnnotationText,
   setSelection,
   onStartEdit,
@@ -280,13 +282,14 @@ const AnnotationRangeEditor: React.FC<AnnotationRangeEditorProps> = ({
         last: base.startContainer,
       };
       draggingRef.current = 'start';
+      isHandleDragged.current = true;
       dragPointerTypeRef.current = pointerType;
       setDraggingHandle('start');
       setLoupePoint({ ...startRef.current });
       subscribeAutoTurnReemit();
       onStartEdit();
     },
-    [selection, onStartEdit, subscribeAutoTurnReemit],
+    [selection, isHandleDragged, onStartEdit, subscribeAutoTurnReemit],
   );
 
   const handleEndDragStart = useCallback(
@@ -298,13 +301,14 @@ const AnnotationRangeEditor: React.FC<AnnotationRangeEditorProps> = ({
         last: base.endContainer,
       };
       draggingRef.current = 'end';
+      isHandleDragged.current = true;
       dragPointerTypeRef.current = pointerType;
       setDraggingHandle('end');
       setLoupePoint({ ...endRef.current });
       subscribeAutoTurnReemit();
       onStartEdit();
     },
-    [selection, onStartEdit, subscribeAutoTurnReemit],
+    [selection, isHandleDragged, onStartEdit, subscribeAutoTurnReemit],
   );
 
   const handleStartDrag = useCallback(
@@ -329,6 +333,7 @@ const AnnotationRangeEditor: React.FC<AnnotationRangeEditorProps> = ({
 
   const handleDragEnd = useCallback(() => {
     draggingRef.current = null;
+    isHandleDragged.current = false;
     setDraggingHandle(null);
     setLoupePoint(null);
     cancelAutoTurn();
@@ -338,7 +343,15 @@ const AnnotationRangeEditor: React.FC<AnnotationRangeEditorProps> = ({
     if (last) {
       applyAnnotationRange(last.range, last.index, isVertical, false);
     }
-  }, [isVertical, applyAnnotationRange, cancelAutoTurn]);
+  }, [isVertical, isHandleDragged, applyAnnotationRange, cancelAutoTurn]);
+
+  // Closed during the drag, say with Escape, it gets no pointerup.
+  useEffect(
+    () => () => {
+      isHandleDragged.current = false;
+    },
+    [isHandleDragged],
+  );
 
   if (currentStart.x === 0 && currentStart.y === 0) {
     return null;

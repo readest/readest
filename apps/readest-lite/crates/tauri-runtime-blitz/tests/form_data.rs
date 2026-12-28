@@ -32,7 +32,10 @@ const FORM: &str = r#"<form id="f">
 fn run(script: &str) -> Vec<String> {
     let html = format!("<!DOCTYPE html><html><body>{FORM}</body></html>");
     let mut doc = QjsDocument::from_html(&html, DocumentConfig::default());
-    doc.eval("globalThis.__tauri = {};", "stub");
+    doc.eval(
+        "globalThis.__tauri = { storageLoad() {}, sessionLoad() {} };",
+        "stub",
+    );
     doc.eval(include_str!("../src/web.js"), "web.js");
     doc.eval(
         &format!(
