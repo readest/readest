@@ -199,6 +199,8 @@ fn key_name(key: i32) -> Option<&'static str> {
 #[derive(Default)]
 struct Pointer {
     held: Option<Held>,
+    /// Whether the pen is down, also when the page has a finger instead.
+    pen_down: bool,
     pen_lifted: Option<Instant>,
     /// The touches of the hand with the pen, each with its number and place, until they lift.
     hand: Vec<(i32, (f32, f32))>,
@@ -256,7 +258,7 @@ impl Pointer {
             // pressed again where it rests, or a new touch
             0 => {
                 known == Some(at)
-                    || self.held.is_some_and(|d| d.who.0 == PEN)
+                    || self.pen_down
                     || self.pen_lifted.is_some_and(|t| now - t < HAND)
             }
             _ => known.is_some(),
@@ -277,8 +279,11 @@ impl Pointer {
         let (who, at) = ((source, id), (x as f32, y as f32));
         // a finger that slid off the window is reported at 0, 0
         let off = (x, y) == (0, 0);
-        if source == PEN && action == 1 {
-            self.pen_lifted = Some(now);
+        if source == PEN {
+            self.pen_down = action != 1;
+            if action == 1 {
+                self.pen_lifted = Some(now);
+            }
         }
         // the page was told of a finger it has, so it hears of its lift too
         let held = self.held.is_some_and(|d| d.who == who);
@@ -631,6 +636,22 @@ mod tests {
                 at(500.0, 500.0, true),
                 at(500.0, 500.0, false)
             ]
+        );
+    }
+
+    #[test]
+    fn a_hand_under_a_pen_the_page_did_not_take_is_left_out() {
+        assert_eq!(
+            inputs(&[
+                (0x10, 1, 500, 500),
+                (0x20, 0, 100, 220),
+                (0x11, 1, 500, 500),
+                (0x10, 0, 900, 900),
+                (0x12, 0, 800, 900),
+                (0x21, 0, 100, 220),
+                (0x11, 0, 800, 900)
+            ]),
+            [at(500.0, 500.0, true), at(500.0, 500.0, false)]
         );
     }
 
