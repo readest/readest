@@ -931,6 +931,45 @@ describe('proofreadTransformer', () => {
     });
   });
 
+  // Rules run on each other's output, so together they can multiply the text (#9542).
+  describe('rules that grow the text', () => {
+    const createRule = (order: number, pattern: string, replacement: string): ProofreadRule => ({
+      id: `${order}`,
+      scope: 'book',
+      pattern,
+      replacement,
+      enabled: true,
+      isRegex: false,
+      caseSensitive: true,
+      order,
+      wholeWord: true,
+    });
+    const transformText = async (rules: ProofreadRule[], text: string) => {
+      const result = await proofreadTransformer.transform(
+        createMockContext(rules, `<p>${text}</p>`),
+      );
+      return new DOMParser().parseFromString(result, 'text/html').querySelector('p')!.textContent!;
+    };
+
+    test('skips the rule that grows the text too far, and still applies the next', async () => {
+      const tenfold = Array(10).fill('a').join(' ');
+      const rules = [1, 2, 3, 4, 5].map((order) => createRule(order, 'a', tenfold));
+      const text = await transformText([...rules, createRule(6, 'end', 'END')], 'a end');
+
+      // The first four make 10,000 of it. The fifth would make 100,000.
+      expect(text.match(/a/g)).toHaveLength(10_000);
+      expect(text.endsWith(' END')).toBe(true);
+    });
+
+    test('lets a long section grow in proportion', async () => {
+      const long = 'x'.repeat(200_000);
+      const replacement = 'y'.repeat(150_000);
+      const text = await transformText([createRule(1, 'a', replacement)], `${long} a`);
+
+      expect(text).toHaveLength(350_001);
+    });
+  });
+
   describe('enabled/disabled rules', () => {
     test('should skip disabled rules', async () => {
       const rules: ProofreadRule[] = [
