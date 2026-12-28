@@ -195,15 +195,13 @@ export interface DictionaryResultsState {
  * {@link DictionaryResultsBody} (card stack + web-search rows).
  */
 export function useDictionaryResults({
-  word: selectedText,
+  word,
   lang,
   selection,
   capture,
   contextOnly,
   xrayOnly,
 }: UseDictionaryResultsArgs): DictionaryResultsState {
-  // Some books have invisible soft hyphens inside most words; no dictionary does.
-  const word = selectedText.replace(/\u00AD/g, '');
   const { appService, envConfig } = useEnv();
   const { dictionaries, settings, saveCustomDictionaries } = useCustomDictionaryStore();
   const isDarkMode = useThemeStore((s) => s.isDarkMode);
@@ -243,6 +241,8 @@ export function useDictionaryResults({
 
   const [historyStack, setHistoryStack] = useState<string[]>([word.trim()]);
   const currentWord = historyStack[historyStack.length - 1] ?? word.trim();
+  // Some books have invisible soft hyphens inside most words; no dictionary does.
+  const lookupWord = currentWord.replace(/\u00AD/g, '');
   // Compared by value: the reader republishes the same selection as a new
   // object (e.g. after shedding native handles), which must not restart the
   // lookups and re-send a paid AI request.
@@ -328,10 +328,10 @@ export function useDictionaryResults({
     // synth/play happens after a network await, outside the gesture window.
     warmWordAudio();
     setIsSpeaking(true);
-    void pronounceWord(currentWord, langCode, { appService }, (status) => {
+    void pronounceWord(lookupWord, langCode, { appService }, (status) => {
       if (status !== 'playing') setIsSpeaking(false);
     });
-  }, [currentWord, langCode, appService]);
+  }, [lookupWord, langCode, appService]);
 
   // Stop any in-flight pronunciation when the word changes (in-content
   // navigation / reopen) or the popup unmounts.
@@ -458,7 +458,7 @@ export function useDictionaryResults({
             // Try case/Unicode variants, lemmas, then accent-folded
             // fallbacks across providers, keeping the first hit.
             outcome = { ok: false, reason: 'empty' };
-            for (const candidate of buildLookupCandidates(currentWord, langCode)) {
+            for (const candidate of buildLookupCandidates(lookupWord, langCode)) {
               container.replaceChildren();
               outcome = await provider.lookup(candidate, {
                 lang: langCode,
@@ -515,7 +515,7 @@ export function useDictionaryResults({
     },
     [
       loadKey,
-      currentWord,
+      lookupWord,
       langCode,
       pushWord,
       isDarkMode,
@@ -582,14 +582,14 @@ export function useDictionaryResults({
     (id: string): string | undefined => {
       if (id.startsWith('web:builtin:')) {
         const tpl = getBuiltinWebSearch(id);
-        return tpl ? substituteUrlTemplate(tpl.urlTemplate, currentWord) : undefined;
+        return tpl ? substituteUrlTemplate(tpl.urlTemplate, lookupWord) : undefined;
       }
       const list: WebSearchEntry[] = settings.webSearches ?? [];
       const tpl = list.find((t) => t.id === id);
       if (!tpl || tpl.deletedAt) return undefined;
-      return substituteUrlTemplate(tpl.urlTemplate, currentWord);
+      return substituteUrlTemplate(tpl.urlTemplate, lookupWord);
     },
-    [currentWord, settings.webSearches],
+    [lookupWord, settings.webSearches],
   );
 
   const onWebSearchClickTauri = useCallback(

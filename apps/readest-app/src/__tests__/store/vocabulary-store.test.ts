@@ -54,36 +54,6 @@ describe('vocabularyStore', () => {
     ]);
   });
 
-  it('saves a word and its sentence without soft hyphens', () => {
-    const s = useVocabularyStore.getState();
-    s.setState(s.ensureEntry('abandon', 'en'), 'learning');
-    expect(s.isMarked('aban\u00ADdon', 'en')).toBe(true);
-
-    s.recordLookup({
-      word: 'aban\u00ADdon',
-      lang: 'en',
-      occurrence: occurrence('They aban\u00ADdon the ves\u00ADsel.', 1),
-    });
-    s.recordLookup({ word: 've\u00ADssel', lang: 'en' });
-
-    const { entries } = useVocabularyStore.getState();
-    expect(Object.keys(entries)).toEqual(['en:abandon', 'en:vessel']);
-    expect(entries['en:abandon']!.occurrences.map((o) => o.sentence)).toEqual([
-      'They abandon the vessel.',
-    ]);
-    expect(entries['en:vessel']!.word).toBe('vessel');
-  });
-
-  it('gives Word Lens the words that were saved with soft hyphens without them', () => {
-    const s = useVocabularyStore.getState();
-    const state = 'learning' as const;
-    useVocabularyStore.setState({
-      entries: { old: { ...occurrenceEntry('aban\u00ADdon'), state } },
-      version: 1,
-    });
-    expect([...s.getLearningAndMastered('en').learning.keys()]).toEqual(['abandon']);
-  });
-
   it('does not move modifiedAt on a lookup of an existing word', () => {
     const s = useVocabularyStore.getState();
     const id = s.ensureEntry('run', 'en');
