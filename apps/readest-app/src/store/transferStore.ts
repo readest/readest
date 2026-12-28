@@ -386,7 +386,11 @@ export const useTransferStore = create<TransferState>((set, get) => ({
       if (status === 'completed') {
         // Done now: its earlier tries that failed need nothing more.
         for (const entry of Object.values(transfers)) {
-          if (isFailedLikeTransfer(entry) && isSameTransfer(entry, transfer)) {
+          if (
+            isFailedLikeTransfer(entry) &&
+            isSameTransfer(entry, transfer) &&
+            (entry.startedAt ?? 0) <= (transfer.startedAt ?? 0)
+          ) {
             delete transfers[entry.id];
           }
         }

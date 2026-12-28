@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, test, expect, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   selectActiveBookDownloadProgress,
   useTransferStore,
@@ -192,20 +192,23 @@ describe('transferStore', () => {
         useTransferStore.getState().addReplicaTransfer('font', item, 'F', 'upload'),
       file: (item: string) => useTransferStore.getState().addFileTransfer('s3', item, 'upload'),
     };
+    const run = (id: string, result: TransferStatus) => {
+      useTransferStore.getState().setTransferStatus(id, 'in_progress');
+      useTransferStore.getState().setTransferStatus(id, result);
+    };
 
     test.each([
       'book',
       'replica',
       'file',
     ] as const)('a completed %s transfer clears the earlier tries that failed', (kind) => {
-      const { setTransferStatus } = useTransferStore.getState();
-      setTransferStatus(add[kind]('one'), 'failed', 'Network error');
-      setTransferStatus(add[kind]('one'), 'cancelled');
+      run(add[kind]('one'), 'failed');
+      useTransferStore.getState().setTransferStatus(add[kind]('one'), 'cancelled');
       const other = add[kind]('two');
-      setTransferStatus(other, 'failed', 'Network error');
+      run(other, 'failed');
       const again = add[kind]('one');
       expect(useTransferStore.getState().getQueueStats().failed).toBe(3);
-      setTransferStatus(again, 'completed');
+      run(again, 'completed');
       expect(Object.keys(useTransferStore.getState().transfers)).toEqual([other, again]);
     });
 
@@ -216,9 +219,39 @@ describe('transferStore', () => {
         store.addReplicaTransfer('dictionary', 'one', 'D', 'upload'),
         store.addFileTransfer('webdav', 'one', 'upload'),
       ];
-      failed.forEach((id) => store.setTransferStatus(id, 'failed', 'Network error'));
-      Object.values(add).forEach((addOne) => store.setTransferStatus(addOne('one'), 'completed'));
+      failed.forEach((id) => run(id, 'failed'));
+      Object.values(add).forEach((addOne) => run(addOne('one'), 'completed'));
       expect(store.getFailedTransfers().map((t) => t.id)).toEqual(failed);
+    });
+
+    describe('tries that start one second apart', () => {
+      beforeEach(() => {
+        vi.useFakeTimers();
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      test('a completed transfer keeps the failure of a try that started after it', () => {
+        const older = add.file('one');
+        vi.advanceTimersByTime(1000);
+        const newer = add.file('one');
+        run(newer, 'failed');
+        run(older, 'completed');
+        const failed = useTransferStore.getState().getFailedTransfers();
+        expect(failed.map((t) => t.id)).toEqual([newer]);
+      });
+
+      test('an older entry that works when retried clears the newer one that failed', () => {
+        const older = add.book('one');
+        run(older, 'failed');
+        vi.advanceTimersByTime(1000);
+        run(add.book('one'), 'failed');
+        vi.advanceTimersByTime(1000);
+        useTransferStore.getState().retryTransfer(older);
+        run(older, 'completed');
+        expect(Object.keys(useTransferStore.getState().transfers)).toEqual([older]);
+      });
     });
 
     test('is a no-op for a non-existent transfer', () => {
