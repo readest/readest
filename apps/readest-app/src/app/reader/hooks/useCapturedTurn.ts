@@ -952,6 +952,8 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       handlePixelsChanged(isLayeredTurnTouchActive(bookKey) || isTurnInFlight());
     };
     eventDispatcher.on('pinned-image-changed', handlePinnedImageChanged);
+    // So does the page after the last one, when the book is finished there.
+    eventDispatcher.on('end-page-changed', handlePinnedImageChanged);
     schedulePreparedCapture();
 
     const capturedTurn = async (forward: boolean, distance?: number, options?: TurnOptions) => {
@@ -1068,6 +1070,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       cleanedUp = true;
       eventDispatcher.off('native-touch', handleNativeTouch);
       eventDispatcher.off('pinned-image-changed', handlePinnedImageChanged);
+      eventDispatcher.off('end-page-changed', handlePinnedImageChanged);
       clearTimeout(liftTimer);
       nativeTouchStartRef.current = null;
       cancelPreparedCaptureSchedule();
