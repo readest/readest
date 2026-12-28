@@ -71,17 +71,16 @@ describe('Android e-ink monochrome launcher icon', () => {
     expect(existsSync(resolve(resRoot, 'drawable/splash_icon_eink.xml'))).toBe(false);
   });
 
-  it('ships the monochrome book vector in the e-ink neutral black', () => {
+  it('ships the monochrome book vector in pure black', () => {
     expect(existsSync(drawingPath)).toBe(true);
     const drawing = parseXml(drawingPath);
-    const colors = [...drawing.getElementsByTagName('path')].flatMap((path) =>
-      ['android:fillColor', 'android:strokeColor'].flatMap((name) => {
-        const value = path.getAttribute(name);
-        return value ? [value] : [];
-      }),
-    );
-    expect(colors.length).toBeGreaterThan(0);
-    expect(new Set(colors)).toEqual(new Set(['#171717', '#FFFFFF']));
+    const paths = [...drawing.getElementsByTagName('path')];
+    expect(paths.length).toBeGreaterThan(0);
+    for (const path of paths) {
+      expect(path.getAttribute('android:fillColor')).toBe('#000000');
+      expect(path.getAttribute('android:strokeColor')).toBe('#000000');
+      expect(path.getAttribute('android:fillType')).toBe('evenOdd');
+    }
   });
 
   // Launchers that frame app icons (BOOX) draw the vector edge to edge.
