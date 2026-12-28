@@ -10,6 +10,7 @@ const { readerState, openGate, bookDataState, attrs, viewSettings } = vi.hoisted
     vertical: false,
     compactMarginTopPx: 16,
     compactMarginBottomPx: 16,
+    gapPercent: 5,
   };
   return {
     attrs: new Map<string, string>(),
@@ -134,6 +135,7 @@ afterEach(() => {
   viewSettings.showHeader = true;
   viewSettings.compactMarginTopPx = 16;
   viewSettings.compactMarginBottomPx = 16;
+  viewSettings.gapPercent = 5;
   cleanup();
 });
 
@@ -215,4 +217,17 @@ it('keeps horizontal mode edge-to-edge when header is hidden (#5565)', async () 
   render(<FoliateViewer {...props(75, 59)} />);
   await waitFor(() => expect(attrs.has('margin-top')).toBe(true));
   expect(attrs.get('margin-top')).toBe('16px');
+});
+
+// Page Margin is set for all open books at once, from the menu of one of them.
+it('follows a page margin set from another open book', async () => {
+  attrs.clear();
+  openGate.pending = Promise.resolve();
+  openGate.started = false;
+  const shown = props(44);
+  const { rerender } = render(<FoliateViewer {...shown} />);
+  await waitFor(() => expect(attrs.get('gap')).toBe('5%'));
+  viewSettings.gapPercent = 6;
+  rerender(<FoliateViewer {...shown} />);
+  expect(attrs.get('gap')).toBe('6%');
 });

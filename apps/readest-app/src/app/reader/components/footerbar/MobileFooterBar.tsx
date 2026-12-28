@@ -1,5 +1,6 @@
 import React from 'react';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { useBookDataStore } from '@/store/bookDataStore';
 import { useThemeStore } from '@/store/themeStore';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import { FooterBarChildProps } from './types';
@@ -19,8 +20,9 @@ const MobileFooterBar: React.FC<FooterBarChildProps> = ({
   onSetActionTab,
 }) => {
   const isMobile = forceMobileLayout || window.innerWidth < 640 || window.innerHeight < 640;
+  // A fixed layout follows none of the text settings.
+  const hasFontPanel = useBookDataStore((s) => !s.getBookData(bookKey)?.isFixedLayout);
   const sliderHeight = useResponsiveSize(28);
-  const marginIconSize = useResponsiveSize(20);
   const hasSideInset = useThemeStore((s) => s.isIPhoneDuo || !!s.navigationBarInsets);
   // iPhone Duo's status-bar strip reports as a large left/right inset (#6307),
   // as do Android's navigation buttons on a phone in landscape;
@@ -48,19 +50,21 @@ const MobileFooterBar: React.FC<FooterBarChildProps> = ({
         forceMobileLayout={forceMobileLayout}
         insetStyle={panelInsetStyle}
       />
-      <FontLayoutPanel
-        bookKey={bookKey}
-        actionTab={actionTab}
-        bottomOffset={bottomOffset}
-        marginIconSize={marginIconSize}
-        forceMobileLayout={forceMobileLayout}
-        insetStyle={panelInsetStyle}
-      />
+      {hasFontPanel && (
+        <FontLayoutPanel
+          bookKey={bookKey}
+          actionTab={actionTab}
+          bottomOffset={bottomOffset}
+          forceMobileLayout={forceMobileLayout}
+          insetStyle={panelInsetStyle}
+        />
+      )}
       <NavigationBar
         bookKey={bookKey}
         actionTab={actionTab}
         gridInsets={gridInsets}
         forceMobileLayout={forceMobileLayout}
+        hasFontPanel={hasFontPanel}
         insetStyle={barInsetStyle}
         onSetActionTab={onSetActionTab!}
       />
