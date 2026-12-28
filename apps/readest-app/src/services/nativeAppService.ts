@@ -564,7 +564,7 @@ export const nativeFileSystem: FileSystem = {
       }
     }
   },
-  async readDir(path: string, base: BaseDir, extensions?: string[]) {
+  async readDir(path: string, base: BaseDir, extensions?: string[], followLinks?: boolean) {
     const { fp, baseDir } = this.resolvePath(path, base);
 
     const getRelativePath = (filePath: string, basePath: string): string => {
@@ -587,16 +587,14 @@ export const nativeFileSystem: FileSystem = {
     // filter — callers that pass it must still tolerate extra entries.
     try {
       const dir = baseDir ? [await this.getPrefix(base), path].filter(Boolean).join('/') : fp;
-      const files = await invoke<{ path: string; size: number }[]>('read_dir', {
+      const files = await invoke<FileItem[]>('read_dir', {
         path: dir,
         recursive: true,
         extensions: extensions?.length ? extensions : ['*'],
+        followLinks,
       });
 
-      return files.map((file) => ({
-        path: getRelativePath(file.path, dir),
-        size: file.size,
-      }));
+      return files.map((file) => ({ ...file, path: getRelativePath(file.path, dir) }));
     } catch (e) {
       console.error('Rust read_dir failed, falling back to JS recursion', e);
     }
