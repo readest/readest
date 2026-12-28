@@ -12,7 +12,7 @@ import type { SystemSettings } from '@/types/settings';
 import type { AppService } from '@/types/system';
 import type { EnvConfigType } from '@/services/environment';
 import { getCoverFilename, getDir, getLocalBookFilename } from '@/utils/book';
-import { md5 } from '@/utils/md5';
+import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { stubTranslation as _ } from '@/utils/misc';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -402,7 +402,7 @@ export const downloadBookOrbitCover = async (
     if (!bytes.byteLength) return false;
     await appService.createDir(getDir(book), 'Books', true);
     await appService.writeFile(getCoverFilename(book), 'Books', bytes);
-    book.coverHash = await appService.computeCoverHash(book);
+    book.coverHash = partialMD5FromBytes(bytes);
     book.coverImageUrl = await appService.generateCoverImageUrl(book);
     book.coverDownloadedAt = Date.now();
     return true;
