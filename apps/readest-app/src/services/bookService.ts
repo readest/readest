@@ -1455,7 +1455,6 @@ export async function saveBookConfig(
 export async function loadBookNav(fs: FileSystem, book: Book): Promise<BookNav | null> {
   try {
     const path = getBookNavFilename(book);
-    if (!(await fs.exists(path, 'Books'))) return null;
     const str = (await fs.readFile(path, 'Books', 'text')) as string;
     const parsed = JSON.parse(str) as BookNav;
     if (!parsed || typeof parsed.version !== 'number') return null;
