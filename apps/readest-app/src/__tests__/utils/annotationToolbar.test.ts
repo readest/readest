@@ -346,6 +346,35 @@ describe('getMorePanelBox', () => {
     expect(box.top + box.height).toBeLessThanOrEqual(300 - PADDING);
   });
 
+  test('covers the toolbar in a book too short for a row on either side of it', () => {
+    // Two rows of tools in a 140px book, on a phone.
+    const toolbar = { left: 135, top: 17.5, right: 465, bottom: 127.5 };
+    const book = { left: 0, top: 0, right: 600, bottom: 140 };
+    expect(getMorePanelBox(toolbar, book, 'down', 1, 45, 12.5)).toMatchObject({
+      top: 140 - 12.5 - 61,
+      height: 45 + 16,
+    });
+    expect(getMorePanelBox(toolbar, book, 'up', 1, 45, 12.5)).toMatchObject({
+      top: 12.5,
+      height: 45 + 16,
+    });
+  });
+
+  test.each([1, 5, 16])('never leaves a short book, and shows a whole row (%i tools)', (count) => {
+    for (let bottom = 90; bottom <= 400; bottom += 10) {
+      const book = { left: 0, top: 0, right: 600, bottom };
+      for (let top = PADDING; top + 44 <= bottom - PADDING; top += 5) {
+        for (const dir of ['up', 'down'] as const) {
+          const box = place({ left: 40, top }, dir, count, book);
+          const at = `${dir} of ${top} in ${bottom}`;
+          expect(box.top, at).toBeGreaterThanOrEqual(PADDING);
+          expect(box.top + box.height, at).toBeLessThanOrEqual(bottom - PADDING);
+          expect(box.height, at).toBeGreaterThanOrEqual(8 + ROW);
+        }
+      }
+    }
+  });
+
   test('opens beside a vertical toolbar, in one column where two do not fit', () => {
     const toolbar = { left: 500, top: 200, width: 44, height: 220 };
     expect(place(toolbar, 'left')).toMatchObject({ left: 500 - 8 - 360, width: 360, columns: 2 });

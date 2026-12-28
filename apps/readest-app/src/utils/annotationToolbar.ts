@@ -204,6 +204,7 @@ const MORE_PANEL_PADDING = 8;
 // and `bounds`: past the toolbar, away from the text, when all of it fits
 // there, and otherwise wherever most of it shows, over the text included. A
 // vertical toolbar has it beside it, or above or below where that is too narrow.
+// In a book too short for a row on either side, it covers the toolbar.
 export const getMorePanelBox = (
   toolbar: Rect,
   bounds: Rect,
@@ -236,18 +237,19 @@ export const getMorePanelBox = (
     const full = Math.ceil(count / columns) * rowHeight + 2 * MORE_PANEL_PADDING;
     const available = isBeside(side) ? page.bottom - page.top : room[side];
     // A panel that scrolls ends on half a row, which tells there is more.
-    const rows = Math.max(0, Math.floor((available - MORE_PANEL_PADDING) / rowHeight - 0.5)) + 0.5;
-    const height = full <= available ? full : MORE_PANEL_PADDING + rows * rowHeight;
-    return { side, width, columns, height, shown: height / full };
+    const rows = Math.floor((available - MORE_PANEL_PADDING) / rowHeight - 0.5) + 0.5;
+    const scrolled = rows > 1 ? MORE_PANEL_PADDING + rows * rowHeight : 0;
+    const height = full <= available ? full : scrolled;
+    return { side, width, columns, full, height, shown: height / full };
   };
 
   const upDown: PositionDir[] = room.up > room.down ? ['up', 'down'] : ['down', 'up'];
   const sides = isBeside(dir)
     ? [...(room[dir] >= MORE_PANEL_MIN_WIDTH ? [dir] : []), ...upDown]
     : ([dir, dir === 'up' ? 'down' : 'up'] satisfies PositionDir[]);
-  const { side, width, columns, height } = sides
-    .map(fit)
-    .reduce((best, next) => (next.shown > best.shown ? next : best));
+  const best = sides.map(fit).reduce((best, next) => (next.shown > best.shown ? next : best));
+  const { side, width, columns } = best;
+  const height = best.height || Math.min(best.full, page.bottom - page.top);
 
   const within = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
   const centeredLeft = (toolbar.left + toolbar.right - width) / 2;
@@ -259,8 +261,8 @@ export const getMorePanelBox = (
     right: toolbar.right + MORE_PANEL_GAP,
   }[side];
   const top = {
-    up: toolbar.top - MORE_PANEL_GAP - height,
-    down: toolbar.bottom + MORE_PANEL_GAP,
+    up: Math.max(page.top, toolbar.top - MORE_PANEL_GAP - height),
+    down: Math.min(page.bottom - height, toolbar.bottom + MORE_PANEL_GAP),
     left: within(centeredTop, page.top, page.bottom - height),
     right: within(centeredTop, page.top, page.bottom - height),
   }[side];
