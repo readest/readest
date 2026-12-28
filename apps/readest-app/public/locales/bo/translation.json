@@ -1618,7 +1618,6 @@
   "Share text after selection": "འདེམ་པའི་རྗེས་སུ་ཡི་གེ་མཉམ་སྤྱོད་བྱེད།",
   "Customize Toolbar": "ལག་ཆ་ཕྲ་མོའི་ཕྲེང་རང་སྒྲིག",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "ལག་ཆ་རྣམས་ཕྲེང་བར་འདྲུད་ནས་མངོན་པའམ་སྦས་ཐུབ་ལ་ལག་ཆའི་ཕྲེང་གི་གོ་རིམ་ཡང་བསྒྱུར་ཐུབ། ལག་ཆ་ཞིག་ལ་མནན་ནས་སྤོ་ཐུབ།",
-  "In toolbar": "ལག་ཆའི་ཕྲེང་ནང་།",
   "Available": "ཐོབ་རུང་།",
   "All tools are in the toolbar.": "ལག་ཆ་ཡོངས་རྫོགས་ལག་ཆའི་ཕྲེང་ནང་ཡོད།",
   "Add all": "ཚང་མ་སྣོན་པ།",
@@ -3287,5 +3286,11 @@
   "Advance One Page": "ཤོག་ངོས་གཅིག་མདུན་དུ།",
   "Go Back One Page": "ཤོག་ངོས་གཅིག་ཕྱིར་ལོག",
   "Pen": "སྨྱུ་གུ།",
-  "Marker": "གསལ་རྟགས་སྨྱུ་གུ།"
+  "Marker": "གསལ་རྟགས་སྨྱུ་གུ།",
+  "Toolbar": "ལག་ཆའི་ཕྲེང་།",
+  "Extra Request Fields (optional)": "རེ་ཞུའི་ཁ་སྣོན་ཡིག་སྒམ། (གདམ་གའི)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "རེ་ཞུ་རེ་རེའི་ནང་ JSON དངོས་པོ་ཞིག་སྣོན། ཡིག་སྒམ་ཞིག་མི་གཏོང་བར་དེ་ null ལ་སྒྲིག",
+  "Extra request fields must be a JSON object": "རེ་ཞུའི་ཁ་སྣོན་ཡིག་སྒམ་ནི་ JSON དངོས་པོ་ཞིག་ཡིན་དགོས།",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} ནི་དེབ་ཅིག་སྒྱུར་བའི་རིང་མི་འགྱུར་བའི་ ID ཞིག་གིས་བརྗེ་ངེས།",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} ནི་བདམས་པའི་སྐད་གདངས་ཀྱི་ ID ཡིས་བརྗེ་ངེས།"
 }

@@ -260,6 +260,14 @@ export const offsetPosition = (position: Position, origin: Point): Position => (
   point: { x: position.point.x + origin.x, y: position.point.y + origin.y },
 });
 
+/** {@link getPopupBounds}' rect in the cell's coordinates. */
+export const getBoundsInCell = (rect: Rect, origin: Point): Rect => ({
+  left: origin.x,
+  top: origin.y,
+  right: origin.x + rect.right - rect.left,
+  bottom: origin.y + rect.bottom - rect.top,
+});
+
 /**
  * Top padding (px) for a slide-in panel (sidebar / notebook) so its toolbar
  * clears the device status bar, mirroring the reader header.

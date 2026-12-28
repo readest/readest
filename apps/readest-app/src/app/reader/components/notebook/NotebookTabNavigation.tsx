@@ -10,6 +10,7 @@ import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { NotebookTab } from '@/store/notebookStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSidebarStore } from '@/store/sidebarStore';
+import { hasTool } from '@/utils/annotationToolbar';
 import { getNotebookTabs } from './notebookTabs';
 
 interface NotebookTabNavigationProps {
@@ -34,9 +35,7 @@ const NotebookTabNavigation: React.FC<NotebookTabNavigationProps> = ({
     (s) => s.settings.providerEnabled[BUILTIN_PROVIDER_IDS.xray],
   );
   const bookKey = useSidebarStore((s) => s.sideBarBookKey);
-  const xrayTool = useReaderStore(
-    (s) => !!bookKey && !!s.getViewSettings(bookKey)?.annotationToolbarItems?.includes('xray'),
-  );
+  const xrayTool = useReaderStore((s) => !!bookKey && hasTool(s.getViewSettings(bookKey), 'xray'));
   const xrayEnabled = xrayProvider || xrayTool;
   const tabs: NotebookTab[] = ['notes'];
   if (aiEnabled) tabs.push('ai');

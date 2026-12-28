@@ -1688,7 +1688,6 @@
   "Share text after selection": "שיתוף טקסט לאחר הבחירה",
   "Customize Toolbar": "התאמת סרגל הכלים",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "גררו כלים בין השורות כדי להציג או להסתיר אותם ולסדר מחדש את סרגל הכלים. אפשר גם להקיש על כלי כדי להעביר אותו.",
-  "In toolbar": "בסרגל הכלים",
   "Available": "זמינים",
   "All tools are in the toolbar.": "כל הכלים נמצאים בסרגל הכלים.",
   "Add all": "הוסף הכול",
@@ -3455,5 +3454,11 @@
   "Advance One Page": "עמוד אחד קדימה",
   "Go Back One Page": "עמוד אחד אחורה",
   "Pen": "עט",
-  "Marker": "מרקר"
+  "Marker": "מרקר",
+  "Toolbar": "סרגל כלים",
+  "Extra Request Fields (optional)": "שדות נוספים בבקשה (אופציונלי)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "הוסף אובייקט JSON לכל בקשה. הגדר שדה כ-null כדי להשמיט אותו.",
+  "Extra request fields must be a JSON object": "השדות הנוספים בבקשה חייבים להיות אובייקט JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} מוחלף במזהה שנשאר זהה כל עוד מתרגמים ספר",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} מוחלף במזהה של הקול שנבחר"
 }

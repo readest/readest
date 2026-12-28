@@ -1,7 +1,7 @@
 /**
  * A user-configured OpenAI-compatible speech service (`POST {baseUrl}/audio/speech`).
  * Its voices join the Read Aloud voice picker as one group; synced as the
- * `custom_tts` replica kind with `apiKey` encrypted.
+ * `custom_tts` replica kind with `apiKey` and `customHeaders` encrypted.
  */
 export interface CustomTTSService {
   id: string;
@@ -18,6 +18,11 @@ export interface CustomTTSService {
   /** Comma-separated voice names, used instead of asking the service, for
    * services that can't list their voices (e.g. Gemini behind a gateway). */
   voices?: string;
+  /** Sent with each request to the service. */
+  customHeaders?: Record<string, string>;
+  /** JSON object put over the request body (see withExtraBody), for services
+   * that differ from OpenAI's; `{{voice}}` is the selected voice. */
+  extraBody?: string;
   disabled?: boolean;
   addedAt: number;
   updatedAt: number;

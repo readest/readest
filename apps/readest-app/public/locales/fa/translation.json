@@ -1653,7 +1653,6 @@
   "Share text after selection": "اشتراک‌گذاری متن پس از انتخاب",
   "Customize Toolbar": "سفارشی‌سازی نوار ابزار",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "ابزارها را بین ردیف‌ها بکشید تا آن‌ها را نمایش داده یا پنهان کنید و ترتیب نوار ابزار را تغییر دهید. همچنین می‌توانید برای جابه‌جایی یک ابزار روی آن ضربه بزنید.",
-  "In toolbar": "در نوار ابزار",
   "Available": "در دسترس",
   "All tools are in the toolbar.": "همهٔ ابزارها در نوار ابزار هستند.",
   "Add all": "افزودن همه",
@@ -3371,5 +3370,11 @@
   "Advance One Page": "یک صفحه به جلو",
   "Go Back One Page": "یک صفحه به عقب",
   "Pen": "قلم",
-  "Marker": "ماژیک"
+  "Marker": "ماژیک",
+  "Toolbar": "نوار ابزار",
+  "Extra Request Fields (optional)": "فیلدهای اضافی درخواست (اختیاری)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "یک شیء JSON به هر درخواست اضافه کنید. برای حذف یک فیلد، مقدار آن را null بگذارید.",
+  "Extra request fields must be a JSON object": "فیلدهای اضافی درخواست باید یک شیء JSON باشند",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} با شناسه‌ای جایگزین می‌شود که هنگام ترجمهٔ یک کتاب ثابت می‌ماند",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} با شناسهٔ صدای انتخاب‌شده جایگزین می‌شود"
 }
