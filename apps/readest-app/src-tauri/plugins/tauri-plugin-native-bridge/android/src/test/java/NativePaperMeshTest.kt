@@ -130,6 +130,42 @@ class NativePaperMeshTest {
                 }
     }
 
+    @Test fun aFingerFarUpOrDownThePageKeepsTheFreeEdge() {
+        val mesh = NativePaperMesh()
+        for ((w, h, columns) in listOf(Triple(1080, 2340, 1), Triple(2340, 1080, 2), Triple(1600, 2560, 1), Triple(2560, 1600, 2)))
+            for (forward in listOf(true, false)) for (row in listOf(0.5f, 0.6f, 0.7f)) for (drift in listOf(-0.45f, -0.3f, 0.3f))
+                for (distance in listOf(0.02f, 0.05f, 0.1f, 0.2f, 0.35f, 0.5f, 0.7f, 0.9f)) {
+                    if (!forward && columns == 1) continue
+                    val (progress, grabY) = mesh.following(w, h, distance, 0.5f + drift, row, forward, columns)
+                    mesh.build(w, h, if (forward) progress else 1 - progress, grabY, false, columns)
+                    val edge = shownAt(mesh, w, h, row.toDouble(), false)
+                    // The whole edge has been lifted off this height.
+                    if (edge == Double.NEGATIVE_INFINITY) continue
+                    assertEquals("${w}x$h, forward=$forward, row $row, drift $drift, finger $distance",
+                        distance.toDouble(), if (forward) 1 - edge else edge, 0.01)
+                }
+    }
+
+    @Test fun aFingerFarUpThePageBringsASinglePageBackByItsOutline() {
+        val mesh = NativePaperMesh()
+        val (progress, grabY) = mesh.following(1180, 820, 0.7f, 0.05f, 0.93f, false, 1)
+        mesh.build(1180, 820, 1 - progress, grabY, false, 1)
+        assertEquals(0.7, shownAt(mesh, 1180, 820, 0.93, true), 0.006)
+    }
+
+    @Test fun aLeafDoesNotJumpWhenItsEdgeLeavesTheHeightOfTheFinger() {
+        val mesh = NativePaperMesh()
+        for ((w, h) in listOf(2340 to 1080, 2560 to 1600)) for (forward in listOf(true, false)) for (drift in listOf(-0.9f, -0.6f, -0.4f)) {
+            var previous = mesh.following(w, h, 0.05f, 0.5f + drift, 0.95f, forward, 2).first
+            for (i in 1..235) {
+                val distance = 0.05f + i * 0.004f
+                val progress = mesh.following(w, h, distance, 0.5f + drift, 0.95f, forward, 2).first
+                assertEquals("${w}x$h, forward=$forward, drift $drift, finger $distance", previous, progress, 0.03f)
+                previous = progress
+            }
+        }
+    }
+
     @Test fun aLeafLiesFlatWithTheFingerBackWhereItStarted() {
         val mesh = NativePaperMesh()
         assertEquals(0f, mesh.following(1080, 2340, 0f, 0.5f, 0.7f, true, 1).first)

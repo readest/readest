@@ -142,22 +142,29 @@ internal class NativePaperMesh {
         var shown = 0.0
         // A tilted fold and the camera, level with the page's bottom, both carry
         // lifted paper up the page: close in on the paper that shows at [row],
-        // rather than the paper that lay there.
+        // rather than the paper that lay there. Once the whole edge has left that
+        // height, its nearest corner is followed.
         var y = row * height
         repeat(8) {
             var x = leaf
             var s = distance(x, y)
-            if (outline && s > OUTLINE_HINGE * step) { x -= (s - OUTLINE_HINGE * step) / nx; s = OUTLINE_HINGE * step }
-            var bentX = s; var z = 0.0
+            var ds = ny
+            if (outline && s > OUTLINE_HINGE * step) { x -= (s - OUTLINE_HINGE * step) / nx; s = OUTLINE_HINGE * step; ds = 0.0 }
+            var bentX = s; var z = 0.0; var cosine = 1.0; var sine = 0.0
             if (s > 0) {
                 val band = min(64.0, floor(s / step + 1e-7)).toInt()
                 val remainder = s - band * step
                 bentX = step * sumX[band] + remainder * cosines[band]
                 z = step * sumZ[band] + remainder * sines[band]
+                cosine = cosines[band]; sine = sines[band]
             }
             val depth = 1 - 2 * z / (7 * width)
             shown = 0.5 + ((origin + x - (s - bentX) * nx) / width - 0.5) / depth
-            y += (row - 1) * height - (y - (s - bentX) * ny - height) / depth
+            val up = (y - (s - bentX) * ny - height) / depth
+            // Newton's step: plain ones close in too slowly on a steep fold.
+            val slope = (1 - (1 - cosine) * ny * ds + 2 * up * sine * ds / (7 * width)) / depth
+            y += ((row - 1) * height - up) / max(0.1, slope)
+            if (!outline) y = y.coerceIn(0.0, height)
         }
         return shown
     }

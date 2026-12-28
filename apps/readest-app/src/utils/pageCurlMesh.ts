@@ -34,6 +34,7 @@ const bendAt = (s: number, step: number) => {
   return {
     x: sum * Math.cos((angle - ANGLE) / 2) + (s - turns * step) * Math.cos(angle),
     z: sum * Math.sin((angle - ANGLE) / 2) + (s - turns * step) * Math.sin(angle),
+    angle,
   };
 };
 
@@ -54,19 +55,30 @@ const leadingEdge = (
   let shown = 0;
   // A tilted fold and the camera, level with the page's bottom, both carry
   // lifted paper up the page: close in on the paper that shows at `row`,
-  // rather than the paper that lay there.
+  // rather than the paper that lay there. Once the whole edge has left that
+  // height, its nearest corner is followed.
   let y = row * height;
   for (let i = 0; i < 8; i++) {
     let x = leafWidth;
     let s = (x - fold) * nx + (y - height / 2) * ny;
+    let ds = ny;
     if (outline && s > OUTLINE_HINGE * step) {
       x -= (s - OUTLINE_HINGE * step) / nx;
       s = OUTLINE_HINGE * step;
+      ds = 0;
     }
-    const bent = s > 0 ? bendAt(s, step) : { x: s, z: 0 };
+    const bent = s > 0 ? bendAt(s, step) : { x: s, z: 0, angle: 0 };
     const depth = 1 - (2 * bent.z) / (7 * width);
     shown = 0.5 + ((origin + x - (s - bent.x) * nx) / width - 0.5) / depth;
-    y += (row - 1) * height - (y - (s - bent.x) * ny - height) / depth;
+    const up = (y - (s - bent.x) * ny - height) / depth;
+    // Newton's step: plain ones close in too slowly on a steep fold.
+    const slope =
+      (1 -
+        (1 - Math.cos(bent.angle)) * ny * ds +
+        (2 * up * Math.sin(bent.angle) * ds) / (7 * width)) /
+      depth;
+    y += ((row - 1) * height - up) / Math.max(0.1, slope);
+    if (!outline) y = Math.max(0, Math.min(height, y));
   }
   return shown;
 };
