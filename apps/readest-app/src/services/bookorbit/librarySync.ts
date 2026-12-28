@@ -469,9 +469,14 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     return !!selected && !knownHashes.has(selected.file.id);
   };
   let hashes: Map<number, string> | undefined;
-  if (cards.some(needsHash)) {
-    const { BookOrbitClient } = await import('@/services/bookorbit/BookOrbitClient');
-    hashes = await new BookOrbitClient(bo).getFileHashes();
+  const unknown = cards.filter(needsHash);
+  if (unknown.length > 0) {
+    if (bo.userkey) {
+      const { BookOrbitClient } = await import('@/services/bookorbit/BookOrbitClient');
+      hashes = await new BookOrbitClient(bo).getFileHashes();
+    } else {
+      hashes = await client.getFileHashes(unknown.map((card) => card.id));
+    }
   }
   for (const file of cards.flatMap((card) => card.files ?? [])) {
     file.fileHash ??= hashes?.get(file.id) ?? knownHashes.get(file.id);

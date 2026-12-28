@@ -27,6 +27,7 @@ const server = vi.hoisted(() => ({
   cards: [] as BookOrbitBookCard[],
   hashes: new Map<number, string>(),
   manifestReads: 0,
+  getFileHashes: vi.fn(async (_bookIds: number[]) => server.hashes),
   fetchBookFile: vi.fn(async (_fileId: number) => new Response(new Uint8Array([1, 2, 3]))),
   getManifest: vi.fn(async (_bookId: number): Promise<BookOrbitManifest> => {
     throw new Error('BookOrbit GET /api/v1/audiobooks/manifest failed: 404');
@@ -50,6 +51,7 @@ vi.mock('@/services/bookorbit/createClient', () => ({
     fetchCover: async () => new Response(null, { status: 404 }),
     fetchBookFile: (fileId: number) => server.fetchBookFile(fileId),
     getManifest: (bookId: number) => server.getManifest(bookId),
+    getFileHashes: (bookIds: number[]) => server.getFileHashes(bookIds),
   }),
 }));
 
@@ -445,7 +447,7 @@ describe('BookOrbit bookshelf sync against the store', () => {
     useSettingsStore.setState({
       settings: {
         ...settings,
-        bookorbit: { ...settings.bookorbit, enabled: true, syncLibrary: true },
+        bookorbit: { ...settings.bookorbit, enabled: true, syncLibrary: true, userkey: 'key' },
       } as SystemSettings,
     });
   };
@@ -552,6 +554,42 @@ describe('BookOrbit bookshelf sync against the store', () => {
     await syncBookOrbitLibrary(makeAppService());
 
     expect(server.manifestReads).toBe(1);
+  });
+
+  it('reads the hashes of new books over the REST API without a KOReader login', async () => {
+    enableSync();
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({
+      settings: {
+        ...settings,
+        bookorbit: { ...settings.bookorbit, userkey: '', apiKey: 'bok_key' },
+      },
+    });
+    const known = makeBook({
+      hash: 'known-hash',
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:43:103',
+        bookOrbitFileHash: 'known-hash',
+      }),
+    });
+    useLibraryStore.setState({ library: [known], libraryLoaded: true });
+    server.cards = [
+      makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] }),
+      makeCard({ id: 43, files: [{ id: 103, format: 'epub', role: 'primary' }] }),
+    ];
+    server.hashes = new Map([[101, 'file-hash']]);
+    server.manifestReads = 0;
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    expect(server.manifestReads).toBe(0);
+    expect(server.getFileHashes.mock.calls).toEqual([[[42]]]);
+    expect(
+      useLibraryStore
+        .getState()
+        .library.map((b) => b.hash)
+        .sort(),
+    ).toEqual(['file-hash', 'known-hash']);
   });
 
   it('keeps each entry under its file hash on a pass that does not read the catalog', async () => {

@@ -214,7 +214,8 @@ const BookMenu: React.FC<BookMenuProps> = ({
     anilistEnabled && bookData?.book ? getChapterSeries(bookData.book) : undefined;
   const anilistLink = anilistSeries ? settings.anilist.series[anilistSeries] : undefined;
   const obsidianEnabled = !!(settings.obsidian?.enabled && settings.obsidian.folder);
-  const bookOrbitProgressSync = settings.bookorbit.enabled && settings.bookorbit.syncProgress;
+  const bookOrbitProgressSync =
+    settings.bookorbit.enabled && settings.bookorbit.syncProgress && !!settings.bookorbit.userkey;
   const grimmoryProgressSync = settings.grimmory.enabled && settings.grimmory.syncProgress;
   // Routed through Annotator (per-book, long-lived) so that the
   // confirmation dialog isn't unmounted with the dropdown menu.
