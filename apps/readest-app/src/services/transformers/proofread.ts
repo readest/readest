@@ -280,8 +280,6 @@ export const proofreadTransformer: Transformer = {
     const parser = new DOMParser();
     const doc = parser.parseFromString(ctx.content, docType);
     const textNodes = getTextNodes(doc);
-    const length = textNodes.reduce((sum, node) => sum + node.length, 0);
-    const maxLength = length + Math.max(length, MIN_GROWTH_LIMIT);
 
     const byScope = {
       selection: processed.filter((r) => r.scope === 'selection'),
@@ -289,15 +287,17 @@ export const proofreadTransformer: Transformer = {
       library: processed.filter((r) => r.scope === 'library'),
     };
 
-    const ordered = [...byScope.selection, ...byScope.book, ...byScope.library];
+    for (const rule of byScope.selection) {
+      if (inThisSection(rule, ctx)) applyReplacementSingle(doc, rule);
+    }
 
-    for (const rule of ordered) {
-      if (rule.scope === 'selection' && !inThisSection(rule, ctx)) continue;
-      if (rule.scope === 'selection') {
-        applyReplacementSingle(doc, rule);
-      } else {
-        applyReplacementMulti(textNodes, rule, maxLength);
-      }
+    // Measured after the selection rules: each replaces one place, so they can't
+    // multiply the text.
+    const length = textNodes.reduce((sum, node) => sum + node.length, 0);
+    const maxLength = length + Math.max(length, MIN_GROWTH_LIMIT);
+
+    for (const rule of [...byScope.book, ...byScope.library]) {
+      applyReplacementMulti(textNodes, rule, maxLength);
     }
 
     return new XMLSerializer().serializeToString(doc);

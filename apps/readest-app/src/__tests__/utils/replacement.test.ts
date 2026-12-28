@@ -968,6 +968,24 @@ describe('proofreadTransformer', () => {
 
       expect(text).toHaveLength(350_001);
     });
+
+    test('measures a section after its selection rules', async () => {
+      const selection: ProofreadRule = {
+        ...createRule(1, 'test', 'x'.repeat(100_006)),
+        scope: 'selection',
+        cfi: 'epubcfi(/6/14!/4/2,/1:0,/1:4)',
+      };
+      const result = await proofreadTransformer.transform(
+        createMockContext(
+          [selection, createRule(2, 'end', 'THE END')],
+          '<p>test end</p>',
+          undefined,
+          'epubcfi(/6/14)',
+        ),
+      );
+
+      expect(result).toContain('xxx THE END</p>');
+    });
   });
 
   describe('enabled/disabled rules', () => {
