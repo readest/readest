@@ -17,6 +17,8 @@ const service: CustomTTSService = {
   instructions: 'Calm.',
   responseFormat: 'none',
   voices: 'Kore, Puck',
+  customHeaders: { 'X-Tenant': 'books' },
+  extraBody: '{"voice_id": "{{voice}}"}',
   disabled: true,
   addedAt: 1700000000000,
   updatedAt: 1700000000001,
@@ -39,16 +41,18 @@ const row = (fields: Record<string, unknown>, overrides: Partial<ReplicaRow> = {
   }) as ReplicaRow;
 
 describe('customTTSAdapter', () => {
-  test('is the metadata-only custom_tts kind with an encrypted apiKey', () => {
+  test('is the metadata-only custom_tts kind with its secrets encrypted', () => {
     expect(customTTSAdapter.kind).toBe('custom_tts');
     expect(customTTSAdapter.binary).toBeUndefined();
-    expect(customTTSAdapter.encryptedFields).toEqual(['apiKey']);
+    expect(customTTSAdapter.encryptedFields).toEqual(['apiKey', 'customHeaders']);
     expect(KIND_ALLOWLIST['custom_tts']).toBeDefined();
   });
 
   test('round-trips a service through pack and unpackRow', () => {
     const { id: _id, ...fields } = service;
-    expect(customTTSAdapter.pack(service)).toEqual(fields);
+    // A string, which is what the encryption takes.
+    const customHeaders = '{"X-Tenant":"books"}';
+    expect(customTTSAdapter.pack(service)).toEqual({ ...fields, customHeaders });
     const unpacked = customTTSAdapter.unpackRow(
       row(customTTSAdapter.pack(service), { replica_id: 's-1', reincarnation: 'r1' }),
       '',
@@ -63,10 +67,20 @@ describe('customTTSAdapter', () => {
     expect(unpacked!.apiKey).toBe('');
   });
 
+  test('carries cleared headers as empty, and leaves out unknown ones', () => {
+    const packed = customTTSAdapter.pack({ ...service, customHeaders: {} });
+    expect(packed['customHeaders']).toBe('');
+    expect(customTTSAdapter.unpackRow(row(packed), '')!.customHeaders).toEqual({});
+    const unknown = customTTSAdapter.pack({ ...service, customHeaders: undefined });
+    expect(unknown).not.toHaveProperty('customHeaders');
+    expect(customTTSAdapter.unpackRow(row(unknown), '')).not.toHaveProperty('customHeaders');
+  });
+
   test.each([
     'instructions',
     'responseFormat',
     'voices',
+    'extraBody',
     'disabled',
   ] as const)('clearing %s reaches other devices', (key) => {
     const before = customTTSAdapter.pack(service);

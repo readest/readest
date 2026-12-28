@@ -68,6 +68,7 @@ function makeSettings(overrides: Partial<SystemSettings> = {}): SystemSettings {
         name: 'My LLM',
         baseUrl: 'https://api.example.com/v1',
         apiKey: 'tr-secret',
+        customHeaders: { 'X-Secret': 'tr-header' },
         addedAt: 1,
         updatedAt: 1,
       },
@@ -78,6 +79,7 @@ function makeSettings(overrides: Partial<SystemSettings> = {}): SystemSettings {
         name: 'My TTS',
         baseUrl: 'https://tts.example.com/v1',
         apiKey: 'tts-secret',
+        customHeaders: { 'X-Secret': 'tts-header' },
         model: 'tts-1',
         addedAt: 1,
         updatedAt: 1,
@@ -303,8 +305,10 @@ describe('sanitizeSettingsForBackup - credentials', () => {
     expect(out.opdsCatalogs[0]!.username).toBeUndefined();
     expect(out.opdsCatalogs[0]!.password).toBeUndefined();
     expect(out.customTranslators![0]!.apiKey).toBeUndefined();
+    expect(out.customTranslators![0]!.customHeaders).toBeUndefined();
     expect(out.customTranslators![0]!.baseUrl).toBe('https://api.example.com/v1');
     expect(out.customTTSServices![0]!.apiKey).toBeUndefined();
+    expect(out.customTTSServices![0]!.customHeaders).toBeUndefined();
     expect(out.customTTSServices![0]!.baseUrl).toBe('https://tts.example.com/v1');
   });
 
@@ -971,6 +975,8 @@ describe('mergeRestoredSettings', () => {
       });
       expect(merged.customTranslators![0]!.apiKey).toBe('tr-secret');
       expect(merged.customTTSServices![0]!.apiKey).toBe('tts-secret');
+      expect(merged.customTranslators![0]!.customHeaders).toEqual({ 'X-Secret': 'tr-header' });
+      expect(merged.customTTSServices![0]!.customHeaders).toEqual({ 'X-Secret': 'tts-header' });
     });
 
     it('keeps the OPDS sign-in token of a catalog this device signed in to', () => {
@@ -1006,6 +1012,19 @@ describe('mergeRestoredSettings', () => {
       const device = makeSettings({ opdsCatalogs: [{ ...catalog, customHeaders: {} }] });
       const opdsCatalogs = [{ ...catalog, customHeaders: { 'X-Id': 'theirs' } }];
       expect(mergeRestoredSettings(device, { opdsCatalogs }).opdsCatalogs).toEqual(opdsCatalogs);
+    });
+
+    it("keeps a backup's own headers for a service that signs in with them alone", () => {
+      const lists = (header: string) => {
+        const { customTranslators, customTTSServices } = makeSettings();
+        const signIn = { apiKey: undefined, customHeaders: { 'X-Secret': header } };
+        return {
+          customTranslators: [{ ...customTranslators![0]!, ...signIn }],
+          customTTSServices: [{ ...customTTSServices![0]!, ...signIn }],
+        };
+      };
+      const merged = mergeRestoredSettings(makeSettings(lists('device')), lists('backup'));
+      expect(merged).toMatchObject(lists('backup'));
     });
 
     it('never gives a sign-in to another address', () => {

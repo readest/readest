@@ -3288,5 +3288,10 @@
   "Pen": "Bút",
   "Marker": "Bút đánh dấu",
   "Toolbar": "Thanh công cụ",
+  "Extra Request Fields (optional)": "Trường yêu cầu bổ sung (tùy chọn)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Thêm một đối tượng JSON vào mỗi yêu cầu. Đặt một trường thành null để bỏ trường đó.",
+  "Extra request fields must be a JSON object": "Trường yêu cầu bổ sung phải là một đối tượng JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} được thay bằng một ID giữ nguyên trong khi bạn dịch một cuốn sách",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} được thay bằng ID của giọng nói đã chọn",
   "Finish": "Hoàn thành"
 }

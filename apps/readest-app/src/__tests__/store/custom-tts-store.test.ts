@@ -77,6 +77,43 @@ describe('customTTSStore', () => {
     expect(useCustomTTSStore.getState().services[0]!.apiKey).toBe('');
   });
 
+  it('keeps the local headers when a remote row has none, and drops cleared ones', () => {
+    const customHeaders = { 'X-Tenant': 'books' };
+    const headers = () => useCustomTTSStore.getState().services[0]!.customHeaders;
+    useCustomTTSStore.setState({ services: [remote({ customHeaders })] });
+    useCustomTTSStore.getState().applyRemoteService(remote());
+    expect(headers()).toEqual(customHeaders);
+    useCustomTTSStore.getState().applyRemoteService(remote({ customHeaders: {} }));
+    expect(headers()).toEqual({});
+  });
+
+  it('does not send the local headers to an address another device changed', () => {
+    useCustomTTSStore.setState({ services: [remote({ customHeaders: { 'X-Token': 't' } })] });
+    useCustomTTSStore.getState().applyRemoteService(remote({ baseUrl: 'https://other.example' }));
+    expect(useCustomTTSStore.getState().services[0]!.customHeaders).toBeUndefined();
+  });
+
+  // A locked session or credentials left out of the sync drop the field, and the
+  // next pull would bring the headers back.
+  it('sends cleared headers whatever the session lock says, but only as they are cleared', () => {
+    const store = useCustomTTSStore.getState();
+    const { id } = store.addService({ ...input, customHeaders: { 'X-Token': 't' } });
+    store.updateService(id, { customHeaders: {} });
+    expect(publishReplicaUpsert.mock.lastCall![4]).toEqual(['customHeaders']);
+    store.updateService(id, { name: 'Renamed' });
+    expect(publishReplicaUpsert.mock.lastCall![4]).toEqual([]);
+  });
+
+  // The server keeps the headers this device left out or never received.
+  it('clears the synced headers when the address changes and it has none to send', () => {
+    const store = useCustomTTSStore.getState();
+    const { id } = store.addService(input);
+    store.updateService(id, { baseUrl: 'https://other.example' });
+    expect(publishReplicaUpsert.mock.lastCall![4]).toEqual(['customHeaders']);
+    store.updateService(id, { baseUrl: 'https://third.example', customHeaders: { 'X-Id': '1' } });
+    expect(publishReplicaUpsert.mock.lastCall![4]).toEqual([]);
+  });
+
   it('lists enabled services, reading settings before the store hydrates', () => {
     useSettingsStore.getState().settings.customTTSServices = [
       remote({ id: 'a' }),

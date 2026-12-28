@@ -3540,5 +3540,10 @@
   "Pen": "Pióro",
   "Marker": "Zakreślacz",
   "Toolbar": "Pasek narzędzi",
+  "Extra Request Fields (optional)": "Dodatkowe pola żądania (opcjonalnie)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Dodaj obiekt JSON do każdego żądania. Ustaw pole na null, aby je pominąć.",
+  "Extra request fields must be a JSON object": "Dodatkowe pola żądania muszą być obiektem JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} jest zastępowane identyfikatorem, który nie zmienia się podczas tłumaczenia książki",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} jest zastępowane identyfikatorem wybranego głosu",
   "Finish": "Ukończ"
 }
