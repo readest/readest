@@ -328,8 +328,9 @@ export const HandwritingTools: React.FC<HandwritingToolsProps> = ({
             color={penColor}
             onSelectColor={onSelectColor}
             count={3}
-          />
-          {rule}
+          >
+            {rule}
+          </InkColors>
           {WIDTHS[tool].map((width, i) => (
             <BarButton
               key={width}

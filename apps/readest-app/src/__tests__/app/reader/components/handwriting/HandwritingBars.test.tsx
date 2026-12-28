@@ -16,7 +16,7 @@ import QuickActionMenu from '@/app/reader/components/annotator/QuickActionMenu';
 import { HANDWRITING_COLORS, MARKER_COLORS } from '@/services/handwriting/model';
 import { eventDispatcher } from '@/utils/event';
 
-const h = vi.hoisted(() => ({ scrolled: false, dispatch: vi.fn() }));
+const h = vi.hoisted(() => ({ scrolled: false, dispatch: vi.fn(), look: { isEink: false } }));
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string, params?: Record<string, string>) =>
@@ -33,13 +33,14 @@ vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({ getViewSettings: () => ({ scrolled: h.scrolled }) }),
 }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({ settings: { globalViewSettings: { isEink: false } } }),
+  useSettingsStore: () => ({ settings: { globalViewSettings: h.look } }),
 }));
 
 afterEach(() => {
   cleanup();
   h.dispatch.mockClear();
   h.scrolled = false;
+  h.look = { isEink: false };
 });
 
 describe('Draw in the instant annotation tools', () => {
@@ -115,6 +116,23 @@ describe('drawing tools', () => {
     expect(widths.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
     fireEvent.click(widths[2]!);
     expect(props.onSelectWidth).toHaveBeenCalledWith(0.012);
+  });
+
+  const COLORS = Array(3).fill('Ink Color');
+  it.each([
+    ['black and white e-ink, which has no colors', { isEink: true, isColorEink: false }, ['|']],
+    ['color e-ink', { isEink: true, isColorEink: true }, ['|', ...COLORS, '|']],
+    ['a screen', { isEink: false, isColorEink: false }, ['|', ...COLORS, '|']],
+  ])('has one line between each two groups on %s', (_on, look, between) => {
+    h.look = look;
+    render(<HandwritingTools {...toolProps()} />);
+    const row = [...screen.getByRole('toolbar').children].map(
+      (part) => part.getAttribute('aria-label')?.replace(/ \d$/, '') ?? '|',
+    );
+    expect(row.slice(row.indexOf('Select') + 1)).toEqual([
+      ...between,
+      ...Array(3).fill('Pen Size'),
+    ]);
   });
 
   it('keeps the color in use at hand, whichever it is', () => {
