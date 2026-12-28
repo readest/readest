@@ -5,9 +5,12 @@ import { useAtmosphereStore } from '@/store/atmosphereStore';
 import { useThemeStore } from '@/store/themeStore';
 
 // iOS gives a finger drag over a video to the video, even with `pointer-events: none`,
-// so the page under it can't scroll. An iPad can call itself a Mac.
-const isAppleTouchDevice = () =>
-  /iphone|ipad|macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+// so the page under it can't scroll. An iPad can call itself a Mac. Safari before 15.4
+// has no frame callbacks to draw the video with, and keeps the video.
+const needsCanvas = () =>
+  /iphone|ipad|macintosh/i.test(navigator.userAgent) &&
+  navigator.maxTouchPoints > 1 &&
+  'requestVideoFrameCallback' in HTMLVideoElement.prototype;
 
 const AtmosphereOverlay = () => {
   const active = useAtmosphereStore((s) => s.active);
@@ -18,7 +21,7 @@ const AtmosphereOverlay = () => {
   const isInitialMount = useRef(true);
 
   const audioSrc = isDarkMode ? '/assets/forest-crickets.mp3' : '/assets/forest-birds.mp3';
-  const usesCanvas = active && isAppleTouchDevice();
+  const usesCanvas = active && needsCanvas();
 
   useEffect(() => {
     const video = videoRef.current;
