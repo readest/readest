@@ -3371,5 +3371,10 @@
   "Go Back One Page": "Bir sayfa geri",
   "Pen": "Kalem",
   "Marker": "Fosforlu kalem",
-  "Toolbar": "Araç çubuğu"
+  "Toolbar": "Araç çubuğu",
+  "Extra Request Fields (optional)": "Ek İstek Alanları (isteğe bağlı)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Her isteğe bir JSON nesnesi ekleyin. Bir alanı göndermemek için değerini null yapın.",
+  "Extra request fields must be a JSON object": "Ek istek alanları bir JSON nesnesi olmalıdır",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} yerine, bir kitabı çevirdiğiniz sürece değişmeyen bir kimlik konur",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} yerine seçilen sesin kimliği konur"
 }

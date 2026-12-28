@@ -3539,5 +3539,10 @@
   "Go Back One Page": "На одну страницу назад",
   "Pen": "Перо",
   "Marker": "Маркер",
-  "Toolbar": "Панель инструментов"
+  "Toolbar": "Панель инструментов",
+  "Extra Request Fields (optional)": "Дополнительные поля запроса (необязательно)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Добавьте объект JSON к каждому запросу. Чтобы убрать поле, задайте ему значение null.",
+  "Extra request fields must be a JSON object": "Дополнительные поля запроса должны быть объектом JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} заменяется идентификатором, который не меняется, пока вы переводите книгу",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} заменяется идентификатором выбранного голоса"
 }

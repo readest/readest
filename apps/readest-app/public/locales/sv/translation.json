@@ -3371,5 +3371,10 @@
   "Go Back One Page": "En sida bakåt",
   "Pen": "Penna",
   "Marker": "Märkpenna",
-  "Toolbar": "Verktygsfält"
+  "Toolbar": "Verktygsfält",
+  "Extra Request Fields (optional)": "Extra fält i begäran (valfritt)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Lägg till ett JSON-objekt i varje begäran. Sätt ett fält till null för att utelämna det.",
+  "Extra request fields must be a JSON object": "Extra fält i begäran måste vara ett JSON-objekt",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} ersätts med ett ID som är detsamma så länge du översätter en bok",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} ersätts med den valda röstens ID"
 }
