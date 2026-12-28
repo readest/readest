@@ -3437,5 +3437,11 @@
   "Highlights with notes are kept": "הדגשות עם הערות נשמרות",
   "{{count}} highlights deleted_one": "{{count}} הדגשה נמחקה",
   "{{count}} highlights deleted_two": "{{count}} הדגשות נמחקו",
-  "{{count}} highlights deleted_other": "{{count}} הדגשות נמחקו"
+  "{{count}} highlights deleted_other": "{{count}} הדגשות נמחקו",
+  "Edit Crop Area": "עריכת אזור החיתוך",
+  "Mirror Odd/Even Pages": "שיקוף עמודים אי-זוגיים/זוגיים",
+  "Top Edge": "קצה עליון",
+  "Bottom Edge": "קצה תחתון",
+  "Left Edge": "קצה שמאלי",
+  "Right Edge": "קצה ימני"
 }

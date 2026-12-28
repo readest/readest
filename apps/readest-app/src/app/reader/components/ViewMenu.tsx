@@ -7,7 +7,7 @@ import { PiGear, PiChartBar, PiCardsThree } from 'react-icons/pi';
 import { TbSunMoon } from 'react-icons/tb';
 import { MdZoomOut, MdZoomIn, MdCheck, MdInfoOutline, MdOutlineSensors } from 'react-icons/md';
 import { MdRemove, MdAdd, MdContrast } from 'react-icons/md';
-import { MdSync, MdSyncProblem } from 'react-icons/md';
+import { MdSync, MdSyncProblem, MdCrop } from 'react-icons/md';
 import { IoMdExpand } from 'react-icons/io';
 import { IoShareOutline } from 'react-icons/io5';
 import { setReadingStatsDialogVisible } from '@/components/stats/ReadingStatsDialog';
@@ -67,6 +67,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const bookData = useBookData(bookKey)!;
   const trimKey = bookData.book?.format === 'PDF' ? 'trimPDFMargins' : 'trimComicMargins';
   const viewSettings = getViewSettings(bookKey)!;
+  const pdfCrop = bookData.book?.format === 'PDF' ? viewSettings.pdfCrop : undefined;
   const viewState = getViewState(bookKey);
 
   const { themeMode, setThemeMode } = useThemeStore();
@@ -216,6 +217,11 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const toggleAutoScroll = () => {
     setIsDropdownOpen?.(false);
     eventDispatcher.dispatch('autoscroll-toggle', { bookKey });
+  };
+
+  const openPDFCrop = () => {
+    setIsDropdownOpen?.(false);
+    eventDispatcher.dispatch('open-pdf-crop', { bookKey });
   };
 
   const handleShare = () => {
@@ -623,6 +629,22 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
                 const trim = !viewSettings[trimKey];
                 saveViewSettings(envConfig, bookKey, trimKey, trim, true, false);
               }}
+              siblings={
+                pdfCrop && (
+                  <button
+                    type='button'
+                    aria-label={_('Edit Crop Area')}
+                    title={_('Edit Crop Area')}
+                    className={clsx(
+                      'hover:bg-base-300 text-base-content/70 eink:text-base-content mx-1 flex min-h-11 min-w-11 items-center justify-center rounded-md px-2',
+                      pdfCrop.enabled && 'bg-base-300/75',
+                    )}
+                    onClick={openPDFCrop}
+                  >
+                    <MdCrop size={16} />
+                  </button>
+                )
+              }
             />
           )}
           {/* A PDF's text layer reads like any book's text (#8182). */}

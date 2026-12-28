@@ -3521,5 +3521,11 @@
   "{{count}} highlights deleted_one": "Usunięto {{count}} zaznaczenie",
   "{{count}} highlights deleted_few": "Usunięto {{count}} zaznaczenia",
   "{{count}} highlights deleted_many": "Usunięto {{count}} zaznaczeń",
-  "{{count}} highlights deleted_other": "Usunięto {{count}} zaznaczenia"
+  "{{count}} highlights deleted_other": "Usunięto {{count}} zaznaczenia",
+  "Edit Crop Area": "Edytuj obszar przycinania",
+  "Mirror Odd/Even Pages": "Odbij strony nieparzyste/parzyste",
+  "Top Edge": "Górna krawędź",
+  "Bottom Edge": "Dolna krawędź",
+  "Left Edge": "Lewa krawędź",
+  "Right Edge": "Prawa krawędź"
 }

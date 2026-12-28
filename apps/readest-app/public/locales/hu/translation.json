@@ -3353,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + még {{count}}",
   "Highlights with notes are kept": "A jegyzettel ellátott kiemelések megmaradnak",
   "{{count}} highlights deleted_one": "{{count}} kiemelés törölve",
-  "{{count}} highlights deleted_other": "{{count}} kiemelés törölve"
+  "{{count}} highlights deleted_other": "{{count}} kiemelés törölve",
+  "Edit Crop Area": "Körülvágási terület szerkesztése",
+  "Mirror Odd/Even Pages": "Páratlan/páros oldalak tükrözése",
+  "Top Edge": "Felső szél",
+  "Bottom Edge": "Alsó szél",
+  "Left Edge": "Bal szél",
+  "Right Edge": "Jobb szél"
 }

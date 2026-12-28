@@ -3269,5 +3269,11 @@
   "The audiobook's format can't be played on this device": "此裝置無法播放該有聲書的格式",
   "{{title}} + {{count}} more_other": "{{title}} 及另外 {{count}} 本",
   "Highlights with notes are kept": "附有筆記的標記會保留",
-  "{{count}} highlights deleted_other": "已刪除 {{count}} 個標記"
+  "{{count}} highlights deleted_other": "已刪除 {{count}} 個標記",
+  "Edit Crop Area": "編輯裁切區域",
+  "Mirror Odd/Even Pages": "奇偶頁對稱",
+  "Top Edge": "上邊緣",
+  "Bottom Edge": "下邊緣",
+  "Left Edge": "左邊緣",
+  "Right Edge": "右邊緣"
 }

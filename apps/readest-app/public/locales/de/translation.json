@@ -3353,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} weitere",
   "Highlights with notes are kept": "Markierungen mit Notizen bleiben erhalten",
   "{{count}} highlights deleted_one": "{{count}} Markierung gelöscht",
-  "{{count}} highlights deleted_other": "{{count}} Markierungen gelöscht"
+  "{{count}} highlights deleted_other": "{{count}} Markierungen gelöscht",
+  "Edit Crop Area": "Zuschnittbereich bearbeiten",
+  "Mirror Odd/Even Pages": "Ungerade/gerade Seiten spiegeln",
+  "Top Edge": "Obere Kante",
+  "Bottom Edge": "Untere Kante",
+  "Left Edge": "Linke Kante",
+  "Right Edge": "Rechte Kante"
 }

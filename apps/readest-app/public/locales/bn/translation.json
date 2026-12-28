@@ -3353,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + আরও {{count}}টি",
   "Highlights with notes are kept": "নোটসহ হাইলাইটগুলো রেখে দেওয়া হয়",
   "{{count}} highlights deleted_one": "{{count}}টি হাইলাইট মুছে ফেলা হয়েছে",
-  "{{count}} highlights deleted_other": "{{count}}টি হাইলাইট মুছে ফেলা হয়েছে"
+  "{{count}} highlights deleted_other": "{{count}}টি হাইলাইট মুছে ফেলা হয়েছে",
+  "Edit Crop Area": "ক্রপ এলাকা সম্পাদনা করুন",
+  "Mirror Odd/Even Pages": "বিজোড়/জোড় পৃষ্ঠা প্রতিফলিত করুন",
+  "Top Edge": "উপরের প্রান্ত",
+  "Bottom Edge": "নিচের প্রান্ত",
+  "Left Edge": "বাম প্রান্ত",
+  "Right Edge": "ডান প্রান্ত"
 }

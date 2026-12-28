@@ -3689,5 +3689,11 @@
   "{{count}} highlights deleted_two": "تم حذف تمييزين",
   "{{count}} highlights deleted_few": "تم حذف {{count}} تمييزات",
   "{{count}} highlights deleted_many": "تم حذف {{count}} تمييزًا",
-  "{{count}} highlights deleted_other": "تم حذف {{count}} تمييز"
+  "{{count}} highlights deleted_other": "تم حذف {{count}} تمييز",
+  "Edit Crop Area": "تعديل منطقة القص",
+  "Mirror Odd/Even Pages": "عكس الصفحات الفردية والزوجية",
+  "Top Edge": "الحافة العلوية",
+  "Bottom Edge": "الحافة السفلية",
+  "Left Edge": "الحافة اليسرى",
+  "Right Edge": "الحافة اليمنى"
 }

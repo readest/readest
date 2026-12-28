@@ -3353,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} till",
   "Highlights with notes are kept": "Markeringar med anteckningar behålls",
   "{{count}} highlights deleted_one": "{{count}} markering borttagen",
-  "{{count}} highlights deleted_other": "{{count}} markeringar borttagna"
+  "{{count}} highlights deleted_other": "{{count}} markeringar borttagna",
+  "Edit Crop Area": "Redigera beskärningsområde",
+  "Mirror Odd/Even Pages": "Spegla udda/jämna sidor",
+  "Top Edge": "Överkant",
+  "Bottom Edge": "Nederkant",
+  "Left Edge": "Vänsterkant",
+  "Right Edge": "Högerkant"
 }
