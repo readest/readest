@@ -101,6 +101,22 @@ describe('PageThumbnailsRow', () => {
     expect(loaded()).toEqual([14, 13, 12]);
   });
 
+  // A cancelled load loses its turn: the page would wait behind its siblings again.
+  it('keeps the queued loads when the page is turned', async () => {
+    const load = vi.mocked(pageThumbnails.loadPageThumbnail);
+    for (let i = 0; i < 3; i++) load.mockReturnValueOnce(new Promise(() => {}));
+    const { select } = renderRow([12, 13, 14], 14);
+    cross(true);
+    await wait(200);
+    select(13);
+    await wait(200);
+    expect(load.mock.calls.map((c) => [c[3], c[4]!.aborted])).toEqual([
+      [14, false],
+      [12, false],
+      [13, false],
+    ]);
+  });
+
   it('loads a thumbnail only once its row is on screen', async () => {
     renderRow();
     cross(false);

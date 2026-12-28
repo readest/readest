@@ -5,17 +5,17 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { BookDoc } from '@/libs/document';
 import { getCachedPageThumbnail, loadPageThumbnail } from '../../utils/pageThumbnails';
 
-// Let the current page start first. Other pages wait out a fast scroll.
+// The current page loads at once. Other pages wait out a fast scroll.
 const LOAD_DELAY_MS = 150;
 
 const PageThumbnail: React.FC<{
   bookHash: string;
   bookDoc: BookDoc;
   page: number;
-  visible: boolean;
+  load: boolean;
   isCurrent: boolean;
   onClick: (page: number) => void;
-}> = ({ bookHash, bookDoc, page, visible, isCurrent, onClick }) => {
+}> = ({ bookHash, bookDoc, page, load, isCurrent, onClick }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const [url, setUrl] = useState(() => getCachedPageThumbnail(bookHash, page));
@@ -23,21 +23,13 @@ const PageThumbnail: React.FC<{
   const viewport = bookDoc.rendition.viewport;
 
   useEffect(() => {
-    if (!visible || url || !appService) return;
+    if (!load || url || !appService) return;
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => {
-        loadPageThumbnail(appService, bookHash, bookDoc, page, controller.signal).then((loaded) => {
-          if (!controller.signal.aborted) setUrl(loaded);
-        });
-      },
-      isCurrent ? 0 : LOAD_DELAY_MS,
-    );
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [appService, bookHash, bookDoc, page, visible, url, isCurrent]);
+    loadPageThumbnail(appService, bookHash, bookDoc, page, controller.signal).then((loaded) => {
+      if (!controller.signal.aborted) setUrl(loaded);
+    });
+    return () => controller.abort();
+  }, [appService, bookHash, bookDoc, page, load, url]);
 
   return (
     <button
@@ -111,6 +103,15 @@ export const PageThumbnailsRow: React.FC<{
     observer.observe(row.current);
     return () => observer.disconnect();
   }, []);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setTimeout(() => setSettled(true), LOAD_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      setSettled(false);
+    };
+  }, [visible]);
   return (
     <div
       ref={row}
@@ -126,7 +127,7 @@ export const PageThumbnailsRow: React.FC<{
           bookHash={bookHash}
           bookDoc={bookDoc}
           page={page}
-          visible={visible}
+          load={visible && (settled || page === currentPage)}
           isCurrent={page === currentPage}
           onClick={onPageClick}
         />
