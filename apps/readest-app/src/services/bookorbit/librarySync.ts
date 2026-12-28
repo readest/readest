@@ -13,7 +13,6 @@ import type { AppService } from '@/types/system';
 import type { EnvConfigType } from '@/services/environment';
 import { getCoverFilename, getDir, getLocalBookFilename } from '@/utils/book';
 import { md5 } from '@/utils/md5';
-import { isStoragePermissionError } from '@/utils/permission';
 import { stubTranslation as _ } from '@/utils/misc';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -21,7 +20,6 @@ import { useSettingsStore } from '@/store/settingsStore';
 const BOOKORBIT_EBOOK_SOURCE_PREFIX = 'bookorbit:ebook:';
 const LIBRARY_PULL = { connector: 'bookorbit', direction: 'pull', kind: 'books' } as const;
 let syncGeneration = 0;
-let retryLibrarySave = false;
 
 const EBOOK_FORMAT_MAP: Record<string, BookFormat> = {
   epub: 'EPUB',
@@ -535,20 +533,13 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   }
   const newLibrary = Array.from(merged.values());
 
-  // A failed save leaves the updated rows in memory. Retry even if the next pull matches.
-  if (
-    retryLibrarySave ||
+  const changed =
     merged.size !== live.library.length ||
-    newLibrary.some((book, index) => book !== live.library[index])
-  ) {
-    live.setLibrary(newLibrary);
-    retryLibrarySave = false;
-    try {
-      await appService.saveLibraryBooks(newLibrary, { throwOnFailure: true });
-    } catch (error) {
-      retryLibrarySave = true;
-      if (!appService.isAndroidApp || !isStoragePermissionError(error)) throw error;
-    }
+    newLibrary.some((book, index) => book !== live.library[index]);
+  if (changed) live.setLibrary(newLibrary);
+  if (changed || appService.retryLibrarySave) {
+    appService.retryLibrarySave = false;
+    await appService.saveLibraryBooks(newLibrary);
   }
 
   const latestSettings = useSettingsStore.getState().settings;

@@ -728,7 +728,19 @@ export abstract class BaseAppService implements AppService {
   // Prompt for storage permission at most once per session (see saveLibraryBooks).
   private storagePermissionRequested = false;
 
+  // A later save may only cover a few rows. Only a full refresh can consume this retry.
+  retryLibrarySave = false;
+
   async saveLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
+    try {
+      await this.writeLibraryBooks(books, options);
+    } catch (error) {
+      this.retryLibrarySave = true;
+      throw error;
+    }
+  }
+
+  private async writeLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
     try {
       return await LibrarySvc.saveLibraryBooks(this.fs, books, options);
     } catch (error) {
@@ -751,6 +763,7 @@ export abstract class BaseAppService implements AppService {
         }
       }
       if (options?.throwOnFailure) throw error;
+      this.retryLibrarySave = true;
       console.warn('[library] not saved: storage permission not granted', error);
     }
   }
