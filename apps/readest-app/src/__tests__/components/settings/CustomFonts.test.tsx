@@ -365,6 +365,21 @@ describe('CustomFonts for CJK text', () => {
     );
   });
 
+  it('shows progress for a font of each while both are downloading', async () => {
+    vi.mocked(runFileFontDownload)
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockReturnValueOnce(new Promise(() => {}));
+    const cloudPlane2 = { ...plane2, contentId: 'hash-plane-2', unavailable: true };
+    useCustomFontStore.setState({ fonts: [cloudFont(), cloudPlane2] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} hasCJKFont />);
+
+    fireEvent.click(screen.getByText('Inter'));
+    fireEvent.click(screen.getByRole('radio', { name: 'CJK Font' }));
+    fireEvent.click(screen.getByText('Plane 2'));
+
+    expect(screen.getAllByRole('status', { name: 'Downloading…' })).toHaveLength(2);
+  });
+
   it('shows the pick in the Font panel, whatever the font is called', async () => {
     const { saveViewSettings: save } =
       await vi.importActual<typeof import('@/helpers/settings')>('@/helpers/settings');

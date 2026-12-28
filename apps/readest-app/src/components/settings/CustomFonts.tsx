@@ -99,10 +99,8 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }
   const [importingFont, setImportingFont] = useState<true | { family: string } | null>(null);
   // A file sync backend downloads in place, outside the transfer queue: the
   // spinner belongs to the pick that started the download.
-  const [fileDownload, setFileDownload] = useState<{ family: string; selection: symbol } | null>(
-    null,
-  );
-  const latestSelections = useRef<Record<string, symbol>>({});
+  const [fileDownloads, setFileDownloads] = useState<{ family: string }[]>([]);
+  const latestSelections = useRef<Record<string, { family: string }>>({});
 
   const { selectFiles } = useFileSelector(appService, _);
 
@@ -218,7 +216,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }
     );
 
   const isFamilyDownloading = (family: FontFamily) =>
-    fileDownload?.family === family.name ||
+    fileDownloads.some((download) => download.family === family.name) ||
     family.fonts.some((f) => f.contentId && getReplicaTransfer('font', f.contentId, 'download'));
 
   const handleSelectFamily = async (family: FontFamily) => {
@@ -227,10 +225,10 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }
     // sync backend goes first (#7793): a font that came through one may not be
     // in Readest Cloud, while queuing a Readest Cloud download can't tell.
     const cloudFonts = getCloudFonts(family);
-    const selection = Symbol();
+    const selection = { family: family.name };
     latestSelections.current[targetFont] = selection;
     if (cloudFonts.length > 0) {
-      setFileDownload({ family: family.name, selection });
+      setFileDownloads((downloads) => [...downloads, selection]);
       const queued = await Promise.all(
         cloudFonts.map(
           async (font) =>
@@ -239,7 +237,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }
             // Listed before its backend's Sync Custom Fonts was turned off (#7965).
             (await runFileFontDownload(envConfig, font, true)),
         ),
-      ).finally(() => setFileDownload((shown) => (shown?.selection === selection ? null : shown)));
+      ).finally(() => setFileDownloads((downloads) => downloads.filter((d) => d !== selection)));
       if (!queued.some(Boolean)) {
         eventDispatcher.dispatch('toast', { type: 'error', message: _('Download failed') });
         if (!family.fonts.some(isOnDevice)) return;
