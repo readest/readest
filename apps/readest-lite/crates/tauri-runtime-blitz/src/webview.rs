@@ -944,11 +944,10 @@ impl BlitzWebview {
 
     /// Whether the screen is held. When that ends, what the page drew meanwhile is due.
     fn held(&mut self) -> bool {
-        let held = self.ops.hold.get().is_some_and(|t| Instant::now() < t);
-        if self.held && !held {
-            self.ops.hold.set(None);
-            self.dirty = true;
-        }
+        let hold = &self.ops.hold;
+        hold.set(hold.get().filter(|t| Instant::now() < *t));
+        let held = hold.get().is_some();
+        self.dirty |= self.held && !held;
         self.held = held;
         held
     }
@@ -2132,6 +2131,11 @@ mod tests {
         wv.pointer(50.0, 50.0, false);
         settle(&mut wv);
         assert_eq!(text(&wv), "200 300 click ");
+        // One that ran out while the page was busy is over: the loop would turn without a pause.
+        wv.eval("hold(true)");
+        wv.ops.hold.set(Some(Instant::now()));
+        settle(&mut wv);
+        assert_eq!(wv.ops.hold.get(), None);
         std::fs::remove_dir_all(&dir).ok();
     }
 
