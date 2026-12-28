@@ -45,7 +45,7 @@ const PlayerHeader = ({ title, subtitle, onGoBack }: PlayerHeaderProps) => {
       </div>
       {appService?.hasWindowBar && (
         <WindowButtons
-          className='z-10 ms-auto'
+          className='z-10 ms-auto [--window-edge-gap:8px]'
           headerRef={headerRef}
           showMinimize={!isTrafficLightVisible}
           showMaximize={!isTrafficLightVisible}

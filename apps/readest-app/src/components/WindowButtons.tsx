@@ -289,6 +289,7 @@ const WindowButtons: React.FC<WindowButtonsProps> = ({
   return (
     <div
       ref={parentRef}
+      data-maximized={isRestorable || undefined}
       className={clsx(
         'window-buttons flex h-8 items-center justify-end space-x-2',
         showClose || showMaximize || showMinimize ? 'visible' : 'hidden',
