@@ -112,7 +112,7 @@ describe('iframeEventHandlers click gestures', () => {
     expect(msg).toMatchObject({ windowX: 140, windowY: 130 });
   });
 
-  test('a single click keeps the position it was tapped at when the page moves before it is handled', async () => {
+  test('a single click tells where it was tapped, and where that point is once the page has moved', async () => {
     const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
     let left = 40;
     const view = {
@@ -134,7 +134,8 @@ describe('iframeEventHandlers click gestures', () => {
     const msg = postSpy.mock.calls
       .map((call: unknown[]) => call[0] as Record<string, unknown>)
       .find((m: Record<string, unknown>) => m['type'] === 'iframe-single-click');
-    expect(msg).toMatchObject({ windowX: 140, windowY: 130 });
+    // The side to turn to goes by the tap; handwriting is hit where the page is now.
+    expect(msg).toMatchObject({ tappedX: 140, windowX: -60, windowY: 130 });
   });
 
   test('a plain double-click posts iframe-double-click and not iframe-single-click', async () => {
