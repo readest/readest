@@ -178,7 +178,8 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
             <label
               key={name}
               className={clsx(
-                'relative flex h-14 w-18 shrink-0 flex-col items-center justify-center rounded-lg px-1 sm:w-auto',
+                // A share of the row, so that a phone's edge cuts the fifth card.
+                'relative flex h-14 w-[22%] shrink-0 flex-col items-center justify-center rounded-lg px-1 sm:w-auto',
                 'has-focus-visible:ring-base-content/15 has-focus-visible:ring-2',
                 selected
                   ? 'border-2 border-current'
@@ -186,14 +187,15 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
               )}
               style={{ backgroundColor: palette['base-100'], color: palette['base-content'] }}
             >
-              {/* Over the whole card, so that focus scrolls all of it into view. */}
+              {/* Over the whole card, so that focus scrolls all of it into view.
+                  On iOS 18 the insets alone leave it at 16px. */}
               <input
                 ref={selected ? selectedThemeRef : undefined}
                 type='radio'
                 name='appearance-theme-color'
                 checked={selected}
                 onChange={() => setThemeColor(name)}
-                className='absolute inset-0 cursor-pointer appearance-none opacity-0'
+                className='absolute inset-0 size-full cursor-pointer appearance-none opacity-0'
               />
               <span aria-hidden='true' className='font-serif text-lg leading-6'>
                 Aa
