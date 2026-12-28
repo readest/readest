@@ -74,10 +74,12 @@ describe("an annotation's mark in the sidebar", () => {
     expect(mark(false, true).backgroundColor).not.toBe(yellow);
   });
 
-  it('draws a light icon on a dark highlight color', () => {
-    const { color, backgroundColor } = mark(true, true, { ...highlight, color: '#1e3a8a' });
-    expect(backgroundColor).toBe('rgb(30, 58, 138)');
-    expect(color).toBe('rgb(255, 255, 255)');
+  // The green is dark by its brightness, but black reads better on it (9.6 to 1, white 2.2).
+  it.each([
+    ['#1e3a8a', 'rgb(255, 255, 255)'],
+    ['#00cc00', 'rgb(0, 0, 0)'],
+  ])('draws the icon in what can be read on %s', (highlightColor, icon) => {
+    expect(mark(true, true, { ...highlight, color: highlightColor }).color).toBe(icon);
   });
 
   it('stays in ink for a bookmark, which has no color', () => {

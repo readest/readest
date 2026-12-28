@@ -1,10 +1,10 @@
 import clsx from 'clsx';
 import React, { useMemo, useRef } from 'react';
+import tinycolor from 'tinycolor2';
 import { MdEdit, MdDelete, MdContentCopy } from 'react-icons/md';
 import { PiBookmarkSimple, PiHighlighter, PiNotePencil, PiScribbleLoop } from 'react-icons/pi';
 
 import { getDirFromUILanguage } from '@/utils/rtl';
-import { getContrastHex } from '@/styles/themes';
 import { useEnv } from '@/context/EnvContext';
 import { BookNote, HighlightColor } from '@/types/book';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -310,7 +310,10 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
             )}
             style={
               markColor
-                ? { backgroundColor: markColor, color: getContrastHex(markColor) }
+                ? {
+                    backgroundColor: markColor,
+                    color: tinycolor.mostReadable(markColor, ['#000', '#fff']).toHexString(),
+                  }
                 : undefined
             }
           >
