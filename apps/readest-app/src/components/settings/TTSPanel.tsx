@@ -19,7 +19,7 @@ import {
 import { getTTSCacheConfig, setTTSCacheConfig } from '@/services/tts/providers/bookCacheStore';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import { loadVoiceLibrary, type VoiceLibrary } from '@/services/tts/voiceLibrary';
-import { getEnabledCustomTTSServices } from '@/store/customTTSStore';
+import { getEnabledCustomTTSServices, useCustomTTSStore } from '@/store/customTTSStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import {
@@ -52,6 +52,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   useEffect(() => {
     returnToVoices = null;
   }, []);
+  const customServices = useCustomTTSStore((s) => s.services);
   const [voiceLibrary, setVoiceLibrary] = useState<VoiceLibrary | null>(null);
   const [defaultVoiceName, setDefaultVoiceName] = useState<string | null>(null);
   const { getBookData } = useBookDataStore();
@@ -155,6 +156,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   };
 
   // Every engine's voices, for the Voices page and to name the default here.
+  // Loaded again when a custom service was added, edited or removed (#9881).
   useEffect(() => {
     let current = true;
     loadVoiceLibrary({
@@ -165,7 +167,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     return () => {
       current = false;
     };
-  }, [appService, hasPremium]);
+  }, [appService, hasPremium, customServices]);
 
   const refreshDefaultVoiceName = async () => {
     const chosen = TTSUtils.getDefaultVoice(voiceLang);

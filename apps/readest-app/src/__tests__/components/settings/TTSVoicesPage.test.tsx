@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { TTSVoicesGroup } from '@/services/tts/types';
 import type { VoiceLibrary } from '@/services/tts/voiceLibrary';
 
@@ -236,6 +236,34 @@ describe('TTSVoicesPage', () => {
     pickEngine('OpenAI');
     expect(screen.getByText('Alloy')).toBeTruthy();
     expect(screen.queryByText('Bella')).toBeNull();
+  });
+
+  it('keeps its list until the voices of a changed library are there (#9881)', async () => {
+    let answer = (_groups: TTSVoicesGroup[]) => {};
+    const getVoices = () => new Promise<TTSVoicesGroup[]>((resolve) => (answer = resolve));
+    const page = (shown: VoiceLibrary) => (
+      <TTSVoicesPage
+        library={shown}
+        lang='en'
+        bookKey={null}
+        onBack={vi.fn()}
+        onDefaultChange={vi.fn()}
+        initialSection=''
+        onLeave={vi.fn()}
+      />
+    );
+    const { rerender } = render(page(library));
+    await screen.findByText('Oliver');
+    rerender(page({ languages: ['en', 'fr'], getVoices }));
+    expect(screen.getByText('Oliver')).toBeTruthy();
+    await act(async () => answer(await customLibrary.getVoices('en')));
+    expect(screen.getByText('Alloy')).toBeTruthy();
+
+    // Another language's voices are never shown for the one picked.
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'fr' } });
+    expect(screen.queryByText('Alloy')).toBeNull();
+    await act(async () => answer(VOICES['fr']!));
+    expect(screen.getByText('Yvette')).toBeTruthy();
   });
 
   it('the filter finds voices by name or language across every engine', async () => {

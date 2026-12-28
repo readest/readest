@@ -77,7 +77,7 @@ import { applyScrollableStyle, applyTableTouchScroll } from '@/utils/scrollable'
 import { type ClaimSwipe, watchSwipes } from '@/utils/swipePaging';
 import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
-import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
+import { mountAdditionalFonts, mountCustomFont, mountCustomFonts } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
@@ -239,6 +239,7 @@ const FoliateViewer: React.FC<{
     loadFont,
     loadFolderFonts,
     loadUsedFonts,
+    letGoOfUnusedFonts,
     loadCustomFonts,
     getLoadedFonts,
     getAvailableFonts,
@@ -1243,7 +1244,7 @@ const FoliateViewer: React.FC<{
           // foliate reads `detail.url` as soon as this handler returns, then
           // returns it from its async loadItem, so it waits for the promise.
           if (font) {
-            detail.url = loadFont(envConfig, font.id).then(
+            detail.url = loadFont(envConfig, font.id, true).then(
               (font) => font.blobUrl,
               () => undefined,
             );
@@ -1760,14 +1761,19 @@ const FoliateViewer: React.FC<{
     if (!appService || !viewSettings) return;
     const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
     const { fallbackFonts = [] } = viewSettings;
-    void loadFolderFonts(appService, [
-      serifFont,
-      sansSerifFont,
-      monospaceFont,
-      defaultCJKFont,
-      ...fallbackFonts,
-    ]);
-    void loadUsedFonts(envConfig, viewSettings, ...getOpenDocs());
+    void Promise.all([
+      loadFolderFonts(appService, [
+        serifFont,
+        sansSerifFont,
+        monospaceFont,
+        defaultCJKFont,
+        ...fallbackFonts,
+      ]),
+      loadUsedFonts(envConfig, viewSettings, ...getOpenDocs()),
+    ]).then(() => {
+      const openBooks = Object.values(useReaderStore.getState().viewStates);
+      letGoOfUnusedFonts(...openBooks.map((book) => book.viewSettings));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     appService,
@@ -1787,9 +1793,7 @@ const FoliateViewer: React.FC<{
   const loadedFonts = getLoadedFonts();
   const loadedFontUrls = loadedFonts.map((font) => font.blobUrl).join();
   useEffect(() => {
-    for (const doc of [document, ...getOpenDocs()]) {
-      loadedFonts.forEach((font) => mountCustomFont(doc, font));
-    }
+    for (const doc of [document, ...getOpenDocs()]) mountCustomFonts(doc, loadedFonts);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedFontUrls]);
 

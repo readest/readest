@@ -36,7 +36,7 @@ class NativePaperArgs {
     var destination = ""
     var x = 0f; var y = 0f; var width = 0f; var height = 0f
     var forward = true; var rtl = false
-    var progress = 0f; var grabY = 0.5f
+    var progress = 0f; var grabY = 0.5f; var row = 0.5f
     var commit = false; var velocity = 0f
     var columns = 1
     var flip = false
@@ -82,8 +82,8 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
     private var progress = 0f
     private var grabY = 0.5f
     private var columns = 1
-    /** How far the finger has dragged the sheet, in page widths, and its own `grabY`. */
-    private var dragged = 0f; private var draggedY = 0.5f
+    /** How far the finger has dragged the sheet, in page widths, its own `grabY`, and where on the page it went down. */
+    private var dragged = 0f; private var draggedY = 0.5f; private var draggedRow = 0.5f
     private val poses = NativePaperMesh()
     private var width = 1
     private var height = 1
@@ -289,7 +289,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     // A tap starts from the flat sheet.
                     if (args.released && !bufferedRelease) { dragged = 0f; progress = 0f; grabY = args.grabY }
                     else if (trackNativeTouch) updateFinger()
-                    else drag(if (bufferedRelease) args.progress.coerceAtMost(0.5f) else args.progress, args.grabY)
+                    else drag(if (bufferedRelease) args.progress.coerceAtMost(0.5f) else args.progress, args.grabY, args.row)
                     if (flipping) pushFlip() else view?.setFlip(null)
                     view!!.scene(current, destination, forward, rtl, progress, grabY, args.columns) { error ->
                         if (!p.live) return@scene
@@ -310,7 +310,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                 }
                 "move" -> {
                     if (active && dragging && !finger && animationPending == null) {
-                        drag(args.progress, args.grabY)
+                        drag(args.progress, args.grabY, args.row)
                         requestDraw()
                     }
                     p.resolve()
@@ -447,16 +447,17 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
     /** Translate the latest native finger position into the current sheet pose. */
     private fun updateFinger() {
         val distance = if (forward != rtl) downX - lastX else lastX - downX
-        drag((distance / width).coerceIn(0f, 1f), 0.5f + (lastY - downY) / height)
+        drag((distance / width).coerceIn(0f, 1f), 0.5f + (lastY - downY) / height,
+            ((downY - regionY) / height).coerceIn(0f, 1f))
     }
     /** Pose the sheet for a finger that has moved [distance] page widths: its edge moves as far. */
-    private fun drag(distance: Float, y: Float) {
-        dragged = distance; draggedY = y
+    private fun drag(distance: Float, y: Float, row: Float) {
+        dragged = distance; draggedY = y; draggedRow = row
         if (flipping) { progress = distance; grabY = y; flip.moveDrag(distance.toDouble(), seconds()) }
         else poseAt(distance, y).let { progress = it.first; grabY = it.second }
     }
-    private fun poseAt(distance: Float, y: Float) = poses.following(width, height, distance, y,
-        ((downY - regionY) / height).coerceIn(0f, 1f), forward, columns)
+    private fun poseAt(distance: Float, y: Float) =
+        poses.following(width, height, distance, y, draggedRow, forward, columns)
     private fun seconds() = System.nanoTime() / 1e9
     /** Hand the sheet's current frame to the view, noting whether any of it is on the page. */
     private fun pushFlip() {

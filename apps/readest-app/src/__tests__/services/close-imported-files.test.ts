@@ -28,11 +28,13 @@ import type { AppService, FileSystem } from '@/types/system';
 const createFs = (failRead = false) => {
   const opened: string[] = [];
   const closed: string[] = [];
+  const discarded: string[] = [];
   const fs = {
     openFile: vi.fn(async (path: string) => {
       opened.push(path);
       const file = Object.assign(new File([`bytes of ${path}`], path), {
         close: async () => void closed.push(path),
+        discardTemporaryCopy: async () => void discarded.push(path),
       });
       if (failRead) file.arrayBuffer = () => Promise.reject(new Error('read failed'));
       return file;
@@ -44,7 +46,7 @@ const createFs = (failRead = false) => {
     createDir: vi.fn(async () => {}),
     removeDir: vi.fn(async () => {}),
   };
-  return { fs: fs as unknown as FileSystem & AppService, opened, closed };
+  return { fs: fs as unknown as FileSystem & AppService, opened, closed, discarded };
 };
 
 const envOf = (appService: AppService) =>
@@ -84,6 +86,29 @@ describe('files are closed after they are read (#9135)', () => {
     await readers[name]!(fs).catch(() => {});
     expect(opened).toHaveLength(1);
     expect(closed).toEqual(opened);
+  });
+});
+
+// A pick that can't be read in place is read from a copy in the cache.
+describe('the temporary copy of a pick is deleted after the import (#9889)', () => {
+  const imports: Record<string, (fs: FileSystem & AppService) => Promise<unknown>> = {
+    'a font': (fs) => importFont(fs, '/picked/Roboto.ttf'),
+    'a background image': (fs) => importImage(fs, '/picked/Paper.png'),
+    'a dictionary': (fs) => importDictionaries(fs, [{ path: '/picked/a.mdx', name: 'a.mdx' }]),
+  };
+
+  test.each(Object.keys(imports))('%s', async (name) => {
+    const { fs, opened, discarded } = createFs();
+    await imports[name]!(fs);
+    expect(opened).toHaveLength(1);
+    expect(discarded).toEqual(opened);
+  });
+
+  test.each(['a font', 'a background image'])('%s that fails to read', async (name) => {
+    const { fs, opened, discarded } = createFs(true);
+    await expect(imports[name]!(fs)).rejects.toThrow('read failed');
+    expect(opened).toHaveLength(1);
+    expect(discarded).toEqual(opened);
   });
 });
 

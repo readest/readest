@@ -79,7 +79,11 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
       </div>
       {!isFixedLayout && (
         <div className='flex flex-col gap-4 px-4'>
-          <TextSettings bookKey={bookKey} />
+          {/* The phone's panel has no such ring: on iOS it stays after a font is picked. */}
+          <TextSettings
+            bookKey={bookKey}
+            fontRowClassName='has-focus-visible:ring-base-content/15 rounded-md has-focus-visible:ring-2'
+          />
         </div>
       )}
       <hr aria-hidden='true' className='border-base-300 mx-4 my-0' />

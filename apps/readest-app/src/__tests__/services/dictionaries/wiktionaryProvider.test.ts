@@ -140,6 +140,14 @@ describe('wiktionary provider', () => {
     if (!outcome.ok) expect(outcome.reason).toBe('empty');
   });
 
+  it('has nothing for a word without a page, so the next form of it is tried', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 404 } as Response);
+    const container = document.createElement('div');
+    const { signal } = new AbortController();
+    const outcome = await wiktionaryProvider.lookup('sees,', { lang: 'en', signal, container });
+    expect(outcome).toEqual({ ok: false, reason: 'empty' });
+  });
+
   it('returns error on HTTP failure', async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 500 } as Response);
     const container = document.createElement('div');

@@ -337,7 +337,8 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     private var nativePaper: NativePaperTurn? = null
     private val implementation = NativeBridge()
     private var webViewRef: WebView? = null
-    // A recreated activity still has the intent that launched the app.
+    // A recreated activity still has the intent that launched the app, and one that
+    // arrives before load() is handled right away.
     private var launchIntentHandled = false
     private val billingManager by lazy {
         BillingManager(activity)
@@ -515,6 +516,8 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     }
 
     override fun onNewIntent(intent: Intent) {
+        // Before load(), the activity's intent is this one: don't handle it twice.
+        launchIntentHandled = true
         handleIntent(intent)
     }
 

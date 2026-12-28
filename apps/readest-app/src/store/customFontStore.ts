@@ -86,7 +86,8 @@ interface FontStoreState {
    */
   activateFontByContentId: (envConfig: EnvConfigType, contentId: string) => Promise<void>;
 
-  loadFont: (envConfig: EnvConfigType, fontId: string) => Promise<CustomFont>;
+  /** With `keep`, for whoever holds on to the URL, it stays when the settings use other fonts. */
+  loadFont: (envConfig: EnvConfigType, fontId: string, keep?: boolean) => Promise<CustomFont>;
   loadFonts: (envConfig: EnvConfigType, fontIds: string[]) => Promise<CustomFont[]>;
   loadAllFonts: (envConfig: EnvConfigType) => Promise<CustomFont[]>;
   /** Reads the imported fonts that the settings use or name, or that a chapter names. */
@@ -95,6 +96,12 @@ interface FontStoreState {
     viewSettings: ViewSettings,
     ...chapters: Document[]
   ) => Promise<void>;
+  /**
+   * Lets go of the loaded fonts that neither the app nor an open book uses any more
+   * (#9870). The last few stay for a reader who goes back and forth between them: the
+   * WebView can hold on to a font for long, so reading one again costs its memory again.
+   */
+  letGoOfUnusedFonts: (...openBooks: (ViewSettings | null)[]) => void;
   unloadFont: (fontId: string) => boolean;
   unloadAllFonts: () => void;
 
@@ -116,6 +123,11 @@ function toSettingsFont(font: CustomFont): CustomFont {
   return settingsFont;
 }
 
+const letGoOfFont = (font: CustomFont) => {
+  URL.revokeObjectURL(font.blobUrl!);
+  document.getElementById(`custom-font-${font.id}`)?.remove();
+};
+
 /**
  * Lets go of the loaded fonts that `folderFonts` no longer lists as they were
  * read. A folder that can't be read right now keeps the ones it has.
@@ -127,12 +139,32 @@ const keepListedFonts = (loaded: CustomFont[], folderFonts: FontStoreState['fold
         ? fonts.some(({ id, byteSize }) => id === font.id && byteSize === font.byteSize)
         : font.path.startsWith(joinScannedPath(folder, '')),
     );
-    if (!listed) {
-      URL.revokeObjectURL(font.blobUrl!);
-      document.getElementById(`custom-font-${font.id}`)?.remove();
-    }
+    if (!listed) letGoOfFont(font);
     return listed;
   });
+
+/** Tells whether any of `settings` selects the family of a font. */
+const createFontSelector = (...settings: (ViewSettings | null | undefined)[]) => {
+  const selected = settings.flatMap((viewSettings) => {
+    if (!viewSettings) return [];
+    const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
+    const { fallbackFonts = [] } = viewSettings;
+    return [serifFont, sansSerifFont, monospaceFont, defaultCJKFont, ...fallbackFonts];
+  });
+  // The font lists go on with these (buildFontFamilyLists).
+  selected.push(...SERIF_FONTS, ...SANS_SERIF_FONTS, ...MONOSPACE_FONTS, ...FALLBACK_FONTS);
+  selected.push(...CJK_SERIF_FONTS, ...CJK_SANS_SERIF_FONTS);
+  const families = new Set(selected.map((name) => name?.toLowerCase()));
+  return (font: CustomFont) =>
+    families.has(createFontFamily(font.family || font.name).toLowerCase());
+};
+
+// The imported fonts that a chapter or a stylesheet asked for, or whose URL a book got.
+const keptFonts = new Set<string>();
+
+// The fonts in use, then those used before them, last ones first.
+let recentFonts: string[] = [];
+const MAX_UNUSED_FONTS = 3;
 
 // What is being read right now, so nothing is read twice at once.
 const scanningFolders = new Set<string>();
@@ -323,8 +355,9 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
     set({ fonts: [] });
   },
 
-  loadFont: async (envConfig, fontId) => {
+  loadFont: async (envConfig, fontId, keep) => {
     const font = get().getFont(fontId);
+    if (keep) keptFonts.add(fontId);
 
     if (!font) {
       throw new Error(`Font with id "${fontId}" not found`);
@@ -406,22 +439,44 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
       .getAvailableFonts()
       .filter((font) => !font.loaded && !font.unavailable && !font.error);
     if (!unread.length) return;
-    const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
-    const { fallbackFonts = [], userStylesheet, userUIStylesheet } = viewSettings;
-    const selected = [serifFont, sansSerifFont, monospaceFont, defaultCJKFont, ...fallbackFonts];
-    // The font lists go on with these (buildFontFamilyLists).
-    selected.push(...SERIF_FONTS, ...SANS_SERIF_FONTS, ...MONOSPACE_FONTS, ...FALLBACK_FONTS);
-    selected.push(...CJK_SERIF_FONTS, ...CJK_SANS_SERIF_FONTS);
-    const named = [...chapters.map(getNamedFonts), userStylesheet, userUIStylesheet]
+    const { userStylesheet, userUIStylesheet } = viewSettings;
+    const isSelected = createFontSelector(viewSettings);
+    const names = [...chapters.map(getNamedFonts), userStylesheet, userUIStylesheet]
       .join()
       .toLowerCase();
-    const used = unread
-      .filter((font) => {
-        const family = createFontFamily(font.family || font.name).toLowerCase();
-        return selected.some((name) => name?.toLowerCase() === family) || named.includes(family);
-      })
-      .map((font) => font.id);
-    if (used.length) await get().loadFonts(envConfig, used);
+    const used = unread.filter((font) => {
+      if (isSelected(font)) return true;
+      const family = createFontFamily(font.family || font.name).toLowerCase();
+      if (!names.includes(family)) return false;
+      keptFonts.add(font.id);
+      return true;
+    });
+    if (used.length) {
+      await get().loadFonts(
+        envConfig,
+        used.map((font) => font.id),
+      );
+    }
+  },
+
+  letGoOfUnusedFonts: (...openBooks) => {
+    const { fonts, loadedFolderFonts, updateFont } = get();
+    // The web app's font lists need the files of all imported fonts.
+    const imported = isTauriAppPlatform()
+      ? fonts.filter((font) => font.loaded && !keptFonts.has(font.id))
+      : [];
+    const { globalViewSettings } = useSettingsStore.getState().settings;
+    const isSelected = createFontSelector(globalViewSettings, ...openBooks);
+    const loaded = [...loadedFolderFonts, ...imported];
+    const used = loaded.filter(isSelected).map((font) => font.id);
+    recentFonts = [...new Set([...used, ...recentFonts])].slice(0, used.length + MAX_UNUSED_FONTS);
+    const unused = loaded.filter((font) => !recentFonts.includes(font.id));
+    if (!unused.length) return;
+    unused.forEach(letGoOfFont);
+    set({ loadedFolderFonts: loadedFolderFonts.filter((font) => !unused.includes(font)) });
+    imported
+      .filter((font) => unused.includes(font))
+      .forEach((font) => updateFont(font.id, { loaded: false, blobUrl: undefined }));
   },
 
   unloadFont: (fontId) => {

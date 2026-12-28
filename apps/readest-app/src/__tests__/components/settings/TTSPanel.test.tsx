@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ViewSettings } from '@/types/book';
+import type { CustomTTSService } from '@/types/customTTS';
+import type { EnvConfigType } from '@/services/environment';
 
 const state = vi.hoisted(() => ({
   uiLocale: 'ja',
@@ -93,21 +95,31 @@ const ETHAN = {
   disabled: true,
 };
 vi.mock('@/services/tts/voiceLibrary', () => ({
-  loadVoiceLibrary: async () => ({
-    languages: ['en', 'fr'],
-    getVoices: async (lang: string) =>
-      lang === 'en'
-        ? [
-            {
-              id: 'readest-tts',
-              name: 'Readest Voice',
-              engine: 'readest-tts',
-              voices: [HEART, ETHAN],
-            },
-            { id: 'edge-tts', name: 'Edge TTS', engine: 'edge-tts', voices: [ARIA] },
-          ]
-        : [],
-  }),
+  loadVoiceLibrary: async ({ customServices }: { customServices: () => CustomTTSService[] }) => {
+    // Asked for their voices once, when the library loads.
+    const services = customServices();
+    return {
+      languages: ['en', 'fr'],
+      getVoices: async (lang: string) =>
+        lang === 'en'
+          ? [
+              ...services.map(({ id, name }) => ({
+                id,
+                name,
+                engine: 'custom-tts',
+                voices: [{ id: `${id}:voice`, name: `${name} voice`, lang: 'en-US' }],
+              })),
+              {
+                id: 'readest-tts',
+                name: 'Readest Voice',
+                engine: 'readest-tts',
+                voices: [HEART, ETHAN],
+              },
+              { id: 'edge-tts', name: 'Edge TTS', engine: 'edge-tts', voices: [ARIA] },
+            ]
+          : [],
+    };
+  },
 }));
 
 vi.mock('@/services/tts/voicePreview', () => ({
@@ -121,6 +133,7 @@ vi.mock('@/services/tts/voicePreview', () => ({
 import { saveViewSettings } from '@/helpers/settings';
 import { playVoicePreview } from '@/services/tts/voicePreview';
 import { useSettingsStore } from '@/store/settingsStore';
+import { ensureCustomTTSServicesLoaded, useCustomTTSStore } from '@/store/customTTSStore';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import TTSPanel from '@/components/settings/TTSPanel';
 
@@ -178,6 +191,22 @@ describe('TTSPanel sign-in round trip from the voice library', () => {
   });
 
   afterEach(cleanup);
+
+  it('lists the voices of a custom service that changed while the panel is open (#9881)', async () => {
+    render(<TTSPanel bookKey='' onRegisterReset={vi.fn()} />);
+    await screen.findByText('English · Automatic');
+    // As the page of the custom services does when it opens.
+    act(() => ensureCustomTTSServicesLoaded({} as EnvConfigType));
+    const { addService, removeService } = useCustomTTSStore.getState();
+    const input = { name: 'My TTS', baseUrl: 'https://tts.example/v1', model: 'tts-1' };
+    let id = '';
+    act(() => void ({ id } = addService(input)));
+    fireEvent.click(screen.getByText('Voice Library'));
+    expect(await screen.findByText('My TTS voice')).toBeTruthy();
+
+    act(() => removeService(id));
+    await waitFor(() => expect(screen.queryByText('My TTS voice')).toBeNull());
+  });
 
   it('a locked voice leaves for sign-in; coming back reopens the voice library, once', async () => {
     const { unmount } = await openVoiceLibrary();

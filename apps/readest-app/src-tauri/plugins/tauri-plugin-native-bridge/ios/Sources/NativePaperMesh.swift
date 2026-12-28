@@ -176,27 +176,38 @@ final class NativePaperMesh {
     var shown = 0.0
     // A tilted fold and the camera, level with the page's bottom, both carry
     // lifted paper up the page: close in on the paper that shows at `row`,
-    // rather than the paper that lay there.
+    // rather than the paper that lay there. Once the whole edge has left that
+    // height, its nearest corner is followed.
     var y = row * height
     for _ in 0..<8 {
       var x = leaf
       var s = distance(x, y)
+      var ds = ny
       if outline && s > quarter {
         x -= (s - quarter) / nx
         s = quarter
+        ds = 0
       }
       var bentX = s
       var z = 0.0
+      var cosine = 1.0
+      var sine = 0.0
       if s > 0 {
         let band = Int(min(64, floor(s / step + 1e-7)))
         let remainder = s - Double(band) * step
         bentX = step * sumX[band] + remainder * cosines[band]
         z = step * sumZ[band] + remainder * sines[band]
+        cosine = cosines[band]
+        sine = sines[band]
       }
       let lift = s - bentX
       let depth = 1 - 2 * z / (7 * width)
       shown = 0.5 + ((origin + x - lift * nx) / width - 0.5) / depth
-      y += (row - 1) * height - (y - lift * ny - height) / depth
+      let up = (y - lift * ny - height) / depth
+      // Newton's step: plain ones close in too slowly on a steep fold.
+      let slope = (1 - (1 - cosine) * ny * ds + 2 * up * sine * ds / (7 * width)) / depth
+      y += ((row - 1) * height - up) / max(0.1, slope)
+      if !outline { y = max(0, min(height, y)) }
     }
     return shown
   }

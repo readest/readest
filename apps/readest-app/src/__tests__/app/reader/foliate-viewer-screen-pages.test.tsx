@@ -49,7 +49,12 @@ const { readerState, openGate, bookDataState, attrs, viewSettings } = vi.hoisted
 });
 
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: (select: (s: typeof readerState) => unknown) => select(readerState),
+  useReaderStore: Object.assign(
+    (select: (s: typeof readerState) => unknown) => select(readerState),
+    {
+      getState: () => ({ viewStates: {} }),
+    },
+  ),
 }));
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: (select: (s: { getBookData: () => unknown }) => unknown) =>
@@ -73,6 +78,7 @@ vi.mock('@/store/customFontStore', () => ({
     loadUsedFonts: async () => {},
     getAvailableFonts: () => [],
     loadFolderFonts: async () => {},
+    letGoOfUnusedFonts: () => {},
   }),
 }));
 vi.mock('@/context/EnvContext', () => ({

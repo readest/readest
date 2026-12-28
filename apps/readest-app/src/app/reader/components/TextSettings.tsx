@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import React from 'react';
 import { RxLineHeight } from 'react-icons/rx';
 import { TbBoxMargin } from 'react-icons/tb';
@@ -25,7 +26,10 @@ import Slider from '@/components/Slider';
  * the toolbar's Appearance menu and the phone footer's Font & Layout panel, so
  * that both offer the same settings (#5296).
  */
-const TextSettings: React.FC<{ bookKey: string }> = ({ bookKey }) => {
+const TextSettings: React.FC<{ bookKey: string; fontRowClassName?: string }> = ({
+  bookKey,
+  fontRowClassName,
+}) => {
   const _ = useTranslation();
   const { envConfig } = useEnv();
   const getView = useReaderStore((s) => s.getView);
@@ -69,7 +73,7 @@ const TextSettings: React.FC<{ bookKey: string }> = ({ bookKey }) => {
 
   return (
     <>
-      <div className='has-focus-visible:ring-base-content/15 flex items-center justify-between rounded-md has-focus-visible:ring-2'>
+      <div className={clsx('flex items-center justify-between', fontRowClassName)}>
         <SettingLabel>{_('Font')}</SettingLabel>
         <SettingsSelect
           ariaLabel={_('Font')}
