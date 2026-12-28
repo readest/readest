@@ -476,6 +476,9 @@
   "Custom Fonts": "カスタムフォント",
   "Cancel Delete": "削除をキャンセル",
   "Import Font": "フォント追加",
+  "Add Font Folder": "フォントフォルダを追加",
+  "Font Folders": "フォントフォルダ",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readestはこれらのフォルダのフォントを、コピーも同期もせずに使用します",
   "Delete Font": "フォントを削除",
   "Tips": "ヒント",
   "Custom fonts can be selected from the font lists in the Font panel": "カスタムフォントはフォントパネルのフォント一覧から選択できます。",
@@ -3271,5 +3274,12 @@
   "The audiobook's format can't be played on this device": "このデバイスではオーディオブックの形式を再生できません",
   "{{title}} + {{count}} more_other": "{{title}} ほか{{count}}冊",
   "Highlights with notes are kept": "メモ付きのハイライトは残されます",
-  "{{count}} highlights deleted_other": "{{count}}件のハイライトを削除しました"
+  "{{count}} highlights deleted_other": "{{count}}件のハイライトを削除しました",
+  "Edit Crop Area": "切り抜き範囲を編集",
+  "Mirror Odd/Even Pages": "奇数・偶数ページを反転",
+  "Top Edge": "上端",
+  "Bottom Edge": "下端",
+  "Left Edge": "左端",
+  "Right Edge": "右端",
+  "Unable to search {{dictionaries}}": "{{dictionaries}}を検索できません"
 }

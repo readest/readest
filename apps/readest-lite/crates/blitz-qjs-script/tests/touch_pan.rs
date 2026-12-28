@@ -129,6 +129,33 @@ fn a_pan_on_a_frame_that_cannot_scroll_scrolls_the_scroller_around_it() {
     assert_eq!(swipe_on(frame, 40.0), (false, on_button.1));
 }
 
+// A finger can't scroll `overflow: hidden`, which a script can. The pages of a book are such a box in
+// foliate-js: a pan that got to it went back to its start, a chapter or more.
+#[test]
+fn a_pan_leaves_a_box_only_scripts_scroll_where_it_is() {
+    let html = "<!DOCTYPE html><html><body style='margin: 0'>\
+        <div id='s' style='width: 200px; height: 300px; overflow: auto'>\
+        <div id='h' style='width: 180px; height: 100px; overflow: hidden'>\
+        <div style='width: 5000px; height: 3000px'></div></div>\
+        <div style='height: 1000px'></div></div></body></html>";
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 500, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(html, config);
+    doc.inner_mut().resolve(0.0);
+    doc.eval("document.getElementById('h').scrollTo(1200, 700)", "test");
+    doc.handle_ui_event(finger(150.0, 80.0, Phase::Down));
+    for i in 1..=5 {
+        doc.handle_ui_event(finger(150.0 - 10.0 * i as f32, 80.0 - 10.0 * i as f32, Phase::Move));
+    }
+    doc.handle_ui_event(finger(100.0, 30.0, Phase::Up));
+    let d = doc.inner();
+    let at = |id| d.get_node(d.get_element_by_id(id).unwrap()).unwrap().scroll_offset();
+    assert_eq!((at("h").x, at("h").y), (1200.0, 700.0));
+    assert!(at("s").y > 0.0, "the scroller around it did not scroll");
+}
+
 /// Flicks a finger 40px up over `first` in a scroller (as [`swipe_on`], 8 ms a step): how far the
 /// scroller had scrolled when the finger lifted, and 5 frames later.
 fn flick_on(first: &str) -> (f64, f64) {
@@ -174,6 +201,56 @@ fn a_fling_on_a_frame_that_cannot_scroll_carries_the_scroller_around_it_on() {
     }
 }
 
+// The glide goes on after the last event of the finger. A list that draws the rows its scroller last
+// reported (react-virtuoso, Readest's library) stayed blank where it ended, until the next touch.
+#[test]
+fn a_glide_tells_the_page_where_it_takes_the_scroller() {
+    let html = "<!DOCTYPE html><html><body style='margin: 0'>\
+        <div id='s' style='width: 200px; height: 300px; overflow: auto'>\
+        <div style='height: 50000px'></div></div></body></html>";
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 500, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(html, config);
+    doc.inner_mut().resolve(0.0);
+    doc.eval(
+        "const s = document.getElementById('s'); let [told, events] = [0, 0];
+        s.addEventListener('scroll', () => { told = s.scrollTop; events++; });
+        globalThis.told = () => told; globalThis.at = () => s.scrollTop; globalThis.events = () => events;",
+        "test",
+    );
+    let get = |doc: &mut QjsDocument, name| doc.call_global(name, ()).unwrap();
+    // A turn of the app's loop.
+    let frame = |doc: &mut QjsDocument| {
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        doc.run_due_timers();
+        doc.inner_mut().resolve(0.0);
+        doc.call_global("__blitzAfterLayout", ());
+        doc.run_jobs();
+    };
+    doc.handle_ui_event(finger(100.0, 250.0, Phase::Down));
+    for i in 1..=5 {
+        std::thread::sleep(std::time::Duration::from_millis(8));
+        doc.handle_ui_event(finger(100.0, 250.0 - 30.0 * i as f32, Phase::Move));
+    }
+    doc.handle_ui_event(finger(100.0, 100.0, Phase::Up));
+    let lifted = get(&mut doc, "at");
+    while doc.inner().is_animating() {
+        frame(&mut doc);
+    }
+    frame(&mut doc);
+    let end = get(&mut doc, "at");
+    assert!(end > lifted + 100.0, "{lifted} then {end}");
+    assert_eq!(get(&mut doc, "told"), end);
+    // At rest, there is nothing to tell.
+    let events = get(&mut doc, "events");
+    frame(&mut doc);
+    frame(&mut doc);
+    assert_eq!(get(&mut doc, "events"), events);
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+}
+
 /// Puts a finger on a plain box, moves it `d` px right in 5 steps and lifts it: how many
 /// `touchmove` events the page saw, and whether it clicked.
 fn drag_on_box(d: f32) -> (usize, bool) {
@@ -214,4 +291,55 @@ fn drag_on_box(d: f32) -> (usize, bool) {
 fn touchmove_waits_for_the_finger_to_leave_the_touch_slop() {
     let got = [3.0, 15.0, 20.0, 40.0].map(drag_on_box);
     assert_eq!(got, [(0, true), (0, true), (2, false), (4, false)]);
+}
+
+/// A flick up in a list 50,000 px tall: five moves of 30 px, `gap` ms apart. Returns the list's
+/// scroll offset as the finger lifts and at the end of each frame of the glide, whose first takes
+/// `slow` ms to come.
+fn glide(gap: u64, slow: u64) -> Vec<f64> {
+    let html = "<!DOCTYPE html><html><body style='margin: 0'>\
+        <div id='s' style='width: 200px; height: 300px; overflow: auto'>\
+        <div style='height: 50000px'></div></div></body></html>";
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 500, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(html, config);
+    doc.inner_mut().resolve(0.0);
+    let id = doc.inner().get_element_by_id("s").unwrap();
+    let sleep = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+    doc.handle_ui_event(finger(100.0, 250.0, Phase::Down));
+    for i in 1..=5 {
+        sleep(gap);
+        doc.handle_ui_event(finger(100.0, 250.0 - 30.0 * i as f32, Phase::Move));
+    }
+    doc.handle_ui_event(finger(100.0, 100.0, Phase::Up));
+    let at = |doc: &QjsDocument| doc.inner().get_node(id).unwrap().scroll_offset().y;
+    let mut offsets = vec![at(&doc)];
+    sleep(slow);
+    while doc.inner().is_animating() {
+        doc.inner_mut().resolve(0.0);
+        offsets.push(at(&doc));
+        sleep(16);
+    }
+    offsets
+}
+
+// Readest's library with a few hundred books on a reMarkable: a frame took longer than a third of a
+// second, and the glide turned round, faster than it came, up to the top of the list.
+#[test]
+fn a_glide_goes_on_after_a_slow_frame() {
+    for slow in [16, 400, 1000] {
+        let offsets = glide(16, slow);
+        assert!(offsets.is_sorted(), "{slow} ms: {offsets:?}");
+        assert!(offsets.last() > offsets.first(), "{slow} ms: {offsets:?}");
+    }
+}
+
+// The moves that wait while the page is busy arrive at once, which looks faster than any finger.
+#[test]
+fn moves_that_arrive_at_once_do_not_fling_the_list_to_its_end() {
+    let offsets = glide(1, 16);
+    assert!(offsets.last() > offsets.first(), "{offsets:?}");
+    assert!(offsets.last().unwrap() < &4000.0, "{offsets:?}");
 }

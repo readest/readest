@@ -487,6 +487,9 @@
   "Custom Fonts": "Niestandardowe Czcionki",
   "Cancel Delete": "Anuluj Usuwanie",
   "Import Font": "Importuj Czcionkę",
+  "Add Font Folder": "Dodaj folder czcionek",
+  "Font Folders": "Foldery czcionek",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest używa czcionek z tych folderów bez kopiowania i synchronizowania ich",
   "Delete Font": "Usuń Czcionkę",
   "Tips": "Wskazówki",
   "Custom fonts can be selected from the font lists in the Font panel": "Niestandardowe czcionki można wybrać z list czcionek w panelu Czcionka",
@@ -3521,5 +3524,12 @@
   "{{count}} highlights deleted_one": "Usunięto {{count}} zaznaczenie",
   "{{count}} highlights deleted_few": "Usunięto {{count}} zaznaczenia",
   "{{count}} highlights deleted_many": "Usunięto {{count}} zaznaczeń",
-  "{{count}} highlights deleted_other": "Usunięto {{count}} zaznaczenia"
+  "{{count}} highlights deleted_other": "Usunięto {{count}} zaznaczenia",
+  "Edit Crop Area": "Edytuj obszar przycinania",
+  "Mirror Odd/Even Pages": "Odbij strony nieparzyste/parzyste",
+  "Top Edge": "Górna krawędź",
+  "Bottom Edge": "Dolna krawędź",
+  "Left Edge": "Lewa krawędź",
+  "Right Edge": "Prawa krawędź",
+  "Unable to search {{dictionaries}}": "Nie można wyszukać w: {{dictionaries}}"
 }

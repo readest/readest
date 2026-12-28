@@ -1367,7 +1367,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      }
  
      /// The first element in tree order with the given tag name. The root element and
-@@ -2661,6 +3384,125 @@
+@@ -2661,6 +3384,150 @@
          Some((inline_root.id, byte_offset))
      }
  
@@ -1376,8 +1376,20 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
 +    /// [`Node::caret_offset_at_point`]. On blank page (a block with block children, or past the
 +    /// root's box), the point goes to the first in-flow child whose bottom is below it, else to
 +    /// the last, down to an inline root: between two blocks that is the start of the one below,
-+    /// under all the text its end.
++    /// under all the text its end. In the root's columns, the same goes for each column's text.
 +    fn caret_text_position(&self, x: f32, y: f32) -> Option<(NodeId, usize)> {
++        let scale = self.viewport().scale_f64();
++        // How far above and below the point its column's part of the flow starts and ends.
++        let (above, below) = self
++            .nodes
++            .columns()
++            .and_then(|c| {
++                let root = self.get_node(c.root)?;
++                let (x, y) = root.point_in_box(x, y, scale);
++                let ((start, end), (_, y)) = (c.shown_at(x), c.to_flow(x, y));
++                Some((start - y, end - y))
++            })
++            .unwrap_or((f32::NEG_INFINITY, f32::INFINITY));
 +        let (mut node, mut x, mut y) = match self.hit(x, y) {
 +            Some(hit) => {
 +                let node = self.get_node(hit.node_id)?;
@@ -1390,9 +1402,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
 +            // Past the root's box: the root, as Chromium's hit test gives it.
 +            None => {
 +                let root = self.try_root_element()?;
-+                let l = root.final_layout();
-+                let x = x - l.location.x + root.scroll_offset().x as f32;
-+                let y = y - l.location.y + root.scroll_offset().y as f32;
++                let (x, y) = root.point_in_box(x, y, scale);
 +                let (x, y) = match root.tree().columns().filter(|c| c.root == root.id) {
 +                    Some(c) => c.to_flow(x, y),
 +                    None => (x, y),
@@ -1400,10 +1410,21 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
 +                (root, x, y)
 +            }
 +        };
++        // Where the column's part of the flow ends, and the point moved into it.
++        let mut end = y + below;
++        y = if below <= 0.0 { end - 1.0 } else { y + above.max(0.0) };
 +        loop {
 +            if node.flags.is_inline_root() {
 +                let l = node.final_layout();
 +                let (cx, cy) = (x - l.border.left - l.padding.left, y - l.border.top - l.padding.top);
++                let rtl = node.primary_styles().is_some_and(|s| {
++                    s.clone_direction() == style::computed_values::direction::T::Rtl
++                });
++                let cx = match (above > 0.0, below <= 0.0) {
++                    (false, false) => cx,
++                    (_, at_end) if at_end != rtl => f32::MAX,
++                    _ => f32::MIN,
++                };
 +                return Some((node.id, node.caret_offset_at_point(cx, cy)?));
 +            }
 +            let children = node.layout_children.borrow();
@@ -1414,13 +1435,17 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
 +                        s.clone_visibility() == style::computed_values::visibility::T::Visible
 +                    })
 +            });
++            let shown = |c: &&Node| c.final_layout().location.y < end;
 +            let child = candidates
 +                .clone()
 +                .find(|c| y < c.final_layout().location.y + c.final_layout().size.height)
++                .filter(shown)
++                .or_else(|| candidates.clone().filter(shown).last())
 +                .or_else(|| candidates.last())?;
 +            let at = child.final_layout().location;
 +            x = x - at.x + child.scroll_offset().x as f32;
 +            y = y - at.y + child.scroll_offset().y as f32;
++            end = end - at.y + child.scroll_offset().y as f32;
 +            node = child;
 +        }
 +    }
@@ -1493,7 +1518,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Set the text selection range (creates a new selection from anchor to focus)
      pub fn set_text_selection(
          &mut self,
-@@ -2685,6 +3527,52 @@
+@@ -2685,6 +3552,52 @@
          }
      }
  
@@ -1546,7 +1571,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      /// Get the parent ID and sibling index for a node if it's an anonymous block.
      /// Returns (None, None) for non-anonymous blocks.
      fn anonymous_block_location(&self, node_id: NodeId) -> (Option<NodeId>, Option<usize>) {
-@@ -2724,6 +3612,13 @@
+@@ -2724,6 +3637,13 @@
      }
  
      /// Clear the text selection
@@ -1560,7 +1585,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
      pub fn clear_text_selection(&mut self) {
          self.text_selection.clear();
      }
-@@ -2944,6 +3839,66 @@
+@@ -2944,6 +3864,66 @@
  /// Snap a CSSOM geometry value to a 1/64px grid (the precision of Blink's `LayoutUnit`).
  /// Layout values are accumulated in `f32`, so e.g. seven `55/7`-wide flex items would
  /// otherwise end at `55.0000005` and appear to overflow their 55px container.
@@ -1627,7 +1652,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
  fn snap_to_layout_unit(value: f64) -> f64 {
      (value * 64.0).round() / 64.0
  }
-@@ -3508,6 +4463,58 @@
+@@ -3508,6 +4488,58 @@
  }
  
  #[cfg(test)]
@@ -1686,7 +1711,7 @@ diff -ruN blitz/packages/blitz-dom/src/document.rs blitz/packages/blitz-dom/src/
  mod inline_with_only_block_children_tests {
      use super::*;
      use crate::qual_name;
-@@ -3781,3 +4788,7 @@
+@@ -3781,3 +4813,7 @@
          );
      }
  }
@@ -1805,7 +1830,24 @@ diff -ruN blitz/packages/blitz-dom/src/events/mod.rs blitz/packages/blitz-dom/sr
 diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-dom/src/events/pointer.rs
 --- blitz/packages/blitz-dom/src/events/pointer.rs
 +++ blitz/packages/blitz-dom/src/events/pointer.rs
-@@ -204,6 +204,24 @@
+@@ -143,11 +143,14 @@
+                     0.0
+                 };
+ 
++                // Moves that waited while the page was busy arrive at once, faster than any finger:
++                // no fling starts faster than Android's (8000 px a second).
++                const MAX: f64 = 8.0;
+                 return Some(FlingState {
+                     target: self.target,
+                     last_seen_time: time_ms as f64,
+-                    x_velocity: x_velocity as f64 * 2.0,
+-                    y_velocity: y_velocity as f64 * 2.0,
++                    x_velocity: (x_velocity as f64 * 2.0).clamp(-MAX, MAX),
++                    y_velocity: (y_velocity as f64 * 2.0).clamp(-MAX, MAX),
+                 });
+             }
+         }
+@@ -204,6 +207,24 @@
      (allow_x, allow_y)
  }
  
@@ -1830,7 +1872,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
  pub(crate) fn handle_pointermove<F: FnMut(DomEvent)>(
      doc: &mut BaseDocument,
      target: NodeId,
-@@ -216,11 +234,16 @@
+@@ -216,11 +237,16 @@
  
      let mut changed = doc.set_hover_to(x, y);
  
@@ -1849,7 +1891,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
              match event.id {
                  BlitzPointerId::Mouse | BlitzPointerId::Pen => {
                      if let Some(mousedown_node_id) = doc.mousedown_node_id {
-@@ -248,8 +271,9 @@
+@@ -248,8 +274,9 @@
                  BlitzPointerId::Finger(_) => {
                      let (allow_x, allow_y) = touch_action_pan_axes(doc, target);
                      // If `touch-action` forbids panning on both axes (e.g. `touch-action: none`)
@@ -1861,7 +1903,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
                          doc.drag_mode = DragMode::Panning(PanState {
                              target,
                              last_x: event.screen_x(),
-@@ -335,7 +359,8 @@
+@@ -335,7 +362,8 @@
  
      let final_layout = el.layout_data().final_layout;
      if let SpecialElementData::TextInput(ref mut text_input_data) = el.special_data {
@@ -1871,7 +1913,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
              return changed;
          }
  
-@@ -408,6 +433,8 @@
+@@ -408,6 +436,8 @@
      // Update mousedown tracking for next click and selection drag detection
      doc.last_mousedown_time = Some(Instant::now());
      doc.mousedown_position = taffy::Point { x, y };
@@ -1880,7 +1922,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
      doc.drag_mode = DragMode::None;
      doc.scroll_animation = ScrollAnimationState::None;
  
-@@ -499,13 +526,20 @@
+@@ -499,13 +529,20 @@
      match click_target {
          ClickTarget::Disabled => (),
          ClickTarget::SelectableText => {
@@ -1903,7 +1945,7 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
          }
          ClickTarget::TextInput {
              content_box_offset,
-@@ -553,6 +587,41 @@
+@@ -553,6 +590,41 @@
      }
  }
  
@@ -1945,10 +1987,11 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
  pub(crate) fn handle_pointerup<F: FnMut(DomEvent)>(
      doc: &mut BaseDocument,
      target: NodeId,
-@@ -598,6 +667,14 @@
+@@ -598,8 +670,25 @@
          }
      }
  
+-    // Dispatch a click event
 +    // A tap (finger or pen) fires the compatibility mouse events before its click
 +    if do_click && event.button == MouseEventButton::Main && !event.is_mouse() {
 +        let mut down = event.clone();
@@ -1957,10 +2000,31 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
 +        dispatch_event(DomEvent::new(target, DomEventData::MouseUp(event.clone())));
 +    }
 +
-     // Dispatch a click event
++    // Dispatch a click event, to the nearest element that holds both where the press began and where
++    // it ended (UI Events)
      if do_click && event.button == MouseEventButton::Main {
++        let pressed = doc.mousedown_node_id.map(|id| doc.node_chain(id));
++        let target = pressed
++            .and_then(|pressed| {
++                doc.node_chain(target)
++                    .into_iter()
++                    .find(|id| pressed.contains(id))
++            })
++            .unwrap_or(target);
          dispatch_event(DomEvent::new(target, DomEventData::Click(event.clone())));
-@@ -804,6 +881,11 @@
+     }
+ 
+@@ -621,7 +710,8 @@
+     let double_click_event = event.clone();
+ 
+     let mut maybe_node_id = Some(target);
+-    let matched = 'matched: {
++    // A click moves no focus of its own: the press did (`focus_on_press`).
++    let _ = 'matched: {
+         while let Some(node_id) = maybe_node_id {
+             let maybe_element = {
+                 let node = &mut doc.nodes[node_id];
+@@ -804,6 +894,11 @@
                  _ => {}
              }
  
@@ -1972,6 +2036,18 @@ diff -ruN blitz/packages/blitz-dom/src/events/pointer.rs blitz/packages/blitz-do
              // No match. Recurse up to parent.
              maybe_node_id = doc.nodes[node_id].parent;
          }
+@@ -812,11 +907,6 @@
+         false
+     };
+ 
+-    // If nothing is matched then clear focus
+-    if !matched {
+-        generate_focus_events(doc, &mut |doc| doc.clear_focus(), dispatch_event);
+-    }
+-
+     // Dispatch double-click event if this is the second click in quick succession
+     // (click_count was already computed in handle_mousedown)
+     if doc.click_count == 2 {
 diff -ruN blitz/packages/blitz-dom/src/form.rs blitz/packages/blitz-dom/src/form.rs
 --- blitz/packages/blitz-dom/src/form.rs
 +++ blitz/packages/blitz-dom/src/form.rs
@@ -1987,7 +2063,7 @@ diff -ruN blitz/packages/blitz-dom/src/form.rs blitz/packages/blitz-dom/src/form
 diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-dom/src/layout/columns.rs
 --- blitz/packages/blitz-dom/src/layout/columns.rs
 +++ blitz/packages/blitz-dom/src/layout/columns.rs
-@@ -0,0 +1,461 @@
+@@ -0,0 +1,468 @@
 +//! Columns of the root element: CSS multi-column with `column-fill: auto` and a definite height,
 +//! as foliate-js's paginator styles an EPUB section (one column per page, the columns overflowing
 +//! to the right, the iframe as wide as all of them).
@@ -2058,6 +2134,13 @@ diff -ruN blitz/packages/blitz-dom/src/layout/columns.rs blitz/packages/blitz-do
 +    pub fn to_flow(&self, x: f32, y: f32) -> (f32, f32) {
 +        let (dx, dy) = self.offset(self.column_at_x(x));
 +        (x - dx, y - dy)
++    }
++
++    /// The `[start, end)` of the flow that the column at `x` shows, in root border-box coordinates.
++    /// Above and under it the column is blank, and the flow goes on in the columns beside it.
++    pub fn shown_at(&self, x: f32) -> (f32, f32) {
++        let (start, end) = self.visible_slice(self.column_at_x(x));
++        (self.content_top + start, self.content_top + end)
 +    }
 +
 +    /// A rect of the flow (document coordinates) as the fragments the columns paint.
@@ -5123,7 +5206,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
          }
  
          #[cfg(feature = "writing-mode")]
-@@ -1421,6 +1461,66 @@
+@@ -1421,6 +1461,78 @@
          self.hit_inner(x, y, scale, &mut None)
      }
  
@@ -5187,30 +5270,58 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
 +        }
 +    }
 +
++    /// A point in the coordinates of this box's `location`, in those of the box itself, as they are
++    /// without its scroll offset and transform.
++    pub(crate) fn point_in_box(&self, x: f32, y: f32, scale: f64) -> (f32, f32) {
++        let x = x - self.final_layout().location.x + self.scroll_offset().x as f32;
++        let y = y - self.final_layout().location.y + self.scroll_offset().y as f32;
++        let Some(t) = self.transform().as_deref() else {
++            return (x, y);
++        };
++        let p = t.inverse() * kurbo::Point::new(x as f64 * scale, y as f64 * scale);
++        ((p.x / scale) as f32, (p.y / scale) as f32)
++    }
++
      /// [`hit`](Self::hit), also resolving the innermost overlay scrollbar
      /// thumb under the point into `scrollbar` during the same descent (so
      /// thumb hit-testing shares the exact coordinate handling — transforms
-@@ -1460,6 +1560,19 @@
-             y = (p.y / scale) as f32;
-         }
+@@ -1451,13 +1563,29 @@
+             .primary_styles()
+             .is_some_and(|style| style.clone_pointer_events() == PointerEvents::None);
  
+-        let mut x = x - self.final_layout().location.x + self.scroll_offset().x as f32;
+-        let mut y = y - self.final_layout().location.y + self.scroll_offset().y as f32;
++        let (mut x, mut y) = self.point_in_box(x, y, scale);
++
 +        // In the root's columns, the point in the column under it -> the same point in the flow.
 +        if let Some(c) = self.tree().columns().filter(|c| c.root == self.id) {
++            let on_root = y - (self.scroll_offset().y as f32) < self.final_layout().size.height;
++            let (start, end) = c.shown_at(x);
 +            (x, y) = c.to_flow(x, y);
++            if y < start || y >= end {
++                return on_root.then_some(HitResult {
++                    node_id: self.id,
++                    x,
++                    y,
++                    is_text: false,
++                });
++            }
 +        }
-+
+ 
+-        if let Some(t) = self.transform().as_deref() {
+-            let p = t.inverse() * kurbo::Point::new(x as f64 * scale, y as f64 * scale);
+-            x = (p.x / scale) as f32;
+-            y = (p.y / scale) as f32;
 +        // Outside its clip-path, neither the element nor its descendants are hit.
 +        if !self.in_clip_path(
 +            x - self.scroll_offset().x as f32,
 +            y - self.scroll_offset().y as f32,
 +        ) {
 +            return None;
-+        }
-+
+         }
+ 
          let size = self.final_layout().size;
-         let matches_self = !(x < self.scroll_offset().x as f32
-             || x > size.width + self.scroll_offset().x as f32
-@@ -1523,6 +1636,16 @@
+@@ -1523,6 +1651,16 @@
              return None;
          }
  
@@ -5227,7 +5338,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
          // Descendants overwrite, so the innermost scroll container's thumb
          // wins. Thumb coords are border-box relative (unscrolled).
          if matches_self
-@@ -1567,7 +1690,9 @@
+@@ -1567,7 +1705,9 @@
          }
  
          // Call `.hit()` on each child in turn. If any return `Some` then return that value. Else return `Some(self.id).
@@ -5238,7 +5349,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
              let Some(child) = self.tree().get(*child_id) else {
                  continue;
              };
-@@ -1587,6 +1712,12 @@
+@@ -1587,6 +1727,12 @@
                      child_y -= viewport_scroll.y as f32;
                  }
              } else if let Some(offset) = child.lifted_paint_offset(self.id) {
@@ -5251,7 +5362,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
                  child_x -= offset.x;
                  child_y -= offset.y;
              }
-@@ -1613,7 +1744,7 @@
+@@ -1613,7 +1759,7 @@
          }
  
          // Inline children
@@ -5260,7 +5371,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
              let x = x - content_box_offset.x;
              let y = y - content_box_offset.y;
              let element_data = &self.element_data().unwrap();
-@@ -1655,6 +1786,61 @@
+@@ -1655,6 +1801,61 @@
          None
      }
  
@@ -5322,7 +5433,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      /// Find the inline root ancestor of this node (or self if this is an inline root).
      /// Returns None if no inline root ancestor exists.
      pub fn inline_root_ancestor(&self) -> Option<&Node> {
-@@ -1708,6 +1894,53 @@
+@@ -1708,6 +1909,53 @@
          Some(offset)
      }
  
@@ -5376,7 +5487,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      /// Whether this node is a non-atomic inline element: one that has no layout box of its
      /// own because it is flattened into the containing inline root's text layout as a style
      /// span.
-@@ -1787,103 +2020,24 @@
+@@ -1787,103 +2035,24 @@
      ///
      /// Returns `None` for nodes that have their own layout box.
      pub fn inline_fragment_boxes(&self) -> Option<impl Iterator<Item = taffy::Rect<f32>> + '_> {
@@ -5490,7 +5601,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
      }
  
      /// CSSOM View's `offsetLeft`/`offsetTop`: the offset of this node's border box from the
-@@ -1962,6 +2116,15 @@
+@@ -1962,6 +2131,15 @@
  
      fn cssom_scroll_size(&self) -> taffy::Size<f32> {
          let layout = self.final_layout();
@@ -5506,7 +5617,7 @@ diff -ruN blitz/packages/blitz-dom/src/node/node.rs blitz/packages/blitz-dom/src
          if self.primary_styles().is_none() {
              return taffy::Size {
                  width: self.client_width() + layout.scroll_width(),
-@@ -2211,3 +2374,105 @@
+@@ -2211,3 +2389,105 @@
          );
      }
  }
@@ -6322,6 +6433,64 @@ diff -ruN blitz/packages/blitz-dom/src/scrolling.rs blitz/packages/blitz-dom/src
      }
  
      /// Duration (in milliseconds) of an animated scroll.
+@@ -486,22 +513,24 @@
+                         )
+                     })
+                     .unwrap_or((false, false));
++                // It stays where it is, which is not always 0: a script can scroll a hidden axis.
++                let offset = *node.scroll_offset();
+                 let (min, max) = node.scroll_range();
+                 let min = Point {
+-                    x: if can_x_scroll { min.x } else { 0.0 },
+-                    y: if can_y_scroll { min.y } else { 0.0 },
++                    x: if can_x_scroll { min.x } else { offset.x },
++                    y: if can_y_scroll { min.y } else { offset.y },
+                 };
+                 let max = Point {
+                     x: match can_x_scroll {
+                         true => max.x,
+-                        false => 0.0,
++                        false => offset.x,
+                     },
+                     y: match can_y_scroll {
+                         true => max.y,
+-                        false => 0.0,
++                        false => offset.y,
+                     },
+                 };
+-                (*node.scroll_offset(), min, max)
++                (offset, min, max)
+             }
+         }
+     }
+@@ -728,17 +757,20 @@
+ 
+                 let time_diff_ms = time_ms - fling_state.last_seen_time;
+ 
+-                // 0.95 @ 60fps normalized to actual frame times
+-                let deceleration = 1.0 - ((0.05 / 16.66666) * time_diff_ms);
++                // The velocity falls to 0.95 of itself every 60th of a second, however long the frame
++                // took, and the fling moves by what that adds up to. `1 - 0.05 * frames` is below
++                // zero after a third of a second: the fling turned round and went faster.
++                const FRAME_MS: f64 = 1000.0 / 60.0;
++                let kept = 0.95_f64.powf(time_diff_ms.max(0.0) / FRAME_MS);
++                let moved_ms = (1.0 - kept) * FRAME_MS / -(0.95_f64.ln());
++                let dx = fling_state.x_velocity * moved_ms;
++                let dy = fling_state.y_velocity * moved_ms;
+ 
+-                fling_state.x_velocity *= deceleration;
+-                fling_state.y_velocity *= deceleration;
++                fling_state.x_velocity *= kept;
++                fling_state.y_velocity *= kept;
+                 fling_state.last_seen_time = time_ms;
+                 let fling_state = fling_state.clone();
+ 
+-                let dx = fling_state.x_velocity * time_diff_ms;
+-                let dy = fling_state.y_velocity * time_diff_ms;
+-
+                 self.scroll_chain_by(Some(fling_state.target), dx, dy, &mut |_| {});
+                 if fling_state.x_velocity.abs() < 0.1 && fling_state.y_velocity.abs() < 0.1 {
+                     self.scroll_animation = ScrollAnimationState::None;
 diff -ruN blitz/packages/blitz-dom/src/stylo.rs blitz/packages/blitz-dom/src/stylo.rs
 --- blitz/packages/blitz-dom/src/stylo.rs
 +++ blitz/packages/blitz-dom/src/stylo.rs
@@ -8157,7 +8326,45 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
      fn node_transform(&self, node: &Node, parent: Affine) -> Affine {
          let location = node.final_layout().location;
          parent
-@@ -482,10 +499,19 @@
+@@ -295,6 +312,19 @@
+             * node.transform().as_deref().copied().unwrap_or_default()
+     }
+ 
++    /// `transform` moved to the CSS position `(x, y)`, for a text layout. Text is laid out at the
++    /// document's own scale; a scaled iframe's document is painted at another.
++    fn text_transform(&self, transform: Affine, (x, y): (f64, f64)) -> Affine {
++        transform
++            * Affine::translate((x * self.scale, y * self.scale))
++            * Affine::scale(self.scale / self.text_scale())
++    }
++
++    /// The scale text layouts have.
++    fn text_scale(&self) -> f64 {
++        self.dom.viewport().scale_f64()
++    }
++
+     fn scrolled_transform(&self, node: &Node, transform: Affine) -> Affine {
+         transform.then_translate(Vec2 {
+             x: -node.scroll_offset().x * self.scale,
+@@ -366,15 +396,14 @@
+                 let y = (layout_box.padding.top + layout_box.border.top) as f64
+                     - node.scroll_offset().y
+                     + layout.block_offset as f64;
+-                let text_transform =
+-                    transform * Affine::translate((x * self.scale, y * self.scale));
++                let text_transform = self.text_transform(transform, (x, y));
+                 crate::text::stroke_text(
+                     scene,
+                     layout.layout.lines(),
+                     self.dom,
+                     text_transform,
+                     TextPaintOptions {
+-                        scale: self.scale,
++                        scale: self.text_scale(),
+                         brush_override: Some(Color::BLACK),
+                     },
+                     node.id,
+@@ -482,10 +511,19 @@
          // Cull elements that fall entirely outside the current clip rectangle. In addition to
          // the viewport, `clip_rect` is narrowed by any ancestor scrollport (see below), so this
          // also culls elements scrolled out of view inside a clipping/scrolling container.
@@ -8181,7 +8388,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          {
              return;
          }
-@@ -541,6 +567,13 @@
+@@ -541,6 +579,13 @@
  
          // Compute clip-path (if any) and wrap all rendering in a clip layer
          let clip_path_shape = cx.clip_path_shape();
@@ -8195,7 +8402,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          let has_clip_path = clip_path_shape.is_some();
          let default_clip = cx.frame.border_box_path();
          let mut clip_path_for_layer = clip_path_shape.unwrap_or(default_clip);
-@@ -585,7 +618,6 @@
+@@ -585,7 +630,6 @@
  
          let paints_own_box = !node.is_inline_with_only_block_children();
  
@@ -8203,7 +8410,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          if paints_own_box {
              cx.draw_outset_box_shadow(scene);
          }
-@@ -601,6 +633,10 @@
+@@ -601,6 +645,10 @@
              None,
              None,
              |scene| {
@@ -8214,7 +8421,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  // If the element has a CSS `mask`, then push an isolation layer for the
                  // masked content. The mask is applied when the layer is popped below.
                  let mask_layer_pushed = cx.maybe_push_css_mask_layer(scene);
-@@ -642,14 +678,34 @@
+@@ -642,14 +690,34 @@
                      filter,
                      backdrop_filter,
                      |scene| {
@@ -8252,7 +8459,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                          }
                          cx.stroke_devtools(scene);
  
-@@ -683,12 +739,13 @@
+@@ -683,12 +751,13 @@
                                  cx.draw_svg(scene);
                                  #[cfg(feature = "custom-widget")]
                                  cx.draw_custom_widget(scene);
@@ -8268,7 +8475,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                              },
                          );
  
-@@ -699,6 +756,12 @@
+@@ -699,6 +768,12 @@
                              cx.transform = unscrolled_transform;
                              cx.draw_scrollbars(scene);
                          }
@@ -8281,7 +8488,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                      },
                  );
  
-@@ -708,6 +771,10 @@
+@@ -708,6 +783,10 @@
              },
          );
  
@@ -8292,7 +8499,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          self.layer_manager
              .maybe_pop_layer(scene, blend_layer_pushed);
          self.layer_manager
-@@ -794,8 +861,13 @@
+@@ -794,8 +873,13 @@
  
  /// The transform from an SVG's rendered tree to a viewport of the given size.
  #[cfg(feature = "svg")]
@@ -8308,7 +8515,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
      Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
  }
  
-@@ -804,10 +876,10 @@
+@@ -804,10 +888,10 @@
      peniko::ImageBrush {
          image: ImageData {
              data: image.data.clone(),
@@ -8321,7 +8528,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          },
          sampler: ImageSampler {
              x_extend: peniko::Extend::Repeat,
-@@ -836,6 +908,82 @@
+@@ -836,6 +920,82 @@
      custom_widget_scene: Option<&'a Scene>,
  }
  
@@ -8404,7 +8611,17 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  /// Converts parley BoundingBox into peniko Rect
  fn convert_rect(rect: &parley::BoundingBox) -> kurbo::Rect {
      peniko::kurbo::Rect::new(rect.x0, rect.y0, rect.x1, rect.y1)
-@@ -995,16 +1143,34 @@
+@@ -982,8 +1142,7 @@
+                 x: pos.x + subpixel_offset.x as f64,
+                 y: pos.y + subpixel_offset.y as f64 + text_layout.block_offset as f64,
+             };
+-            let transform =
+-                self.transform * Affine::translate((pos.x * self.scale, pos.y * self.scale));
++            let transform = self.text_transform(self.transform, (pos.x, pos.y));
+ 
+             // Render inline element backgrounds (e.g. `<span style="background: ...">`)
+             // behind the text and selection highlight.
+@@ -995,16 +1154,34 @@
                  self.node.id,
              );
  
@@ -8443,7 +8660,14 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
  
              // Render text
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
-@@ -1020,6 +1186,28 @@
+@@ -1014,12 +1191,34 @@
+                 self.context.dom,
+                 transform,
+                 TextPaintOptions {
+-                    scale: self.scale,
++                    scale: self.text_scale(),
+                     brush_override: None,
+                 },
                  self.node.id,
                  &mut draw_text_context,
              );
@@ -8461,7 +8685,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
 +                    self.context.dom,
 +                    transform,
 +                    TextPaintOptions {
-+                        scale: self.scale,
++                        scale: self.text_scale(),
 +                        brush_override: Some(color.as_srgb_color()),
 +                    },
 +                    self.node.id,
@@ -8472,7 +8696,39 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          }
      }
  
-@@ -1076,6 +1264,48 @@
+@@ -1028,25 +1227,24 @@
+         if let Some(input_data) = self.text_input {
+             // For single-line inputs, add an offset to vertically center the text input layout
+             // within the content box of it's node.
+-            let y_offset = self.node.text_input_v_centering_offset(self.scale);
++            let y_offset = self.node.text_input_v_centering_offset(self.text_scale());
+             let subpixel_offset = input_data.content_box_subpixel_offset;
+             let pos = Point {
+                 x: pos.x + subpixel_offset.x as f64,
+                 y: pos.y + subpixel_offset.y as f64 + y_offset,
+             };
+ 
+-            // Apply the scroll offset (stored in CSS pixels, scaled here to device pixels) so
+-            // that the caret stays visible. Single-line inputs scroll horizontally; multi-line
+-            // inputs scroll vertically.
+-            let scroll_offset = input_data.scroll_offset as f64 * self.scale;
++            // Apply the scroll offset (stored in CSS pixels) so that the caret stays visible.
++            // Single-line inputs scroll horizontally; multi-line inputs scroll vertically.
++            let scroll_offset = input_data.scroll_offset as f64;
+             let (scroll_x, scroll_y) = if input_data.is_multiline {
+                 (0.0, scroll_offset)
+             } else {
+                 (scroll_offset, 0.0)
+             };
+ 
+-            let transform = self.transform
+-                * Affine::translate((pos.x * self.scale - scroll_x, pos.y * self.scale - scroll_y));
++            let transform =
++                self.text_transform(self.transform, (pos.x - scroll_x, pos.y - scroll_y));
+ 
+             if self.node.is_focussed() {
+                 // Render selection/caret
+@@ -1076,6 +1274,48 @@
                  };
              }
  
@@ -8509,7 +8765,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
 +                    self.context.dom,
 +                    transform * Affine::translate((0.0, shift)),
 +                    TextPaintOptions {
-+                        scale: self.scale,
++                        scale: self.text_scale(),
 +                        brush_override: Some(color),
 +                    },
 +                    self.node.id,
@@ -8521,7 +8777,35 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
              // Render text
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
              crate::text::stroke_text(
-@@ -1152,6 +1382,70 @@
+@@ -1084,7 +1324,7 @@
+                 self.context.dom,
+                 transform,
+                 TextPaintOptions {
+-                    scale: self.scale,
++                    scale: self.text_scale(),
+                     brush_override: None,
+                 },
+                 self.node.id,
+@@ -1133,8 +1373,7 @@
+                 y: pos.y + (content_box_subpixel_offset.y + y_offset) as f64,
+             };
+ 
+-            let transform =
+-                self.transform * Affine::translate((pos.x * self.scale, pos.y * self.scale));
++            let transform = self.text_transform(self.transform, (pos.x, pos.y));
+ 
+             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+             crate::text::stroke_text(
+@@ -1143,7 +1382,7 @@
+                 self.context.dom,
+                 transform,
+                 TextPaintOptions {
+-                    scale: self.scale,
++                    scale: self.text_scale(),
+                     brush_override: None,
+                 },
+                 self.node.id,
+@@ -1152,6 +1391,70 @@
          }
      }
  
@@ -8592,7 +8876,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
      fn draw_children(
          &self,
          scene: &mut impl PaintScene,
-@@ -1183,7 +1477,9 @@
+@@ -1183,7 +1486,9 @@
                  // the viewport and do not scroll with it, so cancel out the viewport
                  // scroll (applied in `paint_scene`). A fixed box contained by a
                  // transformed ancestor scrolls with it like any out-of-flow box.
@@ -8603,7 +8887,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  let child_transform = if child.taffy_position() == taffy::Position::Fixed
                      && Some(self.node.id) == self.context.root_element_id
                  {
-@@ -1193,6 +1489,15 @@
+@@ -1193,6 +1498,15 @@
                          y: scroll.y * self.scale,
                      })
                  } else if let Some(offset) = child.lifted_paint_offset(self.node.id) {
@@ -8619,7 +8903,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                      parent_style_transform.pre_translate(kurbo::Vec2 {
                          x: offset.x as f64 * self.scale,
                          y: offset.y as f64 * self.scale,
-@@ -1200,7 +1505,37 @@
+@@ -1200,7 +1514,37 @@
                  } else {
                      parent_style_transform
                  };
@@ -8658,7 +8942,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
              }
          }
  
-@@ -1269,7 +1604,7 @@
+@@ -1269,7 +1613,7 @@
          let x = x + x_offset.px() as f64;
          let y = y + y_offset.px() as f64;
  
@@ -8667,7 +8951,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
          let transform = (self.transform * viewport).then_translate(Vec2 { x, y });
  
          self.with_replaced_content_clip(
-@@ -1377,19 +1712,28 @@
+@@ -1377,19 +1721,28 @@
          }
      }
  
@@ -8705,7 +8989,7 @@ diff -ruN blitz/packages/blitz-paint/src/render.rs blitz/packages/blitz-paint/sr
                  &sub_doc,
                  scale,
                  width,
-@@ -1398,6 +1742,15 @@
+@@ -1398,6 +1751,15 @@
                  initial_y,
                  self.custom_widget_scenes,
              );
@@ -8820,7 +9104,7 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
                                  deco: entry.decoration.clone().unwrap(),
                                  min_x: f64::INFINITY,
                                  max_x: f64::NEG_INFINITY,
-@@ -749,21 +767,27 @@
+@@ -749,21 +767,41 @@
  
  /// Draw selection highlight rectangles for the given byte range in a layout.
  /// Uses Parley's Selection type for accurate geometry calculation.
@@ -8839,10 +9123,26 @@ diff -ruN blitz/packages/blitz-paint/src/text.rs blitz/packages/blitz-paint/src/
      let focus = Cursor::from_byte_index(layout, selection_end, Affinity::Downstream);
      let selection = Selection::new(anchor, focus);
  
-+    let mut boxes = BezPath::new();
-     selection.geometry_with(layout, |rect, _line_idx| {
-         let rect = kurbo::Rect::new(rect.x0, rect.y0, rect.x1, rect.y1);
+-    selection.geometry_with(layout, |rect, _line_idx| {
+-        let rect = kurbo::Rect::new(rect.x0, rect.y0, rect.x1, rect.y1);
 -        scene.fill(Fill::NonZero, transform, SELECTION_COLOR, None, &rect);
++    let mut boxes = BezPath::new();
++    selection.geometry_with(layout, |rect, line_idx| {
++        // Parley gives a line that is selected whole, unless it is the first or the last one, the
++        // width it had before it was justified.
++        let whole = layout.get(line_idx).filter(|line| {
++            let text = line.text_range();
++            selection_start < text.start && text.end <= selection_end
++        });
++        let width = whole.map_or(0.0, |line| {
++            let boxes = line.items().filter_map(|item| match item {
++                PositionedLayoutItem::InlineBox(b) => Some(b.width),
++                PositionedLayoutItem::GlyphRun(_) => None,
++            });
++            line.runs().map(|r| r.advance()).chain(boxes).sum::<f32>()
++        });
++        let x1 = rect.x1.max(rect.x0 + f64::from(width));
++        let rect = kurbo::Rect::new(rect.x0, rect.y0, x1, rect.y1);
 +        scene.fill(Fill::NonZero, transform, color, None, &rect);
 +        boxes.extend(kurbo::Shape::path_elements(&rect, 0.1));
      });

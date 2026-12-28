@@ -479,6 +479,9 @@
   "Custom Fonts": "Προσαρμοσμένες Γραμματοσειρές",
   "Cancel Delete": "Ακύρωση Διαγραφής",
   "Import Font": "Εισαγωγή Γραμματοσειράς",
+  "Add Font Folder": "Προσθήκη φακέλου γραμματοσειρών",
+  "Font Folders": "Φάκελοι γραμματοσειρών",
+  "Readest uses the fonts in these folders without copying or syncing them": "Το Readest χρησιμοποιεί τις γραμματοσειρές αυτών των φακέλων χωρίς να τις αντιγράφει ή να τις συγχρονίζει",
   "Delete Font": "Διαγραφή Γραμματοσειράς",
   "Tips": "Συμβουλές",
   "Custom fonts can be selected from the font lists in the Font panel": "Οι προσαρμοσμένες γραμματοσειρές μπορούν να επιλεγούν από τις λίστες γραμματοσειρών στον πίνακα Γραμματοσειρά",
@@ -3353,5 +3356,12 @@
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} ακόμη",
   "Highlights with notes are kept": "Οι επισημάνσεις με σημειώσεις διατηρούνται",
   "{{count}} highlights deleted_one": "Διαγράφηκε {{count}} επισήμανση",
-  "{{count}} highlights deleted_other": "Διαγράφηκαν {{count}} επισημάνσεις"
+  "{{count}} highlights deleted_other": "Διαγράφηκαν {{count}} επισημάνσεις",
+  "Edit Crop Area": "Επεξεργασία περιοχής περικοπής",
+  "Mirror Odd/Even Pages": "Κατοπτρισμός μονών/ζυγών σελίδων",
+  "Top Edge": "Επάνω άκρη",
+  "Bottom Edge": "Κάτω άκρη",
+  "Left Edge": "Αριστερή άκρη",
+  "Right Edge": "Δεξιά άκρη",
+  "Unable to search {{dictionaries}}": "Δεν είναι δυνατή η αναζήτηση στο {{dictionaries}}"
 }

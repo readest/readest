@@ -569,3 +569,16 @@ fn deleting_from_a_dataset_removes_the_attribute() {
         ["log: true false undefined 1", "log: true"]
     );
 }
+
+// Loading a page is the host's part: with none that does, asking for one only warns.
+#[test]
+fn location_only_warns_where_no_page_can_be_loaded() {
+    let mut doc = QjsDocument::from_html("<!DOCTYPE html><html></html>", DocumentConfig::default());
+    doc.eval("location.reload(); location.href = '/library';", "test");
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+    let logs = doc.take_messages();
+    assert!(
+        logs.len() == 2 && logs.iter().all(|l| l.contains("cannot load another document")),
+        "{logs:?}"
+    );
+}

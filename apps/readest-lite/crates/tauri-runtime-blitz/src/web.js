@@ -426,8 +426,8 @@
     }
   }
 
+  let leaving = false;
   const pending = new Map();
-  let nextId = 1;
   function fetch(input, init = {}) {
     const req = input instanceof Request && !init.method ? input : new Request(input, init);
     const url = new URL(req.url, location.href).href;
@@ -443,7 +443,7 @@
     // A browser's agent, not ureq's: Readest's device list names a device by it.
     if (!req.headers.has('user-agent')) headers.push('user-agent', navigator.userAgent);
     return new Promise((resolve, reject) => {
-      const id = nextId++;
+      const id = t.fetchId();
       pending.set(id, { resolve, reject, url });
       const err = t.fetch(id, url, req.method, headers, toBuffer(req.body));
       if (err) {
@@ -550,15 +550,14 @@
   Object.assign(WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
 
   // Web Storage. localStorage (`persist`) starts from what the runtime kept for this origin and
-  // is written back once at the end of each task that changes it; sessionStorage stays in memory.
+  // is written back once at the end of each task that changes it. sessionStorage stays in memory,
+  // and the runtime keeps it while the window loads another page.
   class Storage {
-    constructor(persist = false) {
+    constructor(kept, persist = false) {
       let m = new Map();
-      if (persist) {
-        try {
-          m = new Map(Object.entries(JSON.parse(t.storageLoad() ?? '{}')));
-        } catch {}
-      }
+      try {
+        m = new Map(Object.entries(JSON.parse(kept ?? '{}')));
+      } catch {}
       define(this, { _m: m, _persist: persist, _saving: false });
     }
     _changed() {
@@ -566,8 +565,11 @@
       this._saving = true;
       Promise.resolve().then(() => {
         this._saving = false;
-        t.storageSave(JSON.stringify(Object.fromEntries(this._m)));
+        t.storageSave(this._json());
       });
+    }
+    _json() {
+      return JSON.stringify(Object.fromEntries(this._m));
     }
     get length() {
       return this._m.size;
@@ -689,8 +691,8 @@
     CompressionStream,
     DecompressionStream,
     Storage,
-    localStorage: new Storage(true),
-    sessionStorage: new Storage(),
+    localStorage: new Storage(t.storageLoad(), true),
+    sessionStorage: new Storage(t.sessionLoad()),
     Blob,
     File,
     FileReader,
@@ -728,6 +730,19 @@
       for (const k of Object.keys(v)) o[k] = globalThis.structuredClone(v[k]);
       return o;
     },
+    // `location.reload()` and the like: the runtime loads a page of the app once this task is over.
+    __loadPage(url) {
+      if (new URL(url).origin !== location.origin)
+        return console.warn(`location: cannot load a page outside the app (${url})`);
+      if (leaving) return;
+      leaving = true;
+      for (const type of ['beforeunload', 'pagehide']) window.dispatchEvent(new Event(type));
+      t.sessionSave(sessionStorage._json());
+      t.navigate(url);
+    },
+    // Keeps what the screen shows while the page works on the next one, until called with false or
+    // for 10 seconds. Input is left out meanwhile. Each change is a refresh on e-ink.
+    __blitzHoldScreen: (on) => t.holdScreen(on),
     // What wry gives a page for Tauri's postMessage IPC fallback.
     ipc: { postMessage: (s) => t.postMessage(String(s)) },
     // Called by the runtime when a custom-scheme handler or the network answers: (id, status, [k, v, ...], ArrayBuffer).

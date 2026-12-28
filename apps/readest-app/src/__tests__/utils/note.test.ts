@@ -9,6 +9,22 @@ import {
 } from '../../utils/note';
 
 describe('renderNoteTemplate', () => {
+  it.each([
+    ['2026-01-01', '00 00'],
+    ['2026-01-04', '01 00'],
+    ['2026-01-05', '01 01'],
+    ['2023-01-01', '01 00'],
+    ['2024-12-31', '52 53'],
+  ])('counts weeks from the first Sunday and Monday for %s', (exportDate, expected) => {
+    expect(renderNoteTemplate('{{ exportDate | date("%U %W") }}', { exportDate })).toBe(expected);
+  });
+
+  it('counts local calendar days across daylight saving time', () => {
+    // Vitest runs in Asia/Tokyo, which observed daylight saving time in 1949.
+    const exportDate = new Date(1949, 6, 1, 0, 30).getTime();
+    expect(renderNoteTemplate('{{ exportDate | date("%j") }}', { exportDate })).toBe('182');
+  });
+
   const sampleData: NoteTemplateData = {
     title: 'The Great Gatsby',
     author: 'F. Scott Fitzgerald',

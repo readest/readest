@@ -1484,6 +1484,9 @@
   "Custom Fonts": "მორგებული შრიფტები",
   "Delete Font": "შრიფტის წაშლა",
   "Import Font": "შრიფტის იმპორტი",
+  "Add Font Folder": "შრიფტების საქაღალდის დამატება",
+  "Font Folders": "შრიფტების საქაღალდეები",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest ამ საქაღალდეების შრიფტებს კოპირებისა და სინქრონიზაციის გარეშე იყენებს",
   "Importing...": "მიმდინარეობს იმპორტი...",
   "Supported font formats: .ttf, .otf, .woff, .woff2": "მხარდაჭერილი შრიფტის ფორმატები: .ttf, .otf, .woff, .woff2",
   "Custom fonts can be selected from the font lists in the Font panel": "მორგებული შრიფტების არჩევა შესაძლებელია შრიფტის პანელის შრიფტების სიებიდან",
@@ -3353,5 +3356,12 @@
   "{{title}} + {{count}} more_other": "{{title}} + კიდევ {{count}}",
   "Highlights with notes are kept": "შენიშვნიანი მარკირებები შენარჩუნებულია",
   "{{count}} highlights deleted_one": "წაიშალა {{count}} მარკირება",
-  "{{count}} highlights deleted_other": "წაიშალა {{count}} მარკირება"
+  "{{count}} highlights deleted_other": "წაიშალა {{count}} მარკირება",
+  "Edit Crop Area": "ჩამოჭრის არის რედაქტირება",
+  "Mirror Odd/Even Pages": "კენტი/ლუწი გვერდების არეკვლა",
+  "Top Edge": "ზედა კიდე",
+  "Bottom Edge": "ქვედა კიდე",
+  "Left Edge": "მარცხენა კიდე",
+  "Right Edge": "მარჯვენა კიდე",
+  "Unable to search {{dictionaries}}": "ძიება ვერ მოხერხდა: {{dictionaries}}"
 }

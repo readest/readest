@@ -6,6 +6,7 @@ import {
   useSpatialNavigation,
   _resetLastKeyboardTime,
 } from '@/app/reader/hooks/useSpatialNavigation';
+import { useReaderStore } from '@/store/readerStore';
 
 function TestToolbar({ isVisible }: { isVisible: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -94,6 +95,24 @@ describe('useToolbarKeyNavigation', () => {
       expect(document.activeElement).not.toBe(document.querySelector('[data-testid="btn-1"]'));
     });
 
+    it('goes to a button from the page when the bars show', async () => {
+      const { getByTestId, rerender } = render(<TestHeaderFooter isVisible={false} />);
+      simulateKeyboardActivation();
+      rerender(<TestHeaderFooter isVisible={true} />);
+      await waitForAutoFocus();
+      expect(document.activeElement).toBe(getByTestId('footer-btn-1'));
+    });
+
+    it('leaves the focus on the toolbar button that made it show', async () => {
+      const { getByTestId, rerender } = render(<TestHeaderFooter isVisible={false} />);
+      // Such as View Options, as Settings gives focus back to it on Escape.
+      simulateKeyboardActivation();
+      getByTestId('header-btn-2').focus();
+      rerender(<TestHeaderFooter isVisible={true} />);
+      await waitForAutoFocus();
+      expect(document.activeElement).toBe(getByTestId('header-btn-2'));
+    });
+
     it('leaves the focus in a dialog that opens after the toolbar shows', async () => {
       simulateKeyboardActivation();
       render(<TestToolbar isVisible={true} />);
@@ -107,6 +126,17 @@ describe('useToolbarKeyNavigation', () => {
       await waitForAutoFocus();
       expect(document.activeElement).toBe(getByRole('textbox'));
     });
+  });
+
+  it('Escape on a button hides the bars and gives the page its keys back', () => {
+    const { getByTestId } = render(<TestHeaderFooter isVisible={true} />);
+    for (const id of ['header-btn-2', 'footer-btn-1']) {
+      useReaderStore.setState({ hoveredBookKey: 'book-1' });
+      getByTestId(id).focus();
+      pressKey(getByTestId(id), 'Escape');
+      expect(useReaderStore.getState().hoveredBookKey).toBe('');
+      expect(document.activeElement).toBe(document.body);
+    }
   });
 
   describe('left/right navigation', () => {

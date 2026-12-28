@@ -483,6 +483,9 @@
   "Custom Fonts": "Fuentes Personalizadas",
   "Cancel Delete": "Cancelar Eliminación",
   "Import Font": "Importar Fuente",
+  "Add Font Folder": "Añadir carpeta de fuentes",
+  "Font Folders": "Carpetas de fuentes",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest usa las fuentes de estas carpetas sin copiarlas ni sincronizarlas",
   "Delete Font": "Eliminar Fuente",
   "Tips": "Consejos",
   "Custom fonts can be selected from the font lists in the Font panel": "Las fuentes personalizadas se pueden seleccionar desde las listas de fuentes del panel Fuente",
@@ -3437,5 +3440,12 @@
   "Highlights with notes are kept": "Los resaltados con notas se conservan",
   "{{count}} highlights deleted_one": "{{count}} resaltado eliminado",
   "{{count}} highlights deleted_many": "{{count}} resaltados eliminados",
-  "{{count}} highlights deleted_other": "{{count}} resaltados eliminados"
+  "{{count}} highlights deleted_other": "{{count}} resaltados eliminados",
+  "Edit Crop Area": "Editar área de recorte",
+  "Mirror Odd/Even Pages": "Reflejar páginas pares/impares",
+  "Top Edge": "Borde superior",
+  "Bottom Edge": "Borde inferior",
+  "Left Edge": "Borde izquierdo",
+  "Right Edge": "Borde derecho",
+  "Unable to search {{dictionaries}}": "No se puede buscar en {{dictionaries}}"
 }

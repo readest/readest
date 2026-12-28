@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { EnvConfigType } from '@/services/environment';
+import type { AppService } from '@/types/system';
 import {
   CustomFont,
   createCustomFont,
@@ -8,12 +9,13 @@ import {
   mountCustomFont,
 } from '@/styles/fonts';
 import { readAndClose } from '@/utils/file';
+import { joinScannedPath } from '@/utils/path';
 import { useSettingsStore } from './settingsStore';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
 import { queueReplicaBinaryDelete } from '@/services/sync/replicaBinaryUpload';
 import { FONT_KIND } from '@/services/sync/adapters/font';
-import { computeFontContentId } from '@/services/fontService';
+import { computeFontContentId, scanFontFolder } from '@/services/fontService';
 import { migrateLegacyReplicas } from '@/services/sync/migrateLegacy';
 
 const publishFontUpsert = (font: CustomFont): void => {
@@ -29,6 +31,14 @@ const publishFontDelete = (font: CustomFont): void => {
 
 interface FontStoreState {
   fonts: CustomFont[];
+  /**
+   * The fonts of each of `settings.fontFolders`: `null` when the folder can't
+   * be read, no entry until it has been. Kept apart from `fonts`, which are the
+   * ones Readest owns: it saves, syncs and deletes only those.
+   */
+  folderFonts: Record<string, CustomFont[] | null>;
+  /** The ones of them that books use, read into memory. */
+  loadedFolderFonts: CustomFont[];
   loading: boolean;
 
   setFonts: (fonts: CustomFont[]) => void;
@@ -75,6 +85,10 @@ interface FontStoreState {
   getLoadedFonts: () => CustomFont[];
   isFontLoaded: (fontId: string) => boolean;
 
+  scanFontFolders: (appService: AppService, folders: string[]) => Promise<void>;
+  /** Reads the fonts of `families` that a scan found, for a book that uses them. */
+  loadFolderFonts: (appService: AppService, families: string[]) => Promise<void>;
+
   loadCustomFonts: (envConfig: EnvConfigType) => Promise<void>;
   saveCustomFonts: (envConfig: EnvConfigType) => Promise<void>;
 }
@@ -85,8 +99,38 @@ function toSettingsFont(font: CustomFont): CustomFont {
   return settingsFont;
 }
 
+/**
+ * Lets go of the loaded fonts that `folderFonts` no longer lists as they were
+ * read. A folder that can't be read right now keeps the ones it has.
+ */
+const keepListedFonts = (loaded: CustomFont[], folderFonts: FontStoreState['folderFonts']) =>
+  loaded.filter((font) => {
+    const listed = Object.entries(folderFonts).some(([folder, fonts]) =>
+      fonts
+        ? fonts.some(({ id, byteSize }) => id === font.id && byteSize === font.byteSize)
+        : font.path.startsWith(joinScannedPath(folder, '')),
+    );
+    if (!listed) {
+      URL.revokeObjectURL(font.blobUrl!);
+      // Not the preview of a file that replaced it at the same path.
+      const style = document.getElementById(`custom-font-${font.id}`);
+      if (style?.textContent?.includes(font.blobUrl!)) style.remove();
+    }
+    return listed;
+  });
+
+// Lists show a folder font in its own face up to this size. The browser reads the
+// whole file for that and keeps it, and a folder can hold a GB of CJK fonts.
+const MAX_PREVIEW_SIZE = 1024 * 1024;
+
+// What is being read right now, so nothing is read twice at once.
+const scanningFolders = new Set<string>();
+const loadingFolderFonts = new Set<string>();
+
 export const useCustomFontStore = create<FontStoreState>((set, get) => ({
   fonts: [],
+  folderFonts: {},
+  loadedFolderFonts: [],
   loading: false,
 
   setFonts: (fonts) => set({ fonts }),
@@ -373,9 +417,10 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
   },
 
   getFontFamilies: () => {
+    const folderFonts = Object.values(get().folderFonts).flatMap((fonts) => fonts ?? []);
     return get()
-      .getAvailableFonts()
-      .filter((font) => font.loaded && !font.error)
+      .getLoadedFonts()
+      .concat(folderFonts)
       .map((font) => font.family || font.name)
       .filter((value, index, self) => self.indexOf(value) === index)
       .sort((a, b) => a.localeCompare(b));
@@ -384,12 +429,99 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
   getLoadedFonts: () => {
     return get()
       .getAvailableFonts()
-      .filter((font) => font.loaded && !font.error);
+      .filter((font) => font.loaded && !font.error)
+      .concat(get().loadedFolderFonts);
   },
 
   isFontLoaded: (fontId) => {
     const font = get().getFont(fontId);
     return font?.loaded === true && !font.error && !font.deletedAt;
+  },
+
+  scanFontFolders: async (appService, folders) => {
+    const entries = Object.entries(get().folderFonts);
+    const kept = entries.filter(([folder]) => folders.includes(folder));
+    if (kept.length < entries.length) {
+      const folderFonts = Object.fromEntries(kept);
+      const loadedFolderFonts = keepListedFonts(get().loadedFolderFonts, folderFonts);
+      set({ folderFonts, loadedFolderFonts });
+    }
+
+    await Promise.all(
+      folders.map(async (folder) => {
+        if (scanningFolders.has(folder)) return;
+        scanningFolders.add(folder);
+        try {
+          const known = get().folderFonts[folder];
+          if (known === undefined) await appService.allowPathsInScopes?.([folder], true);
+          const fonts = await scanFontFolder(appService, folder, known ?? []).catch((error) => {
+            console.warn('Failed to read font folder', folder, error);
+            return null;
+          });
+          const unchanged =
+            known === fonts ||
+            (known?.length === fonts?.length && fonts?.every((font, i) => font === known?.[i]));
+          const { fontFolders } = useSettingsStore.getState().settings;
+          if (unchanged || !fontFolders?.includes(folder)) return;
+          const folderFonts = { ...get().folderFonts, [folder]: fonts };
+          const loadedFolderFonts = keepListedFonts(get().loadedFolderFonts, folderFonts);
+          set({ folderFonts, loadedFolderFonts });
+          for (const font of fonts ?? []) {
+            if ((font.byteSize ?? 0) > MAX_PREVIEW_SIZE) continue;
+            // Lists preview a font from its own file, which the browser reads
+            // when it shows up.
+            const blobUrl = await appService.getImageURL(font.path);
+            if (get().loadedFolderFonts.some(({ id }) => id === font.id)) continue;
+            mountCustomFont(document, { ...font, blobUrl });
+          }
+        } finally {
+          scanningFolders.delete(folder);
+        }
+      }),
+    );
+  },
+
+  loadFolderFonts: async (appService, families) => {
+    const listed = Object.values(get().folderFonts).flatMap((fonts) => fonts ?? []);
+    // One folder can be inside another.
+    const wanted = [...new Map(listed.map((font) => [font.id, font])).values()].filter(
+      (font) =>
+        families.includes(font.family || font.name) &&
+        !loadingFolderFonts.has(font.id) &&
+        !get().loadedFolderFonts.some((loaded) => loaded.id === font.id),
+    );
+    wanted.forEach((font) => loadingFolderFonts.add(font.id));
+    const loaded = await Promise.all(
+      wanted.map(async (font) => {
+        try {
+          const file = await appService.openFile(font.path, 'None');
+          const type = getMimeType(getFontFormat(font.path));
+          const blobUrl = URL.createObjectURL(new Blob([await readAndClose(file)], { type }));
+          return [{ ...font, blobUrl, loaded: true }];
+        } catch (error) {
+          console.warn('Failed to load font', font.path, error);
+          // Off the list until the next scan, which has the books ask again.
+          set(({ folderFonts }) => ({
+            folderFonts: Object.fromEntries(
+              Object.entries(folderFonts).map(([folder, fonts]) => [
+                folder,
+                fonts && fonts.filter(({ id }) => id !== font.id),
+              ]),
+            ),
+          }));
+          return [];
+        }
+      }),
+    );
+    // A folder may have been removed, or a file replaced, in the meantime.
+    const loadedFolderFonts = keepListedFonts(
+      [...get().loadedFolderFonts, ...loaded.flat()],
+      get().folderFonts,
+    );
+    wanted.forEach((font) => loadingFolderFonts.delete(font.id));
+    if (loadedFolderFonts.length === get().loadedFolderFonts.length) return;
+    loadedFolderFonts.forEach((font) => mountCustomFont(document, font));
+    set({ loadedFolderFonts });
   },
 
   loadCustomFonts: async (envConfig) => {
