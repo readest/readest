@@ -23,7 +23,15 @@ export const LINK_HIT_AREA_PX = 10;
 const SCROLL_WRAPPER_TOUCH_SCROLL_FLAG = 'data-readest-scroll-wrapper-touch-scroll';
 
 const canScrollX = (el: Element) => el.scrollWidth - el.clientWidth > SCROLL_WRAPPER_TOLERANCE_PX;
-const canScrollY = (el: Element) => el.scrollHeight - el.clientHeight > SCROLL_WRAPPER_TOLERANCE_PX;
+const canScrollY = (el: Element) => {
+  if (el.scrollHeight - el.clientHeight <= SCROLL_WRAPPER_TOLERANCE_PX) return false;
+  // Chromium sizes a <math> to its glyphs but counts the math font's taller line as
+  // overflow: a few pixels that grow with the font size (#9865). Only an equation
+  // clamped to the page by max-height (style.ts) has more to scroll to.
+  if (el.localName !== 'math') return true;
+  const maxHeight = Number.parseFloat(getComputedStyle(el).maxHeight);
+  return el.clientHeight >= maxHeight - SCROLL_WRAPPER_TOLERANCE_PX;
+};
 
 /**
  * Nearest scroll box (table/equation wrapper, or display <math>) that can actually scroll
