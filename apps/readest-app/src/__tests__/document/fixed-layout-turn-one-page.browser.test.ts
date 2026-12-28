@@ -19,28 +19,44 @@ afterEach(() => {
 
 const PAGE = { src: 'srcdoc', data: '<!doctype html><html><body></body></html>' };
 
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 interface Options {
   dir?: string;
   spread?: string;
   width?: number;
   marks?: Record<number, string>;
   delay?: number;
+  /** How long a page takes to draw once it has loaded, as a PDF page does. */
+  drawing?: number;
+  /** Pages that turn out to be wide as they load. */
+  wide?: number[];
 }
 
 const mount = async (count: number, page: number, options: Options = {}) => {
   const { dir = 'ltr', spread = 'auto', width = 900, marks = {}, delay = 0 } = options;
+  const { drawing = 0, wide = [] } = options;
   const r = document.createElement('foliate-fxl') as unknown as FixedLayout;
   renderer = r;
   r.style.cssText = `width: ${width}px; height: 500px`;
   document.body.append(r);
-  const sections = Array.from({ length: count }, (_, i) => ({
-    load: async () => {
-      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-      return PAGE;
-    },
-    linear: 'yes',
-    pageSpread: marks[i + 1],
-  }));
+  const onZoom = async ({ doc }: { doc: Document }) => {
+    if (doc.body.dataset['drawn']) return;
+    await wait(drawing);
+    doc.body.dataset['drawn'] = 'true';
+  };
+  const sections = Array.from({ length: count }, (_, i) => {
+    const section = {
+      load: async () => {
+        if (delay) await wait(delay);
+        if (wide.includes(i + 1)) section.pageSpread = 'center';
+        return drawing ? { ...PAGE, onZoom } : PAGE;
+      },
+      linear: 'yes',
+      pageSpread: marks[i + 1],
+    };
+    return section;
+  });
   const rendition = { viewport: { width: 600, height: 1000 }, spread };
   await r.open({ dir, rendition, sections } as unknown as BookDoc);
   await r.goTo({ index: page - 1 });
@@ -58,6 +74,21 @@ const shown = (r: FixedLayout) =>
     }))
     .sort((a, b) => a.left - b.left)
     .map(({ page }) => page);
+
+/** The documents of the pages the reader can see, whatever the renderer says is shown. */
+const visibleDocs = (r: FixedLayout) =>
+  [...r.shadowRoot!.querySelectorAll('iframe')]
+    .filter(
+      (frame) =>
+        frame.dataset['sectionIndex'] && frame.checkVisibility({ visibilityProperty: true }),
+    )
+    .map((frame) => frame.contentDocument!);
+
+const addOverlayers = (r: FixedLayout) =>
+  r.addEventListener('create-overlayer', (e) => {
+    const element = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    (e as CustomEvent).detail.attach({ element, redraw: () => {} });
+  });
 
 describe('fixed-layout turnOnePage', () => {
   it('moves the right page to the left, one page at a time', async () => {
@@ -178,10 +209,7 @@ describe('fixed-layout turnOnePage', () => {
 
   it('keeps an overlayer on every page it shows', async () => {
     const r = await mount(12, 2);
-    r.addEventListener('create-overlayer', (e) => {
-      const element = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      (e as CustomEvent).detail.attach({ element, redraw: () => {} });
-    });
+    addOverlayers(r);
     for (let turn = 0; turn < 8; turn++) {
       await r.turnOnePage(true);
       // Let the preloads trim the spreads left behind.
@@ -191,5 +219,89 @@ describe('fixed-layout turnOnePage', () => {
         expect(element?.parentElement).toBe(doc.defaultView!.frameElement!.parentElement);
       }
     }
+  });
+
+  it('starts from a cover on its own by bringing the next page in beside it', async () => {
+    const r = await mount(8, 1);
+    expect(shown(r)).toEqual([1]);
+    await r.turnOnePage(true);
+    expect(shown(r)).toEqual([1, 2]);
+    await r.turnOnePage(true);
+    expect(shown(r)).toEqual([2, 3]);
+  });
+
+  it('keeps the pages on screen until the new ones are drawn', async () => {
+    const r = await mount(12, 4, { drawing: 60 });
+    await wait(200);
+    for (const forward of [true, true, false]) {
+      let done = false;
+      const turn = r.turnOnePage(forward).then(() => {
+        done = true;
+      });
+      while (!done) {
+        const docs = visibleDocs(r);
+        expect(docs).toHaveLength(2);
+        expect(docs.map((doc) => doc.body.dataset['drawn'])).toEqual(['true', 'true']);
+        await new Promise(requestAnimationFrame);
+      }
+      await turn;
+    }
+    expect(shown(r)).toEqual([5, 6]);
+  });
+
+  it('keeps the pages on screen when a preload ends while the new ones are drawn', async () => {
+    const r = await mount(20, 6, { drawing: 150 });
+    // Both neighbours are cached, and the second one is still being drawn.
+    await vi.waitFor(() => expect(r.shadowRoot!.querySelectorAll('iframe')).toHaveLength(6), {
+      interval: 5,
+    });
+    await wait(40);
+    let done = false;
+    const turn = r.turnOnePage(true).then(() => {
+      done = true;
+    });
+    while (!done) {
+      expect(visibleDocs(r)).toHaveLength(2);
+      await new Promise(requestAnimationFrame);
+    }
+    await turn;
+    expect(shown(r)).toEqual([7, 8]);
+  });
+
+  it('keeps the highlights of the pages on screen while the new ones load', async () => {
+    const r = await mount(12, 2, { delay: 60 });
+    addOverlayers(r);
+    await r.goTo({ index: 5 });
+    const before = visibleDocs(r);
+    const turn = r.turnOnePage(true);
+    await wait(20);
+    expect(visibleDocs(r)).toEqual(before);
+    for (const doc of before)
+      expect(doc.defaultView!.frameElement!.parentElement!.querySelector('svg')).toBeTruthy();
+    await turn;
+    expect(shown(r)).toEqual([7, 8]);
+  });
+
+  it('follows quick presses made while pages are drawn, and a page turn after them', async () => {
+    const r = await mount(16, 2, { drawing: 40 });
+    const turns: Promise<void>[] = [];
+    for (let press = 0; press < 5; press++) {
+      turns.push(r.turnOnePage(true));
+      await wait(15);
+    }
+    turns.push(r.next());
+    await Promise.all(turns);
+    await wait(150);
+    expect(shown(r)).toEqual([9, 10]);
+    expect(visibleDocs(r)).toHaveLength(2);
+  });
+
+  it('gets to a page asked for twice while it loads and regroups the pages', async () => {
+    const r = await mount(9, 2, { delay: 60, wide: [5] });
+    const first = r.goTo({ index: 3 });
+    await wait(20);
+    await r.goTo({ index: 3 });
+    await first;
+    await vi.waitFor(() => expect(shown(r)).toEqual([4]));
   });
 });

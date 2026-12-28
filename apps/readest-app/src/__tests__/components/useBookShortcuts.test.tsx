@@ -337,26 +337,31 @@ describe('useBookShortcuts', () => {
     expect(mockView.prev).toHaveBeenCalledWith(600, { discrete: true });
   });
 
-  it('turns a two-page view by one page where the renderer can (#9705)', () => {
+  it('turns by one page where the renderer can, and a page elsewhere (#9705)', () => {
+    vi.spyOn(eventDispatcher, 'dispatchSync').mockReturnValue(false);
     render(<Harness />);
-    const actions = shortcutState.actions!;
-    // Declining leaves Shift+Left/Right to Previous and Next Page.
-    expect(actions['onGoNextOnePage']?.()).toBe(false);
-    expect(actions['onGoPrevOnePage']?.()).toBe(false);
+    const press = () => {
+      shortcutState.actions?.['onGoNextOnePage']?.();
+      shortcutState.actions?.['onGoPrevOnePage']?.();
+    };
+    // A pedal key moved here from Next Page has to turn a reflowable book too.
+    press();
+    expect(mockView.next).toHaveBeenCalledWith(72, { discrete: true });
+    expect(mockView.prev).toHaveBeenCalledWith(72, { discrete: true });
 
     const turnOnePage = vi.fn();
-    const { scrolled } = mockView.renderer;
     Object.assign(mockView.renderer, { turnOnePage });
     try {
-      expect(actions['onGoNextOnePage']?.()).not.toBe(false);
-      expect(actions['onGoPrevOnePage']?.()).not.toBe(false);
+      press();
       expect(turnOnePage.mock.calls).toEqual([[true], [false]]);
+      expect(mockView.next).toHaveBeenCalledTimes(1);
 
-      Object.assign(mockView.renderer, { scrolled: true });
-      expect(actions['onGoNextOnePage']?.()).toBe(false);
+      mockView.renderer.scrolled = true;
+      press();
       expect(turnOnePage).toHaveBeenCalledTimes(2);
+      expect(mockView.next).toHaveBeenLastCalledWith(600, { discrete: true });
+      expect(mockView.prev).toHaveBeenLastCalledWith(600, { discrete: true });
     } finally {
-      Object.assign(mockView.renderer, { scrolled });
       Reflect.deleteProperty(mockView.renderer, 'turnOnePage');
     }
   });
