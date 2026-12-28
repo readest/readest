@@ -114,6 +114,8 @@ const renderWiktionary = async (
     `https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(word)}`,
     { signal },
   );
+  // It has no page for this form of the word.
+  if (response.status === 404) return { ok: false, reason: 'empty' };
   if (!response.ok) {
     return { ok: false, reason: 'error', message: `HTTP ${response.status}` };
   }
