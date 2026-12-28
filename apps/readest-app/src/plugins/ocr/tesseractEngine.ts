@@ -74,6 +74,14 @@ const lineBoxes = ({ lines, vertical }: ComicTextBlock) => {
   return boxes;
 };
 
+// The page's pixels can be freed on return, before the slower reading of its lines.
+const cropLines = (page: OcrCanvas, blocks: readonly ComicTextBlock[], split: boolean) => {
+  const image = readCanvasRgba(page);
+  return blocks.map(({ lines, vertical }) =>
+    lines.map((line) => makeMangaTextCrops(image, line, { split, vertical })),
+  );
+};
+
 const CLEAR_TEXT = 70;
 const clearBlock = ({ confidence = 0 }: OcrTextBlock) => confidence >= CLEAR_TEXT;
 const faint = (blocks: readonly OcrTextBlock[]) =>
@@ -349,11 +357,8 @@ export class TesseractOcrEngine {
       if (page.blocks.length) return [page];
     }
     const bubbles = this.#mangaMode && layout === 'comic';
-    const imageData = readCanvasRgba(prepared.image);
     // A long Japanese line is read in parts; elsewhere a cut could split a word.
-    const lineCrops = detectedBlocks.map(({ lines, vertical }) =>
-      lines.map((line) => makeMangaTextCrops(imageData, line, { split: this.#japanese, vertical })),
-    );
+    const lineCrops = cropLines(prepared.image, detectedBlocks, this.#japanese);
     const crops = lineCrops.flat(2);
     let read = await this.#readLines(crops, signal);
     // A steeply tilted caption can be read backwards as a vertical column.
