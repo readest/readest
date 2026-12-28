@@ -3269,5 +3269,11 @@
   "The audiobook's format can't be played on this device": "སྒྲ་དེབ་ཀྱི་རྣམ་གཞག་འདི་སྒྲིག་ཆས་འདིའི་ཐོག་གཏོང་མི་ཐུབ།",
   "{{title}} + {{count}} more_other": "{{title}} + གཞན་ {{count}}",
   "Highlights with notes are kept": "ཟིན་བྲིས་ཡོད་པའི་གཙོ་གནད་ཉར་ཡོད།",
-  "{{count}} highlights deleted_other": "གཙོ་གནད་ {{count}} བསུབས་ཟིན།"
+  "{{count}} highlights deleted_other": "གཙོ་གནད་ {{count}} བསུབས་ཟིན།",
+  "Edit Crop Area": "འབྲེག་ཁོངས་རྩོམ་སྒྲིག",
+  "Mirror Odd/Even Pages": "ཆ་ཡ་ཤོག་ངོས་མེ་ལོང་ཆ་སྙོམས།",
+  "Top Edge": "སྟེང་མཐའ།",
+  "Bottom Edge": "འོག་མཐའ།",
+  "Left Edge": "གཡོན་མཐའ།",
+  "Right Edge": "གཡས་མཐའ།"
 }

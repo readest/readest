@@ -3269,5 +3269,11 @@
   "The audiobook's format can't be played on this device": "Không thể phát định dạng của sách nói trên thiết bị này",
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} cuốn khác",
   "Highlights with notes are kept": "Các đánh dấu có ghi chú được giữ lại",
-  "{{count}} highlights deleted_other": "Đã xóa {{count}} đánh dấu"
+  "{{count}} highlights deleted_other": "Đã xóa {{count}} đánh dấu",
+  "Edit Crop Area": "Chỉnh sửa vùng cắt",
+  "Mirror Odd/Even Pages": "Đối xứng trang lẻ/chẵn",
+  "Top Edge": "Cạnh trên",
+  "Bottom Edge": "Cạnh dưới",
+  "Left Edge": "Cạnh trái",
+  "Right Edge": "Cạnh phải"
 }

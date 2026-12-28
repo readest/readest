@@ -3353,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + yana {{count}} ta",
   "Highlights with notes are kept": "Eslatmali belgilashlar saqlab qolinadi",
   "{{count}} highlights deleted_one": "{{count}} ta belgilash oʻchirildi",
-  "{{count}} highlights deleted_other": "{{count}} ta belgilash oʻchirildi"
+  "{{count}} highlights deleted_other": "{{count}} ta belgilash oʻchirildi",
+  "Edit Crop Area": "Kesish maydonini tahrirlash",
+  "Mirror Odd/Even Pages": "Toq/juft sahifalarni aks ettirish",
+  "Top Edge": "Yuqori chet",
+  "Bottom Edge": "Pastki chet",
+  "Left Edge": "Chap chet",
+  "Right Edge": "Oʻng chet"
 }
