@@ -197,7 +197,12 @@ fn key_name(key: i32) -> Option<&'static str> {
 /// Follows one finger, or the pen: the page takes a single pointer, so whatever touches the screen
 /// while one is down (a palm, a second finger) is left out until it lifts.
 #[derive(Default)]
-struct Pointer(Option<Held>);
+struct Pointer {
+    held: Option<Held>,
+    pen_lifted: Option<Instant>,
+    /// The touches of the hand with the pen, each with its number and place, until they lift.
+    hand: Vec<(i32, (f32, f32))>,
+}
 
 #[derive(Clone, Copy)]
 struct Held {
@@ -238,7 +243,30 @@ fn pulls_down(from: (f32, f32), to: (f32, f32)) -> bool {
 /// the page again. The pen doesn't: held still to select a word, it would make way for a palm.
 const SILENT: Duration = Duration::from_secs(1);
 
+/// A touch that lands this soon after the pen lifted is the hand with the pen: it took away the
+/// selection just made, and a slide of it with no text selected turned the page.
+const HAND: Duration = Duration::from_secs(1);
+
 impl Pointer {
+    /// Whether a touch is the hand's: it landed while the pen was down or just after, and hasn't lifted.
+    fn is_hand(&mut self, action: i32, id: i32, at: (f32, f32), now: Instant) -> bool {
+        let known = self.hand.iter().position(|h| h.0 == id);
+        let known = known.map(|i| self.hand.swap_remove(i).1);
+        let hand = match action {
+            // pressed again where it rests, or a new touch
+            0 => {
+                known == Some(at)
+                    || self.held.is_some_and(|d| d.who.0 == PEN)
+                    || self.pen_lifted.is_some_and(|t| now - t < HAND)
+            }
+            _ => known.is_some(),
+        };
+        if hand && action != 1 {
+            self.hand.push((id, at));
+        }
+        hand
+    }
+
     fn input(&mut self, [kind, id, x, y]: [i32; 4], now: Instant, on_input: &impl Fn(Input)) {
         // the low bits: press, release, move
         let (source, action) = (kind & !0xf, kind & 0xf);
@@ -249,7 +277,15 @@ impl Pointer {
         let (who, at) = ((source, id), (x as f32, y as f32));
         // a finger that slid off the window is reported at 0, 0
         let off = (x, y) == (0, 0);
-        match (action, &mut self.0) {
+        if source == PEN && action == 1 {
+            self.pen_lifted = Some(now);
+        }
+        // the page was told of a finger it has, so it hears of its lift too
+        let held = self.held.is_some_and(|d| d.who == who);
+        if source == TOUCH && !held && self.is_hand(action, id, at, now) {
+            return;
+        }
+        match (action, &mut self.held) {
             // AppLoad 0.6.0 sends a resting finger as pressed again when another one moves
             (0, Some(d)) if d.who == who && d.at == at => d.heard = now,
             (0, d)
@@ -273,7 +309,7 @@ impl Pointer {
             }
             (1, Some(d)) if d.who == who => {
                 let held = *d;
-                self.0 = None;
+                self.held = None;
                 match held.stage {
                     Stage::Down => send(if off { held.at } else { at }, false),
                     Stage::Edge if !off && !pulls_down(held.at, at) => {
@@ -532,6 +568,84 @@ mod tests {
                 (0x21, 0, 100, 220)
             ]),
             [at(100.0, 220.0, true), at(100.0, 220.0, false)]
+        );
+    }
+
+    // The hand comes down as the pen lifts from a selection, and took the selection away.
+    #[test]
+    fn a_hand_right_after_the_pen_is_left_out_until_it_lifts() {
+        assert_eq!(
+            inputs(&[
+                (0x20, 0, 100, 220),
+                (0x21, 0, 120, 220),
+                (0x10, 0, 900, 900),
+                (0x10, 1, 950, 990),
+                (0x12, 0, 850, 900),
+                (WAIT, 0, 0, 0),
+                (0x10, 1, 950, 990),
+                (0x12, 0, 800, 900),
+                (0x11, 0, 800, 900),
+                (0x11, 1, 950, 990),
+                (0x10, 0, 800, 900),
+                (0x11, 0, 800, 900)
+            ]),
+            [
+                at(100.0, 220.0, true),
+                at(120.0, 220.0, false),
+                at(800.0, 900.0, true),
+                at(800.0, 900.0, false)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hand_that_came_down_under_the_pen_stays_left_out() {
+        assert_eq!(
+            inputs(&[
+                (0x20, 0, 100, 220),
+                (0x10, 0, 900, 900),
+                (0x21, 0, 100, 220),
+                (WAIT, 0, 0, 0),
+                (0x10, 0, 900, 900),
+                (0x12, 0, 800, 900),
+                (0x11, 0, 800, 900)
+            ]),
+            [at(100.0, 220.0, true), at(100.0, 220.0, false)]
+        );
+    }
+
+    #[test]
+    fn a_finger_counts_after_a_hand_whose_release_was_lost() {
+        assert_eq!(
+            inputs(&[
+                (0x20, 0, 100, 220),
+                (0x21, 0, 100, 220),
+                (0x10, 0, 900, 900),
+                (WAIT, 0, 0, 0),
+                (0x10, 0, 500, 500),
+                (0x11, 0, 500, 500)
+            ]),
+            [
+                at(100.0, 220.0, true),
+                at(100.0, 220.0, false),
+                at(500.0, 500.0, true),
+                at(500.0, 500.0, false)
+            ]
+        );
+    }
+
+    // The page was told of this finger, so it has to hear of its lift.
+    #[test]
+    fn a_finger_that_was_down_before_the_pen_still_lifts() {
+        assert_eq!(
+            inputs(&[
+                (0x10, 1, 500, 500),
+                (0x20, 0, 100, 220),
+                (0x21, 0, 100, 220),
+                (0x10, 1, 500, 500),
+                (0x11, 1, 500, 500)
+            ]),
+            [at(500.0, 500.0, true), at(500.0, 500.0, false)]
         );
     }
 
