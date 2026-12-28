@@ -226,7 +226,10 @@ export const reconcileBookOrbitBooks = (input: {
   syncStatus?: boolean;
   /** The reader's own copies send their status and take none. */
   sendOnly?: boolean;
-  /** Whether the server's progress is newer, for the copies it was checked for. */
+  /**
+   * Whether the server's progress is newer, for the copies it was checked for. By
+   * object, not by hash: a page turned here since makes a new one, and the answer old.
+   */
   newerProgress?: Map<Book, boolean>;
   now: number;
 }): {
@@ -328,14 +331,14 @@ export const reconcileBookOrbitBooks = (input: {
           ? serverProgress
           : progressIsNewer && serverPercent
             ? toPagesOf(existing, serverPercent)
-            : (existing.progress ?? serverProgress);
+            : (existing.progress ?? (input.sendOnly ? undefined : serverProgress));
       const nextStatus = pullStatus
         ? readingStatus
         : keepReading || (existing.readingStatusUpdatedAt && !existing.deletedAt)
           ? existing.readingStatus
           : catalogOnly
             ? (readingStatus ?? existing.readingStatus)
-            : (existing.readingStatus ?? readingStatus);
+            : (existing.readingStatus ?? (input.sendOnly ? undefined : readingStatus));
       const nextStatusAt = pullStatus
         ? Math.max(
             Math.min(Date.parse(card.readStatus?.updatedAt ?? '') || now, now),
@@ -673,14 +676,10 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   };
   const listBooks = () => matchListedBooks(cards, useLibraryStore.getState().library);
   const sendOnly = bo.strategy === 'send';
-  if (bo.syncBookStates && bo.strategy !== 'receive') {
-    await pushReadingStatuses(
-      client,
-      listBooks(),
-      sendOnly,
-      () => isCancelled() || !useSettingsStore.getState().settings.bookorbit.syncBookStates,
-    );
-  }
+  await pushReadingStatuses(client, listBooks(), sendOnly, () => {
+    const { bookorbit: latest } = useSettingsStore.getState().settings;
+    return isCancelled() || !latest.syncBookStates || latest.strategy === 'receive';
+  });
   const newerProgress =
     bo.syncProgress && bo.userkey && !sendOnly
       ? await checkNewerProgress(appService, settings, listBooks())
@@ -715,6 +714,8 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   for (const hash of initial.tombstoneHashes) initial.checkSaved.add(hash);
   const saved = initial.checkSaved.size ? await appService.loadLibraryBooks() : [];
   if (isCancelled()) return;
+  const latestBo = useSettingsStore.getState().settings.bookorbit;
+  const nowSendOnly = latestBo.strategy === 'send';
 
   const live = useLibraryStore.getState();
   if (!live.libraryLoaded) return;
@@ -735,9 +736,9 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     cards,
     library: newerSaved.size ? Array.from(merged.values()) : live.library,
     newerSaved,
-    syncStatus: bo.syncBookStates,
-    sendOnly,
-    newerProgress,
+    syncStatus: latestBo.syncBookStates,
+    sendOnly: nowSendOnly,
+    newerProgress: latestBo.syncProgress && !nowSendOnly ? newerProgress : undefined,
     now,
   });
   for (const book of upserts) merged.set(book.hash, { ...book, ...coverMap.get(book.hash) });

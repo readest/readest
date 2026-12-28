@@ -590,6 +590,7 @@ describe('BookOrbit bookshelf sync against the store', () => {
       { enabled: false },
       { syncLibrary: false },
       { syncBookStates: false },
+      { strategy: 'receive' },
     ])('stops sending once the settings change to %o', async (patch) => {
       const other = {
         hash: 'other',
@@ -623,6 +624,16 @@ describe('BookOrbit bookshelf sync against the store', () => {
       await sync({ readingStatus: 'abandoned', readingStatusUpdatedAt: 5000 });
       expect(shelf().readingStatus).toBe('abandoned');
       expect(server.setReadStatus.mock.calls).toEqual([[42, 'abandoned']]);
+    });
+
+    it('fills a missing status and progress from the server, but not with Send only', async () => {
+      setServerStatus('read', 1000);
+      setBookOrbit({ strategy: 'send' });
+      const blank = await sync({ progress: undefined });
+      expect(blank.readingStatus).toBeUndefined();
+      expect(blank.progress).toBeUndefined();
+      setBookOrbit({ strategy: 'silent' });
+      expect(await sync()).toMatchObject({ readingStatus: 'finished', progress: [40, 100] });
     });
 
     it('takes what changed on the server once Send only is switched off', async () => {
@@ -677,6 +688,30 @@ describe('BookOrbit bookshelf sync against the store', () => {
       const { location } = config;
       Object.assign(config, { updatedAt: 4000, positionTime: { location, at: 2000 } });
       expect((await sync()).progress).toEqual([150, 200]);
+    });
+
+    it('keeps a page turned here while the server is asked', async () => {
+      server.cards[0]!.readingProgress = 75;
+      server.getProgressTime.mockImplementationOnce(async () => {
+        useLibraryStore.setState({ library: [{ ...shelf(), progress: [90, 200] }] });
+        return 3000;
+      });
+      expect((await sync()).progress).toEqual([90, 200]);
+    });
+
+    it.each([
+      [{ syncBookStates: false }, { readingStatus: 'unread', progress: [150, 200] }],
+      [{ syncProgress: false }, { readingStatus: 'finished', progress: [80, 200] }],
+      [{ strategy: 'send' }, { readingStatus: 'unread', progress: [80, 200] }],
+    ])('follows the settings when they change to %o during a sync', async (patch, expected) => {
+      await sync();
+      setServerStatus('read', 2000);
+      server.cards[0]!.readingProgress = 75;
+      server.getProgressTime.mockImplementationOnce(async () => {
+        setBookOrbit(patch);
+        return 3000;
+      });
+      expect(await sync()).toMatchObject(expected);
     });
 
     // Without a saved config, loading one gives it the current time.
