@@ -2454,6 +2454,8 @@
   "Link Reader": "Pautkan pembaca",
   "Failed to copy the image": "Gagal menyalin imej",
   "Copy Image": "Salin Imej",
+  "Pin Image": "Pin Imej",
+  "Pinned Image": "Imej Dipin",
   "Translators": "Penterjemah",
   "Custom Translators": "Penterjemah Tersuai",
   "Type": "Jenis",
@@ -3275,7 +3277,5 @@
   "Top Edge": "Tepi atas",
   "Bottom Edge": "Tepi bawah",
   "Left Edge": "Tepi kiri",
-  "Right Edge": "Tepi kanan",
-  "Pin Image": "Pin Imej",
-  "Pinned Image": "Imej Dipin"
+  "Right Edge": "Tepi kanan"
 }

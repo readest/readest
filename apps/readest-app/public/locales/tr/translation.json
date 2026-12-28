@@ -2527,6 +2527,8 @@
   "Link Reader": "Okuyucuyu bağla",
   "Failed to copy the image": "Görsel kopyalanamadı",
   "Copy Image": "Görseli Kopyala",
+  "Pin Image": "Görseli Sabitle",
+  "Pinned Image": "Sabitlenmiş Görsel",
   "Translators": "Çevirmenler",
   "Custom Translators": "Özel Çevirmenler",
   "Type": "Tür",
@@ -3359,7 +3361,5 @@
   "Top Edge": "Üst kenar",
   "Bottom Edge": "Alt kenar",
   "Left Edge": "Sol kenar",
-  "Right Edge": "Sağ kenar",
-  "Pin Image": "Görseli Sabitle",
-  "Pinned Image": "Sabitlenmiş Görsel"
+  "Right Edge": "Sağ kenar"
 }

@@ -2784,6 +2784,8 @@
   "Link Reader": "ربط القارئ",
   "Failed to copy the image": "فشل نسخ الصورة",
   "Copy Image": "نسخ الصورة",
+  "Pin Image": "تثبيت الصورة",
+  "Pinned Image": "صورة مثبتة",
   "Translators": "المترجمون",
   "Custom Translators": "مترجمون مخصصون",
   "Type": "النوع",
@@ -3695,7 +3697,5 @@
   "Top Edge": "الحافة العلوية",
   "Bottom Edge": "الحافة السفلية",
   "Left Edge": "الحافة اليسرى",
-  "Right Edge": "الحافة اليمنى",
-  "Pin Image": "تثبيت الصورة",
-  "Pinned Image": "صورة مثبتة"
+  "Right Edge": "الحافة اليمنى"
 }

@@ -2586,6 +2586,8 @@
   "Link Reader": "Vincular leitor",
   "Failed to copy the image": "Falha ao copiar a imagem",
   "Copy Image": "Copiar imagem",
+  "Pin Image": "Fixar imagem",
+  "Pinned Image": "Imagem fixada",
   "Translators": "Tradutores",
   "Custom Translators": "Tradutores personalizados",
   "Type": "Tipo",
@@ -3443,7 +3445,5 @@
   "Top Edge": "Borda superior",
   "Bottom Edge": "Borda inferior",
   "Left Edge": "Borda esquerda",
-  "Right Edge": "Borda direita",
-  "Pin Image": "Fixar imagem",
-  "Pinned Image": "Imagem fixada"
+  "Right Edge": "Borda direita"
 }

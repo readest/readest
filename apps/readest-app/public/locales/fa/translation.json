@@ -2520,6 +2520,8 @@
   "Link Reader": "پیوند دادن کتاب‌خوان",
   "Failed to copy the image": "کپی تصویر ناموفق بود",
   "Copy Image": "کپی تصویر",
+  "Pin Image": "سنجاق کردن تصویر",
+  "Pinned Image": "تصویر سنجاق‌شده",
   "Translators": "مترجم‌ها",
   "Custom Translators": "مترجم‌های سفارشی",
   "Type": "نوع",
@@ -3359,7 +3361,5 @@
   "Top Edge": "لبهٔ بالا",
   "Bottom Edge": "لبهٔ پایین",
   "Left Edge": "لبهٔ چپ",
-  "Right Edge": "لبهٔ راست",
-  "Pin Image": "سنجاق کردن تصویر",
-  "Pinned Image": "تصویر سنجاق‌شده"
+  "Right Edge": "لبهٔ راست"
 }

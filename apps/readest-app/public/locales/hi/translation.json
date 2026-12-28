@@ -2520,6 +2520,8 @@
   "Link Reader": "रीडर लिंक करें",
   "Failed to copy the image": "छवि कॉपी करने में विफल",
   "Copy Image": "छवि कॉपी करें",
+  "Pin Image": "छवि पिन करें",
+  "Pinned Image": "पिन की गई छवि",
   "Translators": "अनुवादक",
   "Custom Translators": "कस्टम अनुवादक",
   "Type": "प्रकार",
@@ -3359,7 +3361,5 @@
   "Top Edge": "ऊपरी किनारा",
   "Bottom Edge": "निचला किनारा",
   "Left Edge": "बायाँ किनारा",
-  "Right Edge": "दायाँ किनारा",
-  "Pin Image": "छवि पिन करें",
-  "Pinned Image": "पिन की गई छवि"
+  "Right Edge": "दायाँ किनारा"
 }

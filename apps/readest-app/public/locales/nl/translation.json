@@ -2520,6 +2520,8 @@
   "Link Reader": "E-reader koppelen",
   "Failed to copy the image": "Kan de afbeelding niet kopiëren",
   "Copy Image": "Afbeelding kopiëren",
+  "Pin Image": "Afbeelding vastmaken",
+  "Pinned Image": "Vastgemaakte afbeelding",
   "Translators": "Vertalers",
   "Custom Translators": "Eigen vertalers",
   "Type": "Type",
@@ -3359,7 +3361,5 @@
   "Top Edge": "Bovenrand",
   "Bottom Edge": "Onderrand",
   "Left Edge": "Linkerrand",
-  "Right Edge": "Rechterrand",
-  "Pin Image": "Afbeelding vastmaken",
-  "Pinned Image": "Vastgemaakte afbeelding"
+  "Right Edge": "Rechterrand"
 }

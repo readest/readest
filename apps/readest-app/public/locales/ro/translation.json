@@ -2586,6 +2586,8 @@
   "Link Reader": "Conectați cititorul",
   "Failed to copy the image": "Copierea imaginii a eșuat",
   "Copy Image": "Copiază imaginea",
+  "Pin Image": "Fixează imaginea",
+  "Pinned Image": "Imagine fixată",
   "Translators": "Traducători",
   "Custom Translators": "Traducători personalizați",
   "Type": "Tip",
@@ -3443,7 +3445,5 @@
   "Top Edge": "Marginea de sus",
   "Bottom Edge": "Marginea de jos",
   "Left Edge": "Marginea din stânga",
-  "Right Edge": "Marginea din dreapta",
-  "Pin Image": "Fixează imaginea",
-  "Pinned Image": "Imagine fixată"
+  "Right Edge": "Marginea din dreapta"
 }

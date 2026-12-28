@@ -2520,6 +2520,8 @@
   "Link Reader": "Reader verknüpfen",
   "Failed to copy the image": "Bild konnte nicht kopiert werden",
   "Copy Image": "Bild kopieren",
+  "Pin Image": "Bild anheften",
+  "Pinned Image": "Angeheftetes Bild",
   "Translators": "Übersetzer",
   "Custom Translators": "Eigene Übersetzer",
   "Type": "Typ",
@@ -3359,7 +3361,5 @@
   "Top Edge": "Obere Kante",
   "Bottom Edge": "Untere Kante",
   "Left Edge": "Linke Kante",
-  "Right Edge": "Rechte Kante",
-  "Pin Image": "Bild anheften",
-  "Pinned Image": "Angeheftetes Bild"
+  "Right Edge": "Rechte Kante"
 }

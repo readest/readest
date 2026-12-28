@@ -2456,6 +2456,8 @@
   "Link Reader": "リーダーをリンク",
   "Failed to copy the image": "画像をコピーできませんでした",
   "Copy Image": "画像をコピー",
+  "Pin Image": "画像をピン留め",
+  "Pinned Image": "ピン留めした画像",
   "Translators": "翻訳サービス",
   "Custom Translators": "カスタム翻訳サービス",
   "Type": "タイプ",
@@ -3277,7 +3279,5 @@
   "Top Edge": "上端",
   "Bottom Edge": "下端",
   "Left Edge": "左端",
-  "Right Edge": "右端",
-  "Pin Image": "画像をピン留め",
-  "Pinned Image": "ピン留めした画像"
+  "Right Edge": "右端"
 }

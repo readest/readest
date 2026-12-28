@@ -2520,6 +2520,8 @@
   "Link Reader": "Länka läsplatta",
   "Failed to copy the image": "Det gick inte att kopiera bilden",
   "Copy Image": "Kopiera bild",
+  "Pin Image": "Fäst bild",
+  "Pinned Image": "Fäst bild",
   "Translators": "Översättare",
   "Custom Translators": "Egna översättare",
   "Type": "Typ",
@@ -3359,7 +3361,5 @@
   "Top Edge": "Överkant",
   "Bottom Edge": "Nederkant",
   "Left Edge": "Vänsterkant",
-  "Right Edge": "Högerkant",
-  "Pin Image": "Fäst bild",
-  "Pinned Image": "Fäst bild"
+  "Right Edge": "Högerkant"
 }

@@ -2652,6 +2652,8 @@
   "Link Reader": "Poveži bralnik",
   "Failed to copy the image": "Slike ni bilo mogoče kopirati",
   "Copy Image": "Kopiraj sliko",
+  "Pin Image": "Pripni sliko",
+  "Pinned Image": "Pripeta slika",
   "Translators": "Prevajalniki",
   "Custom Translators": "Prilagojeni prevajalniki",
   "Type": "Vrsta",
@@ -3527,7 +3529,5 @@
   "Top Edge": "Zgornji rob",
   "Bottom Edge": "Spodnji rob",
   "Left Edge": "Levi rob",
-  "Right Edge": "Desni rob",
-  "Pin Image": "Pripni sliko",
-  "Pinned Image": "Pripeta slika"
+  "Right Edge": "Desni rob"
 }

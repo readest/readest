@@ -2520,6 +2520,8 @@
   "Link Reader": "წამკითხველის დაკავშირება",
   "Failed to copy the image": "სურათის კოპირება ვერ მოხერხდა",
   "Copy Image": "სურათის კოპირება",
+  "Pin Image": "სურათის ჩამაგრება",
+  "Pinned Image": "ჩამაგრებული სურათი",
   "Translators": "მთარგმნელები",
   "Custom Translators": "მორგებული მთარგმნელები",
   "Type": "ტიპი",
@@ -3359,7 +3361,5 @@
   "Top Edge": "ზედა კიდე",
   "Bottom Edge": "ქვედა კიდე",
   "Left Edge": "მარცხენა კიდე",
-  "Right Edge": "მარჯვენა კიდე",
-  "Pin Image": "სურათის ჩამაგრება",
-  "Pinned Image": "ჩამაგრებული სურათი"
+  "Right Edge": "მარჯვენა კიდე"
 }

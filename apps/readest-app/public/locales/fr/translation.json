@@ -2586,6 +2586,8 @@
   "Link Reader": "Associer la liseuse",
   "Failed to copy the image": "Échec de la copie de l'image",
   "Copy Image": "Copier l'image",
+  "Pin Image": "Épingler l'image",
+  "Pinned Image": "Image épinglée",
   "Translators": "Traducteurs",
   "Custom Translators": "Traducteurs personnalisés",
   "Type": "Type",
@@ -3443,7 +3445,5 @@
   "Top Edge": "Bord supérieur",
   "Bottom Edge": "Bord inférieur",
   "Left Edge": "Bord gauche",
-  "Right Edge": "Bord droit",
-  "Pin Image": "Épingler l'image",
-  "Pinned Image": "Image épinglée"
+  "Right Edge": "Bord droit"
 }

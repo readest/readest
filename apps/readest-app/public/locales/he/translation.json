@@ -2586,6 +2586,8 @@
   "Link Reader": "קישור הקורא",
   "Failed to copy the image": "העתקת התמונה נכשלה",
   "Copy Image": "העתקת התמונה",
+  "Pin Image": "הצמדת התמונה",
+  "Pinned Image": "תמונה מוצמדת",
   "Translators": "מתרגמים",
   "Custom Translators": "מתרגמים מותאמים אישית",
   "Type": "סוג",
@@ -3443,7 +3445,5 @@
   "Top Edge": "קצה עליון",
   "Bottom Edge": "קצה תחתון",
   "Left Edge": "קצה שמאלי",
-  "Right Edge": "קצה ימני",
-  "Pin Image": "הצמדת התמונה",
-  "Pinned Image": "תמונה מוצמדת"
+  "Right Edge": "קצה ימני"
 }

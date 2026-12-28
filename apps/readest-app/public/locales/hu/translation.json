@@ -2520,6 +2520,8 @@
   "Link Reader": "Olvasó összekapcsolása",
   "Failed to copy the image": "Nem sikerült másolni a képet",
   "Copy Image": "Kép másolása",
+  "Pin Image": "Kép rögzítése",
+  "Pinned Image": "Rögzített kép",
   "Translators": "Fordítók",
   "Custom Translators": "Egyéni fordítók",
   "Type": "Típus",
@@ -3359,7 +3361,5 @@
   "Top Edge": "Felső szél",
   "Bottom Edge": "Alsó szél",
   "Left Edge": "Bal szél",
-  "Right Edge": "Jobb szél",
-  "Pin Image": "Kép rögzítése",
-  "Pinned Image": "Rögzített kép"
+  "Right Edge": "Jobb szél"
 }

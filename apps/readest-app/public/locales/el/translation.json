@@ -2520,6 +2520,8 @@
   "Link Reader": "Σύνδεση συσκευής",
   "Failed to copy the image": "Αποτυχία αντιγραφής της εικόνας",
   "Copy Image": "Αντιγραφή εικόνας",
+  "Pin Image": "Καρφίτσωμα εικόνας",
+  "Pinned Image": "Καρφιτσωμένη εικόνα",
   "Translators": "Μεταφραστές",
   "Custom Translators": "Προσαρμοσμένοι μεταφραστές",
   "Type": "Τύπος",
@@ -3359,7 +3361,5 @@
   "Top Edge": "Επάνω άκρη",
   "Bottom Edge": "Κάτω άκρη",
   "Left Edge": "Αριστερή άκρη",
-  "Right Edge": "Δεξιά άκρη",
-  "Pin Image": "Καρφίτσωμα εικόνας",
-  "Pinned Image": "Καρφιτσωμένη εικόνα"
+  "Right Edge": "Δεξιά άκρη"
 }

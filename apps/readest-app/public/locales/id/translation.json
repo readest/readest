@@ -2454,6 +2454,8 @@
   "Link Reader": "Tautkan pembaca",
   "Failed to copy the image": "Gagal menyalin gambar",
   "Copy Image": "Salin Gambar",
+  "Pin Image": "Sematkan Gambar",
+  "Pinned Image": "Gambar yang Disematkan",
   "Translators": "Penerjemah",
   "Custom Translators": "Penerjemah Khusus",
   "Type": "Jenis",
@@ -3275,7 +3277,5 @@
   "Top Edge": "Tepi atas",
   "Bottom Edge": "Tepi bawah",
   "Left Edge": "Tepi kiri",
-  "Right Edge": "Tepi kanan",
-  "Pin Image": "Sematkan Gambar",
-  "Pinned Image": "Gambar yang Disematkan"
+  "Right Edge": "Tepi kanan"
 }

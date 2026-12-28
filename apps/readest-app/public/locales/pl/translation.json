@@ -2652,6 +2652,8 @@
   "Link Reader": "Połącz czytnik",
   "Failed to copy the image": "Nie udało się skopiować obrazu",
   "Copy Image": "Kopiuj obraz",
+  "Pin Image": "Przypnij obraz",
+  "Pinned Image": "Przypięty obraz",
   "Translators": "Tłumacze",
   "Custom Translators": "Własni tłumacze",
   "Type": "Typ",
@@ -3527,7 +3529,5 @@
   "Top Edge": "Górna krawędź",
   "Bottom Edge": "Dolna krawędź",
   "Left Edge": "Lewa krawędź",
-  "Right Edge": "Prawa krawędź",
-  "Pin Image": "Przypnij obraz",
-  "Pinned Image": "Przypięty obraz"
+  "Right Edge": "Prawa krawędź"
 }

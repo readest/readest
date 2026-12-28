@@ -2454,6 +2454,8 @@
   "Link Reader": "เชื่อมโยงเครื่องอ่าน",
   "Failed to copy the image": "ไม่สามารถคัดลอกรูปภาพได้",
   "Copy Image": "คัดลอกรูปภาพ",
+  "Pin Image": "ตรึงรูปภาพ",
+  "Pinned Image": "รูปภาพที่ตรึงไว้",
   "Translators": "ตัวแปลภาษา",
   "Custom Translators": "ตัวแปลภาษาแบบกำหนดเอง",
   "Type": "ประเภท",
@@ -3275,7 +3277,5 @@
   "Top Edge": "ขอบบน",
   "Bottom Edge": "ขอบล่าง",
   "Left Edge": "ขอบซ้าย",
-  "Right Edge": "ขอบขวา",
-  "Pin Image": "ตรึงรูปภาพ",
-  "Pinned Image": "รูปภาพที่ตรึงไว้"
+  "Right Edge": "ขอบขวา"
 }
