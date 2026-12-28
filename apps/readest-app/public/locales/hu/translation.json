@@ -3363,5 +3363,7 @@
   "Bottom Edge": "Alsó szél",
   "Left Edge": "Bal szél",
   "Right Edge": "Jobb szél",
-  "Unable to search {{dictionaries}}": "Nem lehet keresni itt: {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Nem lehet keresni itt: {{dictionaries}}",
+  "Advance One Page": "Egy oldallal előre",
+  "Go Back One Page": "Egy oldallal vissza"
 }

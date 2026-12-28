@@ -3447,5 +3447,7 @@
   "Bottom Edge": "Marginea de jos",
   "Left Edge": "Marginea din stânga",
   "Right Edge": "Marginea din dreapta",
-  "Unable to search {{dictionaries}}": "Nu se poate căuta în {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Nu se poate căuta în {{dictionaries}}",
+  "Advance One Page": "Înainte cu o pagină",
+  "Go Back One Page": "Înapoi cu o pagină"
 }

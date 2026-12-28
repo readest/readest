@@ -3531,5 +3531,7 @@
   "Bottom Edge": "Нижній край",
   "Left Edge": "Лівий край",
   "Right Edge": "Правий край",
-  "Unable to search {{dictionaries}}": "Не вдалося виконати пошук у {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Не вдалося виконати пошук у {{dictionaries}}",
+  "Advance One Page": "На одну сторінку вперед",
+  "Go Back One Page": "На одну сторінку назад"
 }

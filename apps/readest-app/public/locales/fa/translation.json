@@ -3363,5 +3363,7 @@
   "Bottom Edge": "لبهٔ پایین",
   "Left Edge": "لبهٔ چپ",
   "Right Edge": "لبهٔ راست",
-  "Unable to search {{dictionaries}}": "جستجو در {{dictionaries}} ممکن نیست"
+  "Unable to search {{dictionaries}}": "جستجو در {{dictionaries}} ممکن نیست",
+  "Advance One Page": "یک صفحه به جلو",
+  "Go Back One Page": "یک صفحه به عقب"
 }

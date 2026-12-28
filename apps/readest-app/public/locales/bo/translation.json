@@ -3279,5 +3279,7 @@
   "Bottom Edge": "འོག་མཐའ།",
   "Left Edge": "གཡོན་མཐའ།",
   "Right Edge": "གཡས་མཐའ།",
-  "Unable to search {{dictionaries}}": "{{dictionaries}} ནང་འཚོལ་བཤེར་བྱེད་མི་ཐུབ།"
+  "Unable to search {{dictionaries}}": "{{dictionaries}} ནང་འཚོལ་བཤེར་བྱེད་མི་ཐུབ།",
+  "Advance One Page": "ཤོག་ངོས་གཅིག་མདུན་དུ།",
+  "Go Back One Page": "ཤོག་ངོས་གཅིག་ཕྱིར་ལོག"
 }

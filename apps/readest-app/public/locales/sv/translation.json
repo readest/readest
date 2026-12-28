@@ -3363,5 +3363,7 @@
   "Bottom Edge": "Nederkant",
   "Left Edge": "Vänsterkant",
   "Right Edge": "Högerkant",
-  "Unable to search {{dictionaries}}": "Det går inte att söka i {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Det går inte att söka i {{dictionaries}}",
+  "Advance One Page": "En sida framåt",
+  "Go Back One Page": "En sida bakåt"
 }

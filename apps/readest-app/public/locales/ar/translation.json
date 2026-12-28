@@ -3699,5 +3699,7 @@
   "Bottom Edge": "الحافة السفلية",
   "Left Edge": "الحافة اليسرى",
   "Right Edge": "الحافة اليمنى",
-  "Unable to search {{dictionaries}}": "تعذّر البحث في {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "تعذّر البحث في {{dictionaries}}",
+  "Advance One Page": "التقدم صفحة واحدة",
+  "Go Back One Page": "الرجوع صفحة واحدة"
 }

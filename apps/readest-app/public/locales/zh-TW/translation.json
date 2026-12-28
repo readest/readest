@@ -3279,5 +3279,7 @@
   "Bottom Edge": "下邊緣",
   "Left Edge": "左邊緣",
   "Right Edge": "右邊緣",
-  "Unable to search {{dictionaries}}": "無法在 {{dictionaries}} 中查詢"
+  "Unable to search {{dictionaries}}": "無法在 {{dictionaries}} 中查詢",
+  "Advance One Page": "前進一頁（單頁）",
+  "Go Back One Page": "後退一頁（單頁）"
 }

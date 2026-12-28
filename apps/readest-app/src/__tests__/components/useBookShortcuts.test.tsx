@@ -337,6 +337,59 @@ describe('useBookShortcuts', () => {
     expect(mockView.prev).toHaveBeenCalledWith(600, { discrete: true });
   });
 
+  it('turns by one page where the renderer can, and a page elsewhere (#9705)', () => {
+    vi.spyOn(eventDispatcher, 'dispatchSync').mockReturnValue(false);
+    render(<Harness />);
+    const press = () => {
+      shortcutState.actions?.['onGoNextOnePage']?.();
+      shortcutState.actions?.['onGoPrevOnePage']?.();
+    };
+    // A pedal key moved here from Next Page has to turn a reflowable book too.
+    press();
+    expect(mockView.next).toHaveBeenCalledWith(72, { discrete: true });
+    expect(mockView.prev).toHaveBeenCalledWith(72, { discrete: true });
+
+    const turnOnePage = vi.fn();
+    Object.assign(mockView.renderer, { turnOnePage });
+    try {
+      press();
+      expect(turnOnePage.mock.calls).toEqual([[true], [false]]);
+      expect(mockView.next).toHaveBeenCalledTimes(1);
+
+      mockView.renderer.scrolled = true;
+      press();
+      expect(turnOnePage).toHaveBeenCalledTimes(2);
+      expect(mockView.next).toHaveBeenLastCalledWith(600, { discrete: true });
+      expect(mockView.prev).toHaveBeenLastCalledWith(600, { discrete: true });
+    } finally {
+      Reflect.deleteProperty(mockView.renderer, 'turnOnePage');
+    }
+  });
+
+  it('offers Shift+Left/Right to the one-page turn before the page turn (#9705)', () => {
+    render(<Harness />);
+    const order = Object.keys(shortcutState.actions!);
+    expect(order.indexOf('onAdjustTextSelection')).toBeLessThan(order.indexOf('onGoNextOnePage'));
+    expect(order.indexOf('onGoNextOnePage')).toBeLessThan(order.indexOf('onGoNext'));
+    expect(order.indexOf('onGoPrevOnePage')).toBeLessThan(order.indexOf('onGoPrev'));
+  });
+
+  it('moves the reading ruler rather than the page on a one-page turn (#9705)', () => {
+    const turnOnePage = vi.fn();
+    Object.assign(mockView.renderer, { turnOnePage });
+    const dispatchSpy = vi
+      .spyOn(eventDispatcher, 'dispatchSync')
+      .mockImplementation((name) => name === 'reading-ruler-move');
+    try {
+      render(<Harness />);
+      shortcutState.actions?.['onGoNextOnePage']?.();
+      expect(dispatchSpy).toHaveBeenCalledWith('reading-ruler-move', expect.anything());
+      expect(turnOnePage).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(mockView.renderer, 'turnOnePage');
+    }
+  });
+
   it('jumps to the start of the book on Home, ignoring the reading ruler (#5660)', () => {
     vi.spyOn(eventDispatcher, 'dispatchSync').mockReturnValue(true);
 

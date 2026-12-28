@@ -3363,5 +3363,7 @@
   "Bottom Edge": "ქვედა კიდე",
   "Left Edge": "მარცხენა კიდე",
   "Right Edge": "მარჯვენა კიდე",
-  "Unable to search {{dictionaries}}": "ძიება ვერ მოხერხდა: {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "ძიება ვერ მოხერხდა: {{dictionaries}}",
+  "Advance One Page": "ერთი გვერდით წინ",
+  "Go Back One Page": "ერთი გვერდით უკან"
 }

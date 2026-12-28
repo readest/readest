@@ -3447,5 +3447,7 @@
   "Bottom Edge": "קצה תחתון",
   "Left Edge": "קצה שמאלי",
   "Right Edge": "קצה ימני",
-  "Unable to search {{dictionaries}}": "לא ניתן לחפש ב־{{dictionaries}}"
+  "Unable to search {{dictionaries}}": "לא ניתן לחפש ב־{{dictionaries}}",
+  "Advance One Page": "עמוד אחד קדימה",
+  "Go Back One Page": "עמוד אחד אחורה"
 }

@@ -3363,5 +3363,7 @@
   "Bottom Edge": "Κάτω άκρη",
   "Left Edge": "Αριστερή άκρη",
   "Right Edge": "Δεξιά άκρη",
-  "Unable to search {{dictionaries}}": "Δεν είναι δυνατή η αναζήτηση στο {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Δεν είναι δυνατή η αναζήτηση στο {{dictionaries}}",
+  "Advance One Page": "Μία σελίδα μπροστά",
+  "Go Back One Page": "Μία σελίδα πίσω"
 }

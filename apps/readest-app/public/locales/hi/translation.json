@@ -3363,5 +3363,7 @@
   "Bottom Edge": "निचला किनारा",
   "Left Edge": "बायाँ किनारा",
   "Right Edge": "दायाँ किनारा",
-  "Unable to search {{dictionaries}}": "{{dictionaries}} में खोजा नहीं जा सका"
+  "Unable to search {{dictionaries}}": "{{dictionaries}} में खोजा नहीं जा सका",
+  "Advance One Page": "एक पृष्ठ आगे",
+  "Go Back One Page": "एक पृष्ठ पीछे"
 }

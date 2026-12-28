@@ -3281,5 +3281,7 @@
   "Bottom Edge": "下端",
   "Left Edge": "左端",
   "Right Edge": "右端",
-  "Unable to search {{dictionaries}}": "{{dictionaries}}を検索できません"
+  "Unable to search {{dictionaries}}": "{{dictionaries}}を検索できません",
+  "Advance One Page": "1ページだけ進む",
+  "Go Back One Page": "1ページだけ戻る"
 }

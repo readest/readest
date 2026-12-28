@@ -3363,5 +3363,7 @@
   "Bottom Edge": "Onderrand",
   "Left Edge": "Linkerrand",
   "Right Edge": "Rechterrand",
-  "Unable to search {{dictionaries}}": "Kan niet zoeken in {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Kan niet zoeken in {{dictionaries}}",
+  "Advance One Page": "Eén pagina vooruit",
+  "Go Back One Page": "Eén pagina terug"
 }

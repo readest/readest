@@ -3363,5 +3363,7 @@
   "Bottom Edge": "පහළ දාරය",
   "Left Edge": "වම් දාරය",
   "Right Edge": "දකුණු දාරය",
-  "Unable to search {{dictionaries}}": "{{dictionaries}} හි සෙවිය නොහැක"
+  "Unable to search {{dictionaries}}": "{{dictionaries}} හි සෙවිය නොහැක",
+  "Advance One Page": "පිටුවක් ඉදිරියට",
+  "Go Back One Page": "පිටුවක් ආපසු"
 }

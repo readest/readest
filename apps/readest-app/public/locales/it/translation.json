@@ -3447,5 +3447,7 @@
   "Bottom Edge": "Bordo inferiore",
   "Left Edge": "Bordo sinistro",
   "Right Edge": "Bordo destro",
-  "Unable to search {{dictionaries}}": "Impossibile cercare in {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Impossibile cercare in {{dictionaries}}",
+  "Advance One Page": "Avanza di una pagina",
+  "Go Back One Page": "Indietro di una pagina"
 }

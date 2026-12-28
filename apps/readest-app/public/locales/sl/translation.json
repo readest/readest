@@ -3531,5 +3531,7 @@
   "Bottom Edge": "Spodnji rob",
   "Left Edge": "Levi rob",
   "Right Edge": "Desni rob",
-  "Unable to search {{dictionaries}}": "Iskanje ni mogoče: {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Iskanje ni mogoče: {{dictionaries}}",
+  "Advance One Page": "Eno stran naprej",
+  "Go Back One Page": "Eno stran nazaj"
 }

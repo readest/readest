@@ -3531,5 +3531,7 @@
   "Bottom Edge": "Dolna krawędź",
   "Left Edge": "Lewa krawędź",
   "Right Edge": "Prawa krawędź",
-  "Unable to search {{dictionaries}}": "Nie można wyszukać w: {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Nie można wyszukać w: {{dictionaries}}",
+  "Advance One Page": "Jedna strona do przodu",
+  "Go Back One Page": "Jedna strona wstecz"
 }

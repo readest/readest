@@ -376,6 +376,40 @@ describe('Default bindings that always fire', () => {
   });
 });
 
+describe('One-page turn bindings (#9705)', () => {
+  it('shares Shift+Left/Right with Previous and Next Page, which get them when it declines', async () => {
+    const shortcuts = await getDefaults();
+    expect(shortcuts.onGoNextOnePage.keys).toEqual(['shift+ArrowRight']);
+    expect(shortcuts.onGoPrevOnePage.keys).toEqual(['shift+ArrowLeft']);
+    expect(shortcuts.onGoNext.keys).toContain('shift+ArrowRight');
+    expect(shortcuts.onGoPrev.keys).toContain('shift+ArrowLeft');
+  });
+
+  it('leaves a key the user gave to another action before these existed', async () => {
+    const mod = await getModule();
+    localStorage.setItem(
+      'customShortcuts',
+      JSON.stringify({
+        onZoomIn: ['ctrl+=', 'shift+ArrowRight'],
+        onGoNext: ['shift+ArrowDown', 'PageDown'],
+      }),
+    );
+    const shortcuts = mod.loadShortcuts();
+    expect(shortcuts.onZoomIn.keys).toContain('shift+ArrowRight');
+    expect(shortcuts.onGoNextOnePage.keys).toEqual([]);
+    expect(shortcuts.onGoPrevOnePage.keys).toEqual(['shift+ArrowLeft']);
+  });
+
+  it('keeps a default shared with a customized action', async () => {
+    const mod = await getModule();
+    localStorage.setItem(
+      'customShortcuts',
+      JSON.stringify({ onGoNext: ['shift+ArrowRight', 'PageDown', 'x'] }),
+    );
+    expect(mod.loadShortcuts().onGoNextOnePage.keys).toEqual(['shift+ArrowRight']);
+  });
+});
+
 describe('macOS command bindings', () => {
   it('offers a cmd variant wherever a ctrl-only binding would be shown on Mac', async () => {
     const { filterPlatformKeys } = await import('../../utils/shortcutKeys');

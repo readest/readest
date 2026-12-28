@@ -3363,5 +3363,7 @@
   "Bottom Edge": "Alt kenar",
   "Left Edge": "Sol kenar",
   "Right Edge": "Sağ kenar",
-  "Unable to search {{dictionaries}}": "Arama yapılamadı: {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Arama yapılamadı: {{dictionaries}}",
+  "Advance One Page": "Bir sayfa ileri",
+  "Go Back One Page": "Bir sayfa geri"
 }

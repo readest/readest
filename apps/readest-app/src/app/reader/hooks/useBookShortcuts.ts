@@ -312,6 +312,15 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     }
   };
 
+  // One page of a two-page view (#9705). It turns the page anywhere else, so a
+  // key moved here from Next Page, such as a pedal's, works in every book.
+  const turnOnePage = (forward: boolean) => {
+    const view = getView(sideBarBookKey);
+    if (!view?.renderer.turnOnePage || view.renderer.scrolled) return forward ? goNext() : goPrev();
+    if (moveReadingRuler(forward ? 'down' : 'up')) return;
+    if (!isTurnTaken(view, forward)) view.renderer.turnOnePage(forward);
+  };
+
   // Home / End (#5660). The view is registered in the store before its opening
   // navigation runs, so a jump fired in that window is discarded by it anyway —
   // after needlessly paging in the far end of the book. Wait for `inited`.
@@ -683,6 +692,9 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
       onGoRight: goRight,
       onGoUp: goUp,
       onGoDown: goDown,
+      // Ahead of Previous and Next Page, which share its keys (#9705).
+      onGoNextOnePage: () => turnOnePage(true),
+      onGoPrevOnePage: () => turnOnePage(false),
       onGoPrev: goPrev,
       onGoNext: goNext,
       onGoHalfPageDown: goHalfPageDown,

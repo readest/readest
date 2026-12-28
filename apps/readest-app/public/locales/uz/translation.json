@@ -3363,5 +3363,7 @@
   "Bottom Edge": "Pastki chet",
   "Left Edge": "Chap chet",
   "Right Edge": "Oʻng chet",
-  "Unable to search {{dictionaries}}": "Qidirib bo‘lmadi: {{dictionaries}}"
+  "Unable to search {{dictionaries}}": "Qidirib bo‘lmadi: {{dictionaries}}",
+  "Advance One Page": "Bir sahifa oldinga",
+  "Go Back One Page": "Bir sahifa orqaga"
 }
