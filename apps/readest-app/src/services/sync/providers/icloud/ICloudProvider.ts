@@ -137,25 +137,12 @@ export const createICloudProvider = (documentsPath: string): FileSyncProvider =>
           // Our own temp strays, .DS_Store, and other hidden junk are not
           // sync content. Placeholders are the one dot-name we surface.
           if (!isPlaceholder && name.startsWith('.')) continue;
-          const entryPath = `${path === '/' ? '' : path}/${name}`;
-          let size: number | undefined;
-          let lastModified: string | undefined;
-          if (!isPlaceholder) {
-            try {
-              const s = await stat(abs(entryPath));
-              size = entry.isDirectory ? undefined : (s.size ?? undefined);
-              lastModified = s.mtime ? new Date(s.mtime).toISOString() : undefined;
-            } catch {
-              // Raced deletion or eviction between readDir and stat: keep
-              // the bare entry, metadata stays optional.
-            }
-          }
+          // No size or date: nothing reads them from a listing, and asking for
+          // them takes a stat per entry, on the main thread on iOS (#9862).
           out.push({
             name,
-            path: entryPath,
+            path: `${path === '/' ? '' : path}/${name}`,
             isDirectory: !!entry.isDirectory,
-            size,
-            lastModified,
           });
         }
         return out;
