@@ -174,3 +174,70 @@ describe('FontDropdown Override Book Font entry', () => {
     expect(visible(menu)).toBe(true);
   });
 });
+
+describe('FontDropdown in a scrolling panel', () => {
+  // The button sits `above` px below the top of a panel `height` px tall, as in
+  // the settings dialog, whose header hides whatever sticks out of the panel.
+  const openMenu = async (above: number, height: number) => {
+    render(
+      <div data-testid='panel' style={{ marginTop: 60, height, overflowY: 'auto' }}>
+        <div style={{ paddingTop: above, paddingLeft: 400, height: 2000 }}>
+          <FontDropdown
+            family='serif'
+            selected='Font 1'
+            options={Array.from({ length: 10 }, (_, i) => ({ option: `Font ${i + 1}` }))}
+            moreOptions={Array.from({ length: 10 }, (_, i) => ({ option: `System ${i + 1}` }))}
+            onSelect={() => {}}
+            onGetFontFamily={(option) => option}
+            override={{ checked: false, disabled: false, onToggle: () => {} }}
+          />
+        </div>
+      </div>,
+    );
+    const button = document.querySelector('button.btn')!;
+    await page.elementLocator(button).click();
+    const [menu, subMenu] = document.querySelectorAll<HTMLElement>('.dropdown-content');
+    return {
+      menu: menu!,
+      subMenu: subMenu!,
+      button: button.getBoundingClientRect(),
+      panel: document.querySelector('[data-testid=panel]')!.getBoundingClientRect(),
+    };
+  };
+
+  const expectInside = (el: HTMLElement, panel: DOMRect) => {
+    const rect = el.getBoundingClientRect();
+    expect(rect.top).toBeGreaterThanOrEqual(panel.top);
+    expect(rect.bottom).toBeLessThanOrEqual(panel.bottom);
+  };
+
+  it.each([
+    { where: 'above a button near the bottom', above: 440, height: 520 },
+    { where: 'below a button near the top', above: 40, height: 520 },
+    { where: 'over a button with room on neither side', above: 200, height: 460 },
+    { where: 'with a shorter list in a low panel', above: 100, height: 300 },
+  ])('opens $where', async ({ where, above, height }) => {
+    const { menu, subMenu, button, panel } = await openMenu(above, height);
+    expectInside(menu, panel);
+    const rect = menu.getBoundingClientRect();
+    if (where.startsWith('above')) expect(rect.bottom).toBeLessThanOrEqual(button.top);
+    if (where.startsWith('below')) expect(rect.top).toBeGreaterThanOrEqual(button.bottom);
+    // Only a panel too low for the whole menu costs it any fonts.
+    const list = document.querySelector('[role="option"]')!.parentElement!.parentElement!;
+    if (height > 300) expect(list.clientHeight).toBe(280);
+    // Newly added fonts come first, under the search field.
+    expectInside(document.querySelector<HTMLElement>('input[type="search"]')!, panel);
+    expectInside(document.querySelector<HTMLElement>('[aria-label="Font 1"]')!, panel);
+
+    await page.getByText('System Fonts').click();
+    expect(visible(subMenu)).toBe(true);
+    expectInside(subMenu, panel);
+  });
+
+  it('stays inside while a search is typed', async () => {
+    const { menu, panel } = await openMenu(200, 460);
+    await page.getByRole('searchbox').fill('font');
+    expect(document.querySelectorAll('[role="option"]').length).toBeGreaterThan(0);
+    expectInside(menu, panel);
+  });
+});
