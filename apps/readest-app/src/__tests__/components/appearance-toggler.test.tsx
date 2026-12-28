@@ -161,38 +161,33 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
     expect(document.activeElement).toBe(appearanceButton());
   });
 
-  it('steps the font size, line spacing and page margin', () => {
+  it('sets the font size, line spacing and page margin', () => {
     open();
-    const step = (name: string, button: string) =>
-      fireEvent.click(
-        within(screen.getByRole('group', { name })).getByRole('button', { name: button }),
-      );
-    step('Font Size', 'Increase');
-    step('Line Spacing', 'Decrease');
-    step('Page Margin', 'Increase');
+    const drag = (name: string, value: number) =>
+      fireEvent.change(screen.getByRole('slider', { name }), { target: { value } });
+    drag('Font Size', 30);
+    drag('Line Spacing', 8);
+    drag('Page Margin', 10);
     expect(saved()).toEqual([
-      ['defaultFontSize', 17],
-      ['lineHeight', 1.3],
-      ['gapPercent', 6],
+      ['defaultFontSize', 30],
+      ['lineHeight', 0.8],
+      ['gapPercent', 10],
     ]);
+  });
+
+  it('says the values as the settings have them', () => {
+    open();
+    const said = ['Font Size', 'Line Spacing', 'Page Margin'].map((name) =>
+      screen.getByRole('slider', { name }).getAttribute('aria-valuetext'),
+    );
+    expect(said).toEqual(['16', '1.4', '5%']);
   });
 
   it('does not shrink a font size set above the range in Settings', () => {
     reader.viewSettings['defaultFontSize'] = 60;
     open();
-    const group = within(screen.getByRole('group', { name: 'Font Size' }));
-    fireEvent.click(group.getByRole('button', { name: 'Increase' }));
-    expect(saved()).toEqual([]);
-    fireEvent.click(group.getByRole('button', { name: 'Decrease' }));
-    expect(saved()).toEqual([['defaultFontSize', 59]]);
-  });
-
-  it('does not step below a minimum font size between two steps', () => {
-    Object.assign(reader.viewSettings, { minimumFontSize: 8.5, defaultFontSize: 9 });
-    open();
-    const group = within(screen.getByRole('group', { name: 'Font Size' }));
-    fireEvent.click(group.getByRole('button', { name: 'Decrease' }));
-    expect(saved()).toEqual([['defaultFontSize', 8.5]]);
+    const slider = screen.getByRole<HTMLInputElement>('slider', { name: 'Font Size' });
+    expect([slider.value, slider.getAttribute('aria-valuetext')]).toEqual(['60', '60']);
   });
 
   // The category saved after a slow save would undo a font picked meanwhile.
@@ -253,7 +248,7 @@ describe('Appearance button in the reader toolbar (#5296)', () => {
     reader.isFixedLayout = true;
     open();
     expect(screen.getByRole('radio', { name: 'Sepia' })).toBeTruthy();
-    expect(screen.queryByRole('group', { name: 'Font Size' })).toBeNull();
+    expect(screen.queryByRole('slider', { name: 'Font Size' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Font' })).toBeNull();
   });
 

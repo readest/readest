@@ -1,7 +1,7 @@
 import type { SelectedFile } from '@/hooks/useFileSelector';
 import type { DatabaseService } from '@/types/database';
 import type { AppService, DictionaryImportProgressHandler } from '@/types/system';
-import type { ClosableFile } from '@/utils/file';
+import { releasePickedFile } from '@/utils/file';
 import { uniqueId } from '@/utils/misc';
 import { getFilename } from '@/utils/path';
 import { v4 as uuidv4 } from 'uuid';
@@ -88,11 +88,6 @@ const readSelectedFile = async (host: PluginImportHost, source: SelectedFile): P
   if (source.file) return source.file;
   if (source.path) return host.openFile(source.path, 'None');
   throw new Error('Selected dictionary source has no file or path');
-};
-
-const closeFile = async (file: File): Promise<void> => {
-  const closable = file as ClosableFile;
-  await closable.close?.();
 };
 
 const createDictionaryRecord = (
@@ -303,7 +298,7 @@ const importOne = async (
     if (lease) await controlStore.releaseLease(lease).catch(() => undefined);
     sourceBroker.revoke(sourceHandle);
     runtime.close();
-    await closeFile(file);
+    await releasePickedFile(file);
   }
 };
 

@@ -444,6 +444,29 @@ open class NativePaperTurnTest {
         }
     }
 
+    @Test fun aFirstTouchMovesTheEdgeAsFarAsTheFingerWhereItWentDown() {
+        Harness().use { f ->
+            // The leaf's front ends and its back starts where the finger is.
+            fun edgeAt(distance: Float): Boolean {
+                val x = ((1 - distance) * w).toInt(); val y = (h * 0.7f).toInt()
+                val deadline = SystemClock.uptimeMillis() + 2000
+                while (SystemClock.uptimeMillis() < deadline) {
+                    if (absColor(f.nativePixel(x - 12, y), Color.RED) < 30 && absColor(f.nativePixel(x + 12, y), Color.RED) in 31..100) return true
+                    Thread.sleep(16)
+                }
+                return false
+            }
+            f.capture("red"); f.command("cover") { key = "red" }
+            f.color("lime"); f.capture("green"); f.color("red")
+            f.command("start") { key = "red"; destination = "green"; progress = 0.3f; grabY = 0.4f; row = 0.7f }
+            assertTrue("The edge starts at the finger", edgeAt(0.3f))
+            f.command("move") { progress = 0.5f; grabY = 0.35f; row = 0.7f }
+            assertTrue("The edge follows the finger", edgeAt(0.5f))
+            f.command("animate") { commit = true; progress = 0.5f }
+            f.color("lime"); f.command("finish")
+        }
+    }
+
     @Test fun aQueuedCompletionCannotSkipTheNextVisibleAnimation() {
         Harness().use { f ->
             f.capture("red"); f.command("cover") { key = "red" }
@@ -453,15 +476,17 @@ open class NativePaperTurnTest {
             val done = CountDownLatch(1)
             val error = AtomicReference<String>()
             instrumentation.runOnMainSync {
+                val progress = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
+                val visible = progress.getFloat(f.paper)
+                assertTrue("The leaf is on its way at $visible", visible in 0.1f..0.9f)
                 f.paper.command(f.args("animate") { commit = true }) { _, message ->
                     error.set(message); done.countDown()
                 }
                 val animation = NativePaperTurn::class.java.getDeclaredField("animation").apply { isAccessible = true }
                 assertNotNull("A quick following gesture must leave a visible settling animation", animation.get(f.paper))
                 f.paper.command(f.args("complete")) { _, _ -> }
-                val progress = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
                 assertEquals("Repeated input must not snap the leaf straight to its final pose",
-                    0.2f, progress.getFloat(f.paper), 0.001f)
+                    visible, progress.getFloat(f.paper), 0.001f)
             }
             assertTrue(done.await(4, TimeUnit.SECONDS)); assertNull(error.get())
             f.awaitNativeColor(Color.GREEN)
@@ -588,17 +613,20 @@ open class NativePaperTurnTest {
             f.command("move") { progress = 0.4f }
             val done = CountDownLatch(1)
             val error = AtomicReference<String>()
+            var visible = -1f
             var startProgress = -1f
             instrumentation.runOnMainSync {
+                val field = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
+                visible = field.getFloat(f.paper)
                 f.paper.command(f.args("animate") { commit = true; progress = 1f }) { _, message ->
                     error.set(message); done.countDown()
                 }
-                val field = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
                 startProgress = field.getFloat(f.paper)
             }
             assertTrue(done.await(4, TimeUnit.SECONDS)); assertNull(error.get())
             f.awaitNativeColor(Color.GREEN)
-            assertEquals("Settlement starts at the visible leaf, not the queued 100% release", 0.4f, startProgress, 0.001f)
+            assertTrue("The leaf is on its way at $visible", visible in 0.1f..0.9f)
+            assertEquals("Settlement starts at the visible leaf, not the queued 100% release", visible, startProgress, 0.001f)
             f.color("lime"); f.command("finish")
         }
     }

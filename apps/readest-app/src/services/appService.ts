@@ -256,8 +256,13 @@ export abstract class BaseAppService implements AppService {
     return prefix ? `${prefix}/${path}` : path;
   }
 
-  async readDirectory(path: string, base: BaseDir, extensions?: string[]): Promise<FileItem[]> {
-    return await this.fs.readDir(path, base, extensions);
+  async readDirectory(
+    path: string,
+    base: BaseDir,
+    extensions?: string[],
+    followLinks?: boolean,
+  ): Promise<FileItem[]> {
+    return await this.fs.readDir(path, base, extensions, followLinks);
   }
 
   async exists(path: string, base: BaseDir): Promise<boolean> {

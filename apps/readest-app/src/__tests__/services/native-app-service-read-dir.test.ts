@@ -49,6 +49,25 @@ test('lists a folder of the app in one call', async () => {
   expect(stat).not.toHaveBeenCalled();
 });
 
+test('follows links only when asked, and says where they lead', async () => {
+  const target = '/nix/store/abc/Sans.ttf';
+  invoke.mockResolvedValue([
+    { path: '/Fonts/Sans.ttf', size: 7, target },
+    { path: '/Fonts/Own.ttf', size: 8 },
+  ]);
+
+  expect(await nativeFileSystem.readDir('/Fonts', 'None', ['ttf'], true)).toEqual([
+    { path: 'Sans.ttf', size: 7, target },
+    { path: 'Own.ttf', size: 8 },
+  ]);
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('read_dir', {
+    path: '/Fonts',
+    recursive: true,
+    extensions: ['ttf'],
+    followLinks: true,
+  });
+});
+
 test('lists the root of a base directory', async () => {
   invoke.mockResolvedValue([
     {

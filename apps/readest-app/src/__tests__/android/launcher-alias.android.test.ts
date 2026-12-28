@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adbShell } from './helpers/adb';
-import { APP_PKG, detectAndroidEnv, waitFor } from './helpers/reader';
+import {
+  ALIASES,
+  type Alias,
+  APP_PKG,
+  component,
+  detectAndroidEnv,
+  enabledAlias,
+  waitFor,
+} from './helpers/reader';
 
 // The launcher starts Readest through an activity alias, and an e-ink reader
 // switches to the alias with the monochrome icon (#9721). Android closes a task
@@ -10,19 +18,6 @@ import { APP_PKG, detectAndroidEnv, waitFor } from './helpers/reader';
 //
 // Which icon the device wants doesn't matter here: enable the other one, launch
 // through it, and the app has to switch back on its way out.
-
-const ALIASES = ['LauncherDefault', 'LauncherEink'] as const;
-type Alias = (typeof ALIASES)[number];
-
-const component = (alias: Alias) => `${APP_PKG}/.${alias}`;
-
-const enabledAlias = async (): Promise<Alias | undefined> => {
-  const resolved = await adbShell(
-    `cmd package resolve-activity --brief -a android.intent.action.MAIN ` +
-      `-c android.intent.category.LAUNCHER ${APP_PKG}`,
-  );
-  return ALIASES.find((alias) => resolved.includes(component(alias)));
-};
 
 const launch = (alias: Alias) =>
   adbShell(

@@ -522,7 +522,6 @@ const TOCView: React.FC<{
                     depth={row.depth}
                     pages={row.pages}
                     columns={thumbnailsPerRow}
-                    comic={comic}
                     currentPage={currentPage}
                     onPageClick={handlePageClick}
                   />

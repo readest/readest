@@ -875,6 +875,45 @@ describe('Android native page-turn pipeline', () => {
     }
   });
 
+  it('says where the finger went down, which native has not seen for a first touch', async () => {
+    const f = fixture();
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation(async (args) => ({ ...(await baseCall(args)), touchTracked: false }));
+    const sent = (op: string) => f.call.mock.calls.findLast(([args]) => args.op === op)?.[0];
+    try {
+      const dragging = f.controller.beginDrag(true, false, 'curl');
+      f.controller.moveDrag(0.1, 0.5, 0.7);
+      expect(await dragging).toBe(true);
+      expect(sent('start')).toMatchObject({ progress: 0.1, row: 0.7 });
+      f.controller.moveDrag(0.3, 0.55, 0.7);
+      await vi.waitFor(() => expect(sent('move')).toMatchObject({ progress: 0.3, row: 0.7 }));
+      await f.controller.endDrag(false);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  it('repeats where the finger went down when it moved while the turn was starting', async () => {
+    const f = fixture();
+    let releaseStart!: (result: NativePaperResult) => void;
+    const baseCall = f.call.getMockImplementation()!;
+    f.call.mockImplementation((args) =>
+      args.op === 'start' ? new Promise((resolve) => (releaseStart = resolve)) : baseCall(args),
+    );
+    const sent = (op: string) => f.call.mock.calls.findLast(([args]) => args.op === op)?.[0];
+    try {
+      const dragging = f.controller.beginDrag(true, false, 'curl');
+      await vi.waitFor(() => expect(sent('start')).toBeDefined());
+      f.controller.moveDrag(0.35, 0.5, 0.2);
+      releaseStart({ ready: true, touchTracked: false });
+      expect(await dragging).toBe(true);
+      await vi.waitFor(() => expect(sent('move')).toMatchObject({ progress: 0.35, row: 0.2 }));
+      await f.controller.endDrag(false);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
   it('does not freeze the host when start resolves after dispose', async () => {
     const f = fixture();
     let releaseStart!: (result: NativePaperResult) => void;

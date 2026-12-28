@@ -3537,5 +3537,7 @@
   "Right Edge": "Правый край",
   "Unable to search {{dictionaries}}": "Не удалось выполнить поиск: {{dictionaries}}",
   "Advance One Page": "На одну страницу вперёд",
-  "Go Back One Page": "На одну страницу назад"
+  "Go Back One Page": "На одну страницу назад",
+  "Pen": "Перо",
+  "Marker": "Маркер"
 }

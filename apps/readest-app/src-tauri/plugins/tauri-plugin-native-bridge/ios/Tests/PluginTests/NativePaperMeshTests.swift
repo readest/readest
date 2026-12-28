@@ -55,6 +55,55 @@ final class NativePaperMeshTests: XCTestCase {
     }
   }
 
+  func testAFingerFarUpOrDownThePageKeepsTheFreeEdge() {
+    let mesh = NativePaperMesh()
+    for (w, h, columns) in [(390, 844, 1), (844, 390, 2), (820, 1180, 1), (1180, 820, 2)] {
+      for forward in [true, false] where forward || columns == 2 {
+        for row in [0.5, 0.6, 0.7] {
+          for drift in [-0.45, -0.3, 0.3] {
+            for distance in [0.02, 0.05, 0.1, 0.2, 0.35, 0.5, 0.7, 0.9] {
+              let pose = mesh.following(
+                Double(w), Double(h), distance, 0.5 + drift, row, forward, columns)
+              mesh.build(
+                w, h, forward ? pose.progress : 1 - pose.progress, pose.grabY, false, columns)
+              let edge = shownAt(mesh, Double(w), Double(h), row, false)
+              // The whole edge has been lifted off this height.
+              if edge == -Double.infinity { continue }
+              XCTAssertEqual(
+                forward ? 1 - edge : edge, distance, accuracy: 0.01,
+                "\(w)x\(h), forward=\(forward), row \(row), drift \(drift), finger \(distance)")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  func testAFingerFarUpThePageBringsASinglePageBackByItsOutline() {
+    let mesh = NativePaperMesh()
+    let pose = mesh.following(1180, 820, 0.7, 0.05, 0.93, false, 1)
+    mesh.build(1180, 820, 1 - pose.progress, pose.grabY, false, 1)
+    XCTAssertEqual(shownAt(mesh, 1180, 820, 0.93, true), 0.7, accuracy: 0.006)
+  }
+
+  func testALeafDoesNotJumpWhenItsEdgeLeavesTheHeightOfTheFinger() {
+    let mesh = NativePaperMesh()
+    for (w, h) in [(844.0, 390.0), (1180.0, 820.0)] {
+      for forward in [true, false] {
+        for drift in [-0.9, -0.6, -0.4] {
+          var previous = mesh.following(w, h, 0.05, 0.5 + drift, 0.95, forward, 2).progress
+          for distance in stride(from: 0.054, to: 1, by: 0.004) {
+            let progress = mesh.following(w, h, distance, 0.5 + drift, 0.95, forward, 2).progress
+            XCTAssertEqual(
+              progress, previous, accuracy: 0.03,
+              "\(w)x\(h), forward=\(forward), drift \(drift), finger \(distance)")
+            previous = progress
+          }
+        }
+      }
+    }
+  }
+
   func testALeafLiesFlatWithTheFingerBackWhereItStarted() {
     let mesh = NativePaperMesh()
     XCTAssertEqual(mesh.following(390, 844, 0, 0.5, 0.7, true, 1).progress, 0)

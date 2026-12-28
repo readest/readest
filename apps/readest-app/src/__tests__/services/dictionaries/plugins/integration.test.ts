@@ -420,19 +420,22 @@ describe('bundled dictionary plugin integration', () => {
       createWorker: () => new LoopbackWorker(),
     };
     let build = 0;
+    // Deletes the copy in the cache, when the pick was read from one (#9889).
+    const discarded: string[] = [];
+    const picks = [await createDictionary(), await createInvalidDictionary()].map((file) => ({
+      file: Object.assign(file, {
+        discardTemporaryCopy: async () => void discarded.push(file.name),
+      }),
+    }));
 
-    const result = await importPluginDictionaries(
-      host,
-      [{ file: await createDictionary() }, { file: await createInvalidDictionary() }],
-      [],
-      {
-        resolvePlugin: () => plugin,
-        controlStore,
-        createBuildId: () => `build-${++build}`,
-        isWorkerSupported: () => true,
-      },
-    );
+    const result = await importPluginDictionaries(host, picks, [], {
+      resolvePlugin: () => plugin,
+      controlStore,
+      createBuildId: () => `build-${++build}`,
+      isWorkerSupported: () => true,
+    });
 
+    expect(discarded).toEqual(picks.map(({ file }) => file.name));
     expect(result.imported).toHaveLength(1);
     expect(result).toMatchObject({
       failures: [

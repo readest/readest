@@ -19,6 +19,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { flushSettingsPublish } from '@/services/sync/replicaSettingsSync';
 import { broadcastGlobalSettings } from '@/utils/settingsSync';
 import { getDirFromLanguage } from '@/utils/rtl';
+import { releasePickedFile } from '@/utils/file';
 import Dialog from '@/components/Dialog';
 
 export const setBackupDialogVisible = (visible: boolean) => {
@@ -168,7 +169,7 @@ export const BackupWindow: React.FC<BackupWindowProps> = ({ onPullLibrary }) => 
             setProgress({ current, total, currentFile });
           },
           result.files[0]?.path,
-        );
+        ).finally(() => releasePickedFile(zipFile));
 
       // The restore wrote settings.json; load it so the next save doesn't
       // write the old in-memory settings back over it.

@@ -1,3 +1,4 @@
+import { EDGE_PUNCT } from '@/services/vocabulary/entry';
 import { getLemmaCandidates } from './lemmatize';
 
 /**
@@ -16,6 +17,10 @@ import { getLemmaCandidates } from './lemmatize';
  * without changing the on-disk sort order required by binary-search readers.
  * Folding is only a fallback: `café` must win over `cafe`. Marks in other
  * scripts (e.g. Indic vowels and Japanese voicing) retain their meaning.
+ *
+ * A selection can include the comma after a word (#9825), so all of these come
+ * without the punctuation around it first. Only the selection itself goes before
+ * them: `etc.` may well have its own entry.
  * Returns `[]` for a blank input.
  */
 export const buildLookupCandidates = (word: string, lang?: string | null): string[] => {
@@ -39,11 +44,15 @@ export const buildLookupCandidates = (word: string, lang?: string | null): strin
       candidates.add(lemma.normalize('NFD'));
     }
   };
-  addVariants(trimmed);
-  const folded = trimmed
-    .normalize('NFD')
-    .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
-    .normalize('NFC');
-  if (folded !== trimmed.normalize('NFC')) addVariants(folded);
+  candidates.add(trimmed);
+  for (const spelling of [trimmed.replace(EDGE_PUNCT, ''), trimmed]) {
+    if (!spelling) continue;
+    addVariants(spelling);
+    const folded = spelling
+      .normalize('NFD')
+      .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+      .normalize('NFC');
+    if (folded !== spelling.normalize('NFC')) addVariants(folded);
+  }
   return [...candidates];
 };

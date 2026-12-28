@@ -51,7 +51,9 @@ import type {
   PairedAudiobook,
 } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
+import { releasePickedFile } from '@/utils/file';
 import { getFilename } from '@/utils/path';
+import SearchInput from '@/components/SearchInput';
 import AudiobookChapterPicker, { formatAudiobookTimecode } from './AudiobookChapterPicker';
 import StepProgress from './AudiobookStepProgress';
 
@@ -93,15 +95,6 @@ const WizardActions = ({ children }: { children: ReactNode }) => (
     {children}
   </div>
 );
-
-const closeFiles = async (files: File[]) => {
-  await Promise.allSettled(
-    files.map((file) => {
-      const close = (file as File & { close?: () => Promise<void> }).close;
-      return close ? close.call(file) : Promise.resolve();
-    }),
-  );
-};
 
 const nativeFilePath = (file: File): string | undefined => {
   const getNativeLocation = (file as File & { getNativeLocation?: () => { path: string } })
@@ -198,7 +191,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
 
   useEffect(
     () => () => {
-      void closeFiles(preparedFiles.map(({ file }) => file));
+      for (const { file } of preparedFiles) void releasePickedFile(file);
     },
     [preparedFiles],
   );
@@ -309,7 +302,7 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       setMappings({});
       setStep('anchor');
     } catch (cause) {
-      await closeFiles(openedFiles);
+      await Promise.all(openedFiles.map(releasePickedFile));
       setError(cause instanceof Error ? cause.message : _('Failed to read audiobook files.'));
     } finally {
       setBusyMessage('');
@@ -688,13 +681,12 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       />
       <div className='eink-bordered border-base-200 bg-base-100 mb-5 overflow-hidden rounded-lg border'>
         <div className='border-base-200 border-b p-2'>
-          <input
-            type='search'
+          <SearchInput
             className='input input-sm eink-bordered w-full border-transparent'
             aria-label={_('Search audiobooks')}
             placeholder={_('Search audiobooks')}
             value={absQuery}
-            onChange={(event) => setAbsQuery(event.target.value)}
+            onChange={setAbsQuery}
           />
         </div>
         <div className='divide-base-200 max-h-80 overflow-y-auto divide-y' role='list'>

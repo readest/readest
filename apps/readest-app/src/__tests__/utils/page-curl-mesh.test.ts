@@ -126,6 +126,55 @@ describe('paper curl mesh', () => {
       }
     });
 
+    it('keeps the free edge at a finger that has moved far up or down the page', () => {
+      for (const [w, h, columns, forward] of [
+        [390, 844, 1, true],
+        [1180, 820, 1, true],
+        [844, 390, 2, true],
+        [1180, 820, 2, true],
+        [844, 390, 2, false],
+        [1180, 820, 2, false],
+      ] as const) {
+        for (const row of [0.5, 0.6, 0.7]) {
+          for (const drift of [-0.45, -0.3, 0.3]) {
+            for (const distance of distances) {
+              const pose = curlFollowing(w, h, distance, 0.5 + drift, row, forward, columns);
+              const progress = forward ? pose.progress : 1 - pose.progress;
+              const mesh = buildPageCurlMesh(w, h, progress, pose.grabY, false, columns);
+              const shown = shownAt(mesh, w, h, row, false);
+              // The whole edge has been lifted off this height.
+              if (shown === -Infinity) continue;
+              expect(
+                forward ? 1 - shown : shown,
+                `${w}x${h}, ${columns} column(s), forward ${forward}, row ${row}, drift ${drift}, finger ${distance}`,
+              ).toBeCloseTo(distance, 1.7);
+            }
+          }
+        }
+      }
+    });
+
+    it('does not jump when the edge leaves the height of the finger', () => {
+      for (const [w, h] of [
+        [844, 390],
+        [1180, 820],
+      ] as const) {
+        for (const forward of [true, false]) {
+          for (const drift of [-0.9, -0.6, -0.4]) {
+            let previous = curlFollowing(w, h, 0.05, 0.5 + drift, 0.95, forward, 2).progress;
+            for (let distance = 0.054; distance < 1; distance += 0.004) {
+              const pose = curlFollowing(w, h, distance, 0.5 + drift, 0.95, forward, 2);
+              expect(
+                Math.abs(pose.progress - previous),
+                `${w}x${h}, forward ${forward}, drift ${drift}, finger ${distance}`,
+              ).toBeLessThan(0.03);
+              previous = pose.progress;
+            }
+          }
+        }
+      }
+    });
+
     it('brings a single page back with its outline as far in as the finger has moved', () => {
       for (const [w, h] of [
         [390, 844],
@@ -140,6 +189,12 @@ describe('paper curl mesh', () => {
           }
         }
       }
+    });
+
+    it('brings a single page back by its outline when the finger moves far up the page', () => {
+      const pose = curlFollowing(1180, 820, 0.7, 0.05, 0.93, false, 1);
+      const mesh = buildPageCurlMesh(1180, 820, 1 - pose.progress, pose.grabY, false, 1);
+      expect(shownAt(mesh, 1180, 820, 0.93, true)).toBeCloseTo(0.7, 2);
     });
 
     it("lifts the facing page's free edge with the finger when a spread turns back", () => {

@@ -20,6 +20,7 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
         fonts: [] as object[],
         loadFolderFonts: vi.fn(async () => {}),
         loadUsedFonts: vi.fn(async (..._args: unknown[]) => {}),
+        letGoOfUnusedFonts: vi.fn(),
         loadCustomFonts: async () => {},
         getLoadedFonts: () => [] as object[],
         getAvailableFonts: () => [],
@@ -46,7 +47,12 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
   });
 
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: (select: (s: typeof readerState) => unknown) => select(readerState),
+  useReaderStore: Object.assign(
+    (select: (s: typeof readerState) => unknown) => select(readerState),
+    {
+      getState: () => ({ viewStates: { a: { viewSettings: 'a' }, b: { viewSettings: 'b' } } }),
+    },
+  ),
 }));
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: (select: (s: { getBookData: () => unknown }) => unknown) =>
@@ -265,6 +271,19 @@ it('asks for the folder fonts it uses and mounts them in the open chapters once 
     asked(['Shared Serif', 'Plane 2', 'Plane 3']),
   ]);
 
+  // Once they are read, it lets go of those that no open book uses any more (#9870).
+  await waitFor(() => expect(fontState.letGoOfUnusedFonts).toHaveBeenCalled());
+  fontState.letGoOfUnusedFonts.mockClear();
+  let finish!: () => void;
+  const reading = new Promise<void>((resolve) => (finish = resolve));
+  fontState.loadFolderFonts.mockReturnValueOnce(reading);
+  viewSettings.serifFont = 'Bitter';
+  rerender(<FoliateViewer {...props} />);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(fontState.letGoOfUnusedFonts).not.toHaveBeenCalled();
+  finish();
+  await waitFor(() => expect(fontState.letGoOfUnusedFonts.mock.calls).toEqual([['a', 'b']]));
+
   const doc = document.implementation.createHTMLDocument();
   rendererState.contents = [{ doc, index: 0 }];
   const loaded = [{ id: 'p2', name: 'Plane 2', path: '/p2.ttf', blobUrl: 'blob:p2' }];
@@ -274,6 +293,13 @@ it('asks for the folder fonts it uses and mounts them in the open chapters once 
   expect(doc.getElementById('custom-font-p2')?.textContent).toContain('blob:p2');
   // The paragraph and speed reading views are outside the chapters.
   expect(document.getElementById('custom-font-p2')?.textContent).toContain('blob:p2');
+
+  // The open chapter lets go of a font that is no longer in use (#9870).
+  const other = [{ id: 'p3', name: 'Plane 3', path: '/p3.ttf', blobUrl: 'blob:p3' }];
+  fontState.getLoadedFonts = () => other;
+  rerender(<FoliateViewer {...props} />);
+  expect(doc.getElementById('custom-font-p2')).toBeNull();
+  expect(doc.getElementById('custom-font-p3')?.textContent).toContain('blob:p3');
   fontState.getLoadedFonts = () => [];
   rendererState.contents = null;
   delete envState.appService;

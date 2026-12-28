@@ -491,13 +491,13 @@ describe('BaseAppService', () => {
 
     test('readDirectory delegates to fs.readDir', async () => {
       const result = await service.readDirectory('dir', 'Books');
-      expect(mockFs.readDir).toHaveBeenCalledWith('dir', 'Books', undefined);
+      expect(mockFs.readDir).toHaveBeenCalledWith('dir', 'Books', undefined, undefined);
       expect(result).toEqual([{ path: 'a.txt', size: 10 }]);
     });
 
-    test('readDirectory forwards the extensions filter to fs.readDir', async () => {
-      await service.readDirectory('dir', 'Books', ['epub', 'mobi']);
-      expect(mockFs.readDir).toHaveBeenCalledWith('dir', 'Books', ['epub', 'mobi']);
+    test('readDirectory forwards the extensions filter and followLinks to fs.readDir', async () => {
+      await service.readDirectory('dir', 'Books', ['epub', 'mobi'], true);
+      expect(mockFs.readDir).toHaveBeenCalledWith('dir', 'Books', ['epub', 'mobi'], true);
     });
 
     test('getImageURL delegates to fs', async () => {

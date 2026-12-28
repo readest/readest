@@ -19,6 +19,7 @@ import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
+import SearchInput from '@/components/SearchInput';
 
 interface AniListLinkDialogProps {
   bookKey: string;
@@ -131,14 +132,13 @@ const AniListLinkDialog = ({ bookKey, onClose }: AniListLinkDialogProps) => {
             if (query.trim()) void runSearch(query.trim());
           }}
         >
-          <input
-            type='search'
-            className='input eink-bordered settings-content h-10 min-w-0 flex-1 focus:outline-hidden'
+          <SearchInput
+            className='input eink-bordered settings-content h-10 min-w-0 flex-1'
             placeholder={_('Search AniList')}
             aria-label={_('Search AniList')}
             spellCheck='false'
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={setQuery}
           />
           <button
             type='submit'

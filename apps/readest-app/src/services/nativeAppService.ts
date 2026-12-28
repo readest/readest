@@ -103,6 +103,21 @@ const PICKED_FILES_DIR = 'picked-files';
 // it runs once per launch, and picks are copied only after it.
 let stalePicksRemoval: Promise<void> | undefined;
 
+// The names `openFile` gives its copies of picked files in the cache. A `.part`
+// is a file `writeThroughChannel` may still be writing.
+const PICKED_COPY_NAME = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(?!\.part$)(\..*)?$/;
+// Removes those an earlier launch left there, once per launch as above.
+let staleCopiesRemoval: Promise<void> | undefined;
+const removeStaleCopies = async (cacheDir: string) => {
+  const files = await invoke<{ path: string }[]>('read_dir', {
+    path: cacheDir,
+    recursive: false,
+    extensions: ['*'],
+  });
+  const copies = files.filter(({ path }) => PICKED_COPY_NAME.test(getFilename(path)));
+  await Promise.allSettled(copies.map(({ path }) => remove(path)));
+};
+
 const safeDecodePath = (input: string) => {
   try {
     return decodeURI(input);
@@ -383,6 +398,7 @@ export const nativeFileSystem: FileSystem = {
         // name (~230 bytes) plus the UUID passed the 255-byte filename limit
         // and the copy failed (#8349). The book keeps `fname`; the copy keeps
         // the extension, which audiobook previews take their MIME type from.
+        await staleCopiesRemoval;
         const prefix = await this.getPrefix('Cache');
         const ext = getFileExtension(fname);
         const dst = await join(prefix, `${crypto.randomUUID()}${ext ? `.${ext}` : ''}`);
@@ -392,9 +408,7 @@ export const nativeFileSystem: FileSystem = {
           throw new Error('Failed to open file');
         }
         const picked: ClosableFile = new NativeFile(dst, fname, baseDir || null);
-        if (OS_TYPE === 'android') {
-          picked.discardTemporaryCopy = () => remove(dst);
-        }
+        picked.discardTemporaryCopy = () => remove(dst);
         try {
           return await picked.open();
         } catch (error) {
@@ -550,7 +564,7 @@ export const nativeFileSystem: FileSystem = {
       }
     }
   },
-  async readDir(path: string, base: BaseDir, extensions?: string[]) {
+  async readDir(path: string, base: BaseDir, extensions?: string[], followLinks?: boolean) {
     const { fp, baseDir } = this.resolvePath(path, base);
 
     const getRelativePath = (filePath: string, basePath: string): string => {
@@ -573,16 +587,14 @@ export const nativeFileSystem: FileSystem = {
     // filter — callers that pass it must still tolerate extra entries.
     try {
       const dir = baseDir ? [await this.getPrefix(base), path].filter(Boolean).join('/') : fp;
-      const files = await invoke<{ path: string; size: number }[]>('read_dir', {
+      const files = await invoke<FileItem[]>('read_dir', {
         path: dir,
         recursive: true,
         extensions: extensions?.length ? extensions : ['*'],
+        followLinks,
       });
 
-      return files.map((file) => ({
-        path: getRelativePath(file.path, dir),
-        size: file.size,
-      }));
+      return files.map((file) => ({ ...file, path: getRelativePath(file.path, dir) }));
     } catch (e) {
       console.error('Rust read_dir failed, falling back to JS recursion', e);
     }
@@ -770,6 +782,12 @@ export class NativeAppService extends BaseAppService {
         this.unavailableRootDir = customRootDir;
         console.error('[nativeAppService] library root is not usable:', customRootDir);
       }
+    }
+    if (this.isMobile) {
+      staleCopiesRemoval ??= this.fs
+        .getPrefix('Cache')
+        .then(removeStaleCopies)
+        .catch((error) => console.warn('Failed to remove old copies of picked files:', error));
     }
     if (this.isIOSApp) {
       // No import from an earlier launch is still reading these. The launch

@@ -14,6 +14,28 @@ describe('buildLookupCandidates', () => {
     expect(buildLookupCandidates('  planet  ')).toEqual(['planet', 'Planet', 'PLANET']);
   });
 
+  it.each([
+    ['voit,', 'voit'],
+    ['«Maison»', 'Maison'],
+    ['(“l’eau”).', 'l’eau'],
+    ['—peut-être…', 'peut-être'],
+    ['「図書館」。', '図書館'],
+  ])('looks up %s without the punctuation around it, right after itself', (selection, word) => {
+    expect(buildLookupCandidates(selection, 'fr').slice(0, 2)).toEqual([selection, word]);
+  });
+
+  it('keeps a word that ends with punctuation of its own first', () => {
+    expect(buildLookupCandidates('etc.', 'fr')).toEqual([
+      'etc.',
+      'etc',
+      'Etc',
+      'ETC',
+      'Etc.',
+      'ETC.',
+    ]);
+    expect(buildLookupCandidates('…')).toEqual(['…']);
+  });
+
   it('offers a lowercase variant for a sentence-initial capitalized word', () => {
     expect(buildLookupCandidates('Hello')).toEqual(['Hello', 'hello', 'HELLO']);
   });

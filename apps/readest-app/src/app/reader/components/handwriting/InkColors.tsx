@@ -13,10 +13,12 @@ interface InkColorsProps {
   onSelectColor: (color: string) => void;
   /** Offers only this many, the one in use among them. */
   count?: number;
+  /** What follows the swatches, and goes with them. */
+  children?: React.ReactNode;
 }
 
 /** Swatches of the pen's or marker's colors, for a flex row. B&W e-ink has none to offer. */
-const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor, count }) => {
+const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor, count, children }) => {
   const _ = useTranslation();
   const { settings } = useSettingsStore();
   const { isEink, isColorEink } = settings.globalViewSettings;
@@ -46,6 +48,7 @@ const InkColors: React.FC<InkColorsProps> = ({ marker, color, onSelectColor, cou
           </span>
         </button>
       ))}
+      {children}
     </>
   );
 };
