@@ -3369,5 +3369,10 @@
   "Advance One Page": "ஒரு பக்கம் முன்னே",
   "Go Back One Page": "ஒரு பக்கம் பின்னே",
   "Pen": "பேனா",
-  "Marker": "மார்க்கர்"
+  "Marker": "மார்க்கர்",
+  "Extra Request Fields (optional)": "கூடுதல் கோரிக்கை புலங்கள் (விரும்பினால்)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "ஒவ்வொரு கோரிக்கையிலும் ஒரு JSON பொருளைச் சேர்க்கவும். ஒரு புலத்தைத் தவிர்க்க அதை null ஆக அமைக்கவும்.",
+  "Extra request fields must be a JSON object": "கூடுதல் கோரிக்கை புலங்கள் ஒரு JSON பொருளாக இருக்க வேண்டும்",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} என்பதற்குப் பதிலாக, ஒரு புத்தகத்தை மொழிபெயர்க்கும் வரை மாறாத ID இடப்படும்",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} என்பதற்குப் பதிலாக, தேர்ந்தெடுத்த குரலின் ID இடப்படும்"
 }

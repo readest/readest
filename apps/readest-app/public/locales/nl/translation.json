@@ -3369,5 +3369,10 @@
   "Advance One Page": "Eén pagina vooruit",
   "Go Back One Page": "Eén pagina terug",
   "Pen": "Pen",
-  "Marker": "Marker"
+  "Marker": "Marker",
+  "Extra Request Fields (optional)": "Extra aanvraagvelden (optioneel)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Voeg een JSON-object toe aan elke aanvraag. Zet een veld op null om het weg te laten.",
+  "Extra request fields must be a JSON object": "Extra aanvraagvelden moeten een JSON-object zijn",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} wordt vervangen door een ID dat gelijk blijft zolang u een boek vertaalt",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} wordt vervangen door de ID van de gekozen stem"
 }

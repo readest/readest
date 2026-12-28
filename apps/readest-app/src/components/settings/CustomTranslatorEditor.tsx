@@ -12,6 +12,7 @@ import { isOnDeviceLLMSupported } from '@/services/translators/custom/onDevice';
 import { getOnDeviceLLMStatus } from '@/utils/bridge';
 import { fetchOpenRouterModels } from '@/services/ai/providers/OpenRouterProvider';
 import type { CustomTranslator, CustomTranslatorType } from '@/types/translation';
+import { fillPlaceholders } from '@/utils/extraBody';
 import {
   BoxedList,
   SettingLabel,
@@ -19,6 +20,7 @@ import {
   SettingsSelect,
   SettingsSwitchRow,
 } from './primitives';
+import RequestOptionsFields, { useRequestOptions } from './RequestOptions';
 import SubPageHeader from './SubPageHeader';
 
 const BASE_URL_PRESETS = [
@@ -76,6 +78,7 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [onDeviceAvailable, setOnDeviceAvailable] = useState(false);
+  const requestOptions = useRequestOptions(translator);
 
   useEffect(() => {
     if (!isOnDeviceLLMSupported()) return;
@@ -97,9 +100,16 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
   };
 
   const handleFetchModels = async () => {
+    const options = requestOptions.read();
+    if (!options) return;
     setFetchingModels(true);
     try {
-      const list = await fetchOpenRouterModels(draft.baseUrl ?? '', draft.apiKey ?? '');
+      const list = await fetchOpenRouterModels(
+        draft.baseUrl ?? '',
+        draft.apiKey ?? '',
+        undefined,
+        fillPlaceholders(options.customHeaders, { session: crypto.randomUUID() }),
+      );
       setModels(list.map((m) => m.id));
     } catch (err) {
       setResult({ ok: false, text: err instanceof Error ? err.message : String(err) });
@@ -109,10 +119,18 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
   };
 
   const handleTest = async () => {
+    const options = requestOptions.read();
+    if (!options) return;
     setTesting(true);
     setResult(null);
     try {
-      const provider = buildCustomTranslator({ ...draft, id: 'test', addedAt: 0, updatedAt: 0 });
+      const provider = buildCustomTranslator({
+        ...draft,
+        ...options,
+        id: 'test',
+        addedAt: 0,
+        updatedAt: 0,
+      });
       const [text] = await provider.translate(['Hello, world.'], 'AUTO', targetLang);
       setResult({ ok: true, text: text ?? '' });
     } catch (err) {
@@ -135,6 +153,8 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
   };
 
   const handleSave = () => {
+    const options = isOpenAI ? requestOptions.read() : {};
+    if (!options) return;
     const store = useCustomTranslatorStore.getState();
     const cleaned: Draft = {
       ...draft,
@@ -144,6 +164,7 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
       model: isOpenAI ? draft.model?.trim() : undefined,
       temperature: isLLM ? draft.temperature : undefined,
       thinking: isOpenAI ? draft.thinking : undefined,
+      ...options,
     };
     if (!translator && isLLM && getAIService('dictionary')?.id === READEST_CLOUD_AI) {
       stayOnReadestCloud();
@@ -314,6 +335,20 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
           onChange={() => update({ disabled: !draft.disabled || undefined })}
         />
       </BoxedList>
+
+      {isOpenAI && (
+        <RequestOptionsFields
+          idPrefix='ct'
+          options={requestOptions}
+          onEdit={() => update({})}
+          headersPlaceholder='X-Session-Id: {{session}}'
+          headersHint={_(
+            '{{placeholder}} becomes an ID that stays the same while you translate a book',
+            { placeholder: '{{session}}' },
+          )}
+          bodyPlaceholder={'{\n  "top_p": 0.9\n}'}
+        />
+      )}
 
       <div className='flex flex-col gap-3 px-4'>
         {result && (

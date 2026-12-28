@@ -29,6 +29,17 @@ export const hasCustomHeaders = (headers?: CustomHeaders | null): boolean => {
   return Object.keys(normalizeCustomHeaders(headers)).length > 0;
 };
 
+/** `headers` with the custom ones over them. Names that differ only in case are one header. */
+export const withCustomHeaders = (
+  headers: CustomHeaders,
+  customHeaders?: CustomHeaders | null,
+): CustomHeaders => {
+  const custom = normalizeCustomHeaders(customHeaders);
+  const names = new Set(Object.keys(custom).map((name) => name.toLowerCase()));
+  const kept = Object.entries(headers).filter(([name]) => !names.has(name.toLowerCase()));
+  return { ...Object.fromEntries(kept), ...custom };
+};
+
 export const parseCustomHeadersInput = (
   input: string,
 ): { headers: CustomHeaders; error?: string } => {

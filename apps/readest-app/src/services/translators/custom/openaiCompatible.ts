@@ -1,6 +1,8 @@
 import type { LanguageModel } from 'ai';
 import { getAIFetch } from '@/services/ai/utils/httpFetch';
 import { getPromptTemplate } from '@/store/customTranslatorStore';
+import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { fillPlaceholders, withExtraBody } from '@/utils/extraBody';
 import { md5Fingerprint } from '@/utils/md5';
 import type { CustomTranslator } from '@/types/translation';
 import type { OnDeviceLLMFormat } from '@/utils/bridge';
@@ -76,14 +78,17 @@ const thinkingOffParams = (baseUrl: string): Record<string, unknown> => {
 const createChatModel = async (
   config: CustomTranslator,
   fields: Record<string, unknown>,
+  session: string,
 ): Promise<LanguageModel> => {
   const [, { createOpenAICompatible }] = await loadSDK();
   return createOpenAICompatible({
     name: 'custom',
     baseURL: (config.baseUrl ?? '').replace(/\/+$/, ''),
     apiKey: config.apiKey || undefined,
+    headers: fillPlaceholders(normalizeCustomHeaders(config.customHeaders), { session }),
     fetch: getAIFetch(),
-    transformRequestBody: (body: Record<string, unknown>) => ({ ...body, ...fields }),
+    transformRequestBody: (body: Record<string, unknown>) =>
+      withExtraBody({ ...body, ...fields }, config.extraBody, { session }),
   }).chatModel(config.model ?? '');
 };
 
@@ -114,6 +119,8 @@ export const generateChatText = async (
     maxOutputTokens?: number;
     maxRetries: number;
     abortSignal: AbortSignal;
+    /** `{{session}}` in the service's headers and fields: a new one for each call by default. */
+    session?: string;
     /** Asks for a JSON object (`response_format`) where the server allows it. */
     json?: boolean;
     /** The shape Apple Intelligence generates its reply in (guided generation). */
@@ -126,12 +133,23 @@ export const generateChatText = async (
 ): Promise<string> => {
   if (config.type === 'apple-intelligence') return generateOnDeviceText(config, options);
   const [{ generateText, streamText }] = await loadSDK();
-  const { json, format: _format, onText, onProgress, ...settings } = options;
+  const {
+    json,
+    session = crypto.randomUUID(),
+    format: _format,
+    onText,
+    onProgress,
+    ...settings
+  } = options;
   const run = async (thinkingOff: boolean, jsonMode: boolean) => {
-    const model = await createChatModel(config, {
-      ...(thinkingOff && thinkingOffParams(config.baseUrl ?? '')),
-      ...(jsonMode && { response_format: { type: 'json_object' } }),
-    });
+    const model = await createChatModel(
+      config,
+      {
+        ...(thinkingOff && thinkingOffParams(config.baseUrl ?? '')),
+        ...(jsonMode && { response_format: { type: 'json_object' } }),
+      },
+      session,
+    );
     const args = { ...settings, model, temperature: config.temperature };
     if (!onText) {
       const { text } = await generateText(args);
@@ -194,6 +212,14 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
   const pending = new Map<string, PendingBatch>();
   const queue: PendingBatch[] = [];
   let inflight = 0;
+  // One session for each system prompt, which names the book and the languages:
+  // it lasts while the app is open, so a service can route and cache by it.
+  const sessions = new Map<string, string>();
+  const sessionOf = (system: string) => {
+    const session = sessions.get(system) ?? crypto.randomUUID();
+    sessions.set(system, session);
+    return session;
+  };
   // Apple's on-device model shares a small window between input and reply.
   let maxBatchChars = MAX_BATCH_CHARS;
 
@@ -205,7 +231,7 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
       bookAuthor: context?.bookAuthor,
     });
 
-  const callModel = async (system: string, prompt: string): Promise<string> => {
+  const callModel = async (system: string, rules: string, prompt: string): Promise<string> => {
     // Not AbortSignal.timeout: tauriFetch cancels from the signal's abort
     // listener without handling the result, so a timer that fires after the
     // reply leaves an unhandled "resource id is invalid" rejection.
@@ -213,8 +239,9 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       const text = await generateChatText(config, {
-        system,
+        system: `${system}\n\n${rules}`,
         prompt,
+        session: sessionOf(system),
         maxRetries: 2,
         abortSignal: controller.signal,
       });
@@ -228,11 +255,11 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
 
   const translateBatch = async (system: string, items: Item[]) => {
     if (items.length === 1) {
-      items[0]!.resolve(await callModel(`${system}\n\n${SINGLE_RULES}`, items[0]!.text));
+      items[0]!.resolve(await callModel(system, SINGLE_RULES, items[0]!.text));
       return;
     }
     const prompt = items.map((item, i) => `[${i + 1}]\n${item.text}`).join('\n\n');
-    const reply = await callModel(`${system}\n\n${batchRules(items.length)}`, prompt);
+    const reply = await callModel(system, batchRules(items.length), prompt);
     const blocks = splitNumbered(reply, items.length);
     if (blocks) {
       items.forEach((item, i) => item.resolve(blocks[i]!));
@@ -242,7 +269,7 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
     await Promise.all(
       items.map(async (item) => {
         try {
-          item.resolve(await callModel(`${system}\n\n${SINGLE_RULES}`, item.text));
+          item.resolve(await callModel(system, SINGLE_RULES, item.text));
         } catch (err) {
           item.reject(err);
         }

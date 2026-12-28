@@ -3453,5 +3453,10 @@
   "Advance One Page": "עמוד אחד קדימה",
   "Go Back One Page": "עמוד אחד אחורה",
   "Pen": "עט",
-  "Marker": "מרקר"
+  "Marker": "מרקר",
+  "Extra Request Fields (optional)": "שדות נוספים בבקשה (אופציונלי)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "הוסף אובייקט JSON לכל בקשה. הגדר שדה כ-null כדי להשמיט אותו.",
+  "Extra request fields must be a JSON object": "השדות הנוספים בבקשה חייבים להיות אובייקט JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} מוחלף במזהה שנשאר זהה כל עוד מתרגמים ספר",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} מוחלף במזהה של הקול שנבחר"
 }

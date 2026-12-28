@@ -10,6 +10,8 @@
 import type { TTSWordBoundary } from '@/libs/edgeTTS';
 import { getAIFetch } from '@/services/ai/utils/httpFetch';
 import type { CustomTTSService } from '@/types/customTTS';
+import { withCustomHeaders } from '@/utils/customHeaders';
+import { withExtraBody } from '@/utils/extraBody';
 import { MULTILINGUAL_LANG, type TTSVoice, type TTSVoicesGroup } from '../types';
 import {
   type SpeechProvider,
@@ -226,7 +228,7 @@ const requestVoiceList = async (service: CustomTTSService): Promise<ListedVoice[
   const timer = setTimeout(() => controller.abort(), VOICE_LIST_TIMEOUT_MS);
   try {
     const res = await getAIFetch()(voicesEndpoint(service), {
-      headers: authHeaders(service),
+      headers: withCustomHeaders(authHeaders(service), service.customHeaders),
       signal: controller.signal,
     });
     if (!res.ok) return res.status === 404 || res.status === 405 ? standardVoices(service) : null;
@@ -478,13 +480,15 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
 
   cacheScope(req: SpeechSynthesisRequest): string {
     const service = this.#resolve(req.voice)?.service;
-    // Only a non-MP3 format joins the key, so existing MP3 caches stay valid.
+    // Only a non-MP3 format and extra fields join the key, so existing MP3
+    // caches stay valid.
     const format = service?.responseFormat;
     return JSON.stringify([
       service?.baseUrl,
       service?.model,
       service?.instructions,
       ...(format && format !== 'mp3' ? [format] : []),
+      ...(service?.extraBody ? [service.extraBody] : []),
     ]);
   }
 
@@ -535,18 +539,25 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
         );
       const res = await getAIFetch()(speechEndpoint(service, encodeURIComponent(voice)), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...authHeaders(service),
-          // Fish's own route names its model without the `fish-audio/` prefix.
-          ...(isFish && { model: service.model.replace(/^fish-audio\//, '') }),
-        },
+        headers: withCustomHeaders(
+          {
+            'Content-Type': 'application/json',
+            ...authHeaders(service),
+            // Fish's own route names its model without the `fish-audio/` prefix.
+            ...(isFish && { model: service.model.replace(/^fish-audio\//, '') }),
+          },
+          service.customHeaders,
+        ),
         body: JSON.stringify(
-          isFish
-            ? { text, reference_id: voice, format: 'mp3' }
-            : isElevenLabs
-              ? { text, model_id: service.model }
-              : body,
+          withExtraBody(
+            isFish
+              ? { text, reference_id: voice, format: 'mp3' }
+              : isElevenLabs
+                ? { text, model_id: service.model }
+                : body,
+            service.extraBody,
+            { voice },
+          ),
         ),
         signal: controller.signal,
       });

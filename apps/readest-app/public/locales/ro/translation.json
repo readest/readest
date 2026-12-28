@@ -3453,5 +3453,10 @@
   "Advance One Page": "Înainte cu o pagină",
   "Go Back One Page": "Înapoi cu o pagină",
   "Pen": "Stilou",
-  "Marker": "Marker"
+  "Marker": "Marker",
+  "Extra Request Fields (optional)": "Câmpuri suplimentare ale cererii (opțional)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Adăugați un obiect JSON la fiecare cerere. Setați un câmp la null pentru a-l omite.",
+  "Extra request fields must be a JSON object": "Câmpurile suplimentare ale cererii trebuie să fie un obiect JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} este înlocuit cu un ID care rămâne același cât timp traduceți o carte",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} este înlocuit cu ID-ul vocii selectate"
 }

@@ -77,6 +77,16 @@ describe('customTTSStore', () => {
     expect(useCustomTTSStore.getState().services[0]!.apiKey).toBe('');
   });
 
+  it('keeps the local headers when a remote row has none, and drops cleared ones', () => {
+    const customHeaders = { 'X-Tenant': 'books' };
+    const headers = () => useCustomTTSStore.getState().services[0]!.customHeaders;
+    useCustomTTSStore.setState({ services: [remote({ customHeaders })] });
+    useCustomTTSStore.getState().applyRemoteService(remote());
+    expect(headers()).toEqual(customHeaders);
+    useCustomTTSStore.getState().applyRemoteService(remote({ customHeaders: {} }));
+    expect(headers()).toEqual({});
+  });
+
   it('lists enabled services, reading settings before the store hydrates', () => {
     useSettingsStore.getState().settings.customTTSServices = [
       remote({ id: 'a' }),

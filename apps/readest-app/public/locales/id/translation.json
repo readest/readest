@@ -3285,5 +3285,10 @@
   "Advance One Page": "Maju satu halaman",
   "Go Back One Page": "Mundur satu halaman",
   "Pen": "Pena",
-  "Marker": "Spidol"
+  "Marker": "Spidol",
+  "Extra Request Fields (optional)": "Bidang Permintaan Tambahan (opsional)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Tambahkan objek JSON ke setiap permintaan. Atur bidang ke null untuk menghilangkannya.",
+  "Extra request fields must be a JSON object": "Bidang permintaan tambahan harus berupa objek JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} diganti dengan ID yang tetap sama selama Anda menerjemahkan sebuah buku",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} diganti dengan ID suara yang dipilih"
 }

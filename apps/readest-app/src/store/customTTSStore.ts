@@ -71,10 +71,11 @@ export const useCustomTTSStore = create<CustomTTSState>((set, get) => ({
   applyRemoteService: (remote) => {
     const old = get().services.find((s) => s.id === remote.id);
     // A row pushed while the publisher's CryptoSession was locked carries no
-    // apiKey; keep the local one instead of wiping it.
+    // apiKey or headers; keep the local ones instead of wiping them.
     const service: CustomTTSService = {
       ...remote,
       apiKey: remote.apiKey ?? old?.apiKey,
+      customHeaders: remote.customHeaders ?? old?.customHeaders,
       lastSeenCipher: remote.lastSeenCipher ?? old?.lastSeenCipher,
       deletedAt: undefined,
     };

@@ -40,6 +40,16 @@ describe('customTranslatorStore replica apply', () => {
     expect(t!.apiKey).toBe('sk-local');
   });
 
+  it('applyRemoteTranslator keeps the local headers when the remote row has none', () => {
+    const customHeaders = { 'X-Tenant': 'books' };
+    const headers = () => useCustomTranslatorStore.getState().translators[0]!.customHeaders;
+    useCustomTranslatorStore.setState({ translators: [remote({ customHeaders })] });
+    useCustomTranslatorStore.getState().applyRemoteTranslator(remote());
+    expect(headers()).toEqual(customHeaders);
+    useCustomTranslatorStore.getState().applyRemoteTranslator(remote({ customHeaders: {} }));
+    expect(headers()).toEqual({});
+  });
+
   it('applyRemoteTranslator accepts a decrypted remote apiKey', () => {
     useCustomTranslatorStore.setState({ translators: [remote({ apiKey: 'sk-old' })] });
     useCustomTranslatorStore.getState().applyRemoteTranslator(remote({ apiKey: 'sk-new' }));

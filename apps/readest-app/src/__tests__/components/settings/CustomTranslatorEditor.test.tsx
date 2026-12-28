@@ -14,6 +14,8 @@ vi.mock('@/utils/access', () => ({
   isCustomTranslatorAllowed: () => true,
   isSelfHosted: () => access.selfHosted,
 }));
+const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
+vi.mock('@/services/ai/utils/httpFetch', () => ({ getAIFetch: () => fetchMock }));
 
 import CustomTranslatorEditor from '@/components/settings/CustomTranslatorEditor';
 import {
@@ -111,5 +113,60 @@ describe('adding an AI service', () => {
   it('changes nothing for a DeepL translator', async () => {
     await add('deepl');
     expect(savedSettings()).toBe(saved);
+  });
+});
+
+describe('the advanced fields of an AI service', () => {
+  const edit = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const open = (translator: CustomTranslator) => {
+    useCustomTranslatorStore.setState({ translators: [translator] });
+    render(
+      <CustomTranslatorEditor
+        translator={translator}
+        parentLabel=''
+        targetLang='en'
+        onBack={() => {}}
+      />,
+    );
+  };
+  const stored = () => useCustomTranslatorStore.getState().translators[0]!;
+
+  it('are used by Test and Fetch Models, and saved', async () => {
+    fetchMock.mockImplementation(async () => new Response('', { status: 401 }));
+    open(own('first'));
+    edit('Custom Headers (optional)', 'x-session: {{session}}');
+    edit('Extra Request Fields (optional)', '{"top_p": 0.5}');
+    press('Test');
+    await screen.findByText('Unauthorized');
+    press('Fetch Models');
+    await screen.findByText(/Failed to fetch models/);
+    const [test, models] = fetchMock.mock.calls.map(([, init]) => init as RequestInit);
+    for (const init of [test!, models!]) {
+      expect(new Headers(init.headers).get('x-session')).toMatch(/^[0-9a-f-]{36}$/);
+    }
+    expect(JSON.parse(test!.body as string)).toMatchObject({ top_p: 0.5 });
+    press('Save');
+    expect(stored()).toMatchObject({
+      customHeaders: { 'x-session': '{{session}}' },
+      extraBody: '{"top_p": 0.5}',
+    });
+  });
+
+  it('are not saved while one is wrong', () => {
+    open(own('first'));
+    edit('Extra Request Fields (optional)', 'top_p: 0.5');
+    press('Save');
+    expect(screen.getByText('Extra request fields must be a JSON object')).toBeTruthy();
+    expect(stored()).toEqual(own('first'));
+  });
+
+  it('are not offered for DeepL, which takes neither', () => {
+    render(
+      <CustomTranslatorEditor newType='deepl' parentLabel='' targetLang='en' onBack={() => {}} />,
+    );
+    expect(screen.queryByLabelText('Custom Headers (optional)')).toBeNull();
+    expect(screen.queryByLabelText('Extra Request Fields (optional)')).toBeNull();
   });
 });

@@ -299,14 +299,14 @@ export function sanitizeSettingsForBackup(
     if (Array.isArray(clone.customTranslators)) {
       clone.customTranslators = clone.customTranslators.map((translator) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { apiKey: _apiKey, ...rest } = translator;
+        const { apiKey: _apiKey, customHeaders: _customHeaders, ...rest } = translator;
         return rest;
       });
     }
     if (Array.isArray(clone.customTTSServices)) {
       clone.customTTSServices = clone.customTTSServices.map((service) => {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { apiKey: _apiKey, ...rest } = service;
+        const { apiKey: _apiKey, customHeaders: _customHeaders, ...rest } = service;
         return rest;
       });
     }
@@ -353,7 +353,7 @@ export function mergeRestoredSettings(
     const entries = source[list];
     const own = base[list];
     if (!Array.isArray(entries) || !Array.isArray(own)) continue;
-    // An OPDS catalog's custom headers can be its sign-in, or part of it.
+    // An entry's custom headers can be its sign-in, or part of it.
     const signIn = [...credentials, 'customHeaders'];
     source[list] = entries.map((entry) => {
       if (credentials.some((key) => entry[key])) return entry;

@@ -3285,5 +3285,10 @@
   "Advance One Page": "Maju satu halaman",
   "Go Back One Page": "Undur satu halaman",
   "Pen": "Pen",
-  "Marker": "Penanda"
+  "Marker": "Penanda",
+  "Extra Request Fields (optional)": "Medan Permintaan Tambahan (pilihan)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Tambah objek JSON pada setiap permintaan. Tetapkan medan kepada null untuk meninggalkannya.",
+  "Extra request fields must be a JSON object": "Medan permintaan tambahan mestilah objek JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} digantikan dengan ID yang kekal sama semasa anda menterjemah sebuah buku",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} digantikan dengan ID suara yang dipilih"
 }
