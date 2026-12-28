@@ -3359,5 +3359,6 @@
   "Top Edge": "ඉහළ දාරය",
   "Bottom Edge": "පහළ දාරය",
   "Left Edge": "වම් දාරය",
-  "Right Edge": "දකුණු දාරය"
+  "Right Edge": "දකුණු දාරය",
+  "Unable to search {{dictionaries}}": "{{dictionaries}} හි සෙවිය නොහැක"
 }

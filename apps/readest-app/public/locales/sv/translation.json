@@ -3359,5 +3359,6 @@
   "Top Edge": "Överkant",
   "Bottom Edge": "Nederkant",
   "Left Edge": "Vänsterkant",
-  "Right Edge": "Högerkant"
+  "Right Edge": "Högerkant",
+  "Unable to search {{dictionaries}}": "Det går inte att söka i {{dictionaries}}"
 }

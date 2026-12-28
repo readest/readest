@@ -3359,5 +3359,6 @@
   "Top Edge": "Bovenrand",
   "Bottom Edge": "Onderrand",
   "Left Edge": "Linkerrand",
-  "Right Edge": "Rechterrand"
+  "Right Edge": "Rechterrand",
+  "Unable to search {{dictionaries}}": "Kan niet zoeken in {{dictionaries}}"
 }

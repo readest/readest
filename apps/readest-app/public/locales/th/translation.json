@@ -3275,5 +3275,6 @@
   "Top Edge": "ขอบบน",
   "Bottom Edge": "ขอบล่าง",
   "Left Edge": "ขอบซ้าย",
-  "Right Edge": "ขอบขวา"
+  "Right Edge": "ขอบขวา",
+  "Unable to search {{dictionaries}}": "ไม่สามารถค้นหาใน {{dictionaries}}"
 }

@@ -3275,5 +3275,6 @@
   "Top Edge": "上边缘",
   "Bottom Edge": "下边缘",
   "Left Edge": "左边缘",
-  "Right Edge": "右边缘"
+  "Right Edge": "右边缘",
+  "Unable to search {{dictionaries}}": "无法在 {{dictionaries}} 中查询"
 }

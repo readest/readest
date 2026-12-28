@@ -3275,5 +3275,6 @@
   "Top Edge": "སྟེང་མཐའ།",
   "Bottom Edge": "འོག་མཐའ།",
   "Left Edge": "གཡོན་མཐའ།",
-  "Right Edge": "གཡས་མཐའ།"
+  "Right Edge": "གཡས་མཐའ།",
+  "Unable to search {{dictionaries}}": "{{dictionaries}} ནང་འཚོལ་བཤེར་བྱེད་མི་ཐུབ།"
 }

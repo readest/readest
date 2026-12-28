@@ -3359,5 +3359,6 @@
   "Top Edge": "ზედა კიდე",
   "Bottom Edge": "ქვედა კიდე",
   "Left Edge": "მარცხენა კიდე",
-  "Right Edge": "მარჯვენა კიდე"
+  "Right Edge": "მარჯვენა კიდე",
+  "Unable to search {{dictionaries}}": "ძიება ვერ მოხერხდა: {{dictionaries}}"
 }

@@ -3359,5 +3359,6 @@
   "Top Edge": "Obere Kante",
   "Bottom Edge": "Untere Kante",
   "Left Edge": "Linke Kante",
-  "Right Edge": "Rechte Kante"
+  "Right Edge": "Rechte Kante",
+  "Unable to search {{dictionaries}}": "Suche nicht möglich in: {{dictionaries}}"
 }

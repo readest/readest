@@ -3359,5 +3359,6 @@
   "Top Edge": "மேல் விளிம்பு",
   "Bottom Edge": "கீழ் விளிம்பு",
   "Left Edge": "இடது விளிம்பு",
-  "Right Edge": "வலது விளிம்பு"
+  "Right Edge": "வலது விளிம்பு",
+  "Unable to search {{dictionaries}}": "{{dictionaries}} இல் தேட முடியவில்லை"
 }

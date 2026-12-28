@@ -3359,5 +3359,6 @@
   "Top Edge": "Üst kenar",
   "Bottom Edge": "Alt kenar",
   "Left Edge": "Sol kenar",
-  "Right Edge": "Sağ kenar"
+  "Right Edge": "Sağ kenar",
+  "Unable to search {{dictionaries}}": "Arama yapılamadı: {{dictionaries}}"
 }

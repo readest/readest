@@ -3275,5 +3275,6 @@
   "Top Edge": "위쪽 가장자리",
   "Bottom Edge": "아래쪽 가장자리",
   "Left Edge": "왼쪽 가장자리",
-  "Right Edge": "오른쪽 가장자리"
+  "Right Edge": "오른쪽 가장자리",
+  "Unable to search {{dictionaries}}": "{{dictionaries}}에서 검색할 수 없습니다"
 }

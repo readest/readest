@@ -3443,5 +3443,6 @@
   "Top Edge": "Marginea de sus",
   "Bottom Edge": "Marginea de jos",
   "Left Edge": "Marginea din stânga",
-  "Right Edge": "Marginea din dreapta"
+  "Right Edge": "Marginea din dreapta",
+  "Unable to search {{dictionaries}}": "Nu se poate căuta în {{dictionaries}}"
 }

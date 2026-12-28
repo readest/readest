@@ -3359,5 +3359,6 @@
   "Top Edge": "Felső szél",
   "Bottom Edge": "Alsó szél",
   "Left Edge": "Bal szél",
-  "Right Edge": "Jobb szél"
+  "Right Edge": "Jobb szél",
+  "Unable to search {{dictionaries}}": "Nem lehet keresni itt: {{dictionaries}}"
 }

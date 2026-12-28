@@ -3359,5 +3359,6 @@
   "Top Edge": "Επάνω άκρη",
   "Bottom Edge": "Κάτω άκρη",
   "Left Edge": "Αριστερή άκρη",
-  "Right Edge": "Δεξιά άκρη"
+  "Right Edge": "Δεξιά άκρη",
+  "Unable to search {{dictionaries}}": "Δεν είναι δυνατή η αναζήτηση στο {{dictionaries}}"
 }

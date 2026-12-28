@@ -3443,5 +3443,6 @@
   "Top Edge": "קצה עליון",
   "Bottom Edge": "קצה תחתון",
   "Left Edge": "קצה שמאלי",
-  "Right Edge": "קצה ימני"
+  "Right Edge": "קצה ימני",
+  "Unable to search {{dictionaries}}": "לא ניתן לחפש ב־{{dictionaries}}"
 }

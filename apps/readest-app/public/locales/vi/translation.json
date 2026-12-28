@@ -3275,5 +3275,6 @@
   "Top Edge": "Cạnh trên",
   "Bottom Edge": "Cạnh dưới",
   "Left Edge": "Cạnh trái",
-  "Right Edge": "Cạnh phải"
+  "Right Edge": "Cạnh phải",
+  "Unable to search {{dictionaries}}": "Không thể tìm trong {{dictionaries}}"
 }

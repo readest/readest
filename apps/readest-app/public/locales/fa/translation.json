@@ -3359,5 +3359,6 @@
   "Top Edge": "لبهٔ بالا",
   "Bottom Edge": "لبهٔ پایین",
   "Left Edge": "لبهٔ چپ",
-  "Right Edge": "لبهٔ راست"
+  "Right Edge": "لبهٔ راست",
+  "Unable to search {{dictionaries}}": "جستجو در {{dictionaries}} ممکن نیست"
 }
