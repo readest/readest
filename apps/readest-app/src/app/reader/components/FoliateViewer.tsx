@@ -229,7 +229,15 @@ const FoliateViewer: React.FC<{
     useThemeStore();
   const duoPose = useDuoPose();
   const { settings } = useSettingsStore();
-  const { loadFont, loadCustomFonts, getLoadedFonts, getAvailableFonts } = useCustomFontStore();
+  const {
+    folderFonts,
+    loadedFolderFonts,
+    loadFont,
+    loadFolderFonts,
+    loadCustomFonts,
+    getLoadedFonts,
+    getAvailableFonts,
+  } = useCustomFontStore();
   // Per-field selectors — see store/readerProgressStore.ts header for the
   // "destructure-subscribes-the-whole-store" rationale.
   const getView = useReaderStore((s) => s.getView);
@@ -1734,6 +1742,36 @@ const FoliateViewer: React.FC<{
     viewSettings?.userStylesheet,
     viewSettings?.userUIStylesheet,
   ]);
+
+  useEffect(() => {
+    if (!appService || !viewSettings) return;
+    const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
+    const { fallbackFonts = [] } = viewSettings;
+    void loadFolderFonts(appService, [
+      serifFont,
+      sansSerifFont,
+      monospaceFont,
+      defaultCJKFont,
+      ...fallbackFonts,
+    ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    appService,
+    folderFonts,
+    viewSettings?.serifFont,
+    viewSettings?.sansSerifFont,
+    viewSettings?.monospaceFont,
+    viewSettings?.defaultCJKFont,
+    viewSettings?.fallbackFonts,
+  ]);
+
+  // They are read after the chapters on screen have loaded. Mounted there, they
+  // stay when a change in Settings sets the book's styles again.
+  useEffect(() => {
+    viewRef.current?.renderer.getContents().forEach(({ doc }) => {
+      loadedFolderFonts.forEach((font) => mountCustomFont(doc, font));
+    });
+  }, [loadedFolderFonts]);
 
   useEffect(() => {
     const mountCustomFonts = async () => {
