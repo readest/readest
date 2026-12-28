@@ -24,6 +24,7 @@ const readModel = async (
   { sha256, bytes, gzip }: ModelAsset,
   { signal, onProgress }: ModelLoadOptions,
 ): Promise<ArrayBuffer> => {
+  signal?.throwIfAborted();
   let stream: ReadableStream<Uint8Array<ArrayBuffer>> = response.body!;
   if (gzip) stream = stream.pipeThrough(new DecompressionStream('gzip'));
   const data = new Uint8Array(bytes);

@@ -47,3 +47,15 @@ it('rejects a model that is larger than, or differs from, the pinned one', async
   stub(() => gzipSync('MODEL DATA'));
   await expect(loadModelAsset(asset)).rejects.toThrow('checksum');
 });
+
+it('leaves a cached model unread when cancelled during cache lookup', async () => {
+  const controller = new AbortController();
+  const response = new Response(gzipSync(model));
+  vi.stubGlobal('caches', { match: async () => response });
+
+  const loading = loadModelAsset(asset, { signal: controller.signal });
+  controller.abort();
+
+  await expect(loading).rejects.toBe(controller.signal.reason);
+  expect(response.bodyUsed).toBe(false);
+});
