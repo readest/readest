@@ -1653,7 +1653,6 @@
   "Share text after selection": "Tanlovdan keyin matnni ulashish",
   "Customize Toolbar": "Asboblar panelini moslashtirish",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Asboblarni qatorlar orasida tortib, ularni koʻrsating yoki yashiring va asboblar panelini qayta tartiblang. Asbobni koʻchirish uchun unga bosishingiz ham mumkin.",
-  "In toolbar": "Asboblar panelida",
   "Available": "Mavjud",
   "All tools are in the toolbar.": "Barcha asboblar asboblar panelida.",
   "Add all": "Hammasini qoʻshish",
@@ -3369,5 +3368,6 @@
   "Advance One Page": "Bir sahifa oldinga",
   "Go Back One Page": "Bir sahifa orqaga",
   "Pen": "Qalam",
-  "Marker": "Marker"
+  "Marker": "Marker",
+  "Toolbar": "Asboblar paneli"
 }

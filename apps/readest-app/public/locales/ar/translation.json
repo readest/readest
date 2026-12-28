@@ -1793,7 +1793,6 @@
   "Share text after selection": "مشاركة النص بعد التحديد",
   "Customize Toolbar": "تخصيص شريط الأدوات",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "اسحب الأدوات بين الصفوف لإظهارها أو إخفائها وإعادة ترتيب شريط الأدوات. يمكنك أيضًا النقر على أداة لنقلها.",
-  "In toolbar": "في شريط الأدوات",
   "Available": "متاحة",
   "All tools are in the toolbar.": "جميع الأدوات موجودة في شريط الأدوات.",
   "Add all": "إضافة الكل",
@@ -3705,5 +3704,6 @@
   "Advance One Page": "التقدم صفحة واحدة",
   "Go Back One Page": "الرجوع صفحة واحدة",
   "Pen": "قلم",
-  "Marker": "قلم تمييز"
+  "Marker": "قلم تمييز",
+  "Toolbar": "شريط الأدوات"
 }

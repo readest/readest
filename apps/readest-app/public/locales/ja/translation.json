@@ -1620,7 +1620,6 @@
   "Share text after selection": "選択後にテキストを共有",
   "Customize Toolbar": "ツールバーをカスタマイズ",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "ツールを行間でドラッグして表示／非表示を切り替え、ツールバーを並べ替えます。ツールをタップして移動することもできます。",
-  "In toolbar": "ツールバー内",
   "Available": "利用可能",
   "All tools are in the toolbar.": "すべてのツールがツールバーにあります。",
   "Add all": "すべて追加",
@@ -3287,5 +3286,6 @@
   "Advance One Page": "1ページだけ進む",
   "Go Back One Page": "1ページだけ戻る",
   "Pen": "ペン",
-  "Marker": "マーカー"
+  "Marker": "マーカー",
+  "Toolbar": "ツールバー"
 }

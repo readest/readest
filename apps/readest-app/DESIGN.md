@@ -765,6 +765,10 @@ For dictionary lookups, annotation editors, and other anchored overlays. Uses th
 - **Surface**: `bg-base-100`, `rounded-lg`, soft shadow (eink removes shadow).
 - **Triangle**: pointer toward the anchor; eink has special triangle classes.
 - **Padding**: `p-3` to `p-4` for content.
+- **A panel opened from a popup** (the selection toolbar's More): 8px past the popup, away
+  from the text, when all of it fits there; otherwise on the side that shows most of it,
+  over the text included. It never leaves the book's cell or covers the popup, and Escape,
+  Back and its own button close it before the popup.
 
 #### Sheet (mobile bottom)
 

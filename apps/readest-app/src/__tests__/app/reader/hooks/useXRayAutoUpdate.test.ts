@@ -37,17 +37,19 @@ test('syncs the X-Ray again once the dictionary settings that switch it on load'
   expect(h.syncBookXRay).toHaveBeenLastCalledWith('hash-1');
 });
 
-test('syncs the X-Ray again once X-Ray is added to the selection toolbar', () => {
+test.each([
+  ['the selection toolbar', { annotationToolbarItems: ['xray'] }],
+  ['its More drawer', { annotationToolbarItems: [], annotationToolbarMoreItems: ['xray'] }],
+])('syncs the X-Ray again once X-Ray is added to %s', (_place, viewSettings) => {
   h.syncBookXRay.mockClear();
+  useReaderStore.setState({ viewStates: {} });
   renderHook(() => useXRayAutoUpdate('hash-2', undefined));
   expect(h.syncBookXRay).toHaveBeenCalledTimes(1);
   act(() =>
     useReaderStore.setState(({ viewStates }) => ({
       viewStates: {
         ...viewStates,
-        'hash-2': {
-          viewSettings: { annotationToolbarItems: ['xray'] },
-        } as unknown as (typeof viewStates)[string],
+        'hash-2': { viewSettings } as unknown as (typeof viewStates)[string],
       },
     })),
   );

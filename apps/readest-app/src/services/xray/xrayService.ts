@@ -23,6 +23,7 @@ import type { CustomTranslator } from '@/types/translation';
 import { getSeriesIndex } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
 import { getTargetLang, stubTranslation as _ } from '@/utils/misc';
+import { hasTool } from '@/utils/annotationToolbar';
 import type { XRayPassage } from './bookText';
 import type { XRayMention, XRayMentions } from './mentions';
 import {
@@ -103,10 +104,12 @@ const bookHashOf = (bookKey: string) => bookKey.split('-')[0]!;
 /** X-Ray is set up here, and on: as a dictionary, as a tool, or reading on while reading. */
 const isXRayOn = (bookKey: string) => {
   const { providerEnabled, xrayAutoUpdate } = useCustomDictionaryStore.getState().settings;
-  const tools = useReaderStore.getState().getViewSettings(bookKey)?.annotationToolbarItems;
+  const viewSettings = useReaderStore.getState().getViewSettings(bookKey);
   return (
     isXRayAvailable() &&
-    (!!providerEnabled[BUILTIN_PROVIDER_IDS.xray] || !!xrayAutoUpdate || !!tools?.includes('xray'))
+    (!!providerEnabled[BUILTIN_PROVIDER_IDS.xray] ||
+      !!xrayAutoUpdate ||
+      hasTool(viewSettings, 'xray'))
   );
 };
 

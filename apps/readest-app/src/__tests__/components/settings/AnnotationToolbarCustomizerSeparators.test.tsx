@@ -80,8 +80,12 @@ describe('AnnotationToolbarCustomizer separators', () => {
 
   it('keeps Add all enabled only while tools, not the separator, are left in the tray', () => {
     h.items = [];
-    const { getByText } = renderCustomizer();
-    fireEvent.click(getByText('Add all'));
-    expect(getByText('Add all').closest('button')!.disabled).toBe(true);
+    const { getByRole } = renderCustomizer();
+    const addAll = () =>
+      within(getByRole('group', { name: 'Toolbar' })).getByRole<HTMLButtonElement>('button', {
+        name: 'Add all',
+      });
+    fireEvent.click(addAll());
+    expect(addAll().disabled).toBe(true);
   });
 });

@@ -1653,7 +1653,6 @@
   "Share text after selection": "Szöveg megosztása kijelölés után",
   "Customize Toolbar": "Eszköztár testreszabása",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Húzd az eszközöket a sorok között a megjelenítésükhöz vagy elrejtésükhöz, és az eszköztár átrendezéséhez. Egy eszközre koppintva is áthelyezheted azt.",
-  "In toolbar": "Az eszköztáron",
   "Available": "Elérhető",
   "All tools are in the toolbar.": "Minden eszköz az eszköztáron van.",
   "Add all": "Összes hozzáadása",
@@ -3369,5 +3368,6 @@
   "Advance One Page": "Egy oldallal előre",
   "Go Back One Page": "Egy oldallal vissza",
   "Pen": "Toll",
-  "Marker": "Szövegkiemelő"
+  "Marker": "Szövegkiemelő",
+  "Toolbar": "Eszköztár"
 }

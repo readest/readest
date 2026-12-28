@@ -1653,7 +1653,6 @@
   "Share text after selection": "Text nach Auswahl teilen",
   "Customize Toolbar": "Werkzeugleiste anpassen",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Ziehe Werkzeuge zwischen den Zeilen, um sie ein- oder auszublenden und die Werkzeugleiste neu anzuordnen. Du kannst auch auf ein Werkzeug tippen, um es zu verschieben.",
-  "In toolbar": "In der Werkzeugleiste",
   "Available": "Verfügbar",
   "All tools are in the toolbar.": "Alle Werkzeuge befinden sich in der Werkzeugleiste.",
   "Add all": "Alle hinzufügen",
@@ -3369,5 +3368,6 @@
   "Advance One Page": "Eine Seite vor",
   "Go Back One Page": "Eine Seite zurück",
   "Pen": "Stift",
-  "Marker": "Textmarker"
+  "Marker": "Textmarker",
+  "Toolbar": "Werkzeugleiste"
 }

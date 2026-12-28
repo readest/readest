@@ -83,6 +83,70 @@ test.describe('Annotation', () => {
     await expect.poll(() => reader.readingProgress()).toBeGreaterThan(before);
   });
 
+  test('opens the tools kept behind More, and closes them before the toolbar', async ({
+    page,
+    openBook,
+  }) => {
+    const reader = await openBook();
+    await reader.enableAnnotationTool('Share as QR Code', 'More');
+    await reader.selectText();
+    const more = reader.popupTool('More');
+    const panel = reader.annotationPopup.getByRole('group', { name: 'More' });
+    await expect(reader.popupTool('Share as QR Code')).toHaveCount(0);
+
+    await more.click();
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(reader.annotationPopup).toBeVisible();
+
+    await more.click();
+    await panel.getByRole('button', { name: 'Share as QR Code' }).click();
+    await expect(page.getByRole('dialog', { name: 'Share as QR Code' })).toBeVisible();
+  });
+
+  test('moves a tool into More by dragging it there', async ({ page, openBook }) => {
+    const reader = await openBook();
+    await reader.openSettings();
+    await page.locator('[data-tab="Control"]').click();
+    await page.locator('[data-setting-id="settings.control.customizeToolbar"]').click();
+    const row = (name: string) => page.getByRole('group', { name, exact: true });
+    const drag = async (tool: string, to: string) => {
+      const from = (await page.getByRole('button', { name: tool, exact: true }).boundingBox())!;
+      const target = (await row(to).locator('.min-h-12').boundingBox())!;
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      const end = { x: target.x + 40, y: target.y + target.height / 2 };
+      await page.mouse.move(end.x, end.y, { steps: 12 });
+      await page.mouse.move(end.x + 2, end.y);
+      await page.mouse.up();
+      await expect(row(to).getByRole('button', { name: tool, exact: true })).toBeVisible();
+    };
+    await drag('X-Ray', 'More');
+    await drag('Copy', 'More');
+    // A separator groups the toolbar's tools: More takes none.
+    const separator = row('Available').getByRole('button', { name: 'Separator' });
+    await separator.click();
+    const placed = row('Toolbar').getByRole('button', { name: 'Separator' });
+    const from = (await placed.boundingBox())!;
+    const more = (await row('More').locator('.min-h-12').boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(more.x + 40, more.y + more.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await expect(placed).toBeVisible();
+    await expect(row('More').getByRole('button', { name: 'Separator' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    await reader.selectText();
+    await expect(reader.popupTool('Copy')).toHaveCount(0);
+    await reader.popupTool('More').click();
+    const panel = reader.annotationPopup.getByRole('group', { name: 'More' });
+    await expect(panel.getByRole('button', { name: 'Copy' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'X-Ray' })).toBeVisible();
+  });
+
   test('closes the QR code sheet on a phone-sized screen from its header only', async ({
     page,
     openBook,

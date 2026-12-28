@@ -1688,7 +1688,6 @@
   "Share text after selection": "Condividi il testo dopo la selezione",
   "Customize Toolbar": "Personalizza barra degli strumenti",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Trascina gli strumenti tra le righe per mostrarli o nasconderli e riordinare la barra degli strumenti. Puoi anche toccare uno strumento per spostarlo.",
-  "In toolbar": "Nella barra degli strumenti",
   "Available": "Disponibili",
   "All tools are in the toolbar.": "Tutti gli strumenti sono nella barra degli strumenti.",
   "Add all": "Aggiungi tutto",
@@ -3453,5 +3452,6 @@
   "Advance One Page": "Avanza di una pagina",
   "Go Back One Page": "Indietro di una pagina",
   "Pen": "Penna",
-  "Marker": "Evidenziatore"
+  "Marker": "Evidenziatore",
+  "Toolbar": "Barra degli strumenti"
 }

@@ -1653,7 +1653,6 @@
   "Share text after selection": "Κοινοποίηση κειμένου μετά την επιλογή",
   "Customize Toolbar": "Προσαρμογή γραμμής εργαλείων",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Σύρετε εργαλεία ανάμεσα στις σειρές για να τα εμφανίσετε ή να τα αποκρύψετε και να αναδιατάξετε τη γραμμή εργαλείων. Μπορείτε επίσης να πατήσετε ένα εργαλείο για να το μετακινήσετε.",
-  "In toolbar": "Στη γραμμή εργαλείων",
   "Available": "Διαθέσιμα",
   "All tools are in the toolbar.": "Όλα τα εργαλεία βρίσκονται στη γραμμή εργαλείων.",
   "Add all": "Προσθήκη όλων",
@@ -3369,5 +3368,6 @@
   "Advance One Page": "Μία σελίδα μπροστά",
   "Go Back One Page": "Μία σελίδα πίσω",
   "Pen": "Πένα",
-  "Marker": "Μαρκαδόρος"
+  "Marker": "Μαρκαδόρος",
+  "Toolbar": "Γραμμή εργαλείων"
 }

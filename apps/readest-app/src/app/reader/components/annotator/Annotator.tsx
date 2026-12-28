@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import { PiDotsThreeBold } from 'react-icons/pi';
 import { RiDeleteBinLine } from 'react-icons/ri';
 
 import * as CFI from 'foliate-js/epubcfi.js';
@@ -66,7 +67,7 @@ import {
   getTextFromRange,
   getRenderedRunsFromRange,
 } from '@/utils/sel';
-import { getPopupBounds, offsetPosition } from '@/utils/insets';
+import { getBoundsInCell, getPopupBounds, offsetPosition } from '@/utils/insets';
 import { getTTSMiniPlayerClearance } from '../../utils/ttsMiniPlayerPosition';
 import { eventDispatcher } from '@/utils/event';
 import { findTocItemBS } from '@/services/nav';
@@ -88,8 +89,10 @@ import { AnnotationLinkType, buildAnnotationUrl } from '@/utils/deeplink';
 import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';
 import { canShareText, shareSelectedText } from '@/utils/share';
 import {
+  getToolbarItems,
   getToolbarToolTypes,
   getToolbarGroupStarts,
+  getMoreToolTypes,
   getToolbarGrid,
   shouldShowHighlightOptions,
   supportsProofread,
@@ -338,6 +341,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const [showProofreadPopup, setShowProofreadPopup] = useState(false);
   const [trianglePosition, setTrianglePosition] = useState<Position>();
   const [annotPopupPosition, setAnnotPopupPosition] = useState<Position>();
+  // The region the toolbar was placed in, in the same coordinates.
+  const [annotPopupBounds, setAnnotPopupBounds] = useState<Rect>();
+  const [showMoreTools, setShowMoreTools] = useState(false);
   // The side of the tapped word the footnote popup took, when one is open: a
   // tap on a highlighted link opens both it and this toolbar (#6390).
   const [footnotePopupDir, setFootnotePopupDir] = useState<Position['dir'] | null>(null);
@@ -472,7 +478,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     !!selection?.text &&
     selection.text.trim().length > 0;
   const globalToggleActive = !!currentAnnotation?.global;
-  const annotPopupMaxWidth = Math.min(useResponsiveSize(300), maxWidth);
   const annotPopupToolSize = useResponsiveSize(44);
   const annotPopupSeparatorSize = useResponsiveSize(12);
   const toolbarToolTypes = getToolbarToolTypes(
@@ -485,10 +490,29 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     canShare,
     isSystemDictionarySupported(),
   );
-  const highlightOptionsGap = toolbarToolTypes.length <= 4 ? 4 : 8;
+  const moreToolTypes = getMoreToolTypes(
+    viewSettings.annotationToolbarMoreItems,
+    viewSettings.annotationToolbarItems,
+    canShare,
+    isSystemDictionarySupported(),
+  );
+  const hasMoreTools = moreToolTypes.length > 0;
+  // More comes last, after a separator if the toolbar ends in one.
+  const moreGroupStart =
+    hasMoreTools &&
+    toolbarToolTypes.length > 0 &&
+    getToolbarItems(
+      viewSettings.annotationToolbarItems,
+      canShare,
+      isSystemDictionarySupported(),
+    ).at(-1) === 'separator';
+  const toolbarButtonCount = toolbarToolTypes.length + (hasMoreTools ? 1 : 0);
+  // With More, a row holds one tool more: the eight default tools keep to one.
+  const annotPopupMaxWidth = Math.min(useResponsiveSize(hasMoreTools ? 306 : 300), maxWidth);
+  const highlightOptionsGap = toolbarButtonCount <= 4 ? 4 : 8;
   // Three 30px styles, a four- or five-color pill (100px or 122px), and three gaps;
   // the global toggle adds a 30px button and a gap. Keep in sync with HighlightOptions.
-  const colorStripMinWidth = toolbarToolTypes.length <= 4 ? 100 : 122;
+  const colorStripMinWidth = toolbarButtonCount <= 4 ? 100 : 122;
   const highlightOptionsMinWidth = useResponsiveSize(
     90 +
       colorStripMinWidth +
@@ -500,11 +524,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // The tools that don't fit wrap onto more rows (#8013).
   const toolbarGrid = showsNotes
     ? { rows: 1, columns: 0 }
-    : getToolbarGrid(toolbarToolTypes.length, annotPopupMaxWidth);
+    : getToolbarGrid(toolbarButtonCount, annotPopupMaxWidth);
   // One row gives each separator a slot of its own; wrapped rows draw it on
   // the grid line between two tools.
   const toolbarSeparatorsWidth =
-    toolbarGrid.rows > 1 ? 0 : toolbarGroupStarts.size * annotPopupSeparatorSize;
+    toolbarGrid.rows > 1
+      ? 0
+      : (toolbarGroupStarts.size + (moreGroupStart ? 1 : 0)) * annotPopupSeparatorSize;
   const annotPopupWidth = showsNotes
     ? annotPopupMaxWidth
     : Math.min(
@@ -617,6 +643,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     );
     if (triangPos.point.x == 0 || triangPos.point.y == 0) return;
     setAnnotPopupPosition(offsetPosition(annotPopupPos, origin));
+    setAnnotPopupBounds(getBoundsInCell(rect, origin));
     setDictPopupPosition(offsetPosition(dictPopupPos, origin));
     setTranslatorPopupPosition(offsetPosition(transPopupPos, origin));
     setProofreadPopupPosition(offsetPosition(proofreadPopupPos, origin));
@@ -1712,6 +1739,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       );
       if (triangPos.point.x == 0 || triangPos.point.y == 0) return;
       setAnnotPopupPosition(offsetPosition(annotPopupPos, origin));
+      setAnnotPopupBounds(getBoundsInCell(rect, origin));
       setDictPopupPosition(offsetPosition(dictPopupPos, origin));
       setTranslatorPopupPosition(offsetPosition(transPopupPos, origin));
       setProofreadPopupPosition(offsetPosition(proofreadPopupPos, origin));
@@ -1811,6 +1839,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       containerRef.current?.focus();
     }
     setShowAnnotPopup(true);
+    setShowMoreTools(false);
     setShowDeepLPopup(false);
     setShowDictionaryPopup(false);
     setShowProofreadPopup(false);
@@ -3250,12 +3279,27 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     }
   };
 
-  const toolButtons = toolbarToolTypes
-    .map((type) => {
-      const button = buildToolButton(type);
-      return button && { ...button, separatorBefore: toolbarGroupStarts.has(type) };
-    })
-    .filter((button): button is NonNullable<typeof button> => button !== null);
+  const buildToolButtons = (types: AnnotationToolType[]) =>
+    types
+      .map((type) => {
+        const button = buildToolButton(type);
+        return button && { ...button, separatorBefore: toolbarGroupStarts.has(type) };
+      })
+      .filter((button): button is NonNullable<typeof button> => button !== null);
+  const toolButtons = [
+    ...buildToolButtons(toolbarToolTypes),
+    ...(hasMoreTools
+      ? [
+          {
+            tooltipText: _('More'),
+            Icon: PiDotsThreeBold,
+            onClick: () => setShowMoreTools((shown) => !shown),
+            separatorBefore: moreGroupStart,
+            expanded: showMoreTools,
+          },
+        ]
+      : []),
+  ];
 
   // The lookup popups never deselect (handleDictionary / handleTranslation /
   // handleProofread only flip popup flags), so a genuine selection is still
@@ -3301,9 +3345,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // and sheets, so their handles would float on top of the dictionary, the
   // translator, the proofreader or the note editor (#5815). They belong to the
   // toolbar: hide them while any of those is open, and let them come back with
-  // the toolbar (or go with the dismiss).
+  // the toolbar (or go with the dismiss). So do they while the More panel is,
+  // which can cover the selection's ends.
+  const moreToolsOpen = showAnnotPopup && showMoreTools && hasMoreTools;
   const overlaySurfaceOpen =
-    showDictionaryPopup || showDeepLPopup || showProofreadPopup || !!noteEditorTarget;
+    showDictionaryPopup ||
+    showDeepLPopup ||
+    showProofreadPopup ||
+    !!noteEditorTarget ||
+    moreToolsOpen;
 
   const noteEditorInSheet = !!noteEditorTarget?.inSheet;
   const noteEditorInPopup = !!noteEditorTarget && !noteEditorInSheet;
@@ -3405,6 +3455,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             bookKey={bookKey}
             isVertical={viewSettings.vertical}
             buttons={toolButtons}
+            moreTools={
+              moreToolsOpen && annotPopupBounds
+                ? {
+                    buttons: buildToolButtons(moreToolTypes),
+                    bounds: annotPopupBounds,
+                    onClose: () => setShowMoreTools(false),
+                  }
+                : null
+            }
             notes={annotationNotes}
             onEditNote={handleEditNote}
             noteEditor={
