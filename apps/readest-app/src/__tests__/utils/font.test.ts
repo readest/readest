@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@/utils/misc', () => ({
@@ -6,7 +7,7 @@ vi.mock('@/utils/misc', () => ({
 }));
 
 import { getUserLang } from '@/utils/misc';
-import { parseFontInfo, isFontType } from '@/utils/font';
+import { parseFontInfo, readFontInfo, isFontType } from '@/utils/font';
 
 // ---------------------------------------------------------------------------
 // helpers: build minimal valid TrueType font binary data
@@ -507,5 +508,37 @@ describe('isFontType', () => {
     expect(isFontType('image/png')).toBe(false);
     expect(isFontType('')).toBe(false);
     expect(isFontType('font/svg')).toBe(false);
+  });
+});
+
+describe('readFontInfo', () => {
+  const read = async (path: string, name: string) => {
+    const bytes = readFileSync(path);
+    const file = new File([bytes], name);
+    let bytesRead = 0;
+    const slice = file.slice.bind(file);
+    vi.spyOn(file, 'slice').mockImplementation((start, end) => {
+      const part = slice(start, end);
+      bytesRead += part.size;
+      return part;
+    });
+    const whole = parseFontInfo(await new Blob([bytes]).arrayBuffer(), name);
+    return { info: await readFontInfo(file), whole, share: bytesRead / bytes.length };
+  };
+
+  it('names a font like a full parse does, without reading its glyphs', async () => {
+    const { info, whole, share } = await read(
+      '../../packages/foliate-js/vendor/pdfjs/standard_fonts/LiberationSans-BoldItalic.ttf',
+      'LiberationSans-BoldItalic.ttf',
+    );
+    expect(info).toEqual(whole);
+    expect(info).toMatchObject({ family: 'Liberation Sans', weight: 700, style: 'italic' });
+    expect(share).toBeLessThan(0.1);
+  });
+
+  it('names a compressed font by its file, like a full parse does', async () => {
+    const { info, whole } = await read('public/fonts/InterVariable.woff2', 'Inter.woff2');
+    expect(info).toEqual(whole);
+    expect(info.family).toBe('Inter');
   });
 });

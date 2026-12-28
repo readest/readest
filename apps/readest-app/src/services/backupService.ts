@@ -69,6 +69,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'autoImportFlattenFolders',
   'autoImportFolderFormats',
   'autoImportFolderMinSizes',
+  'fontFolders',
   'savedBookCoverForLockScreenPath',
   'obsidian',
   // What this device has room for.

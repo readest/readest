@@ -733,6 +733,12 @@ export interface SystemSettings {
   libraryBackgroundOpacity?: number;
   libraryBackgroundSize?: string;
   customFonts: CustomFont[];
+  /**
+   * Absolute paths of folders whose fonts are used where they are, without
+   * copying them into Readest. Device-local, and excluded from cloud settings
+   * backups via `BACKUP_SETTINGS_BLACKLIST`.
+   */
+  fontFolders?: string[];
   customTextures: CustomTexture[];
   customDictionaries: ImportedDictionary[];
   dictionarySettings: DictionarySettings;

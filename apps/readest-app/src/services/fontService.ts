@@ -1,10 +1,10 @@
-import { FileSystem } from '@/types/system';
-import { getFilename } from '@/utils/path';
+import { AppService, FileSystem } from '@/types/system';
+import { getFileExtension, getFilename, joinScannedPath } from '@/utils/path';
 import { readAndClose } from '@/utils/file';
 import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { uniqueId } from '@/utils/misc';
-import { CustomFont, CustomFontInfo } from '@/styles/fonts';
-import { parseFontInfo } from '@/utils/font';
+import { CustomFont, CustomFontInfo, getFontId } from '@/styles/fonts';
+import { parseFontInfo, readFontInfo } from '@/utils/font';
 
 /**
  * Build the cross-device content id for a font:
@@ -58,6 +58,46 @@ export async function importFont(
     byteSize,
     ...parseFontInfo(bytes, filename),
   };
+}
+
+const FONT_EXTENSIONS = ['ttf', 'otf', 'woff', 'woff2'];
+
+/**
+ * List the fonts of a folder the user shares with other apps. The files stay
+ * where they are, and only their names are read. `known` is what the last scan
+ * found: its entries are kept while their files are unchanged.
+ */
+export async function scanFontFolder(
+  appService: AppService,
+  folder: string,
+  known: CustomFont[] = [],
+): Promise<CustomFont[]> {
+  const knownById = new Map(known.map((font) => [font.id, font]));
+  const files = await appService.readDirectory(folder, 'None', FONT_EXTENSIONS);
+  // A folder that is gone, such as an unplugged drive, reads as an empty one.
+  if (!files.length && !(await appService.isDirectory(folder, 'None'))) {
+    throw new Error('Font folder not found');
+  }
+  const fonts: CustomFont[] = [];
+  for (const { path: relativePath, size } of files) {
+    if (!FONT_EXTENSIONS.includes(getFileExtension(relativePath))) continue;
+    // Also skips the `._Font.ttf` files macOS leaves on other file systems.
+    if (relativePath.split(/[\\/]/).some((part) => part.startsWith('.'))) continue;
+    const path = joinScannedPath(folder, relativePath);
+    const id = getFontId(path);
+    const knownFont = knownById.get(id);
+    if (knownFont?.byteSize === size) {
+      fonts.push(knownFont);
+      continue;
+    }
+    try {
+      const info = await readFontInfo(await appService.openFile(path, 'None'));
+      fonts.push({ ...info, id, path, byteSize: size });
+    } catch (error) {
+      console.warn('Failed to read font', path, error);
+    }
+  }
+  return fonts;
 }
 
 export async function deleteFont(fs: FileSystem, font: CustomFont): Promise<void> {
