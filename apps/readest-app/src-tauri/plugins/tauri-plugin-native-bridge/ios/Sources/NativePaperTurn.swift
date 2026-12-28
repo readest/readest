@@ -21,6 +21,7 @@ struct NativePaperArgs: Decodable {
   let rtl: Bool?
   let progress: Double?
   let grabY: Double?
+  let row: Double?
   let commit: Bool?
   let velocity: Double?
   let columns: Int?
@@ -141,9 +142,11 @@ final class NativePaperTurn {
   private var progress: Float = 0
   private var grabY: Float = 0.5
   private var columns = 1
-  /// How far the finger has dragged the sheet, in page widths, and its own `grabY`.
+  /// How far the finger has dragged the sheet, in page widths, its own `grabY`, and where on the
+  /// page it went down.
   private var dragged = 0.0
   private var draggedY = 0.5
+  private var draggedRow = 0.5
   private let poses = NativePaperMesh()
   private var width: CGFloat = 1
   private var height: CGFloat = 1
@@ -387,7 +390,8 @@ final class NativePaperTurn {
         } else if trackNativeTouch {
           updateFinger()
         } else {
-          drag(bufferedRelease ? min(distance, 0.5) : distance, args.grabY ?? 0.5)
+          drag(
+            bufferedRelease ? min(distance, 0.5) : distance, args.grabY ?? 0.5, args.row ?? 0.5)
         }
         if flipping { pushFlip() } else { view.setFlip(nil) }
         try view.scene(current, destination, forward, rtl, progress, grabY, columns)
@@ -397,7 +401,7 @@ final class NativePaperTurn {
         p.resolve(["touchTracked": trackNativeTouch])
       case "move":
         if active && dragging && !finger && animationPending == nil {
-          drag(args.progress ?? 0, args.grabY ?? 0.5)
+          drag(args.progress ?? 0, args.grabY ?? 0.5, args.row ?? 0.5)
           requestDraw()
         }
         p.resolve()
@@ -533,13 +537,16 @@ final class NativePaperTurn {
   /// Translate the latest finger position into the current sheet pose.
   private func updateFinger() {
     let distance = forward != rtl ? down.x - last.x : last.x - down.x
-    drag(Double(min(max(distance / width, 0), 1)), Double(0.5 + (last.y - down.y) / height))
+    drag(
+      Double(min(max(distance / width, 0), 1)), Double(0.5 + (last.y - down.y) / height),
+      Double(min(max((down.y - regionY) / height, 0), 1)))
   }
 
   /// Pose the sheet for a finger that has moved `distance` page widths: its edge moves as far.
-  private func drag(_ distance: Double, _ y: Double) {
+  private func drag(_ distance: Double, _ y: Double, _ row: Double) {
     dragged = distance
     draggedY = y
+    draggedRow = row
     if flipping {
       progress = Float(distance)
       grabY = Float(y)
@@ -550,8 +557,7 @@ final class NativePaperTurn {
   }
 
   private func pose(_ distance: Double, _ y: Double) -> (progress: Float, grabY: Float) {
-    let row = Double(min(max((down.y - regionY) / height, 0), 1))
-    return poses.following(Double(width), Double(height), distance, y, row, forward, columns)
+    poses.following(Double(width), Double(height), distance, y, draggedRow, forward, columns)
   }
 
   /// Hand the sheet's current frame to the view, noting whether any of it is on the page.
