@@ -670,7 +670,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
             schedulePreparedCapture(PREPARED_CAPTURE_DELAY_MS);
             return;
           }
-          if (pixelsChangedMidTurn) {
+          if (pixelsChangedMidTurn && programmaticTurnsInFlightRef.current.size === 0) {
             pixelsChangedMidTurn = false;
             invalidatePagePixels();
             controller.invalidatePreparedCapture();

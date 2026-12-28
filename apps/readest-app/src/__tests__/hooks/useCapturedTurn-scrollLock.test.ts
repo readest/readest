@@ -327,6 +327,34 @@ describe('useCapturedTurn scroll-lock gate', () => {
     }
   });
 
+  test('lets a turn finish when the pinned image was gliding as it began', async () => {
+    vi.useFakeTimers();
+    const view = makeView();
+    const { unmount } = renderHook(() => useCapturedTurn('book-1', { current: view }));
+    const glide = () => eventDispatcher.dispatch('pinned-image-changed', { bookKey: 'book-1' });
+    try {
+      let finish = () => {};
+      h.controller.turn.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)));
+      glide();
+      const turned = view.next();
+      h.controller.invalidatePreparedCapture.mockClear();
+      glide();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(h.controller.invalidatePreparedCapture).not.toHaveBeenCalled();
+
+      finish();
+      await act(async () => {
+        await turned;
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(h.controller.invalidatePreparedCapture).toHaveBeenCalledOnce();
+    } finally {
+      unmount();
+    }
+  });
+
   test("takes the pages' pictures again when this book's pinned image changed (#9843)", () => {
     renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
     h.controller.invalidatePreparedCapture.mockClear();
