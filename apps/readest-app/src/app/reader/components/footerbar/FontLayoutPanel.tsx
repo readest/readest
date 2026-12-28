@@ -3,7 +3,6 @@ import React, { useCallback } from 'react';
 import { PiGear } from 'react-icons/pi';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
-import { useBookData } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import TextSettings from '../TextSettings';
@@ -28,7 +27,6 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
   const _ = useTranslation();
   const { appService } = useEnv();
   const setHoveredBookKey = useReaderStore((s) => s.setHoveredBookKey);
-  const isFixedLayout = !!useBookData(bookKey)?.isFixedLayout;
   const { setSettingsDialogBookKey, setSettingsDialogOpen, setRequestedPanel } = useSettingsStore();
 
   const handleOpenSettings = useCallback(() => {
@@ -67,12 +65,10 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
         ...insetStyle,
       }}
     >
-      {!isFixedLayout && (
-        // The step buttons' own base-200 is the panel's color.
-        <div className='settings-content grid w-full gap-x-8 gap-y-3 [--btn-color:var(--color-base-300)] sm:grid-cols-2'>
-          <TextSettings bookKey={bookKey} />
-        </div>
-      )}
+      {/* The step buttons' own base-200 is the panel's color. */}
+      <div className='settings-content grid w-full gap-x-8 gap-y-3 [--btn-color:var(--color-base-300)] sm:grid-cols-2'>
+        <TextSettings bookKey={bookKey} />
+      </div>
       {/* `self-end` follows `dir`, so it mirrors in RTL. */}
       <button
         type='button'

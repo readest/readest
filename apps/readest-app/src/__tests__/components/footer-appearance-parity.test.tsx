@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppearancePanel from '@/app/reader/components/AppearancePanel';
 import { ColorPanel } from '@/app/reader/components/footerbar/ColorPanel';
 import { FontLayoutPanel } from '@/app/reader/components/footerbar/FontLayoutPanel';
+import MobileFooterBar from '@/app/reader/components/footerbar/MobileFooterBar';
 import { saveViewSettings } from '@/helpers/settings';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import type { FooterBarChildProps } from '@/app/reader/components/footerbar/types';
 import type { CustomFont } from '@/styles/fonts';
 import type { SystemSettings } from '@/types/settings';
 
@@ -33,11 +35,18 @@ vi.mock('@/context/EnvContext', () => ({
 }));
 vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn(() => Promise.resolve()) }));
 vi.mock('@/store/themeStore', () => ({ useThemeStore: storeHook(() => theme) }));
-vi.mock('@/store/bookDataStore', () => ({ useBookData: () => book }));
+vi.mock('@/store/bookDataStore', () => ({
+  useBookData: () => book,
+  useBookDataStore: storeHook(() => ({ getBookData: () => book })),
+}));
+vi.mock('@/app/reader/components/footerbar/NavigationPanel', () => ({
+  NavigationPanel: () => null,
+}));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: storeHook(() => ({
     viewStates: {},
     getView: () => null,
+    getViewState: () => null,
     getViewSettings: () => ({
       defaultFont: 'Serif',
       serifFont: 'Bitter',
@@ -101,16 +110,39 @@ describe('phone footer panels and the Appearance menu (#5296)', () => {
     expect(controls()).toEqual(expect.arrayContaining(inMenu));
   });
 
-  it.each([
-    ['menu', () => <AppearancePanel bookKey='book-1' onClose={vi.fn()} />],
-    ['footer panels', footerPanels],
-  ])('leaves the text settings out of the %s for a PDF', (_name, element) => {
+  it('leaves the text settings out of the menu for a PDF', () => {
     book.isFixedLayout = true;
-    render(element());
+    render(<AppearancePanel bookKey='book-1' onClose={vi.fn()} />);
     expect(screen.getByRole('radio', { name: 'Dark Mode' })).toBeTruthy();
     expect(screen.queryByRole('combobox', { name: 'Font' })).toBeNull();
     expect(screen.queryByRole('group')).toBeNull();
     expect(screen.getByRole('button', { name: 'More Settings' })).toBeTruthy();
+  });
+
+  it.each([
+    ['a novel', false],
+    ['a PDF', true],
+  ])('has the Font & Layout tab and panel for a novel only: %s', (_name, isFixedLayout) => {
+    book.isFixedLayout = isFixedLayout;
+    // The tab stays open from the last book.
+    render(
+      <MobileFooterBar
+        bookKey='book-1'
+        gridInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+        actionTab='font'
+        progressValid
+        progressFraction={0}
+        navigationHandlers={{} as FooterBarChildProps['navigationHandlers']}
+        forceMobileLayout
+        onSetActionTab={vi.fn()}
+        onSpeakText={vi.fn()}
+      />,
+    );
+    const shown = isFixedLayout ? 0 : 1;
+    expect(screen.queryAllByRole('button', { name: 'Font & Layout' })).toHaveLength(shown);
+    expect(screen.queryAllByRole('combobox', { name: 'Font' })).toHaveLength(shown);
+    expect(screen.queryAllByRole('button', { name: 'More Settings' })).toHaveLength(shown);
+    expect(screen.getByRole('button', { name: 'Color' })).toBeTruthy();
   });
 
   // Settings can raise the minimum above the font size, and past the slider's own range.
