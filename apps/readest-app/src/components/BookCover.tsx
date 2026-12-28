@@ -85,7 +85,8 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
     // Hidden covers and the plain option share the neutral title panel.
     const plainFallback =
       hideCovers || (shelfPlainCovers ?? defaultShelfCovers.plainPlaceholderCovers);
-    const author = formatAuthors(book.author || book.metadata?.author || '');
+    const showFallback = !displayCoverUrl || imageError;
+    const author = showFallback ? formatAuthors(book.author || book.metadata?.author || '') : '';
 
     const shouldShowSpine = showSpine && !hideCovers && imageLoaded && !imageError;
 
@@ -222,7 +223,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
         <div
           className={clsx(
             'fallback-cover absolute inset-0',
-            displayCoverUrl && !imageError && 'invisible',
+            !showFallback && 'invisible',
             'text-center font-serif font-medium',
             plainFallback
               ? ['text-neutral-content p-2', isPreview ? 'bg-base-200/50' : 'bg-base-100']
@@ -230,7 +231,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
             imageClassName,
           )}
           style={
-            plainFallback
+            !showFallback || plainFallback
               ? undefined
               : {
                   backgroundColor: getFallbackCoverColor(book.hash || ''),
@@ -238,7 +239,7 @@ const BookCover: React.FC<BookCoverProps> = memo<BookCoverProps>(
                 }
           }
         >
-          {plainFallback ? (
+          {!showFallback ? null : plainFallback ? (
             <>
               <div className='flex h-1/2 items-center justify-center'>
                 <span
