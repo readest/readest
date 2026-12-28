@@ -73,7 +73,7 @@ describe('custom headers of an AI service', () => {
 
 describe('{{session}}', () => {
   const customHeaders = { 'x-session': 'id-{{session}}' };
-  const UUID = /^id-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+  const ID = /^id-[0-9a-f]{32}$/;
 
   it('stays the same through one book, with its one-by-one retries', async () => {
     // Two texts answered as one: each is asked again on its own.
@@ -83,7 +83,7 @@ describe('{{session}}', () => {
     await translator.translate(['Three'], 'en', 'fr', null, false, undefined, book);
     const ids = sent('x-session');
     expect(ids).toHaveLength(4);
-    expect(ids[0]).toMatch(UUID);
+    expect(ids[0]).toMatch(ID);
     expect(new Set(ids).size).toBe(1);
   });
 
@@ -117,6 +117,26 @@ describe('{{session}}', () => {
     expect(ids[2]).toBe(ids[0]);
   });
 
+  // crypto.randomUUID is missing on plain-HTTP origins, such as a self-hosted
+  // server on the local network.
+  it('needs no secure origin', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    try {
+      const translator = createOpenAICompatibleTranslator(config({ customHeaders }));
+      await translator.translate(['Hello'], 'en', 'fr');
+      await generateChatText(config({ customHeaders }), {
+        system: 's',
+        prompt: 'p',
+        maxRetries: 0,
+        abortSignal: new AbortController().signal,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    for (const id of sent('x-session')) expect(id).toMatch(ID);
+    expect(sent('x-session')).toHaveLength(2);
+  });
+
   it('is a new one for each request of the other AI features', async () => {
     const options = { system: 's', prompt: 'p', maxRetries: 0 };
     const service = config({ customHeaders });
@@ -124,8 +144,8 @@ describe('{{session}}', () => {
       await generateChatText(service, { ...options, abortSignal: new AbortController().signal });
     }
     const ids = sent('x-session');
-    expect(ids[0]).toMatch(UUID);
-    expect(ids[1]).toMatch(UUID);
+    expect(ids[0]).toMatch(ID);
+    expect(ids[1]).toMatch(ID);
     expect(ids[0]).not.toBe(ids[1]);
   });
 });
@@ -152,5 +172,25 @@ describe('extra request fields of an AI service', () => {
     );
     await translator.translate(['Hello'], 'en', 'fr');
     expect(bodies()[0]).not.toHaveProperty('temperature');
+  });
+
+  it('make other translations, cached apart from those without them', () => {
+    const key = (extraBody?: string) =>
+      createOpenAICompatibleTranslator(config({ model: 'm', extraBody })).getCacheKey!('en', 'fr');
+    expect(new Set([key(), key('{"model": "a"}'), key('{"model": "b"}')]).size).toBe(3);
+  });
+
+  it('are not blamed on the thinking switch once they are removed', async () => {
+    const service = config({ thinking: 'off', extraBody: '{"budget": 1}' });
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(init.body as string);
+      return 'budget' in body && 'reasoning_effort' in body
+        ? Response.json({ error: { message: 'Not both' } }, { status: 400 })
+        : reply('Bonjour');
+    });
+    await createOpenAICompatibleTranslator(service).translate(['Hello'], 'en', 'fr');
+    const without = { ...service, extraBody: undefined };
+    await createOpenAICompatibleTranslator(without).translate(['Hello'], 'en', 'fr');
+    expect(bodies().map((b) => b.reasoning_effort)).toEqual(['none', undefined, 'none']);
   });
 });

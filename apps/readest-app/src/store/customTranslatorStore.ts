@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { EnvConfigType } from '@/services/environment';
 import type { CustomTranslator, TranslationPrompt } from '@/types/translation';
+import { clearedHeaderFields } from '@/utils/customHeaders';
 import { useSettingsStore } from './settingsStore';
 import { isOnDeviceLLMSupported } from '@/services/translators/custom/onDevice';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
@@ -96,7 +97,13 @@ export const useCustomTranslatorStore = create<CustomTranslatorState>((set, get)
     if (!old) return;
     const translator = { ...old, ...patch, updatedAt: Date.now() };
     set((state) => ({ translators: replace(state.translators, translator) }));
-    void publishReplicaUpsert(CUSTOM_TRANSLATOR_KIND, translator, id, translator.reincarnation);
+    void publishReplicaUpsert(
+      CUSTOM_TRANSLATOR_KIND,
+      translator,
+      id,
+      translator.reincarnation,
+      clearedHeaderFields(old, translator),
+    );
   },
 
   removeTranslator: (id) => {

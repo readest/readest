@@ -4,6 +4,7 @@ import { getPromptTemplate } from '@/store/customTranslatorStore';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { fillPlaceholders, withExtraBody } from '@/utils/extraBody';
 import { md5Fingerprint } from '@/utils/md5';
+import { randomMd5 } from '@/utils/misc';
 import type { CustomTranslator } from '@/types/translation';
 import type { OnDeviceLLMFormat } from '@/utils/bridge';
 import { ErrorCodes, TranslationContext, TranslationProvider } from '../types';
@@ -98,7 +99,8 @@ const createChatModel = async (
   }).chatModel(config.model ?? '');
 };
 
-// Models that answered 400 to a request field, by field, base URL and model:
+// Models that answered 400 to a request field, by field, base URL, model and the
+// extra fields sent along, which can be what it clashed with:
 // the thinking switch (a model that always thinks, or one with no such switch)
 // or JSON mode (LM Studio takes only a JSON schema).
 const rejected = new Set<string>();
@@ -139,14 +141,7 @@ export const generateChatText = async (
 ): Promise<string> => {
   if (config.type === 'apple-intelligence') return generateOnDeviceText(config, options);
   const [{ generateText, streamText }] = await loadSDK();
-  const {
-    json,
-    session = crypto.randomUUID(),
-    format: _format,
-    onText,
-    onProgress,
-    ...settings
-  } = options;
+  const { json, session = randomMd5(), format: _format, onText, onProgress, ...settings } = options;
   const run = async (thinkingOff: boolean, jsonMode: boolean) => {
     const model = await createChatModel(
       config,
@@ -188,7 +183,7 @@ export const generateChatText = async (
     settings.abortSignal.throwIfAborted();
     return text;
   };
-  const key = `${config.baseUrl}\n${config.model}`;
+  const key = [config.baseUrl, config.model, config.extraBody].join('\n');
   const ask = (jsonMode: boolean) =>
     config.thinking === 'off'
       ? withFallback(`thinking\n${key}`, (off) => run(off, jsonMode))
@@ -223,7 +218,7 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
   const chats = new Map<string, Chat>();
   const chatOf = (system: string, context?: TranslationContext) => {
     const key = JSON.stringify([system, context?.bookTitle, context?.bookAuthor]);
-    const chat = chats.get(key) ?? { system, session: crypto.randomUUID() };
+    const chat = chats.get(key) ?? { system, session: randomMd5() };
     chats.set(key, chat);
     return chat;
   };
@@ -332,7 +327,10 @@ export const createOpenAICompatibleTranslator = (config: CustomTranslator): Tran
     concurrency: 16,
     getCacheKey: (sourceLang, targetLang, context) =>
       `${CUSTOM_TRANSLATOR_PREFIX}${config.id}#${md5Fingerprint(
-        `${config.model}\n${renderSystem(sourceLang, targetLang, context)}`,
+        [config.model, renderSystem(sourceLang, targetLang, context)]
+          // Only when set, to keep the translations cached before it existed.
+          .concat(config.extraBody || [])
+          .join('\n'),
       )}`,
     translate: async (texts, sourceLang, targetLang, _token, _useCache, signal, context) => {
       signal?.throwIfAborted();

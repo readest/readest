@@ -113,3 +113,12 @@ export const deserializeCustomHeaders = (value?: string | null): CustomHeaders =
     return {};
   }
 };
+
+/** The encrypted fields an edit cleared, for `publishReplicaUpsert`. */
+export const clearedHeaderFields = (
+  old: { customHeaders?: CustomHeaders },
+  edited: { customHeaders?: CustomHeaders },
+): string[] =>
+  hasCustomHeaders(old.customHeaders) && !hasCustomHeaders(edited.customHeaders)
+    ? ['customHeaders']
+    : [];

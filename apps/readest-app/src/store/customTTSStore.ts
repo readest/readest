@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { EnvConfigType } from '@/services/environment';
 import type { CustomTTSService } from '@/types/customTTS';
+import { clearedHeaderFields } from '@/utils/customHeaders';
 import { useSettingsStore } from './settingsStore';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
@@ -60,7 +61,13 @@ export const useCustomTTSStore = create<CustomTTSState>((set, get) => ({
     if (!old) return;
     const service = { ...old, ...patch, updatedAt: Date.now() };
     set((state) => ({ services: replace(state.services, service) }));
-    void publishReplicaUpsert(CUSTOM_TTS_KIND, service, id, service.reincarnation);
+    void publishReplicaUpsert(
+      CUSTOM_TTS_KIND,
+      service,
+      id,
+      service.reincarnation,
+      clearedHeaderFields(old, service),
+    );
   },
 
   removeService: (id) => {

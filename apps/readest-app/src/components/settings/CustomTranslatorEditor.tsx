@@ -13,6 +13,7 @@ import { getOnDeviceLLMStatus } from '@/utils/bridge';
 import { fetchOpenRouterModels } from '@/services/ai/providers/OpenRouterProvider';
 import type { CustomTranslator, CustomTranslatorType } from '@/types/translation';
 import { fillPlaceholders } from '@/utils/extraBody';
+import { randomMd5 } from '@/utils/misc';
 import {
   BoxedList,
   SettingLabel,
@@ -111,7 +112,7 @@ const CustomTranslatorEditor: React.FC<CustomTranslatorEditorProps> = ({
         draft.baseUrl ?? '',
         draft.apiKey ?? '',
         undefined,
-        fillPlaceholders(options.customHeaders, { session: crypto.randomUUID() }),
+        fillPlaceholders(options.customHeaders, { session: randomMd5() }),
       );
       setModels(list.map((m) => m.id));
     } catch (err) {

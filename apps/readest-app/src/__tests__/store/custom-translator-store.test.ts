@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { findCustomTranslator, useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
 import type { CustomTranslator } from '@/types/translation';
 import type { SystemSettings } from '@/types/settings';
 
@@ -57,6 +58,18 @@ describe('customTranslatorStore replica apply', () => {
     const moved = remote({ baseUrl: 'https://other.example/v1' });
     useCustomTranslatorStore.getState().applyRemoteTranslator(moved);
     expect(useCustomTranslatorStore.getState().translators[0]!.customHeaders).toBeUndefined();
+  });
+
+  it('sends cleared headers whatever the session lock says, but only as they are cleared', () => {
+    const cleared = () => vi.mocked(publishReplicaUpsert).mock.lastCall![4];
+    useCustomTranslatorStore.setState({
+      translators: [remote({ customHeaders: { 'X-Token': 't' } })],
+    });
+    const { updateTranslator } = useCustomTranslatorStore.getState();
+    updateTranslator('t-1', { customHeaders: {} });
+    expect(cleared()).toEqual(['customHeaders']);
+    updateTranslator('t-1', { name: 'Renamed' });
+    expect(cleared()).toEqual([]);
   });
 
   it('applyRemoteTranslator accepts a decrypted remote apiKey', () => {

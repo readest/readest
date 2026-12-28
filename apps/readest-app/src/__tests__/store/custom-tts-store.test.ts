@@ -93,6 +93,17 @@ describe('customTTSStore', () => {
     expect(useCustomTTSStore.getState().services[0]!.customHeaders).toBeUndefined();
   });
 
+  // A locked session or credentials left out of the sync drop the field, and the
+  // next pull would bring the headers back.
+  it('sends cleared headers whatever the session lock says, but only as they are cleared', () => {
+    const store = useCustomTTSStore.getState();
+    const { id } = store.addService({ ...input, customHeaders: { 'X-Token': 't' } });
+    store.updateService(id, { customHeaders: {} });
+    expect(publishReplicaUpsert.mock.lastCall![4]).toEqual(['customHeaders']);
+    store.updateService(id, { name: 'Renamed' });
+    expect(publishReplicaUpsert.mock.lastCall![4]).toEqual([]);
+  });
+
   it('lists enabled services, reading settings before the store hydrates', () => {
     useSettingsStore.getState().settings.customTTSServices = [
       remote({ id: 'a' }),

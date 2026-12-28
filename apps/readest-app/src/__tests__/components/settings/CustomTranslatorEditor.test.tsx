@@ -157,7 +157,7 @@ describe('the advanced fields of an AI service', () => {
     await screen.findByText(/Failed to fetch models/);
     const [test, models] = fetchMock.mock.calls.map(([, init]) => init as RequestInit);
     for (const init of [test!, models!]) {
-      expect(new Headers(init.headers).get('x-session')).toMatch(/^[0-9a-f-]{36}$/);
+      expect(new Headers(init.headers).get('x-session')).toMatch(/^[0-9a-f]{32}$/);
     }
     expect(JSON.parse(test!.body as string)).toMatchObject({ top_p: 0.5 });
     press('Save');
