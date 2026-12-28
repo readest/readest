@@ -162,7 +162,12 @@
 - `blitz-dom` document, layout/inline/layout (with stylo.diff): `line-clamp` and the legacy
   `-webkit-line-clamp` (Tailwind's `line-clamp-N`) end a block's content box after that many
   lines; the `overflow: hidden` that comes with them clips the rest. Chromium honours the legacy
-  property only in a `display: -webkit-box`; Blitz clamps any block, and draws no ellipsis yet.
+  property only in a `display: -webkit-box`; Blitz clamps any block.
+- `blitz-dom` layout/inline/ellipsis, node/text, and `blitz-paint` text, render: the last line
+  `line-clamp` shows, and each line `text-overflow: ellipsis` cuts (Tailwind's `truncate`), ends in
+  a `…` in the block's font. The text is laid out whole, so selections and rects don't change;
+  paint leaves out the characters and boxes past the cut. They were clipped with nothing to show
+  for it. Only the end of a line gets one, and only a `…`, not a string of the page's.
 - `blitz-dom` assets/default.css: a range input has Chromium's slider size (129 x 16, 2 px
   margin, no border or padding). It had no intrinsic size, so Readest's footer slider was 0 px
   tall. Blitz paints no slider.
