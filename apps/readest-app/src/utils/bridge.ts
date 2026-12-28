@@ -474,8 +474,17 @@ export async function coverWebviewRegion(
   });
 }
 
-/** Remove the cover put up by `coverWebviewRegion`; stale tokens are ignored. */
+/**
+ * Remove the cover put up by `coverWebviewRegion`; stale tokens are ignored.
+ * Call it once the page under the cover has painted. Chromium can take two more
+ * frames to bring that to the screen, and the cover would be gone before then.
+ */
 export async function uncoverWebviewRegion(request: { token: number }): Promise<void> {
+  if (isChromiumDesktop()) {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+  }
   await invoke('plugin:native-bridge|uncover_webview_region', { payload: request });
 }
 

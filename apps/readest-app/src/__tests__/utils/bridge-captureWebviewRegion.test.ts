@@ -7,7 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(
 const osPlatform = vi.fn();
 vi.mock('@/utils/misc', () => ({ getOSPlatform: () => osPlatform() }));
 
-import { captureWebviewRegion, coverWebviewRegion } from '@/utils/bridge';
+import { captureWebviewRegion, coverWebviewRegion, uncoverWebviewRegion } from '@/utils/bridge';
 
 describe('captureWebviewRegion', () => {
   const image = new ArrayBuffer(8);
@@ -80,5 +80,44 @@ describe('coverWebviewRegion', () => {
     expect(invoke).toHaveBeenCalledWith('plugin:native-bridge|cover_webview_region', {
       payload: region,
     });
+  });
+});
+
+describe('uncoverWebviewRegion', () => {
+  let frames: FrameRequestCallback[];
+  const paint = async () => {
+    for (const frame of frames.splice(0)) frame(0);
+    await Promise.resolve();
+  };
+
+  beforeEach(() => {
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    'windows',
+    'linux',
+  ])('keeps the cover until the page under it is on the screen on %s', async (platform) => {
+    osPlatform.mockReturnValue(platform);
+    const uncovered = uncoverWebviewRegion({ token: 7 });
+    await paint();
+    expect(invoke).not.toHaveBeenCalled();
+    await paint();
+    await uncovered;
+    expect(invoke).toHaveBeenCalledWith('plugin:native-bridge|uncover_webview_region', {
+      payload: { token: 7 },
+    });
+  });
+
+  it.each(['macos', 'ios', 'android'])('removes the cover at once on %s', async (platform) => {
+    osPlatform.mockReturnValue(platform);
+    await uncoverWebviewRegion({ token: 7 });
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
 });
