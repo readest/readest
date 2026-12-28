@@ -19,6 +19,7 @@ const { readerState, bookDataState, themeState, view, opening } = vi.hoisted(() 
     opening: { arrives: undefined as object | undefined },
     themeState: { isDarkMode: false },
     readerState: {
+      viewStates: {},
       setProgress: vi.fn(),
       getViewState: () => ({}),
       getViewSettings: () => ({ writingMode: 'auto' }),
