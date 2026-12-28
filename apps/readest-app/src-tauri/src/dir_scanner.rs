@@ -1,12 +1,17 @@
 use crate::transfer_file::ensure_path_allowed;
 use std::path::Path;
-use tauri::AppHandle;
-use walkdir::WalkDir;
+use tauri::{AppHandle, Manager};
+use walkdir::{DirEntry, WalkDir};
+
+const FONT_EXTENSIONS: [&str; 4] = ["ttf", "otf", "woff", "woff2"];
 
 #[derive(serde::Serialize)]
 pub struct ScannedFile {
     pub path: String,
     pub size: u64,
+    /// The font a link leads to, when links are followed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
 }
 
 #[tauri::command]
@@ -15,6 +20,7 @@ pub async fn read_dir<R: tauri::Runtime>(
     path: String,
     recursive: bool,
     extensions: Vec<String>,
+    follow_links: Option<bool>,
 ) -> Result<Vec<ScannedFile>, String> {
     let resolved = ensure_path_allowed(&app, &path).map_err(|e| e.to_string())?;
     let resolved = resolved.to_string_lossy().into_owned();
@@ -24,17 +30,31 @@ pub async fn read_dir<R: tauri::Runtime>(
     // dispatch thread and freeze the UI on every focus-triggered scan
     // (issue #5494) — offload to the blocking pool like the parsers do.
     tauri::async_runtime::spawn_blocking(move || {
-        read_dir_sync(&resolved, &path, recursive, &extensions)
+        let follow_links = follow_links.unwrap_or(false);
+        let files = read_dir_sync(&resolved, &path, recursive, &extensions, follow_links)?;
+        // The folder the user picked doesn't cover what its links lead to. Allow
+        // only these fonts, and only until the app quits: unlike `fs_scope`, this
+        // scope isn't saved, which rewrites a file for each path (#5494).
+        let scope = app.asset_protocol_scope();
+        for target in files.iter().filter_map(|file| file.target.as_ref()) {
+            if let Err(e) = scope.allow_file(target) {
+                log::warn!("RUST: Failed to allow a linked font: {}", e);
+            }
+        }
+        Ok(files)
     })
     .await
     .map_err(|e| format!("join error: {e}"))?
 }
 
+/// With `follow_links`, a recursive scan also lists the fonts that links lead
+/// to. Other files stay out, since the caller makes what is listed readable.
 fn read_dir_sync(
     path: &str,
     requested_path: &str,
     recursive: bool,
     extensions: &[String],
+    follow_links: bool,
 ) -> Result<Vec<ScannedFile>, String> {
     let path_buf = std::path::PathBuf::from(path);
     let mut files = Vec::new();
@@ -43,13 +63,33 @@ fn read_dir_sync(
         extensions.iter().map(|ext| ext.to_lowercase()).collect();
 
     if recursive {
-        for entry_result in WalkDir::new(path).into_iter() {
+        // Links in a hidden folder can lead to a whole disk, as Wine's do.
+        let is_visible = |entry: &DirEntry| {
+            !follow_links
+                || entry.depth() == 0
+                || !entry.file_name().to_string_lossy().starts_with('.')
+        };
+        let walk = WalkDir::new(path).follow_links(follow_links).into_iter();
+        for entry_result in walk.filter_entry(is_visible) {
             match entry_result {
                 Ok(entry) => {
                     if entry.file_type().is_file() {
-                        if let Some(scanned_file) =
+                        if let Some(mut scanned_file) =
                             process_file_entry(entry.path(), &normalized_extensions)
                         {
+                            if follow_links {
+                                let Ok(target) = entry.path().canonicalize() else {
+                                    continue;
+                                };
+                                // `path` has no links, so only a linked file differs.
+                                if target != entry.path() {
+                                    if !is_font(&target) {
+                                        continue;
+                                    }
+                                    scanned_file.target =
+                                        Some(target.to_string_lossy().into_owned());
+                                }
+                            }
                             files.push(scanned_file);
                         }
                     }
@@ -109,12 +149,18 @@ fn read_dir_sync(
     Ok(files)
 }
 
+fn is_font(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| FONT_EXTENSIONS.contains(&ext.to_string_lossy().to_lowercase().as_str()))
+}
+
 fn process_file_entry(path: &Path, extensions: &[String]) -> Option<ScannedFile> {
     if extensions.is_empty() || extensions.contains(&"*".to_string()) {
         let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         return Some(ScannedFile {
             path: path.to_string_lossy().to_string(),
             size,
+            target: None,
         });
     } else if let Some(ext) = path.extension() {
         let ext_str = ext.to_string_lossy().to_lowercase();
@@ -123,6 +169,7 @@ fn process_file_entry(path: &Path, extensions: &[String]) -> Option<ScannedFile>
             return Some(ScannedFile {
                 path: path.to_string_lossy().to_string(),
                 size,
+                target: None,
             });
         }
     }
@@ -145,6 +192,7 @@ mod tests {
             requested.to_str().unwrap(),
             true,
             &["epub".into()],
+            false,
         )
         .unwrap();
         assert_eq!(files.len(), 1);
@@ -166,7 +214,7 @@ mod tests {
         std::fs::write(root.join("a.ttf"), b"font").unwrap();
         let scan = |path: &Path| {
             let path = path.to_str().unwrap();
-            read_dir_sync(path, path, true, &["ttf".into()])
+            read_dir_sync(path, path, true, &["ttf".into()], false)
         };
         let deny = |path: &Path, mode| {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
@@ -184,5 +232,57 @@ mod tests {
         assert_eq!(with_denied_sub.unwrap().len(), 1);
         // A folder that is gone still reads as an empty one.
         assert!(scan(&root).unwrap().is_empty());
+    }
+
+    // GNU Stow and Nix home-manager fill a font folder with links (#9869).
+    #[cfg(unix)]
+    #[test]
+    fn scan_follows_links_to_fonts_only_when_asked() {
+        use std::os::unix::fs::symlink;
+        let temp = std::env::temp_dir().join(format!("readest-links-{}", std::process::id()));
+        let fonts = temp.join("fonts");
+        let store = temp.join(".store");
+        std::fs::create_dir_all(fonts.join("sub")).unwrap();
+        std::fs::create_dir_all(store.join("pkg/.cache")).unwrap();
+        let write = |path: &Path| std::fs::write(path, b"font").unwrap();
+        write(&fonts.join("own.ttf"));
+        for name in ["a.ttf", "b.ttf", "pkg/c.ttf", "pkg/.cache/d.ttf", "key"] {
+            write(&store.join(name));
+        }
+        symlink(store.join("a.ttf"), fonts.join("absolute.ttf")).unwrap();
+        symlink("../../.store/b.ttf", fonts.join("sub/relative.ttf")).unwrap();
+        symlink(store.join("pkg"), fonts.join("folder")).unwrap();
+        // Not fonts, whatever the links are called.
+        symlink(store.join("key"), fonts.join("key.ttf")).unwrap();
+        symlink(store.join("gone.ttf"), fonts.join("gone.ttf")).unwrap();
+        symlink(&fonts, fonts.join("sub/loop")).unwrap();
+
+        let fonts = fonts.canonicalize().unwrap();
+        let store = store.canonicalize().unwrap();
+        let scan = |follow_links| {
+            let root = fonts.to_str().unwrap();
+            let files = read_dir_sync(root, "/picked", true, &["ttf".into()], follow_links);
+            let mut files: Vec<_> = files
+                .unwrap()
+                .into_iter()
+                .map(|file| (file.path, file.target))
+                .collect();
+            files.sort();
+            files
+        };
+        let linked = |name: &str| Some(store.join(name).to_string_lossy().into_owned());
+
+        let (all, own) = (scan(true), scan(false));
+        std::fs::remove_dir_all(&temp).unwrap();
+        assert_eq!(own, [("/picked/own.ttf".into(), None)]);
+        assert_eq!(
+            all,
+            [
+                ("/picked/absolute.ttf".into(), linked("a.ttf")),
+                ("/picked/folder/c.ttf".into(), linked("pkg/c.ttf")),
+                ("/picked/own.ttf".into(), None),
+                ("/picked/sub/relative.ttf".into(), linked("b.ttf")),
+            ]
+        );
     }
 }

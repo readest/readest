@@ -972,6 +972,7 @@ describe('font folders', () => {
 
   const createFolderService = (files: Record<string, string[] | Error>) => {
     const sizes: Record<string, number> = {};
+    const links: Record<string, string> = {};
     const openFile = vi.fn(
       async (path: string) => new File([await readFile(sans)], path.split('/').pop()!),
     );
@@ -980,12 +981,12 @@ describe('font folders', () => {
       readDirectory: vi.fn(async (path: string) => {
         const names = files[path];
         if (!Array.isArray(names)) throw names ?? new Error('missing');
-        return names.map((name) => ({ path: name, size: sizes[name] ?? 1 }));
+        return names.map((name) => ({ path: name, size: sizes[name] ?? 1, target: links[name] }));
       }),
       isDirectory: vi.fn(async (path: string) => path !== '/Volumes/Unplugged'),
       openFile,
     } as unknown as AppService;
-    return { appService, openFile, sizes };
+    return { appService, openFile, sizes, links };
   };
 
   const scan = (appService: AppService, folders: string[]) => {
@@ -1135,6 +1136,26 @@ describe('font folders', () => {
     });
     await scan(appService, [folder]);
     expect(listed()).toEqual([folder + '/Sans.TTF']);
+  });
+
+  // GNU Stow and Nix home-manager fill a folder with links (#9869).
+  test('reads a linked font from the file the link leads to', async () => {
+    const { appService, openFile, links } = createFolderService({
+      [folder]: ['Sans.ttf', '.hidden/Sans.ttf', 'Own.ttf'],
+    });
+    links['Sans.ttf'] = '/home/me/.dotfiles/Sans.ttf';
+    links['.hidden/Sans.ttf'] = '/nix/store/Sans.ttf';
+    await scan(appService, [folder]);
+
+    expect(appService.readDirectory).toHaveBeenCalledWith(folder, 'None', expect.any(Array), true);
+    const paths = ['/home/me/.dotfiles/Sans.ttf', folder + '/Own.ttf'];
+    expect(listed()).toEqual(paths);
+    expect(openFile.mock.calls.map(([path]) => path)).toEqual(paths);
+
+    // An update that links to another file is another font.
+    links['Sans.ttf'] = '/home/me/.dotfiles/new/Sans.ttf';
+    await scan(appService, [folder]);
+    expect(listed()).toEqual(['/home/me/.dotfiles/new/Sans.ttf', folder + '/Own.ttf']);
   });
 
   test('marks a folder it cannot read and still lists the others', async () => {
