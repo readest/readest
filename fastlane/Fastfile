@@ -184,29 +184,48 @@ def submit_apple_build(deliver_opts, testflight_opts)
     precheck_include_in_app_purchases: false,
     submission_information: { add_id_info_uses_idfa: false },
   }.merge(deliver_opts))
+  send_to_beta_testers({ api_key: api_key, changelog: release_notes_text }.merge(testflight_opts))
+end
+
+# Submits an uploaded build for beta review, which Apple does for the first build
+# of each version, and adds it to the public TestFlight group.
+def send_to_beta_testers(opts)
   upload_to_testflight({
-    api_key: api_key,
     app_identifier: "com.bilingify.readest",
     distribute_only: true,    # use the already-uploaded build; do not upload
     distribute_external: true,
     groups: ["Beta Testers"],
-    changelog: release_notes_text,
-  }.merge(testflight_opts))
+  }.merge(opts))
+end
+
+IOS_IPA = "apps/readest-app/src-tauri/gen/apple/build/arm64/Readest.ipa"
+
+# Left out, TestFlight distributes the latest iOS upload whatever its version, and
+# a release would send the testers a nightly in its place, or the other way round.
+def ios_build(ipa)
+  {
+    app_platform: "ios",
+    app_version: FastlaneCore::IpaFileAnalyser.fetch_app_version(ipa),
+    build_number: FastlaneCore::IpaFileAnalyser.fetch_app_build(ipa),
+  }
 end
 
 desc "Submit the uploaded iOS build for App Store review and to TestFlight"
 lane :release_ios do
-  ipa = repo_path("apps/readest-app/src-tauri/gen/apple/build/arm64/Readest.ipa")
-  submit_apple_build(
-    { platform: "ios", ipa: ipa },
-    {
-      app_platform: "ios",
-      # Left out, TestFlight distributes the latest iOS upload whatever its version,
-      # and a nightly (scripts/nightly-testflight.sh) would go to the public testers.
-      app_version: FastlaneCore::IpaFileAnalyser.fetch_app_version(ipa),
-      build_number: FastlaneCore::IpaFileAnalyser.fetch_app_build(ipa),
-    }
-  )
+  ipa = repo_path(IOS_IPA)
+  submit_apple_build({ platform: "ios", ipa: ipa }, ios_build(ipa))
+end
+
+desc "Send the uploaded iOS nightly to the public TestFlight group"
+lane :nightly_ios do
+  build = ios_build(repo_path(IOS_IPA))
+  send_to_beta_testers({
+    api_key: asc_api_key,
+    changelog: "Nightly build of the upcoming #{build[:app_version]}, made from the latest code. " \
+               "New features may be unfinished, and things may break.",
+    # A build Apple never finishes processing would otherwise hold up every later night.
+    wait_processing_timeout_duration: 3600,
+  }.merge(build))
 end
 
 desc "Submit the uploaded macOS build for App Store review and to TestFlight"
