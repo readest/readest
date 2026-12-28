@@ -946,7 +946,9 @@ describe('updateXRay', () => {
     expect(await shared()).toBeNull();
     h.spoilerFree = false;
     expect((await shared())?.find('Alice')?.quotes).toEqual([]);
+    const pending = shared();
     expect(await getDisplayXRay('other-1', [])).toBeNull();
+    expect(await pending).toBeNull();
     expect(await getBookXRay('other-1')).toBeNull();
     h.spoilerFree = true;
     expect(await shared()).toBeNull();

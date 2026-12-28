@@ -10,7 +10,13 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { BookshelfDefinition, BookshelfState } from '@/types/bookshelf';
 import { withSeries } from './series';
-import { forgetShelfXRay, getBookXRay, getShelfXRay, isXRaySpoilerFree } from './xrayService';
+import {
+  forgetShelfXRay,
+  getBookXRay,
+  getShelfXRay,
+  isCurrentShelfXRay,
+  isXRaySpoilerFree,
+} from './xrayService';
 import type { XRay } from './snapshot';
 
 const shares = (shelf: BookshelfDefinition) =>
@@ -56,14 +62,17 @@ export const getDisplayXRay = async (bookKey: string, peers?: string[]) => {
   }
   const settings = useSettingsStore.getState().settings.bookshelves;
   const library = useLibraryStore.getState().visibleLibrary;
+  const request = getShelfXRay(bookKey, hashes);
   const [own, shelf] = await Promise.all([
     getBookXRay(bookKey),
-    getShelfXRay(bookKey, hashes).catch((err) => {
+    request.catch((err) => {
       console.warn('Failed to read the bookshelf X-Ray', err);
       return null;
     }),
   ]);
-  if (isXRaySpoilerFree(bookKey)) return getBookXRay(bookKey);
+  // A cached shelf can be cleared while the open book is still loading.
+  if (isXRaySpoilerFree(bookKey) || (shelf && !isCurrentShelfXRay(bookKey, request)))
+    return getBookXRay(bookKey);
   if (
     !shelf ||
     settings !== useSettingsStore.getState().settings.bookshelves ||

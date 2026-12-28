@@ -177,6 +177,9 @@ export const forgetShelfXRay = (bookKey: string) => {
   shelves.delete(bookKey);
 };
 
+export const isCurrentShelfXRay = (bookKey: string, request: Promise<XRay | null>) =>
+  shelves.get(bookKey)?.xray === request;
+
 export const getShelfXRay = (bookKey: string, hashes: string[]) => {
   if (!useReaderStore.getState().viewStates[bookKey]) return Promise.resolve(null);
   getTabs();
@@ -187,10 +190,7 @@ export const getShelfXRay = (bookKey: string, hashes: string[]) => {
     hashes.every((hash, i) => previous.hashes[i] === hash)
   )
     return previous.xray;
-  const xray: Promise<XRay | null> = environmentConfig
-    .getAppService()
-    .then((app) => readShelfXRay(app, hashes))
-    .then((data) => (shelves.get(bookKey)?.xray === xray ? data : null));
+  const xray = environmentConfig.getAppService().then((app) => readShelfXRay(app, hashes));
   previous?.unsubscribe();
   const stopReader = useReaderStore.subscribe(({ viewStates }) => {
     if (!viewStates[bookKey] || isXRaySpoilerFree(bookKey)) forgetShelfXRay(bookKey);
@@ -207,7 +207,7 @@ export const getShelfXRay = (bookKey: string, hashes: string[]) => {
     },
   });
   xray.catch(() => {
-    if (shelves.get(bookKey)?.xray === xray) forgetShelfXRay(bookKey);
+    if (isCurrentShelfXRay(bookKey, xray)) forgetShelfXRay(bookKey);
   });
   return xray;
 };
