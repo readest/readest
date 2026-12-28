@@ -79,6 +79,13 @@ final class NativePaperMeshTests: XCTestCase {
     }
   }
 
+  func testAFingerFarUpThePageBringsASinglePageBackByItsOutline() {
+    let mesh = NativePaperMesh()
+    let pose = mesh.following(1180, 820, 0.7, 0.05, 0.93, false, 1)
+    mesh.build(1180, 820, 1 - pose.progress, pose.grabY, false, 1)
+    XCTAssertEqual(shownAt(mesh, 1180, 820, 0.93, true), 0.7, accuracy: 0.006)
+  }
+
   func testALeafDoesNotJumpWhenItsEdgeLeavesTheHeightOfTheFinger() {
     let mesh = NativePaperMesh()
     for (w, h) in [(844.0, 390.0), (1180.0, 820.0)] {

@@ -146,6 +146,13 @@ class NativePaperMeshTest {
                 }
     }
 
+    @Test fun aFingerFarUpThePageBringsASinglePageBackByItsOutline() {
+        val mesh = NativePaperMesh()
+        val (progress, grabY) = mesh.following(1180, 820, 0.7f, 0.05f, 0.93f, false, 1)
+        mesh.build(1180, 820, 1 - progress, grabY, false, 1)
+        assertEquals(0.7, shownAt(mesh, 1180, 820, 0.93, true), 0.006)
+    }
+
     @Test fun aLeafDoesNotJumpWhenItsEdgeLeavesTheHeightOfTheFinger() {
         val mesh = NativePaperMesh()
         for ((w, h) in listOf(2340 to 1080, 2560 to 1600)) for (forward in listOf(true, false)) for (drift in listOf(-0.9f, -0.6f, -0.4f)) {

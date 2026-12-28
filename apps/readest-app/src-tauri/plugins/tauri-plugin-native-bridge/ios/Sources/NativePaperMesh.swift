@@ -207,7 +207,7 @@ final class NativePaperMesh {
       // Newton's step: plain ones close in too slowly on a steep fold.
       let slope = (1 - (1 - cosine) * ny * ds + 2 * up * sine * ds / (7 * width)) / depth
       y += ((row - 1) * height - up) / max(0.1, slope)
-      y = max(0, min(height, y))
+      if !outline { y = max(0, min(height, y)) }
     }
     return shown
   }

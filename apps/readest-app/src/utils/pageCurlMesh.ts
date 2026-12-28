@@ -78,7 +78,7 @@ const leadingEdge = (
         (2 * up * Math.sin(bent.angle) * ds) / (7 * width)) /
       depth;
     y += ((row - 1) * height - up) / Math.max(0.1, slope);
-    y = Math.max(0, Math.min(height, y));
+    if (!outline) y = Math.max(0, Math.min(height, y));
   }
   return shown;
 };

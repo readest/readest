@@ -191,6 +191,12 @@ describe('paper curl mesh', () => {
       }
     });
 
+    it('brings a single page back by its outline when the finger moves far up the page', () => {
+      const pose = curlFollowing(1180, 820, 0.7, 0.05, 0.93, false, 1);
+      const mesh = buildPageCurlMesh(1180, 820, 1 - pose.progress, pose.grabY, false, 1);
+      expect(shownAt(mesh, 1180, 820, 0.93, true)).toBeCloseTo(0.7, 2);
+    });
+
     it("lifts the facing page's free edge with the finger when a spread turns back", () => {
       for (const distance of distances) {
         const pose = curlFollowing(1180, 820, distance, 0.5, 0.7, false, 2);

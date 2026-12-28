@@ -163,7 +163,8 @@ internal class NativePaperMesh {
             val up = (y - (s - bentX) * ny - height) / depth
             // Newton's step: plain ones close in too slowly on a steep fold.
             val slope = (1 - (1 - cosine) * ny * ds + 2 * up * sine * ds / (7 * width)) / depth
-            y = (y + ((row - 1) * height - up) / max(0.1, slope)).coerceIn(0.0, height)
+            y += ((row - 1) * height - up) / max(0.1, slope)
+            if (!outline) y = y.coerceIn(0.0, height)
         }
         return shown
     }
