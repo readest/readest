@@ -9,10 +9,9 @@ import { handleGlobalError } from '@/utils/error';
 
 interface ErrorPageProps {
   error: Error & { digest?: string };
-  reset: () => void;
 }
 
-export default function ErrorPage({ error, reset }: ErrorPageProps) {
+export default function ErrorPage({ error }: ErrorPageProps) {
   const _ = useTranslation();
   const { appService } = useEnv();
   const [browserInfo, setBrowserInfo] = useState('');
@@ -79,7 +78,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
           </div>
 
           <div className='flex flex-col gap-4'>
-            <button onClick={reset} className='btn btn-primary btn-lg'>
+            <button onClick={() => window.location.reload()} className='btn btn-primary btn-lg'>
               <svg className='mr-2 h-5 w-5' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
                 <path
                   strokeLinecap='round'

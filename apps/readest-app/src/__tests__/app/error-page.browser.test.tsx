@@ -19,7 +19,7 @@ describe('the error page', () => {
     [true, 0],
   ])('pulses its sign, but not on e-ink (%s)', (eink, animations) => {
     if (eink) document.documentElement.setAttribute('data-eink', 'true');
-    render(<ErrorPage error={new Error('failed')} reset={vi.fn()} />);
+    render(<ErrorPage error={new Error('failed')} />);
     expect(screen.getByText('⚠️').getAnimations()).toHaveLength(animations);
   });
 });
