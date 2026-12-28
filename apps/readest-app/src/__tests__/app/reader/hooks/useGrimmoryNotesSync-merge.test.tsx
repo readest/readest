@@ -72,6 +72,7 @@ vi.mock('@/store/readerStore', () => ({
 vi.mock('@/services/grimmory/GrimmoryClient', () => ({
   GrimmoryClient: class {},
   grimmoryAccountKey: () => 'account',
+  grimmoryConnection: () => ({}),
 }));
 vi.mock('@/services/grimmory/GrimmorySyncStore', () => ({ GrimmorySyncStore: class {} }));
 vi.mock('@/services/sync/dataFlow/log', () => ({ recordExchange: vi.fn() }));

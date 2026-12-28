@@ -117,6 +117,7 @@ export const BACKUP_SETTINGS_BLACKLIST = [
   'onedrive.accountLabel',
   'dropbox.enabled',
   'dropbox.accountLabel',
+  'grimmory.oidc',
   'readestCloud.disabledAt',
   // Transient runtime state — book keys may not exist post-restore; screen
   // brightness is live device state.

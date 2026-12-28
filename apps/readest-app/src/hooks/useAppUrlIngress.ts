@@ -9,6 +9,7 @@ import { isGoogleOAuthRedirectUrl } from '@/services/sync/providers/gdrive/auth/
 import { isOneDriveOAuthRedirectUrl } from '@/services/sync/providers/onedrive/microsoftOAuthConfig';
 import { isDropboxOAuthRedirectUrl } from '@/services/sync/providers/dropbox/dropboxOAuthConfig';
 import { isAniListOAuthRedirectUrl } from '@/services/anilist/anilistOAuth';
+import { isGrimmoryOidcRedirectUrl } from '@/services/grimmory/grimmoryOidc';
 import { isOPDSAuthCallbackUrl } from '@/app/opds/utils/opdsAuth';
 
 interface SingleInstancePayload {
@@ -88,6 +89,7 @@ export function useAppUrlIngress() {
           !isOneDriveOAuthRedirectUrl(url) &&
           !isDropboxOAuthRedirectUrl(url) &&
           !isAniListOAuthRedirectUrl(url) &&
+          !isGrimmoryOidcRedirectUrl(url) &&
           !isOPDSAuthCallbackUrl(url),
       );
       if (!appUrls.length) return;
