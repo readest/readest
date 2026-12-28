@@ -154,6 +154,13 @@ const generateTransferId = (): string => {
 export const isFailedLikeTransfer = (t: TransferItem): boolean =>
   t.status === 'failed' || (t.status === 'cancelled' && t.cancelReason !== 'policy');
 
+const isSameTransfer = (a: TransferItem, b: TransferItem): boolean => {
+  if (a.kind !== b.kind || a.type !== b.type) return false;
+  if (a.kind === 'book') return a.bookHash === b.bookHash;
+  if (a.kind === 'file') return a.provider === b.provider && a.filePath === b.filePath;
+  return a.replicaKind === b.replicaKind && a.replicaId === b.replicaId;
+};
+
 /**
  * Per-book download progress for the covers' transfer overlay, keyed by book
  * hash. Derived on read rather than mirrored into a second state: the queue
@@ -375,12 +382,16 @@ export const useTransferStore = create<TransferState>((set, get) => ({
         updates.completedAt = Date.now();
       }
 
-      return {
-        transfers: {
-          ...state.transfers,
-          [transferId]: { ...transfer, ...updates },
-        },
-      };
+      const transfers = { ...state.transfers, [transferId]: { ...transfer, ...updates } };
+      if (status === 'completed') {
+        // Done now: its earlier tries that failed need nothing more.
+        for (const entry of Object.values(transfers)) {
+          if (isFailedLikeTransfer(entry) && isSameTransfer(entry, transfer)) {
+            delete transfers[entry.id];
+          }
+        }
+      }
+      return { transfers };
     });
   },
 

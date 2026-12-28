@@ -186,6 +186,41 @@ describe('transferStore', () => {
       expect(t.completedAt).toBeDefined();
     });
 
+    const add = {
+      book: (item: string) => useTransferStore.getState().addTransfer(item, 'B', 'upload'),
+      replica: (item: string) =>
+        useTransferStore.getState().addReplicaTransfer('font', item, 'F', 'upload'),
+      file: (item: string) => useTransferStore.getState().addFileTransfer('s3', item, 'upload'),
+    };
+
+    test.each([
+      'book',
+      'replica',
+      'file',
+    ] as const)('a completed %s transfer clears the earlier tries that failed', (kind) => {
+      const { setTransferStatus } = useTransferStore.getState();
+      setTransferStatus(add[kind]('one'), 'failed', 'Network error');
+      setTransferStatus(add[kind]('one'), 'cancelled');
+      const other = add[kind]('two');
+      setTransferStatus(other, 'failed', 'Network error');
+      const again = add[kind]('one');
+      expect(useTransferStore.getState().getQueueStats().failed).toBe(3);
+      setTransferStatus(again, 'completed');
+      expect(Object.keys(useTransferStore.getState().transfers)).toEqual([other, again]);
+    });
+
+    test('a completed transfer keeps a failure of another direction, kind or provider', () => {
+      const store = useTransferStore.getState();
+      const failed = [
+        store.addTransfer('one', 'B', 'download'),
+        store.addReplicaTransfer('dictionary', 'one', 'D', 'upload'),
+        store.addFileTransfer('webdav', 'one', 'upload'),
+      ];
+      failed.forEach((id) => store.setTransferStatus(id, 'failed', 'Network error'));
+      Object.values(add).forEach((addOne) => store.setTransferStatus(addOne('one'), 'completed'));
+      expect(store.getFailedTransfers().map((t) => t.id)).toEqual(failed);
+    });
+
     test('is a no-op for a non-existent transfer', () => {
       const before = { ...useTransferStore.getState().transfers };
       useTransferStore.getState().setTransferStatus('nope', 'completed');
