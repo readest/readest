@@ -49,7 +49,11 @@ vi.mock('@/context/EnvContext', () => ({
 }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: () => ({
-    settings: { aiSettings: { enabled: true }, globalReadSettings: { customHighlightColors: {} } },
+    settings: {
+      aiSettings: { enabled: true },
+      globalReadSettings: { customHighlightColors: {} },
+      globalViewSettings: {},
+    },
     setSettingsDialogBookKey: vi.fn(),
     setActiveSettingsItemId: vi.fn(),
     setSettingsDialogOpen: vi.fn(),
