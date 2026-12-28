@@ -27,7 +27,10 @@ const { readerState, themeState, settings, device, setSpeed, shown } = vi.hoiste
 }));
 
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: (select = (s: typeof readerState): unknown => s) => select(readerState),
+  useReaderStore: Object.assign(
+    (select = (s: typeof readerState): unknown => s) => select(readerState),
+    { getState: () => ({ viewStates: {} }) },
+  ),
 }));
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: (select: (s: object) => unknown) =>
@@ -49,8 +52,10 @@ vi.mock('@/helpers/settings', () => ({ saveSysSettings: () => {} }));
 vi.mock('@/store/customFontStore', () => ({
   useCustomFontStore: () => ({
     getLoadedFonts: () => [],
+    loadUsedFonts: async () => {},
     getAvailableFonts: () => [],
     loadFolderFonts: async () => {},
+    letGoOfUnusedFonts: () => {},
   }),
 }));
 vi.mock('@/context/EnvContext', () => ({

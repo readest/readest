@@ -243,6 +243,36 @@ describe('AudiobookPairingDialog', () => {
     ]);
   });
 
+  it('keeps the copy of a picked recording for its previews until the dialog closes', async () => {
+    const events: string[] = [];
+    const picked = Object.assign(new File(['new'], 'ep2.mp3', { type: 'audio/mpeg' }), {
+      close: async () => void events.push('close'),
+      discardTemporaryCopy: async () => void events.push('discard'),
+    });
+    h.appService = {
+      isIOSApp: false,
+      loadLibraryBooks: vi.fn().mockResolvedValue([]),
+      openFile: vi.fn().mockResolvedValue(picked),
+    };
+    h.selectFiles.mockResolvedValue({ files: [{ path: 'content://com.example/ep2.mp3' }] });
+    h.parseAudiobookFile.mockImplementation(async (file: File, id: string) => ({
+      id,
+      name: file.name,
+      duration: 60,
+      chapters: [{ id: `${id}:0`, fileId: id, label: 'Episode 2', start: 0, end: 60 }],
+    }));
+
+    const { unmount } = render(
+      <AudiobookPairingDialog bookKey='book-hash-view' bookDoc={bookDoc} onClose={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add Audio' }));
+    await screen.findByText('Review Chapter Mapping');
+    expect(events).toEqual([]);
+
+    unmount();
+    await waitFor(() => expect(events).toEqual(['close', 'discard']));
+  });
+
   it('offers Add Audio only for a pairing kept on this device', () => {
     h.config.audiobook = {
       ...h.association,

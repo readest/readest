@@ -32,6 +32,7 @@ const { default: Dropdown } = await import('@/components/Dropdown');
 const { default: Menu } = await import('@/components/Menu');
 const { default: MenuItem } = await import('@/components/MenuItem');
 const { DropdownProvider } = await import('@/context/DropdownContext');
+const { default: SettingsSelect } = await import('@/components/settings/primitives/SettingsSelect');
 await import('@/styles/globals.css');
 
 const toggle = () => screen.getByRole('button', { name: 'More actions' });
@@ -72,4 +73,37 @@ describe('Escape on a dropdown menu inside a Dialog', () => {
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+
+// The reader's Appearance menu has a font list in it (#5296).
+test('Escape in an open list inside a menu closes the list, then the menu', async () => {
+  render(
+    <DropdownProvider>
+      <Dropdown label='More actions' toggleButton={<span>⋮</span>}>
+        <Menu className='dropdown-content'>
+          <SettingsSelect
+            ariaLabel='Font'
+            value='Bitter'
+            onChange={() => {}}
+            options={[
+              { value: 'Bitter', label: 'Bitter' },
+              { value: 'Roboto', label: 'Roboto' },
+            ]}
+          />
+        </Menu>
+      </Dropdown>
+    </DropdownProvider>,
+  );
+  await userEvent.click(toggle());
+  const select = screen.getByRole('combobox', { name: 'Font' });
+  await userEvent.click(select);
+  expect(select.matches(':open')).toBe(true);
+
+  await userEvent.keyboard('{Escape}');
+  expect(select.matches(':open')).toBe(false);
+  expect(toggle().getAttribute('aria-expanded')).toBe('true');
+
+  await userEvent.keyboard('{Escape}');
+  expect(toggle().getAttribute('aria-expanded')).toBe('false');
+  cleanup();
 });

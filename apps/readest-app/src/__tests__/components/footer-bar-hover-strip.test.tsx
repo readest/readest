@@ -17,8 +17,9 @@ const { storeHook } = vi.hoisted(() => ({
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
 }));
+const appService = vi.hoisted(() => ({ isMobile: false }));
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: { isMobile: false } }),
+  useEnv: () => ({ appService }),
 }));
 const setHoveredBookKey = vi.hoisted(() => vi.fn());
 let view: ReturnType<typeof createHoverView> | null = null;
@@ -81,6 +82,7 @@ describe('FooterBar hover strip (#6999)', () => {
   afterEach(() => {
     cleanup();
     setHoveredBookKey.mockReset();
+    appService.isMobile = false;
     view = null;
   });
 
@@ -107,6 +109,21 @@ describe('FooterBar hover strip (#6999)', () => {
     const strip = renderWithFooterAt();
     fireEvent.mouseLeave(strip, { clientX: 700, clientY: 870 });
     expect(setHoveredBookKey).not.toHaveBeenCalledWith('');
+  });
+
+  // A finger's tap moves the page's one mouse pointer. If a pen last rested on
+  // the footer, the pointer leaves it before the click, and hiding the bars
+  // there takes the tapped button away.
+  it.each([
+    ['a computer', false, 1440, true],
+    ['a phone', true, 400, false],
+    ['a tablet', true, 800, false],
+  ])('hides the footer when the pointer leaves it: on %s', (_on, isMobile, width, hides) => {
+    appService.isMobile = isMobile;
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+    renderWithFooterAt();
+    fireEvent.mouseLeave(screen.getByRole('contentinfo'));
+    expect(setHoveredBookKey.mock.calls).toEqual(hides ? [['']] : []);
   });
 
   // The strip lets the pointer through to a highlight under it, and takes it

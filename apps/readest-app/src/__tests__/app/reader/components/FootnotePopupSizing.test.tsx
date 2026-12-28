@@ -43,7 +43,7 @@ vi.mock('@/store/themeStore', () => ({
   getThemeCode: () => ({}),
 }));
 vi.mock('@/store/customFontStore', () => ({
-  useCustomFontStore: () => ({ getLoadedFonts: () => [] }),
+  useCustomFontStore: () => ({ getLoadedFonts: () => [], loadUsedFonts: async () => {} }),
 }));
 vi.mock('../hooks/useFoliateEvents', () => ({ useFoliateEvents: () => {} }));
 vi.mock('@/app/reader/hooks/useFoliateEvents', () => ({ useFoliateEvents: () => {} }));

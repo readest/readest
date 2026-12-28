@@ -1688,7 +1688,6 @@
   "Share text after selection": "Partilhar texto após a seleção",
   "Customize Toolbar": "Personalizar barra de ferramentas",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Arraste as ferramentas entre as linhas para as mostrar ou ocultar e reordenar a barra de ferramentas. Também pode tocar numa ferramenta para a mover.",
-  "In toolbar": "Na barra de ferramentas",
   "Available": "Disponíveis",
   "All tools are in the toolbar.": "Todas as ferramentas estão na barra de ferramentas.",
   "Add all": "Adicionar tudo",
@@ -2463,6 +2462,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "«{{name}}» tem prioridade; depois, as estantes exclusivas seguem a ordem dos separadores",
   "Matching books belong to the first enabled exclusive shelf": "Os livros correspondentes pertencem à primeira estante exclusiva ativada",
   "Include books from exclusive shelves": "Incluir livros de estantes exclusivas",
+  "Share X-Ray across bookshelf": "Partilhar X-Ray nesta estante",
+  "Only when Spoiler-Free is off": "Só com «Sem spoilers» desativado",
   "Bookshelf preview": "Pré-visualização da estante",
   "Live preview": "Pré-visualização em tempo real",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} apresentados · {{matching}} correspondentes · {{excluded}} excluídos",
@@ -3457,5 +3458,8 @@
   "Recognizing text: {{progress}}%": "Reconhecendo texto: {{progress}}%",
   "Preparing text recognition...": "Preparando o reconhecimento de texto...",
   "Advance One Page": "Avançar uma página",
-  "Go Back One Page": "Recuar uma página"
+  "Go Back One Page": "Recuar uma página",
+  "Pen": "Caneta",
+  "Marker": "Marcador",
+  "Toolbar": "Barra de ferramentas"
 }

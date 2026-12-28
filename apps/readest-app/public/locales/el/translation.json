@@ -1653,7 +1653,6 @@
   "Share text after selection": "Κοινοποίηση κειμένου μετά την επιλογή",
   "Customize Toolbar": "Προσαρμογή γραμμής εργαλείων",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Σύρετε εργαλεία ανάμεσα στις σειρές για να τα εμφανίσετε ή να τα αποκρύψετε και να αναδιατάξετε τη γραμμή εργαλείων. Μπορείτε επίσης να πατήσετε ένα εργαλείο για να το μετακινήσετε.",
-  "In toolbar": "Στη γραμμή εργαλείων",
   "Available": "Διαθέσιμα",
   "All tools are in the toolbar.": "Όλα τα εργαλεία βρίσκονται στη γραμμή εργαλείων.",
   "Add all": "Προσθήκη όλων",
@@ -2401,6 +2400,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "Το «{{name}}» έχει προτεραιότητα και ακολουθούν τα αποκλειστικά ράφια κατά σειρά καρτελών",
   "Matching books belong to the first enabled exclusive shelf": "Τα βιβλία που ταιριάζουν ανήκουν στο πρώτο ενεργοποιημένο αποκλειστικό ράφι",
   "Include books from exclusive shelves": "Συμπερίληψη βιβλίων από αποκλειστικά ράφια",
+  "Share X-Ray across bookshelf": "Κοινή χρήση του X-Ray στο ράφι",
+  "Only when Spoiler-Free is off": "Μόνο με κλειστό το «Χωρίς spoiler»",
   "Bookshelf preview": "Προεπισκόπηση ραφιού",
   "Live preview": "Ζωντανή προεπισκόπηση",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} εμφανίζονται · {{matching}} ταιριάζουν · {{excluded}} εξαιρούνται",
@@ -3373,5 +3374,8 @@
   "Recognizing text: {{progress}}%": "Αναγνώριση κειμένου: {{progress}}%",
   "Preparing text recognition...": "Προετοιμασία αναγνώρισης κειμένου...",
   "Advance One Page": "Μία σελίδα μπροστά",
-  "Go Back One Page": "Μία σελίδα πίσω"
+  "Go Back One Page": "Μία σελίδα πίσω",
+  "Pen": "Πένα",
+  "Marker": "Μαρκαδόρος",
+  "Toolbar": "Γραμμή εργαλείων"
 }

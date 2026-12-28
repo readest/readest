@@ -1723,7 +1723,6 @@
   "Share text after selection": "Поделиться текстом после выделения",
   "Customize Toolbar": "Настроить панель инструментов",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Перетаскивайте инструменты между строками, чтобы показать или скрыть их и изменить порядок на панели инструментов. Также можно коснуться инструмента, чтобы переместить его.",
-  "In toolbar": "На панели инструментов",
   "Available": "Доступные",
   "All tools are in the toolbar.": "Все инструменты на панели инструментов.",
   "Add all": "Добавить все",
@@ -2525,6 +2524,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "«{{name}}» имеет приоритет, далее эксклюзивные полки идут в порядке вкладок",
   "Matching books belong to the first enabled exclusive shelf": "Подходящие книги попадают на первую включённую эксклюзивную полку",
   "Include books from exclusive shelves": "Включать книги с эксклюзивных полок",
+  "Share X-Ray across bookshelf": "Общий X-Ray для книг на полке",
+  "Only when Spoiler-Free is off": "Если «Без спойлеров» выключено",
   "Bookshelf preview": "Предпросмотр полки",
   "Live preview": "Живой предпросмотр",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "Показано: {{displayed}} · Подходит: {{matching}} · Исключено: {{excluded}}",
@@ -3541,5 +3542,8 @@
   "Recognizing text: {{progress}}%": "Распознавание текста: {{progress}}%",
   "Preparing text recognition...": "Подготовка распознавания текста...",
   "Advance One Page": "На одну страницу вперёд",
-  "Go Back One Page": "На одну страницу назад"
+  "Go Back One Page": "На одну страницу назад",
+  "Pen": "Перо",
+  "Marker": "Маркер",
+  "Toolbar": "Панель инструментов"
 }

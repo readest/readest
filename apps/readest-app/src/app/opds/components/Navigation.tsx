@@ -289,7 +289,7 @@ export function Navigation({
         )}
 
         <WindowButtons
-          className='window-buttons flex h-full items-center'
+          className='window-buttons flex h-full items-center [--window-edge-gap:12px]'
           headerRef={headerRef}
           onClose={() => {
             handleGoLibrary();

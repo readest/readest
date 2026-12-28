@@ -1688,7 +1688,6 @@
   "Share text after selection": "Partajează textul după selectare",
   "Customize Toolbar": "Personalizează bara de instrumente",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Trage instrumentele între rânduri pentru a le afișa sau ascunde și pentru a reordona bara de instrumente. Poți de asemenea să atingi un instrument pentru a-l muta.",
-  "In toolbar": "În bara de instrumente",
   "Available": "Disponibile",
   "All tools are in the toolbar.": "Toate instrumentele sunt în bara de instrumente.",
   "Add all": "Adaugă tot",
@@ -2463,6 +2462,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}” are prioritate, apoi rafturile exclusive urmează ordinea filelor",
   "Matching books belong to the first enabled exclusive shelf": "Cărțile potrivite aparțin primului raft exclusiv activat",
   "Include books from exclusive shelves": "Include cărțile din rafturile exclusive",
+  "Share X-Ray across bookshelf": "Partajează X-Ray pe acest raft",
+  "Only when Spoiler-Free is off": "Doar cu „Fără spoilere” dezactivat",
   "Bookshelf preview": "Previzualizarea raftului",
   "Live preview": "Previzualizare în timp real",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} afișate · {{matching}} potrivite · {{excluded}} excluse",
@@ -3457,5 +3458,8 @@
   "Recognizing text: {{progress}}%": "Se recunoaște textul: {{progress}}%",
   "Preparing text recognition...": "Se pregătește recunoașterea textului...",
   "Advance One Page": "Înainte cu o pagină",
-  "Go Back One Page": "Înapoi cu o pagină"
+  "Go Back One Page": "Înapoi cu o pagină",
+  "Pen": "Stilou",
+  "Marker": "Marker",
+  "Toolbar": "Bară de instrumente"
 }

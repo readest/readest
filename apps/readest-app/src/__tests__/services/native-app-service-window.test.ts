@@ -112,6 +112,10 @@ vi.mock('@/services/settingsService', () => ({
   saveSettings: vi.fn().mockResolvedValue(undefined),
 }));
 
+// The first import loads the whole module graph, which can take longer than a
+// test may (#9877).
+await import('@/services/nativeAppService');
+
 async function loadServiceWithOS(os: 'macos' | 'windows' | 'linux' | 'ios' | 'android') {
   osTypeMock.mockReturnValue(os);
   vi.resetModules();

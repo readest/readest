@@ -1373,7 +1373,6 @@
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "გადაათრიეთ ხელსაწყოები რიგებს შორის მათ საჩვენებლად ან დასამალად და ზოლის თანმიმდევრობის შესაცვლელად. ასევე შეგიძლიათ შეეხოთ ხელსაწყოს მის გადასატანად.",
   "Add all": "ყველას დამატება",
   "Clear all": "ყველას გასუფთავება",
-  "In toolbar": "ხელსაწყოთა ზოლში",
   "No tools, drag one here": "ხელსაწყოები არ არის, გადმოათრიეთ აქ",
   "Available": "ხელმისაწვდომი",
   "All tools are in the toolbar.": "ყველა ხელსაწყო ზოლშია.",
@@ -2401,6 +2400,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}“ უპირატესია, შემდეგ ექსკლუზიური თაროები ჩანართების რიგით მიჰყვება",
   "Matching books belong to the first enabled exclusive shelf": "შესაბამისი წიგნები ეკუთვნის პირველ ჩართულ ექსკლუზიურ თაროს",
   "Include books from exclusive shelves": "ექსკლუზიური თაროების წიგნების ჩართვა",
+  "Share X-Ray across bookshelf": "X-Ray-ის გაზიარება ამ თაროზე",
+  "Only when Spoiler-Free is off": "თუ „სპოილერების გარეშე“ გამორთულია",
   "Bookshelf preview": "თაროს წინასწარი ხედი",
   "Live preview": "ცოცხალი წინასწარი ხედი",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "ნაჩვენებია {{displayed}} · ემთხვევა {{matching}} · გამორიცხულია {{excluded}}",
@@ -3373,5 +3374,8 @@
   "Recognizing text: {{progress}}%": "მიმდინარეობს ტექსტის ამოცნობა: {{progress}}%",
   "Preparing text recognition...": "მიმდინარეობს ტექსტის ამოცნობის მომზადება...",
   "Advance One Page": "ერთი გვერდით წინ",
-  "Go Back One Page": "ერთი გვერდით უკან"
+  "Go Back One Page": "ერთი გვერდით უკან",
+  "Pen": "კალამი",
+  "Marker": "მარკერი",
+  "Toolbar": "ხელსაწყოთა ზოლი"
 }

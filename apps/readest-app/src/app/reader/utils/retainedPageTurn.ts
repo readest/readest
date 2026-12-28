@@ -89,9 +89,9 @@ export class RetainedPageTurn extends NativePageTurn {
     return started;
   }
 
-  override moveDrag(progress: number, grabY: number) {
+  override moveDrag(progress: number, grabY: number, row?: number) {
     const session = this.push;
-    if (!session) return super.moveDrag(progress, grabY);
+    if (!session) return super.moveDrag(progress, grabY, row);
     session.progress = Math.max(0, Math.min(1, progress));
     if (!session.ready || session.raf) return;
     session.raf = requestAnimationFrame(() => {

@@ -14,6 +14,7 @@ final class NativePaperMesh {
   private var height = 1.0
   // A spread turns only its outer column; [origin, width] is that leaf.
   private var origin = 0.0
+  private var leaf = 1.0
   private var nx = 1.0
   private var ny = 0.0
   private var fold = 0.0
@@ -125,6 +126,92 @@ final class NativePaperMesh {
     }
   }
 
+  /// Place the fold and bend of the leaf at `p`: 0 lies flat, 1 is turned.
+  private func foldAt(_ p: Double, _ grabY: Double, _ spread: Bool) {
+    leaf = spread ? width / 2 : width
+    origin = width - leaf
+    let slope = (0.2 - 2 * (grabY - 0.5)) * (1 - p)
+    let norm = hypot(1.0, slope)
+    nx = 1 / norm
+    ny = slope / norm
+    // A spread leaf tightens to nothing so it lands flat on the facing column.
+    let bend = leaf * 0.7 * (spread ? 1 - p * p : 1.0)
+    fold = leaf - (leaf + bend) * p
+    step = bend / 64 / norm
+  }
+
+  /// The hinge where the roll has made a quarter turn: its outline seen from above.
+  private static let outlineHinge = 33.0
+
+  /// Progress and grabY of a dragged leaf whose edge has moved as far as the finger: `distance`,
+  /// in page widths. The finger went down at `row` (0 is the top), and the edge is followed at
+  /// that height. It is the leaf's free edge, except for a single page coming back, whose free edge is
+  /// off the page for most of the way: the outline of its roll leads that one in from the spine.
+  /// The browser's `curlFollowing` and the Android `following` are its twins.
+  func following(
+    _ w: Double, _ h: Double, _ distance: Double, _ grabY: Double, _ row: Double, _ forward: Bool,
+    _ columns: Int
+  ) -> (progress: Float, grabY: Float) {
+    width = w
+    height = h
+    let spread = columns >= 2
+    // Tilt the fold in over the first half leaf. Tilted from the start, it
+    // would throw the far corner well ahead of the finger.
+    let tilted = 0.6 + (grabY - 0.6) * min(1, distance * (spread ? 4 : 2))
+    let target = forward ? 1 - distance : distance
+    var flat = 0.0
+    var turned = target < 1 ? 1.0 : 0.0
+    for _ in 0..<24 {
+      let p = (flat + turned) / 2
+      foldAt(p, tilted, spread)
+      if leadingEdge(row, !forward && !spread) > target { flat = p } else { turned = p }
+    }
+    return (Float(forward ? turned : 1 - turned), Float(tilted))
+  }
+
+  /// Where the leaf's free edge, or the `outline` of its roll, shows across the page at `row` down
+  /// the screen, in page sizes.
+  private func leadingEdge(_ row: Double, _ outline: Bool) -> Double {
+    let quarter = Self.outlineHinge * step
+    var shown = 0.0
+    // A tilted fold and the camera, level with the page's bottom, both carry
+    // lifted paper up the page: close in on the paper that shows at `row`,
+    // rather than the paper that lay there. Once the whole edge has left that
+    // height, its nearest corner is followed.
+    var y = row * height
+    for _ in 0..<8 {
+      var x = leaf
+      var s = distance(x, y)
+      var ds = ny
+      if outline && s > quarter {
+        x -= (s - quarter) / nx
+        s = quarter
+        ds = 0
+      }
+      var bentX = s
+      var z = 0.0
+      var cosine = 1.0
+      var sine = 0.0
+      if s > 0 {
+        let band = Int(min(64, floor(s / step + 1e-7)))
+        let remainder = s - Double(band) * step
+        bentX = step * sumX[band] + remainder * cosines[band]
+        z = step * sumZ[band] + remainder * sines[band]
+        cosine = cosines[band]
+        sine = sines[band]
+      }
+      let lift = s - bentX
+      let depth = 1 - 2 * z / (7 * width)
+      shown = 0.5 + ((origin + x - lift * nx) / width - 0.5) / depth
+      let up = (y - lift * ny - height) / depth
+      // Newton's step: plain ones close in too slowly on a steep fold.
+      let slope = (1 - (1 - cosine) * ny * ds + 2 * up * sine * ds / (7 * width)) / depth
+      y += ((row - 1) * height - up) / max(0.1, slope)
+      if !outline { y = max(0, min(height, y)) }
+    }
+    return shown
+  }
+
   /// Build the current fold into reusable vertex storage and return the vertex count.
   @discardableResult
   func build(
@@ -137,16 +224,7 @@ final class NativePaperMesh {
     let p = Double(min(max(progress, 0), 1))
     let spread = columns >= 2
     if !spread && p >= 1 { return 0 }
-    let leaf = spread ? width / 2 : width
-    origin = width - leaf
-    let slope = (0.2 - 2 * (Double(grabY) - 0.5)) * (1 - p)
-    let norm = hypot(1.0, slope)
-    nx = 1 / norm
-    ny = slope / norm
-    // A spread leaf tightens to nothing so it lands flat on the facing column.
-    let bend = leaf * 0.7 * (spread ? 1 - p * p : 1.0)
-    fold = leaf - (leaf + bend) * p
-    step = bend / 64 / norm
+    foldAt(p, Double(grabY), spread)
     rect[0] = 0; rect[1] = 0
     rect[2] = leaf; rect[3] = 0
     rect[4] = leaf; rect[5] = height

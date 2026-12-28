@@ -16,6 +16,20 @@ export const APP_PKG = 'com.bilingify.readest';
 const CDP_PORT = Number(process.env['READEST_CDP_PORT'] ?? 9333);
 const REMOTE_FIXTURE_DIR = '/sdcard/Download';
 
+export const ALIASES = ['LauncherDefault', 'LauncherEink'] as const;
+export type Alias = (typeof ALIASES)[number];
+
+export const component = (alias: Alias) => `${APP_PKG}/.${alias}`;
+
+/** The launcher icon of the app that is switched on. */
+export const enabledAlias = async (): Promise<Alias | undefined> => {
+  const resolved = await adbShell(
+    `cmd package resolve-activity --brief -a android.intent.action.MAIN ` +
+      `-c android.intent.category.LAUNCHER ${APP_PKG}`,
+  );
+  return ALIASES.find((alias) => resolved.includes(component(alias)));
+};
+
 export interface AndroidEnv {
   serial: string;
 }
@@ -90,9 +104,13 @@ export const patchGlobalViewSettings = async (
 /**
  * Open a fixture EPUB in the reader via a VIEW intent (the "Open with" flow,
  * which opens the book transiently without touching the user's library) and
- * return a CDP session attached to the reader page.
+ * return a CDP session attached to the reader page. With `afterLauncher`, the
+ * app is started from its icon first and the book follows right behind.
  */
-export const openFixtureBook = async (fixtureFile: string): Promise<CdpPage> => {
+export const openFixtureBook = async (
+  fixtureFile: string,
+  { afterLauncher = false } = {},
+): Promise<CdpPage> => {
   const remote = `${REMOTE_FIXTURE_DIR}/${path.basename(fixtureFile)}`;
   // Cold-start every time. When a previous test file left the reader open on
   // this fixture, the VIEW intent re-imports the book and remounts
@@ -130,8 +148,13 @@ export const openFixtureBook = async (fixtureFile: string): Promise<CdpPage> => 
     // fall back to the file:// URI (works when the app has storage access)
   }
 
+  // The icon is an activity alias, which only starts by its name.
+  const icon = afterLauncher ? component((await enabledAlias())!) : '';
   await adbShell(
-    `am start -a android.intent.action.VIEW -d "${uri}" -t application/epub+zip ` +
+    (icon &&
+      `am start -n ${icon} -a android.intent.action.MAIN ` +
+        `-c android.intent.category.LAUNCHER && `) +
+      `am start -a android.intent.action.VIEW -d "${uri}" -t application/epub+zip ` +
       `--grant-read-uri-permission ${APP_PKG}`,
   );
 

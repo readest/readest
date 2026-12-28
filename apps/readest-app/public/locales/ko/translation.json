@@ -1618,7 +1618,6 @@
   "Share text after selection": "선택 후 텍스트 공유",
   "Customize Toolbar": "도구 모음 사용자 지정",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "도구를 행 사이로 드래그하여 표시하거나 숨기고 도구 모음의 순서를 바꿉니다. 도구를 탭하여 옮길 수도 있습니다.",
-  "In toolbar": "도구 모음에 있음",
   "Available": "사용 가능",
   "All tools are in the toolbar.": "모든 도구가 도구 모음에 있습니다.",
   "Add all": "모두 추가",
@@ -2339,6 +2338,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}”이(가) 우선하며, 그다음 배타적 책장은 탭 순서를 따릅니다",
   "Matching books belong to the first enabled exclusive shelf": "일치하는 책은 첫 번째로 활성화된 배타적 책장에 속합니다",
   "Include books from exclusive shelves": "배타적 책장의 책 포함",
+  "Share X-Ray across bookshelf": "책장 내에서 X-Ray 공유",
+  "Only when Spoiler-Free is off": "‘스포일러 없음’이 꺼진 경우에만",
   "Bookshelf preview": "책장 미리보기",
   "Live preview": "실시간 미리보기",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "표시 {{displayed}} · 일치 {{matching}} · 제외 {{excluded}}",
@@ -3289,5 +3290,8 @@
   "Recognizing text: {{progress}}%": "텍스트 인식 중: {{progress}}%",
   "Preparing text recognition...": "텍스트 인식 준비 중...",
   "Advance One Page": "한 페이지만 앞으로",
-  "Go Back One Page": "한 페이지만 뒤로"
+  "Go Back One Page": "한 페이지만 뒤로",
+  "Pen": "펜",
+  "Marker": "형광펜",
+  "Toolbar": "도구 모음"
 }

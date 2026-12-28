@@ -1653,7 +1653,6 @@
   "Share text after selection": "தேர்வுக்குப் பிறகு உரையைப் பகிர்",
   "Customize Toolbar": "கருவிப்பட்டியைத் தனிப்பயனாக்கு",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "கருவிகளை வரிசைகளுக்கு இடையே இழுத்து அவற்றைக் காட்டலாம் அல்லது மறைக்கலாம் மற்றும் கருவிப்பட்டியை மறுவரிசைப்படுத்தலாம். ஒரு கருவியை நகர்த்த அதைத் தட்டலாம்.",
-  "In toolbar": "கருவிப்பட்டியில்",
   "Available": "கிடைக்கின்றன",
   "All tools are in the toolbar.": "அனைத்து கருவிகளும் கருவிப்பட்டியில் உள்ளன.",
   "Add all": "அனைத்தையும் சேர்",
@@ -2401,6 +2400,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” முன்னுரிமை பெறும், பின்னர் பிரத்யேக அலமாரிகள் தாவல் வரிசையைப் பின்பற்றும்",
   "Matching books belong to the first enabled exclusive shelf": "பொருந்தும் புத்தகங்கள் இயக்கப்பட்ட முதல் பிரத்யேக அலமாரிக்குச் சொந்தமாகும்",
   "Include books from exclusive shelves": "பிரத்யேக அலமாரிகளில் உள்ள புத்தகங்களைச் சேர்",
+  "Share X-Ray across bookshelf": "இந்த அலமாரியில் X-Ray ஐப் பகிர்",
+  "Only when Spoiler-Free is off": "“ஸ்பாய்லர் இல்லாமல்” அணைந்தால் மட்டும்",
   "Bookshelf preview": "புத்தக அலமாரி முன்னோட்டம்",
   "Live preview": "நேரடி முன்னோட்டம்",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} காட்டப்பட்டது · {{matching}} பொருந்துகிறது · {{excluded}} விலக்கப்பட்டது",
@@ -3373,5 +3374,8 @@
   "Recognizing text: {{progress}}%": "உரை அறியப்படுகிறது: {{progress}}%",
   "Preparing text recognition...": "உரை அறிதலுக்குத் தயாராகிறது...",
   "Advance One Page": "ஒரு பக்கம் முன்னே",
-  "Go Back One Page": "ஒரு பக்கம் பின்னே"
+  "Go Back One Page": "ஒரு பக்கம் பின்னே",
+  "Pen": "பேனா",
+  "Marker": "மார்க்கர்",
+  "Toolbar": "கருவிப்பட்டி"
 }

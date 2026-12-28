@@ -1,5 +1,6 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import { emit, listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { create } from 'zustand';
 import {
   getAITranslator,
@@ -8,7 +9,7 @@ import {
   READEST_CLOUD_AI,
 } from '@/services/dictionaries/providers/contextProvider';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
-import environmentConfig, { isTauriAppPlatform } from '@/services/environment';
+import environmentConfig, { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { prepareOnDevice } from '@/services/translators/custom/onDevice';
 import { resolveTargetLang } from '@/services/translators/utils';
 import { useBookDataStore } from '@/store/bookDataStore';
@@ -17,12 +18,14 @@ import { getLLMTranslators, useCustomTranslatorStore } from '@/store/customTrans
 import { useLibraryStore } from '@/store/libraryStore';
 import { getBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { CustomTranslator } from '@/types/translation';
 import { getSeriesIndex } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
 import { getTargetLang, stubTranslation as _ } from '@/utils/misc';
+import { hasTool } from '@/utils/annotationToolbar';
 import type { XRayPassage } from './bookText';
 import type { XRayMention, XRayMentions } from './mentions';
 import {
@@ -31,11 +34,13 @@ import {
   getXRay,
   getXRayEnd,
   getXRayGeneration,
+  invalidateXRay,
   readXRay,
+  readShelfXRay,
   replaceXRay,
   saveXRayBatch,
 } from './store';
-import { seriesXRay, withSeries } from './series';
+import { sameBookHashes, seriesXRay, withSeries } from './series';
 import type { XRay } from './snapshot';
 import { estimateTokens } from './tokens';
 
@@ -103,10 +108,12 @@ const bookHashOf = (bookKey: string) => bookKey.split('-')[0]!;
 /** X-Ray is set up here, and on: as a dictionary, as a tool, or reading on while reading. */
 const isXRayOn = (bookKey: string) => {
   const { providerEnabled, xrayAutoUpdate } = useCustomDictionaryStore.getState().settings;
-  const tools = useReaderStore.getState().getViewSettings(bookKey)?.annotationToolbarItems;
+  const viewSettings = useReaderStore.getState().getViewSettings(bookKey);
   return (
     isXRayAvailable() &&
-    (!!providerEnabled[BUILTIN_PROVIDER_IDS.xray] || !!xrayAutoUpdate || !!tools?.includes('xray'))
+    (!!providerEnabled[BUILTIN_PROVIDER_IDS.xray] ||
+      !!xrayAutoUpdate ||
+      hasTool(viewSettings, 'xray'))
   );
 };
 
@@ -164,17 +171,59 @@ const earlierInSeries = (bookKey: string): string[] => {
     .map(({ hash }) => hash);
 };
 
+// The open book can change after each batch without changing its shelf peers.
+const shelves = new Map<
+  string,
+  { hashes: string[]; xray: Promise<XRay | null>; unsubscribe: () => void }
+>();
+
+export const forgetShelfXRay = (bookKey: string) => {
+  shelves.get(bookKey)?.unsubscribe();
+  shelves.delete(bookKey);
+};
+
+export const isCurrentShelfXRay = (bookKey: string, request: Promise<XRay | null>) =>
+  shelves.get(bookKey)?.xray === request;
+
+export const getShelfXRay = (bookKey: string, hashes: string[]) => {
+  if (!useReaderStore.getState().viewStates[bookKey]) return Promise.resolve(null);
+  const previous = shelves.get(bookKey);
+  if (previous && sameBookHashes(previous.hashes, hashes)) return previous.xray;
+  const xray = environmentConfig.getAppService().then((app) => readShelfXRay(app, hashes));
+  previous?.unsubscribe();
+  const stopReader = useReaderStore.subscribe(({ viewStates }) => {
+    if (!viewStates[bookKey] || isXRaySpoilerFree(bookKey)) forgetShelfXRay(bookKey);
+  });
+  const stopSettings = useSettingsStore.subscribe((state, previous) => {
+    if (state.settings.bookshelves !== previous.settings.bookshelves) forgetShelfXRay(bookKey);
+  });
+  shelves.set(bookKey, {
+    hashes,
+    xray,
+    unsubscribe: () => {
+      stopReader();
+      stopSettings();
+    },
+  });
+  xray.catch(() => {
+    if (isCurrentShelfXRay(bookKey, xray)) forgetShelfXRay(bookKey);
+  });
+  return xray;
+};
+
 // What the earlier books of the open series say, read once, and again after
 // one of them changes.
 let series: { hashes: string[]; xray: Promise<XRay | null> } | null = null;
 
 /** Tells the X-Ray on screen that the X-Ray of a book changed. */
 const bump = (bookHash: string) => {
+  for (const [key, shelf] of shelves) if (shelf.hashes.includes(bookHash)) forgetShelfXRay(key);
   if (series?.hashes.includes(bookHash)) series = null;
   useXRayStore.setState(({ revision }) => ({ revision: revision + 1 }));
 };
 
 export const __resetXRaySeriesForTests = () => {
+  for (const key of shelves.keys()) forgetShelfXRay(key);
   series = null;
 };
 
@@ -182,7 +231,7 @@ export const __resetXRaySeriesForTests = () => {
 const getSeriesXRay = (bookKey: string): Promise<XRay | null> => {
   const hashes = earlierInSeries(bookKey);
   if (!hashes.length) return Promise.resolve(null);
-  if (series?.hashes.join('\n') !== hashes.join('\n')) {
+  if (!series || !sameBookHashes(series.hashes, hashes)) {
     const xray = environmentConfig.getAppService().then(async (appService) => {
       const books = await Promise.all(hashes.map((hash) => readXRay(appService, hash)));
       return books.some((batches) => batches.length) ? seriesXRay(books) : null;
@@ -226,6 +275,7 @@ let shown: { own: XRay | null; series: XRay; xray: XRay } | null = null;
 export const getBookXRay = async (bookKey: string): Promise<XRay | null> => {
   const location = getReadLocation(bookKey);
   if (!location) return null;
+  getTabs();
   const end = isXRaySpoilerFree(bookKey) ? location : undefined;
   const appService = await environmentConfig.getAppService();
   const [own, earlier] = await Promise.all([
@@ -290,6 +340,39 @@ const purged = new WeakSet<AbortController>();
 
 const STOPPED = 'stopped';
 const PURGED_EVENT = 'book-xray-purged';
+const CHANGED_EVENT = 'book-xray-changed';
+let tabs: BroadcastChannel | undefined;
+
+const refreshPeer = (hash: string) => {
+  if (invalidateXRay(hash) || series?.hashes.includes(hash)) return bump(hash);
+  for (const shelf of shelves.values()) {
+    if (shelf.hashes.includes(hash)) return bump(hash);
+  }
+};
+
+const getTabs = () => {
+  if (
+    typeof window === 'undefined' ||
+    isTauriAppPlatform() ||
+    !isWebAppPlatform() ||
+    typeof BroadcastChannel === 'undefined'
+  )
+    return;
+  if (!tabs) {
+    tabs = new BroadcastChannel(CHANGED_EVENT);
+    tabs.onmessage = ({ data }) => refreshPeer(data);
+  }
+  return tabs;
+};
+
+const notifyPeers = (bookHash: string) => {
+  getTabs()?.postMessage(bookHash);
+  if (isTauriAppPlatform()) {
+    void emit(CHANGED_EVENT, { bookHash, sourceLabel: getCurrentWindow().label }).catch((err) =>
+      console.warn('Failed to notify other windows of an X-Ray change', err),
+    );
+  }
+};
 
 export const stopXRayUpdate = (bookKey: string) =>
   controllers.get(bookHashOf(bookKey))?.abort(STOPPED);
@@ -319,6 +402,7 @@ export const purgeBookXRay = async (appService: AppService, bookHash: string) =>
   try {
     await dropXRay(appService, bookHash);
   } finally {
+    getTabs()?.postMessage(bookHash);
     if (appService.hasWindow) {
       void emit(PURGED_EVENT, bookHash).catch((err) =>
         console.warn('Failed to send an X-Ray purge to other windows', err),
@@ -332,6 +416,9 @@ export const purgeBookXRay = async (appService: AppService, bookHash: string) =>
 // The Tauri static export also loads this module in Node, where there is no
 // window.
 if (isTauriAppPlatform() && typeof window !== 'undefined') {
+  void listen<{ bookHash: string; sourceLabel: string }>(CHANGED_EVENT, ({ payload }) => {
+    if (payload.sourceLabel !== getCurrentWindow().label) refreshPeer(payload.bookHash);
+  });
   void listen<string>(PURGED_EVENT, ({ payload: bookHash }) => {
     void environmentConfig
       .getAppService()
@@ -370,7 +457,10 @@ export const syncBookXRay = async (bookKey: string): Promise<void> => {
   try {
     if (!isXRayOn(bookKey)) return;
     for (const bookHash of [bookHashOf(bookKey), ...earlierInSeries(bookKey)]) {
-      if (await syncXRayOf(bookHash)) bump(bookHash);
+      if (await syncXRayOf(bookHash)) {
+        bump(bookHash);
+        notifyPeers(bookHash);
+      }
     }
   } catch (err) {
     console.warn('X-Ray sync failed', err);
@@ -402,6 +492,7 @@ export const clearBookXRay = async (
     unlock();
   }
   bump(bookHash);
+  notifyPeers(bookHash);
   void syncBookXRay(bookKey);
 };
 
@@ -645,5 +736,8 @@ export const updateXRay = async (
     controllers.delete(bookHash);
     setUpdate({ running: false, error, behind });
   }
-  if (saves && !purged.has(controller)) void syncBookXRay(bookKey);
+  if (saves && !purged.has(controller)) {
+    notifyPeers(bookHash);
+    void syncBookXRay(bookKey);
+  }
 };

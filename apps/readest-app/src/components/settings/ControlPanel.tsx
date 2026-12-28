@@ -272,6 +272,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
       false,
       true,
     );
+    saveViewSettings(envConfig, bookKey, 'annotationToolbarMoreItems', [], false, false);
     if (appService?.hasUpdater) {
       const { autoCheckUpdates = true, updateChannel = 'stable' } = DEFAULT_SYSTEM_SETTINGS;
       saveSysSettings(envConfig, 'autoCheckUpdates', autoCheckUpdates);

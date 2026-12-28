@@ -17,10 +17,12 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
       envState: {} as { appService?: object },
       fontState: {
         folderFonts: {},
-        loadedFolderFonts: [] as object[],
+        fonts: [] as object[],
         loadFolderFonts: vi.fn(async () => {}),
+        loadUsedFonts: vi.fn(async (..._args: unknown[]) => {}),
+        letGoOfUnusedFonts: vi.fn(),
         loadCustomFonts: async () => {},
-        getLoadedFonts: () => [],
+        getLoadedFonts: () => [] as object[],
         getAvailableFonts: () => [],
       },
       bookDataState: { bookData: { book: {} } as unknown },
@@ -28,6 +30,8 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
       // The sections `renderer.getContents()` lists, when a test sets them.
       rendererState: {
         contents: null as { doc: Document; index: number }[] | null,
+        // Holds the pages of a fixed-layout book, when a test sets it.
+        shadowRoot: null as Element | null,
         setStyles: vi.fn(),
       },
       viewSettings,
@@ -44,7 +48,12 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
   });
 
 vi.mock('@/store/readerStore', () => ({
-  useReaderStore: (select: (s: typeof readerState) => unknown) => select(readerState),
+  useReaderStore: Object.assign(
+    (select: (s: typeof readerState) => unknown) => select(readerState),
+    {
+      getState: () => ({ viewStates: { a: { viewSettings: 'a' }, b: { viewSettings: 'b' } } }),
+    },
+  ),
 }));
 vi.mock('@/store/bookDataStore', () => ({
   useBookDataStore: (select: (s: { getBookData: () => unknown }) => unknown) =>
@@ -83,6 +92,7 @@ vi.mock('@/types/view', () => ({
       renderer: new Proxy(() => anyCall, {
         get: (_, key) => {
           if (key === 'setStyles') return rendererState.setStyles;
+          if (key === 'shadowRoot') return rendererState.shadowRoot;
           if (key !== 'getContents' || !rendererState.contents) return anyCall;
           return () => rendererState.contents;
         },
@@ -98,12 +108,14 @@ vi.mock('@/utils/style', async (importOriginal) => ({
 vi.mock('@/services/transformService', () => ({}));
 vi.mock('@/app/reader/utils/wordlensSection', () => ({}));
 vi.mock('@/app/reader/hooks/useFoliateEvents', () => ({ useFoliateEvents: vi.fn() }));
-vi.mock('@/app/reader/hooks/useBrightnessGesture', () => ({ useBrightnessGesture: () => ({}) }));
+vi.mock('@/app/reader/hooks/useBrightnessGesture', () => ({
+  useBrightnessGesture: () => ({ registerBrightnessListeners: () => {} }),
+}));
 vi.mock('@/app/reader/hooks/useAutoScroll', () => ({
   useAutoScroll: () => ({ isWipeAhead: () => false }),
 }));
 vi.mock('@/app/reader/hooks/useAutoScrollSpeedGesture', () => ({
-  useAutoScrollSpeedGesture: () => ({}),
+  useAutoScrollSpeedGesture: () => ({ registerSpeedListeners: () => {} }),
 }));
 vi.mock('@/app/reader/hooks/useMiddleClickAutoscroll', () => ({
   useMiddleClickAutoscroll: () => null,
@@ -263,21 +275,107 @@ it('asks for the folder fonts it uses and mounts them in the open chapters once 
     asked(['Shared Serif', 'Plane 2', 'Plane 3']),
   ]);
 
+  // Once they are read, it lets go of those that no open book uses any more (#9870).
+  await waitFor(() => expect(fontState.letGoOfUnusedFonts).toHaveBeenCalled());
+  fontState.letGoOfUnusedFonts.mockClear();
+  let finish!: () => void;
+  const reading = new Promise<void>((resolve) => (finish = resolve));
+  fontState.loadFolderFonts.mockReturnValueOnce(reading);
+  viewSettings.serifFont = 'Bitter';
+  rerender(<FoliateViewer {...props} />);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(fontState.letGoOfUnusedFonts).not.toHaveBeenCalled();
+  finish();
+  await waitFor(() => expect(fontState.letGoOfUnusedFonts.mock.calls).toEqual([['a', 'b']]));
+
   const doc = document.implementation.createHTMLDocument();
   rendererState.contents = [{ doc, index: 0 }];
-  fontState.loadedFolderFonts = [
-    { id: 'p2', name: 'Plane 2', path: '/p2.ttf', blobUrl: 'blob:p2' },
-  ];
+  const loaded = [{ id: 'p2', name: 'Plane 2', path: '/p2.ttf', blobUrl: 'blob:p2' }];
+  fontState.getLoadedFonts = () => loaded;
   rerender(<FoliateViewer {...props} />);
   // Not in the book's styles only: a change in Settings sets those again without it.
   expect(doc.getElementById('custom-font-p2')?.textContent).toContain('blob:p2');
+  // The paragraph and speed reading views are outside the chapters.
+  expect(document.getElementById('custom-font-p2')?.textContent).toContain('blob:p2');
+
+  // The open chapter lets go of a font that is no longer in use (#9870).
+  const other = [{ id: 'p3', name: 'Plane 3', path: '/p3.ttf', blobUrl: 'blob:p3' }];
+  fontState.getLoadedFonts = () => other;
+  rerender(<FoliateViewer {...props} />);
+  expect(doc.getElementById('custom-font-p2')).toBeNull();
+  expect(doc.getElementById('custom-font-p3')?.textContent).toContain('blob:p3');
+  fontState.getLoadedFonts = () => [];
   rendererState.contents = null;
   delete envState.appService;
 });
 
+it('asks for the imported fonts it uses again once there are more or the settings change', async () => {
+  const props = {
+    bookKey: 'test-book',
+    bookDoc: { metadata: {} },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  rendererState.setStyles.mockClear();
+  envState.appService = {};
+  const { rerender } = render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(rendererState.setStyles).toHaveBeenCalled());
+  const asked = fontState.loadUsedFonts.mock.calls;
+
+  asked.length = 0;
+  const doc = document.implementation.createHTMLDocument();
+  rendererState.contents = [{ doc, index: 0 }];
+  fontState.fonts = [{}];
+  rerender(<FoliateViewer {...props} />);
+  expect(asked).toHaveLength(1);
+  // An open chapter can name the font that was just imported.
+  expect(asked[0]![2]).toBe(doc);
+  viewSettings.serifFont = 'Imported Serif';
+  rerender(<FoliateViewer {...props} />);
+  expect(asked).toHaveLength(2);
+  expect(asked[1]![1]).toMatchObject({ serifFont: 'Imported Serif' });
+  rerender(<FoliateViewer {...props} />);
+  expect(asked).toHaveLength(2);
+  rendererState.contents = null;
+  delete envState.appService;
+});
+
+// A fixed-layout book keeps the pages beside the one on screen, hidden. They
+// don't load again when they are shown.
+it('mounts a font in the hidden pages of a fixed-layout book once it is read', async () => {
+  const props = {
+    bookKey: 'test-book',
+    bookDoc: { metadata: {}, rendition: { layout: 'pre-paginated' } },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  rendererState.setStyles.mockClear();
+  const { rerender } = render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(rendererState.setStyles).toHaveBeenCalled());
+
+  const pages = document.createElement('div');
+  pages.append(document.createElement('iframe'), document.createElement('iframe'));
+  document.body.append(pages);
+  const [shown, hidden] = Array.from(pages.children, (page) => {
+    return (page as HTMLIFrameElement).contentDocument!;
+  });
+  rendererState.shadowRoot = pages;
+  rendererState.contents = [{ doc: shown!, index: 0 }];
+  fontState.getLoadedFonts = () => [{ id: 'fxl', path: '/f.ttf', name: 'F', blobUrl: 'blob:f' }];
+  rerender(<FoliateViewer {...props} />);
+  expect(shown!.getElementById('custom-font-fxl')).not.toBeNull();
+  expect(hidden!.getElementById('custom-font-fxl')).not.toBeNull();
+  fontState.getLoadedFonts = () => [];
+  rendererState.contents = null;
+  rendererState.shadowRoot = null;
+  pages.remove();
+});
+
 // The paginator takes the page color off the body once the load handlers are
 // done, so Hide Text Ahead of Highlight needs it kept before that.
-it('keeps the page color of a section that loads', async () => {
+it('keeps the page color of a section that loads, and asks for the fonts it names', async () => {
   themeState.isDarkMode = false;
   const props = {
     bookKey: 'test-book',
@@ -295,9 +393,12 @@ it('keeps the page color of a section that loads', async () => {
   document.body.append(frame);
   const doc = Object.assign(frame.contentDocument!, { isEventListenersAdded: true });
   doc.body.style.background = 'rgb(255, 244, 224)';
+  fontState.loadUsedFonts.mockClear();
   onLoad(new CustomEvent('load', { detail: { doc, index: 1 } }));
   await Promise.resolve();
   doc.body.style.background = 'none';
   expect(readDocBg(doc)).toBe('rgb(255, 244, 224)');
+  // The section can name an imported font.
+  expect(fontState.loadUsedFonts.mock.calls.map((call) => call[2])).toEqual([doc]);
   frame.remove();
 });

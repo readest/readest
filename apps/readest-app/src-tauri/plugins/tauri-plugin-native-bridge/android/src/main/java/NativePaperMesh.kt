@@ -15,6 +15,7 @@ internal class NativePaperMesh {
     private var height = 1.0
     // A spread turns only its outer column; [origin, width] is that leaf.
     private var origin = 0.0
+    private var leaf = 1.0
     private var nx = 1.0
     private var ny = 0.0
     private var fold = 0.0
@@ -100,13 +101,9 @@ internal class NativePaperMesh {
         }
     }
 
-    /** Build the current fold into reusable vertex storage and return the vertex count. */
-    fun build(w: Int, h: Int, progress: Float, grabY: Float, mirrored: Boolean, columns: Int = 1): Int {
-        width = w.toDouble(); height = h.toDouble(); rtl = mirrored; count = 0
-        val p = progress.coerceIn(0f, 1f).toDouble()
-        val spread = columns >= 2
-        if (!spread && p >= 1) return 0
-        val leaf = if (spread) width / 2 else width
+    /** Place the fold and bend of the leaf at [p]: 0 lies flat, 1 is turned. */
+    private fun foldAt(p: Double, grabY: Double, spread: Boolean) {
+        leaf = if (spread) width / 2 else width
         origin = width - leaf
         val slope = (0.2 - 2 * (grabY - 0.5)) * (1 - p)
         val norm = hypot(1.0, slope)
@@ -115,6 +112,70 @@ internal class NativePaperMesh {
         val bend = leaf * 0.7 * (if (spread) 1 - p * p else 1.0)
         fold = leaf - (leaf + bend) * p
         step = bend / 64 / norm
+    }
+
+    /**
+     * Progress and grabY of a dragged leaf whose edge has moved as far as the finger:
+     * [distance], in page widths. The finger went down at [row] (0 is the top), and the
+     * edge is followed at that height. It is the leaf's free edge, except for a single page
+     * coming back, whose free edge is off the page for most of the way: the outline of
+     * its roll leads that one in from the spine. The browser's `curlFollowing` is its twin.
+     */
+    fun following(w: Int, h: Int, distance: Float, grabY: Float, row: Float, forward: Boolean, columns: Int): Pair<Float, Float> {
+        width = w.toDouble(); height = h.toDouble()
+        val spread = columns >= 2
+        // Tilt the fold in over the first half leaf. Tilted from the start, it
+        // would throw the far corner well ahead of the finger.
+        val tilted = 0.6 + (grabY - 0.6) * min(1.0, distance * (if (spread) 4.0 else 2.0))
+        val target = if (forward) 1.0 - distance else distance.toDouble()
+        var flat = 0.0; var turned = if (target < 1) 1.0 else 0.0
+        repeat(24) {
+            val p = (flat + turned) / 2
+            foldAt(p, tilted, spread)
+            if (leadingEdge(row.toDouble(), !forward && !spread) > target) flat = p else turned = p
+        }
+        return (if (forward) turned else 1 - turned).toFloat() to tilted.toFloat()
+    }
+
+    /** Where the leaf's free edge, or the [outline] of its roll, shows across the page at [row] down the screen, in page sizes. */
+    private fun leadingEdge(row: Double, outline: Boolean): Double {
+        var shown = 0.0
+        // A tilted fold and the camera, level with the page's bottom, both carry
+        // lifted paper up the page: close in on the paper that shows at [row],
+        // rather than the paper that lay there. Once the whole edge has left that
+        // height, its nearest corner is followed.
+        var y = row * height
+        repeat(8) {
+            var x = leaf
+            var s = distance(x, y)
+            var ds = ny
+            if (outline && s > OUTLINE_HINGE * step) { x -= (s - OUTLINE_HINGE * step) / nx; s = OUTLINE_HINGE * step; ds = 0.0 }
+            var bentX = s; var z = 0.0; var cosine = 1.0; var sine = 0.0
+            if (s > 0) {
+                val band = min(64.0, floor(s / step + 1e-7)).toInt()
+                val remainder = s - band * step
+                bentX = step * sumX[band] + remainder * cosines[band]
+                z = step * sumZ[band] + remainder * sines[band]
+                cosine = cosines[band]; sine = sines[band]
+            }
+            val depth = 1 - 2 * z / (7 * width)
+            shown = 0.5 + ((origin + x - (s - bentX) * nx) / width - 0.5) / depth
+            val up = (y - (s - bentX) * ny - height) / depth
+            // Newton's step: plain ones close in too slowly on a steep fold.
+            val slope = (1 - (1 - cosine) * ny * ds + 2 * up * sine * ds / (7 * width)) / depth
+            y += ((row - 1) * height - up) / max(0.1, slope)
+            if (!outline) y = y.coerceIn(0.0, height)
+        }
+        return shown
+    }
+
+    /** Build the current fold into reusable vertex storage and return the vertex count. */
+    fun build(w: Int, h: Int, progress: Float, grabY: Float, mirrored: Boolean, columns: Int = 1): Int {
+        width = w.toDouble(); height = h.toDouble(); rtl = mirrored; count = 0
+        val p = progress.coerceIn(0f, 1f).toDouble()
+        val spread = columns >= 2
+        if (!spread && p >= 1) return 0
+        foldAt(p, grabY.toDouble(), spread)
         rect[0] = 0.0; rect[1] = 0.0
         rect[2] = leaf; rect[3] = 0.0
         rect[4] = leaf; rect[5] = height
@@ -135,5 +196,10 @@ internal class NativePaperMesh {
         }
         emit(a, clip(rect, 4, 64 * step, true, a), true)
         return count / 6
+    }
+
+    private companion object {
+        /** The hinge where the roll has made a quarter turn: its outline seen from above. */
+        const val OUTLINE_HINGE = 33
     }
 }

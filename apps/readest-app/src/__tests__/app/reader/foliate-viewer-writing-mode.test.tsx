@@ -45,7 +45,11 @@ vi.mock('@/store/themeStore', () => ({
   useThemeStore: Object.assign(() => ({ ...themeState }), { getState: () => themeState }),
 }));
 vi.mock('@/store/customFontStore', () => ({
-  useCustomFontStore: () => ({ getLoadedFonts: () => [], getAvailableFonts: () => [] }),
+  useCustomFontStore: () => ({
+    getLoadedFonts: () => [],
+    getAvailableFonts: () => [],
+    loadUsedFonts: async () => {},
+  }),
 }));
 vi.mock('@/app/reader/hooks/useOcrSession', () => ({
   useOcrSession: () => vi.fn().mockResolvedValue(null),

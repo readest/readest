@@ -1618,7 +1618,6 @@
   "Share text after selection": "འདེམ་པའི་རྗེས་སུ་ཡི་གེ་མཉམ་སྤྱོད་བྱེད།",
   "Customize Toolbar": "ལག་ཆ་ཕྲ་མོའི་ཕྲེང་རང་སྒྲིག",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "ལག་ཆ་རྣམས་ཕྲེང་བར་འདྲུད་ནས་མངོན་པའམ་སྦས་ཐུབ་ལ་ལག་ཆའི་ཕྲེང་གི་གོ་རིམ་ཡང་བསྒྱུར་ཐུབ། ལག་ཆ་ཞིག་ལ་མནན་ནས་སྤོ་ཐུབ།",
-  "In toolbar": "ལག་ཆའི་ཕྲེང་ནང་།",
   "Available": "ཐོབ་རུང་།",
   "All tools are in the toolbar.": "ལག་ཆ་ཡོངས་རྫོགས་ལག་ཆའི་ཕྲེང་ནང་ཡོད།",
   "Add all": "ཚང་མ་སྣོན་པ།",
@@ -2339,6 +2338,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” གཙོ་རིམ་ཡིན། དེ་རྗེས་ཁེར་སྤྱོད་དེབ་སྡེབས་རྣམས་ཤོག་བྱང་གི་གོ་རིམ་ལྟར།",
   "Matching books belong to the first enabled exclusive shelf": "མཐུན་པའི་དཔེ་དེབ་ནི་སྤྱོད་བཞིན་པའི་ཁེར་སྤྱོད་དེབ་སྡེབས་དང་པོར་གཏོགས།",
   "Include books from exclusive shelves": "ཁེར་སྤྱོད་དེབ་སྡེབས་ཀྱི་དཔེ་དེབ་འདུས་པ།",
+  "Share X-Ray across bookshelf": "དེབ་སྡེབས་འདིར་ X-Ray མཉམ་སྤྱོད་བྱེད་པ།",
+  "Only when Spoiler-Free is off": "«སྔོན་བརྡ་མེད་པ།» བཀག་དུས་ཁོ་ན།",
   "Bookshelf preview": "དེབ་སྡེབས་ཀྱི་སྔོན་ལྟ།",
   "Live preview": "ཐད་གཏོང་སྔོན་ལྟ།",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "མངོན་པ། {{displayed}} · མཐུན་པ། {{matching}} · ཕུད་པ། {{excluded}}",
@@ -3289,5 +3290,8 @@
   "Recognizing text: {{progress}}%": "ཡི་གེ་ངོས་འཛིན་བྱེད་བཞིན་པ། {{progress}}%",
   "Preparing text recognition...": "ཡི་གེ་ངོས་འཛིན་གྲ་སྒྲིག་བྱེད་བཞིན་པ།...",
   "Advance One Page": "ཤོག་ངོས་གཅིག་མདུན་དུ།",
-  "Go Back One Page": "ཤོག་ངོས་གཅིག་ཕྱིར་ལོག"
+  "Go Back One Page": "ཤོག་ངོས་གཅིག་ཕྱིར་ལོག",
+  "Pen": "སྨྱུ་གུ།",
+  "Marker": "གསལ་རྟགས་སྨྱུ་གུ།",
+  "Toolbar": "ལག་ཆའི་ཕྲེང་།"
 }

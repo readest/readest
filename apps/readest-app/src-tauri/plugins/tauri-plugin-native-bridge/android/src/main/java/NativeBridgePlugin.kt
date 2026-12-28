@@ -337,7 +337,8 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     private var nativePaper: NativePaperTurn? = null
     private val implementation = NativeBridge()
     private var webViewRef: WebView? = null
-    // A recreated activity still has the intent that launched the app.
+    // A recreated activity still has the intent that launched the app, and one that
+    // arrives before load() is handled right away.
     private var launchIntentHandled = false
     private val billingManager by lazy {
         BillingManager(activity)
@@ -515,6 +516,8 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
     }
 
     override fun onNewIntent(intent: Intent) {
+        // Before load(), the activity's intent is this one: don't handle it twice.
+        launchIntentHandled = true
         handleIntent(intent)
     }
 
@@ -577,10 +580,15 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                 // System share-sheet → "Send to Readest" (single file).
                 // The URI lives on EXTRA_STREAM, not on intent.data, which
                 // is why the previous data-only handler never saw share
-                // captures at all.
-                val uri = getExtraStream(intent) ?: return
-                tryTakePersistableReadPermission(uri)
-                emitSharedIntent("SEND", listOf(uri))
+                // captures at all. Browsers share a page's address as text
+                // instead, some with a title in front.
+                val file = getExtraStream(intent)
+                val address = intent.getStringExtra(Intent.EXTRA_TEXT)?.split(Regex("\\s+"))
+                    ?.firstOrNull { it.startsWith("http://") || it.startsWith("https://") }
+                val shared = listOfNotNull(file, address?.let(Uri::parse))
+                if (shared.isEmpty()) return
+                file?.let(::tryTakePersistableReadPermission)
+                emitSharedIntent("SEND", shared)
             }
 
             Intent.ACTION_SEND_MULTIPLE -> {

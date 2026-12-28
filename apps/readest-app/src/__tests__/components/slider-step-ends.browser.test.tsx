@@ -13,7 +13,10 @@ afterEach(cleanup);
 // The width of Page Margin and Line Spacing, side by side on a phone (#9600).
 const WIDTH = 157;
 
-const mount = (initialValue: number, { dir = 'ltr', stepEnds = true, step = 1 } = {}) => {
+const mount = (
+  initialValue: number,
+  { dir = 'ltr', stepEnds = true, step = 1, disabled = false } = {},
+) => {
   const onChange = vi.fn();
   const { container } = render(
     <div dir={dir} style={{ width: `${WIDTH}px` }}>
@@ -27,6 +30,7 @@ const mount = (initialValue: number, { dir = 'ltr', stepEnds = true, step = 1 } 
         maxLabel='Large'
         onChange={onChange}
         stepEnds={stepEnds}
+        disabled={disabled}
       />
     </div>,
   );
@@ -89,6 +93,72 @@ describe('Slider with stepping ends (#9600)', () => {
     const { click, onChange } = mount(19, { stepEnds: false });
     await click(WIDTH - 2);
     expect(onChange).toHaveBeenLastCalledWith(30);
+  });
+
+  // Settings takes a size like 14.5.
+  it.each([
+    ['smaller', 30, 14],
+    ['larger', WIDTH - 30, 15],
+  ])('steps from a fraction to the next whole value, %s', async (_name, x, expected) => {
+    const { click, onChange } = mount(14.5);
+    await click(x);
+    expect(onChange).toHaveBeenLastCalledWith(expected);
+  });
+
+  // Settings takes larger values than the slider offers.
+  it('keeps a value above its range within reach', async () => {
+    const slider = (value: number) => (
+      <div style={{ width: `${WIDTH}px` }}>
+        <Slider label='Font Size' min={8} max={30} initialValue={value} />
+      </div>
+    );
+    const { container, rerender } = render(slider(40));
+    const input = container.querySelector('input')!;
+    const knob = container.querySelector('.slider-thumb')!;
+    const right = knob.getBoundingClientRect().right;
+    expect([input.value, input.max]).toEqual(['40', '40']);
+    rerender(slider(20));
+    expect([input.value, input.max]).toEqual(['20', '40']);
+    expect(knob.getBoundingClientRect().right).toBeLessThan(right - 40);
+  });
+
+  it('shows a ring for the keyboard only', async () => {
+    const { track, click } = mount(19);
+    const plain = getComputedStyle(track).boxShadow;
+    await userEvent.tab();
+    expect(document.activeElement).toBe(track.querySelector('input'));
+    expect(getComputedStyle(track).boxShadow).not.toBe(plain);
+    (document.activeElement as HTMLElement).blur();
+    await click(WIDTH / 2);
+    expect(getComputedStyle(track).boxShadow).toBe(plain);
+  });
+
+  it('has a border around the track and the knob on e-ink', () => {
+    document.documentElement.setAttribute('data-eink', 'true');
+    try {
+      const { track, container } = mount(19);
+      const knob = container.querySelector('.slider-thumb > div')!;
+      expect([track, knob].map((el) => getComputedStyle(el).borderTopWidth)).toEqual([
+        '1px',
+        '1px',
+      ]);
+    } finally {
+      document.documentElement.removeAttribute('data-eink');
+    }
+  });
+
+  it('moves one step with an arrow key', async () => {
+    const { container, onChange } = mount(19);
+    container.querySelector('input')!.focus();
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowLeft}');
+    expect(onChange.mock.calls.map(([value]) => value)).toEqual([20, 21, 20]);
+  });
+
+  it('does nothing while it is disabled', async () => {
+    const { container, click, onChange } = mount(19, { disabled: true });
+    await click(WIDTH - 5);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(container.querySelector('input')!.disabled).toBe(true);
   });
 
   it('stays out of the way of the arrow keys in a toolbar', async () => {

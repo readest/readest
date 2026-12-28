@@ -1653,7 +1653,6 @@
   "Share text after selection": "Dela text efter markering",
   "Customize Toolbar": "Anpassa verktygsfältet",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Dra verktyg mellan raderna för att visa eller dölja dem och ändra ordningen i verktygsfältet. Du kan även trycka på ett verktyg för att flytta det.",
-  "In toolbar": "I verktygsfältet",
   "Available": "Tillgängliga",
   "All tools are in the toolbar.": "Alla verktyg finns i verktygsfältet.",
   "Add all": "Lägg till alla",
@@ -2401,6 +2400,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "”{{name}}” prioriteras, sedan följer exklusiva hyllor flikordningen",
   "Matching books belong to the first enabled exclusive shelf": "Matchande böcker hör till den första aktiverade exklusiva hyllan",
   "Include books from exclusive shelves": "Inkludera böcker från exklusiva hyllor",
+  "Share X-Ray across bookshelf": "Dela X-Ray i bokhyllan",
+  "Only when Spoiler-Free is off": "Bara när Spoilerfri är av",
   "Bookshelf preview": "Förhandsgranskning av bokhylla",
   "Live preview": "Liveförhandsgranskning",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} visas · {{matching}} matchar · {{excluded}} exkluderas",
@@ -3373,5 +3374,8 @@
   "Recognizing text: {{progress}}%": "Känner igen text: {{progress}}%",
   "Preparing text recognition...": "Förbereder textigenkänning...",
   "Advance One Page": "En sida framåt",
-  "Go Back One Page": "En sida bakåt"
+  "Go Back One Page": "En sida bakåt",
+  "Pen": "Penna",
+  "Marker": "Märkpenna",
+  "Toolbar": "Verktygsfält"
 }

@@ -1793,7 +1793,6 @@
   "Share text after selection": "مشاركة النص بعد التحديد",
   "Customize Toolbar": "تخصيص شريط الأدوات",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "اسحب الأدوات بين الصفوف لإظهارها أو إخفائها وإعادة ترتيب شريط الأدوات. يمكنك أيضًا النقر على أداة لنقلها.",
-  "In toolbar": "في شريط الأدوات",
   "Available": "متاحة",
   "All tools are in the toolbar.": "جميع الأدوات موجودة في شريط الأدوات.",
   "Add all": "إضافة الكل",
@@ -2649,6 +2648,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "«{{name}}» له الأولوية، ثم تتبع الرفوف الحصرية ترتيب علامات التبويب",
   "Matching books belong to the first enabled exclusive shelf": "تنتمي الكتب المطابقة إلى أول رف حصري مفعّل",
   "Include books from exclusive shelves": "تضمين الكتب من الرفوف الحصرية",
+  "Share X-Ray across bookshelf": "مشاركة X-Ray بين كتب الرف",
+  "Only when Spoiler-Free is off": "فقط عند إيقاف «بلا حرق للأحداث»",
   "Bookshelf preview": "معاينة رف الكتب",
   "Live preview": "معاينة مباشرة",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} معروض · {{matching}} مطابق · {{excluded}} مستبعد",
@@ -3709,5 +3710,8 @@
   "Recognizing text: {{progress}}%": "جارٍ التعرف على النص: {{progress}}%",
   "Preparing text recognition...": "جاري تحضير التعرف على النص...",
   "Advance One Page": "التقدم صفحة واحدة",
-  "Go Back One Page": "الرجوع صفحة واحدة"
+  "Go Back One Page": "الرجوع صفحة واحدة",
+  "Pen": "قلم",
+  "Marker": "قلم تمييز",
+  "Toolbar": "شريط الأدوات"
 }

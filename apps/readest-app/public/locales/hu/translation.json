@@ -1653,7 +1653,6 @@
   "Share text after selection": "Szöveg megosztása kijelölés után",
   "Customize Toolbar": "Eszköztár testreszabása",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Húzd az eszközöket a sorok között a megjelenítésükhöz vagy elrejtésükhöz, és az eszköztár átrendezéséhez. Egy eszközre koppintva is áthelyezheted azt.",
-  "In toolbar": "Az eszköztáron",
   "Available": "Elérhető",
   "All tools are in the toolbar.": "Minden eszköz az eszköztáron van.",
   "Add all": "Összes hozzáadása",
@@ -2401,6 +2400,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}” élvez elsőbbséget, utána a kizárólagos polcok a lapok sorrendjét követik",
   "Matching books belong to the first enabled exclusive shelf": "Az egyező könyvek az első engedélyezett kizárólagos polchoz tartoznak",
   "Include books from exclusive shelves": "Könyvek belefoglalása a kizárólagos polcokról",
+  "Share X-Ray across bookshelf": "X-Ray megosztása a polcon",
+  "Only when Spoiler-Free is off": "Ha a Spoilermentes mód ki van kapcsolva",
   "Bookshelf preview": "Könyvespolc előnézete",
   "Live preview": "Élő előnézet",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} megjelenítve · {{matching}} egyező · {{excluded}} kizárva",
@@ -3373,5 +3374,8 @@
   "Recognizing text: {{progress}}%": "Szöveg felismerése: {{progress}}%",
   "Preparing text recognition...": "Szövegfelismerés előkészítése...",
   "Advance One Page": "Egy oldallal előre",
-  "Go Back One Page": "Egy oldallal vissza"
+  "Go Back One Page": "Egy oldallal vissza",
+  "Pen": "Toll",
+  "Marker": "Szövegkiemelő",
+  "Toolbar": "Eszköztár"
 }

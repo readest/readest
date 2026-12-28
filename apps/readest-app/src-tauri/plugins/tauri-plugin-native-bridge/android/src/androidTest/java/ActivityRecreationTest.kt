@@ -6,6 +6,7 @@ import android.net.Uri
 import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import app.tauri.plugin.JSObject
 import app.tauri.plugin.PluginManager
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -65,6 +66,15 @@ class ActivityRecreationTest {
         }
     }
 
+    private fun queuedEvents(): List<*> {
+        val queue = NativeBridgePlugin::class.java.getDeclaredField("pendingEvents")
+        queue.isAccessible = true
+        val events = queue.get(NativeBridgePlugin.getInstance()) as Map<*, *>
+        return events["shared-intent"] as List<*>? ?: emptyList<Any>()
+    }
+
+    private fun queuedBooks() = queuedEvents().size
+
     private fun booksToOpen(launchedWith: Uri?, thenWith: Uri?, recreated: Boolean): Int {
         val first = launch(launchedWith)
         val second = launch(thenWith)
@@ -76,10 +86,7 @@ class ActivityRecreationTest {
             NativeBridgePlugin.replaceDestroyed(second, recreated)
             PluginManager.onWebViewCreated(WebView(second))
 
-            val queue = NativeBridgePlugin::class.java.getDeclaredField("pendingEvents")
-            queue.isAccessible = true
-            val events = queue.get(NativeBridgePlugin.getInstance()) as Map<*, *>
-            books = (events["shared-intent"] as List<*>?)?.size ?: 0
+            books = queuedBooks()
         }
         instrumentation.runOnMainSync {
             first.finish()
@@ -99,4 +106,50 @@ class ActivityRecreationTest {
     @Test
     fun aNewActivityInTheSameProcessOpensItsBook() =
         assertEquals(1, booksToOpen(launchedWith = null, thenWith = book, recreated = false))
+
+    // Tauri creates the plugin, and passes it new intents, before it loads it.
+    @Test
+    fun aBookThatArrivesBeforeThePluginIsLoadedOpensOnce() {
+        val activity = launch()
+        var books = 0
+        instrumentation.runOnMainSync {
+            PluginManager.load(null, "native-bridge", NativeBridgePlugin(activity), "{}")
+            activity.intent = Intent(Intent.ACTION_VIEW, book)
+            PluginManager.onNewIntent(activity.intent)
+            PluginManager.onWebViewCreated(WebView(activity))
+            books = queuedBooks()
+            activity.finish()
+        }
+        assertEquals(1, books)
+    }
+
+    private fun sharedUrls(vararg extras: Pair<String, Any>): String {
+        val activity = launch()
+        var urls = ""
+        instrumentation.runOnMainSync {
+            activity.intent = Intent(Intent.ACTION_SEND).setType("text/plain").apply {
+                for ((name, value) in extras) {
+                    if (value is Uri) putExtra(name, value) else putExtra(name, value as String)
+                }
+            }
+            PluginManager.load(null, "native-bridge", NativeBridgePlugin(activity), "{}")
+            PluginManager.onWebViewCreated(WebView(activity))
+            urls = queuedEvents().joinToString { (it as JSObject).getJSONArray("urls").join(" ") }
+            activity.finish()
+        }
+        return urls.replace("\\/", "/")
+    }
+
+    // Browsers share a page as text, some with its title in front.
+    @Test
+    fun aSharedAddressThatStartsTheAppIsKept() = assertEquals(
+        "\"https://example.com/a?b=1\"",
+        sharedUrls(Intent.EXTRA_TEXT to "A title\nhttps://example.com/a?b=1 via Browser"),
+    )
+
+    @Test
+    fun aFileSharedWithAnAddressIsKeptToo() = assertEquals(
+        "\"$book\" \"https://example.com/\"",
+        sharedUrls(Intent.EXTRA_TEXT to "From https://example.com/", Intent.EXTRA_STREAM to book),
+    )
 }

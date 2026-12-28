@@ -1688,7 +1688,6 @@
   "Share text after selection": "Condividi il testo dopo la selezione",
   "Customize Toolbar": "Personalizza barra degli strumenti",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Trascina gli strumenti tra le righe per mostrarli o nasconderli e riordinare la barra degli strumenti. Puoi anche toccare uno strumento per spostarlo.",
-  "In toolbar": "Nella barra degli strumenti",
   "Available": "Disponibili",
   "All tools are in the toolbar.": "Tutti gli strumenti sono nella barra degli strumenti.",
   "Add all": "Aggiungi tutto",
@@ -2463,6 +2462,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "«{{name}}» ha la priorità, poi gli scaffali esclusivi seguono l'ordine delle schede",
   "Matching books belong to the first enabled exclusive shelf": "I libri corrispondenti appartengono al primo scaffale esclusivo attivato",
   "Include books from exclusive shelves": "Includi libri dagli scaffali esclusivi",
+  "Share X-Ray across bookshelf": "Condividi X-Ray nello scaffale",
+  "Only when Spoiler-Free is off": "Solo con «Senza spoiler» disattivato",
   "Bookshelf preview": "Anteprima dello scaffale",
   "Live preview": "Anteprima dal vivo",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} visualizzati · {{matching}} corrispondenti · {{excluded}} esclusi",
@@ -3457,5 +3458,8 @@
   "Recognizing text: {{progress}}%": "Riconoscimento del testo: {{progress}}%",
   "Preparing text recognition...": "Preparazione del riconoscimento del testo...",
   "Advance One Page": "Avanza di una pagina",
-  "Go Back One Page": "Indietro di una pagina"
+  "Go Back One Page": "Indietro di una pagina",
+  "Pen": "Penna",
+  "Marker": "Evidenziatore",
+  "Toolbar": "Barra degli strumenti"
 }

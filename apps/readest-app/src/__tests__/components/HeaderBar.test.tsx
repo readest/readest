@@ -99,6 +99,10 @@ vi.mock('@/app/reader/components/NotebookToggler', () => ({
 vi.mock('@/app/reader/components/TranslationToggler', () => ({
   default: () => <button type='button'>translation-toggler</button>,
 }));
+vi.mock('@/app/reader/components/AppearanceToggler', () => ({
+  default: ({ hasFooterPanels }: { hasFooterPanels: boolean }) =>
+    hasFooterPanels ? null : <button type='button'>appearance-toggler</button>,
+}));
 vi.mock('@/app/reader/components/ViewMenu', () => ({ default: () => null }));
 vi.mock('@/app/reader/components/SyncInfoDialog', () => ({ default: () => null }));
 vi.mock('@/components/WindowButtons', () => ({ default: () => null }));
@@ -172,7 +176,7 @@ describe('HeaderBar button order (#8044)', () => {
 
   it('puts Instant Draw next to the Quick Action button and Translate next to Notebook', () => {
     enableAnnotationQuickActions = true;
-    setViewport(834, 1194);
+    setViewport(1194, 834);
     const { container } = renderHeader();
 
     expect(controls(container.querySelector('.header-tools-start')).slice(-2)).toEqual([
@@ -180,10 +184,28 @@ describe('HeaderBar button order (#8044)', () => {
       'Enable Quick Action on Selection',
     ]);
     expect(controls(container.querySelector('.header-tools-end'))).toEqual([
+      'appearance-toggler',
       'translation-toggler',
       'notebook-toggler',
       'View Options',
     ]);
+  });
+});
+
+// The footer's Color and Font & Layout panels are there instead (#5296).
+describe('HeaderBar Appearance button', () => {
+  it.each([
+    ['a phone', 390, 844, true, false],
+    ['a tablet held upright', 834, 1194, true, false],
+    ['a narrow desktop window', 600, 900, false, false],
+    ['a tablet on its side', 1194, 834, true, true],
+    ['a phone on its side', 844, 390, true, true],
+    ['a desktop window', 1280, 800, false, true],
+  ])('on %s', (_name, width, height, isMobile, isShown) => {
+    useEnvMock.mockReturnValue({ envConfig: {}, appService: { isMobile } });
+    setViewport(width, height);
+    renderHeader();
+    expect(!!screen.queryByText('appearance-toggler')).toBe(isShown);
   });
 });
 

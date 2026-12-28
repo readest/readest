@@ -317,14 +317,21 @@ describe('searchLibraryBooks', () => {
       }
       return results;
     };
-    const results = await search();
-    const matches = results.reduce((sum, { subitems }) => sum + subitems.length, 0);
-    expect(matches).toBe(100);
-    const held = await heapUsed();
-    results.length = 0;
+    const keptPerMatch = async () => {
+      const results = await search();
+      const matches = results.reduce((sum, { subitems }) => sum + subitems.length, 0);
+      expect(matches).toBe(100);
+      const held = await heapUsed();
+      results.length = 0;
+      return (held - (await heapUsed())) / matches;
+    };
+    // Now and then something else goes between the two readings and counts as
+    // kept, such as the chapter, which V8 holds as the last text a regular
+    // expression ran on. So the middle one of three measurements counts.
+    const kept = [await keptPerMatch(), await keptPerMatch(), await keptPerMatch()];
     // The results themselves take about 400 bytes a match; slices of the
     // scanned text kept about 4 KB a match alive.
-    expect((held - (await heapUsed())) / matches).toBeLessThan(1024);
+    expect(kept.sort((a, b) => a - b)[1]).toBeLessThan(1024);
   });
 
   it('stops the excerpt before a character that straddles the limit', async () => {

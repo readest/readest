@@ -116,10 +116,15 @@ fn press_at(hold_ms: u64, moved: f32, drag_to: Option<usize>, below: f32) -> Vec
     };
     doc.handle_ui_event(finger(x, y, Some(false)));
     assert_eq!(doc.take_js_errors(), Vec::<String>::new());
-    doc.take_messages()
+    let seen: Vec<_> = doc
+        .take_messages()
         .into_iter()
         .filter_map(|m| m.strip_prefix("log: ").map(str::to_owned))
-        .collect()
+        .collect();
+    // the text the page has selected is highlighted
+    let selected = seen.iter().any(|m| m.starts_with("selectionchange"));
+    assert_eq!(doc.inner().has_text_selection(), selected);
+    seen
 }
 
 #[test]

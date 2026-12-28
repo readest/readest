@@ -30,6 +30,8 @@ export interface NativePaperCommand {
   rtl?: boolean;
   progress?: number;
   grabY?: number;
+  /** Where on the page the finger went down, 0 at its top. */
+  row?: number;
   commit?: boolean;
   velocity?: number;
   columns?: number;
@@ -46,7 +48,7 @@ export interface NativePaperResult {
   keys?: string[];
 }
 type Rect = { x: number; y: number; width: number; height: number };
-type Session = { id: number; released: boolean; progress: number; grabY: number };
+type Session = { id: number; released: boolean; progress: number; grabY: number; row: number };
 type Scene = {
   session: Session;
   forward: boolean;
@@ -407,7 +409,13 @@ export class NativePageTurn extends CapturedPageTurn {
     if (this.#scene && !this.#session)
       void this.#call({ op: 'complete', turnId: this.#scene.session.id }).catch(() => {});
     if (this.#session) void this.endDrag(false).catch(() => {});
-    const session: Session = { id: ++this.#turn, released: false, progress: 0, grabY: 0.5 };
+    const session: Session = {
+      id: ++this.#turn,
+      released: false,
+      progress: 0,
+      grabY: 0.5,
+      row: 0.5,
+    };
     this.#session = session;
     if (this.#warming) {
       const wantedDelta = forward ? 1 : -1;
@@ -480,6 +488,8 @@ export class NativePageTurn extends CapturedPageTurn {
           rtl,
           progress: startProgress,
           grabY: startGrabY,
+          // Native has not seen where the touch that created it went down.
+          row: session.row,
           // A spread turns its outer column as a leaf hinged at the spine.
           columns: this.host.getColumnCount?.() ?? 1,
           // The native scene may still curl, e.g. a spread.
@@ -497,7 +507,7 @@ export class NativePageTurn extends CapturedPageTurn {
           !session.released &&
           (session.progress !== startProgress || session.grabY !== startGrabY)
         ) {
-          this.moveDrag(session.progress, session.grabY);
+          this.moveDrag(session.progress, session.grabY, session.row);
         }
         if (resident) await this.host.onCovered?.('curl', true);
         return true;
@@ -528,14 +538,15 @@ export class NativePageTurn extends CapturedPageTurn {
   }
 
   /** Coalesce JavaScript drag poses only when native touch tracking is unavailable. */
-  override moveDrag(progress: number, grabY: number) {
+  override moveDrag(progress: number, grabY: number, row = 0.5) {
     const session = this.#session;
     if (!session) {
-      super.moveDrag(progress, grabY);
+      super.moveDrag(progress, grabY, row);
       return;
     }
     session.progress = Math.max(0, Math.min(1, progress));
     session.grabY = grabY;
+    session.row = row;
     const scene = this.#scene;
     if (
       !scene ||
@@ -553,6 +564,7 @@ export class NativePageTurn extends CapturedPageTurn {
           turnId: session.id,
           progress: session.progress,
           grabY: session.grabY,
+          row: session.row,
         }).catch(() => {});
     });
   }

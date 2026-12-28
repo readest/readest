@@ -80,8 +80,16 @@ describe('wikipedia provider', () => {
     expect(url.startsWith('https://en.wikipedia.org/')).toBe(true);
   });
 
-  it('reports an error outcome on HTTP failure', async () => {
+  it('has nothing for a word without an article, so the next form of it is tried', async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 404 } as Response);
+    const container = document.createElement('div');
+    const { signal } = new AbortController();
+    const outcome = await wikipediaProvider.lookup('voit,', { lang: 'fr', signal, container });
+    expect(outcome).toEqual({ ok: false, reason: 'empty' });
+  });
+
+  it('reports an error outcome on HTTP failure', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500 } as Response);
     const container = document.createElement('div');
     const controller = new AbortController();
 

@@ -8,6 +8,8 @@ import type { BookNote } from '@/types/book';
 
 const h = vi.hoisted(() => ({
   config: { booknotes: [] as unknown[] },
+  /** Where the margin ends, and the size of a line. */
+  frame: { limit: 800, unit: 20 },
   readerState: {
     viewStates: { 'book-1': { drawingEnabled: true } },
     setDrawingEnabled: () => {},
@@ -55,12 +57,12 @@ vi.mock('@/store/readerProgressStore', () => {
   };
 });
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
-// Text to 500 px, and a margin of 300 px at its right.
+// Text to 500 px, and a margin at its right.
 vi.mock('@/app/reader/utils/inkAnchoring', () => ({
   createInkAnchoring: () => ({
     noteFrameOf: () => ({
-      ...{ side: 'R', column: 0, edge: 500, limit: 800 },
-      ...{ top: 100, unit: 20, pageTop: 0, bottom: 600 },
+      ...{ side: 'R', column: 0, edge: 500, top: 100, pageTop: 0, bottom: 600 },
+      ...h.frame,
     }),
     screenOf: () => null,
   }),
@@ -81,11 +83,12 @@ afterEach(() => {
   cleanup();
   document.body.innerHTML = '';
   h.readerState.viewStates['book-1'].drawingEnabled = true;
+  h.frame = { limit: 800, unit: 20 };
 });
 
-/** Five words of a margin note, and the note selected. */
-const selectNote = async () => {
-  const words = [0, 2, 4, 6, 8].map((x, i) => ({
+/** The words of a margin note, five in a row or placed otherwise, and the note selected. */
+const selectNote = async (places: [number, number][] = [0, 2, 4, 6, 8].map((x) => [x, 0])) => {
+  const words = places.map(([x, y], i) => ({
     ...{
       id: `s${i}`,
       color: '#000',
@@ -95,9 +98,9 @@ const selectNote = async () => {
       anchor: 'epubcfi(/6/4!/4/2/1:3)',
     },
     points: [
-      [6 + x, 0.2],
-      [6.5 + x, 0.8],
-      [7 + x, 0.2],
+      [6 + x, y + 0.2],
+      [6.5 + x, y + 0.8],
+      [7 + x, y + 0.2],
     ],
   }));
   const note = { id: 'ink-1', type: 'ink', cfi: 'epubcfi(/6/4!/4/2)', note: '', ink: words };
@@ -162,6 +165,43 @@ describe('the width of a margin note', () => {
     const shown = hook.result.current.layers.flatMap(({ strokes }) => strokes.map(({ id }) => id));
     expect(shown).toContain('pulled');
     expect((h.config.booknotes[0] as BookNote).inkMeta!.wrap!.width).toBe(4.5);
+  });
+
+  it.each([
+    [300, { side: 'R', min: 80, max: 280 }],
+    [101, { side: 'R', min: 80, max: 81 }],
+    // The narrowest a note can be set to is all there is room for, or more.
+    [100, null],
+    [70, null],
+  ])('of a small one in a margin of %i px: %j', async (margin, width) => {
+    h.frame = { limit: 500 + margin, unit: 5 };
+    const { result } = await selectNote();
+    expect(result.current.selection?.ids).toHaveLength(5);
+    const { noteWidth } = result.current;
+    expect(noteWidth).toEqual(width && { ...width, value: noteWidth?.value });
+  });
+
+  // As when the device is turned: the handle goes, so the drag cannot end. A
+  // note that fits the margin as it was written does not fold there.
+  it('goes back when the margin gets too narrow in the middle of dragging it', async () => {
+    h.frame = { limit: 800, unit: 12 };
+    const rows = [0, 1.5].flatMap((y) => [0, 2, 4].map((x): [number, number] => [x, y]));
+    const hook = await selectNote(rows);
+    const before = widthOf(hook);
+    act(() => hook.result.current.setNoteWidth(200, false));
+    expect(widthOf(hook), 'its rows join').toBeGreaterThan(before);
+
+    const layOut = async (margin: number) => {
+      h.frame = { limit: 500 + margin, unit: 12 };
+      document.querySelector('foliate-view > div')!.dispatchEvent(new Event('scroll'));
+      await settle();
+    };
+    await layOut(90);
+    expect(hook.result.current.selection?.ids).toHaveLength(6);
+    expect(hook.result.current.noteWidth).toBeNull();
+    await layOut(300);
+    expect(widthOf(hook)).toBe(before);
+    expect((h.config.booknotes[0] as BookNote).inkMeta).toEqual({});
   });
 
   it('goes back when drawing ends in the middle of dragging it', async () => {

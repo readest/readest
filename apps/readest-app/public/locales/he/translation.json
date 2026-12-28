@@ -1688,7 +1688,6 @@
   "Share text after selection": "שיתוף טקסט לאחר הבחירה",
   "Customize Toolbar": "התאמת סרגל הכלים",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "גררו כלים בין השורות כדי להציג או להסתיר אותם ולסדר מחדש את סרגל הכלים. אפשר גם להקיש על כלי כדי להעביר אותו.",
-  "In toolbar": "בסרגל הכלים",
   "Available": "זמינים",
   "All tools are in the toolbar.": "כל הכלים נמצאים בסרגל הכלים.",
   "Add all": "הוסף הכול",
@@ -2463,6 +2462,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "ל-\"{{name}}\" יש עדיפות, ואחריו המדפים הבלעדיים לפי סדר הלשוניות",
   "Matching books belong to the first enabled exclusive shelf": "ספרים תואמים שייכים למדף הבלעדי המופעל הראשון",
   "Include books from exclusive shelves": "כלול ספרים ממדפים בלעדיים",
+  "Share X-Ray across bookshelf": "שיתוף X-Ray בין הספרים במדף",
+  "Only when Spoiler-Free is off": "רק כשמצב ״ללא ספוילרים״ כבוי",
   "Bookshelf preview": "תצוגה מקדימה של מדף הספרים",
   "Live preview": "תצוגה מקדימה חיה",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} מוצגים · {{matching}} תואמים · {{excluded}} מוחרגים",
@@ -3457,5 +3458,8 @@
   "Recognizing text: {{progress}}%": "מזהה טקסט: {{progress}}%",
   "Preparing text recognition...": "מכין את זיהוי הטקסט...",
   "Advance One Page": "עמוד אחד קדימה",
-  "Go Back One Page": "עמוד אחד אחורה"
+  "Go Back One Page": "עמוד אחד אחורה",
+  "Pen": "עט",
+  "Marker": "מרקר",
+  "Toolbar": "סרגל כלים"
 }

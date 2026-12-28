@@ -765,6 +765,11 @@ For dictionary lookups, annotation editors, and other anchored overlays. Uses th
 - **Surface**: `bg-base-100`, `rounded-lg`, soft shadow (eink removes shadow).
 - **Triangle**: pointer toward the anchor; eink has special triangle classes.
 - **Padding**: `p-3` to `p-4` for content.
+- **A panel opened from a popup** (the selection toolbar's More): 8px past the popup, away
+  from the text, when all of it fits there; otherwise on the side that shows most of it,
+  over the text included. It never leaves the book's cell, and covers the popup only in a
+  cell too short for a row on either side. Escape, Back and the button that opened it
+  close it before the popup; a tap outside closes both. Over the popup it hides that button.
 
 #### Sheet (mobile bottom)
 
@@ -786,6 +791,37 @@ the closest analog.
   the top it closes the sheet. While the sheet rests short, a sub-view goes back
   by its parent's name in a `SubPageHeader`, and `onBack` gives Android Back and
   Escape the same step. Desktop dialogs close with the X at the end.
+
+#### The reader's appearance settings
+
+The settings a reader changes with the page in view have one home per layout, and
+never two on the same screen (#5296):
+
+- **With the desktop footer** (desktop, a tablet or phone on its side): the menu under
+  the toolbar's Aa button.
+- **With the phone footer** (a phone, a tablet held upright, a window under 640px): the
+  footer's Color and Font & Layout panels. There is no Aa button.
+
+A PDF or a comic follows none of the text settings: its menu has the theme settings alone,
+and its phone footer has no Font & Layout tab.
+
+The two panels together hold every setting of the menu. Add a setting to both in the
+same change: a text setting goes in `TextSettings`, which both show, and a theme setting
+in `AppearancePanel` and `ColorPanel`. `footer-appearance-parity.test.tsx` checks it.
+The panels may hold more, such as the screen brightness.
+
+**Sliders here are the shared `Slider`**: the soft pill, with the value or an icon in its
+knob and a small and a large end. Brightness, reading progress and the text settings look
+the same in the menu and in the panels. No thin track with a dark fill, and no round − and +
+buttons beside it: that is Material's slider, not ours. With `stepEnds`, a tap on an end
+moves one step. Two share a row only where the words at their ends have room.
+
+#### Search fields
+
+Use `SearchInput`. It has the app's round clear button instead of the browser's,
+a blue cross in Chromium, and clearing keeps the focus in the field.
+`src/__tests__/components/search-clear-button.test.ts` names any field that still
+shows the browser's button.
 
 #### Toast
 

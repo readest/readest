@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import React, { useState } from 'react';
 
 interface SliderProps {
@@ -19,6 +20,7 @@ interface SliderProps {
   bubbleClassName?: string;
   // A tap on either end moves the value one step, instead of jumping there.
   stepEnds?: boolean;
+  disabled?: boolean;
   onChange?: (value: number) => void;
   valueToPosition?: (value: number, min: number, max: number) => number;
   positionToValue?: (position: number, min: number, max: number) => number;
@@ -27,7 +29,7 @@ interface SliderProps {
 const Slider: React.FC<SliderProps> = ({
   label,
   min = 0,
-  max = 100,
+  max: maxOffered = 100,
   step = 1,
   initialValue = 50,
   heightPx = 44,
@@ -42,6 +44,7 @@ const Slider: React.FC<SliderProps> = ({
   maxClassName = '',
   bubbleClassName = '',
   stepEnds = false,
+  disabled = false,
   onChange,
   valueToPosition,
   positionToValue,
@@ -53,12 +56,7 @@ const Slider: React.FC<SliderProps> = ({
     return ((val - minVal) / (maxVal - minVal)) * 100;
   };
 
-  const defaultPositionToValue = (pos: number, minVal: number, maxVal: number) => {
-    return minVal + (pos / 100) * (maxVal - minVal);
-  };
-
   const valueToPos = valueToPosition || defaultValueToPosition;
-  const posToValue = positionToValue || defaultPositionToValue;
 
   const changeValue = (target: number) => {
     const newValue = Math.round(target / step) * step;
@@ -69,17 +67,21 @@ const Slider: React.FC<SliderProps> = ({
   };
 
   const handleChange = (e: React.ChangeEvent) => {
-    const position = parseInt((e.target as HTMLInputElement).value, 10);
-    changeValue(posToValue(position, min, max));
+    const input = parseFloat((e.target as HTMLInputElement).value);
+    changeValue(positionToValue ? positionToValue(input, min, max) : input);
   };
 
   // Follows initialValue during render rather than in an effect, so a new
   // value lands in the commit that brings it instead of one commit later.
   const [shownInitialValue, setShownInitialValue] = useState(initialValue);
+  // A larger value, set elsewhere, stays within reach after moving down from it.
+  const [highest, setHighest] = useState(initialValue);
   if (initialValue !== shownInitialValue) {
     setShownInitialValue(initialValue);
     setValue(initialValue);
+    setHighest(Math.max(highest, initialValue));
   }
+  const max = Math.max(maxOffered, highest);
 
   const percentage = Math.max(0, Math.min(100, valueToPos(value, min, max)));
   const thumbRadius = heightPx / 2;
@@ -105,7 +107,16 @@ const Slider: React.FC<SliderProps> = ({
   // document loads, and the panels are mounted before that. The input mirrored
   // and the visuals did not, so the thumb ran away from the drag (#6157).
   return (
-    <div aria-label={label} className={`slider bg-base-200 mx-auto w-full rounded-xl ${className}`}>
+    <div
+      aria-label={label}
+      className={clsx(
+        'slider eink-bordered bg-base-200 mx-auto w-full rounded-full',
+        // The input is invisible, and its focus outline with it.
+        'has-focus-visible:ring-base-content/15 eink:has-focus-visible:ring-base-content has-focus-visible:ring-2',
+        disabled && 'opacity-50',
+        className,
+      )}
+    >
       <div className='relative' style={{ height: `${heightPx}px` }}>
         {/* Background track */}
         <div className='bg-base-300/40 absolute h-full w-full rounded-full'></div>
@@ -136,7 +147,7 @@ const Slider: React.FC<SliderProps> = ({
           }}
         >
           <div
-            className={`bg-base-200 flex h-full items-center justify-center rounded-full text-xs shadow-md ${bubbleClassName}`}
+            className={`eink-bordered bg-base-200 flex h-full items-center justify-center rounded-full text-xs shadow-md ${bubbleClassName}`}
             style={{ width: `${heightPx}px` }}
           >
             {bubbleElement || bubbleLabel}
@@ -144,23 +155,26 @@ const Slider: React.FC<SliderProps> = ({
         </div>
         <input
           type='range'
-          min={0}
-          max={100}
+          // In values, so that an arrow key moves one step. With a scale of its own, in percent.
+          min={positionToValue ? 0 : min}
+          max={positionToValue ? 100 : max}
           step={step}
-          value={percentage}
+          value={positionToValue ? percentage : value}
           className='slider-input absolute inset-0 h-full min-h-12 w-full cursor-pointer opacity-0'
+          disabled={disabled}
           onChange={handleChange}
           aria-label={label}
           aria-valuemin={min}
           aria-valuemax={max}
           aria-valuenow={value}
-          aria-valuetext={`${value}`}
+          aria-valuetext={bubbleLabel || `${value}`}
           aria-orientation='horizontal'
         />
         {/* Over the input, and never over the thumb, which stays free to drag.
             Not buttons: the arrow keys of the reader's bars stop at those, and
             keyboards and screen readers step the input itself. */}
         {stepEnds &&
+          !disabled &&
           [-1, 1].map((direction) => (
             <div
               key={direction}
@@ -170,8 +184,11 @@ const Slider: React.FC<SliderProps> = ({
                 width: `min(${heightPx * 1.5}px, calc((100% - ${heightPx}px) * ${(direction < 0 ? percentage : 100 - percentage) / 100}))`,
               }}
               onClick={() =>
+                // From a fraction, to the next whole step.
                 changeValue(
-                  direction < 0 ? Math.max(min, value - step) : Math.min(max, value + step),
+                  direction < 0
+                    ? Math.max(min, (Math.ceil(value / step) - 1) * step)
+                    : Math.min(max, (Math.floor(value / step) + 1) * step),
                 )
               }
             />

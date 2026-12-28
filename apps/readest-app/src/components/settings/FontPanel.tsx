@@ -10,7 +10,6 @@ import {
   LINUX_FONTS,
   MACOS_FONTS,
   MONOSPACE_FONTS,
-  NON_FREE_FONTS,
   SANS_SERIF_FONTS,
   SERIF_FONTS,
   WINDOWS_FONTS,
@@ -19,10 +18,12 @@ import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
+import { getFontNameFamily, useFontPreviews } from '@/hooks/useFontPreviews';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { getOSPlatform, isCJKEnv } from '@/utils/misc';
 import { getSysFontsList } from '@/utils/bridge';
 import { isCJKStr } from '@/utils/lang';
+import { filterNonFreeFonts } from '@/utils/nonFreeFonts';
 import { isTauriAppPlatform } from '@/services/environment';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { saveViewSettings } from '@/helpers/settings';
@@ -59,11 +60,7 @@ interface FontFaceProps {
 }
 
 const handleFontFaceFont = (option: string, family: string) => {
-  return `'${option}', ${family}`;
-};
-
-const filterNonFreeFonts = (font: string) => {
-  return !['android', 'linux'].includes(getOSPlatform()) || !NON_FREE_FONTS.includes(font);
+  return getFontNameFamily(option, family);
 };
 
 const FontFace = ({
@@ -213,6 +210,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   useEffect(() => {
     mountAdditionalFonts(document);
   }, []);
+  useFontPreviews();
 
   useEffect(() => {
     if (isTauriAppPlatform() && appService && !appService.isAndroidApp) {

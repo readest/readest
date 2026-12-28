@@ -10,7 +10,7 @@
  * multi-file bundles instead of single-file fonts.
  */
 import type { FileSystem } from '@/types/system';
-import type { ClosableFile } from '@/utils/file';
+import { releasePickedFile } from '@/utils/file';
 import type { SelectedFile } from '@/hooks/useFileSelector';
 import { isContentURI, uniqueId } from '@/utils/misc';
 import { getFilename, getPathFilename } from '@/utils/path';
@@ -722,7 +722,7 @@ export async function importDictionaries(
       }
       complete = true;
     } finally {
-      for (const file of opened) await (file as ClosableFile).close?.();
+      for (const file of opened) await releasePickedFile(file);
       // A failed copy can leave gigabytes behind. Release the files before removing them.
       if (!complete) await fs.removeDir(bundleDir, 'Dictionaries', true).catch(() => {});
     }

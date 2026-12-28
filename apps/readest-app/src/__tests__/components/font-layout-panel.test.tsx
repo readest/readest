@@ -30,8 +30,8 @@ vi.mock('@/store/readerStore', () => ({
     getView: () => null,
     getViewSettings: () => ({
       defaultFontSize: 16,
+      minimumFontSize: 8,
       lineHeight: 1.6,
-      marginTopPx: 44,
       gapPercent: 5,
     }),
     setHoveredBookKey: setHoveredBookKeyMock,
@@ -55,7 +55,6 @@ describe('FontLayoutPanel More Settings', () => {
         bookKey='book-1'
         actionTab='font'
         bottomOffset='64px'
-        marginIconSize={20}
         forceMobileLayout={false}
       />,
     );

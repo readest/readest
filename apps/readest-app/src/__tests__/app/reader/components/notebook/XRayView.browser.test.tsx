@@ -16,6 +16,10 @@ vi.mock('@/services/xray/xrayService', async () => {
   return {
     useXRayStore: create(() => ({ updates: {}, revision: 0, lookup: null, isDocked: false })),
     getBookXRay: async () => h.xray,
+    getShelfXRay: async () => null,
+    isCurrentShelfXRay: () => false,
+    forgetShelfXRay: vi.fn(),
+    isXRaySpoilerFree: () => true,
     getBookMentions: async () => ({ count: 0, mentions: [] }),
     isXRayAvailable: () => true,
     useXRaySpoilerFree: () => true,

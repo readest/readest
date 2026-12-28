@@ -6,6 +6,117 @@ type Point = [number, number];
 const HINGES = 64;
 const ANGLE = Math.PI / (HINGES + 1);
 
+/** The fold line and bend of a leaf at `p`: 0 lies flat, 1 is turned. */
+const foldAt = (width: number, p: number, grabY: number, spread: boolean) => {
+  const leafWidth = spread ? width / 2 : width;
+  const bend = 0.7 * leafWidth * (spread ? 1 - p * p : 1);
+  // grabY encodes 0.5 + vertical finger displacement / page height.
+  // eBoox biases a stationary finger by 10% of the page height.
+  const slope = (0.2 - 2 * (grabY - 0.5)) * (1 - p);
+  const norm = Math.hypot(1, slope);
+  return {
+    leafWidth,
+    origin: width - leafWidth,
+    nx: 1 / norm,
+    ny: slope / norm,
+    fold: leafWidth - (leafWidth + bend) * p,
+    step: bend / HINGES / norm,
+  };
+};
+
+/** Where paper `s` past the fold lies: along the page, and above it. */
+const bendAt = (s: number, step: number) => {
+  const turns = Math.min(HINGES, Math.floor(s / step + 1e-7));
+  const angle = turns * ANGLE;
+  // Sum the 64 rigid strips analytically; the remaining distance is
+  // on the last strip (or on the flat, fully turned back).
+  const sum = (step * Math.sin(angle / 2)) / Math.sin(ANGLE / 2);
+  return {
+    x: sum * Math.cos((angle - ANGLE) / 2) + (s - turns * step) * Math.cos(angle),
+    z: sum * Math.sin((angle - ANGLE) / 2) + (s - turns * step) * Math.sin(angle),
+    angle,
+  };
+};
+
+// The hinge where the roll has made a quarter turn: its outline seen from above.
+const OUTLINE_HINGE = 33;
+
+/**
+ * Where the leaf's free edge, or the `outline` of its roll, shows across the
+ * page at `row` down the screen, both in page sizes.
+ */
+const leadingEdge = (
+  { leafWidth, origin, nx, ny, fold, step }: ReturnType<typeof foldAt>,
+  width: number,
+  height: number,
+  row: number,
+  outline: boolean,
+) => {
+  let shown = 0;
+  // A tilted fold and the camera, level with the page's bottom, both carry
+  // lifted paper up the page: close in on the paper that shows at `row`,
+  // rather than the paper that lay there. Once the whole edge has left that
+  // height, its nearest corner is followed.
+  let y = row * height;
+  for (let i = 0; i < 8; i++) {
+    let x = leafWidth;
+    let s = (x - fold) * nx + (y - height / 2) * ny;
+    let ds = ny;
+    if (outline && s > OUTLINE_HINGE * step) {
+      x -= (s - OUTLINE_HINGE * step) / nx;
+      s = OUTLINE_HINGE * step;
+      ds = 0;
+    }
+    const bent = s > 0 ? bendAt(s, step) : { x: s, z: 0, angle: 0 };
+    const depth = 1 - (2 * bent.z) / (7 * width);
+    shown = 0.5 + ((origin + x - (s - bent.x) * nx) / width - 0.5) / depth;
+    const up = (y - (s - bent.x) * ny - height) / depth;
+    // Newton's step: plain ones close in too slowly on a steep fold.
+    const slope =
+      (1 -
+        (1 - Math.cos(bent.angle)) * ny * ds +
+        (2 * up * Math.sin(bent.angle) * ds) / (7 * width)) /
+      depth;
+    y += ((row - 1) * height - up) / Math.max(0.1, slope);
+    if (!outline) y = Math.max(0, Math.min(height, y));
+  }
+  return shown;
+};
+
+/**
+ * The pose of a dragged leaf whose edge has moved as far as the finger:
+ * `distance`, in page widths. The finger went down at `row` (0 is the top),
+ * and the edge is followed at that height. It is the leaf's free edge, except
+ * for a single page coming back, whose free edge is off the page for most of
+ * the way: the outline of its roll leads that one in from the spine.
+ */
+export function curlFollowing(
+  width: number,
+  height: number,
+  distance: number,
+  grabY: number,
+  row: number,
+  forward: boolean,
+  columns: number,
+) {
+  const spread = columns >= 2;
+  // Tilt the fold in over the first half leaf. Tilted from the start, it
+  // would throw the far corner well ahead of the finger.
+  const tilt = Math.min(1, distance * (spread ? 4 : 2));
+  const tilted = 0.6 + (grabY - 0.6) * tilt;
+  const target = forward ? 1 - distance : distance;
+  let flat = 0;
+  let turned = target < 1 ? 1 : 0;
+  for (let i = 0; i < 24; i++) {
+    const p = (flat + turned) / 2;
+    const leaf = foldAt(width, p, tilted, spread);
+    const shown = leadingEdge(leaf, width, height, row, !forward && !spread);
+    if (shown > target) flat = p;
+    else turned = p;
+  }
+  return { progress: forward ? turned : 1 - turned, grabY: tilted };
+}
+
 /** Clip the source leaf at each hinge and emit perspective-ready textured triangles. */
 export function buildPageCurlMesh(
   width: number,
@@ -18,17 +129,7 @@ export function buildPageCurlMesh(
 ): Float32Array {
   const p = Math.max(0, Math.min(1, progress));
   const spread = columns >= 2;
-  const leafWidth = spread ? width / 2 : width;
-  const origin = width - leafWidth;
-  const bend = 0.7 * leafWidth * (spread ? 1 - p * p : 1);
-  // grabY encodes 0.5 + vertical finger displacement / page height.
-  // eBoox biases a stationary finger by 10% of the page height.
-  const slope = (0.2 - 2 * (grabY - 0.5)) * (1 - p);
-  const norm = Math.hypot(1, slope);
-  const nx = 1 / norm;
-  const ny = slope / norm;
-  const fold = leafWidth - (leafWidth + bend) * p;
-  const step = bend / HINGES / norm;
+  const { leafWidth, origin, nx, ny, fold, step } = foldAt(width, p, grabY, spread);
   const vertices: number[] = [];
   const distance = ([x, y]: Point) => (x - fold) * nx + (y - height / 2) * ny;
 
@@ -62,15 +163,10 @@ export function buildPageCurlMesh(
         px -= 2 * s * nx;
         py -= 2 * s * ny;
       } else {
-        const turns = Math.min(HINGES, Math.floor(s / step + 1e-7));
-        const angle = turns * ANGLE;
-        // Sum the 64 rigid strips analytically; the remaining distance is
-        // on the last strip (or on the flat, fully turned back).
-        const sum = (step * Math.sin(angle / 2)) / Math.sin(ANGLE / 2);
-        const bentX = sum * Math.cos((angle - ANGLE) / 2) + (s - turns * step) * Math.cos(angle);
-        z = sum * Math.sin((angle - ANGLE) / 2) + (s - turns * step) * Math.sin(angle);
-        px -= (s - bentX) * nx;
-        py -= (s - bentX) * ny;
+        const bent = bendAt(s, step);
+        z = bent.z;
+        px -= (s - bent.x) * nx;
+        py -= (s - bent.x) * ny;
         const band = Math.min(HINGES, s / step);
         shade = Math.max(0, 0.25 - Math.abs(0.25 - band / 128));
       }

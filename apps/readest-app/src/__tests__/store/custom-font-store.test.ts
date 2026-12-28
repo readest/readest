@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { unzipSync } from 'fflate';
-import { describe, test, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, test, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('@/services/sync/replicaPublish', () => ({
   publishReplicaDelete: vi.fn(),
@@ -25,7 +25,9 @@ vi.mock('@/utils/misc', async () => {
 
 import { useCustomFontStore, migrateLegacyFonts } from '@/store/customFontStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { CustomFont } from '@/styles/fonts';
+import { FALLBACK_FONTS } from '@/services/constants';
+import { CustomFont, mountCustomFont } from '@/styles/fonts';
+import { ViewSettings } from '@/types/book';
 import { SystemSettings } from '@/types/settings';
 import { EnvConfigType } from '@/services/environment';
 import type { AppService } from '@/types/system';
@@ -425,14 +427,13 @@ describe('customFontStore', () => {
       expect(families).toEqual(['Lato', 'Roboto']);
     });
 
-    test('excludes unloaded and errored fonts', () => {
-      const f1 = useCustomFontStore.getState().addFont('/fonts/Good.ttf', { family: 'Good' });
-      const f2 = useCustomFontStore.getState().addFont('/fonts/Bad.ttf', { family: 'Bad' });
-      useCustomFontStore.getState().updateFont(f1.id, { loaded: true });
-      useCustomFontStore.getState().updateFont(f2.id, { loaded: true, error: 'fail' });
+    test('lists a font before a book loads it, but not one that is missing or broken', () => {
+      const { addFont, updateFont } = useCustomFontStore.getState();
+      addFont('/fonts/Unread.ttf', { family: 'Unread' });
+      updateFont(addFont('/fonts/Bad.ttf', { family: 'Bad' }).id, { error: 'fail' });
+      updateFont(addFont('/fonts/Cloud.ttf', { family: 'Cloud' }).id, { unavailable: true });
 
-      const families = useCustomFontStore.getState().getFontFamilies();
-      expect(families).toEqual(['Good']);
+      expect(useCustomFontStore.getState().getFontFamilies()).toEqual(['Unread']);
     });
 
     test('falls back to name when family is not set', () => {
@@ -440,11 +441,6 @@ describe('customFontStore', () => {
       useCustomFontStore.getState().updateFont(font.id, { loaded: true });
       const families = useCustomFontStore.getState().getFontFamilies();
       expect(families).toEqual(['NoFamily']);
-    });
-
-    test('returns empty array when no fonts loaded', () => {
-      useCustomFontStore.getState().addFont('/fonts/Test.ttf');
-      expect(useCustomFontStore.getState().getFontFamilies()).toEqual([]);
     });
   });
 
@@ -540,6 +536,138 @@ describe('customFontStore', () => {
 
       expect(openFile).toHaveBeenCalledTimes(1);
       expect(openFile).toHaveBeenCalledWith('local/Local.ttf', 'Fonts');
+    });
+  });
+
+  describe('loadCustomFonts and loadUsedFonts', () => {
+    const families = ['Serif', 'Sans', 'Mono', 'CJK', 'Fallback', 'Book Css', 'My Css', 'Unused'];
+    const globalViewSettings = {
+      serifFont: 'Serif',
+      sansSerifFont: 'Sans',
+      monospaceFont: 'Mono',
+      defaultCJKFont: 'CJK',
+      fallbackFonts: ['Fallback'],
+      userStylesheet: 'p { font-family: "my css" }',
+    } as ViewSettings;
+    const read: string[] = [];
+    const openFile = vi.fn(async (path: string) => {
+      read.push(path.replace('.ttf', ''));
+      return new File(['font'], path);
+    });
+    const envConfig = {
+      getAppService: async () => ({ openFile }),
+    } as unknown as EnvConfigType;
+    const open = async (platform: string) => {
+      vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', platform);
+      const customFonts = families.map((name) => makeFont({ id: name, name, path: `${name}.ttf` }));
+      useSettingsStore.setState({
+        settings: { customFonts, globalViewSettings } as SystemSettings,
+      });
+      await useCustomFontStore.getState().loadCustomFonts(envConfig);
+    };
+    const createChapter = () => {
+      const doc = document.implementation.createHTMLDocument();
+      doc.body.innerHTML = '<p style="font-family: \'Book Css\', serif">Text</p>';
+      return doc;
+    };
+
+    beforeEach(() => {
+      read.length = 0;
+      openFile.mockClear();
+      useCustomFontStore.setState({ folderFonts: {}, loadedFolderFonts: [] });
+      document.head.replaceChildren();
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    test('the app reads the imported fonts that the settings use', async () => {
+      await open('tauri');
+      expect(read).toEqual(['Serif', 'Sans', 'Mono', 'CJK', 'Fallback', 'My Css']);
+      expect(useCustomFontStore.getState().getFontFamilies()).toHaveLength(families.length);
+      expect(document.getElementById('custom-font-Serif')).not.toBeNull();
+      expect(document.getElementById('custom-font-Unused')).toBeNull();
+    });
+
+    test('the app reads a font once a chapter names it, and only once', async () => {
+      await open('tauri');
+      read.length = 0;
+      const { loadUsedFonts } = useCustomFontStore.getState();
+      // The paginator loads several chapters at once.
+      const load = () => loadUsedFonts(envConfig, globalViewSettings, createChapter());
+      await Promise.all([load(), load()]);
+      await load();
+      expect(read).toEqual(['Book Css']);
+      expect(useCustomFontStore.getState().isFontLoaded('Book Css')).toBe(true);
+    });
+
+    test.each([
+      ['a style sheet that another one imports', '@import', ''],
+      ['a font element', '', '<font face="book css">Text</font>'],
+      ['an SVG', '', '<svg><text font-family="Book Css">Text</text></svg>'],
+      ['a variable', ':root { --body: "Book Css" } p { font-family: var(--body) }', ''],
+      [
+        'an inline variable',
+        'p { font-family: var(--body) }',
+        '<div style="--body: \'Book Css\'"><p>Text</p></div>',
+      ],
+      ['a font shorthand', '@media all { p { font: 1em "Book Css", serif } }', ''],
+    ])('the app reads a font that %s names', async (_place, css, body) => {
+      await open('tauri');
+      read.length = 0;
+      const doc = document.implementation.createHTMLDocument();
+      doc.body.innerHTML = body;
+      const readSheet = (text: string) => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(text);
+        return sheet;
+      };
+      const imported = { styleSheet: readSheet('p { font-family: "Book Css" }') };
+      const sheet = css === '@import' ? { cssRules: [imported] } : readSheet(css);
+      Object.defineProperty(doc, 'styleSheets', { value: [sheet] });
+      await useCustomFontStore.getState().loadUsedFonts(envConfig, globalViewSettings, doc);
+      expect(read).toEqual(['Book Css']);
+    });
+
+    // CSS doesn't tell the case of a family name apart.
+    test.each([
+      FALLBACK_FONTS[0]!,
+      FALLBACK_FONTS[0]!.toLowerCase(),
+    ])('the app reads an imported font that every font list ends with: %s', async (name) => {
+      families.push(name);
+      await open('tauri');
+      families.pop();
+      expect(read).toContain(name);
+    });
+
+    test('whoever asks for a font that is being read gets it too', async () => {
+      await open('tauri');
+      read.length = 0;
+      const { loadUsedFonts, loadFont, isFontLoaded } = useCustomFontStore.getState();
+      const first = loadUsedFonts(envConfig, globalViewSettings, createChapter());
+      // Such as a footnote opened meanwhile, or a download that has just ended.
+      await loadUsedFonts(envConfig, globalViewSettings, createChapter());
+      expect(isFontLoaded('Book Css')).toBe(true);
+      await first;
+      await Promise.all([loadFont(envConfig, 'Unused'), loadFont(envConfig, 'Unused')]);
+      expect(read).toEqual(['Book Css', 'Unused']);
+    });
+
+    test('a font that cannot be read is not tried again for every chapter', async () => {
+      openFile.mockRejectedValueOnce(new Error('read failed'));
+      await open('tauri');
+      const { loadUsedFonts, getFontFamilies } = useCustomFontStore.getState();
+      expect(getFontFamilies()).not.toContain('Serif');
+      openFile.mockClear();
+      await loadUsedFonts(envConfig, globalViewSettings);
+      expect(openFile).not.toHaveBeenCalled();
+
+      // It is when the fonts are set up again, such as after a sync.
+      await open('tauri');
+      expect(getFontFamilies()).toContain('Serif');
+    });
+
+    test('the web app, whose lists have no previews, reads them all', async () => {
+      await open('web');
+      expect(read).toEqual(families);
     });
   });
 
@@ -706,6 +834,136 @@ describe('customFontStore', () => {
   });
 });
 
+describe('fonts that no book uses any more (#9870)', () => {
+  const folder = '/home/me/Fonts';
+  const store = useCustomFontStore.getState;
+  const loadedNames = () =>
+    store()
+      .getLoadedFonts()
+      .map((font) => font.name);
+  const mounted = () => Array.from(document.head.children, ({ id }) => id);
+  const letters = ['A', 'B', 'C', 'D', 'E'];
+  let run = 0;
+  let openBooks: Record<string, ViewSettings>;
+  const openFile = vi.fn(async (path: string) => new File(['font'], path));
+  const appService = { openFile } as unknown as AppService;
+  const envConfig = { getAppService: async () => appService } as unknown as EnvConfigType;
+  /** What FoliateViewer does when a book opens or its settings change. */
+  const pick = async (serifFont: string, book = 'book', ...chapters: Document[]) => {
+    const viewSettings = { serifFont } as ViewSettings;
+    // The open chapters also have the styles of Readest, which name the fonts in use.
+    for (const chapter of chapters) {
+      chapter.head.innerHTML = `<style>html { --serif: "${serifFont}", serif; }</style>`;
+    }
+    openBooks[book] = viewSettings;
+    await Promise.all([
+      store().loadFolderFonts(appService, [serifFont]),
+      store().loadUsedFonts(envConfig, viewSettings, ...chapters),
+    ]);
+    store().letGoOfUnusedFonts(...Object.values(openBooks));
+  };
+  const createChapter = (style: string) => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.body.innerHTML = `<p style="${style}">Text</p>`;
+    return doc;
+  };
+
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'tauri');
+    vi.restoreAllMocks();
+    openFile.mockClear();
+    // The store remembers the fonts used last, so each test has its own.
+    run++;
+    const make = (name: string, path: string) => makeFont({ id: `${name}-${run}`, name, path });
+    useCustomFontStore.setState({
+      fonts: letters.map((name) => make(`Imported ${name}`, `Imported ${name}.ttf`)),
+      folderFonts: { [folder]: letters.map((name) => make(name, `${folder}/${name}.ttf`)) },
+      loadedFolderFonts: [],
+    });
+    openBooks = {};
+    useSettingsStore.setState({
+      settings: { fontFolders: [folder], globalViewSettings: {} } as SystemSettings,
+    });
+    document.head.replaceChildren();
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  test.each([
+    ['A', 'B', 'C', 'D', 'E'],
+    ['Imported A', 'Imported B', 'Imported C', 'Imported D', 'Imported E'],
+    ['A', 'Imported B', 'C', 'Imported D', 'Serif'],
+  ])('keeps the three fonts used before the last: %s, %s, %s, %s, %s', async (...names) => {
+    const [first, second, third, fourth, fifth] = names;
+    const chapter = createChapter('');
+    for (const name of [first, second, third, fourth]) await pick(name, 'book', chapter);
+    expect(loadedNames().sort()).toEqual([first, second, third, fourth].sort());
+    const font = store()
+      .getLoadedFonts()
+      .find(({ name }) => name === first)!;
+    mountCustomFont(document, font);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+
+    await pick(fifth);
+    const loaded = [second, third, fourth, fifth].filter((name) => name !== 'Serif');
+    expect(loadedNames().sort()).toEqual(loaded.sort());
+    expect(revoke.mock.calls).toEqual([[font.blobUrl]]);
+    expect(mounted()).not.toContain(`custom-font-${font.id}`);
+
+    // Going back and forth between them reads no file again.
+    openFile.mockClear();
+    for (const name of [second, fourth, second, third]) await pick(name);
+    expect(openFile).not.toHaveBeenCalled();
+    await pick(first);
+    expect(loadedNames()).toContain(first);
+  });
+
+  test.each([
+    ['A', 'B'],
+    ['Imported A', 'Imported B'],
+  ])('lets go of %s when it is still being read as %s is picked', async (first, second) => {
+    let finish: (() => void) | undefined;
+    openFile.mockImplementationOnce(
+      (path) => new Promise((resolve) => (finish = () => resolve(new File(['font'], path)))),
+    );
+    const slow = pick(first);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    await pick(second);
+    finish!();
+    await slow;
+    expect(loadedNames()).toEqual([second]);
+  });
+
+  test.each(['A', 'Imported A'])('keeps %s for another open book and for the app', async (name) => {
+    const others = ['B', 'C', 'D', 'E', 'Serif'];
+    await pick(name);
+    await pick(name, 'other');
+    for (const other of others) await pick(other);
+    expect(loadedNames().sort()).toEqual([name, 'C', 'D', 'E'].sort());
+
+    const { settings } = useSettingsStore.getState();
+    const globalViewSettings = { serifFont: name } as ViewSettings;
+    useSettingsStore.setState({ settings: { ...settings, globalViewSettings } });
+    for (const other of others) await pick(other, 'other');
+    expect(loadedNames().sort()).toEqual([name, 'C', 'D', 'E'].sort());
+  });
+
+  test('keeps an imported font that a chapter names or a book has got', async () => {
+    await pick('Serif', 'book', createChapter("font-family: 'Imported A'"));
+    // foliate-js holds on to the URL for the chapters to come.
+    await store().loadFont(envConfig, `Imported B-${run}`, true);
+    for (const name of ['A', 'B', 'C', 'D', 'E']) await pick(name);
+    expect(loadedNames().sort()).toEqual(['B', 'C', 'D', 'E', 'Imported A', 'Imported B']);
+  });
+
+  test('keeps every imported font on the web, whose font lists show them', async () => {
+    vi.stubEnv('NEXT_PUBLIC_APP_PLATFORM', 'web');
+    await store().loadAllFonts(envConfig);
+    await pick('Imported A');
+    await pick('Serif');
+    expect(loadedNames()).toEqual(letters.map((name) => `Imported ${name}`));
+  });
+});
+
 describe('font folders', () => {
   const folder = '/home/me/Fonts';
   const sans = '../../packages/foliate-js/vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf';
@@ -714,6 +972,7 @@ describe('font folders', () => {
 
   const createFolderService = (files: Record<string, string[] | Error>) => {
     const sizes: Record<string, number> = {};
+    const links: Record<string, string> = {};
     const openFile = vi.fn(
       async (path: string) => new File([await readFile(sans)], path.split('/').pop()!),
     );
@@ -722,13 +981,12 @@ describe('font folders', () => {
       readDirectory: vi.fn(async (path: string) => {
         const names = files[path];
         if (!Array.isArray(names)) throw names ?? new Error('missing');
-        return names.map((name) => ({ path: name, size: sizes[name] ?? 1 }));
+        return names.map((name) => ({ path: name, size: sizes[name] ?? 1, target: links[name] }));
       }),
       isDirectory: vi.fn(async (path: string) => path !== '/Volumes/Unplugged'),
       openFile,
-      getImageURL: vi.fn(async (path: string) => `asset://localhost/${encodeURIComponent(path)}`),
     } as unknown as AppService;
-    return { appService, openFile, sizes };
+    return { appService, openFile, sizes, links };
   };
 
   const scan = (appService: AppService, folders: string[]) => {
@@ -747,25 +1005,10 @@ describe('font folders', () => {
     await scan(appService, [folder]);
 
     expect(store().getFontFamilies()).toEqual(['Liberation Sans']);
-    // The settings page shows a family in its own face, from the file itself.
-    expect(document.head.textContent).toContain(
-      'asset://localhost/' + encodeURIComponent(folder + '/Liberation/Sans.ttf'),
-    );
     // No book uses it yet, and only imported fonts are saved, synced and deleted.
+    expect(document.head.textContent).not.toContain('@font-face');
     expect(store().getLoadedFonts()).toEqual([]);
     expect(store().getAllFonts()).toEqual([]);
-  });
-
-  test('shows a large font in its own face only once a book uses it', async () => {
-    const { appService, sizes } = createFolderService({ [folder]: ['Large.ttf'] });
-    sizes['Large.ttf'] = 20 * 1024 * 1024;
-    await scan(appService, [folder]);
-    expect(store().getFontFamilies()).toEqual(['Liberation Sans']);
-    // Scrolling a font list would read the whole file, and keep it in memory.
-    expect(document.head.textContent).not.toContain('@font-face');
-
-    await store().loadFolderFonts(appService, ['Liberation Sans']);
-    expect(document.head.textContent).toContain('blob:');
   });
 
   test('loads a family once a book uses it', async () => {
@@ -839,7 +1082,7 @@ describe('font folders', () => {
     expect(store().getLoadedFonts()).toEqual([b, expect.objectContaining({ byteSize: 2 })]);
   });
 
-  test('keeps the preview of a file that replaced the one being loaded', async () => {
+  test('drops a file that was replaced while it was loading', async () => {
     const { appService, openFile, sizes } = createFolderService({ [folder]: ['A.ttf'] });
     await scan(appService, [folder]);
     let finish!: (file: File) => void;
@@ -850,7 +1093,7 @@ describe('font folders', () => {
     finish(new File([await readFile(sans)], 'A.ttf'));
     await loading;
     expect(store().getLoadedFonts()).toEqual([]);
-    expect(document.head.textContent).toContain('asset://localhost/');
+    expect(document.head.textContent).not.toContain('@font-face');
   });
 
   test('reads a font that two folders list only once', async () => {
@@ -886,22 +1129,6 @@ describe('font folders', () => {
     expect(store().getLoadedFonts()).toEqual(loaded.filter((font) => font.path.startsWith(folder)));
   });
 
-  test('mounts the preview of a font that has not changed only once', async () => {
-    const drive = '/Volumes/Unplugged';
-    const files: Record<string, string[]> = { [drive]: ['A.ttf'] };
-    const { appService } = createFolderService(files);
-    await scan(appService, [drive]);
-    const rule = document.head.querySelector('style')!.firstChild;
-
-    files[drive] = [];
-    await scan(appService, [drive]);
-    files[drive] = ['A.ttf'];
-    await scan(appService, [drive]);
-    expect(listed(drive)).toHaveLength(1);
-    // WebKit would not load the file's URL a second time.
-    expect(document.head.querySelector('style')!.firstChild).toBe(rule);
-  });
-
   test('skips hidden files and folders and files that are not fonts', async () => {
     // The JS fallback of readDirectory ignores the extension filter.
     const { appService } = createFolderService({
@@ -909,6 +1136,44 @@ describe('font folders', () => {
     });
     await scan(appService, [folder]);
     expect(listed()).toEqual([folder + '/Sans.TTF']);
+  });
+
+  // GNU Stow and Nix home-manager fill a folder with links (#9869).
+  test('reads a linked font from the file the link leads to', async () => {
+    const { appService, openFile, links } = createFolderService({
+      [folder]: ['Sans.ttf', '.hidden/Sans.ttf', 'Own.ttf'],
+    });
+    links['Sans.ttf'] = '/home/me/.dotfiles/Sans.ttf';
+    links['.hidden/Sans.ttf'] = '/nix/store/Sans.ttf';
+    await scan(appService, [folder]);
+
+    expect(appService.readDirectory).toHaveBeenCalledWith(folder, 'None', expect.any(Array), true);
+    const paths = ['/home/me/.dotfiles/Sans.ttf', folder + '/Own.ttf'];
+    expect(listed()).toEqual(paths);
+    expect(openFile.mock.calls.map(([path]) => path)).toEqual(paths);
+
+    // An update that links to another file is another font.
+    links['Sans.ttf'] = '/home/me/.dotfiles/new/Sans.ttf';
+    await scan(appService, [folder]);
+    expect(listed()).toEqual(['/home/me/.dotfiles/new/Sans.ttf', folder + '/Own.ttf']);
+  });
+
+  test('lists a font once when several links lead to it', async () => {
+    const { appService, openFile, links } = createFolderService({
+      [folder]: ['a/Sans.ttf', 'b/Sans.ttf', 'Own.ttf', 'Alias.ttf'],
+    });
+    links['a/Sans.ttf'] = links['b/Sans.ttf'] = '/nix/store/Sans.ttf';
+    links['Alias.ttf'] = folder + '/Own.ttf';
+    await scan(appService, [folder]);
+
+    expect(listed()).toEqual(['/nix/store/Sans.ttf', folder + '/Own.ttf']);
+    expect(openFile).toHaveBeenCalledTimes(2);
+  });
+
+  test('lists two fonts whose short ids are the same', async () => {
+    const { appService } = createFolderService({ '/fonts': ['Font3907.ttf', 'Font9687.ttf'] });
+    await scan(appService, ['/fonts']);
+    expect(listed('/fonts')).toEqual(['/fonts/Font3907.ttf', '/fonts/Font9687.ttf']);
   });
 
   test('marks a folder it cannot read and still lists the others', async () => {

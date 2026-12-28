@@ -77,7 +77,7 @@ import { applyScrollableStyle, applyTableTouchScroll } from '@/utils/scrollable'
 import { type ClaimSwipe, watchSwipes } from '@/utils/swipePaging';
 import { bindInlineEventHandlers } from '@/utils/inlineEventHandlers';
 import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
-import { mountAdditionalFonts, mountCustomFont } from '@/styles/fonts';
+import { mountAdditionalFonts, mountCustomFont, mountCustomFonts } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
@@ -239,10 +239,12 @@ const FoliateViewer: React.FC<{
   const duoPose = useDuoPose();
   const { settings } = useSettingsStore();
   const {
+    fonts,
     folderFonts,
-    loadedFolderFonts,
     loadFont,
     loadFolderFonts,
+    loadUsedFonts,
+    letGoOfUnusedFonts,
     loadCustomFonts,
     getLoadedFonts,
     getAvailableFonts,
@@ -802,6 +804,7 @@ const FoliateViewer: React.FC<{
       getLoadedFonts().forEach((font) => {
         mountCustomFont(detail.doc, font);
       });
+      void loadUsedFonts(envConfig, viewSettings, detail.doc);
 
       if (bookDoc.rendition?.layout === 'pre-paginated') {
         const format = bookData.book?.format;
@@ -1321,7 +1324,7 @@ const FoliateViewer: React.FC<{
           // foliate reads `detail.url` as soon as this handler returns, then
           // returns it from its async loadItem, so it waits for the promise.
           if (font) {
-            detail.url = loadFont(envConfig, font.id).then(
+            detail.url = loadFont(envConfig, font.id, true).then(
               (font) => font.blobUrl,
               () => undefined,
             );
@@ -1699,6 +1702,14 @@ const FoliateViewer: React.FC<{
     footnotePopupShown,
   ]);
 
+  const getOpenDocs = () => {
+    const renderer = viewRef.current?.renderer;
+    if (!renderer) return [];
+    return bookDoc.rendition?.layout === 'pre-paginated'
+      ? getFixedLayoutDocs(renderer)
+      : renderer.getContents().map(({ doc }) => doc);
+  };
+
   useEffect(() => {
     if (viewRef.current && viewRef.current.renderer) {
       const renderer = viewRef.current.renderer;
@@ -1706,11 +1717,8 @@ const FoliateViewer: React.FC<{
       const pageSettings = getPageViewSettings(viewSettings);
       viewRef.current.renderer.setStyles?.(getStyles(viewSettings, undefined, getLoadedFonts()));
       const isFixedLayout = bookDoc.rendition?.layout === 'pre-paginated';
-      const docs = isFixedLayout
-        ? getFixedLayoutDocs(renderer)
-        : renderer.getContents().map(({ doc }) => doc);
       // A section still loading has no body yet; its load handler stamps it.
-      docs.forEach((doc) => {
+      getOpenDocs().forEach((doc) => {
         if (!doc.body) return;
         if (isFixedLayout) {
           applyFixedlayoutStyles(doc, pageSettings, undefined, bookData?.book?.format);
@@ -1833,44 +1841,44 @@ const FoliateViewer: React.FC<{
     if (!appService || !viewSettings) return;
     const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
     const { fallbackFonts = [] } = viewSettings;
-    void loadFolderFonts(appService, [
-      serifFont,
-      sansSerifFont,
-      monospaceFont,
-      defaultCJKFont,
-      ...fallbackFonts,
-    ]);
+    void Promise.all([
+      loadFolderFonts(appService, [
+        serifFont,
+        sansSerifFont,
+        monospaceFont,
+        defaultCJKFont,
+        ...fallbackFonts,
+      ]),
+      loadUsedFonts(envConfig, viewSettings, ...getOpenDocs()),
+    ]).then(() => {
+      const openBooks = Object.values(useReaderStore.getState().viewStates);
+      letGoOfUnusedFonts(...openBooks.map((book) => book.viewSettings));
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     appService,
+    fonts,
     folderFonts,
     viewSettings?.serifFont,
     viewSettings?.sansSerifFont,
     viewSettings?.monospaceFont,
     viewSettings?.defaultCJKFont,
     viewSettings?.fallbackFonts,
+    viewSettings?.userStylesheet,
+    viewSettings?.userUIStylesheet,
   ]);
 
-  // They are read after the chapters on screen have loaded. Mounted there, they
+  // They are read after the open chapters have loaded. Mounted there, they
   // stay when a change in Settings sets the book's styles again.
+  const loadedFonts = getLoadedFonts();
+  const loadedFontUrls = loadedFonts.map((font) => font.blobUrl).join();
   useEffect(() => {
-    viewRef.current?.renderer.getContents().forEach(({ doc }) => {
-      loadedFolderFonts.forEach((font) => mountCustomFont(doc, font));
-    });
-  }, [loadedFolderFonts]);
+    for (const doc of [document, ...getOpenDocs()]) mountCustomFonts(doc, loadedFonts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedFontUrls]);
 
   useEffect(() => {
-    const mountCustomFonts = async () => {
-      await loadCustomFonts(envConfig);
-      getLoadedFonts().forEach((font) => {
-        mountCustomFont(document, font);
-        const docs = viewRef.current?.renderer.getContents();
-        docs?.forEach(({ doc }) => mountCustomFont(doc, font));
-      });
-    };
-    if (settings.customFonts) {
-      mountCustomFonts();
-    }
+    if (settings.customFonts) void loadCustomFonts(envConfig);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.customFonts, envConfig]);
 
@@ -2010,6 +2018,17 @@ const FoliateViewer: React.FC<{
     viewSettings?.showCurrentTime,
     viewSettings?.showCurrentBatteryStatus,
   ]);
+
+  // Page Margin can be set for all open books from the settings of one. Apart
+  // from the effect above, where each attribute lays the page out again.
+  useEffect(() => {
+    const renderer = viewRef.current?.renderer;
+    const gap = `${viewSettings?.gapPercent}%`;
+    if (!renderer || !viewSettings || renderer.getAttribute('gap') === gap) return;
+    renderer.setAttribute('gap', gap);
+    if (viewSettings.scrolled) renderer.setAttribute('flow', 'scrolled');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewSettings?.gapPercent]);
 
   return (
     <>

@@ -80,6 +80,10 @@ vi.mock('@/services/database/migrate', () => ({
   migrate: vi.fn().mockResolvedValue(undefined),
 }));
 
+// The first import loads the whole module graph, which can take longer than a
+// test may (#9877).
+await import('@/services/nativeAppService');
+
 describe('NativeAppService.openDatabase', () => {
   beforeEach(() => {
     calls.length = 0;

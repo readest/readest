@@ -1653,7 +1653,6 @@
   "Share text after selection": "Text nach Auswahl teilen",
   "Customize Toolbar": "Werkzeugleiste anpassen",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Ziehe Werkzeuge zwischen den Zeilen, um sie ein- oder auszublenden und die Werkzeugleiste neu anzuordnen. Du kannst auch auf ein Werkzeug tippen, um es zu verschieben.",
-  "In toolbar": "In der Werkzeugleiste",
   "Available": "Verfügbar",
   "All tools are in the toolbar.": "Alle Werkzeuge befinden sich in der Werkzeugleiste.",
   "Add all": "Alle hinzufügen",
@@ -2401,6 +2400,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "„{{name}}“ hat Vorrang, danach folgen exklusive Regale in Tab-Reihenfolge",
   "Matching books belong to the first enabled exclusive shelf": "Passende Bücher gehören zum ersten aktivierten exklusiven Regal",
   "Include books from exclusive shelves": "Bücher aus exklusiven Regalen einbeziehen",
+  "Share X-Ray across bookshelf": "X-Ray im Bücherregal teilen",
+  "Only when Spoiler-Free is off": "Nur wenn „Spoilerfrei“ aus ist",
   "Bookshelf preview": "Vorschau des Bücherregals",
   "Live preview": "Live-Vorschau",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} angezeigt · {{matching}} passend · {{excluded}} ausgeschlossen",
@@ -3373,5 +3374,8 @@
   "Recognizing text: {{progress}}%": "Text wird erkannt: {{progress}}%",
   "Preparing text recognition...": "Texterkennung wird vorbereitet...",
   "Advance One Page": "Eine Seite vor",
-  "Go Back One Page": "Eine Seite zurück"
+  "Go Back One Page": "Eine Seite zurück",
+  "Pen": "Stift",
+  "Marker": "Textmarker",
+  "Toolbar": "Werkzeugleiste"
 }

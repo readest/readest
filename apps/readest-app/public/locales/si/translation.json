@@ -1653,7 +1653,6 @@
   "Share text after selection": "තේරීමෙන් පසු පෙළ බෙදාගන්න",
   "Customize Toolbar": "මෙවලම් තීරුව අභිරුචිකරණය කරන්න",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "මෙවලම් පේළි අතර ඇද දමා ඒවා පෙන්වන්න හෝ සඟවන්න සහ මෙවලම් තීරුව නැවත පිළිවෙළට සකසන්න. මෙවලමක් ගෙනයාමට ඔබට එය මත තට්ටු කළ හැක.",
-  "In toolbar": "මෙවලම් තීරුවේ",
   "Available": "ලබා ගත හැකි",
   "All tools are in the toolbar.": "සියලුම මෙවලම් මෙවලම් තීරුවේ ඇත.",
   "Add all": "සියල්ල එක් කරන්න",
@@ -2401,6 +2400,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” ප්‍රමුඛත්වය ගනී, ඉන්පසු සුවිශේෂී රාක්ක ටැබ් අනුපිළිවෙළ අනුගමනය කරයි",
   "Matching books belong to the first enabled exclusive shelf": "ගැළපෙන පොත් සක්‍රීය කළ පළමු සුවිශේෂී රාක්කයට අයත් වේ",
   "Include books from exclusive shelves": "සුවිශේෂී රාක්කවල පොත් ඇතුළත් කරන්න",
+  "Share X-Ray across bookshelf": "මෙම රාක්කයේ X-Ray බෙදාගන්න",
+  "Only when Spoiler-Free is off": "“ස්පොයිලර් රහිත” අක්‍රිය විට පමණි",
   "Bookshelf preview": "පොත් රාක්ක පෙර දසුන",
   "Live preview": "සජීවී පෙර දසුන",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} පෙන්වයි · {{matching}} ගැළපේ · {{excluded}} බැහැර කළ",
@@ -3373,5 +3374,8 @@
   "Recognizing text: {{progress}}%": "පෙළ හඳුනාගනිමින්: {{progress}}%",
   "Preparing text recognition...": "පෙළ හඳුනාගැනීම සූදානම් කරමින්...",
   "Advance One Page": "පිටුවක් ඉදිරියට",
-  "Go Back One Page": "පිටුවක් ආපසු"
+  "Go Back One Page": "පිටුවක් ආපසු",
+  "Pen": "පෑන",
+  "Marker": "මාකර් පෑන",
+  "Toolbar": "මෙවලම් තීරුව"
 }

@@ -12,6 +12,7 @@ import React, {
 import { useDropdownContext } from '@/context/DropdownContext';
 import { useThemeStore } from '@/store/themeStore';
 import { eventDispatcher } from '@/utils/event';
+import { isPickerOpen } from '@/utils/picker';
 import { hasVisibleFocus } from '@/utils/tabFocus';
 import { Overlay } from './Overlay';
 import MenuItem from './MenuItem';
@@ -158,6 +159,9 @@ const Dropdown: React.FC<DropdownProps> = ({
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (containerRef.current?.querySelector('[data-dnd-dragging="true"]')) return;
+      // Escape in an open <select> closes its list, not the menu around it.
+      const select = e.target instanceof Element && e.target.closest('select');
+      if (select && isPickerOpen(select)) return;
       e.stopPropagation();
       setIsDropdownOpen(false);
     };

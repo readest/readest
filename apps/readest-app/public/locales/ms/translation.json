@@ -1618,7 +1618,6 @@
   "Share text after selection": "Kongsi teks selepas pemilihan",
   "Customize Toolbar": "Sesuaikan Bar Alat",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Seret alat antara baris untuk menunjukkan atau menyembunyikannya dan menyusun semula bar alat. Anda juga boleh mengetik alat untuk mengalihkannya.",
-  "In toolbar": "Dalam bar alat",
   "Available": "Tersedia",
   "All tools are in the toolbar.": "Semua alat berada dalam bar alat.",
   "Add all": "Tambah semua",
@@ -2339,6 +2338,8 @@
   "“{{name}}” takes priority, then exclusive shelves follow tab order": "“{{name}}” diutamakan, kemudian rak eksklusif mengikut susunan tab",
   "Matching books belong to the first enabled exclusive shelf": "Buku yang sepadan dimiliki oleh rak eksklusif pertama yang didayakan",
   "Include books from exclusive shelves": "Sertakan buku daripada rak eksklusif",
+  "Share X-Ray across bookshelf": "Kongsi X-Ray dalam rak ini",
+  "Only when Spoiler-Free is off": "Apabila Bebas spoiler dimatikan",
   "Bookshelf preview": "Pratonton rak buku",
   "Live preview": "Pratonton langsung",
   "{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded": "{{displayed}} dipaparkan · {{matching}} sepadan · {{excluded}} dikecualikan",
@@ -3289,5 +3290,8 @@
   "Recognizing text: {{progress}}%": "Mengecam teks: {{progress}}%",
   "Preparing text recognition...": "Menyediakan pengecaman teks...",
   "Advance One Page": "Maju satu halaman",
-  "Go Back One Page": "Undur satu halaman"
+  "Go Back One Page": "Undur satu halaman",
+  "Pen": "Pen",
+  "Marker": "Penanda",
+  "Toolbar": "Bar alat"
 }

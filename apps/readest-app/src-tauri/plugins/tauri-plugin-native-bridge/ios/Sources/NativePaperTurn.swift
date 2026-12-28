@@ -21,6 +21,7 @@ struct NativePaperArgs: Decodable {
   let rtl: Bool?
   let progress: Double?
   let grabY: Double?
+  let row: Double?
   let commit: Bool?
   let velocity: Double?
   let columns: Int?
@@ -140,6 +141,13 @@ final class NativePaperTurn {
   private var rtl = false
   private var progress: Float = 0
   private var grabY: Float = 0.5
+  private var columns = 1
+  /// How far the finger has dragged the sheet, in page widths, its own `grabY`, and where on the
+  /// page it went down.
+  private var dragged = 0.0
+  private var draggedY = 0.5
+  private var draggedRow = 0.5
+  private let poses = NativePaperMesh()
   private var width: CGFloat = 1
   private var height: CGFloat = 1
   private var finger = false
@@ -157,8 +165,7 @@ final class NativePaperTurn {
   private var flipFrame = [Float](repeating: 0, count: PageFlipModel.frameSize)
   private var flipping = false
   private var flipVisible = true
-  private var flipGrabX = 0.9
-  private var regionX: CGFloat = 0
+  private var regionY: CGFloat = 0
   private var pending: [Pending] = []
   private var captures: [Int: Pending] = [:]
   private var latestCapture: [String: Int] = [:]
@@ -295,7 +302,7 @@ final class NativePaperTurn {
     }
     view = sheet
     sheet.place(webView.convert(rect, to: container))
-    regionX = rect.minX
+    regionY = rect.minY
     width = rect.width
     height = rect.height
     return true
@@ -364,47 +371,37 @@ final class NativePaperTurn {
         destination = args.destination ?? ""
         forward = args.forward ?? true
         rtl = args.rtl ?? false
+        columns = args.columns ?? 1
         cancelled = false
         completeRequested = false
-        progress = Float(args.progress ?? 0)
-        grabY = Float(args.grabY ?? 0.5)
+        let distance = args.progress ?? 0
         trackNativeTouch = finger && !released
-        let bufferedRelease = released && progress > 0
-        if bufferedRelease { progress = min(progress, 0.5) }
+        let bufferedRelease = released && distance > 0
         // A spread turns as a curl.
         flipping = (args.flip ?? false) && (args.columns ?? 1) < 2
         if flipping {
-          // A forward sheet is held where the finger took it; a backward one
-          // is taken by its free edge, off the page.
-          if !forward {
-            flipGrabX = 1
-          } else if trackNativeTouch {
-            let x = Double(min(max((down.x - regionX) / width, 0), 1))
-            flipGrabX = rtl ? 1 - x : x
-          } else {
-            flipGrabX = 0.9
-          }
-          if released {
-            flip.reset()
-          } else {
-            flip.beginDrag(flipGrabX, Double(grabY), CACurrentMediaTime())
-            dragFlip()
-          }
-          pushFlip()
-        } else {
-          view.setFlip(nil)
+          if released { flip.reset() } else { flip.beginDrag(!forward, CACurrentMediaTime()) }
         }
-        if trackNativeTouch { updateFinger() }
-        try view.scene(current, destination, forward, rtl, progress, grabY, args.columns ?? 1)
+        if released && !bufferedRelease {
+          // A tap starts from the flat sheet.
+          dragged = 0
+          progress = 0
+          grabY = Float(args.grabY ?? 0.5)
+        } else if trackNativeTouch {
+          updateFinger()
+        } else {
+          drag(
+            bufferedRelease ? min(distance, 0.5) : distance, args.grabY ?? 0.5, args.row ?? 0.5)
+        }
+        if flipping { pushFlip() } else { view.setFlip(nil) }
+        try view.scene(current, destination, forward, rtl, progress, grabY, columns)
         active = true
         dragging = !bufferedRelease
         view.alpha = 1
         p.resolve(["touchTracked": trackNativeTouch])
       case "move":
         if active && dragging && !finger && animationPending == nil {
-          progress = Float(args.progress ?? 0)
-          grabY = Float(args.grabY ?? 0.5)
-          if flipping { dragFlip() }
+          drag(args.progress ?? 0, args.grabY ?? 0.5, args.row ?? 0.5)
           requestDraw()
         }
         p.resolve()
@@ -540,17 +537,27 @@ final class NativePaperTurn {
   /// Translate the latest finger position into the current sheet pose.
   private func updateFinger() {
     let distance = forward != rtl ? down.x - last.x : last.x - down.x
-    progress = Float(min(max(distance / width, 0), 1))
-    grabY = Float(0.5 + (last.y - down.y) / height)
-    if flipping { dragFlip() }
+    drag(
+      Double(min(max(distance / width, 0), 1)), Double(0.5 + (last.y - down.y) / height),
+      Double(min(max((down.y - regionY) / height, 0), 1)))
   }
 
-  /// Drag the flipped sheet. A backward one arrives past its fold, so it shows from the first move.
-  private func dragFlip() {
-    let edge = PageFlipModel.minPressedEdgeX
-    let x =
-      forward ? flipGrabX - Double(progress) : edge - (1 + edge) * Double(progress)
-    flip.moveDrag(x, Double(grabY), CACurrentMediaTime())
+  /// Pose the sheet for a finger that has moved `distance` page widths: its edge moves as far.
+  private func drag(_ distance: Double, _ y: Double, _ row: Double) {
+    dragged = distance
+    draggedY = y
+    draggedRow = row
+    if flipping {
+      progress = Float(distance)
+      grabY = Float(y)
+      flip.moveDrag(distance, CACurrentMediaTime())
+    } else {
+      (progress, grabY) = pose(distance, y)
+    }
+  }
+
+  private func pose(_ distance: Double, _ y: Double) -> (progress: Float, grabY: Float) {
+    poses.following(Double(width), Double(height), distance, y, draggedRow, forward, columns)
   }
 
   /// Hand the sheet's current frame to the view, noting whether any of it is on the page.
@@ -594,6 +601,14 @@ final class NativePaperTurn {
     let duration = max(
       100, min(240, velocity > 0.3 ? Double(span) * Double(width) / velocity : 240 * Double(span)))
     if span < 0.001 { return completeAnimation() }
+    // A dragged sheet leaves at the finger's speed and gathers pace; a tapped one turns evenly.
+    var start = 1.0
+    if dragged > 0 {
+      let frame = 1000.0 / 60
+      let next = min(max(dragged + (args.velocity ?? 0) * frame / Double(width), 0), 1)
+      let pace = Double((pose(next, draggedY).progress - from) / (animationTarget - from))
+      start = min(max(pace * duration / frame, 0), 1)
+    }
     var lastTime: CFTimeInterval = 0
     var elapsed = 0.0
     animation = FrameLink { [weak self] _, now in
@@ -605,7 +620,8 @@ final class NativePaperTurn {
       // A following gesture accelerates the tail, keeping the 100 ms minimum.
       let settle = self.completeRequested ? min(duration, 100) : duration
       let t = min(elapsed / settle, 1)
-      self.progress = from + (self.animationTarget - from) * Float(t)
+      let eased = t * (start + (1 - start) * t)
+      self.progress = from + (self.animationTarget - from) * Float(eased)
       if t < 1 { self.draw() } else { self.completeAnimation() }
     }
   }

@@ -8,7 +8,7 @@ let envValue: { envConfig: unknown; appService: unknown } = {
   envConfig: { name: 'env' },
   appService: { name: 'svc' },
 };
-let settingsValue: { settings: { customFonts?: unknown[] } } = {
+let settingsValue: { settings: { customFonts?: unknown[]; globalViewSettings?: object } } = {
   settings: { customFonts: [] },
 };
 
@@ -41,6 +41,16 @@ describe('useCustomFonts', () => {
     renderHook(() => useCustomFonts());
     expect(loadCustomFontsSpy).toHaveBeenCalledTimes(1);
     expect(loadCustomFontsSpy).toHaveBeenCalledWith(envValue.envConfig);
+  });
+
+  test('looks again for the fonts in use when the settings change', () => {
+    const { rerender } = renderHook(() => useCustomFonts());
+    rerender();
+    expect(loadCustomFontsSpy).toHaveBeenCalledTimes(1);
+    const globalViewSettings = { userUIStylesheet: '* { font-family: "My Font" }' };
+    settingsValue = { settings: { ...settingsValue.settings, globalViewSettings } };
+    rerender();
+    expect(loadCustomFontsSpy).toHaveBeenCalledTimes(2);
   });
 
   test('waits for the app service before hydrating', () => {
