@@ -632,23 +632,29 @@ impl<R: Runtime> NativeBridge<R> {
         }
     }
 
-    /// Native cover for the two-column page curl (#6106): not implemented on
-    /// desktop, where the leaf keeps a paper back.
+    /// Freeze a region of `window`'s webview behind a native view or window
+    /// that `capture_webview_region` does not see, for the page curl (#6106).
     pub fn cover_webview_region(
         &self,
         window: &tauri::WebviewWindow<R>,
         payload: CaptureWebviewRegionRequest,
     ) -> crate::Result<CoverWebviewRegionResponse> {
         #[cfg(target_os = "macos")]
-        {
-            crate::platform::macos::cover_webview_region(window, payload)
-                .map(|token| CoverWebviewRegionResponse { token })
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
+        let token = crate::platform::macos::cover_webview_region(window, payload);
+        #[cfg(windows)]
+        let token = crate::platform::windows::cover_webview_region(window, payload);
+        #[cfg(all(target_os = "linux", feature = "cef"))]
+        let token = crate::platform::linux_cef::cover_webview_region(window, payload);
+        #[cfg(not(any(
+            target_os = "macos",
+            windows,
+            all(target_os = "linux", feature = "cef")
+        )))]
+        let token = {
             let _ = (window, payload);
             Err(crate::Error::UnsupportedPlatformError)
-        }
+        };
+        token.map(|token| CoverWebviewRegionResponse { token })
     }
 
     pub fn uncover_webview_region(
@@ -660,7 +666,19 @@ impl<R: Runtime> NativeBridge<R> {
         {
             crate::platform::macos::uncover_webview_region(window, payload.token)
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            crate::platform::windows::uncover_webview_region(window, payload.token)
+        }
+        #[cfg(all(target_os = "linux", feature = "cef"))]
+        {
+            crate::platform::linux_cef::uncover_webview_region(window, payload.token)
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            windows,
+            all(target_os = "linux", feature = "cef")
+        )))]
         {
             let _ = (window, payload);
             Err(crate::Error::UnsupportedPlatformError)

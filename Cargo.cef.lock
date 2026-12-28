@@ -9487,8 +9487,10 @@ dependencies = [
  "tauri-runtime-cef",
  "thiserror 2.0.20",
  "webview2-com",
+ "windows 0.61.3",
  "windows-core 0.61.2",
  "windows-native-keyring-store",
+ "x11-dl",
  "yeslogic-fontconfig-sys",
 ]
 

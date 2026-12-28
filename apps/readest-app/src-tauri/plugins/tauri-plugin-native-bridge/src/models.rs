@@ -903,7 +903,8 @@ pub struct GetReadingWidgetInstancesResponse {
 
 /// Region of the webview to snapshot for the mesh page-curl (#555),
 /// in CSS pixels of the webview viewport (origin top-left). The native
-/// side applies the screen scale factor.
+/// side applies the screen scale factor, except on Windows and Linux, where
+/// `cover_webview_region` gets device pixels.
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureWebviewRegionRequest {

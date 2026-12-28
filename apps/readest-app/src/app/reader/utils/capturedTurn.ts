@@ -23,7 +23,7 @@ import { measurePageTurn, type PageTurnMeasurement } from './pageTurnDiagnostics
  * A backward curl returns the previous sheet around the same book spine.
  * It captures that sheet underneath the outgoing cover before reversing the
  * deformation. Slide and push mirror the outgoing page's motion, as does the
- * curl where the host can't cover the page for that capture.
+ * curl of a host without `coverRegion`.
  *
  * The controller only orchestrates DOM + rendering; the host callbacks
  * supply the platform pieces (native capture, instant navigation,
