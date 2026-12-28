@@ -433,11 +433,14 @@ describe('readerStore', () => {
     });
 
     // Only the reader finishes a book, on the page after its last one (#9643).
-    test('the last page does not finish a book', () => {
+    test.each([
+      ['a book', false, [1000, 1000]],
+      ['a comic', true, [20, 20]],
+    ])('the last page does not finish %s', (_name, isFixedLayout, progress) => {
       seedViewState('abc-1', { isPrimary: true });
       useBookDataStore.setState({
         booksData: {
-          abc: { id: 'abc', config: { updatedAt: 0 }, isFixedLayout: false } as unknown as BookData,
+          abc: { id: 'abc', config: { updatedAt: 0 }, isFixedLayout } as unknown as BookData,
         },
       });
       const { getBookByHash, updateBookProgress } = useLibraryStore.getState();
@@ -457,7 +460,7 @@ describe('readerStore', () => {
           {} as Range,
           1,
         );
-      expect(updateBookProgress).toHaveBeenCalledWith('abc', [1000, 1000], 'reading');
+      expect(updateBookProgress).toHaveBeenCalledWith('abc', progress, 'reading');
     });
   });
 

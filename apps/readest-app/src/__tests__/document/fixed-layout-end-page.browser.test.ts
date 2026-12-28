@@ -152,6 +152,23 @@ describe('fixed layout end page (browser)', () => {
     expect(isShown(r)).toBe(true);
   });
 
+  it.each([
+    ['one page at a time', 'auto', 'none'],
+    ['two pages', 'none', 'auto'],
+  ])('stays on screen when the book changes to %s', async (_name, from, to) => {
+    const r = await mount({ count: 6, width: 900, spread: from });
+    while (!r.atEnd) await r.next();
+    r.setAttribute('spread', to);
+    await pause(300);
+    expect(isShown(r)).toBe(true);
+    expect(r.atEnd).toBe(true);
+    expect(r.primaryIndex).toBeGreaterThanOrEqual(4);
+    await r.prev();
+    await pause(200);
+    expect(isShown(r)).toBe(false);
+    expect(shownPages(r).at(-1)).toBe(6);
+  });
+
   it('is left out without the attribute', async () => {
     const r = await mount({ endPage: false });
     expect(r.atEnd).toBe(true);
