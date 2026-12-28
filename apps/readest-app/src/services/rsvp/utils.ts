@@ -444,3 +444,20 @@ export function splitTextIntoWords(text: string, language?: string, cjkCharMode 
 
   return words.filter((w) => w.trim().length > 0);
 }
+
+export function formatTimeRemaining(minutesLeft: number): string {
+  if (minutesLeft < 1) {
+    const seconds = Math.ceil(minutesLeft * 60);
+    return `${seconds}s`;
+  }
+
+  const seconds = Math.round(minutesLeft * 60);
+  if (seconds < 3600) {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
+  }
+
+  const minutes = Math.round(minutesLeft);
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}

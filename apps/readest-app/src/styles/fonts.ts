@@ -390,7 +390,10 @@ export const mountCustomFont = (document: Document, font: CustomFont) => {
   const fontStyleId = `custom-font-${font.id}`;
   const styleElement = document.getElementById(fontStyleId) || document.createElement('style');
   styleElement.id = fontStyleId;
-  styleElement.textContent = createFontCSS(font);
+  const css = createFontCSS(font);
+  // Setting the same rule again reloads the font, which WebKit refuses for the
+  // URL of a file.
+  if (styleElement.textContent !== css) styleElement.textContent = css;
 
   if (!styleElement.parentNode) {
     document.head.appendChild(styleElement);

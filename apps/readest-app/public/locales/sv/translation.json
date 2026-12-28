@@ -451,6 +451,9 @@
   "Cancel Delete": "Avbryt borttagning",
   "Delete Font": "Ta bort typsnitt",
   "Import Font": "Importera typsnitt",
+  "Add Font Folder": "Lägg till typsnittsmapp",
+  "Font Folders": "Typsnittsmappar",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest använder typsnitten i de här mapparna utan att kopiera eller synkronisera dem",
   "Tips": "Tips",
   "Supported font formats: .ttf, .otf, .woff, .woff2": "Format som stöds: .ttf, .otf, .woff, .woff2",
   "Custom fonts can be selected from the font lists in the Font panel": "Anpassade typsnitt kan väljas från typsnittslistorna i panelen Typsnitt",
@@ -3354,6 +3357,13 @@
   "Highlights with notes are kept": "Markeringar med anteckningar behålls",
   "{{count}} highlights deleted_one": "{{count}} markering borttagen",
   "{{count}} highlights deleted_other": "{{count}} markeringar borttagna",
+  "Edit Crop Area": "Redigera beskärningsområde",
+  "Mirror Odd/Even Pages": "Spegla udda/jämna sidor",
+  "Top Edge": "Överkant",
+  "Bottom Edge": "Nederkant",
+  "Left Edge": "Vänsterkant",
+  "Right Edge": "Högerkant",
+  "Unable to search {{dictionaries}}": "Det går inte att söka i {{dictionaries}}",
   "Advance One Page": "En sida framåt",
   "Go Back One Page": "En sida bakåt"
 }

@@ -1095,6 +1095,9 @@
   "Custom Fonts": "Fontes personalizadas",
   "Delete Font": "Excluir fonte",
   "Import Font": "Importar fonte",
+  "Add Font Folder": "Adicionar pasta de fontes",
+  "Font Folders": "Pastas de fontes",
+  "Readest uses the fonts in these folders without copying or syncing them": "O Readest usa as fontes destas pastas sem copiá-las nem sincronizá-las",
   "Supported font formats: .ttf, .otf, .woff, .woff2": "Formatos de fonte suportados: .ttf, .otf, .woff, .woff2",
   "Custom fonts can be selected from the font lists in the Font panel": "Fontes personalizadas podem ser selecionadas nas listas de fontes do painel Fonte",
   "Apply to All Books": "Aplicar a todos os livros",
@@ -3438,6 +3441,13 @@
   "{{count}} highlights deleted_one": "{{count}} destaque excluído",
   "{{count}} highlights deleted_many": "{{count}} destaques excluídos",
   "{{count}} highlights deleted_other": "{{count}} destaques excluídos",
+  "Edit Crop Area": "Editar área de recorte",
+  "Mirror Odd/Even Pages": "Espelhar páginas ímpares/pares",
+  "Top Edge": "Borda superior",
+  "Bottom Edge": "Borda inferior",
+  "Left Edge": "Borda esquerda",
+  "Right Edge": "Borda direita",
+  "Unable to search {{dictionaries}}": "Não foi possível pesquisar em {{dictionaries}}",
   "Advance One Page": "Avançar uma página",
   "Go Back One Page": "Voltar uma página"
 }

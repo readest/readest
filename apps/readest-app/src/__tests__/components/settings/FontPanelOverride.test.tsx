@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 const h = vi.hoisted(() => ({
   saveViewSettings: vi.fn(),
   viewSettings: {} as Record<string, unknown>,
-  customFonts: { fonts: [], getFontFamilies: () => [] },
+  customFonts: { fonts: [], folderFonts: {}, getFontFamilies: (): string[] => [] },
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (value: string) => value }));
@@ -79,4 +79,22 @@ describe('Override Book Font in the font menus', () => {
     // The panel's own switch, plus Serif, Sans-Serif and Monospace.
     expect(screen.getAllByRole('checkbox')).toHaveLength(4);
   });
+});
+
+it('follows a CJK family of a font folder that another one replaced', () => {
+  vi.stubGlobal('navigator', { language: 'zh-CN', userAgent: '', platform: '' });
+  h.viewSettings = { ...DEFAULT_BOOK_FONT };
+  h.customFonts = { ...h.customFonts, getFontFamilies: () => ['一号书宋'] };
+  const panel = <FontPanel bookKey='book' onRegisterReset={vi.fn()} />;
+  const { rerender } = render(panel);
+  // The other menus list the custom fonts too.
+  const cjkMenu = () =>
+    within(document.querySelector<HTMLElement>('[data-setting-id="settings.font.cjkFont"]')!);
+  expect(cjkMenu().queryAllByText('一号书宋')).not.toEqual([]);
+
+  h.customFonts = { ...h.customFonts, folderFonts: {}, getFontFamilies: () => ['一号黑体'] };
+  rerender(<FontPanel bookKey='book' onRegisterReset={vi.fn()} />);
+  expect(cjkMenu().queryAllByText('一号书宋')).toEqual([]);
+  expect(cjkMenu().queryAllByText('一号黑体')).not.toEqual([]);
+  vi.unstubAllGlobals();
 });

@@ -475,6 +475,9 @@
   "Custom Fonts": "ฟอนต์กำหนดเอง",
   "Cancel Delete": "ยกเลิกการลบ",
   "Import Font": "นำเข้าฟอนต์",
+  "Add Font Folder": "เพิ่มโฟลเดอร์ฟอนต์",
+  "Font Folders": "โฟลเดอร์ฟอนต์",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest ใช้ฟอนต์ในโฟลเดอร์เหล่านี้โดยไม่คัดลอกหรือซิงค์",
   "Delete Font": "ลบฟอนต์",
   "Tips": "เคล็ดลับ",
   "Custom fonts can be selected from the font lists in the Font panel": "ฟอนต์กำหนดเองสามารถเลือกได้จากรายการฟอนต์ในแผงฟอนต์",
@@ -3270,6 +3273,13 @@
   "{{title}} + {{count}} more_other": "{{title}} + อีก {{count}} เล่ม",
   "Highlights with notes are kept": "ไฮไลต์ที่มีบันทึกจะถูกเก็บไว้",
   "{{count}} highlights deleted_other": "ลบไฮไลต์ {{count}} รายการแล้ว",
+  "Edit Crop Area": "แก้ไขพื้นที่ครอบตัด",
+  "Mirror Odd/Even Pages": "สะท้อนหน้าคี่/คู่",
+  "Top Edge": "ขอบบน",
+  "Bottom Edge": "ขอบล่าง",
+  "Left Edge": "ขอบซ้าย",
+  "Right Edge": "ขอบขวา",
+  "Unable to search {{dictionaries}}": "ไม่สามารถค้นหาใน {{dictionaries}}",
   "Advance One Page": "ไปข้างหน้าหนึ่งหน้า",
   "Go Back One Page": "ย้อนกลับหนึ่งหน้า"
 }

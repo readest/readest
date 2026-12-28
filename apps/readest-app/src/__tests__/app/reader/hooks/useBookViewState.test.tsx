@@ -32,7 +32,6 @@ const viewState = (fields: Partial<ViewState> = {}) =>
     ttsEnabled: false,
     autoScrollEnabled: false,
     drawingEnabled: false,
-    syncing: false,
     gridInsets: null,
     previewMode: false,
     viewSettings: null,

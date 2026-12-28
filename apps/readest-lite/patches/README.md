@@ -206,9 +206,10 @@
   columns cull themselves). foliate-js makes a section's iframe as wide as all its pages and
   shows one, so every frame drew the whole section for the clip to discard.
 - `blitz-paint` render: an iframe whose transform scales evenly (`transform: scale()`) draws its
-  document at that scale; other transforms keep only their translation, as before. foliate-js
-  fits a fixed-layout page (a comic's, a pre-paginated EPUB's) to the window by scaling its
-  iframe, and Blitz drew every such page at its natural size.
+  document at that scale, its text included (which is laid out at the document's own scale);
+  other transforms keep only their translation, as before. foliate-js fits a fixed-layout page
+  (a comic's, a pre-paginated EPUB's) to the window by scaling its iframe, and Blitz drew every
+  such page at its natural size.
 - `blitz-dom` resolve, document: `resolve` drops the cached images no node shows any more (the
   cache held every image a document ever loaded, by URL). The library's decoded covers stayed
   in memory while a book was read.
@@ -256,6 +257,11 @@
   sub-document's container isn't focused this way. With nothing focused, key events go to the
   body, not the root element. Readest's dialogs and dropdown toggles stop the Escape aimed at
   them; Lite sent every key to the root, where the window's handlers saw it too.
+- `blitz-dom` events/pointer: a click goes to the nearest element that holds both where the press
+  began and where it ended (UI Events), not to what lies under the pointer as it lifts, and moves no
+  focus: the press did. daisyUI's open dropdown makes its button `pointer-events: none`; a press
+  there closes the list by taking the focus, the button then took the click, and the font lists in
+  Readest's settings opened again.
 - `blitz-dom` stylo, document, events/driver, node: `:focus-visible` matches a focus that shows
   (`ElementState::FOCUSRING`), as Chromium decides it: after a key press without Alt, Ctrl or
   Meta (which also shows the focus already there), not after a pointer press; a text input's
@@ -340,6 +346,8 @@
   before), by the run's colour alpha rather than a layer per run. Blitz ignored it, so the words
   Readest's Speed Reading context panel dims (`opacity-70`) were drawn in full ink and the current
   word didn't stand out. An inline element's own background and border don't fade yet.
+- `blitz-paint` text: a selection covers justified lines to their ends. Parley gives the lines between
+  the first and the last the width they had before they were justified.
 - `blitz-dom` layout/inline/build, document: a `<br>` records where its line break is in the
   inline root's text, so its client rect is a zero-width box where its line ends, after the text
   before it, with that text's top and height (at the line's start on a line holding nothing
@@ -395,11 +403,22 @@
 - `blitz-dom` events/pointer, document: a finger whose long press selected text
   (`start_touch_selection`, called by the runtime's long press) starts no pan when it moves: its
   drag extends the selection, as a touch selection takes the drag on Android and iOS.
+- `blitz-dom` layout/columns, node, document: a point above or below the text of a column is on the
+  page itself, and its caret is the start or end of that column's text (Chromium's values). Blitz
+  went on into the text of the column beside it, on another page of the book: a selection dragged
+  to the bottom of the page took it in, and a tap there could open its link.
+- `blitz-dom` scrolling: a user scroll leaves an axis it can't scroll where a script put it. It took
+  an `overflow: hidden` box to 0, and the pages of a book in foliate-js are one.
 - `blitz-dom` scrolling, events, resolve: a frame's document that can't take a user scroll (a
   pan, its fling, the wheel) records it (`outer_scroll`), and the document around the frame
   scrolls by it from the frame's parent after forwarding the event, or after resolving the frame
   for a fling (`scroll_past_frame`). foliate-js sizes each section's frame to its content in
   Scrolled Mode, and a finger drag on the book scrolled nothing.
+- `blitz-dom` scrolling, events/pointer: a fling slows down by 5% every 60th of a second however long
+  a frame takes, and none starts faster than 8000 px a second (Android's limit). The slowing down
+  went below zero after a frame of a third of a second, so Readest's library turned round after a
+  flick on a slow device and landed at its top; moves that had waited for a busy page threw it to
+  its end.
 - `blitz-dom` layout/inline/layout: measuring a text that has its final layout puts its lines back
   after (with taffy.diff). Measuring breaks them at another width, and Taffy then answers the
   final layout from its cache, so the text was drawn in the lines of the measurement: Readest's
@@ -448,6 +467,10 @@ Blitz's pin, the crate alone (`src`, `Cargo.toml`); the root `Cargo.toml` patche
   counted the flex basis alone: Readest's toast (`width: max-content`, its message `flex: 1;
   overflow-y: auto; min-width: 60vw`) was 271px wide where Readest's is 432, its close button
   outside it.
+- `compute/flexbox`: a row container measured in a definite width takes no more than that (its
+  fit-content width), and no less than its items' min-content widths. Taffy gave a single line its
+  max-content width, so Readest's error page, a flex row centered in a grid, ran off a small screen
+  at both sides. Taffy's 6689 generated fixture tests pass with it, as without.
 - `compute/flexbox`: a definite size in one axis transfers through `aspect-ratio` to the other, as
   `compute/block` does (css-sizing-4): a container stretched to its block parent's width takes its
   height from its ratio. Taffy applied the ratio to the container's `width` and `height` styles

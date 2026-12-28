@@ -487,6 +487,9 @@
   "Custom Fonts": "Користувацькі шрифти",
   "Cancel Delete": "Скасувати видалення",
   "Import Font": "Імпортувати шрифт",
+  "Add Font Folder": "Додати папку шрифтів",
+  "Font Folders": "Папки шрифтів",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest використовує шрифти з цих папок, не копіюючи й не синхронізуючи їх",
   "Delete Font": "Видалити шрифт",
   "Tips": "Поради",
   "Custom fonts can be selected from the font lists in the Font panel": "Користувацькі шрифти можна вибрати зі списків шрифтів на панелі шрифтів",
@@ -3522,6 +3525,13 @@
   "{{count}} highlights deleted_few": "Видалено {{count}} виділення",
   "{{count}} highlights deleted_many": "Видалено {{count}} виділень",
   "{{count}} highlights deleted_other": "Видалено {{count}} виділення",
+  "Edit Crop Area": "Редагувати область обрізки",
+  "Mirror Odd/Even Pages": "Дзеркально для парних/непарних",
+  "Top Edge": "Верхній край",
+  "Bottom Edge": "Нижній край",
+  "Left Edge": "Лівий край",
+  "Right Edge": "Правий край",
+  "Unable to search {{dictionaries}}": "Не вдалося виконати пошук у {{dictionaries}}",
   "Advance One Page": "На одну сторінку вперед",
   "Go Back One Page": "На одну сторінку назад"
 }

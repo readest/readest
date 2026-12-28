@@ -1,4 +1,4 @@
-// Keeping Tab inside a modal layer: Dialog and ModalPortal (#8007, #8564).
+// Keeping Tab inside a modal layer: Dialog and useModalFocus (#8007, #8564).
 
 // Elements that can take Tab focus; `tabIndex`, layout and visibility filter
 // the rest (`visibility: hidden` keeps a layout box but can't take focus).
@@ -37,4 +37,14 @@ export const hasTabStopAhead = (root: HTMLElement, active: Element, back: boolea
     (el) =>
       el !== active && !isSameRadioGroup(el, active) && active.compareDocumentPosition(el) & ahead,
   );
+};
+
+/** Whether `el` has focus from the keyboard, not from a click. Safari before 15.4 doesn't
+ * know the selector and throws: no there. */
+export const hasVisibleFocus = (el: Element | null) => {
+  try {
+    return !!el?.matches(':focus-visible');
+  } catch {
+    return false;
+  }
 };

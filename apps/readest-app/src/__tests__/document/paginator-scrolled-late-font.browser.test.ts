@@ -72,11 +72,12 @@ const firstOnPage = (vertical: boolean) => {
   return { p, down: () => down(p) };
 };
 
-const range = (doc: Document) => {
+const rangeOf = (id: string) => (doc: Document) => {
   const range = doc.createRange();
-  range.selectNodeContents(doc.getElementById('p40')!);
+  range.selectNodeContents(doc.getElementById(id)!);
   return range;
 };
+const range = rangeOf('p40');
 
 it.each([
   ['horizontal-tb', 'a range', range],
@@ -95,6 +96,26 @@ it.each([
   // Smaller letters sit a little lower in their line. For a fraction, the text
   // held is in the paragraph before, which loses lines.
   expect(Math.abs(down() - place)).toBeLessThan(typeof anchor === 'number' ? 200 : 5);
+});
+
+// There the shorter section ends before the page does, and the browser scrolls
+// back to its end. That is not the reader scrolling on.
+it.each([
+  'horizontal-tb',
+  'vertical-rl',
+])('keeps a place near the end of a section that gets shorter (%s)', async (mode) => {
+  const vertical = mode === 'vertical-rl';
+  await open(mode, rangeOf('p70'));
+  const { p, down } = firstOnPage(vertical);
+  const place = down();
+  const scrolled = Math.abs(vertical ? container().scrollLeft : container().scrollTop);
+  expect(p.id).toBe('p70');
+
+  await fontComesIn();
+  const { scrollWidth, clientWidth, scrollHeight, clientHeight } = container();
+  const furthest = vertical ? scrollWidth - clientWidth : scrollHeight - clientHeight;
+  expect(scrolled, 'the page was past the new end').toBeGreaterThan(furthest);
+  expect(Math.abs(down() - place)).toBeLessThan(5);
 });
 
 it('keeps the text the reader has scrolled to', async () => {

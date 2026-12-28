@@ -153,6 +153,8 @@ export interface DictionaryResultsState {
   canGoBack: boolean;
   goBack: () => void;
   visibleDefinitionProviders: DictionaryProvider[];
+  /** The dictionaries that didn't have the word, while none is visible. */
+  missedProviders: DictionaryProvider[];
   webSearchProviders: DictionaryProvider[];
   /** Whether the web-search section renders above the dictionaries one (#5083). */
   webSearchFirst: boolean;
@@ -241,6 +243,8 @@ export function useDictionaryResults({
 
   const [historyStack, setHistoryStack] = useState<string[]>([word.trim()]);
   const currentWord = historyStack[historyStack.length - 1] ?? word.trim();
+  // Some books have invisible soft hyphens inside most words; no dictionary does.
+  const lookupWord = currentWord.replace(/\u00AD/g, '');
   // Compared by value: the reader republishes the same selection as a new
   // object (e.g. after shedding native handles), which must not restart the
   // lookups and re-send a paid AI request.
@@ -326,10 +330,10 @@ export function useDictionaryResults({
     // synth/play happens after a network await, outside the gesture window.
     warmWordAudio();
     setIsSpeaking(true);
-    void pronounceWord(currentWord, langCode, { appService }, (status) => {
+    void pronounceWord(lookupWord, langCode, { appService }, (status) => {
       if (status !== 'playing') setIsSpeaking(false);
     });
-  }, [currentWord, langCode, appService]);
+  }, [lookupWord, langCode, appService]);
 
   // Stop any in-flight pronunciation when the word changes (in-content
   // navigation / reopen) or the popup unmounts.
@@ -456,7 +460,7 @@ export function useDictionaryResults({
             // Try case/Unicode variants, lemmas, then accent-folded
             // fallbacks across providers, keeping the first hit.
             outcome = { ok: false, reason: 'empty' };
-            for (const candidate of buildLookupCandidates(currentWord, langCode)) {
+            for (const candidate of buildLookupCandidates(lookupWord, langCode)) {
               container.replaceChildren();
               outcome = await provider.lookup(candidate, {
                 lang: langCode,
@@ -513,7 +517,7 @@ export function useDictionaryResults({
     },
     [
       loadKey,
-      currentWord,
+      lookupWord,
       langCode,
       pushWord,
       isDarkMode,
@@ -576,18 +580,20 @@ export function useDictionaryResults({
     return card.loadKey !== loadKey || card.state === 'loading' || card.state === 'loaded';
   });
 
+  const missedProviders = visibleDefinitionProviders.length > 0 ? [] : definitionProviders;
+
   const resolveWebSearchUrl = useCallback(
     (id: string): string | undefined => {
       if (id.startsWith('web:builtin:')) {
         const tpl = getBuiltinWebSearch(id);
-        return tpl ? substituteUrlTemplate(tpl.urlTemplate, currentWord) : undefined;
+        return tpl ? substituteUrlTemplate(tpl.urlTemplate, lookupWord) : undefined;
       }
       const list: WebSearchEntry[] = settings.webSearches ?? [];
       const tpl = list.find((t) => t.id === id);
       if (!tpl || tpl.deletedAt) return undefined;
-      return substituteUrlTemplate(tpl.urlTemplate, currentWord);
+      return substituteUrlTemplate(tpl.urlTemplate, lookupWord);
     },
-    [currentWord, settings.webSearches],
+    [lookupWord, settings.webSearches],
   );
 
   const onWebSearchClickTauri = useCallback(
@@ -611,6 +617,7 @@ export function useDictionaryResults({
     canGoBack,
     goBack,
     visibleDefinitionProviders,
+    missedProviders,
     webSearchProviders,
     webSearchFirst,
     cards,
@@ -874,6 +881,7 @@ interface DictionaryResultsBodyProps extends DictionaryResultsState {
 
 export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   visibleDefinitionProviders,
+  missedProviders,
   webSearchProviders,
   webSearchFirst,
   cards,
@@ -1002,6 +1010,27 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
     </section>
   );
 
+  // Wikipedia and Wiktionary answer 404 for a word they don't have.
+  const failedProviders = missedProviders.filter((p) => {
+    const outcome = cards[p.id]?.outcome;
+    return outcome?.ok === false && outcome.reason === 'error' && outcome.message !== 'HTTP 404';
+  });
+  const missedSection = missedProviders.length > 0 && (
+    <section className={clsx(sectionClassName, 'text-sm')}>
+      <h3 className='not-eink:opacity-60 mb-2 text-xs font-medium uppercase tracking-wide'>
+        {_('Dictionaries')}
+      </h3>
+      {failedProviders.length < missedProviders.length && <p>{_('No results found')}</p>}
+      {failedProviders.length > 0 && (
+        <p>
+          {_('Unable to search {{dictionaries}}', {
+            dictionaries: failedProviders.map((p) => _(p.label)).join(', '),
+          })}
+        </p>
+      )}
+    </section>
+  );
+
   const webSearchSection = webSearchProviders.length > 0 && (
     <section className={sectionClassName}>
       <h3 className='not-eink:opacity-60 mb-2 text-xs font-medium uppercase tracking-wide'>
@@ -1047,11 +1076,11 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
         ) : webSearchFirst ? (
           <>
             {webSearchSection}
-            {definitionsSection}
+            {definitionsSection || missedSection}
           </>
         ) : (
           <>
-            {definitionsSection}
+            {definitionsSection || missedSection}
             {webSearchSection}
           </>
         )}
