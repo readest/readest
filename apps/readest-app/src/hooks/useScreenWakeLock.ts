@@ -6,6 +6,8 @@ import { setScreenWakeLock } from '@/utils/bridge';
 // Serialize native updates across effect cleanup/remounts: a late release must
 // finish before a new reader acquires the app-wide iOS idle timer.
 let nativeWakeLockUpdate = Promise.resolve();
+// Speed Reading and Read Aloud can hold it at once: the last to let go releases it.
+const nativeWakeLockHolders = new Set<symbol>();
 
 export const useScreenWakeLock = (lock: boolean, hasWindow?: boolean, isIOSApp = false) => {
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
@@ -13,9 +15,13 @@ export const useScreenWakeLock = (lock: boolean, hasWindow?: boolean, isIOSApp =
   useEffect(() => {
     if (isTauriAppPlatform() && isIOSApp) {
       if (!lock) return;
+      const holder = Symbol();
       const updateNativeWakeLock = (enabled: boolean) => {
+        if (enabled) nativeWakeLockHolders.add(holder);
+        else nativeWakeLockHolders.delete(holder);
+        const held = nativeWakeLockHolders.size > 0;
         nativeWakeLockUpdate = nativeWakeLockUpdate
-          .then(() => setScreenWakeLock(enabled))
+          .then(() => setScreenWakeLock(held))
           .catch((err) => console.info('Failed to update native wake lock:', err));
       };
       const handleVisibilityChange = () => updateNativeWakeLock(!document.hidden);
