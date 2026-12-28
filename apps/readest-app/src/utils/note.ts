@@ -66,6 +66,15 @@ env.addFilter('date', (value: number | string | undefined, format?: string) => {
   const getSeconds = () => (isDateOnlyString ? date.getUTCSeconds() : date.getSeconds());
   const getDay = () => (isDateOnlyString ? date.getUTCDay() : date.getDay());
 
+  // Compare calendar dates so daylight saving changes cannot shorten a day.
+  const dayOfYear =
+    (Date.UTC(getYear(), getMonth(), getDate()) - Date.UTC(getYear(), 0, 0)) / 86400000;
+  // strftime starts week 01 on the first Sunday (%U) or Monday (%W).
+  const weekNumber = (firstDay: number) => {
+    const daysSinceStart = (getDay() - firstDay + 7) % 7;
+    return Math.floor((dayOfYear + 6 - daysSinceStart) / 7);
+  };
+
   return format
     .replace(/%Y/g, getYear().toString())
     .replace(/%m/g, String(getMonth() + 1).padStart(2, '0'))
@@ -76,9 +85,9 @@ env.addFilter('date', (value: number | string | undefined, format?: string) => {
     .replace(/%I/g, String(getHours() % 12 || 12).padStart(2, '0'))
     .replace(/%p/g, getHours() >= 12 ? 'PM' : 'AM')
     .replace(/%w/g, String(getDay()))
-    .replace(/%j/g, getDayOfYear(date, isDateOnlyString).toString().padStart(3, '0'))
-    .replace(/%U/g, getWeekNumber(date, false, isDateOnlyString).toString().padStart(2, '0'))
-    .replace(/%W/g, getWeekNumber(date, true, isDateOnlyString).toString().padStart(2, '0'))
+    .replace(/%j/g, dayOfYear.toString().padStart(3, '0'))
+    .replace(/%U/g, weekNumber(0).toString().padStart(2, '0'))
+    .replace(/%W/g, weekNumber(1).toString().padStart(2, '0'))
     .replace(
       /%a/g,
       date.toLocaleDateString('en-US', {
@@ -109,27 +118,6 @@ env.addFilter('date', (value: number | string | undefined, format?: string) => {
     )
     .replace(/%%/g, '%');
 });
-
-// Helper to get day of year
-function getDayOfYear(date: Date, useUTC = false): number {
-  const year = useUTC ? date.getUTCFullYear() : date.getFullYear();
-  const start = useUTC ? new Date(Date.UTC(year, 0, 0)) : new Date(year, 0, 0);
-  const diff = date.getTime() - start.getTime();
-  const oneDay = 1000 * 60 * 60 * 24;
-  return Math.floor(diff / oneDay);
-}
-
-// Helper to get week number
-function getWeekNumber(date: Date, mondayFirst = false, useUTC = false): number {
-  const year = useUTC ? date.getUTCFullYear() : date.getFullYear();
-  const month = useUTC ? date.getUTCMonth() : date.getMonth();
-  const day = useUTC ? date.getUTCDate() : date.getDate();
-  const d = new Date(Date.UTC(year, month, day));
-  const dayNum = mondayFirst ? d.getUTCDay() || 7 : d.getUTCDay();
-  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-}
 
 // Add 'default' filter for providing fallback values
 env.addFilter('default', (value: unknown, defaultValue: unknown = '') => {
