@@ -90,9 +90,13 @@ export const patchGlobalViewSettings = async (
 /**
  * Open a fixture EPUB in the reader via a VIEW intent (the "Open with" flow,
  * which opens the book transiently without touching the user's library) and
- * return a CDP session attached to the reader page.
+ * return a CDP session attached to the reader page. With `afterLauncher`, the
+ * app is started from its icon first and the book follows right behind.
  */
-export const openFixtureBook = async (fixtureFile: string): Promise<CdpPage> => {
+export const openFixtureBook = async (
+  fixtureFile: string,
+  { afterLauncher = false } = {},
+): Promise<CdpPage> => {
   const remote = `${REMOTE_FIXTURE_DIR}/${path.basename(fixtureFile)}`;
   // Cold-start every time. When a previous test file left the reader open on
   // this fixture, the VIEW intent re-imports the book and remounts
@@ -131,7 +135,8 @@ export const openFixtureBook = async (fixtureFile: string): Promise<CdpPage> => 
   }
 
   await adbShell(
-    `am start -a android.intent.action.VIEW -d "${uri}" -t application/epub+zip ` +
+    (afterLauncher ? `am start ${APP_PKG} && ` : '') +
+      `am start -a android.intent.action.VIEW -d "${uri}" -t application/epub+zip ` +
       `--grant-read-uri-permission ${APP_PKG}`,
   );
 
