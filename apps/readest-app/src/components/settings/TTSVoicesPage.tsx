@@ -61,7 +61,6 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
   useEffect(() => {
     if (!library) return;
     let current = true;
-    setGroups(null);
     library.getVoices(lang).then((result) => current && setGroups(result));
     return () => {
       current = false;
@@ -119,6 +118,7 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
   const handleLangChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
     preview.stop();
     setLang(event.target.value);
+    setGroups(null);
     setDefaultVoice(TTSUtils.getDefaultVoice(event.target.value));
   };
 
