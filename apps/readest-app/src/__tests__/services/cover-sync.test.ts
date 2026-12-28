@@ -148,12 +148,11 @@ describe('picked cover image (#9127)', () => {
     ['save', 'success'],
     ['save', 'read error'],
   ] as const)('%s waits for the image to close on %s', async (reader, outcome) => {
-    const closed = vi.fn();
-    // Deletes the copy in the cache, when the pick was read from one (#9889).
-    const discardTemporaryCopy = vi.fn(async () => expect(closed).toHaveBeenCalledOnce());
+    const events: string[] = [];
     const file = Object.assign(new File(['picked-bytes'], 'picked.png'), {
-      close: () => setImmediate().then(closed),
-      discardTemporaryCopy,
+      close: () => setImmediate().then(() => void events.push('closed')),
+      // Deletes the copy in the cache, when the pick was read from one (#9889).
+      discardTemporaryCopy: async () => void events.push('discarded'),
     });
     const fs = createMockFs({
       exists: vi.fn().mockResolvedValue(false),
@@ -168,8 +167,7 @@ describe('picked cover image (#9127)', () => {
       const written = vi.mocked(fs.writeFile).mock.calls[0]![2] as ArrayBuffer;
       expect(new TextDecoder().decode(written)).toBe('picked-bytes');
     }
-    expect(closed).toHaveBeenCalledOnce();
-    expect(discardTemporaryCopy).toHaveBeenCalledOnce();
+    expect(events).toEqual(['closed', 'discarded']);
   });
 });
 
