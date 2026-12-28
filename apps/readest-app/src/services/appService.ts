@@ -730,14 +730,16 @@ export abstract class BaseAppService implements AppService {
 
   // A later save may only cover a few rows. Only a full refresh can consume this retry.
   retryLibrarySave = false;
+  private libraryWrite?: Promise<void>;
 
-  async saveLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
-    try {
-      await this.writeLibraryBooks(books, options);
-    } catch (error) {
+  saveLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
+    // Keep the read and merge in the same queue as the two file writes.
+    const write = () => this.writeLibraryBooks(books, options);
+    const pending = this.libraryWrite ? this.libraryWrite.then(write) : write();
+    this.libraryWrite = pending.catch(() => {
       this.retryLibrarySave = true;
-      throw error;
-    }
+    });
+    return pending;
   }
 
   private async writeLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
