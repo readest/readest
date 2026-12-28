@@ -1,10 +1,4 @@
-import {
-  FLIP_FRAME_SIZE,
-  FLIP_MIN_PRESSED_EDGE_X,
-  FLIP_POINTS,
-  FLIP_RUNS,
-  PageFlipModel,
-} from './pageFlipModel';
+import { FLIP_FRAME_SIZE, FLIP_POINTS, FLIP_RUNS, PageFlipModel } from './pageFlipModel';
 
 const QUAD_VERTEX = `#version 300 es
 in vec2 aQuad;
@@ -142,25 +136,20 @@ export class PageFlipLayer {
   }
 
   /**
-   * Pose the sheet at a finger-driven `progress`. 0 and 1 lay it flat where
-   * the turn starts and ends; a forward sheet is held near its free edge. A
-   * `backward` sheet waits beyond the spine and arrives past its fold, so it
-   * shows from the first move.
+   * Pose the sheet for a finger that has moved `progress` page widths: its
+   * free edge moves as far. 0 and 1 lay it flat where the turn starts and
+   * ends. A `backward` sheet waits beyond the spine and comes in from it.
    */
-  pose(progress: number, grabY: number, backward: boolean) {
+  pose(progress: number, backward: boolean) {
     this.backward = backward;
     if (!this.held && (progress <= 0 || progress >= 1)) {
       this.model.reset();
       this.model.frame(this.frame, progress >= 1 !== this.backward);
       return;
     }
-    const grabX = this.backward ? 1 : 0.9;
-    if (!this.held) this.model.beginDrag(grabX, grabY, now());
+    if (!this.held) this.model.beginDrag(this.backward, now());
     this.held = true;
-    const x = this.backward
-      ? FLIP_MIN_PRESSED_EDGE_X - (1 + FLIP_MIN_PRESSED_EDGE_X) * progress
-      : grabX - progress;
-    this.model.moveDrag(x, grabY, now());
+    this.model.moveDrag(progress, now());
     this.model.frame(this.frame, this.backward);
   }
 

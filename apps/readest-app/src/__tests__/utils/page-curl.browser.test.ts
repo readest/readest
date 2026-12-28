@@ -241,6 +241,47 @@ describe('PageCurlRenderer (browser)', () => {
     renderer.render(0, { x: 1, y: 0.5 }, false);
     expect(renderer.readPixel(20, 75).slice(0, 3)).toEqual([0, 160, 0]);
   });
+
+  it.each([true, false])('draws the edge as far along as the finger (forward: %s)', (forward) => {
+    const width = 300;
+    const height = 640;
+    const sheet = (color: string) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, width, height);
+      return canvas;
+    };
+    renderer.dispose();
+    renderer = new PageCurlRenderer();
+    renderer.attach(host, width, height, 1);
+    // Only the paper's back and the previous page have any red to them.
+    renderer.setTexture(sheet('rgb(0, 200, 0)'));
+    if (!forward) renderer.setReturning(sheet('rgb(200, 0, 0)'));
+    for (const row of [0.2, 0.5, 0.7]) {
+      for (const distance of [0.1, 0.2, 0.35, 0.5, 0.65, 0.8]) {
+        const { progress, grabY } = renderer.follow(distance, 0.5, row);
+        renderer.render(progress, { x: 1, y: grabY }, false);
+        const line = Array.from({ length: width }, (_, x) =>
+          renderer.readPixel(x, Math.round(row * height)),
+        );
+        const red = line.map(([r]) => r > 42);
+        // Forward, the free edge is where the paper's back starts, once it shows.
+        const edge = !forward
+          ? red.lastIndexOf(true) + 1
+          : red.includes(true)
+            ? red.indexOf(true)
+            : line.findLastIndex(([, , , alpha]) => alpha > 0) + 1;
+        const moved = (forward ? width - edge : edge) / width;
+        expect(
+          Math.abs(moved - distance),
+          `row ${row}, finger ${distance}, edge ${moved}`,
+        ).toBeLessThan(0.01);
+      }
+    }
+  });
 });
 
 // Two-column spreads turn one leaf hinged at the spine (readest#6106): the

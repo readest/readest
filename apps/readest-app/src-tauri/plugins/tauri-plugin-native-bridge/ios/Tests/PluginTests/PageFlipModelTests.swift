@@ -47,35 +47,17 @@ final class PageFlipModelTests: XCTestCase {
     XCTAssertGreaterThan(whip, 0.1, "the edge whipped over")
   }
 
-  func testAForwardDragKeepsThePointHeldUnderTheFinger() {
-    let model = PageFlipModel()
-    model.beginDrag(0.9, 0.5, 0)
-    for finger in [0.7, 0.5, 0.3, 0.1] {
-      model.moveDrag(finger, 0.5, 1 - finger)
-      model.frame(&out, false)
-      let held = Double(out[Int((0.9 * 64).rounded()) * 4])
-      XCTAssertEqual(held, finger, accuracy: 0.005, "finger at \(finger)")
-    }
-  }
-
-  func testASheetTakenNearTheSpineStaysFlatWhileItDragsThenTurnsLikeATap() {
-    let flat = xs(PageFlipModel(), false)
-    for grab in [0.0, 0.1] {
+  func testADragMovesTheFreeEdgeAsFarAsTheFingerInFromEitherSide() {
+    for backward in [false, true] {
       let model = PageFlipModel()
-      model.beginDrag(grab, 0.5, 0)
-      for finger in [grab - 0.05, grab - 0.2, -0.5] {
-        model.moveDrag(finger, 0.5, 0.1)
-        XCTAssertEqual(maxJump(xs(model, false), flat), 0, "grab \(grab), finger at \(finger)")
-      }
-      model.release(true, 0.2)
-      let tap = PageFlipModel()
-      tap.release(true, 0)
-      var frames = 0
-      while tap.advance(tick) {
-        XCTAssertTrue(model.advance(tick))
+      model.beginDrag(backward, 0)
+      for distance in [0.02, 0.05, 0.1, 0.2, 0.35, 0.5, 0.7, 0.9] {
+        model.moveDrag(distance, distance)
+        let edge = Double(xs(model, backward)[PageFlipModel.points - 1])
+        // A forward sheet leaves the outer edge of the page, a backward one the spine.
         XCTAssertEqual(
-          maxJump(xs(model, false), xs(tap, false)), 0, "grab \(grab), frame \(frames)")
-        frames += 1
+          backward ? edge : 1 - edge, distance, accuracy: 0.0005,
+          "backward=\(backward), finger \(distance)")
       }
     }
   }
@@ -100,8 +82,8 @@ final class PageFlipModelTests: XCTestCase {
 
   func testADragThatFallsBackLandsItsFreeEdgeAfterTheSheet() {
     let model = PageFlipModel()
-    model.beginDrag(0.9, 0.5, 0)
-    model.moveDrag(0.3, 0.5, 0.2)
+    model.beginDrag(false, 0)
+    model.moveDrag(0.6, 0.2)
     model.release(false, 0.2)
     var edgeWhenLanded = -1.0
     var frames = 0
@@ -142,10 +124,8 @@ final class PageFlipModelTests: XCTestCase {
 
   func testABackwardDragShowsThePreviousSheetFromItsFirstMove() {
     let model = PageFlipModel()
-    model.beginDrag(1, 0.5, 0)
-    XCTAssertFalse(model.frame(&out, true))
-    let edge = PageFlipModel.minPressedEdgeX
-    model.moveDrag(edge - (1 + edge) * 0.05, 0.5, 0.016)
+    model.beginDrag(true, 0)
+    model.moveDrag(0.02, 0.016)
     XCTAssertTrue(model.frame(&out, true))
   }
 
@@ -163,10 +143,8 @@ final class PageFlipModelTests: XCTestCase {
   func testCancellingADragPastTheFoldUnwindsWithoutAJump() {
     for backward in [false, true] {
       let model = PageFlipModel()
-      let edge = PageFlipModel.minPressedEdgeX
-      let start = backward ? 1 : 0.9
-      model.beginDrag(start, 0.5, 0)
-      model.moveDrag(backward ? edge - (1 + edge) * 0.4 : start - 0.95, 0.5, 0.2)
+      model.beginDrag(backward, 0)
+      model.moveDrag(backward ? 0.4 : 0.95, 0.2)
       var previous = xs(model, backward)
       model.release(false, 0.2)
       var frames = 0

@@ -528,10 +528,10 @@ export class NativePageTurn extends CapturedPageTurn {
   }
 
   /** Coalesce JavaScript drag poses only when native touch tracking is unavailable. */
-  override moveDrag(progress: number, grabY: number) {
+  override moveDrag(progress: number, grabY: number, row?: number) {
     const session = this.#session;
     if (!session) {
-      super.moveDrag(progress, grabY);
+      super.moveDrag(progress, grabY, row);
       return;
     }
     session.progress = Math.max(0, Math.min(1, progress));
