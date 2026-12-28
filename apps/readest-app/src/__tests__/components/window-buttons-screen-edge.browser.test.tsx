@@ -55,11 +55,11 @@ import ProfileHeader from '@/app/user/components/Header';
 import WindowButtons from '@/components/WindowButtons';
 
 // The reader's and the library's headers have this height and padding.
-const PlainHeader = () => {
+const PlainHeader = ({ showMaximize = true }: { showMaximize?: boolean }) => {
   const headerRef = useRef<HTMLDivElement>(null);
   return (
     <div ref={headerRef} className='flex h-11 w-full items-center justify-end pe-4'>
-      <WindowButtons headerRef={headerRef} />
+      <WindowButtons headerRef={headerRef} showMaximize={showMaximize} />
     </div>
   );
 };
@@ -122,10 +122,26 @@ describe.each(Object.entries(HEADERS))('%s header', (_name, header) => {
     expect(scroller.scrollWidth).toBe(scroller.clientWidth);
   });
 
+  test('maximized on a narrow screen, the corner is on close', async () => {
+    maximized = true;
+    await page.viewport(600, 720);
+    await show(header, 'ltr');
+    expect(buttonAt(599, 0)).toBe('titlebar-close');
+  });
+
   test('not maximized, the edge is left for resizing the window', async () => {
     maximized = false;
     await show(header, 'ltr');
     expect(buttonAt(middleOf('titlebar-close'), 0)).toBeNull();
     expect(buttonAt(W - 1, 0)).toBeNull();
   });
+});
+
+test('close keeps its size once a second book hides the maximize button', async () => {
+  maximized = true;
+  const { rerender } = render(<PlainHeader />);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(buttonAt(W - 1, 0)).toBe('titlebar-close');
+  rerender(<PlainHeader showMaximize={false} />);
+  expect(buttonAt(W - 1, 0)).toBeNull();
 });
