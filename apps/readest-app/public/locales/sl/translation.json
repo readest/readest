@@ -3530,5 +3530,6 @@
   "Top Edge": "Zgornji rob",
   "Bottom Edge": "Spodnji rob",
   "Left Edge": "Levi rob",
-  "Right Edge": "Desni rob"
+  "Right Edge": "Desni rob",
+  "Unable to search {{dictionaries}}": "Iskanje ni mogoče: {{dictionaries}}"
 }

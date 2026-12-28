@@ -3446,5 +3446,6 @@
   "Top Edge": "Borda superior",
   "Bottom Edge": "Borda inferior",
   "Left Edge": "Borda esquerda",
-  "Right Edge": "Borda direita"
+  "Right Edge": "Borda direita",
+  "Unable to search {{dictionaries}}": "Não foi possível pesquisar em {{dictionaries}}"
 }

@@ -3362,5 +3362,6 @@
   "Top Edge": "Yuqori chet",
   "Bottom Edge": "Pastki chet",
   "Left Edge": "Chap chet",
-  "Right Edge": "Oʻng chet"
+  "Right Edge": "Oʻng chet",
+  "Unable to search {{dictionaries}}": "Qidirib bo‘lmadi: {{dictionaries}}"
 }

@@ -3446,5 +3446,6 @@
   "Top Edge": "Bord supérieur",
   "Bottom Edge": "Bord inférieur",
   "Left Edge": "Bord gauche",
-  "Right Edge": "Bord droit"
+  "Right Edge": "Bord droit",
+  "Unable to search {{dictionaries}}": "Impossible de chercher dans {{dictionaries}}"
 }

@@ -3362,5 +3362,6 @@
   "Top Edge": "ऊपरी किनारा",
   "Bottom Edge": "निचला किनारा",
   "Left Edge": "बायाँ किनारा",
-  "Right Edge": "दायाँ किनारा"
+  "Right Edge": "दायाँ किनारा",
+  "Unable to search {{dictionaries}}": "{{dictionaries}} में खोजा नहीं जा सका"
 }
