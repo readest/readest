@@ -12,6 +12,7 @@ import React, {
 import { useDropdownContext } from '@/context/DropdownContext';
 import { useThemeStore } from '@/store/themeStore';
 import { eventDispatcher } from '@/utils/event';
+import { hasVisibleFocus } from '@/utils/tabFocus';
 import { Overlay } from './Overlay';
 import MenuItem from './MenuItem';
 
@@ -131,9 +132,6 @@ const Dropdown: React.FC<DropdownProps> = ({
 
   const setIsDropdownOpen = (open: boolean) => {
     if (disabled) return;
-    // The item in focus goes away with the menu. Its button takes focus first, so a dialog
-    // the item opens gives it back there. Not after a click: Space turns the page then.
-    if (!open && detailsRef.current?.querySelector(':focus-visible')) toggleRef.current?.focus();
     if (context) {
       if (open) {
         context.openDropdown(dropdownId);
@@ -142,6 +140,13 @@ const Dropdown: React.FC<DropdownProps> = ({
       }
     }
     onToggle?.(open);
+    // The item in focus goes away with the menu. Its button takes focus first, so a dialog
+    // the item opens gives it back there. Not after a click: Space turns the page then.
+    // Last, as the reader's header hides in `onToggle` and shows again for its focus.
+    const active = document.activeElement;
+    if (!open && detailsRef.current?.contains(active) && hasVisibleFocus(active)) {
+      toggleRef.current?.focus();
+    }
   };
 
   // Escape closes an open menu wherever focus is. On the window's capture

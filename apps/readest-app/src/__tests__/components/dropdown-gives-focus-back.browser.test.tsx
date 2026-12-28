@@ -40,7 +40,7 @@ type Closable = { setIsDropdownOpen?: (open: boolean) => void };
 // As ViewMenu does: each item closes the menu, then opens its dialog.
 const Options = ({ setIsDropdownOpen, onOpen }: Closable & { onOpen: (what: string) => void }) => (
   <Menu>
-    {['Settings', 'Book Details', 'Edit Crop Area'].map((label) => (
+    {['Settings', 'Book Details', 'Add Feed', 'Edit Crop Area'].map((label) => (
       <MenuItem
         key={label}
         label={label}
@@ -55,11 +55,19 @@ const Options = ({ setIsDropdownOpen, onOpen }: Closable & { onOpen: (what: stri
 
 const Reader = () => {
   const [open, setOpen] = useState('');
+  const [isBarShown, setIsBarShown] = useState(true);
   return (
     <DropdownProvider>
-      <Dropdown label='View Options' toggleButton={<span>☰</span>}>
-        <Options setIsDropdownOpen={() => {}} onOpen={setOpen} />
-      </Dropdown>
+      {/* As the header does: it hides as its menu closes, and shows as it takes focus. */}
+      <div data-testid='bar' data-shown={isBarShown} onFocus={() => setIsBarShown(true)}>
+        <Dropdown
+          label='View Options'
+          toggleButton={<span>☰</span>}
+          onToggle={(isOpen) => setIsBarShown(isOpen)}
+        >
+          <Options setIsDropdownOpen={() => {}} onOpen={setOpen} />
+        </Dropdown>
+      </div>
       {/* Some dialogs close, others, such as Settings, are taken away while open. */}
       {open === 'Settings' && (
         <Dialog isOpen title='Settings' onClose={() => setOpen('')}>
@@ -68,6 +76,9 @@ const Reader = () => {
       )}
       <Dialog isOpen={open === 'Book Details'} title='Book Details' onClose={() => setOpen('')}>
         <button type='button'>Edit</button>
+      </Dialog>
+      <Dialog isOpen={open === 'Add Feed'} title='Add Feed' onClose={() => setOpen('')}>
+        {open === 'Add Feed' && <input aria-label='URL' autoFocus />}
       </Dialog>
       {open === 'Edit Crop Area' && (
         <ModalPortal>
@@ -93,7 +104,7 @@ describe('a menu used from the keyboard', () => {
     await userEvent.tab();
     expect(document.activeElement).toBe(toggle());
     await userEvent.keyboard('{Enter}');
-    for (let i = 0; i < 5 && document.activeElement !== item(name); i++) await userEvent.tab();
+    for (let i = 0; i < 6 && document.activeElement !== item(name); i++) await userEvent.tab();
     expect(document.activeElement).toBe(item(name));
   };
 
@@ -102,9 +113,14 @@ describe('a menu used from the keyboard', () => {
     await userEvent.keyboard('{Escape}');
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(toggle());
+    expect(screen.getByTestId('bar').dataset['shown']).toBe('true');
   });
 
-  test.each(['Settings', 'Book Details'])('gives it back after %s closes', async (name) => {
+  test.each([
+    'Settings',
+    'Book Details',
+    'Add Feed',
+  ])('gives it back after %s closes', async (name) => {
     await open(name);
     await userEvent.keyboard('{Enter}');
     await settle();

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { hasReaderModal } from '@/app/reader/utils/readerOverlay';
+import { useReaderStore } from '@/store/readerStore';
 
 // Track last keyboard activity to distinguish keyboard vs mouse activation.
 // Pointer events from iframes don't bubble to the main document, but keyboard
@@ -50,6 +51,7 @@ function focusFirstButton(container: HTMLElement) {
  * Arrow key navigation for toolbar containers (header bar, footer bar).
  * Left/Right navigate between buttons within the toolbar.
  * Up/Down move focus between the header bar and footer bar.
+ * Escape hides the bars and leaves them.
  * Auto-focuses the first button when the toolbar becomes visible.
  */
 export function useSpatialNavigation(
@@ -111,6 +113,10 @@ export function useSpatialNavigation(
           e.stopPropagation();
           e.preventDefault();
         }
+      } else if (e.key === 'Escape' && e.target instanceof HTMLButtonElement) {
+        // Back to the page, whose keys turn it, as Android's Back does.
+        useReaderStore.getState().setHoveredBookKey('');
+        e.target.blur();
       }
     };
 

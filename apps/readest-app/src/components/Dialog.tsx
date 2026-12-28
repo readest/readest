@@ -13,7 +13,7 @@ import { impactFeedback } from '@tauri-apps/plugin-haptics';
 import { eventDispatcher } from '@/utils/event';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import { isPickerOpen } from '@/utils/picker';
-import { focusEnd, hasTabStopAhead } from '@/utils/tabFocus';
+import { focusEnd, hasTabStopAhead, hasVisibleFocus } from '@/utils/tabFocus';
 import { Overlay } from './Overlay';
 
 const VELOCITY_THRESHOLD = 0.5;
@@ -113,6 +113,11 @@ const Dialog: React.FC<DialogProps> = ({
   const pendingSwipeRef = useRef<{ x: number; y: number } | null>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
   const openedFromKeyboardRef = useRef(false);
+  // Read while rendering: a field inside with autoFocus takes focus before any effect.
+  if (isOpen && !previousActiveElementRef.current) {
+    previousActiveElementRef.current = document.activeElement as HTMLElement;
+    openedFromKeyboardRef.current = hasVisibleFocus(document.activeElement);
+  }
   // Set while a Tab that started inside the dialog moves focus.
   const tabFromInsideRef = useRef<'forward' | 'back' | null>(null);
   // The key listeners below are bound once per open, so they read the latest handler here.
@@ -267,9 +272,6 @@ const Dialog: React.FC<DialogProps> = ({
       }
       return;
     }
-
-    previousActiveElementRef.current = document.activeElement as HTMLElement;
-    openedFromKeyboardRef.current = !!document.activeElement?.matches(':focus-visible');
 
     setIsFullHeightInMobile(!snapHeight && isMobile);
     window.addEventListener('keydown', handleKeyDown);
