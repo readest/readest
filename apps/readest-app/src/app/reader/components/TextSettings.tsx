@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import React from 'react';
-import { FiMinus, FiPlus } from 'react-icons/fi';
+import { RxLineHeight } from 'react-icons/rx';
+import { TbBoxMargin } from 'react-icons/tb';
 import { useShallow } from 'zustand/react/shallow';
 
 import {
@@ -14,82 +15,11 @@ import { useReaderStore } from '@/store/readerStore';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useBookViewState } from '@/app/reader/hooks/useBookViewState';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { saveViewSettings } from '@/helpers/settings';
 import { filterNonFreeFonts } from '@/utils/nonFreeFonts';
 import { SettingLabel, SettingsSelect } from '@/components/settings/primitives';
-
-interface StepSliderProps {
-  label: string;
-  value: number;
-  valueLabel: string;
-  min: number;
-  max: number;
-  step?: number;
-  disabled?: boolean;
-  onChange: (value: number) => void;
-}
-
-const StepSlider: React.FC<StepSliderProps> = ({
-  label,
-  value,
-  valueLabel,
-  min,
-  max: rangeMax,
-  step = 1,
-  disabled,
-  onChange,
-}) => {
-  const _ = useTranslation();
-  // Settings allows larger values, and a larger minimum: neither may snap back to the range.
-  const max = Math.max(rangeMax, value, min);
-
-  const stepButton = (direction: -1 | 1) => {
-    const isDisabled = disabled || (direction < 0 ? value <= min : value >= max);
-    return (
-      <button
-        type='button'
-        aria-label={direction < 0 ? _('Decrease') : _('Increase')}
-        // `disabled` would drop the focus, and the next Space would turn the page.
-        aria-disabled={isDisabled}
-        className='touch-target btn btn-circle btn-sm eink-bordered shrink-0 aria-disabled:opacity-40'
-        onClick={() => {
-          if (isDisabled) return;
-          const next = Number((value + direction * step).toFixed(1));
-          onChange(Math.min(max, Math.max(min, next)));
-        }}
-      >
-        {direction < 0 ? <FiMinus className='h-4 w-4' /> : <FiPlus className='h-4 w-4' />}
-      </button>
-    );
-  };
-
-  return (
-    <div role='group' aria-label={label} className='flex flex-col gap-1.5'>
-      <div className='flex items-center justify-between'>
-        <SettingLabel>{label}</SettingLabel>
-        <span dir='ltr' className='tabular-nums'>
-          {valueLabel}
-        </span>
-      </div>
-      <div className='flex items-center gap-3'>
-        {stepButton(-1)}
-        <input
-          type='range'
-          aria-label={label}
-          aria-valuetext={valueLabel}
-          className='range range-xs eink-bordered eink:border-solid min-w-0 flex-1'
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.valueAsNumber)}
-        />
-        {stepButton(1)}
-      </div>
-    </div>
-  );
-};
+import Slider from '@/components/Slider';
 
 /**
  * The font, its size, the line spacing and the page margin of a book. Shared by
@@ -105,9 +35,14 @@ const TextSettings: React.FC<{ bookKey: string; fontRowClassName?: string }> = (
   const getView = useReaderStore((s) => s.getView);
   const getViewSettings = useReaderStore((s) => s.getViewSettings);
   const customFonts = useCustomFontStore(useShallow((s) => s.getFontFamilies()));
+  const iconSize = useResponsiveSize(20);
   useBookViewState(bookKey);
   const viewSettings = getViewSettings(bookKey);
   if (!viewSettings) return null;
+
+  const { minimumFontSize, lineHeight, gapPercent } = viewSettings;
+  // The page never goes under the minimum.
+  const fontSize = Math.max(viewSettings.defaultFontSize, minimumFontSize);
 
   const isCJK = !!getView(bookKey)?.language.isCJK;
   const isSerif = viewSettings.defaultFont === 'Serif';
@@ -147,34 +82,51 @@ const TextSettings: React.FC<{ bookKey: string; fontRowClassName?: string }> = (
           onChange={(e) => handleFontChange(e.target.value)}
         />
       </div>
-      <StepSlider
+      <Slider
+        stepEnds
         label={_('Font Size')}
-        value={viewSettings.defaultFontSize}
-        valueLabel={`${viewSettings.defaultFontSize} px`}
-        min={viewSettings.minimumFontSize}
-        max={30}
+        initialValue={fontSize}
+        bubbleLabel={`${fontSize}`}
+        minLabel='A'
+        maxLabel='A'
+        minClassName='text-xs'
+        maxClassName='text-base'
+        min={minimumFontSize}
+        max={Math.max(30, minimumFontSize + 1)}
         onChange={(value) => saveViewSettings(envConfig, bookKey, 'defaultFontSize', value)}
       />
-      <StepSlider
-        label={_('Line Spacing')}
-        value={viewSettings.lineHeight}
-        valueLabel={viewSettings.lineHeight.toFixed(1)}
-        min={1}
-        max={3}
-        step={0.1}
-        disabled={viewSettings.useBookLayout}
-        onChange={(value) => saveViewSettings(envConfig, bookKey, 'lineHeight', value)}
-      />
-      <StepSlider
-        label={_('Page Margin')}
-        value={viewSettings.gapPercent}
-        valueLabel={`${viewSettings.gapPercent}%`}
-        min={0}
-        max={30}
-        onChange={(value) =>
-          saveViewSettings(envConfig, bookKey, 'gapPercent', value, false, false)
-        }
-      />
+      {/* Side by side where the words at their ends have room, or each on its own row. */}
+      <div className='flex flex-wrap gap-x-6 gap-y-4'>
+        <Slider
+          stepEnds
+          className='min-w-36 flex-1'
+          label={_('Page Margin')}
+          initialValue={gapPercent}
+          bubbleElement={<TbBoxMargin size={iconSize} />}
+          bubbleLabel={`${gapPercent}%`}
+          minLabel={_('Small')}
+          maxLabel={_('Large')}
+          max={10}
+          onChange={(value) =>
+            saveViewSettings(envConfig, bookKey, 'gapPercent', value, false, false)
+          }
+        />
+        {/* In tenths: the slider works in whole steps. */}
+        <Slider
+          stepEnds
+          className='min-w-36 flex-1'
+          label={_('Line Spacing')}
+          initialValue={Math.round(lineHeight * 10)}
+          bubbleElement={<RxLineHeight size={iconSize} />}
+          bubbleLabel={lineHeight.toFixed(1)}
+          minLabel={_('Small')}
+          maxLabel={_('Large')}
+          min={8}
+          max={24}
+          disabled={viewSettings.useBookLayout}
+          onChange={(value) => saveViewSettings(envConfig, bookKey, 'lineHeight', value / 10)}
+        />
+      </div>
     </>
   );
 };
