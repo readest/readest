@@ -628,7 +628,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     let preparePaintRaf = 0;
     let prepareNotBefore = 0;
     let cleanedUp = false;
-    let pixelsChangedUnderTouch = false;
+    let pixelsChangedMidTurn = false;
     const cancelPreparedCaptureSchedule = () => {
       if (prepareTimer !== null) clearTimeout(prepareTimer);
       if (prepareRaf) cancelAnimationFrame(prepareRaf);
@@ -670,8 +670,8 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
             schedulePreparedCapture(PREPARED_CAPTURE_DELAY_MS);
             return;
           }
-          if (pixelsChangedUnderTouch) {
-            pixelsChangedUnderTouch = false;
+          if (pixelsChangedMidTurn) {
+            pixelsChangedMidTurn = false;
             invalidatePagePixels();
             controller.invalidatePreparedCapture();
           }
@@ -769,9 +769,9 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     // Under a finger, dropping the old sheets would take the surface its turn is
     // about to use and swallow the swipe, so the first capture after the touch
     // drops them instead.
-    const handlePixelsChanged = () => {
-      if (isLayeredTurnTouchActive(bookKey)) {
-        pixelsChangedUnderTouch = true;
+    const handlePixelsChanged = (turning = isLayeredTurnTouchActive(bookKey)) => {
+      if (turning) {
+        pixelsChangedMidTurn = true;
         return;
       }
       invalidatePagePixels();
@@ -940,8 +940,13 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     // The pinned image moved, zoomed or closed, and the kept pages show it (#9843).
+    // It can still glide while a tap or key turns the page, which would cut off
+    // that turn's capture.
     const handlePinnedImageChanged = (event: CustomEvent) => {
-      if (event.detail?.bookKey === bookKey) handlePixelsChanged();
+      if (event.detail?.bookKey !== bookKey) return;
+      handlePixelsChanged(
+        isLayeredTurnTouchActive(bookKey) || programmaticTurnsInFlightRef.current.size > 0,
+      );
     };
     eventDispatcher.on('pinned-image-changed', handlePinnedImageChanged);
     schedulePreparedCapture();

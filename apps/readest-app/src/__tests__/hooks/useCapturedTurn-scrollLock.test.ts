@@ -299,6 +299,34 @@ describe('useCapturedTurn scroll-lock gate', () => {
     }
   });
 
+  // A flicked image glides on after the finger has left it. Dropping the sheets
+  // then would cut off the capture of a turn that has just begun.
+  test('lets a turn finish before the pinned image drops its pages', async () => {
+    vi.useFakeTimers();
+    const view = makeView();
+    const { unmount } = renderHook(() => useCapturedTurn('book-1', { current: view }));
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      let finish = () => {};
+      h.controller.turn.mockImplementationOnce(() => new Promise<void>((r) => (finish = r)));
+      const turned = view.next();
+      h.controller.invalidatePreparedCapture.mockClear();
+      eventDispatcher.dispatch('pinned-image-changed', { bookKey: 'book-1' });
+      expect(h.controller.invalidatePreparedCapture).not.toHaveBeenCalled();
+
+      finish();
+      await act(async () => {
+        await turned;
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(h.controller.invalidatePreparedCapture).toHaveBeenCalledOnce();
+    } finally {
+      unmount();
+    }
+  });
+
   test("takes the pages' pictures again when this book's pinned image changed (#9843)", () => {
     renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
     h.controller.invalidatePreparedCapture.mockClear();
