@@ -450,6 +450,10 @@ Blitz's pin, the crate alone (`src`, `Cargo.toml`); the root `Cargo.toml` patche
   counted the flex basis alone: Readest's toast (`width: max-content`, its message `flex: 1;
   overflow-y: auto; min-width: 60vw`) was 271px wide where Readest's is 432, its close button
   outside it.
+- `compute/flexbox`: a row container measured in a definite width takes no more than that (its
+  fit-content width), and no less than its items' min-content widths. Taffy gave a single line its
+  max-content width, so Readest's error page, a flex row centered in a grid, ran off a small screen
+  at both sides. Taffy's 6689 generated fixture tests pass with it, as without.
 - `compute/flexbox`: a definite size in one axis transfers through `aspect-ratio` to the other, as
   `compute/block` does (css-sizing-4): a container stretched to its block parent's width takes its
   height from its ratio. Taffy applied the ratio to the container's `width` and `height` styles
