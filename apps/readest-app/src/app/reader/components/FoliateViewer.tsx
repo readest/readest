@@ -56,6 +56,7 @@ import {
   applyViewportUnits,
   applyFixedlayoutStyles,
   applyImageStyle,
+  applyMainTextMark,
   applyNamespacedAttributes,
   applyLinkHitArea,
   applyScrollbarStyle,
@@ -747,6 +748,7 @@ const FoliateViewer: React.FC<{
       mountWhiteTransparencyFilter(detail.doc);
       mountDarkMonochromeFilter(detail.doc, getThemeCode().fg);
       applyImageStyle(detail.doc, useThemeStore.getState().isDarkMode, bookData?.isFixedLayout);
+      applyMainTextMark(detail.doc);
       applyScrollableStyle(detail.doc);
       applyTableTouchScroll(detail.doc);
       // Read the theme live: `useFoliateEvents` binds this handler once, so the
