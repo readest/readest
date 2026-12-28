@@ -236,9 +236,11 @@ export const getMorePanelBox = (
     const columns = count > 1 && width >= MORE_PANEL_TWO_COLUMNS ? 2 : 1;
     const full = Math.ceil(count / columns) * rowHeight + 2 * MORE_PANEL_PADDING;
     const available = isBeside(side) ? page.bottom - page.top : room[side];
-    // A panel that scrolls ends on half a row, which tells there is more.
-    const rows = Math.floor((available - MORE_PANEL_PADDING) / rowHeight - 0.5) + 0.5;
-    const scrolled = rows > 1 ? MORE_PANEL_PADDING + rows * rowHeight : 0;
+    // A panel that scrolls ends on half a row, which tells there is more, or on
+    // what there is of the second. With no room for the first, the side is out.
+    const rowsOfRoom = (available - MORE_PANEL_PADDING) / rowHeight;
+    const rows = rowsOfRoom < 1.5 ? rowsOfRoom : Math.floor(rowsOfRoom - 0.5) + 0.5;
+    const scrolled = rows >= 1 ? MORE_PANEL_PADDING + rows * rowHeight : 0;
     const height = full <= available ? full : scrolled;
     return { side, width, columns, full, height, shown: height / full };
   };

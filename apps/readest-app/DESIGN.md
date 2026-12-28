@@ -768,8 +768,8 @@ For dictionary lookups, annotation editors, and other anchored overlays. Uses th
 - **A panel opened from a popup** (the selection toolbar's More): 8px past the popup, away
   from the text, when all of it fits there; otherwise on the side that shows most of it,
   over the text included. It never leaves the book's cell, and covers the popup only in a
-  cell too short for a row on either side. Escape, Back and its own button close it before
-  the popup.
+  cell too short for a row on either side. Escape, Back and the button that opened it
+  close it before the popup; a tap outside closes both. Over the popup it hides that button.
 
 #### Sheet (mobile bottom)
 

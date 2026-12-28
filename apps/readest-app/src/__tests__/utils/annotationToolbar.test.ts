@@ -360,6 +360,17 @@ describe('getMorePanelBox', () => {
     });
   });
 
+  test('scrolls past the toolbar where one row fits, and covers it where none does', () => {
+    const toolbar = { left: 40, top: 74 };
+    const book = (bottom: number) => ({ left: 0, top: 0, right: 600, bottom });
+    // 58px below: a row, and the top of the next one.
+    expect(place(toolbar, 'down', 5, book(194))).toMatchObject({ top: 126, height: 58 });
+    // 44px on either side: a row and the panel's top edge. Then a pixel less.
+    const higher = { left: 40, top: 62 };
+    expect(place(higher, 'down', 5, book(168))).toMatchObject({ top: 114, height: 8 + ROW });
+    expect(place({ ...higher, top: 61 }, 'down', 5, book(166))).toMatchObject({ height: 124 });
+  });
+
   test.each([1, 5, 16])('never leaves a short book, and shows a whole row (%i tools)', (count) => {
     for (let bottom = 90; bottom <= 400; bottom += 10) {
       const book = { left: 0, top: 0, right: 600, bottom };
