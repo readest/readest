@@ -196,9 +196,16 @@ end
 
 desc "Submit the uploaded iOS build for App Store review and to TestFlight"
 lane :release_ios do
+  ipa = repo_path("apps/readest-app/src-tauri/gen/apple/build/arm64/Readest.ipa")
   submit_apple_build(
-    { platform: "ios", ipa: repo_path("apps/readest-app/src-tauri/gen/apple/build/arm64/Readest.ipa") },
-    { app_platform: "ios" }
+    { platform: "ios", ipa: ipa },
+    {
+      app_platform: "ios",
+      # Left out, TestFlight distributes the latest iOS upload whatever its version,
+      # and a nightly (scripts/nightly-testflight.sh) would go to the public testers.
+      app_version: FastlaneCore::IpaFileAnalyser.fetch_app_version(ipa),
+      build_number: FastlaneCore::IpaFileAnalyser.fetch_app_build(ipa),
+    }
   )
 end
 

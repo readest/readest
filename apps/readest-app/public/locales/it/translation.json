@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} ora",
   "{{value}} hours": "{{value}} ore",
   "CJK Font": "Font CJK",
+  "Fallback Fonts": "Font di riserva",
+  "Used in this order for missing characters": "Usati in quest'ordine per i caratteri mancanti",
   "Clear Search": "Cancella ricerca",
   "Header & Footer": "Intestazione e piè di pagina",
   "A new version of Readest is available!": "È disponibile una nuova versione di Readest!",
@@ -1776,7 +1778,7 @@
   "Reading aloud": "Lettura ad alta voce",
   "Open Book": "Apri libro",
   "Stop reading aloud": "Interrompi la lettura ad alta voce",
-  "Enter at least two words": "Inserisci almeno due parole",
+  "Enter at least two different words": "Inserisci almeno due parole diverse",
   "Search failed": "Ricerca non riuscita",
   "Search with regex": "Cerca con regex",
   "Words to find near each other": "Parole da trovare vicine tra loro",
@@ -3431,5 +3433,9 @@
   "The audiobook's format can't be played on this device": "Il formato dell'audiolibro non può essere riprodotto su questo dispositivo",
   "{{title}} + {{count}} more_one": "{{title}} + {{count}} altro",
   "{{title}} + {{count}} more_many": "{{title}} + altri {{count}}",
-  "{{title}} + {{count}} more_other": "{{title}} + altri {{count}}"
+  "{{title}} + {{count}} more_other": "{{title}} + altri {{count}}",
+  "Highlights with notes are kept": "Le evidenziazioni con note vengono mantenute",
+  "{{count}} highlights deleted_one": "{{count}} evidenziazione eliminata",
+  "{{count}} highlights deleted_many": "{{count}} evidenziazioni eliminate",
+  "{{count}} highlights deleted_other": "{{count}} evidenziazioni eliminate"
 }

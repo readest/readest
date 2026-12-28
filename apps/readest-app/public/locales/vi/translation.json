@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} giờ",
   "{{value}} hours": "{{value}} giờ",
   "CJK Font": "Phông chữ CJK",
+  "Fallback Fonts": "Phông chữ dự phòng",
+  "Used in this order for missing characters": "Dùng theo thứ tự này cho các ký tự bị thiếu",
   "Clear Search": "Xóa tìm kiếm",
   "Header & Footer": "Đầu trang & Chân trang",
   "A new version of Readest is available!": "Đã có phiên bản mới của Readest!",
@@ -1706,7 +1708,7 @@
   "Reading aloud": "Đang đọc to",
   "Open Book": "Mở sách",
   "Stop reading aloud": "Dừng đọc to",
-  "Enter at least two words": "Nhập ít nhất hai từ",
+  "Enter at least two different words": "Nhập ít nhất hai từ khác nhau",
   "Search failed": "Tìm kiếm thất bại",
   "Search with regex": "Tìm kiếm bằng biểu thức chính quy",
   "Words to find near each other": "Các từ cần tìm ở gần nhau",
@@ -3265,5 +3267,7 @@
   "Playing the audiobook without text highlighting": "Đang phát sách nói mà không tô sáng văn bản",
   "The audiobook's length doesn't match this book's narration": "Thời lượng sách nói không khớp với lời kể của sách này",
   "The audiobook's format can't be played on this device": "Không thể phát định dạng của sách nói trên thiết bị này",
-  "{{title}} + {{count}} more_other": "{{title}} + {{count}} cuốn khác"
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} cuốn khác",
+  "Highlights with notes are kept": "Các đánh dấu có ghi chú được giữ lại",
+  "{{count}} highlights deleted_other": "Đã xóa {{count}} đánh dấu"
 }

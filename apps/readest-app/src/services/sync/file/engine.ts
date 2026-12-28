@@ -1,6 +1,7 @@
 import { Book, BookConfig, BookNote } from '@/types/book';
 import type { ProgressHandler } from '@/utils/transfer';
 import { isAudiobook } from '@/utils/audiobook';
+import { isFirstOpenPage } from '@/utils/positionTime';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
 import { FileHead, FileSyncError, FileSyncProvider } from './provider';
 import { LocalStore } from './localStore';
@@ -1225,6 +1226,8 @@ export class FileSyncEngine {
                       await this.store.saveBookConfig(book, pull.mergedConfig);
                     }
                   } catch (e) {
+                    // It would go over a place there that couldn't be read.
+                    if (!config.location || isFirstOpenPage(config)) throw e;
                     console.warn('file sync: config pull-merge failed', book.hash, e);
                   }
                 }

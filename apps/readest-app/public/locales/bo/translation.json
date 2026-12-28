@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}}ཆུ་ཚོད།",
   "{{value}} hours": "{{value}}ཆུ་ཚོད།",
   "CJK Font": "རྒྱ་ཡིག་གི་ཡིག་གཟུགས།",
+  "Fallback Fonts": "ཚབ་བྱེད་ཡིག་གཟུགས།",
+  "Used in this order for missing characters": "མེད་པའི་ཡིག་འབྲུའི་ཆེད་དུ་གོ་རིམ་འདི་ལྟར་སྤྱོད།",
   "Clear Search": "འཚོལ་བཤེར་བསལ་བ།",
   "Header & Footer": "ཤོག་ངོས་ཀྱི་མགོ་དང་མཇུག",
   "A new version of Readest is available!": "Readest ཐོན་རིམ་གསར་པ་བསྐྱར་བརྗེ་བྱ་རྒྱུ་ཡོད།",
@@ -1700,7 +1702,7 @@
   "Reading aloud": "སྒྲ་ཀློག་བྱེད་བཞིན་པ།",
   "Open Book": "དཔེ་དེབ་ཁ་ཕྱེ་བ།",
   "Stop reading aloud": "སྒྲ་ཀློག་མཚམས་འཇོག",
-  "Enter at least two words": "ཉུང་མཐར་ཚིག་གཉིས་ནང་འཇུག་བྱེད་རོགས།",
+  "Enter at least two different words": "ཉུང་མཐར་ཚིག་མི་འདྲ་བ་གཉིས་ནང་འཇུག་བྱེད་རོགས།",
   "Search failed": "འཚོལ་བཤེར་མ་ཐུབ།",
   "Search with regex": "Regex བེད་སྤྱད་ནས་འཚོལ་བཤེར་བྱེད།",
   "Words to find near each other": "ཕན་ཚུན་ཉེ་སར་འཚོལ་བྱའི་ཚིག་རྣམས།",
@@ -3265,5 +3267,7 @@
   "Playing the audiobook without text highlighting": "ཡི་གེ་གསལ་སྟོན་མེད་པར་སྒྲ་དེབ་གཏོང་བཞིན་པ།",
   "The audiobook's length doesn't match this book's narration": "སྒྲ་དེབ་ཀྱི་རིང་ཚད་དེ་དཔེ་དེབ་འདིའི་ཀློག་སྒྲ་དང་མི་མཐུན།",
   "The audiobook's format can't be played on this device": "སྒྲ་དེབ་ཀྱི་རྣམ་གཞག་འདི་སྒྲིག་ཆས་འདིའི་ཐོག་གཏོང་མི་ཐུབ།",
-  "{{title}} + {{count}} more_other": "{{title}} + གཞན་ {{count}}"
+  "{{title}} + {{count}} more_other": "{{title}} + གཞན་ {{count}}",
+  "Highlights with notes are kept": "ཟིན་བྲིས་ཡོད་པའི་གཙོ་གནད་ཉར་ཡོད།",
+  "{{count}} highlights deleted_other": "གཙོ་གནད་ {{count}} བསུབས་ཟིན།"
 }

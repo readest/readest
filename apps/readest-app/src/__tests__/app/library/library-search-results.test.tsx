@@ -205,6 +205,23 @@ describe('LibrarySearchResults', () => {
     await waitFor(() => expect(loadLibrarySearchHistory()).toContain(query));
   });
 
+  // `alpha ALPHA` has two words, but they count as one when case is ignored.
+  it('asks for different words when Nearby Words has only one (#9804)', async () => {
+    searchMock.mockReturnValue(
+      events([{ type: 'book-error', book, error: 'x', code: 'NEARBY_NEEDS_TWO_WORDS' }]),
+    );
+    render(
+      <LibrarySearchResults
+        appService={{} as never}
+        books={[book]}
+        query='alpha ALPHA'
+        config={{ ...config, mode: 'nearby-words' }}
+        onSelectResult={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText('Enter at least two different words')).toBeTruthy();
+  });
+
   it('labels a capped result set as partial', async () => {
     searchMock.mockReturnValue(
       events([

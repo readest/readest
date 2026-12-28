@@ -198,7 +198,7 @@ describe('suppressNativeSelectionHandles', () => {
   });
 });
 
-describe('Android PDF endpoint handles', () => {
+describe('Android endpoint handles', () => {
   test('an older asynchronous selection cannot replace the released PDF app handles', async () => {
     h.appService = { isAndroidApp: true, isMobile: true };
     h.osPlatform = 'android';
@@ -232,10 +232,12 @@ describe('Android PDF endpoint handles', () => {
     expect(setSelection.mock.calls.at(-1)![0]).toMatchObject({ handlesSuppressed: true });
   });
 
+  // No touch on the WebView's own handles reaches the page, so holding one at
+  // the edge could never turn it (#9768).
   test.each([
     'PDF',
     'EPUB',
-  ])('publishes app handles only for a paginated %s selection', async (format) => {
+  ])('publishes app handles for a paginated %s selection', async (format) => {
     h.appService = { isAndroidApp: true, isMobile: true };
     h.osPlatform = 'android';
     h.format = format;
@@ -258,7 +260,7 @@ describe('Android PDF endpoint handles', () => {
       .filter((value) => typeof value !== 'function');
     expect(published.at(-1)).toMatchObject({
       text: 'a selected phrase',
-      handlesSuppressed: format === 'PDF',
+      handlesSuppressed: true,
     });
   });
 

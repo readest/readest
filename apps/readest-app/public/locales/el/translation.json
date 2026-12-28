@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} ώρα",
   "{{value}} hours": "{{value}} ώρες",
   "CJK Font": "Γραμματοσειρά CJK",
+  "Fallback Fonts": "Εφεδρικές γραμματοσειρές",
+  "Used in this order for missing characters": "Χρησιμοποιούνται με αυτή τη σειρά για χαρακτήρες που λείπουν",
   "Clear Search": "Καθαρισμός αναζήτησης",
   "Header & Footer": "Κεφαλίδα & Υποσέλιδο",
   "A new version of Readest is available!": "Μια νέα έκδοση του Readest είναι διαθέσιμη!",
@@ -1741,7 +1743,7 @@
   "Reading aloud": "Ανάγνωση σε εξέλιξη",
   "Open Book": "Άνοιγμα βιβλίου",
   "Stop reading aloud": "Διακοπή ανάγνωσης",
-  "Enter at least two words": "Εισαγάγετε τουλάχιστον δύο λέξεις",
+  "Enter at least two different words": "Εισαγάγετε τουλάχιστον δύο διαφορετικές λέξεις",
   "Search failed": "Η αναζήτηση απέτυχε",
   "Search with regex": "Αναζήτηση με regex",
   "Words to find near each other": "Λέξεις που πρέπει να βρίσκονται κοντά η μία στην άλλη",
@@ -3348,5 +3350,8 @@
   "The audiobook's length doesn't match this book's narration": "Η διάρκεια του ηχητικού βιβλίου δεν ταιριάζει με την αφήγηση αυτού του βιβλίου",
   "The audiobook's format can't be played on this device": "Η μορφή του ηχητικού βιβλίου δεν μπορεί να αναπαραχθεί σε αυτήν τη συσκευή",
   "{{title}} + {{count}} more_one": "{{title}} + {{count}} ακόμη",
-  "{{title}} + {{count}} more_other": "{{title}} + {{count}} ακόμη"
+  "{{title}} + {{count}} more_other": "{{title}} + {{count}} ακόμη",
+  "Highlights with notes are kept": "Οι επισημάνσεις με σημειώσεις διατηρούνται",
+  "{{count}} highlights deleted_one": "Διαγράφηκε {{count}} επισήμανση",
+  "{{count}} highlights deleted_other": "Διαγράφηκαν {{count}} επισημάνσεις"
 }

@@ -21,6 +21,7 @@ const appService = vi.hoisted(() => ({
   saveLibraryBooks: vi.fn(async () => {}),
   generateCoverImageUrl: vi.fn(async () => 'blob:cover'),
   downloadBookCovers: vi.fn(async (_books: Book[]) => {}),
+  deleteFile: vi.fn(async (_path: string, _base: string) => {}),
 }));
 
 // Rasterizing the generated SVG needs a real canvas, so the cover writer itself
@@ -74,6 +75,7 @@ vi.mock('@/services/rss/feedBook', () => ({ ensureFeedBookCover }));
 const { useBooksSync } = await import('@/app/library/hooks/useBooksSync');
 const { useLibraryStore } = await import('@/store/libraryStore');
 const { buildFeedBookUrl } = await import('@/services/rss/feedBookUrl');
+const { markBookDeleted } = await import('@/utils/book');
 
 const FEED_URL = 'https://www.saastr.com/feed/';
 
@@ -93,6 +95,7 @@ const makeFeedBook = (over: Partial<Book> = {}): Book =>
     url: buildFeedBookUrl(FEED_URL),
     metadata: { title: 'SaaStr', author: '', language: '', feedUrl: FEED_URL },
     uploadedAt: null,
+    deletedAt: null,
     ...over,
   });
 
@@ -172,6 +175,40 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     expect(feed?.coverUpdatedAt).toBe(local?.coverUpdatedAt ?? null);
   });
 
+  it('drops the old custom cover of a feed purged on another device (#9348)', async () => {
+    const custom = { coverHash: 'custom', coverUpdatedAt: 1500, coverDownloadedAt: 1500 };
+    useLibraryStore.getState().setLibrary([makeFeedBook(custom)]);
+    useLibraryStore.setState({ libraryLoaded: true });
+    const cleared = { coverHash: null, coverUpdatedAt: 2000, updatedAt: 2000 };
+    syncState.syncedBooks = [makeFeedBook({ ...cleared, deletedAt: 2000 })];
+    const { rerender } = renderHook(() => useBooksSync());
+    await waitFor(() =>
+      expect(appService.deleteFile.mock.calls).toEqual([['feed-1/cover.png', 'Books']]),
+    );
+    expect(ensureFeedBookCover).not.toHaveBeenCalled();
+
+    // Subscribed to again there.
+    syncState.syncedBooks = [makeFeedBook({ ...cleared, updatedAt: 3000 })];
+    rerender();
+    await waitFor(() =>
+      expect(useLibraryStore.getState().library[0]).toMatchObject({
+        deletedAt: null,
+        coverHash: null,
+        coverImageUrl: 'blob:feed-cover',
+      }),
+    );
+  });
+
+  it('keeps the custom cover of a feed deleted without a purge', async () => {
+    const custom = { coverHash: 'custom', coverUpdatedAt: 1500, coverDownloadedAt: 1500 };
+    useLibraryStore.getState().setLibrary([makeFeedBook(custom)]);
+    useLibraryStore.setState({ libraryLoaded: true });
+    syncState.syncedBooks = [makeFeedBook({ ...custom, updatedAt: 2000, deletedAt: 2000 })];
+    renderHook(() => useBooksSync());
+    await waitFor(() => expect(useLibraryStore.getState().library[0]?.deletedAt).toBe(2000));
+    expect(appService.deleteFile).not.toHaveBeenCalled();
+  });
+
   it('leaves ordinary books on the cloud cover path', async () => {
     useLibraryStore.getState().setLibrary([]);
     useLibraryStore.setState({ libraryLoaded: true });
@@ -209,5 +246,20 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     expect(pushed?.coverHash).toBeUndefined();
     expect(pushed?.coverUpdatedAt).toBeUndefined();
     expect(feed.coverHash).toBe('local');
+  });
+
+  it('pushes the cover a purge cleared (#9348)', async () => {
+    const feed = makeFeedBook({ coverHash: 'custom', coverUpdatedAt: 1000, coverDownloadedAt: 1 });
+    markBookDeleted(feed, 2000, true);
+    useLibraryStore.getState().setLibrary([feed]);
+    useLibraryStore.setState({ libraryLoaded: true });
+
+    const { result } = renderHook(() => useBooksSync());
+    await result.current.pushLibrary();
+
+    const pushed = syncState.syncBooks.mock.calls
+      .flatMap((call) => (call[0] ?? []) as Book[])
+      .find((book) => book.hash === feed.hash);
+    expect(pushed).toMatchObject({ coverHash: null, coverUpdatedAt: 2000 });
   });
 });

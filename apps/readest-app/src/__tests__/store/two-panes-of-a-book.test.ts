@@ -255,4 +255,13 @@ describe('two panes of a book', () => {
     await vi.waitFor(() => expect(viewOf(FIRST)).toBeTruthy());
     expect(useReaderStore.getState().getViewState(FIRST)!.isPrimary).toBe(true);
   });
+
+  // A feed that got an article between the others (#9348).
+  test('the second keeps its look when it shares what the first read again', async () => {
+    await saveViewSettings(envConfig, SECOND, 'defaultFontSize', 30);
+    const { initViewState } = useReaderStore.getState();
+    await initViewState(envConfig, 'rain', FIRST, true, true);
+    await initViewState(envConfig, 'rain', SECOND, false);
+    expect([FIRST, SECOND].map((key) => viewOf(key).defaultFontSize)).toEqual([16, 30]);
+  });
 });

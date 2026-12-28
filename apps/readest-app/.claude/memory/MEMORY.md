@@ -16,7 +16,7 @@ Index only — one line per memory. Detail lives in the topic files; do not rest
 - [CodeRabbit loop cap on big PRs](feedback-coderabbit-review-loop-cap.md) one round per pass
 - [CodeRabbit skips src-tauri/gen PRs](coderabbit-skips-src-tauri-gen.md) merge on green CI
 - [Show email drafts before sending](feedback-show-email-draft-before-sending.md) · [Support sign-off](private-support-email-signoff.md) · [Change a user's login email](private-support-change-account-email-recipe.md) · [Gmail link bounces to inbox: decode msg id](gmail-link-msg-id-decode.md)
-- [Owner runs the web deploy](feedback-owner-runs-web-deploy.md) merge and report; no `pnpm deploy`
+- [Owner runs the web deploy](feedback-owner-runs-web-deploy.md) merge and report; no `pnpm deploy` · [gstack lives only in ~/.claude/skills/gstack](feedback_gstack_upgrade.md) since 12-28; no ship link
 - [Reply Desk artifact](reply-desk-artifact.md) loops' approval page · [Bounded waits only](feedback-bounded-waits.md) cap shells at 2 min
 - [git stash is shared across worktrees](feedback-stash-shared-across-worktrees.md) · [Submodule deinit in a worktree hits main](worktree-submodule-deinit-shared-config.md) worktree:rm too · [Never pkill Chrome helpers](feedback-never-pkill-chrome-helpers.md)
 - [test:rust transfer_file fails behind the shell proxy](test-rust-transfer-file-proxy-env.md) unset http_proxy
@@ -79,6 +79,8 @@ Index only — one line per memory. Detail lives in the topic files; do not rest
 - [Supabase egress 2026-12](private-supabase-egress-2026-12.md) causes + fixes, all deployed by 12-08
 
 ## Build, Testing & CI
+- [Nightly TestFlight build](private-testflight-nightly-launchd.md) launchd 06:00 on the MacBook; bump NEXT_READEST_VERSION after a release
+- [Developer ID cert expires 2027-02-01](private-developer-id-cert-expiry-2027-02-01.md) CI Mac builds; renewal DEFERRED, raise in January
 - [Ink sync reply drops strokes](ink-sync-reply-drops-strokes.md) · [Handwriting/drawing #6674](handwriting-ink-6674.md) MERGED · [BOOX pen SDK build gotchas](boox-pen-sdk-build-gotchas.md)
 - [Sim build when no runtime matches the SDK](ios-sim-build-without-matching-runtime.md) sign ad-hoc
 - [Sim ATS/TLS repro recipe](ios-sim-ats-tls-repro-recipe.md) *.localhost beats TUN fake-IP

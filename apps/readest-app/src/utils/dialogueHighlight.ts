@@ -1,6 +1,6 @@
 import { BookNote, BookSearchMatch, BookSearchResult, ViewSettings } from '@/types/book';
 import type { FoliateView } from '@/types/view';
-import { getIndexFromCfi } from '@/utils/cfi';
+import { getSectionIndex } from '@/utils/cfi';
 
 export const DIALOGUE_SPAN_CLASS = 'readest-dialogue';
 export const DIALOGUE_BLOCK_CLASS = 'readest-dialogue-block';
@@ -293,11 +293,11 @@ export const refreshViewDialogueHighlight = (
           note.type === 'annotation' &&
           note.style &&
           !note.deletedAt &&
-          getIndexFromCfi(note.cfi) === index,
+          getSectionIndex(view.book, note.cfi) === index,
       )
       .forEach((note) => view.addAnnotation(note));
     searchCfis
-      .filter((cfi) => getIndexFromCfi(cfi) === index)
+      .filter((cfi) => getSectionIndex(view.book, cfi) === index)
       .forEach((cfi) =>
         view.addAnnotation({ value: SEARCH_PREFIX + cfi } as BookNote & { value: string }),
       );

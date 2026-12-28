@@ -83,4 +83,37 @@ describe('Android e-ink monochrome launcher icon', () => {
     expect(colors.length).toBeGreaterThan(0);
     expect(new Set(colors)).toEqual(new Set(['#171717', '#FFFFFF']));
   });
+
+  // Launchers that frame app icons (BOOX) draw the vector edge to edge.
+  it('leaves an even margin around the book', () => {
+    const root = parseXml(drawingPath).documentElement;
+    const num = (el: Element, name: string, fallback = 0) =>
+      Number(el.getAttribute(`android:${name}`) ?? fallback);
+    const size = num(root, 'viewportWidth');
+    const spans = { X: [] as number[], Y: [] as number[] };
+    for (const path of root.getElementsByTagName('path')) {
+      const place = (value: number, axis: 'X' | 'Y') => {
+        const group = path.parentElement!;
+        const pivot = num(group, `pivot${axis}`);
+        const scale = num(group, `scale${axis}`, 1);
+        const half = (num(path, 'strokeWidth') / 2) * scale;
+        const at = (value - pivot) * scale + pivot + num(group, `translate${axis}`);
+        spans[axis].push(at - half, at + half);
+      };
+      for (const [, command, args] of path
+        .getAttribute('android:pathData')!
+        .matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
+        expect('MLCHVZ').toContain(command);
+        (args!.match(/-?[\d.]+/g) ?? []).map(Number).forEach((value, i) => {
+          place(value, command === 'V' || (command !== 'H' && i % 2 === 1) ? 'Y' : 'X');
+        });
+      }
+    }
+    for (const axis of ['X', 'Y'] as const) {
+      const before = Math.min(...spans[axis]) / size;
+      const after = 1 - Math.max(...spans[axis]) / size;
+      expect(Math.min(before, after), `smallest ${axis} margin`).toBeGreaterThan(0.1);
+      expect(Math.abs(before - after), `${axis} margin difference`).toBeLessThan(0.02);
+    }
+  });
 });

@@ -174,6 +174,56 @@ fn a_fling_on_a_frame_that_cannot_scroll_carries_the_scroller_around_it_on() {
     }
 }
 
+// The glide goes on after the last event of the finger. A list that draws the rows its scroller last
+// reported (react-virtuoso, Readest's library) stayed blank where it ended, until the next touch.
+#[test]
+fn a_glide_tells_the_page_where_it_takes_the_scroller() {
+    let html = "<!DOCTYPE html><html><body style='margin: 0'>\
+        <div id='s' style='width: 200px; height: 300px; overflow: auto'>\
+        <div style='height: 50000px'></div></div></body></html>";
+    let config = DocumentConfig {
+        viewport: Some(Viewport::new(400, 500, 1.0, ColorScheme::Light)),
+        ..DocumentConfig::default()
+    };
+    let mut doc = QjsDocument::from_html(html, config);
+    doc.inner_mut().resolve(0.0);
+    doc.eval(
+        "const s = document.getElementById('s'); let [told, events] = [0, 0];
+        s.addEventListener('scroll', () => { told = s.scrollTop; events++; });
+        globalThis.told = () => told; globalThis.at = () => s.scrollTop; globalThis.events = () => events;",
+        "test",
+    );
+    let get = |doc: &mut QjsDocument, name| doc.call_global(name, ()).unwrap();
+    // A turn of the app's loop.
+    let frame = |doc: &mut QjsDocument| {
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        doc.run_due_timers();
+        doc.inner_mut().resolve(0.0);
+        doc.call_global("__blitzAfterLayout", ());
+        doc.run_jobs();
+    };
+    doc.handle_ui_event(finger(100.0, 250.0, Phase::Down));
+    for i in 1..=5 {
+        std::thread::sleep(std::time::Duration::from_millis(8));
+        doc.handle_ui_event(finger(100.0, 250.0 - 30.0 * i as f32, Phase::Move));
+    }
+    doc.handle_ui_event(finger(100.0, 100.0, Phase::Up));
+    let lifted = get(&mut doc, "at");
+    while doc.inner().is_animating() {
+        frame(&mut doc);
+    }
+    frame(&mut doc);
+    let end = get(&mut doc, "at");
+    assert!(end > lifted + 100.0, "{lifted} then {end}");
+    assert_eq!(get(&mut doc, "told"), end);
+    // At rest, there is nothing to tell.
+    let events = get(&mut doc, "events");
+    frame(&mut doc);
+    frame(&mut doc);
+    assert_eq!(get(&mut doc, "events"), events);
+    assert_eq!(doc.take_js_errors(), Vec::<String>::new());
+}
+
 /// Puts a finger on a plain box, moves it `d` px right in 5 steps and lifts it: how many
 /// `touchmove` events the page saw, and whether it clicked.
 fn drag_on_box(d: f32) -> (usize, bool) {

@@ -219,6 +219,8 @@
   "{{value}} hour": "{{value}} godzina",
   "{{value}} hours": "{{value}} godziny",
   "CJK Font": "Czcionka CJK",
+  "Fallback Fonts": "Czcionki zapasowe",
+  "Used in this order for missing characters": "Używane w tej kolejności dla brakujących znaków",
   "Clear Search": "Wyczyść wyszukiwanie",
   "Header & Footer": "Nagłówek i stopka",
   "A new version of Readest is available!": "Nowa wersja Readest jest dostępna!",
@@ -1811,7 +1813,7 @@
   "Reading aloud": "Czytanie na głos",
   "Open Book": "Otwórz książkę",
   "Stop reading aloud": "Zatrzymaj czytanie na głos",
-  "Enter at least two words": "Wpisz co najmniej dwa słowa",
+  "Enter at least two different words": "Wpisz co najmniej dwa różne słowa",
   "Search failed": "Wyszukiwanie nie powiodło się",
   "Search with regex": "Szukaj z użyciem wyrażenia regularnego",
   "Words to find near each other": "Słowa do znalezienia blisko siebie",
@@ -3514,5 +3516,10 @@
   "{{title}} + {{count}} more_one": "{{title}} + jeszcze {{count}}",
   "{{title}} + {{count}} more_few": "{{title}} + jeszcze {{count}}",
   "{{title}} + {{count}} more_many": "{{title}} + jeszcze {{count}}",
-  "{{title}} + {{count}} more_other": "{{title}} + jeszcze {{count}}"
+  "{{title}} + {{count}} more_other": "{{title}} + jeszcze {{count}}",
+  "Highlights with notes are kept": "Zaznaczenia z notatkami zostają zachowane",
+  "{{count}} highlights deleted_one": "Usunięto {{count}} zaznaczenie",
+  "{{count}} highlights deleted_few": "Usunięto {{count}} zaznaczenia",
+  "{{count}} highlights deleted_many": "Usunięto {{count}} zaznaczeń",
+  "{{count}} highlights deleted_other": "Usunięto {{count}} zaznaczenia"
 }

@@ -929,6 +929,8 @@
   "Minimum Font Size": "Najmanjša velikost pisave",
   "Font Weight": "Debelina pisave",
   "CJK Font": "CJK pisava",
+  "Fallback Fonts": "Nadomestne pisave",
+  "Used in this order for missing characters": "Uporabljene v tem vrstnem redu za manjkajoče znake",
   "Monospace Font": "Pisava s fiksno širino",
   "Source and Translated": "Izvirnik in prevod",
   "Translated Only": "Samo prevod",
@@ -1811,7 +1813,7 @@
   "Reading aloud": "Branje na glas",
   "Open Book": "Odpri knjigo",
   "Stop reading aloud": "Ustavi branje na glas",
-  "Enter at least two words": "Vnesite vsaj dve besedi",
+  "Enter at least two different words": "Vnesite vsaj dve različni besedi",
   "Search failed": "Iskanje ni uspelo",
   "Search with regex": "Iskanje z regularnim izrazom",
   "Words to find near each other": "Besede, ki naj bodo blizu skupaj",
@@ -3514,5 +3516,10 @@
   "{{title}} + {{count}} more_one": "{{title}} + še {{count}}",
   "{{title}} + {{count}} more_two": "{{title}} + še {{count}}",
   "{{title}} + {{count}} more_few": "{{title}} + še {{count}}",
-  "{{title}} + {{count}} more_other": "{{title}} + še {{count}}"
+  "{{title}} + {{count}} more_other": "{{title}} + še {{count}}",
+  "Highlights with notes are kept": "Označbe z opombami se ohranijo",
+  "{{count}} highlights deleted_one": "Izbrisana {{count}} označba",
+  "{{count}} highlights deleted_two": "Izbrisani {{count}} označbi",
+  "{{count}} highlights deleted_few": "Izbrisane {{count}} označbe",
+  "{{count}} highlights deleted_other": "Izbrisanih {{count}} označb"
 }

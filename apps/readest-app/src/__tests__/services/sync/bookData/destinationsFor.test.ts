@@ -73,6 +73,14 @@ describe('getBookDataDestinations', () => {
     expect(await ids()).toEqual(['readest', 'webdav']);
   });
 
+  test('adds Readest Cloud for the articles of a feed, which is never uploaded (#9348)', async () => {
+    gateMock.mockReturnValue({ readest: true, backends: [], paused: false });
+    setSettings({ readestCloud: { enabled: true } } as Partial<SystemSettings>);
+    setBook({ uploadedAt: null });
+    const destinations = await getBookDataDestinations(appService, 'h', true);
+    expect(destinations.map((d) => d.id)).toEqual(['readest']);
+  });
+
   test('skips Readest Cloud for a book that is not uploaded', async () => {
     gateMock.mockReturnValue({ readest: true, backends: [], paused: false });
     setSettings({ readestCloud: { enabled: true } } as Partial<SystemSettings>);

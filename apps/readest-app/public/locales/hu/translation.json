@@ -957,6 +957,8 @@
   "Minimum Font Size": "Minimális betűméret",
   "Font Weight": "Betűvastagság",
   "CJK Font": "CJK betűtípus",
+  "Fallback Fonts": "Tartalék betűtípusok",
+  "Used in this order for missing characters": "Ebben a sorrendben használja a hiányzó karakterekhez",
   "Monospace Font": "Rögzített szélességű betűtípus",
   "Source and Translated": "Forrás és fordítás",
   "Translated Only": "Csak fordítás",
@@ -1741,7 +1743,7 @@
   "Reading aloud": "Felolvasás folyamatban",
   "Open Book": "Könyv megnyitása",
   "Stop reading aloud": "Felolvasás leállítása",
-  "Enter at least two words": "Adjon meg legalább két szót",
+  "Enter at least two different words": "Adjon meg legalább két különböző szót",
   "Search failed": "A keresés sikertelen",
   "Search with regex": "Keresés regexszel",
   "Words to find near each other": "Egymáshoz közel keresendő szavak",
@@ -3348,5 +3350,8 @@
   "The audiobook's length doesn't match this book's narration": "A hangoskönyv hossza nem egyezik a könyv narrációjával",
   "The audiobook's format can't be played on this device": "A hangoskönyv formátuma nem játszható le ezen az eszközön",
   "{{title}} + {{count}} more_one": "{{title}} + még {{count}}",
-  "{{title}} + {{count}} more_other": "{{title}} + még {{count}}"
+  "{{title}} + {{count}} more_other": "{{title}} + még {{count}}",
+  "Highlights with notes are kept": "A jegyzettel ellátott kiemelések megmaradnak",
+  "{{count}} highlights deleted_one": "{{count}} kiemelés törölve",
+  "{{count}} highlights deleted_other": "{{count}} kiemelés törölve"
 }

@@ -18,7 +18,7 @@ import {
   ParagraphPresentation,
 } from '@/utils/paragraphPresentation';
 import { getTextSubRange, rangeTextExcludingInert } from '@/services/tts/wordHighlight';
-import { getIndexFromCfi } from '@/utils/cfi';
+import { getSectionIndex } from '@/utils/cfi';
 import { isRangeLike } from '@/utils/range';
 import { getHighlightColorHex } from '../../utils/annotatorUtil';
 import { getBaseFontFamily } from '@/utils/style';
@@ -656,7 +656,7 @@ const ParagraphOverlay: React.FC<ParagraphOverlayProps> = ({
     const groups = new Map<string, { css: string; ranges: Range[] }>();
     for (const note of booknotes) {
       if (note.type !== 'annotation' || note.deletedAt || !note.style || !note.color) continue;
-      if (getIndexFromCfi(note.cfi) !== index) continue;
+      if (getSectionIndex(view?.book, note.cfi) !== index) continue;
       const offsets: { start: number; end: number }[] = [];
       try {
         const anchor = view.resolveCFI(note.cfi)?.anchor(doc);
