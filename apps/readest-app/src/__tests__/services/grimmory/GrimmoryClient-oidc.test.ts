@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   fetch: vi.fn(),
   open: vi.fn(),
   keychain: new Map<string, string>(),
+  deviceBound: [] as (boolean | undefined)[],
 }));
 vi.mock('@tauri-apps/plugin-http', () => ({ fetch: h.fetch }));
 vi.mock('@tauri-apps/plugin-os', () => ({ type: () => 'linux' }));
@@ -17,8 +18,9 @@ vi.mock('@/services/sync/providers/oauth/oauthDesktop', () => ({
 }));
 vi.mock('@/utils/bridge', () => ({
   getSecureItem: async ({ key }: { key: string }) => ({ value: h.keychain.get(key) }),
-  setSecureItem: async ({ key, value }: { key: string; value: string }) => {
-    h.keychain.set(key, value);
+  setSecureItem: async (item: { key: string; value: string; deviceBound?: boolean }) => {
+    h.keychain.set(item.key, item.value);
+    h.deviceBound.push(item.deviceBound);
     return { success: true };
   },
   clearSecureItem: async ({ key }: { key: string }) => {
@@ -239,6 +241,19 @@ describe('a session signed in to with OIDC', () => {
       accessToken: 'access-2',
       refreshToken: 'refresh-2',
     });
+  });
+
+  // On iOS, anything else can't be read or saved while the phone is locked,
+  // and moves to a new phone, where the refresh token would be used twice.
+  it('is stored for this device only', async () => {
+    h.deviceBound.length = 0;
+    await saveGrimmorySession({
+      account: 'https://books.example.com|alice',
+      accessToken: 'access-1',
+      refreshToken: 'refresh-1',
+      expiresAt: 0,
+    });
+    expect(h.deviceBound).toEqual([true]);
   });
 
   it('renews one the server refuses, once for all the requests under way', async () => {

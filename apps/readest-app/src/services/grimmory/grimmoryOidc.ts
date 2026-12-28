@@ -80,6 +80,8 @@ export const saveGrimmorySession = async (session: GrimmorySession): Promise<voi
   const { success, error } = await setSecureItem({
     key: SESSION_KEY,
     value: JSON.stringify(session),
+    // iOS: also saved while the phone is locked, and never moved to another one.
+    deviceBound: true,
   });
   if (!success) throw new Error(error);
 };
