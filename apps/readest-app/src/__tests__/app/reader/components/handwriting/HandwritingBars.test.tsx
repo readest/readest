@@ -13,7 +13,7 @@ import {
 import QuickActionMenu from '@/app/reader/components/annotator/QuickActionMenu';
 import { HANDWRITING_COLORS, MARKER_COLORS } from '@/services/handwriting/model';
 
-const h = vi.hoisted(() => ({ scrolled: false, dispatch: vi.fn() }));
+const h = vi.hoisted(() => ({ scrolled: false, dispatch: vi.fn(), look: { isEink: false } }));
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string, params?: Record<string, string>) =>
@@ -28,13 +28,14 @@ vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({ getViewSettings: () => ({ scrolled: h.scrolled }) }),
 }));
 vi.mock('@/store/settingsStore', () => ({
-  useSettingsStore: () => ({ settings: { globalViewSettings: { isEink: false } } }),
+  useSettingsStore: () => ({ settings: { globalViewSettings: h.look } }),
 }));
 
 afterEach(() => {
   cleanup();
   h.dispatch.mockClear();
   h.scrolled = false;
+  h.look = { isEink: false };
 });
 
 describe('Draw in the instant annotation tools', () => {
@@ -96,6 +97,17 @@ describe('drawing tools', () => {
     expect(widths.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
     fireEvent.click(widths[2]!);
     expect(props.onSelectWidth).toHaveBeenCalledWith(0.012);
+  });
+
+  it.each([
+    ['black and white e-ink, which has no colors', { isEink: true, isColorEink: false }, 0, 1],
+    ['color e-ink', { isEink: true, isColorEink: true }, 3, 2],
+    ['a screen', { isEink: false, isColorEink: false }, 3, 2],
+  ])('has one line between each two groups on %s', (_on, look, colors, lines) => {
+    h.look = look;
+    render(<HandwritingTools {...toolProps()} />);
+    expect(screen.queryAllByRole('button', { name: 'Ink Color' })).toHaveLength(colors);
+    expect(screen.getByRole('toolbar').querySelectorAll(':scope > span')).toHaveLength(lines);
   });
 
   it('keeps the color in use at hand, whichever it is', () => {
