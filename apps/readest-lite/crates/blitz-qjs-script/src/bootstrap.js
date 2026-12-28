@@ -1743,7 +1743,7 @@
       this.setAttribute('value', v);
     }
     get valueAsNumber() {
-      return ['range', 'number'].includes(this.type) ? parseFloat(this.value) : NaN;
+      return ['range', 'number'].includes(this.type) ? Number(this.value || NaN) : NaN;
     }
     // The field's selection, in UTF-16 units of its text; Blitz's editor holds it.
     get selectionStart() {

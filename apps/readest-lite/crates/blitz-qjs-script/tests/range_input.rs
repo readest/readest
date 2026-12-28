@@ -107,13 +107,14 @@ fn a_field_gives_its_value_as_a_number() {
          <input id='r' type='range' min='0' max='3' step='0.1' value='1.4'>
          <input id='n' type='number' value='12'>
          <input id='e' type='number'>
+         <input id='m' type='number' value='12px'>
          <input id='t' type='text' value='5'>
          </body></html>",
         DocumentConfig::default(),
     );
     doc.eval(
         "const of = (id) => document.getElementById(id).valueAsNumber;
-         console.log([of('r'), of('n'), of('e'), of('t')].map((v) => typeof v + ' ' + v).join(', '));
+         console.log([of('r'), of('n'), of('e'), of('m'), of('t')].map((v) => typeof v + ' ' + v).join(', '));
          document.getElementById('r').value = '2';
          console.log(of('r'));",
         "test",
@@ -121,6 +122,9 @@ fn a_field_gives_its_value_as_a_number() {
     assert_eq!(doc.take_js_errors(), Vec::<String>::new());
     assert_eq!(
         doc.take_messages(),
-        ["log: number 1.4, number 12, number NaN, number NaN", "log: 2"]
+        [
+            "log: number 1.4, number 12, number NaN, number NaN, number NaN",
+            "log: 2"
+        ]
     );
 }
