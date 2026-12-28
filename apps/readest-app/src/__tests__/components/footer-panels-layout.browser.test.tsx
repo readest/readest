@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { page, userEvent } from 'vitest/browser';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import AppearancePanel from '@/app/reader/components/AppearancePanel';
 import { ColorPanel } from '@/app/reader/components/footerbar/ColorPanel';
 import { FontLayoutPanel } from '@/app/reader/components/footerbar/FontLayoutPanel';
 import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
@@ -85,14 +86,23 @@ it('does not scroll the Font & Layout panel of a phone', async () => {
   expect(element.scrollHeight).toBe(element.clientHeight);
 });
 
-it('shows where the keyboard is on the font list', async () => {
+const focusFontList = () => {
+  const fonts = screen.getByRole('combobox', { name: 'Font' });
+  // Focus from a script counts as focus by keyboard, as in WebKit after a font is picked.
+  fonts.focus();
+  expect(fonts.matches(':focus-visible')).toBe(true);
+  return getComputedStyle(fonts.parentElement!.parentElement!).boxShadow;
+};
+
+it('draws no focus ring around the font row of the phone', async () => {
   await page.viewport(390, 844);
   render(footer(fontPanel()));
-  const row = screen.getByRole('combobox', { name: 'Font' }).parentElement!.parentElement!;
-  const before = getComputedStyle(row).boxShadow;
-  await userEvent.tab();
-  expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Font' }));
-  expect(getComputedStyle(row).boxShadow).not.toBe(before);
+  expect(focusFontList()).toBe('none');
+});
+
+it('shows where the keyboard is on the font list of the Appearance menu', () => {
+  render(<AppearancePanel bookKey='book-1' onClose={() => {}} />);
+  expect(focusFontList()).not.toBe('none');
 });
 
 const FooterBarWithKeys = ({ children }: { children: React.ReactNode }) => {
