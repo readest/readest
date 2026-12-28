@@ -1418,6 +1418,26 @@ describe('useCapturedTurn scroll-lock gate', () => {
     expect(h.controller.beginDrag).toHaveBeenCalledWith(true, false, 'curl');
   });
 
+  test('tells the turn where down the page the finger took it', () => {
+    const cell = document.createElement('div');
+    cell.id = 'gridcell-book-1';
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 500));
+    document.body.appendChild(cell);
+    renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
+
+    const touchStart = { screenX: 150, screenY: 450 };
+    for (const [phase, deltaX, deltaT] of [
+      ['start', 0, 0],
+      ['move', -3, 16],
+      ['move', -6, 32],
+      ['move', -60, 48],
+    ] as const) {
+      dispatchTouchInterceptors('book-1', { ...detail(phase, deltaX, 0, deltaT, 150), touchStart });
+    }
+
+    expect(h.controller.moveDrag).toHaveBeenLastCalledWith(60 / 300, 0.5, 0.7);
+  });
+
   test('starts a claimed Slide flat and follows only post-claim finger travel', () => {
     h.viewSettings.pageTurnStyle = 'slide';
     const cell = document.createElement('div');
@@ -1431,10 +1451,10 @@ describe('useCapturedTurn scroll-lock gate', () => {
     dispatchTouchInterceptors('book-1', detail('move', -6, 0, 32, 150));
 
     expect(h.controller.beginDrag).toHaveBeenCalledWith(true, false, 'slide');
-    expect(h.controller.moveDrag).toHaveBeenLastCalledWith(0, 0.5);
+    expect(h.controller.moveDrag).toHaveBeenLastCalledWith(0, 0.5, expect.any(Number));
 
     dispatchTouchInterceptors('book-1', detail('move', -36, 0, 48, 150));
-    expect(h.controller.moveDrag).toHaveBeenLastCalledWith(30 / 300, 0.5);
+    expect(h.controller.moveDrag).toHaveBeenLastCalledWith(30 / 300, 0.5, expect.any(Number));
   });
 
   test('keeps a short Slide flick visually flat at claim but uses its full release intent', () => {
@@ -1449,7 +1469,7 @@ describe('useCapturedTurn scroll-lock gate', () => {
     expect(dispatchTouchInterceptors('book-1', detail('move', -30, 0, 16, 150))).toBe(true);
 
     expect(h.controller.beginDrag).toHaveBeenCalledWith(true, false, 'slide');
-    expect(h.controller.moveDrag).toHaveBeenLastCalledWith(0, 0.5);
+    expect(h.controller.moveDrag).toHaveBeenLastCalledWith(0, 0.5, expect.any(Number));
 
     expect(dispatchTouchInterceptors('book-1', detail('end', -30, 0, 16, 150))).toBe(true);
     expect(h.controller.endDrag).toHaveBeenCalledWith(true, expect.any(Number));
@@ -1550,7 +1570,11 @@ describe('useCapturedTurn scroll-lock gate', () => {
       await Promise.resolve();
     });
 
-    expect(h.controller.moveDrag).toHaveBeenLastCalledWith(15 / window.innerWidth, 0.5);
+    expect(h.controller.moveDrag).toHaveBeenLastCalledWith(
+      15 / window.innerWidth,
+      0.5,
+      expect.any(Number),
+    );
   });
 
   test('preserves total travel when horizontal intent is recognized later', async () => {
@@ -1567,6 +1591,7 @@ describe('useCapturedTurn scroll-lock gate', () => {
 
     expect(h.controller.moveDrag).toHaveBeenLastCalledWith(
       100 / window.innerWidth,
+      expect.any(Number),
       expect.any(Number),
     );
   });
@@ -2396,6 +2421,7 @@ describe('useCapturedTurn on a zoomed fixed-layout page', () => {
       expect(h.controller.moveDrag).toHaveBeenLastCalledWith(
         90 / window.innerWidth,
         0.5 + 40 / window.innerHeight,
+        expect.any(Number),
       );
     });
 
@@ -2403,7 +2429,11 @@ describe('useCapturedTurn on a zoomed fixed-layout page', () => {
       await start();
       await nativeTouch('touchend', -900, 900, 1400);
       await act(async () => vi.advanceTimersByTimeAsync(250));
-      expect(h.controller.moveDrag).toHaveBeenLastCalledWith(640 / window.innerWidth, 0.5);
+      expect(h.controller.moveDrag).toHaveBeenLastCalledWith(
+        640 / window.innerWidth,
+        0.5,
+        expect.any(Number),
+      );
       expect(h.controller.endDrag).toHaveBeenCalledExactlyOnceWith(true, expect.any(Number));
     });
 
@@ -2413,7 +2443,7 @@ describe('useCapturedTurn on a zoomed fixed-layout page', () => {
       await nativeTouch('touchmove', -900, 900, 1400);
       await nativeTouch('touchend', 1170, 900, 1600);
       await act(async () => vi.advanceTimersByTimeAsync(250));
-      expect(h.controller.moveDrag).toHaveBeenLastCalledWith(0, 0.5);
+      expect(h.controller.moveDrag).toHaveBeenLastCalledWith(0, 0.5, expect.any(Number));
       expect(h.controller.endDrag).toHaveBeenCalledExactlyOnceWith(false, expect.any(Number));
     });
 
@@ -2451,7 +2481,11 @@ describe('useCapturedTurn on a zoomed fixed-layout page', () => {
       await nativeTouch('touchstart', 1200, 900, 1000);
       await act(async () => vi.advanceTimersByTimeAsync(60));
       await nativeTouch('touchmove', 750, 900, 1100);
-      expect(h.controller.moveDrag).toHaveBeenLastCalledWith(90 / window.innerWidth, 0.5);
+      expect(h.controller.moveDrag).toHaveBeenLastCalledWith(
+        90 / window.innerWidth,
+        0.5,
+        expect.any(Number),
+      );
     });
 
     test('continues a rightward next-page swipe in RTL', async () => {
@@ -2463,7 +2497,11 @@ describe('useCapturedTurn on a zoomed fixed-layout page', () => {
       dispatchTouchInterceptors('book-1', detail('move', 60, 0, 16, 150));
       await act(async () => vi.advanceTimersByTimeAsync(60));
       await nativeTouch('touchmove', 450, 900, 1100);
-      expect(h.controller.moveDrag).toHaveBeenLastCalledWith(90 / window.innerWidth, 0.5);
+      expect(h.controller.moveDrag).toHaveBeenLastCalledWith(
+        90 / window.innerWidth,
+        0.5,
+        expect.any(Number),
+      );
       await nativeTouch('touchend', 2100, 900, 1400);
       await act(async () => vi.advanceTimersByTimeAsync(250));
       expect(h.controller.endDrag).toHaveBeenCalledExactlyOnceWith(true, expect.any(Number));

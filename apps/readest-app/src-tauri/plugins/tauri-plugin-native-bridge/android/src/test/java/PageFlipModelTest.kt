@@ -44,33 +44,15 @@ class PageFlipModelTest {
         assertTrue("the edge whipped over by $whip", whip > 0.1)
     }
 
-    @Test fun aForwardDragKeepsThePointHeldUnderTheFinger() {
-        val model = PageFlipModel()
-        model.beginDrag(0.9, 0.5, 0.0)
-        for (finger in listOf(0.7, 0.5, 0.3, 0.1)) {
-            model.moveDrag(finger, 0.5, 1 - finger)
-            model.frame(out, false)
-            assertEquals("finger at $finger", finger, out[Math.round(0.9 * 64).toInt() * 4].toDouble(), 0.005)
-        }
-    }
-
-    @Test fun aSheetTakenNearTheSpineStaysFlatWhileItDragsThenTurnsLikeATap() {
-        val flat = xs(PageFlipModel(), false)
-        for (grab in listOf(0.0, 0.1)) {
+    @Test fun aDragMovesTheFreeEdgeAsFarAsTheFingerInFromEitherSide() {
+        for (backward in listOf(false, true)) {
             val model = PageFlipModel()
-            model.beginDrag(grab, 0.5, 0.0)
-            for (finger in listOf(grab - 0.05, grab - 0.2, -0.5)) {
-                model.moveDrag(finger, 0.5, 0.1)
-                assertEquals("grab $grab, finger at $finger", 0f, maxJump(xs(model, false), flat))
-            }
-            model.release(true, 0.2)
-            val tap = PageFlipModel()
-            tap.release(true, 0.0)
-            var frames = 0
-            while (tap.advance(tick)) {
-                assertTrue(model.advance(tick))
-                assertEquals("grab $grab, frame $frames", 0f, maxJump(xs(model, false), xs(tap, false)))
-                frames++
+            model.beginDrag(backward, 0.0)
+            for (distance in listOf(0.02, 0.05, 0.1, 0.2, 0.35, 0.5, 0.7, 0.9)) {
+                model.moveDrag(distance, distance)
+                val edge = xs(model, backward).last().toDouble()
+                // A forward sheet leaves the outer edge of the page, a backward one the spine.
+                assertEquals("backward=$backward, finger $distance", distance, if (backward) edge else 1 - edge, 0.0005)
             }
         }
     }
@@ -93,8 +75,8 @@ class PageFlipModelTest {
 
     @Test fun aDragThatFallsBackLandsItsFreeEdgeAfterTheSheet() {
         val model = PageFlipModel()
-        model.beginDrag(0.9, 0.5, 0.0)
-        model.moveDrag(0.3, 0.5, 0.2)
+        model.beginDrag(false, 0.0)
+        model.moveDrag(0.6, 0.2)
         model.release(false, 0.2)
         var edgeWhenLanded = -1.0
         var frames = 0
@@ -135,10 +117,8 @@ class PageFlipModelTest {
 
     @Test fun aBackwardDragShowsThePreviousSheetFromItsFirstMove() {
         val model = PageFlipModel()
-        model.beginDrag(1.0, 0.5, 0.0)
-        assertFalse(model.frame(out, true))
-        val edge = PageFlipModel.MIN_PRESSED_EDGE_X
-        model.moveDrag(edge - (1 + edge) * 0.05, 0.5, 0.016)
+        model.beginDrag(true, 0.0)
+        model.moveDrag(0.02, 0.016)
         assertTrue(model.frame(out, true))
     }
 
@@ -154,11 +134,8 @@ class PageFlipModelTest {
     @Test fun cancellingADragPastTheFoldUnwindsWithoutAJump() {
         for (backward in listOf(false, true)) {
             val model = PageFlipModel()
-            val edge = PageFlipModel.MIN_PRESSED_EDGE_X
-            val start = if (backward) 1.0 else 0.9
-            model.beginDrag(start, 0.5, 0.0)
-            val held = if (backward) edge - (1 + edge) * 0.4 else start - 0.95
-            model.moveDrag(held, 0.5, 0.2)
+            model.beginDrag(backward, 0.0)
+            model.moveDrag(if (backward) 0.4 else 0.95, 0.2)
             var previous = xs(model, backward)
             model.release(false, 0.2)
             var frames = 0
