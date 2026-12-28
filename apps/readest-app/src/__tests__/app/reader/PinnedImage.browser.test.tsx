@@ -15,17 +15,17 @@ await import('@/styles/globals.css');
 
 const PADDING = 10;
 const CELL = { w: 1000, h: 800 };
-const insets = { top: 0, right: 0, bottom: 0, left: 0 };
+const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 const src = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="teal"/></svg>',
 )}`;
 
-const renderInCell = (dir: 'ltr' | 'rtl' = 'ltr', bookKey = 'book') => {
+const renderInCell = (dir: 'ltr' | 'rtl' = 'ltr', { insets = NO_INSETS, width = CELL.w } = {}) => {
   const onClose = vi.fn();
   render(
-    <div dir={dir} data-cell style={{ position: 'relative', width: CELL.w, height: CELL.h }}>
+    <div dir={dir} data-cell style={{ position: 'relative', width, height: CELL.h }}>
       <PinnedImage
-        bookKey={bookKey}
+        bookKey='book'
         image={{ src, alt: 'A map', ratio: 2, style: {} }}
         gridInsets={insets}
         onClose={onClose}
@@ -92,6 +92,27 @@ describe('PinnedImage', () => {
     expect(cornered.y + cornered.h).toBeCloseTo(CELL.h - PADDING, 0);
   });
 
+  it('keeps clear of the screen edges that cover the book', () => {
+    const insets = { top: 47, right: 30, bottom: 34, left: 20 };
+    const { panel, cell, titleRow, grip } = renderInCell('ltr', { insets });
+    drag(titleRow, -5000, -5000);
+    const topLeft = boxIn(panel, cell);
+    expect(topLeft.x).toBeCloseTo(insets.left + PADDING, 0);
+    expect(topLeft.y).toBeCloseTo(insets.top + PADDING, 0);
+
+    drag(grip, 5000, 5000);
+    const full = boxIn(panel, cell);
+    expect(full.x + full.w).toBeCloseTo(CELL.w - insets.right - PADDING, 0);
+    expect(full.y + full.h).toBeCloseTo(CELL.h - insets.bottom - PADDING, 0);
+  });
+
+  it('opens inside a narrow split', () => {
+    const { panel, cell } = renderInCell('ltr', { width: 120 });
+    const box = boxIn(panel, cell);
+    expect(box.x).toBeCloseTo(PADDING, 0);
+    expect(box.w).toBeCloseTo(120 - 2 * PADDING, 0);
+  });
+
   it('gets larger and smaller by its corner', () => {
     const { panel, cell, titleRow, grip } = renderInCell();
     drag(titleRow, -400, 0);
@@ -140,22 +161,24 @@ describe('PinnedImage', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('says when it has changed, also when it has closed', async () => {
-    // The panels of the tests above say so too, a moment after they closed.
+  it('says at once that it has changed, also when it has closed', () => {
     const changed = vi.fn();
-    const listener = (event: CustomEvent) => {
-      if (event.detail.bookKey === 'changing') changed();
-    };
-    eventDispatcher.on('pinned-image-changed', listener);
+    eventDispatcher.on('pinned-image-changed', changed);
     try {
-      const { titleRow } = renderInCell('ltr', 'changing');
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+      const { titleRow, area } = renderInCell();
+      expect(changed).toHaveBeenCalledTimes(1);
       drag(titleRow, -50, 50);
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2));
+      expect(changed).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom In' }));
+      const zoomed = changed.mock.calls.length;
+      expect(zoomed).toBeGreaterThan(2);
+      fireEvent.scroll(area);
+      expect(changed.mock.calls.length).toBeGreaterThan(zoomed);
+      changed.mockClear();
       cleanup();
-      await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(3));
+      expect(changed).toHaveBeenCalledTimes(1);
     } finally {
-      eventDispatcher.off('pinned-image-changed', listener);
+      eventDispatcher.off('pinned-image-changed', changed);
     }
   });
 });

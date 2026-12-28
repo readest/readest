@@ -60,7 +60,13 @@ const DictionaryPopup: React.FC<DictionaryPopupProps> = ({
   const state = useDictionaryResults({ word, lang, selection, capture, contextOnly, xrayOnly });
   const handlePin = () =>
     onPin?.(lookupToPin({ word, lang, selection, capture, contextOnly, xrayOnly }, state));
-  const { box, gripProps, moveProps } = usePopupBox(useResponsiveSize(10));
+  const padding = useResponsiveSize(10);
+  const { box, gripProps, moveProps } = usePopupBox({
+    top: padding,
+    right: padding,
+    bottom: padding,
+    left: padding,
+  });
   return (
     <Popup
       width={popupWidth}

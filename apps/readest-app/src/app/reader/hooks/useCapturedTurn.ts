@@ -628,7 +628,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     let preparePaintRaf = 0;
     let prepareNotBefore = 0;
     let cleanedUp = false;
-    let fontsSettledUnderTouch = false;
+    let pixelsChangedUnderTouch = false;
     const cancelPreparedCaptureSchedule = () => {
       if (prepareTimer !== null) clearTimeout(prepareTimer);
       if (prepareRaf) cancelAnimationFrame(prepareRaf);
@@ -670,8 +670,8 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
             schedulePreparedCapture(PREPARED_CAPTURE_DELAY_MS);
             return;
           }
-          if (fontsSettledUnderTouch) {
-            fontsSettledUnderTouch = false;
+          if (pixelsChangedUnderTouch) {
+            pixelsChangedUnderTouch = false;
             invalidatePagePixels();
             controller.invalidatePreparedCapture();
           }
@@ -766,20 +766,23 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       controller.refreshCurrentPage();
       schedulePreparedCapture();
     });
-    // An embedded font can change the page's pixels without changing its key,
-    // capture rectangle, or current location. Drop the old sheet on settlement.
-    // Under a finger that would take the surface its turn is about to use and
-    // swallow the swipe, so the first capture after the touch drops it instead.
-    // `loadingdone` also fires when a font fails to load.
-    const fontObservers = new Map<FontFaceSet, AbortController>();
-    const handleBookFontsSettled = (doc: Document) => {
-      if (!isInReach(doc.defaultView?.frameElement)) return;
+    // Under a finger, dropping the old sheets would take the surface its turn is
+    // about to use and swallow the swipe, so the first capture after the touch
+    // drops them instead.
+    const handlePixelsChanged = () => {
       if (isLayeredTurnTouchActive(bookKey)) {
-        fontsSettledUnderTouch = true;
+        pixelsChangedUnderTouch = true;
         return;
       }
       invalidatePagePixels();
       invalidateAndSchedulePreparedCapture();
+    };
+    // An embedded font can change the page's pixels without changing its key,
+    // capture rectangle, or current location. Drop the old sheet on settlement.
+    // `loadingdone` also fires when a font fails to load.
+    const fontObservers = new Map<FontFaceSet, AbortController>();
+    const handleBookFontsSettled = (doc: Document) => {
+      if (isInReach(doc.defaultView?.frameElement)) handlePixelsChanged();
     };
     const observeRenderedSurfaces = () => {
       let drawn = false;
@@ -938,9 +941,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     document.addEventListener('visibilitychange', handleVisibilityChange);
     // The pinned image moved, zoomed or closed, and the kept pages show it (#9843).
     const handlePinnedImageChanged = (event: CustomEvent) => {
-      if (event.detail?.bookKey !== bookKey) return;
-      invalidatePagePixels();
-      invalidateAndSchedulePreparedCapture();
+      if (event.detail?.bookKey === bookKey) handlePixelsChanged();
     };
     eventDispatcher.on('pinned-image-changed', handlePinnedImageChanged);
     schedulePreparedCapture();

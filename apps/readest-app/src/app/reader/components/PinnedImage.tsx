@@ -34,22 +34,23 @@ const TOP = 52;
 /** An image of the book kept over the page while reading on (#9843). */
 const PinnedImage: React.FC<PinnedImageProps> = ({ bookKey, image, gridInsets, onClose }) => {
   const _ = useTranslation();
-  const { box, gripProps, moveProps } = usePopupBox(PADDING, MIN_SIZE);
+  const edges = {
+    top: gridInsets.top + PADDING,
+    right: gridInsets.right + PADDING,
+    bottom: gridInsets.bottom + PADDING,
+    left: gridInsets.left + PADDING,
+  };
+  const { box, gripProps, moveProps } = usePopupBox(edges, MIN_SIZE);
   const [zoom, setZoom] = useState(1);
   const areaRef = useRef<HTMLDivElement>(null);
   const panRef = useRef({ x: 0, y: 0 });
 
   // Animated page turns keep pictures of the pages nearby, with this on them.
-  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const announceChange = useCallback(() => {
-    clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(
-      () => eventDispatcher.dispatch('pinned-image-changed', { bookKey }),
-      200,
-    );
+    eventDispatcher.dispatch('pinned-image-changed', { bookKey });
   }, [bookKey]);
   useEffect(announceChange, [announceChange, box, zoom]);
-  // Left running on unmount, so closing it counts too.
+  // Closing it counts too.
   useEffect(() => announceChange, [announceChange]);
 
   const zoomTo = (next: number) => {
@@ -80,21 +81,20 @@ const PinnedImage: React.FC<PinnedImageProps> = ({ bookKey, image, gridInsets, o
       style={{
         // Stays still while an animated page turn moves the page.
         viewTransitionName: `pinned-image-${bookKey}`,
+        maxWidth: `calc(100% - ${edges.left + edges.right}px)`,
         ...(box
           ? {
               // Stays in view when the window or the split changes.
-              left: `clamp(${PADDING}px, ${box.x}px, calc(100% - ${box.w + PADDING}px))`,
-              top: `clamp(${PADDING}px, ${box.y}px, calc(100% - ${box.h + PADDING}px))`,
+              left: `clamp(${edges.left}px, ${box.x}px, calc(100% - ${box.w + edges.right}px))`,
+              top: `clamp(${edges.top}px, ${box.y}px, calc(100% - ${box.h + edges.bottom}px))`,
               width: box.w,
               height: box.h,
-              maxWidth: `calc(100% - ${2 * PADDING}px)`,
-              maxHeight: `calc(100% - ${2 * PADDING}px)`,
+              maxHeight: `calc(100% - ${edges.top + edges.bottom}px)`,
             }
           : {
-              right: gridInsets.right + PADDING,
+              right: edges.right,
               top: gridInsets.top + TOP,
-              width: 'min(45%, 22rem)',
-              minWidth: MIN_SIZE,
+              width: `max(${MIN_SIZE}px, min(45%, 22rem))`,
               maxHeight: '45%',
             }),
       }}

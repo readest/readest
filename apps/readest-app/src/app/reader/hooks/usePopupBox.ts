@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import type { Insets } from '@/types/misc';
 
 type Box = { x: number; y: number; w: number; h: number };
 
@@ -9,8 +10,9 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 // lookup opens at the default size. A resized or moved popup lets go of the
 // word: it drops its triangle, stays inside the book's cell, grows from its
 // top-start corner and never gets smaller than the size it opened at, or than
-// `minSize` when given. The pinned image (#9843) moves the same way.
-export const usePopupBox = (padding: number, minSize?: number) => {
+// `minSize` when given. `insets` is the space it leaves at the cell's edges.
+// The pinned image (#9843) moves the same way.
+export const usePopupBox = (insets: Insets, minSize?: number) => {
   const [box, setBox] = useState<Box | null>(null);
   const openedRef = useRef<Box | null>(null);
   const dragRef = useRef<{
@@ -42,6 +44,12 @@ export const usePopupBox = (padding: number, minSize?: number) => {
     e.preventDefault();
   };
 
+  const clampToCell = (box: Box, cellW: number, cellH: number) => ({
+    ...box,
+    x: clamp(box.x, insets.left, cellW - insets.right - box.w),
+    y: clamp(box.y, insets.top, cellH - insets.bottom - box.h),
+  });
+
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     const opened = openedRef.current;
@@ -52,25 +60,16 @@ export const usePopupBox = (padding: number, minSize?: number) => {
       const dy = e.clientY - drag.y;
       // A tap, or a click's jitter, on the title row keeps the popup on its word.
       if (!box && Math.hypot(dx, dy) < 4) return;
-      setBox({
-        x: clamp(start.x + dx, padding, cellW - padding - start.w),
-        y: clamp(start.y + dy, padding, cellH - padding - start.h),
-        w: start.w,
-        h: start.h,
-      });
+      setBox(clampToCell({ ...start, x: start.x + dx, y: start.y + dy }, cellW, cellH));
       return;
     }
     const dx = (e.clientX - drag.x) * (rtl ? -1 : 1);
-    const w = clamp(start.w + dx, minSize ?? opened.w, cellW - 2 * padding);
-    const h = clamp(start.h + e.clientY - drag.y, minSize ?? opened.h, cellH - 2 * padding);
+    const w = clamp(start.w + dx, minSize ?? opened.w, cellW - insets.left - insets.right);
+    const dy = e.clientY - drag.y;
+    const h = clamp(start.h + dy, minSize ?? opened.h, cellH - insets.top - insets.bottom);
     // The corner opposite the grip stays put until the cell's edge pushes it in.
     const x = rtl ? start.x + start.w - w : start.x;
-    setBox({
-      x: clamp(x, padding, cellW - padding - w),
-      y: clamp(start.y, padding, cellH - padding - h),
-      w,
-      h,
-    });
+    setBox(clampToCell({ x, y: start.y, w, h }, cellW, cellH));
   };
 
   const onPointerUp = () => {

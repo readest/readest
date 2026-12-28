@@ -39,7 +39,7 @@ const ZoomControls: React.FC<ZoomControlsProps> = ({
   const { systemUIVisible, statusBarHeight, isIPhoneDuo } = useThemeStore();
   return (
     <div
-      className='absolute right-4 top-2 z-10 grid grid-cols-1 gap-4 text-white'
+      className='absolute right-4 top-2 z-10 grid grid-cols-1 gap-[min(1rem,2.5vh)] text-white'
       style={{
         marginTop: systemUIVisible
           ? `${Math.max(gridInsets.top, statusBarHeight)}px`

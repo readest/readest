@@ -407,10 +407,15 @@ describe('useCapturedTurn scroll-lock gate', () => {
 
   // A font that settled between touch-down and the native turn start took the
   // prepared surface from the gesture, and the swipe turned no page.
-  test('defers font invalidation under a finger until the touch ends', async () => {
+  test.each([
+    ['a font', () => h.bookFonts!.dispatchEvent(new Event('loadingdone'))],
+    [
+      'the pinned image',
+      () => void eventDispatcher.dispatch('pinned-image-changed', { bookKey: 'book-1' }),
+    ],
+  ])('defers what %s changed under a finger until the touch ends', async (_, change) => {
     vi.useFakeTimers();
-    const fonts = new EventTarget() as FontFaceSet;
-    h.bookFonts = fonts;
+    h.bookFonts = new EventTarget() as FontFaceSet;
     const { unmount } = renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
     try {
       await act(async () => {
@@ -421,7 +426,7 @@ describe('useCapturedTurn scroll-lock gate', () => {
       h.controller.invalidatePreparedCapture.mockClear();
       h.controller.prepareCapture.mockClear();
 
-      act(() => fonts.dispatchEvent(new Event('loadingdone')));
+      act(() => void change());
       expect(h.controller.invalidatePreparedCapture).not.toHaveBeenCalled();
 
       endLayeredTurnTouch('book-1');
