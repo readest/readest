@@ -681,6 +681,26 @@ open class NativePaperTurnTest {
         }
     }
 
+    // The page a turn leaves is one page away, so turning back starts from resident sheets.
+    @Test fun keepsBothNeighboursAfterATurnEitherWay() {
+        Harness().use { f ->
+            fun turn(from: String, to: String, forwards: Boolean) {
+                f.command("start") { key = from; destination = to; forward = forwards; released = true }
+                f.command("animate") { commit = true }
+                f.command("finish"); f.command("cover") { key = to }
+            }
+            fun pages(result: JSObject) = result.getJSONArray("keys").let { keys ->
+                (0 until keys.length()).map { keys.getString(it) }.toSet()
+            }
+            // Warm-up takes the current page, then the next and the previous one.
+            for (page in listOf("5", "6", "4")) f.capture(page)
+            turn("5", "6", true)
+            assertEquals("forward", setOf("5", "6", "7"), pages(f.capture("7")))
+            turn("6", "5", false)
+            assertEquals("back", setOf("4", "5", "6"), pages(f.capture("4")))
+        }
+    }
+
     @Test fun removesAnUploadedAbortedPageBeforeReportingTheTextureBank() {
         Harness().use { f ->
             f.capture("obsolete")

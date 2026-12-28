@@ -3353,5 +3353,11 @@
   "{{title}} + {{count}} more_other": "{{title}} + {{count}} meer",
   "Highlights with notes are kept": "Markeringen met notities blijven behouden",
   "{{count}} highlights deleted_one": "{{count}} markering verwijderd",
-  "{{count}} highlights deleted_other": "{{count}} markeringen verwijderd"
+  "{{count}} highlights deleted_other": "{{count}} markeringen verwijderd",
+  "Edit Crop Area": "Bijsnijdgebied bewerken",
+  "Mirror Odd/Even Pages": "Oneven/even pagina’s spiegelen",
+  "Top Edge": "Bovenrand",
+  "Bottom Edge": "Onderrand",
+  "Left Edge": "Linkerrand",
+  "Right Edge": "Rechterrand"
 }

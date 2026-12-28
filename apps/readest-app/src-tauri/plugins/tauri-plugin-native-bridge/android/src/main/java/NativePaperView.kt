@@ -151,6 +151,8 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
               p: Float, y: Float, spreadColumns: Int, done: (Exception?) -> Unit) {
         report(done) {
             check(textures.containsKey(from) && textures.containsKey(to)) { "Native page textures are not ready" }
+            // Used last, so [upload] drops the page farther from the reader than these two.
+            for (key in arrayOf(from, to)) textures[key] = textures.remove(key)!!
             current = from; destination = to; forward = forwards; rtl = mirrored; columns = spreadColumns
             progress = p; grabY = y
             render()

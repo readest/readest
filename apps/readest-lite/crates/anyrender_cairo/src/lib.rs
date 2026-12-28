@@ -310,7 +310,13 @@ fn font_options(hint: bool) -> cairo::FontOptions {
     } else {
         cairo::HintStyle::None
     });
-    opts.set_hint_metrics(cairo::HintMetrics::Off);
+    // Without them cairo takes the box of a hinted glyph from its outline, which can be a row lower:
+    // drawn in a clip, the glyph lost its top row.
+    opts.set_hint_metrics(if hint {
+        cairo::HintMetrics::On
+    } else {
+        cairo::HintMetrics::Off
+    });
     opts
 }
 
