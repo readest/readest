@@ -106,13 +106,13 @@ const finite = (points: InkPoint[]) =>
   points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
 
 /** Placed as one piece, each point within half a pixel of where it was drawn, moved by (dx, dy). */
-const asDrawn = (placed: InkPoint[][], drawn: InkPoint[], dx = 0, dy = 0) =>
+const asDrawn = (placed: InkPoint[][], drawn: InkPoint[], dx = 0, dy = 0, within = 0.5) =>
   placed.length === 1 &&
   placed[0]!.length === drawn.length &&
   placed[0]!.every(
     ([x, y], i) =>
-      Math.abs((x - drawn[i]![0]) * PAGE.width - dx) < 0.5 &&
-      Math.abs((y - drawn[i]![1]) * PAGE.height - dy) < 0.5,
+      Math.abs((x - drawn[i]![0]) * PAGE.width - dx) < within &&
+      Math.abs((y - drawn[i]![1]) * PAGE.height - dy) < within,
   );
 
 describe('ink after a paragraph that ends in a space (#8027)', () => {
@@ -362,6 +362,54 @@ describe('a margin note beside a line that ends in a hyphen', () => {
     expect(after.top, 'the word is on one line').toBe(before.top);
     const relaid = createInkAnchoring(view, 0, PAGE)!.noteFrameOf(stroke)!;
     expect(relaid.unit, 'it keeps its size').toBeCloseTo(written.unit, 1);
+  });
+});
+
+// The space beside a word can go on the line before it. A mark bound to the
+// space too then left a part of itself there, or was squeezed.
+describe('a mark that reaches the spaces beside its word', () => {
+  const style = (width: number) =>
+    `margin:0;width:${width}px;font:20px/30px sans-serif;word-spacing:10px`;
+  const circle = ({ left, top, width, height }: DOMRect) =>
+    toPage(
+      Array.from({ length: 25 }, (_, i) => {
+        const a = (i / 24) * 2 * Math.PI;
+        const [rx, ry] = [width / 2 + 12, height / 2 + 4];
+        return [left + width / 2 + rx * Math.cos(a), top + height / 2 + ry * Math.sin(a)];
+      }),
+    );
+  const underline = ({ left, bottom, width }: DOMRect) =>
+    toPage(Array.from({ length: 13 }, (_, i) => [left - 5 + ((width + 10) * i) / 12, bottom - 1]));
+
+  it.each([
+    ['a circle', circle],
+    ['an underline', underline],
+  ])('keeps %s on the word when the word starts a line', async (_, draw) => {
+    const body = '<p style="margin:0">All of the words here fit on one line</p>';
+    const { doc, view, text } = await setup({ body, style: '' });
+    const boxOf = (word: string) => {
+      const range = doc.createRange();
+      range.setStart(text, text.data.indexOf(word));
+      range.setEnd(text, text.data.indexOf(word) + word.length);
+      return range.getBoundingClientRect();
+    };
+    doc.body.setAttribute('style', style(PAGE.width));
+    const drawnOn = boxOf('here');
+    const drawn = draw(drawnOn);
+
+    const pinned = createInkAnchoring(view, 0, PAGE)!.pin(drawn)!;
+
+    const marked = (view.resolveCFI(pinned.anchor!).anchor as () => Range)();
+    expect(marked.toString(), 'it marks the word alone').toBe('here');
+
+    for (let width = PAGE.width; boxOf('here').top === drawnOn.top && width > 0; width--)
+      doc.body.setAttribute('style', style(width));
+    const now = boxOf('here');
+    expect(boxOf('words').top, 'the word before stays on its line').toBe(drawnOn.top);
+    const placed = createInkAnchoring(view, 0, PAGE)!.place(pinned)!;
+    const [dx, dy] = [now.left - drawnOn.left, now.top - drawnOn.top];
+    // WebKit's width for a word changes by up to a pixel with where it is.
+    expect(asDrawn(placed, drawn, dx, dy, 2), 'the mark moved with the word').toBe(true);
   });
 });
 
