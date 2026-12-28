@@ -592,13 +592,15 @@ describe('BookCover', () => {
     });
 
     it('switches an already-mounted cover when the option is toggled', () => {
-      const book = makeBook();
+      const book = makeBook({ title: 'Through the Looking-Glass', author: 'Lewis Carroll' });
       const { container } = render(<BookCover book={book} coverFit='crop' />);
       expect(container.querySelector('img.cover-image')).toBeTruthy();
 
+      expect(container.querySelector('.fallback-cover')?.childElementCount).toBe(0);
       act(() => enableHideCovers());
 
       expect(container.querySelector('img.cover-image')).toBeNull();
+      expect(container.querySelector('.fallback-cover')?.textContent).toContain(book.title);
       expect(container.querySelector('.fallback-cover')?.classList.contains('invisible')).toBe(
         false,
       );
