@@ -111,7 +111,7 @@ fn a_tap_on_text_with_a_hover_style_repaints_it() {
     assert!(doc.inner_mut().take_damage());
 }
 
-/// Highlights the first line's text, but for its last bullets.
+/// Highlights the first two bullets (3 bytes each) of the first line.
 fn highlight(doc: &mut QjsDocument) {
     let p = doc.inner().get_element_by_id("p").unwrap();
     let text = doc.inner().get_node(p).unwrap().children[0];
@@ -122,7 +122,7 @@ fn highlight(doc: &mut QjsDocument) {
         .inline_root_ancestor()
         .unwrap()
         .id;
-    doc.inner_mut().set_text_selection(root, 0, root, 4);
+    doc.inner_mut().set_text_selection(root, 0, root, 6);
     assert!(doc.inner().has_text_selection());
 }
 
