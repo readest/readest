@@ -6,6 +6,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { isTauriAppPlatform } from '@/services/environment';
 import { navigateToLibrary, navigateToReader, showLibraryWindow } from '@/utils/nav';
 import { eventDispatcher } from '@/utils/event';
+import { releasePickedFile } from '@/utils/file';
 import { partialMD5 } from '@/utils/md5';
 import { decodeFileUrlPath, shouldOpenTransient } from '@/helpers/openWith';
 
@@ -112,8 +113,7 @@ export function useOpenWithBooks() {
             try {
               existingHash = await partialMD5(fileobj);
             } finally {
-              const closable = fileobj as File & { close?: () => Promise<void> };
-              if (closable.close) await closable.close();
+              await releasePickedFile(fileobj);
             }
           } catch (e) {
             // Path/permission issue — let importBook surface the real error.

@@ -147,6 +147,21 @@ describe('useOpenWithBooks Android "Open with" without import', () => {
     expect(h.navigateToReader).not.toHaveBeenCalled();
   });
 
+  // #9889: the pick is read from a copy in the cache when it can't be read in place.
+  test.each(['hashed', 'unreadable'])('deletes the copy of a file that was %s', async (outcome) => {
+    const file = { close: vi.fn(async () => {}), discardTemporaryCopy: vi.fn(async () => {}) };
+    h.appService.openFile.mockResolvedValueOnce(file);
+    if (outcome === 'unreadable') h.partialMD5.mockRejectedValueOnce(new Error('read failed'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    renderHook(() => useOpenWithBooks());
+    act(() => {
+      eventDispatcher.dispatch('app-incoming-url', { urls: [uri], action: 'VIEW' });
+    });
+    await waitFor(() => expect(h.navigateToReader).toHaveBeenCalledWith({}, ['pdfHash']));
+    expect(file.close).toHaveBeenCalledOnce();
+    expect(file.discardTemporaryCopy).toHaveBeenCalledOnce();
+  });
+
   test('switches a reader that mounted while the file was loading', async () => {
     // Cold start: the intent lands on the library, and "open last books"
     // mounts the reader with the old book before the file has loaded.

@@ -111,3 +111,28 @@ describe('BackupWindow screen wake lock (#6291)', () => {
     expect(lastWakeLockRequest()).toBe(false);
   });
 });
+
+describe('BackupWindow and the copy of a picked backup (#9889)', () => {
+  it.each(['finishes', 'fails'])('discards the copy when the restore %s', async (outcome) => {
+    const events: string[] = [];
+    const picked = Object.assign(new File([], 'backup.zip'), {
+      close: vi.fn(async () => void events.push('close')),
+      discardTemporaryCopy: vi.fn(async () => void events.push('discard')),
+    });
+    appService.openFile.mockResolvedValueOnce(picked);
+    mocks.selectFiles.mockResolvedValue({ files: [{ path: 'content://com.example/backup.zip' }] });
+    mocks.restoreFromBackupZip.mockImplementation(async () => {
+      events.push('restore');
+      if (outcome === 'fails') throw new Error('Invalid backup file');
+      return { booksAdded: 0, booksUpdated: 0 };
+    });
+
+    render(<BackupWindow onPullLibrary={vi.fn()} />);
+    await act(async () => {
+      setBackupDialogVisible(true);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore from Backup' }));
+
+    await waitFor(() => expect(events).toEqual(['restore', 'close', 'discard']));
+  });
+});
