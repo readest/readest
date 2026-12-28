@@ -20,6 +20,7 @@ import { eventDispatcher } from '@/utils/event';
 import Spinner from '@/components/Spinner';
 import Alert from '@/components/Alert';
 import { isBookDataFileKey } from '@/utils/bookDataKey';
+import SearchInput from '@/components/SearchInput';
 
 const StorageManager = () => {
   const _ = useTranslation();
@@ -389,12 +390,11 @@ const StorageManager = () => {
                 submitSearch();
               }}
             >
-              <input
-                type='search'
+              <SearchInput
                 placeholder={_('Search files...')}
                 aria-label={_('Search files...')}
                 value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
+                onChange={setSearchInput}
                 onKeyDown={(e) => {
                   // Enter commits the IME candidate; it must not submit too.
                   if (e.key === 'Enter' && e.nativeEvent.isComposing) {

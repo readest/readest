@@ -7,6 +7,7 @@ import { Toggle } from '@/components/primitives/toggle';
 import { SettingLabel } from '@/components/settings/primitives';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { AudiobookChapter } from '@/types/book';
+import SearchInput from '@/components/SearchInput';
 
 export const formatAudiobookTimecode = (seconds: number): string => {
   const total = Math.max(0, Math.round(seconds));
@@ -50,13 +51,12 @@ const AudiobookChapterPicker = ({
   return (
     <div className='eink-bordered border-base-300 bg-base-100 mt-3 overflow-hidden rounded-lg border'>
       <div className='border-base-200 flex items-center gap-2 border-b p-2'>
-        <input
-          type='search'
+        <SearchInput
           className='input input-sm eink-bordered min-w-0 flex-1 border-transparent'
           aria-label={_('Search audio chapters')}
           placeholder={_('Search audio chapters')}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={setQuery}
           autoFocus
         />
         <button

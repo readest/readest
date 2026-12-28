@@ -805,6 +805,12 @@ same change: a text setting goes in `TextSettings`, which both show, and a theme
 in `AppearancePanel` and `ColorPanel`. `footer-appearance-parity.test.tsx` checks it.
 The panels may hold more, such as the screen brightness.
 
+#### Search fields
+
+Use `SearchInput`. It has the app's round clear button instead of the browser's,
+a blue cross in Chromium, and clearing keeps the focus in the field.
+`src/__tests__/components/search-clear-button.test.ts` enforces this.
+
 #### Toast
 
 One surface for every type: `bg-base-100`, a `border-base-300` border, `rounded-lg`, soft
