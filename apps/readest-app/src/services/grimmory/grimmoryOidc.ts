@@ -58,6 +58,8 @@ export const authorizeWithProvider = async (
  * minutes, so an app started again soon after a renewal can't renew at once.
  */
 export interface GrimmorySession {
+  /** The server and account it is for, from `grimmoryAccountKey`. */
+  account: string;
   accessToken: string;
   refreshToken: string;
   /** Epoch milliseconds. */
@@ -66,10 +68,12 @@ export interface GrimmorySession {
 
 const SESSION_KEY = 'grimmory_session';
 
-export const loadGrimmorySession = async (): Promise<GrimmorySession | null> => {
+/** The stored session, or null when there is none for `account`: its tokens go nowhere else. */
+export const loadGrimmorySession = async (account: string): Promise<GrimmorySession | null> => {
   const { value, error } = await getSecureItem({ key: SESSION_KEY });
   if (error) throw new Error(error);
-  return value ? (JSON.parse(value) as GrimmorySession) : null;
+  const session = value ? (JSON.parse(value) as GrimmorySession) : null;
+  return session?.account === account ? session : null;
 };
 
 export const saveGrimmorySession = async (session: GrimmorySession): Promise<void> => {
@@ -90,7 +94,7 @@ export const replaceGrimmorySession = async (
   previous: GrimmorySession,
   next: GrimmorySession | null,
 ): Promise<void> => {
-  const stored = await loadGrimmorySession();
+  const stored = await loadGrimmorySession(previous.account);
   if (stored?.refreshToken !== previous.refreshToken) return;
   await (next ? saveGrimmorySession(next) : clearGrimmorySession());
 };

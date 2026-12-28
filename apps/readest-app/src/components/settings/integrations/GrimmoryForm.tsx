@@ -7,6 +7,7 @@ import { eventDispatcher } from '@/utils/event';
 import { isTauriAppPlatform } from '@/services/environment';
 import {
   GrimmoryClient,
+  grimmoryAccountKey,
   grimmoryConnection,
   normalizeGrimmoryServerUrl,
 } from '@/services/grimmory/GrimmoryClient';
@@ -62,7 +63,7 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
 
   useEffect(() => {
     if (!grimmory.oidc) return;
-    loadGrimmorySession().then(
+    loadGrimmorySession(grimmoryAccountKey(grimmory.oidc)).then(
       (session) => setSessionExpired(!session),
       (error) => console.warn('[Grimmory] Failed to read the session', error),
     );
@@ -274,8 +275,9 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
             <button
               type='button'
               onClick={handleDisconnect}
+              disabled={!!connecting}
               className={clsx(
-                'eink-bordered',
+                'eink-bordered disabled:opacity-60',
                 'h-10 rounded-lg px-4 text-sm font-medium',
                 'text-error hover:bg-error/10',
                 'transition-colors duration-150',

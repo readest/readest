@@ -91,7 +91,11 @@ const errorMessage = async (response: Response): Promise<string> => {
   return `Grimmory request failed with status ${response.status}`;
 };
 
-const toSession = ({ accessToken, refreshToken, expires }: GrimmoryTokens): GrimmorySession => ({
+const toSession = (
+  account: string,
+  { accessToken, refreshToken, expires }: GrimmoryTokens,
+): GrimmorySession => ({
+  account,
   accessToken,
   refreshToken,
   expiresAt: Date.now() + expires * 1000,
@@ -183,7 +187,7 @@ export class GrimmoryClient {
   }
 
   private async resumeSession(refused?: string): Promise<string> {
-    const session = await loadGrimmorySession();
+    const session = await loadGrimmorySession(this.accountKey);
     if (!session) throw new GrimmoryRequestError(401, _('Sign-in expired'));
     // Not the refused one when another window has renewed the session.
     if (session.accessToken !== refused && Date.now() < session.expiresAt) {
@@ -204,7 +208,7 @@ export class GrimmoryClient {
     if (!response.ok) {
       throw new GrimmoryRequestError(response.status, await errorMessage(response));
     }
-    const renewed = toSession((await response.json()) as GrimmoryTokens);
+    const renewed = toSession(session.account, (await response.json()) as GrimmoryTokens);
     await replaceGrimmorySession(session, renewed);
     return renewed.accessToken;
   }
@@ -238,20 +242,18 @@ export class GrimmoryClient {
     );
     // Last, as the server forgets it after five minutes.
     const { state } = await this.request<{ state: string }>('/api/v1/auth/oidc/state');
-    const session = toSession(
-      await this.request<GrimmoryTokens>('/api/v1/auth/oidc/callback', {
-        method: 'POST',
-        body: await authorizeWithProvider(provider, authEndpoint, state),
-      }),
-    );
-    const { accessToken } = session;
+    const issued = await this.request<GrimmoryTokens>('/api/v1/auth/oidc/callback', {
+      method: 'POST',
+      body: await authorizeWithProvider(provider, authEndpoint, state),
+    });
     const { username } = await this.request<{ username: string }>(
       '/api/v1/users/me',
       {},
-      accessToken,
+      issued.accessToken,
     );
-    await saveGrimmorySession(session);
-    tokens.set(grimmoryAccountKey({ serverUrl: this.serverUrl, username }), accessToken);
+    const account = grimmoryAccountKey({ serverUrl: this.serverUrl, username });
+    await saveGrimmorySession(toSession(account, issued));
+    tokens.set(account, issued.accessToken);
     return username;
   }
 

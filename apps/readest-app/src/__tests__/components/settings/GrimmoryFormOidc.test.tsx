@@ -128,9 +128,18 @@ describe('GrimmoryForm OIDC sign-in', () => {
   test('offers Reconnect once the sign-in has expired, for the same server', async () => {
     h.loadSession.mockResolvedValue(null);
     renderForm({ enabled: true, oidc });
+    let finish = (_username: string) => {};
+    h.signInWithOidc.mockReturnValue(new Promise<string>((resolve) => (finish = resolve)));
     fireEvent.click(await screen.findByRole('button', { name: 'Reconnect' }));
+    // A sign-in under way would connect the account again after a Disconnect.
+    await waitFor(() => expect(button('Disconnect').disabled).toBe(true));
+
     h.loadSession.mockResolvedValue({});
-    await waitFor(() => expect(button('Reconnect')).toBeNull());
+    finish('alice2');
+    await screen.findByText('Sync as alice2');
+    await waitFor(() => expect(button('Disconnect').disabled).toBe(false));
+    expect(button('Reconnect')).toBeNull();
+    expect(h.loadSession).toHaveBeenLastCalledWith('https://books.example.com|alice2');
     expect(h.configs).toEqual([
       expect.objectContaining({ serverUrl: 'https://books.example.com' }),
     ]);

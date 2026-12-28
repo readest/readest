@@ -27,7 +27,11 @@ vi.mock('@/utils/bridge', () => ({
   },
 }));
 
-import { GrimmoryClient, type GrimmoryConnection } from '@/services/grimmory/GrimmoryClient';
+import {
+  GrimmoryClient,
+  grimmoryAccountKey,
+  type GrimmoryConnection,
+} from '@/services/grimmory/GrimmoryClient';
 import { loadGrimmorySession, saveGrimmorySession } from '@/services/grimmory/grimmoryOidc';
 import { computeChallenge } from '@/services/sync/providers/oauth/pkce';
 import { eventDispatcher } from '@/utils/event';
@@ -81,7 +85,9 @@ const connection = (over: Partial<GrimmoryConnection> = {}): GrimmoryConnection 
   ...over,
 });
 
+const account = () => grimmoryAccountKey(connection());
 const session = (n: number, expiresIn = TWO_HOURS) => ({
+  account: account(),
   accessToken: `access-${n}`,
   refreshToken: `refresh-${n}`,
   expiresAt: Date.now() + expiresIn * 1000,
@@ -149,7 +155,7 @@ describe('signInWithOidc', () => {
       state: 'server-state',
     });
     expect(await computeChallenge(body!['codeVerifier']!)).toBe(asked['code_challenge']);
-    expect(await loadGrimmorySession()).toMatchObject({
+    expect(await loadGrimmorySession(account())).toMatchObject({
       accessToken: 'access-1',
       refreshToken: 'refresh-1',
     });
@@ -198,7 +204,7 @@ describe('signInWithOidc', () => {
     await expect(new GrimmoryClient(connection()).signInWithOidc()).rejects.toThrow(
       'Invalid redirect URI',
     );
-    expect(await loadGrimmorySession()).toBeNull();
+    expect(await loadGrimmorySession(account())).toBeNull();
   });
 });
 
@@ -229,7 +235,7 @@ describe('a session signed in to with OIDC', () => {
     const calls = sessionServer({ n: 1 });
     await new GrimmoryClient(connection()).getBook(1);
     expect(paths(calls)).toEqual(['/api/v1/auth/refresh', '/api/v1/books/1']);
-    expect(await loadGrimmorySession()).toMatchObject({
+    expect(await loadGrimmorySession(account())).toMatchObject({
       accessToken: 'access-2',
       refreshToken: 'refresh-2',
     });
@@ -273,7 +279,7 @@ describe('a session signed in to with OIDC', () => {
     const client = new GrimmoryClient(connection());
 
     await expect(client.getBook(1)).rejects.toThrow('Sign-in expired');
-    expect(await loadGrimmorySession()).toBeNull();
+    expect(await loadGrimmorySession(account())).toBeNull();
     expect(await client.checkConnection()).toEqual({ success: false, message: 'Sign-in expired' });
 
     // Failed refreshes count towards Grimmory's rate limit for the whole address.
@@ -285,6 +291,19 @@ describe('a session signed in to with OIDC', () => {
     });
   });
 
+  it.each([
+    ['server', () => ({ serverUrl: 'https://other.example' })],
+    ['account', () => ({ username: 'bob' })],
+  ])('is not sent for another %s', async (_case, other) => {
+    await saveGrimmorySession(session(1));
+    const calls = sessionServer({ n: 1 });
+    await expect(new GrimmoryClient(connection(other())).getBook(1)).rejects.toThrow(
+      'Sign-in expired',
+    );
+    expect(calls).toEqual([]);
+    expect(await loadGrimmorySession(account())).toMatchObject({ refreshToken: 'refresh-1' });
+  });
+
   it('stays gone when it was disconnected during a renewal', async () => {
     await saveGrimmorySession(session(1, -1));
     serve(({ path }) => {
@@ -293,14 +312,14 @@ describe('a session signed in to with OIDC', () => {
       return { body: tokens(2) };
     });
     await new GrimmoryClient(connection()).getBook(1);
-    expect(await loadGrimmorySession()).toBeNull();
+    expect(await loadGrimmorySession(account())).toBeNull();
   });
 
   it('outlives a server that is down', async () => {
     await saveGrimmorySession(session(1, -1));
     serve(() => ({ status: 502, body: { message: 'Bad gateway' } }));
     await expect(new GrimmoryClient(connection()).getBook(1)).rejects.toThrow('Bad gateway');
-    expect(await loadGrimmorySession()).toMatchObject({ refreshToken: 'refresh-1' });
+    expect(await loadGrimmorySession(account())).toMatchObject({ refreshToken: 'refresh-1' });
     expect(toast).not.toHaveBeenCalled();
   });
 });
