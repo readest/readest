@@ -2523,6 +2523,8 @@
   "Link Reader": "Qurilmani ulash",
   "Failed to copy the image": "Rasmni nusxalab bo'lmadi",
   "Copy Image": "Rasmni nusxalash",
+  "Pin Image": "Rasmni mahkamlash",
+  "Pinned Image": "Mahkamlangan rasm",
   "Translators": "Tarjimonlar",
   "Custom Translators": "Maxsus tarjimonlar",
   "Type": "Turi",
@@ -3369,5 +3371,7 @@
   "Recognize Text": "Matnni aniqlash",
   "Text Language": "Matn tili",
   "Recognizing text: {{progress}}%": "Matn aniqlanmoqda: {{progress}}%",
-  "Preparing text recognition...": "Matnni aniqlash tayyorlanmoqda..."
+  "Preparing text recognition...": "Matnni aniqlash tayyorlanmoqda...",
+  "Advance One Page": "Bir sahifa oldinga",
+  "Go Back One Page": "Bir sahifa orqaga"
 }

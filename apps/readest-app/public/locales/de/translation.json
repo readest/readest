@@ -2523,6 +2523,8 @@
   "Link Reader": "Reader verknüpfen",
   "Failed to copy the image": "Bild konnte nicht kopiert werden",
   "Copy Image": "Bild kopieren",
+  "Pin Image": "Bild anheften",
+  "Pinned Image": "Angeheftetes Bild",
   "Translators": "Übersetzer",
   "Custom Translators": "Eigene Übersetzer",
   "Type": "Typ",
@@ -3369,5 +3371,7 @@
   "Recognize Text": "Texterkennung",
   "Text Language": "Textsprache",
   "Recognizing text: {{progress}}%": "Text wird erkannt: {{progress}}%",
-  "Preparing text recognition...": "Texterkennung wird vorbereitet..."
+  "Preparing text recognition...": "Texterkennung wird vorbereitet...",
+  "Advance One Page": "Eine Seite vor",
+  "Go Back One Page": "Eine Seite zurück"
 }

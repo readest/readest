@@ -64,6 +64,8 @@ export interface Renderer extends HTMLElement {
   // `discrete`: a tap or key, which may turn again once the last turn's page is shown
   next: (distance?: number, options?: { discrete?: boolean }) => Promise<void>;
   prev: (distance?: number, options?: { discrete?: boolean }) => Promise<void>;
+  // Fixed layout: turns a two-page view by one page
+  turnOnePage?: (forward: boolean) => Promise<void>;
   nextSection?: () => Promise<void>;
   prevSection?: () => Promise<void>;
   render?: () => Promise<void>;

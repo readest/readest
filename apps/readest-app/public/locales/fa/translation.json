@@ -2523,6 +2523,8 @@
   "Link Reader": "پیوند دادن کتاب‌خوان",
   "Failed to copy the image": "کپی تصویر ناموفق بود",
   "Copy Image": "کپی تصویر",
+  "Pin Image": "سنجاق کردن تصویر",
+  "Pinned Image": "تصویر سنجاق‌شده",
   "Translators": "مترجم‌ها",
   "Custom Translators": "مترجم‌های سفارشی",
   "Type": "نوع",
@@ -3369,5 +3371,7 @@
   "Recognize Text": "تشخیص متن",
   "Text Language": "زبان متن",
   "Recognizing text: {{progress}}%": "در حال تشخیص متن: {{progress}}%",
-  "Preparing text recognition...": "در حال آماده‌سازی تشخیص متن..."
+  "Preparing text recognition...": "در حال آماده‌سازی تشخیص متن...",
+  "Advance One Page": "یک صفحه به جلو",
+  "Go Back One Page": "یک صفحه به عقب"
 }

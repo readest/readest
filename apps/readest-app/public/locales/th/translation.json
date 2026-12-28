@@ -2457,6 +2457,8 @@
   "Link Reader": "เชื่อมโยงเครื่องอ่าน",
   "Failed to copy the image": "ไม่สามารถคัดลอกรูปภาพได้",
   "Copy Image": "คัดลอกรูปภาพ",
+  "Pin Image": "ตรึงรูปภาพ",
+  "Pinned Image": "รูปภาพที่ตรึงไว้",
   "Translators": "ตัวแปลภาษา",
   "Custom Translators": "ตัวแปลภาษาแบบกำหนดเอง",
   "Type": "ประเภท",
@@ -3285,5 +3287,7 @@
   "Recognize Text": "การรู้จำข้อความ",
   "Text Language": "ภาษาของข้อความ",
   "Recognizing text: {{progress}}%": "กำลังรู้จำข้อความ: {{progress}}%",
-  "Preparing text recognition...": "กำลังเตรียมการรู้จำข้อความ..."
+  "Preparing text recognition...": "กำลังเตรียมการรู้จำข้อความ...",
+  "Advance One Page": "ไปข้างหน้าหนึ่งหน้า",
+  "Go Back One Page": "ย้อนกลับหนึ่งหน้า"
 }

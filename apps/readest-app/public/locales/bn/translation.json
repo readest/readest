@@ -2523,6 +2523,8 @@
   "Link Reader": "রিডার লিঙ্ক করুন",
   "Failed to copy the image": "ছবি কপি করা যায়নি",
   "Copy Image": "ছবি কপি করুন",
+  "Pin Image": "ছবি পিন করুন",
+  "Pinned Image": "পিন করা ছবি",
   "Translators": "অনুবাদক",
   "Custom Translators": "কাস্টম অনুবাদক",
   "Type": "ধরন",
@@ -3369,5 +3371,7 @@
   "Recognize Text": "টেক্সট শনাক্তকরণ",
   "Text Language": "টেক্সটের ভাষা",
   "Recognizing text: {{progress}}%": "টেক্সট শনাক্ত করা হচ্ছে: {{progress}}%",
-  "Preparing text recognition...": "টেক্সট শনাক্তকরণ প্রস্তুত করা হচ্ছে..."
+  "Preparing text recognition...": "টেক্সট শনাক্তকরণ প্রস্তুত করা হচ্ছে...",
+  "Advance One Page": "এক পৃষ্ঠা এগিয়ে যান",
+  "Go Back One Page": "এক পৃষ্ঠা পিছিয়ে যান"
 }

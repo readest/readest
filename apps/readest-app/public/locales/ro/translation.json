@@ -2589,6 +2589,8 @@
   "Link Reader": "Conectați cititorul",
   "Failed to copy the image": "Copierea imaginii a eșuat",
   "Copy Image": "Copiază imaginea",
+  "Pin Image": "Fixează imaginea",
+  "Pinned Image": "Imagine fixată",
   "Translators": "Traducători",
   "Custom Translators": "Traducători personalizați",
   "Type": "Tip",
@@ -3453,5 +3455,7 @@
   "Recognize Text": "Recunoașterea textului",
   "Text Language": "Limba textului",
   "Recognizing text: {{progress}}%": "Se recunoaște textul: {{progress}}%",
-  "Preparing text recognition...": "Se pregătește recunoașterea textului..."
+  "Preparing text recognition...": "Se pregătește recunoașterea textului...",
+  "Advance One Page": "Înainte cu o pagină",
+  "Go Back One Page": "Înapoi cu o pagină"
 }

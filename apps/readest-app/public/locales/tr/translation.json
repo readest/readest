@@ -2530,6 +2530,8 @@
   "Link Reader": "Okuyucuyu bağla",
   "Failed to copy the image": "Görsel kopyalanamadı",
   "Copy Image": "Görseli Kopyala",
+  "Pin Image": "Görseli Sabitle",
+  "Pinned Image": "Sabitlenmiş Görsel",
   "Translators": "Çevirmenler",
   "Custom Translators": "Özel Çevirmenler",
   "Type": "Tür",
@@ -3369,5 +3371,7 @@
   "Recognize Text": "Metin Tanıma",
   "Text Language": "Metin Dili",
   "Recognizing text: {{progress}}%": "Metin tanınıyor: %{{progress}}",
-  "Preparing text recognition...": "Metin tanıma hazırlanıyor..."
+  "Preparing text recognition...": "Metin tanıma hazırlanıyor...",
+  "Advance One Page": "Bir sayfa ileri",
+  "Go Back One Page": "Bir sayfa geri"
 }

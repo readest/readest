@@ -37,6 +37,7 @@ import {
 import { isForcedMobileLayout } from '../utils/mobileLayout';
 import { cropKey } from '../utils/pdfCrop';
 import FoliateViewer from './FoliateViewer';
+import PinnedImage, { type PinnedImageData } from './PinnedImage';
 import SectionInfo from './SectionInfo';
 import HeaderBar from './HeaderBar';
 import FooterBar from './footerbar/FooterBar';
@@ -251,6 +252,8 @@ const BookCellInner: React.FC<BookCellProps> = ({
   const slideRef = useRef<HTMLDivElement | null>(null);
   const [cropOpen, setCropOpen] = useState(false);
   const closeCrop = useCallback(() => setCropOpen(false), []);
+  const [pinnedImage, setPinnedImage] = useState<PinnedImageData | null>(null);
+  const closePinnedImage = useCallback(() => setPinnedImage(null), []);
 
   useEffect(() => {
     const handleOpenCrop = (event: CustomEvent) => {
@@ -341,6 +344,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
           config={config}
           gridInsets={gridInsets}
           contentInsets={contentInsets}
+          onPinImage={setPinnedImage}
         />
         {viewSettings.vertical && viewSettings.scrolled && (
           <>
@@ -432,6 +436,14 @@ const BookCellInner: React.FC<BookCellProps> = ({
           />
         )}
       </div>
+      {pinnedImage && (
+        <PinnedImage
+          bookKey={bookKey}
+          image={pinnedImage}
+          gridInsets={gridInsets}
+          onClose={closePinnedImage}
+        />
+      )}
       {firstPageShown && (
         <>
           {/* After the page chrome so it can't paint over ink near the edges. */}

@@ -2589,6 +2589,8 @@
   "Link Reader": "Collega lettore",
   "Failed to copy the image": "Impossibile copiare l'immagine",
   "Copy Image": "Copia immagine",
+  "Pin Image": "Fissa immagine",
+  "Pinned Image": "Immagine fissata",
   "Translators": "Traduttori",
   "Custom Translators": "Traduttori personalizzati",
   "Type": "Tipo",
@@ -3453,5 +3455,7 @@
   "Recognize Text": "Riconoscimento del testo",
   "Text Language": "Lingua del testo",
   "Recognizing text: {{progress}}%": "Riconoscimento del testo: {{progress}}%",
-  "Preparing text recognition...": "Preparazione del riconoscimento del testo..."
+  "Preparing text recognition...": "Preparazione del riconoscimento del testo...",
+  "Advance One Page": "Avanza di una pagina",
+  "Go Back One Page": "Indietro di una pagina"
 }

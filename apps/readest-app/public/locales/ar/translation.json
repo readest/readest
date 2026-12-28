@@ -2787,6 +2787,8 @@
   "Link Reader": "ربط القارئ",
   "Failed to copy the image": "فشل نسخ الصورة",
   "Copy Image": "نسخ الصورة",
+  "Pin Image": "تثبيت الصورة",
+  "Pinned Image": "صورة مثبتة",
   "Translators": "المترجمون",
   "Custom Translators": "مترجمون مخصصون",
   "Type": "النوع",
@@ -3705,5 +3707,7 @@
   "Recognize Text": "التعرف على النص",
   "Text Language": "لغة النص",
   "Recognizing text: {{progress}}%": "جارٍ التعرف على النص: {{progress}}%",
-  "Preparing text recognition...": "جاري تحضير التعرف على النص..."
+  "Preparing text recognition...": "جاري تحضير التعرف على النص...",
+  "Advance One Page": "التقدم صفحة واحدة",
+  "Go Back One Page": "الرجوع صفحة واحدة"
 }

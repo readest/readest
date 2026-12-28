@@ -2457,6 +2457,8 @@
   "Link Reader": "ཀློག་ཆས་མཐུད་པ།",
   "Failed to copy the image": "པར་རིས་འདྲ་བཤུས་བྱས་མ་ཐུབ",
   "Copy Image": "པར་རིས་འདྲ་བཤུས།",
+  "Pin Image": "པར་རིས་གཏན་འཇགས་བྱེད་པ།",
+  "Pinned Image": "གཏན་འཇགས་བྱས་པའི་པར་རིས།",
   "Translators": "སྒྱུར་བཅོས་ཆས།",
   "Custom Translators": "རང་སྒྲིག་སྒྱུར་བཅོས་ཆས།",
   "Type": "རིགས།",
@@ -3285,5 +3287,7 @@
   "Recognize Text": "ཡི་གེ་ངོས་འཛིན།",
   "Text Language": "ཡི་གེའི་སྐད་ཡིག",
   "Recognizing text: {{progress}}%": "ཡི་གེ་ངོས་འཛིན་བྱེད་བཞིན་པ། {{progress}}%",
-  "Preparing text recognition...": "ཡི་གེ་ངོས་འཛིན་གྲ་སྒྲིག་བྱེད་བཞིན་པ།..."
+  "Preparing text recognition...": "ཡི་གེ་ངོས་འཛིན་གྲ་སྒྲིག་བྱེད་བཞིན་པ།...",
+  "Advance One Page": "ཤོག་ངོས་གཅིག་མདུན་དུ།",
+  "Go Back One Page": "ཤོག་ངོས་གཅིག་ཕྱིར་ལོག"
 }

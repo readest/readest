@@ -2589,6 +2589,8 @@
   "Link Reader": "קישור הקורא",
   "Failed to copy the image": "העתקת התמונה נכשלה",
   "Copy Image": "העתקת התמונה",
+  "Pin Image": "הצמדת התמונה",
+  "Pinned Image": "תמונה מוצמדת",
   "Translators": "מתרגמים",
   "Custom Translators": "מתרגמים מותאמים אישית",
   "Type": "סוג",
@@ -3453,5 +3455,7 @@
   "Recognize Text": "זיהוי טקסט",
   "Text Language": "שפת הטקסט",
   "Recognizing text: {{progress}}%": "מזהה טקסט: {{progress}}%",
-  "Preparing text recognition...": "מכין את זיהוי הטקסט..."
+  "Preparing text recognition...": "מכין את זיהוי הטקסט...",
+  "Advance One Page": "עמוד אחד קדימה",
+  "Go Back One Page": "עמוד אחד אחורה"
 }

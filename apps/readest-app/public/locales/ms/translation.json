@@ -2457,6 +2457,8 @@
   "Link Reader": "Pautkan pembaca",
   "Failed to copy the image": "Gagal menyalin imej",
   "Copy Image": "Salin Imej",
+  "Pin Image": "Pin Imej",
+  "Pinned Image": "Imej Dipin",
   "Translators": "Penterjemah",
   "Custom Translators": "Penterjemah Tersuai",
   "Type": "Jenis",
@@ -3285,5 +3287,7 @@
   "Recognize Text": "Pengecaman Teks",
   "Text Language": "Bahasa Teks",
   "Recognizing text: {{progress}}%": "Mengecam teks: {{progress}}%",
-  "Preparing text recognition...": "Menyediakan pengecaman teks..."
+  "Preparing text recognition...": "Menyediakan pengecaman teks...",
+  "Advance One Page": "Maju satu halaman",
+  "Go Back One Page": "Undur satu halaman"
 }

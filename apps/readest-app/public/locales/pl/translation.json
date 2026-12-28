@@ -2655,6 +2655,8 @@
   "Link Reader": "Połącz czytnik",
   "Failed to copy the image": "Nie udało się skopiować obrazu",
   "Copy Image": "Kopiuj obraz",
+  "Pin Image": "Przypnij obraz",
+  "Pinned Image": "Przypięty obraz",
   "Translators": "Tłumacze",
   "Custom Translators": "Własni tłumacze",
   "Type": "Typ",
@@ -3537,5 +3539,7 @@
   "Recognize Text": "Rozpoznawanie tekstu",
   "Text Language": "Język tekstu",
   "Recognizing text: {{progress}}%": "Rozpoznawanie tekstu: {{progress}}%",
-  "Preparing text recognition...": "Przygotowywanie rozpoznawania tekstu..."
+  "Preparing text recognition...": "Przygotowywanie rozpoznawania tekstu...",
+  "Advance One Page": "Jedna strona do przodu",
+  "Go Back One Page": "Jedna strona wstecz"
 }

@@ -2459,6 +2459,8 @@
   "Link Reader": "リーダーをリンク",
   "Failed to copy the image": "画像をコピーできませんでした",
   "Copy Image": "画像をコピー",
+  "Pin Image": "画像をピン留め",
+  "Pinned Image": "ピン留めした画像",
   "Translators": "翻訳サービス",
   "Custom Translators": "カスタム翻訳サービス",
   "Type": "タイプ",
@@ -3287,5 +3289,7 @@
   "Recognize Text": "文字認識",
   "Text Language": "テキストの言語",
   "Recognizing text: {{progress}}%": "文字を認識中: {{progress}}%",
-  "Preparing text recognition...": "文字認識を準備中..."
+  "Preparing text recognition...": "文字認識を準備中...",
+  "Advance One Page": "1ページだけ進む",
+  "Go Back One Page": "1ページだけ戻る"
 }

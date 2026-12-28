@@ -2523,6 +2523,8 @@
   "Link Reader": "කියවනය සම්බන්ධ කරන්න",
   "Failed to copy the image": "රූපය පිටපත් කිරීමට අසමත් විය",
   "Copy Image": "රූපය පිටපත් කරන්න",
+  "Pin Image": "රූපය අමුණන්න",
+  "Pinned Image": "ඇමුණූ රූපය",
   "Translators": "පරිවර්තකයන්",
   "Custom Translators": "අභිරුචි පරිවර්තකයන්",
   "Type": "වර්ගය",
@@ -3369,5 +3371,7 @@
   "Recognize Text": "පෙළ හඳුනාගැනීම",
   "Text Language": "පෙළේ භාෂාව",
   "Recognizing text: {{progress}}%": "පෙළ හඳුනාගනිමින්: {{progress}}%",
-  "Preparing text recognition...": "පෙළ හඳුනාගැනීම සූදානම් කරමින්..."
+  "Preparing text recognition...": "පෙළ හඳුනාගැනීම සූදානම් කරමින්...",
+  "Advance One Page": "පිටුවක් ඉදිරියට",
+  "Go Back One Page": "පිටුවක් ආපසු"
 }

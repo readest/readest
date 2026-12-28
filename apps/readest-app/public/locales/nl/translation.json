@@ -2523,6 +2523,8 @@
   "Link Reader": "E-reader koppelen",
   "Failed to copy the image": "Kan de afbeelding niet kopiëren",
   "Copy Image": "Afbeelding kopiëren",
+  "Pin Image": "Afbeelding vastmaken",
+  "Pinned Image": "Vastgemaakte afbeelding",
   "Translators": "Vertalers",
   "Custom Translators": "Eigen vertalers",
   "Type": "Type",
@@ -3369,5 +3371,7 @@
   "Recognize Text": "Tekstherkenning",
   "Text Language": "Taal van de tekst",
   "Recognizing text: {{progress}}%": "Tekst herkennen: {{progress}}%",
-  "Preparing text recognition...": "Tekstherkenning voorbereiden..."
+  "Preparing text recognition...": "Tekstherkenning voorbereiden...",
+  "Advance One Page": "Eén pagina vooruit",
+  "Go Back One Page": "Eén pagina terug"
 }

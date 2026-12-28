@@ -2655,6 +2655,8 @@
   "Link Reader": "Під'єднати пристрій",
   "Failed to copy the image": "Не вдалося скопіювати зображення",
   "Copy Image": "Копіювати зображення",
+  "Pin Image": "Закріпити зображення",
+  "Pinned Image": "Закріплене зображення",
   "Translators": "Перекладачі",
   "Custom Translators": "Власні перекладачі",
   "Type": "Тип",
@@ -3537,5 +3539,7 @@
   "Recognize Text": "Розпізнавання тексту",
   "Text Language": "Мова тексту",
   "Recognizing text: {{progress}}%": "Розпізнавання тексту: {{progress}}%",
-  "Preparing text recognition...": "Підготовка розпізнавання тексту..."
+  "Preparing text recognition...": "Підготовка розпізнавання тексту...",
+  "Advance One Page": "На одну сторінку вперед",
+  "Go Back One Page": "На одну сторінку назад"
 }

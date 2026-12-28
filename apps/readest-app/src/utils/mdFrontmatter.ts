@@ -37,7 +37,7 @@ const BLOCK_SCALAR_RE = /^[|>][-+]?\d*$/;
 // `https://host/img.jpg#anchor` keeps its fragment.
 const unquote = (raw: string): string => {
   const value = raw.trim();
-  const quoted = value.match(/^(['"])([\s\S]*)\1$/);
+  const quoted = value.match(/^(['"])([\s\S]*?)\1(?:\s+#.*)?$/);
   if (quoted) return quoted[2]!;
   return value.replace(/\s+#.*$/, '').trim();
 };

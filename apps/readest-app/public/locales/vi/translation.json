@@ -2457,6 +2457,8 @@
   "Link Reader": "Liên kết máy đọc",
   "Failed to copy the image": "Không thể sao chép hình ảnh",
   "Copy Image": "Sao chép hình ảnh",
+  "Pin Image": "Ghim hình ảnh",
+  "Pinned Image": "Hình ảnh đã ghim",
   "Translators": "Trình dịch",
   "Custom Translators": "Trình dịch tùy chỉnh",
   "Type": "Loại",
@@ -3285,5 +3287,7 @@
   "Recognize Text": "Nhận dạng văn bản",
   "Text Language": "Ngôn ngữ văn bản",
   "Recognizing text: {{progress}}%": "Đang nhận dạng văn bản: {{progress}}%",
-  "Preparing text recognition...": "Đang chuẩn bị nhận dạng văn bản..."
+  "Preparing text recognition...": "Đang chuẩn bị nhận dạng văn bản...",
+  "Advance One Page": "Tiến một trang",
+  "Go Back One Page": "Lùi một trang"
 }

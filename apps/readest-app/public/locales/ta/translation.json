@@ -2523,6 +2523,8 @@
   "Link Reader": "ரீடரை இணை",
   "Failed to copy the image": "படத்தை நகலெடுக்க முடியவில்லை",
   "Copy Image": "படத்தை நகலெடு",
+  "Pin Image": "படத்தைப் பொருத்து",
+  "Pinned Image": "பொருத்திய படம்",
   "Translators": "மொழிபெயர்ப்பாளர்கள்",
   "Custom Translators": "தனிப்பயன் மொழிபெயர்ப்பாளர்கள்",
   "Type": "வகை",
@@ -3369,5 +3371,7 @@
   "Recognize Text": "உரை அறிதல்",
   "Text Language": "உரையின் மொழி",
   "Recognizing text: {{progress}}%": "உரை அறியப்படுகிறது: {{progress}}%",
-  "Preparing text recognition...": "உரை அறிதலுக்குத் தயாராகிறது..."
+  "Preparing text recognition...": "உரை அறிதலுக்குத் தயாராகிறது...",
+  "Advance One Page": "ஒரு பக்கம் முன்னே",
+  "Go Back One Page": "ஒரு பக்கம் பின்னே"
 }

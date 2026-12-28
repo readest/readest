@@ -2523,6 +2523,8 @@
   "Link Reader": "रीडर लिंक करें",
   "Failed to copy the image": "छवि कॉपी करने में विफल",
   "Copy Image": "छवि कॉपी करें",
+  "Pin Image": "छवि पिन करें",
+  "Pinned Image": "पिन की गई छवि",
   "Translators": "अनुवादक",
   "Custom Translators": "कस्टम अनुवादक",
   "Type": "प्रकार",
@@ -3369,5 +3371,7 @@
   "Recognize Text": "टेक्स्ट पहचान",
   "Text Language": "टेक्स्ट की भाषा",
   "Recognizing text: {{progress}}%": "टेक्स्ट पहचाना जा रहा है: {{progress}}%",
-  "Preparing text recognition...": "टेक्स्ट पहचान की तैयारी हो रही है..."
+  "Preparing text recognition...": "टेक्स्ट पहचान की तैयारी हो रही है...",
+  "Advance One Page": "एक पृष्ठ आगे",
+  "Go Back One Page": "एक पृष्ठ पीछे"
 }

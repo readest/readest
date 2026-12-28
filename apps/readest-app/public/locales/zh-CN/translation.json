@@ -2457,6 +2457,8 @@
   "Link Reader": "关联阅读器",
   "Failed to copy the image": "图片复制失败",
   "Copy Image": "复制图片",
+  "Pin Image": "固定图片",
+  "Pinned Image": "已固定的图片",
   "Translators": "翻译器",
   "Custom Translators": "自定义翻译器",
   "Type": "类型",
@@ -3285,5 +3287,7 @@
   "Recognize Text": "文字识别",
   "Text Language": "文本语言",
   "Recognizing text: {{progress}}%": "正在识别文字：{{progress}}%",
-  "Preparing text recognition...": "正在准备文字识别..."
+  "Preparing text recognition...": "正在准备文字识别...",
+  "Advance One Page": "前进一页（单页）",
+  "Go Back One Page": "后退一页（单页）"
 }
