@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from '@testing-library/react';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import type { Position, Rect, TextSelection } from '@/utils/sel';
 
@@ -11,6 +11,7 @@ import type { Position, Rect, TextSelection } from '@/utils/sel';
 const h = vi.hoisted(() => ({
   viewSettings: {
     annotationToolbarItems: ['copy'] as string[],
+    annotationToolbarMoreItems: [] as string[],
     noteExportConfig: {},
     copyToNotebook: false,
     rtl: false,
@@ -37,6 +38,8 @@ const h = vi.hoisted(() => ({
   // The tools drawn with a separator before them.
   groupStarts: [] as string[],
   buttons: [] as { tooltipText: string; onClick: () => void }[],
+  // The More panel's tools and the region it stays in, while it is open.
+  more: null as null | { buttons: { tooltipText: string }[]; bounds: Rect; onClose: () => void },
   // The insets the translator and proofread popups are given.
   lookupInsets: {} as Record<string, unknown>,
 }));
@@ -191,7 +194,9 @@ vi.mock('@/services/transformService', () => ({
   transformContent: ({ content }: { content: string }) => Promise.resolve(content),
 }));
 vi.mock('@/app/reader/components/annotator/AnnotationRangeEditor', () => ({ default: () => null }));
-vi.mock('@/app/reader/components/annotator/SelectionRangeEditor', () => ({ default: () => null }));
+vi.mock('@/app/reader/components/annotator/SelectionRangeEditor', () => ({
+  default: () => <div data-testid='selection-handles' />,
+}));
 vi.mock('@/app/reader/components/annotator/AnnotationPopup', () => ({
   default: ({
     position,
@@ -199,9 +204,11 @@ vi.mock('@/app/reader/components/annotator/AnnotationPopup', () => ({
     popupWidth,
     popupHeight,
     toolbarColumns,
+    moreTools,
   }: {
     position: Position;
     buttons: { tooltipText: string; separatorBefore?: boolean; onClick: () => void }[];
+    moreTools: typeof h.more;
     popupWidth: number;
     popupHeight: number;
     toolbarColumns?: number;
@@ -210,6 +217,7 @@ vi.mock('@/app/reader/components/annotator/AnnotationPopup', () => ({
     h.rendered = { width: popupWidth, height: popupHeight, columns: toolbarColumns };
     h.groupStarts = buttons.filter((b) => b.separatorBefore).map((b) => b.tooltipText);
     h.buttons = buttons;
+    h.more = moreTools;
     return null;
   },
 }));
@@ -233,6 +241,7 @@ vi.mock('@/app/reader/components/annotator/ImportAnnotationsDialog', () => ({
 }));
 
 import Annotator from '@/app/reader/components/annotator/Annotator';
+import { DEFAULT_ANNOTATION_TOOLBAR_ITEMS } from '@/utils/annotationToolbar';
 
 afterEach(() => {
   cleanup();
@@ -242,8 +251,10 @@ afterEach(() => {
   h.placedSizes = [];
   h.rendered = null;
   h.buttons = [];
+  h.more = null;
   h.lookupInsets = {};
   h.viewSettings.annotationToolbarItems = ['copy'];
+  h.viewSettings.annotationToolbarMoreItems = [];
   h.viewSettings.ttsPlayerStyle = 'full';
   h.viewStates = {};
   h.dir = 'up';
@@ -627,4 +638,105 @@ test.each([
 
   expect(h.rendered).toEqual({ columns: undefined, ...size });
   expect(h.groupStarts).toEqual([groupStart]);
+});
+
+describe('the More button', () => {
+  const open = () => {
+    const gridCell = document.createElement('div');
+    gridCell.id = 'gridcell-book-1';
+    gridCell.getBoundingClientRect = () =>
+      ({ left: 30, top: 0, right: 423, bottom: 852, width: 393, height: 852 }) as DOMRect;
+    document.body.appendChild(gridCell);
+    const view = render(
+      <Annotator
+        bookKey='book-1'
+        contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }}
+        gridInsets={{ top: 59, right: 0, bottom: 34, left: 0 }}
+      />,
+    );
+    const doc = document.implementation.createHTMLDocument('page');
+    doc.body.innerHTML = '<p>a passage</p>';
+    const range = doc.createRange();
+    range.selectNodeContents(doc.body.firstChild!);
+    const select = (cfi: string) =>
+      act(() =>
+        h.setSelection!({
+          key: 'book-1',
+          text: 'a passage',
+          page: 1,
+          range,
+          index: 2,
+          cfi,
+          handlesSuppressed: true,
+        }),
+      );
+    select('epubcfi(/6/4!/4/2,/1:0,/1:9)');
+    return { view, select };
+  };
+  const names = () => h.buttons.map((button) => button.tooltipText);
+  const tapMore = () => act(() => h.buttons.find((b) => b.tooltipText === 'More')!.onClick());
+
+  test('is not there while the drawer is empty', () => {
+    open();
+    expect(names()).toEqual(['Copy']);
+    expect(h.rendered).toMatchObject({ width: 44 });
+  });
+
+  test('comes last and opens the drawer inside the safe area', () => {
+    h.viewSettings.annotationToolbarMoreItems = ['xray', 'search'];
+    open();
+    expect(names()).toEqual(['Copy', 'More']);
+    expect(h.rendered).toMatchObject({ width: 2 * 44 });
+    expect(h.more).toBeNull();
+
+    tapMore();
+    expect(h.more!.buttons.map((button) => button.tooltipText)).toEqual(['X-Ray', 'Search']);
+    // In the cell's coordinates, clear of the Dynamic Island and home indicator.
+    expect(h.more!.bounds).toEqual({ left: 0, top: 59, right: 393, bottom: 818 });
+
+    tapMore();
+    expect(h.more).toBeNull();
+  });
+
+  test('is all of a toolbar with no other tool', () => {
+    h.viewSettings.annotationToolbarItems = [];
+    h.viewSettings.annotationToolbarMoreItems = ['search'];
+    open();
+    expect(names()).toEqual(['More']);
+  });
+
+  test('leaves the eight default tools on one row', () => {
+    h.viewSettings.annotationToolbarItems = [...DEFAULT_ANNOTATION_TOOLBAR_ITEMS];
+    h.viewSettings.annotationToolbarMoreItems = ['quotecard'];
+    open();
+    expect(h.rendered).toEqual({ width: 306, height: 44, columns: undefined });
+  });
+
+  test('takes a separator the toolbar ends in', () => {
+    h.viewSettings.annotationToolbarItems = ['copy', 'separator'];
+    h.viewSettings.annotationToolbarMoreItems = ['search'];
+    open();
+    expect(h.groupStarts).toEqual(['More']);
+    expect(h.rendered).toMatchObject({ width: 2 * 44 + 12 });
+  });
+
+  test('closes with a new selection', () => {
+    h.viewSettings.annotationToolbarMoreItems = ['search'];
+    const { select } = open();
+    tapMore();
+    expect(h.more).not.toBeNull();
+    select('epubcfi(/6/4!/4/2,/1:0,/1:8)');
+    expect(h.more).toBeNull();
+  });
+
+  // The panel can cover the selection's ends, and the handles are drawn over it.
+  test('hides the selection handles while the drawer is open', () => {
+    h.viewSettings.annotationToolbarMoreItems = ['search'];
+    const { view } = open();
+    expect(view.queryByTestId('selection-handles')).not.toBeNull();
+    tapMore();
+    expect(view.queryByTestId('selection-handles')).toBeNull();
+    act(() => h.more!.onClose());
+    expect(view.queryByTestId('selection-handles')).not.toBeNull();
+  });
 });

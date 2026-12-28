@@ -11,6 +11,7 @@ import {
 import { SUPPORTED_LANGS } from '@/services/constants';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { getLocale, getUserLang, makeSafeFilename } from './misc';
+import { decodeEntities } from './entities';
 import { getStorageType } from './storage';
 import { getDirFromLanguage } from './rtl';
 import { code6392to6391, isValidLang, normalizedLangCode } from './lang';
@@ -239,12 +240,24 @@ export const formatTitle = (title: string | LanguageMap) => {
   return typeof title === 'string' ? title : formatLanguageMap(title);
 };
 
+// Each entity is decoded once: a library search reads the description of every book.
+const decodedEntities = new Map<string, string>();
+const decodeEntity = (entity: string) => {
+  const known = decodedEntities.get(entity);
+  if (known !== undefined) return known;
+  const text = decodeEntities(entity);
+  decodedEntities.set(entity, text);
+  return text;
+};
+
 export const formatDescription = (description?: string | LanguageMap) => {
   if (!description) return '';
   const text = typeof description === 'string' ? description : formatLanguageMap(description);
   return text
-    .replace(/<\/?[^>]+(>|$)/g, '')
-    .replace(/&#\d+;/g, '')
+    .replace(/<[a-z/!?][^>]*(>|$)/gi, '') // in HTML, any other "<" is text: "5 < 6"
+    .replace(/&#?\w+;/g, decodeEntity)
+    .replace(/\u00a0/g, ' ') // a search types a plain space
+    .replace(/[\u00ad\u200b]/g, '') // and no soft hyphen or zero-width space
     .trim();
 };
 

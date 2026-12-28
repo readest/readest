@@ -71,17 +71,35 @@ describe('Android e-ink monochrome launcher icon', () => {
     expect(existsSync(resolve(resRoot, 'drawable/splash_icon_eink.xml'))).toBe(false);
   });
 
-  it('ships the monochrome book vector in the e-ink neutral black', () => {
+  it('ships the monochrome book vector in pure black on white', () => {
     expect(existsSync(drawingPath)).toBe(true);
-    const drawing = parseXml(drawingPath);
-    const colors = [...drawing.getElementsByTagName('path')].flatMap((path) =>
-      ['android:fillColor', 'android:strokeColor'].flatMap((name) => {
-        const value = path.getAttribute(name);
-        return value ? [value] : [];
-      }),
-    );
-    expect(colors.length).toBeGreaterThan(0);
-    expect(new Set(colors)).toEqual(new Set(['#171717', '#FFFFFF']));
+    const [backing, ...ink] = parseXml(drawingPath).getElementsByTagName('path');
+    expect(backing!.getAttribute('android:fillColor'), 'backing behind the ink').toBe('#FFFFFF');
+    expect(ink.length).toBeGreaterThan(0);
+    for (const path of ink) {
+      expect(path.getAttribute('android:fillColor')).toBe('#000000');
+      expect(path.getAttribute('android:strokeColor')).toBe('#000000');
+      expect(path.getAttribute('android:fillType')).toBe('evenOdd');
+    }
+  });
+
+  // On a dark launcher that adds no plate, black lines alone disappear.
+  it('backs the pages and the ribbon with white', () => {
+    const backing = parseXml(drawingPath).getElementsByTagName('path')[0]!;
+    const data = backing.getAttribute('android:pathData')!;
+    expect(data, 'a polygon of absolute points').toMatch(/^M[\d ,]+(L[\d ,]+)+Z$/);
+    const points = [...data.matchAll(/(\d+),(\d+)/g)].map(([, x, y]) => [Number(x), Number(y)]);
+    const covers = (x: number, y: number) =>
+      points.filter(([x1, y1], i) => {
+        const [x2, y2] = points.at(i - 1)!;
+        return y1! > y !== y2! > y && x < ((x2! - x1!) * (y - y1!)) / (y2! - y1!) + x1!;
+      }).length %
+        2 ===
+      1;
+    expect(covers(325, 450), 'left page').toBe(true);
+    expect(covers(670, 450), 'turning page').toBe(true);
+    expect(covers(655, 820), 'ribbon').toBe(true);
+    expect(covers(512, 100), 'above the book').toBe(false);
   });
 
   // Launchers that frame app icons (BOOX) draw the vector edge to edge.
