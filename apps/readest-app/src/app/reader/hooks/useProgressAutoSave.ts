@@ -146,8 +146,9 @@ export const useProgressAutoSave = (bookKey: string) => {
     const flush = () => {
       persistProgressRef
         .current()
+        .catch((err) => console.warn('Failed to save the position on hide:', err))
         .then(flushPendingLibrarySave)
-        .catch((err) => console.warn('Failed to save on hide:', err));
+        .catch((err) => console.warn('Failed to save the library on hide:', err));
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') flush();

@@ -469,6 +469,30 @@ describe('bookDataStore', () => {
       }
     });
 
+    test('tries a failed library save again', async () => {
+      vi.useFakeTimers();
+      try {
+        const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+        const saveLibraryBooks = vi.fn().mockRejectedValueOnce(new Error('disk full'));
+        const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+        useLibraryStore.getState().setLibrary([makeLibraryBook({ hash: 'h1' })]);
+        const data = makeBookData('h1');
+        useBookDataStore.setState({ booksData: { h1: data } });
+
+        await useBookDataStore.getState().saveConfig(envConfig, 'h1', data.config!, FAKE_SETTINGS);
+        await expect(flushPendingLibrarySave()).rejects.toThrow('disk full');
+        await flushPendingLibrarySave();
+
+        expect(saveLibraryBooks).toHaveBeenCalledTimes(2);
+        expect([...saveLibraryBooks.mock.calls[1]![1].reading.hashes]).toEqual(['h1']);
+        // Saved now, so nothing is left to try.
+        await flushPendingLibrarySave();
+        expect(saveLibraryBooks).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     // Deleted in another window or tab while it was open here: going to the
     // library from this reader would show it again, and save it back.
     test('lets go of a book the library save finds deleted', async () => {

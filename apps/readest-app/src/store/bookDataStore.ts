@@ -53,12 +53,19 @@ const letGoOfDeletedBook = (tombstone: Book) => {
   if (purged?.progress === null && (tombstone.deletedAt ?? 0) <= purged.deletedAt!) return;
   deletedWhileReading.set(tombstone.hash, tombstone);
 };
-const saveLibraryAfterReading = (appService: LibrarySaver) => {
+const saveLibraryAfterReading = async (appService: LibrarySaver) => {
   const hashes = readSinceLibrarySave;
   readSinceLibrarySave = new Set();
-  return appService.saveLibraryBooks(useLibraryStore.getState().library, {
-    reading: { hashes, onDeleted: letGoOfDeletedBook },
-  });
+  try {
+    await appService.saveLibraryBooks(useLibraryStore.getState().library, {
+      reading: { hashes, onDeleted: letGoOfDeletedBook },
+    });
+  } catch (err) {
+    // Still to be saved: without another page turn nothing else would try again.
+    for (const hash of hashes) readSinceLibrarySave.add(hash);
+    scheduleLibrarySave(appService);
+    throw err;
+  }
 };
 const scheduleLibrarySave = (appService: LibrarySaver) => {
   librarySaveAppService = appService;
