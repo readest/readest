@@ -20,6 +20,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { IoMdCloseCircleOutline } from 'react-icons/io';
 import { MdDragIndicator } from 'react-icons/md';
+import { getFontNameFamily } from '@/hooks/useFontPreviews';
 import { useTranslation } from '@/hooks/useTranslation';
 import { SettingLabel, SettingsRow } from './primitives';
 import FontDropdown from './FontDropDown';
@@ -101,7 +102,9 @@ const FallbackFonts: React.FC<FallbackFontsProps> = ({ fonts, options, moreOptio
             options={options.filter(unused).map((option) => ({ option, label: _(option) }))}
             moreOptions={moreOptions.filter(unused).map((option) => ({ option, label: option }))}
             onSelect={(font) => onChange([...fonts, font])}
-            onGetFontFamily={(option, family) => (option ? `'${option}', ${family}` : 'inherit')}
+            onGetFontFamily={(option, family) =>
+              option ? getFontNameFamily(option, family) : 'inherit'
+            }
           />
         </div>
       </SettingsRow>

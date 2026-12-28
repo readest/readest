@@ -434,10 +434,10 @@ export const usePagination = (
         if (msg.data.type === 'iframe-single-click') {
           const viewElement = containerRef.current;
           if (viewElement) {
-            // The click's point in this window, as a click beside the page
+            // Where the click landed in this window, as a click beside the page
             // reports it, so both resolve through the same zones (#8116).
             const viewRect = viewElement.getBoundingClientRect();
-            const clientX: number = msg.data.windowX;
+            const clientX: number = msg.data.tappedX;
             // A page-filling image or table in a two-page spread fills only its
             // column, so the zones are measured on that column; the spread's
             // own center falls on the gutter (#6745).

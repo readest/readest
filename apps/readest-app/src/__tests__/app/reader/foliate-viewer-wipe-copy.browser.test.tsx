@@ -43,7 +43,11 @@ vi.mock('@/store/themeStore', async (importOriginal) => ({
 }));
 vi.mock('@/store/customFontStore', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useCustomFontStore: () => ({ getLoadedFonts: () => [], getAvailableFonts: () => [] }),
+  useCustomFontStore: () => ({
+    getLoadedFonts: () => [],
+    getAvailableFonts: () => [],
+    loadUsedFonts: async () => {},
+  }),
 }));
 vi.mock('@/context/EnvContext', async (importOriginal) => ({
   ...(await importOriginal<object>()),

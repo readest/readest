@@ -112,6 +112,32 @@ describe('iframeEventHandlers click gestures', () => {
     expect(msg).toMatchObject({ windowX: 140, windowY: 130 });
   });
 
+  test('a single click tells where it was tapped, and where that point is once the page has moved', async () => {
+    const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
+    let left = 40;
+    const view = {
+      frameElement: {
+        getBoundingClientRect: () => ({ left, top: 30, width: 200, height: 400 }),
+      },
+      innerWidth: 200,
+      innerHeight: 400,
+    } as unknown as Window;
+
+    // The page before it is still turning, and moves on by a page's width
+    // while the click waits for a double-click.
+    handleMousedown('book-1', mouseEvent({ view }));
+    handleMouseup('book-1', mouseEvent({ view }));
+    handleClick('book-1', { current: false }, false, false, mouseEvent({ view }));
+    left -= 200;
+    vi.advanceTimersByTime(260);
+
+    const msg = postSpy.mock.calls
+      .map((call: unknown[]) => call[0] as Record<string, unknown>)
+      .find((m: Record<string, unknown>) => m['type'] === 'iframe-single-click');
+    // The side to turn to goes by the tap; handwriting is hit where the page is now.
+    expect(msg).toMatchObject({ tappedX: 140, windowX: -60, windowY: 130 });
+  });
+
   test('a plain double-click posts iframe-double-click and not iframe-single-click', async () => {
     const { handleClick, handleMousedown, handleMouseup } = await importHandlers();
     const doubleClickDisabled = { current: false };
