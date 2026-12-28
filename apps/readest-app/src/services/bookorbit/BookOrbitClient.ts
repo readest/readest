@@ -189,6 +189,19 @@ export class BookOrbitClient {
     return hashes;
   }
 
+  /**
+   * When the file was last read on any device, 0 if never. The REST library
+   * listing has no time for its progress, and REST's own progress rows keep
+   * theirs when a KOReader client writes one.
+   */
+  async getProgressTime(fileHash: string): Promise<number> {
+    const { timestamp = 0 } = await this.requestJson<{ timestamp?: number }>(
+      `/syncs/progress/${fileHash}`,
+      { direct: true },
+    );
+    return timestamp * 1000;
+  }
+
   async matchCheck(books: MatchCheckBook[]): Promise<MatchCheckResponse> {
     return await this.postJson<MatchCheckResponse>('/plugin/match-check', {
       hashes: books.map((book) => book.hash),

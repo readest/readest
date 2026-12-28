@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useEnv } from '@/context/EnvContext';
+import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { syncBookOrbitLibrary } from '@/services/bookorbit/librarySync';
 import { eventDispatcher } from '@/utils/event';
@@ -8,6 +9,7 @@ const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
 
 export function useBookOrbitLibrarySync() {
   const { appService } = useEnv();
+  const libraryLoaded = useLibraryStore((s) => s.libraryLoaded);
   const isSyncingRef = useRef(false);
 
   const checkBookOrbitLibrary = useCallback(async () => {
@@ -26,8 +28,8 @@ export function useBookOrbitLibrarySync() {
   }, [appService]);
 
   useEffect(() => {
-    checkBookOrbitLibrary();
-  }, [checkBookOrbitLibrary]);
+    if (libraryLoaded) checkBookOrbitLibrary();
+  }, [libraryLoaded, checkBookOrbitLibrary]);
 
   useEffect(() => {
     const handler = () => {

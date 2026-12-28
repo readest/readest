@@ -128,7 +128,7 @@ export class BookOrbitAuthError extends Error {
 type TokenPatch = { accessToken: string };
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   headers?: Record<string, string>;
   body?: string;
   signal?: AbortSignal;
@@ -381,6 +381,14 @@ export class BookOrbitClient {
     }
 
     return Array.from(byId.values());
+  }
+
+  setReadStatus(bookId: number, status: BookOrbitReadStatus): Promise<BookOrbitUserBookStatus> {
+    return this.#request<BookOrbitUserBookStatus>(`/api/v1/books/${bookId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
   }
 
   fetchCover(bookId: number): Promise<Response> {

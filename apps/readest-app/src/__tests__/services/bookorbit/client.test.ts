@@ -56,6 +56,16 @@ const authHeader = (call: unknown[]): string | undefined =>
   (call[1] as { headers?: Record<string, string> })?.headers?.['Authorization'];
 
 describe('BookOrbitClient', () => {
+  it('sets the reading status of a book', async () => {
+    fetchMock.mockResolvedValueOnce(json({ status: 'unread' }));
+    const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+
+    expect(await client.setReadStatus(9, 'unread')).toEqual({ status: 'unread' });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect([init.method, url]).toEqual(['PATCH', 'http://localhost:13380/api/v1/books/9/status']);
+    expect(JSON.parse(init.body as string)).toEqual({ status: 'unread' });
+  });
+
   it('fetches a manifest with the stored token', async () => {
     fetchMock.mockResolvedValueOnce(json(manifest));
     const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
