@@ -150,6 +150,11 @@ describe('a chapter whose text is in blockquotes (#9812)', () => {
     expect(sides(QUOTE, '.quote')).toEqual([3, 3]);
   });
 
+  test('the line breaks and tabs of the markup are not text', () => {
+    const spaced = QUOTE.replace(LINE, LINE.repeat(6)).replaceAll('><', `>\n${'\t'.repeat(40)}<`);
+    expect(sides(spaced, '.quote')).toEqual([3, 3]);
+  });
+
   test('keeps the book margins when override is off, or in a vertical book', () => {
     expect(sides(PAGE, '.b', { overrideLayout: false })).toEqual([2, 0]);
     expect(sides(PAGE, '.b', { overrideLayout: true, vertical: true })).toEqual([2, 0]);

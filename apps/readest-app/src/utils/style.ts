@@ -2184,14 +2184,15 @@ export const applyNamespacedAttributes = (document: Document) => {
  * so does one on a page of little text, like an epigraph's.
  */
 export const applyMainTextMark = ({ body }: Document) => {
-  const total = body?.textContent?.length ?? 0;
+  const textLength = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').length ?? 0;
+  const total = textLength(body);
   if (total < 500) return;
   const kinds = new Map<string, { quotes: Element[]; length: number }>();
   for (const quote of body.querySelectorAll('blockquote:not(blockquote blockquote)')) {
     const key = `${quote.getAttribute('class')}|${quote.getAttribute('style')}`;
     const kind = kinds.get(key) ?? { quotes: [], length: 0 };
     kind.quotes.push(quote);
-    kind.length += quote.textContent?.length ?? 0;
+    kind.length += textLength(quote);
     kinds.set(key, kind);
   }
   for (const { quotes, length } of kinds.values()) {
