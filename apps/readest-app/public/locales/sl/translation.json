@@ -913,6 +913,9 @@
   "Cancel Delete": "Prekliči brisanje",
   "Delete Font": "Izbriši pisavo",
   "Import Font": "Uvozi pisavo",
+  "Add Font Folder": "Dodaj mapo s pisavami",
+  "Font Folders": "Mape s pisavami",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest uporablja pisave v teh mapah, ne da bi jih kopiral ali sinhroniziral",
   "Tips": "Nasveti",
   "Supported font formats: .ttf, .otf, .woff, .woff2": "Podprti formati pisav: .ttf, .otf, .woff, .woff2",
   "Custom fonts can be selected from the font lists in the Font panel": "Pisave po meri lahko izberete na seznamih pisav v plošči Pisava",
@@ -2652,6 +2655,8 @@
   "Link Reader": "Poveži bralnik",
   "Failed to copy the image": "Slike ni bilo mogoče kopirati",
   "Copy Image": "Kopiraj sliko",
+  "Pin Image": "Pripni sliko",
+  "Pinned Image": "Pripeta slika",
   "Translators": "Prevajalniki",
   "Custom Translators": "Prilagojeni prevajalniki",
   "Type": "Vrsta",
@@ -3527,5 +3532,8 @@
   "Top Edge": "Zgornji rob",
   "Bottom Edge": "Spodnji rob",
   "Left Edge": "Levi rob",
-  "Right Edge": "Desni rob"
+  "Right Edge": "Desni rob",
+  "Unable to search {{dictionaries}}": "Iskanje ni mogoče: {{dictionaries}}",
+  "Advance One Page": "Eno stran naprej",
+  "Go Back One Page": "Eno stran nazaj"
 }

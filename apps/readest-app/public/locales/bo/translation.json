@@ -475,6 +475,9 @@
   "Custom Fonts": "རང་འདེམས་ཡིག་གཟུགས།",
   "Cancel Delete": "སུབ་པ་འདོར་བ།",
   "Import Font": "ཡིག་གཟུགས་འདྲེན་འཇུག",
+  "Add Font Folder": "ཡིག་གཟུགས་ཡིག་སྣོད་ཁ་སྣོན།",
+  "Font Folders": "ཡིག་གཟུགས་ཡིག་སྣོད།",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest ཡིས་ཡིག་སྣོད་འདི་དག་གི་ཡིག་གཟུགས་འདྲ་བཤུས་དང་མཉམ་སྒྲིག་མ་བྱས་པར་སྤྱོད།",
   "Delete Font": "ཡིག་གཟུགས་སུབ་པ།",
   "Tips": "གསལ་འདེབས།",
   "Custom fonts can be selected from the font lists in the Font panel": "ཡིག་གཟུགས་ཤོག་ལེབ་ནང་གི་ཡིག་གཟུགས་ཐོ་ཡིག་ནས་རང་འདེམས་ཡིག་གཟུགས་འདེམས་ཆོག",
@@ -2454,6 +2457,8 @@
   "Link Reader": "ཀློག་ཆས་མཐུད་པ།",
   "Failed to copy the image": "པར་རིས་འདྲ་བཤུས་བྱས་མ་ཐུབ",
   "Copy Image": "པར་རིས་འདྲ་བཤུས།",
+  "Pin Image": "པར་རིས་གཏན་འཇགས་བྱེད་པ།",
+  "Pinned Image": "གཏན་འཇགས་བྱས་པའི་པར་རིས།",
   "Translators": "སྒྱུར་བཅོས་ཆས།",
   "Custom Translators": "རང་སྒྲིག་སྒྱུར་བཅོས་ཆས།",
   "Type": "རིགས།",
@@ -3275,5 +3280,8 @@
   "Top Edge": "སྟེང་མཐའ།",
   "Bottom Edge": "འོག་མཐའ།",
   "Left Edge": "གཡོན་མཐའ།",
-  "Right Edge": "གཡས་མཐའ།"
+  "Right Edge": "གཡས་མཐའ།",
+  "Unable to search {{dictionaries}}": "{{dictionaries}} ནང་འཚོལ་བཤེར་བྱེད་མི་ཐུབ།",
+  "Advance One Page": "ཤོག་ངོས་གཅིག་མདུན་དུ།",
+  "Go Back One Page": "ཤོག་ངོས་གཅིག་ཕྱིར་ལོག"
 }

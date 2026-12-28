@@ -483,6 +483,9 @@
   "Custom Fonts": "Fontes Personalizadas",
   "Cancel Delete": "Cancelar Exclusão",
   "Import Font": "Importar Fonte",
+  "Add Font Folder": "Adicionar pasta de fontes",
+  "Font Folders": "Pastas de fontes",
+  "Readest uses the fonts in these folders without copying or syncing them": "O Readest usa as fontes destas pastas sem as copiar nem sincronizar",
   "Delete Font": "Excluir Fonte",
   "Tips": "Dicas",
   "Custom fonts can be selected from the font lists in the Font panel": "Fontes personalizadas podem ser selecionadas nas listas de fontes do painel Fonte",
@@ -2586,6 +2589,8 @@
   "Link Reader": "Vincular leitor",
   "Failed to copy the image": "Falha ao copiar a imagem",
   "Copy Image": "Copiar imagem",
+  "Pin Image": "Fixar imagem",
+  "Pinned Image": "Imagem fixada",
   "Translators": "Tradutores",
   "Custom Translators": "Tradutores personalizados",
   "Type": "Tipo",
@@ -3443,5 +3448,8 @@
   "Top Edge": "Borda superior",
   "Bottom Edge": "Borda inferior",
   "Left Edge": "Borda esquerda",
-  "Right Edge": "Borda direita"
+  "Right Edge": "Borda direita",
+  "Unable to search {{dictionaries}}": "Não foi possível pesquisar em {{dictionaries}}",
+  "Advance One Page": "Avançar uma página",
+  "Go Back One Page": "Recuar uma página"
 }

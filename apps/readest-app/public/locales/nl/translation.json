@@ -479,6 +479,9 @@
   "Custom Fonts": "Aangepaste Lettertypen",
   "Cancel Delete": "Verwijderen Annuleren",
   "Import Font": "Lettertype Importeren",
+  "Add Font Folder": "Lettertypemap toevoegen",
+  "Font Folders": "Lettertypemappen",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest gebruikt de lettertypen in deze mappen zonder ze te kopiëren of te synchroniseren",
   "Delete Font": "Lettertype Verwijderen",
   "Tips": "Tips",
   "Custom fonts can be selected from the font lists in the Font panel": "Aangepaste lettertypen kunnen worden geselecteerd uit de lettertypelijsten in het paneel Lettertype",
@@ -2520,6 +2523,8 @@
   "Link Reader": "E-reader koppelen",
   "Failed to copy the image": "Kan de afbeelding niet kopiëren",
   "Copy Image": "Afbeelding kopiëren",
+  "Pin Image": "Afbeelding vastmaken",
+  "Pinned Image": "Vastgemaakte afbeelding",
   "Translators": "Vertalers",
   "Custom Translators": "Eigen vertalers",
   "Type": "Type",
@@ -3359,5 +3364,8 @@
   "Top Edge": "Bovenrand",
   "Bottom Edge": "Onderrand",
   "Left Edge": "Linkerrand",
-  "Right Edge": "Rechterrand"
+  "Right Edge": "Rechterrand",
+  "Unable to search {{dictionaries}}": "Kan niet zoeken in {{dictionaries}}",
+  "Advance One Page": "Eén pagina vooruit",
+  "Go Back One Page": "Eén pagina terug"
 }

@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import tinycolor from 'tinycolor2';
 import { Insets } from '@/types/misc';
 import { RsvpState, RSVPController } from '@/services/rsvp';
-import { containsCJK, isRTLText, splitAtFocus } from '@/services/rsvp/utils';
+import { containsCJK, formatTimeRemaining, isRTLText, splitAtFocus } from '@/services/rsvp/utils';
 import { useThemeStore } from '@/store/themeStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { TOCItem } from '@/libs/document';
@@ -482,20 +482,7 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   const getTimeRemaining = useCallback((): string | null => {
     if (!state || state.words.length === 0) return null;
     const wordsLeft = state.words.length - state.currentIndex;
-    const minutesLeft = wordsLeft / state.wpm;
-
-    if (minutesLeft < 1) {
-      const seconds = Math.ceil(minutesLeft * 60);
-      return `${seconds}s`;
-    } else if (minutesLeft < 60) {
-      const mins = Math.floor(minutesLeft);
-      const secs = Math.round((minutesLeft - mins) * 60);
-      return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
-    } else {
-      const hours = Math.floor(minutesLeft / 60);
-      const mins = Math.round(minutesLeft % 60);
-      return `${hours}h ${mins}m`;
-    }
+    return formatTimeRemaining(wordsLeft / state.wpm);
   }, [state]);
 
   // Auto-scroll the context a window at a time: the highlighted word reads down

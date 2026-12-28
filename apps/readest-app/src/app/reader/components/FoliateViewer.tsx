@@ -56,6 +56,7 @@ import {
   applyViewportUnits,
   applyFixedlayoutStyles,
   applyImageStyle,
+  applyMainTextMark,
   applyNamespacedAttributes,
   applyLinkHitArea,
   applyScrollbarStyle,
@@ -145,6 +146,7 @@ import { isCJKLang } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
 import { isMetered } from '@/utils/network';
 import { eventDispatcher } from '@/utils/event';
+import { releaseScreen } from '@/utils/holdScreen';
 import { isFontType } from '@/utils/font';
 import { getScrollGapAttr } from '@/utils/webtoon';
 import { observeDynamicResources } from '@/utils/dynamicResources';
@@ -159,6 +161,7 @@ import AutoScrollSpeedOverlay from './AutoScrollSpeedOverlay';
 import Spinner from '@/components/Spinner';
 import KOSyncConflictResolver from './KOSyncResolver';
 import ImageViewer from './ImageViewer';
+import type { PinnedImageData } from './PinnedImage';
 import ImageContextMenu from './ImageContextMenu';
 import TableViewer from './TableViewer';
 import ExternalLinkConfirm from './ExternalLinkConfirm';
@@ -221,7 +224,8 @@ const FoliateViewer: React.FC<{
   config: BookConfig;
   gridInsets: Insets;
   contentInsets: Insets;
-}> = ({ bookKey, bookDoc, config, gridInsets, contentInsets: insets }) => {
+  onPinImage?: (image: PinnedImageData) => void;
+}> = ({ bookKey, bookDoc, config, gridInsets, contentInsets: insets, onPinImage }) => {
   const _ = useTranslation();
   const searchParams = useSearchParams();
   const { appService, envConfig } = useEnv();
@@ -229,7 +233,15 @@ const FoliateViewer: React.FC<{
     useThemeStore();
   const duoPose = useDuoPose();
   const { settings } = useSettingsStore();
-  const { loadFont, loadCustomFonts, getLoadedFonts, getAvailableFonts } = useCustomFontStore();
+  const {
+    folderFonts,
+    loadedFolderFonts,
+    loadFont,
+    loadFolderFonts,
+    loadCustomFonts,
+    getLoadedFonts,
+    getAvailableFonts,
+  } = useCustomFontStore();
   // Per-field selectors — see store/readerProgressStore.ts header for the
   // "destructure-subscribes-the-whole-store" rationale.
   const getView = useReaderStore((s) => s.getView);
@@ -747,6 +759,7 @@ const FoliateViewer: React.FC<{
       mountWhiteTransparencyFilter(detail.doc);
       mountDarkMonochromeFilter(detail.doc, getThemeCode().fg);
       applyImageStyle(detail.doc, useThemeStore.getState().isDarkMode, bookData?.isFixedLayout);
+      applyMainTextMark(detail.doc);
       applyScrollableStyle(detail.doc);
       applyTableTouchScroll(detail.doc);
       // Read the theme live: `useFoliateEvents` binds this handler once, so the
@@ -1408,6 +1421,7 @@ const FoliateViewer: React.FC<{
         setPreviewMode(bookKey, true);
       }
       setViewInited(bookKey, true);
+      releaseScreen();
       if (overrideLocation && searchParams?.get('highlight') === 'search') {
         const timer = await showTransientHighlight(
           view,
@@ -1736,6 +1750,36 @@ const FoliateViewer: React.FC<{
   ]);
 
   useEffect(() => {
+    if (!appService || !viewSettings) return;
+    const { serifFont, sansSerifFont, monospaceFont, defaultCJKFont } = viewSettings;
+    const { fallbackFonts = [] } = viewSettings;
+    void loadFolderFonts(appService, [
+      serifFont,
+      sansSerifFont,
+      monospaceFont,
+      defaultCJKFont,
+      ...fallbackFonts,
+    ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    appService,
+    folderFonts,
+    viewSettings?.serifFont,
+    viewSettings?.sansSerifFont,
+    viewSettings?.monospaceFont,
+    viewSettings?.defaultCJKFont,
+    viewSettings?.fallbackFonts,
+  ]);
+
+  // They are read after the chapters on screen have loaded. Mounted there, they
+  // stay when a change in Settings sets the book's styles again.
+  useEffect(() => {
+    viewRef.current?.renderer.getContents().forEach(({ doc }) => {
+      loadedFolderFonts.forEach((font) => mountCustomFont(doc, font));
+    });
+  }, [loadedFolderFonts]);
+
+  useEffect(() => {
     const mountCustomFonts = async () => {
       await loadCustomFonts(envConfig);
       getLoadedFonts().forEach((font) => {
@@ -1910,6 +1954,13 @@ const FoliateViewer: React.FC<{
           onClose={handleCloseImage}
           onPrevious={currentImageIndex > 0 ? handlePreviousImage : undefined}
           onNext={currentImageIndex < imageList.length - 1 ? handleNextImage : undefined}
+          onPin={
+            onPinImage &&
+            ((image) => {
+              onPinImage(image);
+              handleCloseImage();
+            })
+          }
         />
       )}
       {selectedTableHtml && (

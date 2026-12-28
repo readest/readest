@@ -95,6 +95,7 @@ class RangeCache {
 export interface ClosableFile extends File {
   open(): Promise<this>;
   close(): Promise<void>;
+  discardTemporaryCopy?(): Promise<void>;
 }
 
 /** Read a whole file and release the native handle it may hold (#9135). */

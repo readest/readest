@@ -189,6 +189,25 @@ describe('importBook TXT ClosableFile lifecycle', () => {
     await expect(service.importBook('/library/novel.txt', [])).rejects.toThrow();
     expect(mockClose).toHaveBeenCalledTimes(1);
   });
+
+  // The conversion lets go of the source early, which must not lose its copy (#9836).
+  it.each([
+    ['succeeds', false],
+    ['fails', true],
+  ])('discards the cache copy of a picked TXT when the import %s', async (_, fails) => {
+    const source = makeSourceTxt();
+    source.discardTemporaryCopy = vi.fn(async () => undefined);
+    service.getFs().openFile.mockResolvedValue(source);
+    if (fails) mockConvert.mockRejectedValue(new Error('No chapters detected.'));
+
+    const importing = service.importBook('content://com.example.documents/document/42', []);
+    if (fails) await expect(importing).rejects.toThrow('No chapters detected.');
+    else expect(await importing).not.toBeNull();
+
+    expect(source.discardTemporaryCopy).toHaveBeenCalledOnce();
+    expect(mockClose).toHaveBeenCalledBefore(vi.mocked(source.discardTemporaryCopy));
+  });
+
   // Issue #5959: once the pickers stop dropping "novel.txt (1)", the importer
   // has to recognise it as a TXT too, or it reaches the document loader as an
   // unknown binary and fails with "Unsupported or corrupted book file".

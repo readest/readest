@@ -7,6 +7,7 @@ import { type BookDoc, DocumentLoader } from '@/libs/document';
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import { ingestFile } from '@/services/ingestService';
 import { mergeEpubs } from '@/services/mergeEpubs';
+import { isBookNavCacheCurrent } from '@/services/nav';
 import type { BookNote } from '@/types/book';
 import environmentConfig from '@/services/environment';
 import { readWebCover } from '@/services/webBookCovers';
@@ -14,7 +15,12 @@ import { WebAppService } from '@/services/webAppService';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
-import { getConfigFilename, getCoverFilename, getLocalBookFilename } from '@/utils/book';
+import {
+  getBookNavFilename,
+  getConfigFilename,
+  getCoverFilename,
+  getLocalBookFilename,
+} from '@/utils/book';
 import { fsTests } from './suites/fs-tests';
 import { libraryTests } from './suites/library-tests';
 import { bookTests } from './suites/book-tests';
@@ -323,12 +329,22 @@ describe('WebAppService', () => {
       });
       const get = vi.spyOn(IDBObjectStore.prototype, 'get');
       const readCache = vi.spyOn(service, 'loadBookCache');
+      const exists = vi.spyOn(service.fs, 'exists');
+      const readNav = vi.spyOn(service, 'loadBookNav');
 
       for (const open of ['first', 'next']) {
         get.mockClear();
         readCache.mockClear();
+        readNav.mockClear();
         await reader.initViewState({ getAppService: async () => service }, book.hash, key);
         expect(getBookData(key)!.file!.size, open).toBe(source.size);
+        expect(exists, open).not.toHaveBeenCalledWith(getBookNavFilename(book), 'Books');
+        const nav = await readNav.mock.results[0]!.value;
+        if (open === 'first') expect(nav).toBeNull();
+        else {
+          expect(isBookNavCacheCurrent(nav)).toBe(true);
+          expect(nav?.toc.length).toBeGreaterThan(0);
+        }
         expect(
           get.mock.calls.filter(([read]) => read === path),
           open,

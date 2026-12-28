@@ -827,6 +827,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     const hasCachedLibrary = libraryLoadedFromDisk;
     const loadingTimeout = hasCachedLibrary ? null : setTimeout(() => setLoading(true), 500);
     const initLibrary = async () => {
+      const filesBefore = window.OPEN_WITH_FILES;
       const appService = await envConfig.getAppService();
       const settings = await appService.loadSettings();
       setSettings(settings);
@@ -867,11 +868,15 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       if (checkOpenWithBooks) {
         opened = await handleOpenWithBooks(appService, library);
       }
-      setCheckOpenWithBooks(opened);
-      if (!opened && checkLastOpenBooks && settings.openLastBooks) {
-        opened = await handleOpenLastBooks(appService, settings.lastOpenBooks, library);
+      // A file that arrived during this load is for the next one, which
+      // `useOpenWithBooks` starts with a new URL.
+      if (window.OPEN_WITH_FILES === filesBefore) {
+        setCheckOpenWithBooks(opened);
+        if (!opened && checkLastOpenBooks && settings.openLastBooks) {
+          opened = await handleOpenLastBooks(appService, settings.lastOpenBooks, library);
+        }
+        setCheckLastOpenBooks(opened);
       }
-      setCheckLastOpenBooks(opened);
 
       // Skip the redundant setLibrary on the cached path: the store already
       // contains the same array reference, and a no-op set would still

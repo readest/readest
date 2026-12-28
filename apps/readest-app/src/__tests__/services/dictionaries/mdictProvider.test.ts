@@ -82,7 +82,17 @@ describe('mdictProvider', () => {
     expect(shadowText.length).toBeGreaterThan(0);
   });
 
-  // Words are stored in blocks; these are the last words of the sample's three.
+  // Words are stored in blocks; this one starts the second of the sample's three (#9825).
+  it('finds the first word of a block', async () => {
+    const provider = createMdictProvider({ dict: buildDict(false), fs: makeFs() });
+    const outcome = await provider.lookup('follow through on', {
+      signal: new AbortController().signal,
+      container: document.createElement('div'),
+    });
+    expect(outcome).toMatchObject({ ok: true, headword: 'follow through on' });
+  });
+
+  // These are the last words of the sample's three.
   it.each([
     'follow through',
     'rat',

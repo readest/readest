@@ -487,6 +487,9 @@
   "Custom Fonts": "Пользовательские Шрифты",
   "Cancel Delete": "Отменить Удаление",
   "Import Font": "Импортировать Шрифт",
+  "Add Font Folder": "Добавить папку шрифтов",
+  "Font Folders": "Папки шрифтов",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest использует шрифты из этих папок, не копируя и не синхронизируя их",
   "Delete Font": "Удалить Шрифт",
   "Tips": "Советы",
   "Custom fonts can be selected from the font lists in the Font panel": "Пользовательские шрифты можно выбрать в списках шрифтов на панели шрифтов",
@@ -2652,6 +2655,8 @@
   "Link Reader": "Подключить устройство",
   "Failed to copy the image": "Не удалось скопировать изображение",
   "Copy Image": "Копировать изображение",
+  "Pin Image": "Закрепить изображение",
+  "Pinned Image": "Закреплённое изображение",
   "Translators": "Переводчики",
   "Custom Translators": "Собственные переводчики",
   "Type": "Тип",
@@ -3527,5 +3532,8 @@
   "Top Edge": "Верхний край",
   "Bottom Edge": "Нижний край",
   "Left Edge": "Левый край",
-  "Right Edge": "Правый край"
+  "Right Edge": "Правый край",
+  "Unable to search {{dictionaries}}": "Не удалось выполнить поиск: {{dictionaries}}",
+  "Advance One Page": "На одну страницу вперёд",
+  "Go Back One Page": "На одну страницу назад"
 }

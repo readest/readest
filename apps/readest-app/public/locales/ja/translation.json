@@ -476,6 +476,9 @@
   "Custom Fonts": "カスタムフォント",
   "Cancel Delete": "削除をキャンセル",
   "Import Font": "フォント追加",
+  "Add Font Folder": "フォントフォルダを追加",
+  "Font Folders": "フォントフォルダ",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readestはこれらのフォルダのフォントを、コピーも同期もせずに使用します",
   "Delete Font": "フォントを削除",
   "Tips": "ヒント",
   "Custom fonts can be selected from the font lists in the Font panel": "カスタムフォントはフォントパネルのフォント一覧から選択できます。",
@@ -2456,6 +2459,8 @@
   "Link Reader": "リーダーをリンク",
   "Failed to copy the image": "画像をコピーできませんでした",
   "Copy Image": "画像をコピー",
+  "Pin Image": "画像をピン留め",
+  "Pinned Image": "ピン留めした画像",
   "Translators": "翻訳サービス",
   "Custom Translators": "カスタム翻訳サービス",
   "Type": "タイプ",
@@ -3277,5 +3282,8 @@
   "Top Edge": "上端",
   "Bottom Edge": "下端",
   "Left Edge": "左端",
-  "Right Edge": "右端"
+  "Right Edge": "右端",
+  "Unable to search {{dictionaries}}": "{{dictionaries}}を検索できません",
+  "Advance One Page": "1ページだけ進む",
+  "Go Back One Page": "1ページだけ戻る"
 }

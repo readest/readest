@@ -476,6 +476,9 @@
   "Custom Fonts": "自定义字体",
   "Cancel Delete": "取消删除",
   "Import Font": "导入字体",
+  "Add Font Folder": "添加字体文件夹",
+  "Font Folders": "字体文件夹",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest 直接使用这些文件夹中的字体，不会复制或同步它们",
   "Delete Font": "删除字体",
   "Tips": "提示",
   "Custom fonts can be selected from the font lists in the Font panel": "可以在字体面板的字体列表中选择自定义字体",
@@ -2454,6 +2457,8 @@
   "Link Reader": "关联阅读器",
   "Failed to copy the image": "图片复制失败",
   "Copy Image": "复制图片",
+  "Pin Image": "固定图片",
+  "Pinned Image": "已固定的图片",
   "Translators": "翻译器",
   "Custom Translators": "自定义翻译器",
   "Type": "类型",
@@ -3275,5 +3280,8 @@
   "Top Edge": "上边缘",
   "Bottom Edge": "下边缘",
   "Left Edge": "左边缘",
-  "Right Edge": "右边缘"
+  "Right Edge": "右边缘",
+  "Unable to search {{dictionaries}}": "无法在 {{dictionaries}} 中查询",
+  "Advance One Page": "前进一页（单页）",
+  "Go Back One Page": "后退一页（单页）"
 }

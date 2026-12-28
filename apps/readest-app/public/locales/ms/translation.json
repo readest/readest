@@ -515,6 +515,9 @@
   "Cancel Delete": "Batal Pemadaman",
   "Delete Font": "Padam Fon",
   "Import Font": "Import Fon",
+  "Add Font Folder": "Tambah Folder Fon",
+  "Font Folders": "Folder Fon",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest menggunakan fon dalam folder ini tanpa menyalin atau menyegerakkannya",
   "Tips": "Petua",
   "Supported font formats: .ttf, .otf, .woff, .woff2": "Format fon yang disokong: .ttf, .otf, .woff, .woff2",
   "Custom fonts can be selected from the font lists in the Font panel": "Fon tersuai boleh dipilih dari senarai fon dalam panel Fon",
@@ -2454,6 +2457,8 @@
   "Link Reader": "Pautkan pembaca",
   "Failed to copy the image": "Gagal menyalin imej",
   "Copy Image": "Salin Imej",
+  "Pin Image": "Pin Imej",
+  "Pinned Image": "Imej Dipin",
   "Translators": "Penterjemah",
   "Custom Translators": "Penterjemah Tersuai",
   "Type": "Jenis",
@@ -3275,5 +3280,8 @@
   "Top Edge": "Tepi atas",
   "Bottom Edge": "Tepi bawah",
   "Left Edge": "Tepi kiri",
-  "Right Edge": "Tepi kanan"
+  "Right Edge": "Tepi kanan",
+  "Unable to search {{dictionaries}}": "Tidak dapat mencari dalam {{dictionaries}}",
+  "Advance One Page": "Maju satu halaman",
+  "Go Back One Page": "Undur satu halaman"
 }

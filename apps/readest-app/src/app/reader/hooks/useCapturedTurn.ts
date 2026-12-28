@@ -239,15 +239,14 @@ const waitForPdfRedraw = (renderer: EventTarget) =>
     renderer.addEventListener('create-overlayer', done);
   });
 
-// Whether the visible section's document holds a non-collapsed selection —
-// the same condition the paginator's native swipe bows out on (#onTouchMove
-// selection gate), mirrored for the captured-turn interceptor.
-export const hasActiveSelection = (view: FoliateView) => {
-  const { renderer } = view;
-  const doc = renderer.getContents().find((c) => c.index === renderer.primaryIndex)?.doc;
-  const selection = doc?.getSelection();
-  return !!selection && selection.rangeCount > 0 && !selection.isCollapsed;
-};
+// Whether text is selected, the condition the paginator's native swipe bows out
+// on (#onTouchMove selection gate), mirrored for the captured-turn interceptor.
+// Two chapters can share the page, each with a selection of its own (#9817).
+export const hasActiveSelection = (view: FoliateView) =>
+  view.renderer.getContents().some(({ doc }) => {
+    const selection = doc?.getSelection();
+    return !!selection && selection.rangeCount > 0 && !selection.isCollapsed;
+  });
 
 /**
  * Drives the captured page turns (readest#555) on Tauri platforms: wraps
@@ -272,6 +271,8 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
   // so a cancel returns to it even after the next drag has started.
   const leftZoomedPageRef = useRef<EdgeTurn | null>(null);
   const programmaticTurnsInFlightRef = useRef(new Set<symbol>());
+  // Swipes the finger has let go of that are still turning.
+  const releasedDragsRef = useRef(0);
   const schedulePreparedCaptureRef = useRef<(() => void) | null>(null);
   const cancelPreparedCaptureScheduleRef = useRef<(() => void) | null>(null);
   // Whether the current touch gesture is claimed by another interaction and
@@ -628,7 +629,9 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     let preparePaintRaf = 0;
     let prepareNotBefore = 0;
     let cleanedUp = false;
-    let fontsSettledUnderTouch = false;
+    let pixelsChangedMidTurn = false;
+    const isTurnInFlight = () =>
+      programmaticTurnsInFlightRef.current.size > 0 || releasedDragsRef.current > 0;
     const cancelPreparedCaptureSchedule = () => {
       if (prepareTimer !== null) clearTimeout(prepareTimer);
       if (prepareRaf) cancelAnimationFrame(prepareRaf);
@@ -670,8 +673,8 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
             schedulePreparedCapture(PREPARED_CAPTURE_DELAY_MS);
             return;
           }
-          if (fontsSettledUnderTouch) {
-            fontsSettledUnderTouch = false;
+          if (pixelsChangedMidTurn && !isTurnInFlight()) {
+            pixelsChangedMidTurn = false;
             invalidatePagePixels();
             controller.invalidatePreparedCapture();
           }
@@ -766,20 +769,23 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       controller.refreshCurrentPage();
       schedulePreparedCapture();
     });
-    // An embedded font can change the page's pixels without changing its key,
-    // capture rectangle, or current location. Drop the old sheet on settlement.
-    // Under a finger that would take the surface its turn is about to use and
-    // swallow the swipe, so the first capture after the touch drops it instead.
-    // `loadingdone` also fires when a font fails to load.
-    const fontObservers = new Map<FontFaceSet, AbortController>();
-    const handleBookFontsSettled = (doc: Document) => {
-      if (!isInReach(doc.defaultView?.frameElement)) return;
-      if (isLayeredTurnTouchActive(bookKey)) {
-        fontsSettledUnderTouch = true;
+    // Under a finger, dropping the old sheets would take the surface its turn is
+    // about to use and swallow the swipe, so the first capture after the touch
+    // drops them instead.
+    const handlePixelsChanged = (turning = isLayeredTurnTouchActive(bookKey)) => {
+      if (turning) {
+        pixelsChangedMidTurn = true;
         return;
       }
       invalidatePagePixels();
       invalidateAndSchedulePreparedCapture();
+    };
+    // An embedded font can change the page's pixels without changing its key,
+    // capture rectangle, or current location. Drop the old sheet on settlement.
+    // `loadingdone` also fires when a font fails to load.
+    const fontObservers = new Map<FontFaceSet, AbortController>();
+    const handleBookFontsSettled = (doc: Document) => {
+      if (isInReach(doc.defaultView?.frameElement)) handlePixelsChanged();
     };
     const observeRenderedSurfaces = () => {
       let drawn = false;
@@ -936,6 +942,14 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    // The pinned image moved, zoomed or closed, and the kept pages show it (#9843).
+    // It can still glide while the page turns, which would cut off that turn's
+    // capture.
+    const handlePinnedImageChanged = (event: CustomEvent) => {
+      if (event.detail?.bookKey !== bookKey) return;
+      handlePixelsChanged(isLayeredTurnTouchActive(bookKey) || isTurnInFlight());
+    };
+    eventDispatcher.on('pinned-image-changed', handlePinnedImageChanged);
     schedulePreparedCapture();
 
     const capturedTurn = async (forward: boolean, distance?: number, options?: TurnOptions) => {
@@ -1051,6 +1065,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     return () => {
       cleanedUp = true;
       eventDispatcher.off('native-touch', handleNativeTouch);
+      eventDispatcher.off('pinned-image-changed', handlePinnedImageChanged);
       clearTimeout(liftTimer);
       nativeTouchStartRef.current = null;
       cancelPreparedCaptureSchedule();
@@ -1096,8 +1111,10 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     if (leftZoomedPageRef.current === edgeTurn) leftZoomedPageRef.current = null;
   };
   const afterDrag = (state: DragState, ending: Promise<void>) => {
+    releasedDragsRef.current += 1;
     ending
       .finally(() => {
+        releasedDragsRef.current -= 1;
         forgetEdgeTurn(state);
         schedulePreparedCaptureRef.current?.();
       })

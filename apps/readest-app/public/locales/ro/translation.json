@@ -935,6 +935,9 @@
   "Cancel Delete": "Anulează ștergerea",
   "Delete Font": "Șterge fontul",
   "Import Font": "Importă font",
+  "Add Font Folder": "Adăugați folder de fonturi",
+  "Font Folders": "Foldere de fonturi",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest folosește fonturile din aceste foldere fără să le copieze sau să le sincronizeze",
   "Tips": "Sfaturi",
   "Supported font formats: .ttf, .otf, .woff, .woff2": "Formate de fonturi acceptate: .ttf, .otf, .woff, .woff2",
   "Custom fonts can be selected from the font lists in the Font panel": "Fonturile personalizate pot fi selectate din listele de fonturi din panoul Font",
@@ -2586,6 +2589,8 @@
   "Link Reader": "Conectați cititorul",
   "Failed to copy the image": "Copierea imaginii a eșuat",
   "Copy Image": "Copiază imaginea",
+  "Pin Image": "Fixează imaginea",
+  "Pinned Image": "Imagine fixată",
   "Translators": "Traducători",
   "Custom Translators": "Traducători personalizați",
   "Type": "Tip",
@@ -3443,5 +3448,8 @@
   "Top Edge": "Marginea de sus",
   "Bottom Edge": "Marginea de jos",
   "Left Edge": "Marginea din stânga",
-  "Right Edge": "Marginea din dreapta"
+  "Right Edge": "Marginea din dreapta",
+  "Unable to search {{dictionaries}}": "Nu se poate căuta în {{dictionaries}}",
+  "Advance One Page": "Înainte cu o pagină",
+  "Go Back One Page": "Înapoi cu o pagină"
 }

@@ -479,6 +479,9 @@
   "Custom Fonts": "Benutzerdefinierte Schriftarten",
   "Cancel Delete": "Löschen abbrechen",
   "Import Font": "Schriftart importieren",
+  "Add Font Folder": "Schriftordner hinzufügen",
+  "Font Folders": "Schriftordner",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest verwendet die Schriftarten in diesen Ordnern, ohne sie zu kopieren oder zu synchronisieren",
   "Delete Font": "Schriftart löschen",
   "Tips": "Tipps",
   "Custom fonts can be selected from the font lists in the Font panel": "Benutzerdefinierte Schriftarten können aus den Schriftartlisten im Schriftart-Panel ausgewählt werden",
@@ -2520,6 +2523,8 @@
   "Link Reader": "Reader verknüpfen",
   "Failed to copy the image": "Bild konnte nicht kopiert werden",
   "Copy Image": "Bild kopieren",
+  "Pin Image": "Bild anheften",
+  "Pinned Image": "Angeheftetes Bild",
   "Translators": "Übersetzer",
   "Custom Translators": "Eigene Übersetzer",
   "Type": "Typ",
@@ -3359,5 +3364,8 @@
   "Top Edge": "Obere Kante",
   "Bottom Edge": "Untere Kante",
   "Left Edge": "Linke Kante",
-  "Right Edge": "Rechte Kante"
+  "Right Edge": "Rechte Kante",
+  "Unable to search {{dictionaries}}": "Suche nicht möglich in: {{dictionaries}}",
+  "Advance One Page": "Eine Seite vor",
+  "Go Back One Page": "Eine Seite zurück"
 }

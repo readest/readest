@@ -475,6 +475,9 @@
   "Custom Fonts": "사용자 정의 글꼴",
   "Cancel Delete": "삭제 취소",
   "Import Font": "글꼴 가져오기",
+  "Add Font Folder": "글꼴 폴더 추가",
+  "Font Folders": "글꼴 폴더",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest는 이 폴더의 글꼴을 복사하거나 동기화하지 않고 사용합니다",
   "Delete Font": "글꼴 삭제",
   "Tips": "팁",
   "Custom fonts can be selected from the font lists in the Font panel": "사용자 정의 글꼴은 글꼴 패널의 글꼴 목록에서 선택할 수 있습니다",
@@ -2454,6 +2457,8 @@
   "Link Reader": "리더 연결",
   "Failed to copy the image": "이미지를 복사하지 못했습니다",
   "Copy Image": "이미지 복사",
+  "Pin Image": "이미지 고정",
+  "Pinned Image": "고정된 이미지",
   "Translators": "번역기",
   "Custom Translators": "사용자 지정 번역기",
   "Type": "유형",
@@ -3275,5 +3280,8 @@
   "Top Edge": "위쪽 가장자리",
   "Bottom Edge": "아래쪽 가장자리",
   "Left Edge": "왼쪽 가장자리",
-  "Right Edge": "오른쪽 가장자리"
+  "Right Edge": "오른쪽 가장자리",
+  "Unable to search {{dictionaries}}": "{{dictionaries}}에서 검색할 수 없습니다",
+  "Advance One Page": "한 페이지만 앞으로",
+  "Go Back One Page": "한 페이지만 뒤로"
 }

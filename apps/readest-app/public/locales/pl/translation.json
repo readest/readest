@@ -487,6 +487,9 @@
   "Custom Fonts": "Niestandardowe Czcionki",
   "Cancel Delete": "Anuluj Usuwanie",
   "Import Font": "Importuj Czcionkę",
+  "Add Font Folder": "Dodaj folder czcionek",
+  "Font Folders": "Foldery czcionek",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest używa czcionek z tych folderów bez kopiowania i synchronizowania ich",
   "Delete Font": "Usuń Czcionkę",
   "Tips": "Wskazówki",
   "Custom fonts can be selected from the font lists in the Font panel": "Niestandardowe czcionki można wybrać z list czcionek w panelu Czcionka",
@@ -2652,6 +2655,8 @@
   "Link Reader": "Połącz czytnik",
   "Failed to copy the image": "Nie udało się skopiować obrazu",
   "Copy Image": "Kopiuj obraz",
+  "Pin Image": "Przypnij obraz",
+  "Pinned Image": "Przypięty obraz",
   "Translators": "Tłumacze",
   "Custom Translators": "Własni tłumacze",
   "Type": "Typ",
@@ -3527,5 +3532,8 @@
   "Top Edge": "Górna krawędź",
   "Bottom Edge": "Dolna krawędź",
   "Left Edge": "Lewa krawędź",
-  "Right Edge": "Prawa krawędź"
+  "Right Edge": "Prawa krawędź",
+  "Unable to search {{dictionaries}}": "Nie można wyszukać w: {{dictionaries}}",
+  "Advance One Page": "Jedna strona do przodu",
+  "Go Back One Page": "Jedna strona wstecz"
 }

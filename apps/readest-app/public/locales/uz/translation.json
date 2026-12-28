@@ -1071,6 +1071,9 @@
   "Custom Fonts": "Maxsus shriftlar",
   "Delete Font": "Shriftni oʻchirish",
   "Import Font": "Shriftni import qilish",
+  "Add Font Folder": "Shriftlar papkasini qoʻshish",
+  "Font Folders": "Shrift papkalari",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest bu papkalardagi shriftlardan ularni nusxalamasdan va sinxronlamasdan foydalanadi",
   "Supported font formats: .ttf, .otf, .woff, .woff2": "Qoʻllab-quvvatlanadigan shrift formatlari: .ttf, .otf, .woff, .woff2",
   "Custom fonts can be selected from the font lists in the Font panel": "Maxsus shriftlarni Shrift panelidagi shrift roʻyxatlaridan tanlash mumkin",
   "Apply to All Books": "Barcha kitoblarga qoʻllash",
@@ -2520,6 +2523,8 @@
   "Link Reader": "Qurilmani ulash",
   "Failed to copy the image": "Rasmni nusxalab bo'lmadi",
   "Copy Image": "Rasmni nusxalash",
+  "Pin Image": "Rasmni mahkamlash",
+  "Pinned Image": "Mahkamlangan rasm",
   "Translators": "Tarjimonlar",
   "Custom Translators": "Maxsus tarjimonlar",
   "Type": "Turi",
@@ -3359,5 +3364,8 @@
   "Top Edge": "Yuqori chet",
   "Bottom Edge": "Pastki chet",
   "Left Edge": "Chap chet",
-  "Right Edge": "Oʻng chet"
+  "Right Edge": "Oʻng chet",
+  "Unable to search {{dictionaries}}": "Qidirib bo‘lmadi: {{dictionaries}}",
+  "Advance One Page": "Bir sahifa oldinga",
+  "Go Back One Page": "Bir sahifa orqaga"
 }

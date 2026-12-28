@@ -740,6 +740,9 @@
       t.sessionSave(sessionStorage._json());
       t.navigate(url);
     },
+    // Keeps what the screen shows while the page works on the next one, until called with false or
+    // for 10 seconds. Input is left out meanwhile. Each change is a refresh on e-ink.
+    __blitzHoldScreen: (on) => t.holdScreen(on),
     // What wry gives a page for Tauri's postMessage IPC fallback.
     ipc: { postMessage: (s) => t.postMessage(String(s)) },
     // Called by the runtime when a custom-scheme handler or the network answers: (id, status, [k, v, ...], ArrayBuffer).

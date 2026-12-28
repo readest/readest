@@ -483,6 +483,9 @@
   "Custom Fonts": "Özel Yazı Tipleri",
   "Cancel Delete": "Silmeyi İptal Et",
   "Import Font": "Yazı Tipi İçe Aktar",
+  "Add Font Folder": "Yazı Tipi Klasörü Ekle",
+  "Font Folders": "Yazı Tipi Klasörleri",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest bu klasörlerdeki yazı tiplerini kopyalamadan ve eşitlemeden kullanır",
   "Delete Font": "Yazı Tipini Sil",
   "Tips": "İpuçları",
   "Custom fonts can be selected from the font lists in the Font panel": "Özel yazı tipleri Yazı Tipi panelindeki yazı tipi listelerinden seçilebilir",
@@ -2527,6 +2530,8 @@
   "Link Reader": "Okuyucuyu bağla",
   "Failed to copy the image": "Görsel kopyalanamadı",
   "Copy Image": "Görseli Kopyala",
+  "Pin Image": "Görseli Sabitle",
+  "Pinned Image": "Sabitlenmiş Görsel",
   "Translators": "Çevirmenler",
   "Custom Translators": "Özel Çevirmenler",
   "Type": "Tür",
@@ -3359,5 +3364,8 @@
   "Top Edge": "Üst kenar",
   "Bottom Edge": "Alt kenar",
   "Left Edge": "Sol kenar",
-  "Right Edge": "Sağ kenar"
+  "Right Edge": "Sağ kenar",
+  "Unable to search {{dictionaries}}": "Arama yapılamadı: {{dictionaries}}",
+  "Advance One Page": "Bir sayfa ileri",
+  "Go Back One Page": "Bir sayfa geri"
 }

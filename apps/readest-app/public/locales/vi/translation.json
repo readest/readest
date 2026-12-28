@@ -475,6 +475,9 @@
   "Custom Fonts": "Phông Chữ Tùy Chỉnh",
   "Cancel Delete": "Hủy Xóa",
   "Import Font": "Nhập Phông Chữ",
+  "Add Font Folder": "Thêm thư mục phông chữ",
+  "Font Folders": "Thư mục phông chữ",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest dùng phông chữ trong các thư mục này mà không sao chép hay đồng bộ chúng",
   "Delete Font": "Xóa Phông Chữ",
   "Tips": "Mẹo",
   "Custom fonts can be selected from the font lists in the Font panel": "Phông chữ tùy chỉnh có thể được chọn từ danh sách phông chữ trong bảng Phông chữ",
@@ -2454,6 +2457,8 @@
   "Link Reader": "Liên kết máy đọc",
   "Failed to copy the image": "Không thể sao chép hình ảnh",
   "Copy Image": "Sao chép hình ảnh",
+  "Pin Image": "Ghim hình ảnh",
+  "Pinned Image": "Hình ảnh đã ghim",
   "Translators": "Trình dịch",
   "Custom Translators": "Trình dịch tùy chỉnh",
   "Type": "Loại",
@@ -3275,5 +3280,8 @@
   "Top Edge": "Cạnh trên",
   "Bottom Edge": "Cạnh dưới",
   "Left Edge": "Cạnh trái",
-  "Right Edge": "Cạnh phải"
+  "Right Edge": "Cạnh phải",
+  "Unable to search {{dictionaries}}": "Không thể tìm trong {{dictionaries}}",
+  "Advance One Page": "Tiến một trang",
+  "Go Back One Page": "Lùi một trang"
 }

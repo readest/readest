@@ -495,6 +495,9 @@
   "Custom Fonts": "الخطوط المخصصة",
   "Cancel Delete": "إلغاء الحذف",
   "Import Font": "استيراد خط",
+  "Add Font Folder": "إضافة مجلد خطوط",
+  "Font Folders": "مجلدات الخطوط",
+  "Readest uses the fonts in these folders without copying or syncing them": "يستخدم Readest الخطوط الموجودة في هذه المجلدات دون نسخها أو مزامنتها",
   "Delete Font": "حذف الخط",
   "Tips": "نصائح",
   "Custom fonts can be selected from the font lists in the Font panel": "يمكن اختيار الخطوط المخصصة من قوائم الخطوط في لوحة الخط",
@@ -2784,6 +2787,8 @@
   "Link Reader": "ربط القارئ",
   "Failed to copy the image": "فشل نسخ الصورة",
   "Copy Image": "نسخ الصورة",
+  "Pin Image": "تثبيت الصورة",
+  "Pinned Image": "صورة مثبتة",
   "Translators": "المترجمون",
   "Custom Translators": "مترجمون مخصصون",
   "Type": "النوع",
@@ -3695,5 +3700,8 @@
   "Top Edge": "الحافة العلوية",
   "Bottom Edge": "الحافة السفلية",
   "Left Edge": "الحافة اليسرى",
-  "Right Edge": "الحافة اليمنى"
+  "Right Edge": "الحافة اليمنى",
+  "Unable to search {{dictionaries}}": "تعذّر البحث في {{dictionaries}}",
+  "Advance One Page": "التقدم صفحة واحدة",
+  "Go Back One Page": "الرجوع صفحة واحدة"
 }

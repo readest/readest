@@ -871,6 +871,9 @@
   "Cancel Delete": "בטל מחיקה",
   "Delete Font": "מחק גופן",
   "Import Font": "ייבוא גופן",
+  "Add Font Folder": "הוספת תיקיית גופנים",
+  "Font Folders": "תיקיות גופנים",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest משתמש בגופנים שבתיקיות אלה בלי להעתיק או לסנכרן אותם",
   "Tips": "טיפים",
   "Supported font formats: .ttf, .otf, .woff, .woff2": "פורמטי גופנים נתמכים: .ttf, .otf, .woff, .woff2",
   "Custom fonts can be selected from the font lists in the Font panel": "ניתן לבחור גופנים מותאמים אישית מתוך רשימות הגופנים בפאנל הגופן",
@@ -2586,6 +2589,8 @@
   "Link Reader": "קישור הקורא",
   "Failed to copy the image": "העתקת התמונה נכשלה",
   "Copy Image": "העתקת התמונה",
+  "Pin Image": "הצמדת התמונה",
+  "Pinned Image": "תמונה מוצמדת",
   "Translators": "מתרגמים",
   "Custom Translators": "מתרגמים מותאמים אישית",
   "Type": "סוג",
@@ -3443,5 +3448,8 @@
   "Top Edge": "קצה עליון",
   "Bottom Edge": "קצה תחתון",
   "Left Edge": "קצה שמאלי",
-  "Right Edge": "קצה ימני"
+  "Right Edge": "קצה ימני",
+  "Unable to search {{dictionaries}}": "לא ניתן לחפש ב־{{dictionaries}}",
+  "Advance One Page": "עמוד אחד קדימה",
+  "Go Back One Page": "עמוד אחד אחורה"
 }

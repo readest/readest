@@ -208,6 +208,9 @@
   "Cancel Delete": "මකා දැමීම අවලංගු කරන්න",
   "Delete Font": "අකුරු මකන්න",
   "Import Font": "අකුරු ආයාත කරන්න",
+  "Add Font Folder": "අකුරු ෆෝල්ඩරයක් එක් කරන්න",
+  "Font Folders": "අකුරු ෆෝල්ඩර",
+  "Readest uses the fonts in these folders without copying or syncing them": "Readest මෙම ෆෝල්ඩරවල අකුරු පිටපත් කිරීමෙන් හෝ සමමුහුර්ත කිරීමෙන් තොරව භාවිත කරයි",
   "Tips": "ඉඟි",
   "Supported font formats: .ttf, .otf, .woff, .woff2": "සහාය දක්වන අකුරු ආකෘති: .ttf, .otf, .woff, .woff2",
   "Custom fonts can be selected from the font lists in the Font panel": "අභිරුචි අකුරු, අකුරු පැනලයේ අකුරු ලැයිස්තුවෙන් තෝරා ගත හැක",
@@ -2520,6 +2523,8 @@
   "Link Reader": "කියවනය සම්බන්ධ කරන්න",
   "Failed to copy the image": "රූපය පිටපත් කිරීමට අසමත් විය",
   "Copy Image": "රූපය පිටපත් කරන්න",
+  "Pin Image": "රූපය අමුණන්න",
+  "Pinned Image": "ඇමුණූ රූපය",
   "Translators": "පරිවර්තකයන්",
   "Custom Translators": "අභිරුචි පරිවර්තකයන්",
   "Type": "වර්ගය",
@@ -3359,5 +3364,8 @@
   "Top Edge": "ඉහළ දාරය",
   "Bottom Edge": "පහළ දාරය",
   "Left Edge": "වම් දාරය",
-  "Right Edge": "දකුණු දාරය"
+  "Right Edge": "දකුණු දාරය",
+  "Unable to search {{dictionaries}}": "{{dictionaries}} හි සෙවිය නොහැක",
+  "Advance One Page": "පිටුවක් ඉදිරියට",
+  "Go Back One Page": "පිටුවක් ආපසු"
 }
