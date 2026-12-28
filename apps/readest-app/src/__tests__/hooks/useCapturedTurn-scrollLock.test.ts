@@ -299,6 +299,17 @@ describe('useCapturedTurn scroll-lock gate', () => {
     }
   });
 
+  test("takes the pages' pictures again when this book's pinned image changed (#9843)", () => {
+    renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
+    h.controller.invalidatePreparedCapture.mockClear();
+
+    eventDispatcher.dispatch('pinned-image-changed', { bookKey: 'book-2' });
+    expect(h.controller.invalidatePreparedCapture).not.toHaveBeenCalled();
+
+    eventDispatcher.dispatch('pinned-image-changed', { bookKey: 'book-1' });
+    expect(h.controller.invalidatePreparedCapture).toHaveBeenCalled();
+  });
+
   test('keeps the captured pages when a section loads away from them (#9719)', async () => {
     vi.resetModules();
     vi.useFakeTimers();

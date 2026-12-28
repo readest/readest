@@ -3359,5 +3359,7 @@
   "Top Edge": "Obere Kante",
   "Bottom Edge": "Untere Kante",
   "Left Edge": "Linke Kante",
-  "Right Edge": "Rechte Kante"
+  "Right Edge": "Rechte Kante",
+  "Pin Image": "Bild anheften",
+  "Pinned Image": "Angeheftetes Bild"
 }

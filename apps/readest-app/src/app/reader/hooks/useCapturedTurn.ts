@@ -936,6 +936,13 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    // The pinned image moved, zoomed or closed, and the kept pages show it (#9843).
+    const handlePinnedImageChanged = (event: CustomEvent) => {
+      if (event.detail?.bookKey !== bookKey) return;
+      invalidatePagePixels();
+      invalidateAndSchedulePreparedCapture();
+    };
+    eventDispatcher.on('pinned-image-changed', handlePinnedImageChanged);
     schedulePreparedCapture();
 
     const capturedTurn = async (forward: boolean, distance?: number, options?: TurnOptions) => {
@@ -1051,6 +1058,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     return () => {
       cleanedUp = true;
       eventDispatcher.off('native-touch', handleNativeTouch);
+      eventDispatcher.off('pinned-image-changed', handlePinnedImageChanged);
       clearTimeout(liftTimer);
       nativeTouchStartRef.current = null;
       cancelPreparedCaptureSchedule();

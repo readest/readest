@@ -3359,5 +3359,7 @@
   "Top Edge": "Bovenrand",
   "Bottom Edge": "Onderrand",
   "Left Edge": "Linkerrand",
-  "Right Edge": "Rechterrand"
+  "Right Edge": "Rechterrand",
+  "Pin Image": "Afbeelding vastmaken",
+  "Pinned Image": "Vastgemaakte afbeelding"
 }

@@ -3275,5 +3275,7 @@
   "Top Edge": "ขอบบน",
   "Bottom Edge": "ขอบล่าง",
   "Left Edge": "ขอบซ้าย",
-  "Right Edge": "ขอบขวา"
+  "Right Edge": "ขอบขวา",
+  "Pin Image": "ตรึงรูปภาพ",
+  "Pinned Image": "รูปภาพที่ตรึงไว้"
 }

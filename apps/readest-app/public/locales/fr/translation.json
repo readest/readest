@@ -3443,5 +3443,7 @@
   "Top Edge": "Bord supérieur",
   "Bottom Edge": "Bord inférieur",
   "Left Edge": "Bord gauche",
-  "Right Edge": "Bord droit"
+  "Right Edge": "Bord droit",
+  "Pin Image": "Épingler l'image",
+  "Pinned Image": "Image épinglée"
 }

@@ -3527,5 +3527,7 @@
   "Top Edge": "Zgornji rob",
   "Bottom Edge": "Spodnji rob",
   "Left Edge": "Levi rob",
-  "Right Edge": "Desni rob"
+  "Right Edge": "Desni rob",
+  "Pin Image": "Pripni sliko",
+  "Pinned Image": "Pripeta slika"
 }

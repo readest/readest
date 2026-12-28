@@ -3359,5 +3359,7 @@
   "Top Edge": "Överkant",
   "Bottom Edge": "Nederkant",
   "Left Edge": "Vänsterkant",
-  "Right Edge": "Högerkant"
+  "Right Edge": "Högerkant",
+  "Pin Image": "Fäst bild",
+  "Pinned Image": "Fäst bild"
 }
