@@ -659,6 +659,8 @@ export class CapturedPageTurn {
         }
       } finally {
         if (this.#active === active) this.#disposeActive();
+        // A cancelled leaf can still have its cover up, over the next turn.
+        await active.incoming;
         this.#busyDragSessions.delete(session);
       }
     });

@@ -2274,6 +2274,26 @@ describe('CapturedPageTurn two-column curl (browser)', () => {
     }
   });
 
+  // Windows and Linux put each cover in a window of its own, so one left by a
+  // drag that was let go would lie over the next turn.
+  it("removes a cancelled drag's cover before the next turn starts", async () => {
+    const uncoveredAtCapture: number[] = [];
+    capture.mockImplementation(async (rect) => {
+      if (isInner(rect)) await new Promise((resolve) => setTimeout(resolve, 300));
+      else uncoveredAtCapture.push(uncover.mock.calls.length);
+      return png;
+    });
+    const turn = makeController();
+    expect(await turn.beginDrag(true, false, 'curl')).toBe(true);
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+    const cancelled = turn.endDrag(false);
+    expect(await turn.turn(false, false, 'curl')).toBe(true);
+    await cancelled;
+    // The drag's old page, then the next turn's old and previous pages.
+    expect(uncoveredAtCapture).toEqual([0, 1, 1]);
+    expect(uncover).toHaveBeenCalledTimes(2);
+  });
+
   it('lifts the cover when the turn is disposed mid-capture', async () => {
     let finishCapture: (() => void) | null = null;
     capture.mockImplementation((rect) =>
