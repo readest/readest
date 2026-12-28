@@ -17,10 +17,11 @@ const { saveOrders } = vi.hoisted(() => ({
 vi.mock('@/services/bookshelves/persistence', () => ({ saveBookshelfDraft: saveOrders }));
 
 const saveLibraryBooks = vi.fn();
+const saveSettings = vi.fn();
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({
     appService: { saveLibraryBooks },
-    envConfig: { getAppService: async () => ({ saveLibraryBooks }) },
+    envConfig: { getAppService: async () => ({ saveLibraryBooks, saveSettings }) },
   }),
 }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
@@ -41,8 +42,14 @@ let library: Book[];
 beforeEach(() => {
   saveOrders.mockReset().mockResolvedValue(undefined);
   saveLibraryBooks.mockReset().mockResolvedValue(undefined);
+  saveSettings.mockReset().mockResolvedValue(undefined);
   useSettingsStore.setState({
-    settings: { ...useSettingsStore.getState().settings, bookshelves: undefined },
+    settings: {
+      ...useSettingsStore.getState().settings,
+      bookshelves: undefined,
+      autoImportFolders: undefined,
+      autoImportFolderGroups: undefined,
+    },
   });
   library = [book('direct', 'A'), book('nested', 'A/B'), book('deep', 'A/C/D'), book('other', 'X')];
   useLibraryStore.setState({ library, libraryLoaded: true, groups: {} });
@@ -231,6 +238,28 @@ describe('renaming a group with nested groups', () => {
     const confirm = renameA();
     await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
     expect(groupNames()).toEqual({ direct: 'Z', nested: 'Z/B', deep: 'Z/C/D', other: 'X' });
+  });
+
+  it('remembers the new name for the watched folder that fills the group (#9547)', async () => {
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, autoImportFolders: ['/books/A'] },
+    });
+    const confirm = renameA();
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ autoImportFolderGroups: { '/books/A': { A: 'Z' } } }),
+    );
+  });
+
+  it('forgets the new name when the rename fails', async () => {
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, autoImportFolders: ['/books/A'] },
+    });
+    saveLibraryBooks.mockRejectedValueOnce(new Error('Library storage unavailable'));
+    renameA();
+    await waitFor(() => expect(groupNames()['direct']).toBe('A'));
+    await waitFor(() => expect(saveOrders).toHaveBeenCalledTimes(2));
+    expect(useSettingsStore.getState().settings.autoImportFolderGroups).toBeUndefined();
   });
 
   it('closes on Save, so Confirm cannot then move the subtree into one group', async () => {

@@ -60,6 +60,7 @@ import {
 } from '@/services/bookshelves/grouping';
 import { updateBookshelf } from '@/services/bookshelves/persistence';
 import { saveBookshelfGroupChanges } from '@/services/bookshelves/groupChanges';
+import { recordGroupRename } from '@/services/watchedFolderGroups';
 import {
   bookshelfCellId,
   bookshelfItemId,
@@ -1201,6 +1202,8 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           });
           parentAfterMove.current = { groupId, parent: moved.parent };
           await saveBookshelfGroupChanges(envConfig, base, draft, moved.books);
+          if (moved.oldGroupName && moved.newGroupName)
+            await recordGroupRename(envConfig, moved.oldGroupName, moved.newGroupName);
           return;
         }
         const grouped =

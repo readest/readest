@@ -637,6 +637,14 @@ export interface SystemSettings {
    */
   autoImportFolderMinSizes?: Record<string, number>;
   /**
+   * The groups renamed in the library since each of {@link autoImportFolders}
+   * was watched, keyed by the folder's path as stored there, then by the group
+   * name its subfolder stands for. Auto-import puts new books in the renamed
+   * group instead of bringing the old name back. Device-local, and excluded
+   * from cloud settings backups alongside {@link autoImportFolders}.
+   */
+  autoImportFolderGroups?: Record<string, Record<string, string>>;
+  /**
    * How many of the next unread books to keep on this device, keyed by the
    * series' name. Device-local, and excluded from cloud settings backups via
    * `BACKUP_SETTINGS_BLACKLIST`.
