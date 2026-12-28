@@ -484,6 +484,8 @@
       else if (undo.changed)
         for (const type of ['input', 'change'])
           box.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
+    } else if (act?.localName === 'select' && ev.isTrusted && !ev.defaultPrevented) {
+      openOptions(act);
     } else if (act?.localName === 'label' && !ev.defaultPrevented) {
       const control = labelControl(act);
       if (control && checkable(control) && !control.disabled) {
@@ -541,6 +543,98 @@
     return label.querySelector(
       'button, input:not([type="hidden" i]), meter, output, progress, select, textarea',
     );
+  }
+  // The list of a tapped select's options, which a browser draws itself. It lies in a layer over the
+  // whole page, so a tap beside it only closes it. The layer goes into the select's dialog, which may
+  // cover the rest of the page, and into the app's page for a select in a book.
+  const LIST_MARGIN = 8;
+  function openOptions(select) {
+    const options = [...select.options];
+    if (select.disabled || select.multiple || !options.length) return;
+    const doc = window.document;
+    const add = (parent, css, text = '') => {
+      const el = doc.createElement('div');
+      el.style.cssText = css;
+      el.textContent = text;
+      return parent.appendChild(el);
+    };
+    const layer = add(
+      select.closest('dialog') ?? doc.body,
+      'position:fixed;inset:0;z-index:2147483647',
+    );
+    const list = add(
+      layer,
+      'position:absolute;box-sizing:border-box;overflow:hidden auto;padding:4px 0;' +
+        `max-width:calc(100% - ${2 * LIST_MARGIN}px);max-height:calc(100% - ${2 * LIST_MARGIN}px);` +
+        'border:1px solid;border-radius:8px;font-size:16px;line-height:24px;' +
+        'background:var(--color-base-100,#fff);color:var(--color-base-content,#000)',
+    );
+    list.setAttribute('role', 'listbox');
+    const close = () => {
+      window.removeEventListener('keydown', onKey, true);
+      layer.remove();
+    };
+    const onKey = (e) => {
+      if (!layer.isConnected) return close();
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      close();
+    };
+    window.addEventListener('keydown', onKey, true);
+    // The page under the list hears nothing of a tap on it.
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+      layer.addEventListener(type, (e) => e.stopPropagation());
+    layer.addEventListener('click', (e) => e.target === layer && close());
+
+    const chosen = select.selectedIndex;
+    const { direction } = getComputedStyle(select);
+    list.style.direction = direction;
+    options.forEach((option, i) => {
+      if (option.hidden) return;
+      const group = option.closest('optgroup');
+      if (group && option === group.querySelector('option'))
+        add(list, 'padding:8px 20px 0;opacity:.6', group.getAttribute('label') ?? '');
+      const off = option.disabled || !!group?.hasAttribute('disabled');
+      const row = add(
+        list,
+        'position:relative;padding:10px 20px;padding-inline-start:36px;white-space:nowrap;' +
+          (off ? 'opacity:.4' : 'cursor:pointer'),
+        option.getAttribute('label') || option.text,
+      );
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', String(i === chosen));
+      if (i === chosen)
+        add(
+          row,
+          'position:absolute;inset-inline-start:14px;top:14px;width:7px;height:12px;' +
+            'border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)',
+        );
+      if (off) return;
+      row.addEventListener('click', () => {
+        close();
+        // The page may have changed the options meanwhile.
+        const now = [...select.options].indexOf(option);
+        if (now < 0 || now === select.selectedIndex) return;
+        select.selectedIndex = now;
+        for (const type of ['input', 'change'])
+          select.dispatchEvent(new Event(type, { bubbles: true, composed: type === 'input' }));
+      });
+    });
+
+    // Under the select, or over it where there is more room, lined up with its end.
+    const from = select.getBoundingClientRect();
+    const [dx, dy] = frameOrigin(select);
+    const view = layer.getBoundingClientRect();
+    const at = { left: from.left + dx - view.left, top: from.top + dy - view.top };
+    list.style.minWidth = `${Math.min(from.width, view.width - 2 * LIST_MARGIN)}px`;
+    const { width, height } = list.getBoundingClientRect();
+    const x = direction === 'rtl' ? at.left : at.left + from.width - width;
+    const below = at.top + from.height;
+    const y = below + height + LIST_MARGIN <= view.height ? below : at.top - height;
+    const within = (v, size) => Math.max(LIST_MARGIN, Math.min(v, size - LIST_MARGIN));
+    list.style.left = `${within(x, view.width - width)}px`;
+    list.style.top = `${within(y < LIST_MARGIN ? below : y, view.height - height)}px`;
+    list.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'center' });
   }
   // A submit button's activation behavior, after a click no listener cancelled: its form's
   // `submit`, which script cancels to handle the form itself (React's onSubmit). Returns whether
@@ -2386,6 +2480,18 @@
 
   // ---- Documents in iframes ----
   const docOf = (node) => (node.nodeType === 9 ? node : node.ownerDocument);
+  // Where the document of `el` starts in the window: an iframe's, at its frame's content box.
+  function frameOrigin(el) {
+    let [x, y] = [0, 0];
+    for (let f = el.ownerDocument.defaultView?.frameElement; f; ) {
+      const r = f.getBoundingClientRect();
+      const s = getComputedStyle(f);
+      x += r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
+      y += r.top + parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop);
+      f = f.ownerDocument.defaultView?.frameElement;
+    }
+    return [x, y];
+  }
   // An iframe document's window: the page's globals, with its own document, size, listeners
   // and frameElement. Timers, rAF and getComputedStyle are the page's.
   function frameWindow(doc) {
@@ -3103,17 +3209,10 @@
     if (!/^pointer(move|up|cancel)$/.test(type)) return null;
     const el = captures.get(init.pointerId || 1);
     if (!el?.isConnected) return null;
-    // screenX/Y are the window's client coordinates; an iframe's document starts at its frame's
-    // content box.
-    let x = init.screenX;
-    let y = init.screenY;
-    for (let f = el.ownerDocument.defaultView?.frameElement; f; ) {
-      const r = f.getBoundingClientRect();
-      const s = getComputedStyle(f);
-      x -= r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
-      y -= r.top + parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop);
-      f = f.ownerDocument.defaultView?.frameElement;
-    }
+    // screenX/Y are the window's client coordinates.
+    const [left, top] = frameOrigin(el);
+    const x = init.screenX - left;
+    const y = init.screenY - top;
     const path = [];
     for (let e = el; e; e = e.parentNode) path.push(e);
     path.push(el.ownerDocument.defaultView ?? window);
