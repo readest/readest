@@ -126,6 +126,7 @@ interface ListedVoice {
   lang?: string;
   /** What the picker shows, when the service names the voice apart from its id. */
   label?: string;
+  gender?: TTSVoice['gender'];
 }
 
 // Kokoro names a voice by language and gender (`zf_xiaobei`: Mandarin, female).
@@ -141,8 +142,16 @@ const KOKORO_LANGS: Record<string, string> = {
   z: 'zh-CN',
 };
 
-// A Kokoro name's gender letter; other services do not say.
-const voiceGender = ({ name }: ListedVoice): TTSVoice['gender'] => {
+const parseGender = (value: unknown): TTSVoice['gender'] => {
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.trim().toLowerCase();
+  return normalized === 'female' || normalized === 'male' ? normalized : undefined;
+};
+
+// A voice's gender: the one the service states, else a Kokoro name's gender
+// letter; other services do not say.
+const voiceGender = ({ name, gender }: ListedVoice): TTSVoice['gender'] => {
+  if (gender) return gender;
   const letter = name.match(/^[a-z]([fm])_/)?.[1];
   return letter ? (letter === 'f' ? 'female' : 'male') : undefined;
 };
@@ -152,20 +161,35 @@ const voiceGender = ({ name }: ListedVoice): TTSVoice['gender'] => {
 const voiceLang = ({ name, lang }: ListedVoice): string =>
   lang ?? (/^[a-z][fm]_/.test(name) ? KOKORO_LANGS[name[0]!] : undefined) ?? MULTILINGUAL_LANG;
 
-// `{ voices: [...] }` of names (Kokoro-FastAPI) or of `{ id, name, lang }`
-// objects (`language` also read; ElevenLabs' id is `voice_id`). An object's id
-// is spoken with, its name shown.
+// `{ voices: [...] }` of names (Kokoro-FastAPI) or of `{ id, name, lang, gender }`
+// objects (`language` also read; ElevenLabs' id is `voice_id` and its gender is
+// under `labels.gender`). An object's id is spoken with, its name shown.
 const parseVoiceList = (body: unknown): ListedVoice[] => {
   const list = (body as { voices?: unknown } | null)?.voices;
   if (!Array.isArray(list)) return [];
   return list.flatMap((item: unknown) => {
     if (typeof item === 'string') return [{ name: item }];
-    const { id, voice_id, name, lang, language } = (item ?? {}) as Record<string, unknown>;
+    const { id, voice_id, name, lang, language, gender, labels } = (item ?? {}) as Record<
+      string,
+      unknown
+    >;
     const voice = [id, voice_id, name].find((v): v is string => typeof v === 'string');
     if (!voice) return [];
     const stated = typeof lang === 'string' ? lang : typeof language === 'string' ? language : '';
     const label = typeof name === 'string' && name.trim() ? name.trim() : undefined;
-    return [{ name: voice, ...(stated && { lang: stated }), ...(label && { label }) }];
+    const labelGender =
+      labels && typeof labels === 'object' && !Array.isArray(labels)
+        ? (labels as Record<string, unknown>).gender
+        : undefined;
+    const statedGender = parseGender(gender) ?? parseGender(labelGender);
+    return [
+      {
+        name: voice,
+        ...(stated && { lang: stated }),
+        ...(label && { label }),
+        ...(statedGender && { gender: statedGender }),
+      },
+    ];
   });
 };
 
