@@ -13,7 +13,6 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { readBookshelves } from '@/services/bookshelves/state';
 import { saveBookshelfGroupChanges } from '@/services/bookshelves/groupChanges';
-import { recordGroupRename } from '@/services/watchedFolderGroups';
 import {
   renameBookshelfGroupOrder,
   renameBookshelfOrderTimes,
@@ -199,8 +198,10 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
           });
         savingRef.current = true;
         try {
-          await saveBookshelfGroupChanges(envConfig, base, draft, changed);
-          await recordGroupRename(envConfig, oldGroupName, groupName);
+          await saveBookshelfGroupChanges(envConfig, base, draft, changed, {
+            from: oldGroupName,
+            to: groupName,
+          });
         } catch {
           eventDispatcher.dispatch('toast', {
             type: 'error',

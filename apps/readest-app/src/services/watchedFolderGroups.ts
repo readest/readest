@@ -40,19 +40,22 @@ export const renameWatchedFolderGroups = (
   for (const folder of settings.autoImportFolders ?? []) {
     const root = getFolderImportGroupName(joinScannedPath(folder, 'book'), folder);
     const groups = { [root]: root, ...settings.autoImportFolderGroups?.[folder] };
-    const changes: Record<string, string> = {};
+    const changes = new Map<string, string>();
     for (const [own, current] of Object.entries(groups)) {
       if (isInGroup(current, from)) {
-        changes[own] = to + current.slice(from.length);
+        changes.set(own, to + current.slice(from.length));
       } else if (isInGroup(from, current)) {
         // `from` is nested under this one. Skip a subfolder that only used to
         // have that name.
         const nested = own + from.slice(current.length);
-        if (followRenames(groups, nested) === from) changes[nested] = to;
+        if (followRenames(groups, nested) === from) changes.set(nested, to);
       }
     }
-    if (Object.keys(changes).length > 0)
-      renamed[folder] = { ...settings.autoImportFolderGroups?.[folder], ...changes };
+    if (changes.size > 0)
+      renamed[folder] = {
+        ...settings.autoImportFolderGroups?.[folder],
+        ...Object.fromEntries(changes),
+      };
   }
   return Object.keys(renamed).length > 0
     ? { ...settings.autoImportFolderGroups, ...renamed }

@@ -105,6 +105,16 @@ describe('auto-import: groups renamed in the library', () => {
     expect(groupOf(settings, `${BOOKS}\\Manga\\new.epub`)).toBe('Books/Manga');
   });
 
+  it('follows a group named like a built-in object property', () => {
+    const settings = afterRenames([BOOKS], ['Books', '__proto__'], ['__proto__', 'Library']);
+    const proto = '/media/__proto__';
+
+    expect(groupOf(settings, `${BOOKS}\\new.epub`)).toBe('Library');
+    expect(
+      groupOf(afterRenames([proto], ['__proto__', 'Library']), `${proto}/new.epub`, proto),
+    ).toBe('Library');
+  });
+
   it('follows a rename in a watched drive, whose subfolders are top-level groups', () => {
     const drive = 'E:\\';
     const settings = afterRenames([drive], ['SciFi', 'Space']);
