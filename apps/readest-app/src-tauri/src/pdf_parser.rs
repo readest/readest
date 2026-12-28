@@ -149,23 +149,30 @@ fn validate_trailer(source: &mut File) -> Result<(), String> {
         .metadata()
         .map_err(|e| format!("read PDF metadata failed: {e}"))?
         .len();
-    let start = file_len.saturating_sub(MAX_TRAILER_SEARCH_BYTES);
-    source
-        .seek(SeekFrom::Start(start))
-        .map_err(|e| format!("seek PDF trailer failed: {e}"))?;
-    let mut trailer = Vec::with_capacity((file_len - start) as usize);
-    source
-        .read_to_end(&mut trailer)
-        .map_err(|e| format!("read PDF trailer failed: {e}"))?;
-    if !trailer
-        .windows(b"startxref".len())
-        .any(|window| window == b"startxref")
-    {
-        return Err(
-            "parse PDF metadata failed: startxref is missing from the bounded trailer".into(),
-        );
+    // Most PDFs have startxref near the end. Keep the wider
+    // search for files with trailing data or a marker split across the cut.
+    let mut trailer = Vec::new();
+    for limit in [4096, MAX_TRAILER_SEARCH_BYTES] {
+        let len = file_len.min(limit);
+        if len == trailer.len() as u64 {
+            break;
+        }
+        source
+            .seek(SeekFrom::Start(file_len - len))
+            .map_err(|e| format!("seek PDF trailer failed: {e}"))?;
+        trailer.resize(len as usize, 0);
+        source
+            .read_exact(&mut trailer)
+            .map_err(|e| format!("read PDF trailer failed: {e}"))?;
+        if trailer
+            .windows(b"startxref".len())
+            .rev()
+            .any(|w| w == b"startxref")
+        {
+            return Ok(());
+        }
     }
-    Ok(())
+    Err("parse PDF metadata failed: startxref is missing from the bounded trailer".into())
 }
 
 #[cfg(test)]
