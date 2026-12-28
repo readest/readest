@@ -494,15 +494,18 @@ describe('BookOrbit bookshelf sync against the store', () => {
       return [stub];
     };
     await syncBookOrbitLibrary(app);
-    expect(app.saveLibraryBooks).toHaveBeenCalledWith([
-      expect.objectContaining({
-        hash: stub.hash,
-        deletedAt: null,
-        downloadedAt,
-        readingStatus: 'finished',
-        progress: [37, 100],
-      }),
-    ]);
+    expect(app.saveLibraryBooks).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          hash: stub.hash,
+          deletedAt: null,
+          downloadedAt,
+          readingStatus: 'finished',
+          progress: [37, 100],
+        }),
+      ],
+      { throwOnFailure: true },
+    );
   });
 
   it('keys a new entry by the file hash from the catalog, so a local copy is not listed twice', async () => {
@@ -536,6 +539,25 @@ describe('BookOrbit bookshelf sync against the store', () => {
     expect(live.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
       ['new-file-hash', 'bookorbit:ebook:42:102'],
     ]);
+  });
+
+  it('retries a failed library save and skips the next unchanged refresh', async () => {
+    enableSync();
+    const app = makeAppService();
+    useLibraryStore.setState({ library: [], libraryLoaded: true });
+    server.cards = [
+      makeCard({ title: "Alice's Adventures in Wonderland", authors: ['Lewis Carroll'] }),
+    ];
+    vi.mocked(app.saveLibraryBooks).mockRejectedValueOnce(new Error('Storage unavailable'));
+
+    await expect(syncBookOrbitLibrary(app)).rejects.toThrow('Storage unavailable');
+    await syncBookOrbitLibrary(app);
+    expect(app.saveLibraryBooks).toHaveBeenCalledTimes(2);
+    const library = useLibraryStore.getState().library;
+    await syncBookOrbitLibrary(app);
+    expect(app.saveLibraryBooks).toHaveBeenCalledTimes(2);
+    expect(useLibraryStore.getState().library).toBe(library);
+    expect(app.saveSettings).toHaveBeenCalledTimes(2);
   });
 
   it('reads the catalog only while a listed file is new to the shelf', async () => {
