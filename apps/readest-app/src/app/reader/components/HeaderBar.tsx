@@ -204,6 +204,9 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
     appService?.hasTrafficLight && !trafficLightInFullscreen && !isTopLeftPanelVisible && isTopLeft;
   const windowButtonVisible =
     appService?.hasWindowBar && !isTrafficLightVisible && !trafficLightInHeader;
+  // Centered on the whole bar, a title takes up to half of it. On a narrower bar the
+  // buttons reach into that half, so there it gets the space between them.
+  const isTitleCentered = !windowButtonVisible && headerWidth >= 1200;
 
   return (
     <div
@@ -389,8 +392,8 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
               role='contentinfo'
               aria-label={_('Title') + ' - ' + bookTitle}
               className={clsx(
-                'header-title z-15 bg-base-100 pointer-events-none hidden flex-1 items-center justify-center sm:flex',
-                !windowButtonVisible && 'absolute inset-0',
+                'header-title z-15 bg-base-100 pointer-events-none hidden min-w-0 flex-1 items-center justify-center sm:flex',
+                isTitleCentered && 'absolute inset-0',
                 isHeaderCompact && 'hidden!',
               )}
               {...getBookDataAttributes(bookTitle, bookData?.book?.metadata)}
@@ -399,7 +402,7 @@ const HeaderBar: React.FC<HeaderBarProps> = ({
                 aria-hidden='true'
                 className={clsx(
                   'line-clamp-1 text-center text-xs font-semibold',
-                  !windowButtonVisible && 'max-w-[50%]',
+                  isTitleCentered && 'max-w-[50%]',
                 )}
               >
                 {bookTitle}

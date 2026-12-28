@@ -9476,6 +9476,7 @@ dependencies = [
  "cocoa 0.25.0",
  "dbus-secret-service-keyring-store",
  "font-enumeration",
+ "fontconfig",
  "keyring-core",
  "objc",
  "schemars 0.8.22",
@@ -9488,6 +9489,7 @@ dependencies = [
  "webview2-com",
  "windows-core 0.61.2",
  "windows-native-keyring-store",
+ "yeslogic-fontconfig-sys",
 ]
 
 [[package]]

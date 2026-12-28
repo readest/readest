@@ -56,6 +56,7 @@ const ProfileHeader: React.FC<ProfileHeaderProps> = ({ onGoBack, title }) => {
 
       {appService?.hasWindowBar && (
         <WindowButtons
+          className='[--window-edge-gap:24px]'
           headerRef={headerRef}
           showMinimize={!isTrafficLightVisible}
           showMaximize={!isTrafficLightVisible}

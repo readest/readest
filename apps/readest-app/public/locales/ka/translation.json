@@ -3367,5 +3367,7 @@
   "Right Edge": "მარჯვენა კიდე",
   "Unable to search {{dictionaries}}": "ძიება ვერ მოხერხდა: {{dictionaries}}",
   "Advance One Page": "ერთი გვერდით წინ",
-  "Go Back One Page": "ერთი გვერდით უკან"
+  "Go Back One Page": "ერთი გვერდით უკან",
+  "Pen": "კალამი",
+  "Marker": "მარკერი"
 }

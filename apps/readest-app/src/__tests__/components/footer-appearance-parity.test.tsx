@@ -103,7 +103,7 @@ describe('phone footer panels and the Appearance menu (#5296)', () => {
     const inMenu = controls();
     cleanup();
     expect(inMenu).toEqual(
-      expect.arrayContaining(['Ambient Mode', 'Sepia', 'Paper', 'Font', 'Font Size: Increase']),
+      expect.arrayContaining(['Ambient Mode', 'Sepia', 'Paper', 'Font', 'Font Size']),
     );
 
     render(footerPanels());
@@ -115,7 +115,7 @@ describe('phone footer panels and the Appearance menu (#5296)', () => {
     render(<AppearancePanel bookKey='book-1' onClose={vi.fn()} />);
     expect(screen.getByRole('radio', { name: 'Dark Mode' })).toBeTruthy();
     expect(screen.queryByRole('combobox', { name: 'Font' })).toBeNull();
-    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.queryByRole('slider')).toBeNull();
     expect(screen.getByRole('button', { name: 'More Settings' })).toBeTruthy();
   });
 
@@ -146,17 +146,11 @@ describe('phone footer panels and the Appearance menu (#5296)', () => {
   });
 
   // Settings can raise the minimum above the font size, and past the slider's own range.
-  it('steps a font size under the minimum up to it', () => {
+  it('shows the size of the page when the minimum is above the font size', () => {
     book.minimumFontSize = 40;
     render(footerPanels());
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Font Size' })).getByRole('button', {
-        name: 'Increase',
-      }),
-    );
-    expect(vi.mocked(saveViewSettings).mock.calls.map(([, , key, value]) => [key, value])).toEqual([
-      ['defaultFontSize', 40],
-    ]);
+    const slider = screen.getByRole<HTMLInputElement>('slider', { name: 'Font Size' });
+    expect([slider.value, slider.getAttribute('aria-valuetext')]).toEqual(['40', '40']);
   });
 
   it('sets the theme mode from the Color panel', () => {
@@ -174,14 +168,12 @@ describe('phone footer panels and the Appearance menu (#5296)', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Font' }), {
       target: { value: 'Literata' },
     });
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Page Margin' })).getByRole('button', {
-        name: 'Increase',
-      }),
-    );
+    fireEvent.change(screen.getByRole('slider', { name: 'Page Margin' }), {
+      target: { value: 10 },
+    });
     expect(vi.mocked(saveViewSettings).mock.calls.map(([, , key, value]) => [key, value])).toEqual([
       ['serifFont', 'Literata'],
-      ['gapPercent', 6],
+      ['gapPercent', 10],
     ]);
   });
 

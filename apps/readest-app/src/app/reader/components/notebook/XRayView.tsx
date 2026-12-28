@@ -10,6 +10,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { XRay } from '@/services/xray/snapshot';
 import { XRAY_ENTITY_TYPES, type XRayEntity, type XRayEntityType } from '@/services/xray/types';
 import { useXRaySpoilerFree, useXRayStore } from '@/services/xray/xrayService';
+import SearchInput from '@/components/SearchInput';
 import { useBookXRay } from '../../hooks/useBookXRay';
 import XRayStatus, { XRayMentionList, XRayQuotes, XRayUpdateNotes } from '../annotator/XRayStatus';
 
@@ -223,17 +224,14 @@ const XRayView: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       >
         <div ref={setFilters} className='shrink-0 space-y-2 px-3 py-2'>
           <SpoilerFreeSwitch bookKey={bookKey} />
-          <label className='input input-sm eink-bordered border-base-content/20 flex w-full items-center gap-2'>
-            <LuSearch aria-hidden='true' className='size-4 shrink-0' />
-            <input
-              type='search'
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={_('Search')}
-              aria-label={_('Search')}
-              className='grow'
-            />
-          </label>
+          <SearchInput
+            className='input input-sm eink-bordered border-base-content/20 flex w-full items-center gap-2'
+            icon={<LuSearch aria-hidden='true' className='size-4 shrink-0' />}
+            value={query}
+            onChange={setQuery}
+            placeholder={_('Search')}
+            aria-label={_('Search')}
+          />
           {!filter && (
             <div className='flex flex-wrap gap-1' role='group' aria-label={_('X-Ray')}>
               {sections.map((id) => (

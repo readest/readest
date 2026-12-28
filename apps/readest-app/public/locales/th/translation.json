@@ -3283,5 +3283,7 @@
   "Right Edge": "ขอบขวา",
   "Unable to search {{dictionaries}}": "ไม่สามารถค้นหาใน {{dictionaries}}",
   "Advance One Page": "ไปข้างหน้าหนึ่งหน้า",
-  "Go Back One Page": "ย้อนกลับหนึ่งหน้า"
+  "Go Back One Page": "ย้อนกลับหนึ่งหน้า",
+  "Pen": "ปากกา",
+  "Marker": "ปากกาเน้นข้อความ"
 }

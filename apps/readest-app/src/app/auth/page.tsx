@@ -475,6 +475,7 @@ export default function AuthPage() {
 
           {appService?.hasWindowBar && (
             <WindowButtons
+              className='[--window-edge-gap:24px]'
               headerRef={headerRef}
               showMinimize={!isTrafficLightVisible}
               showMaximize={!isTrafficLightVisible}

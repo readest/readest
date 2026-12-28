@@ -53,6 +53,7 @@ import type {
 import { eventDispatcher } from '@/utils/event';
 import { releasePickedFile } from '@/utils/file';
 import { getFilename } from '@/utils/path';
+import SearchInput from '@/components/SearchInput';
 import AudiobookChapterPicker, { formatAudiobookTimecode } from './AudiobookChapterPicker';
 import StepProgress from './AudiobookStepProgress';
 
@@ -680,13 +681,12 @@ const AudiobookPairingDialog = ({ bookKey, bookDoc, onClose }: AudiobookPairingD
       />
       <div className='eink-bordered border-base-200 bg-base-100 mb-5 overflow-hidden rounded-lg border'>
         <div className='border-base-200 border-b p-2'>
-          <input
-            type='search'
+          <SearchInput
             className='input input-sm eink-bordered w-full border-transparent'
             aria-label={_('Search audiobooks')}
             placeholder={_('Search audiobooks')}
             value={absQuery}
-            onChange={(event) => setAbsQuery(event.target.value)}
+            onChange={setAbsQuery}
           />
         </div>
         <div className='divide-base-200 max-h-80 overflow-y-auto divide-y' role='list'>

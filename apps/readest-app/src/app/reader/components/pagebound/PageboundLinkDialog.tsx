@@ -12,6 +12,7 @@ import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { PageboundBookLink } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
+import SearchInput from '@/components/SearchInput';
 
 interface PageboundLinkDialogProps {
   bookKey: string;
@@ -145,14 +146,13 @@ const PageboundLinkDialog = ({ bookKey, onClose }: PageboundLinkDialogProps) => 
             if (query.trim()) void runSearch(query.trim());
           }}
         >
-          <input
-            type='search'
-            className='input eink-bordered settings-content h-10 min-w-0 flex-1 focus:outline-hidden'
+          <SearchInput
+            className='input eink-bordered settings-content h-10 min-w-0 flex-1'
             placeholder={_('Search Pagebound')}
             aria-label={_('Search Pagebound')}
             spellCheck='false'
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={setQuery}
           />
           <button
             type='submit'
