@@ -3,10 +3,11 @@ import React, { useCallback } from 'react';
 import { PiGear } from 'react-icons/pi';
 import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
+import { useBookData } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import TextSettings from '../TextSettings';
-import { ANDROID_BOTTOM_INSET } from './utils';
+import { ANDROID_BOTTOM_INSET, getPanelMaxHeight } from './utils';
 
 interface FontLayoutPanelProps {
   bookKey: string;
@@ -27,6 +28,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
   const _ = useTranslation();
   const { appService } = useEnv();
   const setHoveredBookKey = useReaderStore((s) => s.setHoveredBookKey);
+  const isFixedLayout = !!useBookData(bookKey)?.isFixedLayout;
   const { setSettingsDialogBookKey, setSettingsDialogOpen, setRequestedPanel } = useSettingsStore();
 
   const handleOpenSettings = useCallback(() => {
@@ -42,6 +44,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
     setSettingsDialogOpen,
   ]);
 
+  const bottom = appService?.isAndroidApp ? `calc(${ANDROID_BOTTOM_INSET} + 64px)` : bottomOffset;
   const classes = clsx(
     'footerbar-font-mobile not-eink:bg-base-200 eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-3 px-4 transition-all',
     'eink:border-base-content eink:border-t',
@@ -51,7 +54,7 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
     // player measures it to stack above the expanded panel.
     'pb-4 pt-4',
     actionTab === 'font'
-      ? 'pointer-events-auto translate-y-0 ease-out'
+      ? 'pointer-events-auto translate-y-0 overflow-y-auto ease-out'
       : 'pointer-events-none invisible translate-y-full overflow-hidden ease-in',
   );
 
@@ -59,14 +62,17 @@ export const FontLayoutPanel: React.FC<FontLayoutPanelProps> = ({
     <div
       className={classes}
       style={{
-        bottom: appService?.isAndroidApp ? `calc(${ANDROID_BOTTOM_INSET} + 64px)` : bottomOffset,
+        bottom,
+        maxHeight: getPanelMaxHeight(bottom),
         ...insetStyle,
       }}
     >
-      {/* The step buttons' own base-200 is the panel's color. */}
-      <div className='settings-content grid w-full gap-x-8 gap-y-3 [--btn-color:var(--color-base-300)] sm:grid-cols-2'>
-        <TextSettings bookKey={bookKey} />
-      </div>
+      {!isFixedLayout && (
+        // The step buttons' own base-200 is the panel's color.
+        <div className='settings-content grid w-full gap-x-8 gap-y-3 [--btn-color:var(--color-base-300)] sm:grid-cols-2'>
+          <TextSettings bookKey={bookKey} />
+        </div>
+      )}
       {/* `self-end` follows `dir`, so it mirrors in RTL. */}
       <button
         type='button'

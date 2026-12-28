@@ -12,7 +12,7 @@ import { debounce } from '@/utils/debounce';
 import Slider from '@/components/Slider';
 import { SettingLabel } from '@/components/settings/primitives';
 import ThemeModeSelector from '@/components/settings/theme/ThemeModeSelector';
-import { ANDROID_BOTTOM_INSET } from './utils';
+import { ANDROID_BOTTOM_INSET, getPanelMaxHeight } from './utils';
 
 const SCREEN_BRIGHTNESS_LIMITS = {
   MIN: 0,
@@ -83,6 +83,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
     [appService, debouncedSetScreenBrightness],
   );
 
+  const bottom = appService?.isAndroidApp ? `calc(${ANDROID_BOTTOM_INSET} + 64px)` : bottomOffset;
   const classes = clsx(
     'footerbar-color-mobile not-eink:bg-base-200 eink:bg-base-100 absolute flex w-full flex-col items-center gap-y-8 px-4 transition-all',
     'eink:border-base-content eink:border-t',
@@ -92,7 +93,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
     // player measures it to stack above the expanded panel.
     'pb-4 pt-8',
     actionTab === 'color'
-      ? 'pointer-events-auto translate-y-0 ease-out'
+      ? 'pointer-events-auto translate-y-0 overflow-y-auto ease-out'
       : 'pointer-events-none invisible translate-y-full overflow-hidden ease-in',
   );
 
@@ -100,7 +101,8 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
     <div
       className={classes}
       style={{
-        bottom: appService?.isAndroidApp ? `calc(${ANDROID_BOTTOM_INSET} + 64px)` : bottomOffset,
+        bottom,
+        maxHeight: getPanelMaxHeight(bottom),
         ...insetStyle,
       }}
     >

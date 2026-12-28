@@ -39,8 +39,8 @@ const StepSlider: React.FC<StepSliderProps> = ({
   onChange,
 }) => {
   const _ = useTranslation();
-  // Settings allows larger values: one of those must not snap back to the range.
-  const max = Math.max(rangeMax, value);
+  // Settings allows larger values, and a larger minimum: neither may snap back to the range.
+  const max = Math.max(rangeMax, value, min);
 
   const stepButton = (direction: -1 | 1) => {
     const isDisabled = disabled || (direction < 0 ? value <= min : value >= max);
@@ -134,7 +134,7 @@ const TextSettings: React.FC<{ bookKey: string }> = ({ bookKey }) => {
 
   return (
     <>
-      <div className='flex items-center justify-between'>
+      <div className='has-focus-visible:ring-base-content/15 flex items-center justify-between rounded-md has-focus-visible:ring-2'>
         <SettingLabel>{_('Font')}</SettingLabel>
         <SettingsSelect
           ariaLabel={_('Font')}

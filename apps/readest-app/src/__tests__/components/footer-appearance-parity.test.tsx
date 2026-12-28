@@ -12,7 +12,7 @@ import type { CustomFont } from '@/styles/fonts';
 import type { SystemSettings } from '@/types/settings';
 
 // A store hook called with a selector, or without one for the whole state.
-const { storeHook, theme } = vi.hoisted(() => ({
+const { storeHook, theme, book } = vi.hoisted(() => ({
   storeHook:
     <T extends object>(state: () => T) =>
     (select?: (s: T) => unknown) =>
@@ -24,6 +24,7 @@ const { storeHook, theme } = vi.hoisted(() => ({
     setThemeMode: vi.fn(),
     setThemeColor: vi.fn(),
   },
+  book: { isFixedLayout: false, minimumFontSize: 8 },
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
@@ -32,7 +33,7 @@ vi.mock('@/context/EnvContext', () => ({
 }));
 vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn(() => Promise.resolve()) }));
 vi.mock('@/store/themeStore', () => ({ useThemeStore: storeHook(() => theme) }));
-vi.mock('@/store/bookDataStore', () => ({ useBookData: () => ({ isFixedLayout: false }) }));
+vi.mock('@/store/bookDataStore', () => ({ useBookData: () => book }));
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: storeHook(() => ({
     viewStates: {},
@@ -42,7 +43,7 @@ vi.mock('@/store/readerStore', () => ({
       serifFont: 'Bitter',
       sansSerifFont: 'Roboto',
       defaultFontSize: 16,
-      minimumFontSize: 8,
+      minimumFontSize: book.minimumFontSize,
       lineHeight: 1.4,
       gapPercent: 5,
     }),
@@ -80,6 +81,7 @@ const controls = () =>
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  Object.assign(book, { isFixedLayout: false, minimumFontSize: 8 });
   useCustomFontStore.setState({ fonts: [] });
 });
 
@@ -97,6 +99,32 @@ describe('phone footer panels and the Appearance menu (#5296)', () => {
 
     render(footerPanels());
     expect(controls()).toEqual(expect.arrayContaining(inMenu));
+  });
+
+  it.each([
+    ['menu', () => <AppearancePanel bookKey='book-1' onClose={vi.fn()} />],
+    ['footer panels', footerPanels],
+  ])('leaves the text settings out of the %s for a PDF', (_name, element) => {
+    book.isFixedLayout = true;
+    render(element());
+    expect(screen.getByRole('radio', { name: 'Dark Mode' })).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Font' })).toBeNull();
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.getByRole('button', { name: 'More Settings' })).toBeTruthy();
+  });
+
+  // Settings can raise the minimum above the font size, and past the slider's own range.
+  it('steps a font size under the minimum up to it', () => {
+    book.minimumFontSize = 40;
+    render(footerPanels());
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Font Size' })).getByRole('button', {
+        name: 'Increase',
+      }),
+    );
+    expect(vi.mocked(saveViewSettings).mock.calls.map(([, , key, value]) => [key, value])).toEqual([
+      ['defaultFontSize', 40],
+    ]);
   });
 
   it('sets the theme mode from the Color panel', () => {

@@ -8,6 +8,10 @@ import React from 'react';
 export const ANDROID_BOTTOM_INSET =
   'var(--cell-navigation-bar-bottom, env(safe-area-inset-bottom))';
 
+/** Up to the 44px toolbar: a taller panel scrolls in a short window. */
+export const getPanelMaxHeight = (bottom: string) =>
+  `calc(100dvh - ${bottom} - env(safe-area-inset-top) - 44px)`;
+
 export const getNavigationIcon = (
   rtl: boolean | undefined,
   prevIcon: React.ReactNode,
