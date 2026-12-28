@@ -34,6 +34,7 @@ const h = vi.hoisted(() => {
     saveConfigMock: vi.fn(
       async (_env: unknown, _bookKey: string, _config: { location: string }) => {},
     ),
+    flushLibraryMock: vi.fn(async () => {}),
   };
 });
 
@@ -51,7 +52,7 @@ vi.mock('@/store/bookDataStore', () => ({
     saveConfig: h.saveConfigMock,
   }),
   // Named export consumed by the hook for unmount-time best-effort flush.
-  flushPendingLibrarySave: vi.fn(async () => {}),
+  flushPendingLibrarySave: h.flushLibraryMock,
 }));
 
 vi.mock('@/store/readerStore', () => ({
@@ -112,6 +113,7 @@ const firePageHide = async () => {
 beforeEach(() => {
   vi.useFakeTimers();
   h.saveConfigMock.mockClear();
+  h.flushLibraryMock.mockClear();
   h.state.config = { location: 'cfi-loc', updatedAt: 1000 };
   h.state.progress = { location: 'cfi-loc' };
   h.state.previewMode = false;
@@ -231,6 +233,27 @@ describe('useProgressAutoSave', () => {
     await firePageHide();
 
     expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+  });
+
+  // The library waits minutes for its save (#9862), and a killed app gets no
+  // other chance to write the shelf's progress.
+  test.each([
+    ['backgrounded', backgroundApp],
+    ['torn down', firePageHide],
+  ])('saves the library after the position when the app is %s', async (_name, leave) => {
+    const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+    await flushDebouncedSave();
+    h.state.config = { location: 'cfi-loc-next', updatedAt: 1000 };
+    h.state.progress = { location: 'cfi-loc-next' };
+    rerender();
+    expect(h.flushLibraryMock).not.toHaveBeenCalled();
+
+    await leave();
+
+    expect(h.flushLibraryMock).toHaveBeenCalledTimes(1);
+    expect(h.saveConfigMock.mock.invocationCallOrder[0]).toBeLessThan(
+      h.flushLibraryMock.mock.invocationCallOrder[0]!,
+    );
   });
 
   // #7041: the close-time cloud push asks for this save first, so the push

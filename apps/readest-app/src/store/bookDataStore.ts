@@ -25,16 +25,16 @@ import { useLibraryStore } from './libraryStore';
 // The library array itself is updated immutably via setLibrary on every save
 // (see `setLibrary(newLibrary)` below) so in-memory state and zustand
 // subscribers see the change immediately. Disk persistence can be deferred:
-// progress is also stored in each book's own config.json (which we still
-// write every time), so even if the app dies between throttle ticks the
-// shelf will reconstruct correct progress from those per-book files on
-// next launch.
+// the position is also stored in the book's own config.json, which we still
+// write every time, so an app that dies between two saves only shows older
+// progress on the shelf until the book is opened again.
 //
-// LIBRARY_SAVE_THROTTLE_MS=30s: long enough to collapse a swipe burst into a
-// single IPC, short enough that a user who closes the book within half a
-// minute still sees the shelf update without a follow-up flush. Force-flush
-// happens via flushPendingLibrarySave() on hook unmount + window blur.
-const LIBRARY_SAVE_THROTTLE_MS = 30_000;
+// A save writes the whole library twice, 8 MB for some 2,900 books. At one
+// every 30 s, an hour of reading or Read Aloud wrote about 1 GB, which iOS
+// reports as excessive (#9862). So it waits minutes, and
+// flushPendingLibrarySave() writes it when the book closes and when the app is
+// hidden (useProgressAutoSave).
+const LIBRARY_SAVE_THROTTLE_MS = 5 * 60_000;
 let librarySaveTimeoutId: ReturnType<typeof setTimeout> | null = null;
 type LibrarySaver = Pick<AppService, 'saveLibraryBooks'>;
 let librarySaveAppService: LibrarySaver | null = null;
