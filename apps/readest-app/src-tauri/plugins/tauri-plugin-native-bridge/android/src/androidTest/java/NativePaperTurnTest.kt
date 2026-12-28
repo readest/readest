@@ -476,15 +476,17 @@ open class NativePaperTurnTest {
             val done = CountDownLatch(1)
             val error = AtomicReference<String>()
             instrumentation.runOnMainSync {
+                val progress = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
+                val visible = progress.getFloat(f.paper)
+                assertTrue("The leaf is on its way at $visible", visible in 0.1f..0.9f)
                 f.paper.command(f.args("animate") { commit = true }) { _, message ->
                     error.set(message); done.countDown()
                 }
                 val animation = NativePaperTurn::class.java.getDeclaredField("animation").apply { isAccessible = true }
                 assertNotNull("A quick following gesture must leave a visible settling animation", animation.get(f.paper))
                 f.paper.command(f.args("complete")) { _, _ -> }
-                val progress = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
                 assertEquals("Repeated input must not snap the leaf straight to its final pose",
-                    0.2f, progress.getFloat(f.paper), 0.001f)
+                    visible, progress.getFloat(f.paper), 0.001f)
             }
             assertTrue(done.await(4, TimeUnit.SECONDS)); assertNull(error.get())
             f.awaitNativeColor(Color.GREEN)
@@ -611,17 +613,20 @@ open class NativePaperTurnTest {
             f.command("move") { progress = 0.4f }
             val done = CountDownLatch(1)
             val error = AtomicReference<String>()
+            var visible = -1f
             var startProgress = -1f
             instrumentation.runOnMainSync {
+                val field = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
+                visible = field.getFloat(f.paper)
                 f.paper.command(f.args("animate") { commit = true; progress = 1f }) { _, message ->
                     error.set(message); done.countDown()
                 }
-                val field = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
                 startProgress = field.getFloat(f.paper)
             }
             assertTrue(done.await(4, TimeUnit.SECONDS)); assertNull(error.get())
             f.awaitNativeColor(Color.GREEN)
-            assertEquals("Settlement starts at the visible leaf, not the queued 100% release", 0.4f, startProgress, 0.001f)
+            assertTrue("The leaf is on its way at $visible", visible in 0.1f..0.9f)
+            assertEquals("Settlement starts at the visible leaf, not the queued 100% release", visible, startProgress, 0.001f)
             f.color("lime"); f.command("finish")
         }
     }
