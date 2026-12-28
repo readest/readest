@@ -225,8 +225,8 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
         if (isConfigured && !latest.bookorbit.userkey && !latest.bookorbit.apiKey) return;
         const newSettings = { ...latest, bookorbit: { ...latest.bookorbit, ...entered } };
         setSettings(newSettings);
-        await saveSettings(envConfig, newSettings);
         closeCredentials();
+        await saveSettings(envConfig, newSettings);
       }
       if (result.message) {
         eventDispatcher.dispatch('toast', { message: _(result.message), type: 'info' });

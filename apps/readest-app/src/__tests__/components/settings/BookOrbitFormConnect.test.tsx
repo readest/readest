@@ -231,14 +231,23 @@ describe('BookOrbitForm editing the credentials of a connection (#9384)', () => 
     expect(saved()).toMatchObject({ enabled: false, userkey: '', apiKey: '' });
   });
 
-  test('frees Save once the server has answered, also when the settings are not written', async () => {
+  test('closes once the server accepts, so a slow settings write leaves the next edit alone', async () => {
     connectedAs(connection);
-    useSettingsStore.setState({ saveSettings: () => new Promise(() => {}) } as never);
+    let written!: () => void;
+    const write = new Promise<void>((resolve) => (written = resolve));
+    useSettingsStore.setState({ saveSettings: () => write } as never);
     edit();
     type('API Key (optional)', 'bok_new');
     fireEvent.click(button('Save'));
-
     await waitFor(() => expect(saved().apiKey).toBe('bok_new'));
+    expect(button('Disconnect')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Credentials'));
+    type('API Key (optional)', 'bok_typo');
+    server.connect.mockResolvedValue({ success: false });
+    await act(async () => fireEvent.click(button('Save')));
+    await act(async () => written());
+    expect(field('API Key (optional)').value).toBe('bok_typo');
     expect(button('Save').disabled).toBe(false);
   });
 

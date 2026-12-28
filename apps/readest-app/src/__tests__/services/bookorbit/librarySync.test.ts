@@ -702,6 +702,31 @@ describe('BookOrbit bookshelf sync against the store', () => {
     ]);
   });
 
+  // The credentials can be replaced without disconnecting (#9384).
+  it.each([
+    { username: 'bob' },
+    { userkey: 'other' },
+    { apiKey: 'bok_other' },
+  ])('drops a running sync once the account changes to %o', async (account) => {
+    enableSync();
+    useLibraryStore.setState({ library: [], libraryLoaded: true });
+    server.cards = [makeCard()];
+    const app = makeAppService();
+    app.exists = async () => {
+      const { settings } = useSettingsStore.getState();
+      useSettingsStore.setState({
+        settings: { ...settings, bookorbit: { ...settings.bookorbit, ...account } },
+      });
+      return true;
+    };
+    await syncBookOrbitLibrary(app);
+    expect(useLibraryStore.getState().library).toEqual([]);
+    expect(app.saveLibraryBooks).not.toHaveBeenCalled();
+
+    await syncBookOrbitLibrary(makeAppService());
+    expect(useLibraryStore.getState().library).toHaveLength(1);
+  });
+
   it('keeps Readest Cloud books when sync is turned off', async () => {
     const cloudBook = makeBook({
       hash: 'cloud-1',
