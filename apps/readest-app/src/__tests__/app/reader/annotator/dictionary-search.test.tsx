@@ -4,13 +4,14 @@
  * selected in the book, in the popup, the sheet and the Notebook.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import type { DictionaryLookupContext, DictionaryProvider } from '@/services/dictionaries/types';
 import type { BookData } from '@/store/bookDataStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useDictionaryDockStore } from '@/store/dictionaryDockStore';
 import { useVocabularyStore } from '@/store/vocabularyStore';
+import { eventDispatcher } from '@/utils/event';
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/hooks/useResponsiveSize', () => ({ useResponsiveSize: (value: number) => value }));
@@ -158,6 +159,20 @@ describe.each([
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
+  // After a click Space turns the page again, as with the app's menus and dialogs.
+  it.each([
+    ['the keyboard', true],
+    ['a click', false],
+  ])('opened from %s, gives the focus back to its button: %s', async (_from, keyboard) => {
+    render(view());
+    if (keyboard) screen.getByRole('button', { name: 'Search' }).focus();
+    openSearch();
+    submit('look up');
+    await screen.findByText('entry of look up');
+    const button = screen.getByRole('button', { name: 'Search' });
+    expect(document.activeElement === button).toBe(keyboard);
+  });
+
   it('has no search in an X-Ray, which knows only the book it was asked about', () => {
     render(view({ xrayOnly: true }));
     expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
@@ -196,5 +211,29 @@ describe('the search of the Notebook Dictionary tab', () => {
     await screen.findByText('entry of look up');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(title()).toBe('looked');
+  });
+
+  it('closes the field on Escape', () => {
+    useDictionaryDockStore.getState().setLookup({ word: 'looked', lang: 'en' });
+    render(<DictionaryView bookKey='b1-view' dir='ltr' />);
+    openSearch();
+    fireEvent.keyDown(field(), { key: 'Escape' });
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(title()).toBe('looked');
+  });
+
+  it('closes the field on Android Back, and leaves the next Back to the Notebook', () => {
+    useDictionaryDockStore.getState().setLookup({ word: 'looked', lang: 'en' });
+    render(<DictionaryView bookKey='b1-view' dir='ltr' />);
+    openSearch();
+    const handled: boolean[] = [];
+    const pressBack = () =>
+      act(() => {
+        handled.push(eventDispatcher.dispatchSync('native-key-down', { keyName: 'Back' }));
+      });
+    pressBack();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    pressBack();
+    expect(handled).toEqual([true, false]);
   });
 });

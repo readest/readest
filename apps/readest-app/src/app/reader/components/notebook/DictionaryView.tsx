@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { LuBookA } from 'react-icons/lu';
 
+import { useKeyDownActions } from '@/hooks/useKeyDownActions';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useBookData } from '@/store/bookDataStore';
 import { useDictionaryDockStore } from '@/store/dictionaryDockStore';
@@ -19,6 +20,8 @@ const DockedLookup: React.FC<{
   dir: 'ltr' | 'rtl';
 }> = ({ lookup, dir }) => {
   const state = useDictionaryResults(lookup);
+  // Escape and Android Back close the search field before the Notebook.
+  useKeyDownActions({ onCancel: state.goBack, enabled: state.isSearching });
   // Closing the tab cancels an AI answer still on its way, and only finished
   // answers are cached, so the tab forgets the lookup rather than ask the AI
   // again when it comes back (#7971).

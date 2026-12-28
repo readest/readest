@@ -34,6 +34,7 @@ import Select from '@/components/Select';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getDirFromUILanguage } from '@/utils/rtl';
+import { hasVisibleFocus } from '@/utils/tabFocus';
 import { cancelWordPronounce, pronounceWord, warmWordAudio } from '@/services/tts/wordPronouncer';
 import {
   getBuiltinWebSearch,
@@ -841,6 +842,15 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
   dir,
 }) => {
   const _ = useTranslation();
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const openedFromKeyboard = useRef(false);
+  // The field takes the focus with it when it closes. It goes back to the button,
+  // unless a click opened the field: Space turns the page again then.
+  useEffect(() => {
+    if (isSearching || !openedFromKeyboard.current) return;
+    openedFromKeyboard.current = false;
+    if (document.activeElement === document.body) searchButtonRef.current?.focus();
+  }, [isSearching]);
   // `rtl:` would also match under `<html dir=rtl>` or an RTL book's panel.
   const mirror = (dir ?? getDirFromUILanguage()) === 'rtl';
   const slotClassName = 'flex h-8 w-8 items-center justify-center';
@@ -897,10 +907,14 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
               </span>
               {onStartSearch ? (
                 <button
+                  ref={searchButtonRef}
                   type='button'
                   aria-label={_('Search')}
                   title={_('Search')}
-                  onClick={onStartSearch}
+                  onClick={(e) => {
+                    openedFromKeyboard.current = hasVisibleFocus(e.currentTarget);
+                    onStartSearch();
+                  }}
                   className={clsx(iconButtonClassName, 'shrink-0')}
                 >
                   <LuSearch size={16} />
