@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { DictionaryProvider } from '@/services/dictionaries/types';
 
@@ -56,6 +56,7 @@ const Results = () => {
   );
 };
 
+beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
 // Calibre can put a soft hyphen, an invisible line-break hint, into most words of a book.
