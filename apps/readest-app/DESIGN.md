@@ -939,6 +939,8 @@ prefixes.
 - Esc to dismiss: `<Dialog>` and `<Popup>` handle this.
 - Arrow keys for grouped controls (radio-like tab strips, sortable lists). dnd-kit's
   `KeyboardSensor` is wired for sortable lists.
+  A `role='radiogroup'` of buttons takes `handleRadioGroupKeyDown` as its `onKeyDownCapture`
+  and `getRadioTabIndex` for its options, both from `src/utils/radioGroup.ts`.
 
 ---
 

@@ -51,13 +51,14 @@ describe('customTranslatorStore replica apply', () => {
     expect(headers()).toEqual({});
   });
 
-  it('applyRemoteTranslator does not send the local headers to a changed address', () => {
-    useCustomTranslatorStore.setState({
-      translators: [remote({ customHeaders: { 'X-Token': 't' } })],
-    });
-    const moved = remote({ baseUrl: 'https://other.example/v1' });
-    useCustomTranslatorStore.getState().applyRemoteTranslator(moved);
-    expect(useCustomTranslatorStore.getState().translators[0]!.customHeaders).toBeUndefined();
+  it('applyRemoteTranslator does not send the local secrets to another address', () => {
+    const secrets = { apiKey: 'sk-local', customHeaders: { 'X-Token': 't' } };
+    useCustomTranslatorStore.setState({ translators: [remote(secrets)] });
+    const { applyRemoteTranslator } = useCustomTranslatorStore.getState();
+    applyRemoteTranslator(remote({ baseUrl: 'https://other.example/v1' }));
+    const [translator] = useCustomTranslatorStore.getState().translators;
+    expect(translator!.apiKey).toBeUndefined();
+    expect(translator!.customHeaders).toBeUndefined();
   });
 
   it('sends cleared headers whatever the session lock says, but only as they are cleared', () => {
@@ -72,16 +73,12 @@ describe('customTranslatorStore replica apply', () => {
     expect(cleared()).toEqual([]);
   });
 
-  // The server keeps the headers this device left out or never received.
-  it('clears the synced headers when the address changes and it has none to send', () => {
-    const cleared = () => vi.mocked(publishReplicaUpsert).mock.lastCall![4];
-    useCustomTranslatorStore.setState({ translators: [remote({})] });
+  it('says what an edit changed, so the sync can tell where its secrets went before', () => {
+    const translator = remote({});
+    useCustomTranslatorStore.setState({ translators: [translator] });
     const { updateTranslator } = useCustomTranslatorStore.getState();
     updateTranslator('t-1', { baseUrl: 'https://other.example/v1' });
-    expect(cleared()).toEqual(['customHeaders']);
-    const customHeaders = { 'X-Id': '1' };
-    updateTranslator('t-1', { baseUrl: 'https://third.example/v1', customHeaders });
-    expect(cleared()).toEqual([]);
+    expect(vi.mocked(publishReplicaUpsert).mock.lastCall![5]).toEqual(translator);
   });
 
   it('applyRemoteTranslator accepts a decrypted remote apiKey', () => {

@@ -105,17 +105,20 @@ const readingConnectors = ({ settings, envConfig }: ConnectorContext): FlowConne
     });
   }
   if (bookorbit?.enabled) {
-    const progress = bookorbit.syncProgress ? byStrategy(bookorbit.strategy, ['progress']) : null;
-    const notes: FlowKind[] = bookorbit.syncNotes ? ['notes'] : [];
+    // An API key alone can't sync either.
+    const hasLogin = !!bookorbit.userkey;
+    const progress =
+      hasLogin && bookorbit.syncProgress ? byStrategy(bookorbit.strategy, ['progress']) : null;
+    const notes: FlowKind[] = hasLogin && bookorbit.syncNotes ? ['notes'] : [];
     connectors.push({
       id: 'bookorbit',
       title: _('BookOrbit'),
       sources: [...(progress?.sources ?? []), ...notes],
       sinks: [...(progress?.sinks ?? []), ...notes],
       check: async () => {
-        const { success, message } = await new BookOrbitClient(bookorbit).connect();
-        // A message on success means no plugin API: progress works without it, notes don't.
-        return { ok: success && !(message && bookorbit.syncNotes), message };
+        const { success, message, capabilities } = await new BookOrbitClient(bookorbit).connect();
+        // No capabilities means no plugin API: progress works without it, notes don't.
+        return { ok: success && !(capabilities?.length === 0 && bookorbit.syncNotes), message };
       },
     });
   }

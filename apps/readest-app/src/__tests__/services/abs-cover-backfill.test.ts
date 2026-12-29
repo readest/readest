@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
+import { unzipSync } from 'fflate';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { backfillAbsCovers, syncAbsServer } from '@/services/audiobookshelf/librarySync';
 import { useABSServerStore } from '@/store/absServerStore';
@@ -6,7 +8,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { makeAbsFilePath } from '@/utils/audiobook';
 import { getCoverFilename } from '@/utils/book';
-import { md5 } from '@/utils/md5';
+import { md5, partialMD5 } from '@/utils/md5';
 import type { ABSServer } from '@/types/audiobookshelf';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
@@ -57,14 +59,18 @@ const makeAbsBook = (itemId: string, overrides: Partial<Book> = {}): Book =>
     ...overrides,
   }) as Book;
 
+const alice = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
+const cover = new Uint8Array(unzipSync(alice)['OPS/images/cover.png']!);
+const coverHash = await partialMD5(new File([cover], 'cover.png'));
+
 const makeAppService = (coverExists = false) =>
   ({
     resolveFilePath: vi.fn(async (path: string) => `/cache/${path}`),
     exists: vi.fn(async () => coverExists),
-    readFile: vi.fn(async () => new ArrayBuffer(8)),
+    readFile: vi.fn(async () => cover.buffer),
     writeFile: vi.fn(async () => {}),
     deleteFile: vi.fn(async () => {}),
-    computeCoverHash: vi.fn(async () => 'new-cover-hash'),
+    computeCoverHash: vi.fn(),
     generateCoverImageUrl: vi.fn(async () => 'blob:new-cover-url'),
     saveLibraryBooks: vi.fn(async () => {}),
     saveSettings: vi.fn(async () => {}),
@@ -106,7 +112,8 @@ describe('backfillAbsCovers', () => {
     expect(arg.url).toBe('http://abs.local/api/items/item1/cover');
 
     const updated = useLibraryStore.getState().library.find((b) => b.hash === book.hash)!;
-    expect(updated.coverHash).toBe('new-cover-hash');
+    expect(appService.computeCoverHash).not.toHaveBeenCalled();
+    expect(updated.coverHash).toBe(coverHash);
     expect(updated.coverImageUrl).toBe('blob:new-cover-url');
     // The store entry must be a fresh object; the original book object in the
     // pre-save library must not have been mutated in place.
@@ -115,7 +122,7 @@ describe('backfillAbsCovers', () => {
 
     expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1);
     const saved = vi.mocked(appService.saveLibraryBooks).mock.calls[0]![0] as Book[];
-    expect(saved.find((b) => b.hash === book.hash)?.coverHash).toBe('new-cover-hash');
+    expect(saved.find((b) => b.hash === book.hash)?.coverHash).toBe(coverHash);
   });
 
   it('skips books whose server row is absent', async () => {
@@ -181,12 +188,12 @@ describe('backfillAbsCovers', () => {
     const library = useLibraryStore.getState().library;
     const entry = library.find((b) => b.hash === book.hash)!;
     expect(entry.progress).toEqual([500, 1000]);
-    expect(entry.coverHash).toBe('new-cover-hash');
+    expect(entry.coverHash).toBe(coverHash);
     expect(library.map((b) => b.title)).toContain('Imported');
   });
 });
 
-describe('syncAbsServer while covers download (#8956)', () => {
+describe('syncAbsServer', () => {
   const item = (id: string, title: string) => ({
     id,
     mediaType: 'book',
@@ -203,7 +210,7 @@ describe('syncAbsServer while covers download (#8956)', () => {
     client.getMe.mockResolvedValue({ mediaProgress: [] });
   });
 
-  it('applies the server delta onto the library as it is after the downloads', async () => {
+  it('applies the server delta onto the library as it is after the downloads (#8956)', async () => {
     // item1 is on the shelf and the server renamed it; item2 is new and has
     // no cover yet, so the sync downloads one.
     const shelved = makeAbsBook('item1', {
@@ -223,6 +230,34 @@ describe('syncAbsServer while covers download (#8956)', () => {
     expect(entry.title).toBe('Renamed');
     expect(entry.progress).toEqual([500, 1000]);
     expect(library.map((b) => b.title)).toEqual(expect.arrayContaining(['Imported', 'New Book']));
-    expect(library.find((b) => b.title === 'New Book')?.coverHash).toBe('new-cover-hash');
+    expect(library.find((b) => b.title === 'New Book')?.coverHash).toBe(coverHash);
+  });
+
+  it('saves the library only when the server changed something or a save failed', async () => {
+    const library = () => useLibraryStore.getState().library;
+    useLibraryStore.getState().setLibrary([]);
+    client.getLibraryItems.mockResolvedValue([item('item1', 'New Book')]);
+    const appService = makeAppService(true);
+    await syncAbsServer(appService, server);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1);
+
+    const listed = library();
+    await syncAbsServer(appService, server);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1);
+    expect(library()).toBe(listed);
+
+    appService.retryLibrarySave = true;
+    await syncAbsServer(appService, server);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(2);
+    expect(appService.retryLibrarySave).toBe(false);
+
+    client.getLibraryItems.mockResolvedValue([item('item1', 'Renamed')]);
+    await syncAbsServer(appService, server);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(3);
+
+    client.getLibraryItems.mockResolvedValue([]);
+    await syncAbsServer(appService, server);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(4);
+    expect(library()[0]!.deletedAt).toBeTruthy();
   });
 });

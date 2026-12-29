@@ -18,7 +18,7 @@ import {
   parseAbsFilePath,
 } from '@/utils/audiobook';
 import { getCoverFilename, getSeriesIndex } from '@/utils/book';
-import { md5 } from '@/utils/md5';
+import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { stubTranslation as _, uniqueId } from '@/utils/misc';
 import { findABSServerById, useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -344,7 +344,7 @@ const downloadAbsCover = async (
     const bytes = (await appService.readFile(tmpPath, 'None', 'binary')) as ArrayBuffer;
     if (!bytes?.byteLength) return false;
     await appService.writeFile(getCoverFilename(book), 'Books', bytes);
-    book.coverHash = await appService.computeCoverHash(book);
+    book.coverHash = partialMD5FromBytes(bytes);
     book.coverImageUrl = await appService.generateCoverImageUrl(book);
     return true;
   } catch (error) {
@@ -479,8 +479,13 @@ export const syncAbsServer = async (appService: AppService, server: ABSServer): 
   }
   const newLibrary = Array.from(merged.values());
 
-  useLibraryStore.getState().setLibrary(newLibrary);
-  await appService.saveLibraryBooks(newLibrary);
+  // This runs every few minutes, and most passes find nothing new.
+  const changed = upserts.length > 0 || covers.size > 0 || tombstoneHashes.length > 0;
+  if (changed) useLibraryStore.getState().setLibrary(newLibrary);
+  if (changed || appService.retryLibrarySave) {
+    appService.retryLibrarySave = false;
+    await appService.saveLibraryBooks(newLibrary);
+  }
 
   useABSServerStore.getState().updateServer(server.id, { lastSyncedAt: now });
   await useABSServerStore.getState().saveABSServers(toEnvConfig(appService));

@@ -721,6 +721,30 @@ describe('BaseAppService', () => {
       const result = await service.loadLibraryBooks();
       expect(result).toEqual([{ title: 'Book1' }]);
     });
+
+    test('a slow library save cannot overwrite a later addition', async () => {
+      const { saveLibraryBooks } = await vi.importActual<typeof LibrarySvc>(
+        '@/services/libraryService',
+      );
+      vi.mocked(LibrarySvc.saveLibraryBooks)
+        .mockImplementationOnce(saveLibraryBooks)
+        .mockImplementationOnce(saveLibraryBooks);
+      const disk = new Map<string, string>();
+      mockFs.readFile = async (path) => disk.get(path) ?? '[]';
+      mockFs.writeFile = async (path, _, contents) => {
+        if (contents === '[]') await new Promise<void>((resolve) => setImmediate(resolve));
+        disk.set(path, String(contents));
+      };
+      const alice = {
+        hash: 'c3fb0267501e739bcaba03de24d1d974',
+        title: "Alice's Adventures in Wonderland",
+      } as Parameters<TestAppService['deleteBook']>[0];
+
+      await Promise.all([service.saveLibraryBooks([]), service.saveLibraryBooks([alice])]);
+
+      expect(disk.get('library.json')).toBe(JSON.stringify([alice]));
+      expect(disk.get('library.json.bak')).toBe(disk.get('library.json'));
+    });
   });
 
   describe('deleteBook Speed Reading position', () => {

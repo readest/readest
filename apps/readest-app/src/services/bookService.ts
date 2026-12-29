@@ -50,7 +50,7 @@ import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
 import { hasUnreadInk, storeInk, withStoredInk } from '@/services/handwriting/inkFile';
 import { mergeInkNotes } from '@/services/handwriting/inkMerge';
-import { ClosableFile, readAndClose } from '@/utils/file';
+import { ClosableFile, readAndClose, releasePickedFile } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
@@ -1243,6 +1243,10 @@ export async function importBook(
     for (const directory of cleanupDirectories) {
       // Drawings nothing could be made of didn't come along: this is the only copy.
       if (hasUnreadInk(fs, { hash: directory })) continue;
+      if (options.retireAfterSave) {
+        options.retireAfterSave.push(directory);
+        continue;
+      }
       try {
         if (await fs.exists(directory, 'Books')) {
           await fs.removeDir(directory, 'Books', true);
@@ -1330,7 +1334,7 @@ export async function importBook(
     }
     // A picked book can still read its cover after the library copy. Only
     // release a temporary copy we opened for this import.
-    if (typeof file === 'string' && saveBook && !transient && !inPlace) {
+    if (typeof file === 'string' && saveBook && !inPlace && (!transient || isContentURI(file))) {
       await pickedCopy?.discardTemporaryCopy?.().catch(console.warn);
     }
     // As a new task, so the caller first gets to set the book's folder and tags.
@@ -1352,12 +1356,11 @@ export async function getBookFileSize(fs: FileSystem, book: Book): Promise<numbe
     return null;
   }
   const file = await fs.openFile(source.path, source.base);
-  const size = file.size;
-  const f = file as ClosableFile;
-  if (f && f.close) {
-    await f.close();
+  try {
+    return file.size;
+  } finally {
+    await releasePickedFile(file);
   }
-  return size;
 }
 
 async function openBookFileContent(
