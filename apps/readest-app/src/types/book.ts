@@ -851,6 +851,12 @@ export interface BookConfig {
    * `at` is 0 until that page is saved.
    */
   positionTime?: { location: string; at: number; isFirst?: true };
+  /**
+   * The versions of the book this one replaced on import. A reader that had one
+   * open in another window or tab still saves to its folder, so loading this
+   * config looks there too. Device-local like widePages.
+   */
+  replacedHashes?: string[];
 
   lastSyncedAtConfig?: number;
   lastSyncedAtNotes?: number;

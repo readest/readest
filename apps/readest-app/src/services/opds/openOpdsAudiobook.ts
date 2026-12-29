@@ -105,9 +105,9 @@ export const makeProgressSaver = (appService: AppService, bookHash: string, dura
     // same way the reader's progress saves do for regular books.
     const newLibrary = library.slice();
     const updated: Book = { ...library[idx]!, progress, updatedAt: now };
-    // Played to the end: finished, as an ebook is at 100% (#9435). Never told
-    // from the position: the duration can be an estimate, and the native clock
-    // runs on while the app sleeps.
+    // Played to the end: finished (#9435). Never told from the position: the
+    // duration can be an estimate, and the native clock runs on while the app
+    // sleeps.
     const finished = ended && updated.readingStatus !== 'finished';
     newLibrary[idx] = finished ? withReadingStatus(updated, 'finished') : updated;
     setLibrary(newLibrary);

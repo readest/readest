@@ -132,6 +132,7 @@
   "This will move all your app data to the new location. Make sure the destination has enough free space.": "Bu barcha ilova maʼlumotlaringizni yangi joyga koʻchiradi. Manzilda yetarlicha boʻsh joy borligiga ishonch hosil qiling.",
   "Restart App": "Ilovani qayta ishga tushirish",
   "Start Migration": "Koʻchirishni boshlash",
+  "Finish": "Tugatish",
   "Finished": "Tugatilgan",
   "Unread": "Oʻqilmagan",
   "Open": "Ochish",
