@@ -270,15 +270,25 @@ jobs:
         working-directory: apps/readest-app
         run: pnpm test:pr:web:unit --shard=${{ matrix.shard }}/2
 
+  # Keep the workers at 4: with 7 the CPU was over 80% busy, and tests that depend
+  # on timing failed.
   test_web_browser:
     needs: gate
     # Pinned: our Playwright (1.60) has no Chromium build for ubuntu26.04,
     # which ubuntu-latest now resolves to on some runners.
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: 'true'
+
+      - name: checkout the submodules the tests import
+        run: >-
+          git submodule update --init --depth 1 --jobs 4
+          packages/foliate-js packages/js-mdict packages/simplecc-wasm
+          apps/readest-app/src-tauri/plugins/tauri-plugin-turso
 
       - name: setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -295,24 +305,26 @@ jobs:
           pnpm install --frozen-lockfile --prefer-offline && pnpm setup-vendors
 
       - name: cache playwright browsers
-        id: playwright-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
-      - name: install playwright browsers
+      # The runner has Chrome, and with it every library Chromium needs. Of what
+      # `playwright install-deps` installs, only the fonts are missing.
+      - name: install playwright browsers and fonts
         working-directory: apps/readest-app
         run: |
-          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = 'true' ]; then
-            npx playwright install-deps chromium
-          else
-            npx playwright install --with-deps chromium
-          fi
+          npx playwright install chromium
+          cd "$(mktemp -d)"
+          fonts='fonts-freefont-ttf fonts-ipafont-gothic fonts-tlwg-loma-otf fonts-unifont fonts-wqy-zenhei'
+          apt-get download $fonts || (sudo apt-get update && apt-get download $fonts)
+          for deb in *.deb; do sudo dpkg-deb -x "$deb" /; done
+          fc-cache -f
 
-      - name: run web browser tests
+      - name: run web browser tests (shard ${{ matrix.shard }}/2)
         working-directory: apps/readest-app
-        run: pnpm test:browser
+        run: pnpm test:browser --maxWorkers=4 --shard=${{ matrix.shard }}/2
 
   # Browser-extension tests + build and the WebKit tests always run. The koplugin lint + Lua tests
   # (and the ~45s LuaJIT/busted install they need) only run when the koplugin
