@@ -199,6 +199,7 @@ what it reported in `watch-seen.json`.
   `CODERABBIT_DONE`, `REVIEW`, `REVIEW_COMMENT`, `COMMENT` (each tagged
   `trusted` for CodeRabbit, `untrusted` for anyone else; the owner's own
   are not reported), `FOREIGN_COMMIT` (a commit not by the owner),
+  `CONFLICT <pr> head=<sha>` (with the base branch),
   `CLOSED <pr> merged=true|false`, and `WATCH_ERROR` (a failed read: look
   into it, never treat it as quiet). Handle each by running the steps above
   for that PR only. A red CI or a new review is worth a push notification

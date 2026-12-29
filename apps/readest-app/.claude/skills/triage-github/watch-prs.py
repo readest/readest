@@ -102,6 +102,10 @@ def check(repo, n, me, seen):
             emit(f"CLOSED {key} merged={str(pr.get('merged', False)).lower()}")
         s.update(ids=sorted(ids), done=sorted(done), init=True)
         return False
+    # "dirty" is a conflict with the base; "unknown" is still being worked out.
+    if pr.get("mergeable_state") == "dirty" and f"conflict:{head}" not in done:
+        done.add(f"conflict:{head}")
+        emit(f"CONFLICT {key} head={head[:9]}")
 
     workflows, runs = current_checks(repo, head)
     # A workflow run that waits for approval, or has just started, has no check runs.
