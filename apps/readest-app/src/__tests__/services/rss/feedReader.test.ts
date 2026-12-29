@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { refreshFeedManifest, openFeedBookDoc } from '@/services/rss/feedReader';
 import { slotForArticleId } from '@/services/rss/feedManifest';
@@ -59,6 +60,17 @@ describe('refreshFeedManifest', () => {
     expect([...m.entries].map((e) => e.id).sort()).toEqual(['a', 'b', 'c']);
     expect(m.entries.find((e) => e.id === 'c')!.slot).toBe(slotForArticleId('c'));
     expect(extractCalls).toEqual(['b', 'c']);
+  });
+
+  it('skips cached articles when the feed cannot be fetched', async () => {
+    const fs = memFs();
+    const text = readFileSync('src/__tests__/fixtures/data/sample-alice.txt', 'utf8');
+    const refresh = (fetchAndParse: () => Promise<ParsedFeed>) =>
+      refreshFeedManifest(fs, 'alice', 'https://x/feed', 'Alice', { fetchAndParse });
+    await refresh(async () => parsed([{ id: 'alice', contentHtml: text }]));
+    const reads = vi.spyOn(fs, 'readFile');
+    await expect(refresh(() => Promise.reject(new Error('offline')))).rejects.toThrow('offline');
+    expect(reads).not.toHaveBeenCalled();
   });
 
   it('one failing extraction does not abort the refresh', async () => {
