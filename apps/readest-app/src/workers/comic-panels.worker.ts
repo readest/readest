@@ -301,9 +301,10 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
       return before?.length && after?.length && !before.some(meets);
     });
     if (!dividers.length) return;
-    const parts = [...dividers, right].map((end, i) =>
-      split([top, bottom, dividers[i - 1] ?? left, end]),
-    );
+    const parts =
+      dividers.length === strips.length
+        ? stacks
+        : [...dividers, right].map((end, i) => split([top, bottom, dividers[i - 1] ?? left, end]));
     return parts.some((part) => !part) ? undefined : parts.flatMap((part) => part!);
   };
 
