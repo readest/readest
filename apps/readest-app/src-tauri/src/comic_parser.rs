@@ -51,22 +51,32 @@ fn page_sizes(
         let Ok(name) = entry.name().map(|name| name.into_owned()) else {
             continue;
         };
-        if let Some(size) = read_image_size(entry) {
+        let probe_png = entry.size() > HEAD_STEP
+            && name
+                .as_bytes()
+                .last_chunk::<4>()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case(b".png"));
+        if let Some(size) = read_image_size(entry, probe_png) {
             sizes.insert(name, size);
         }
     }
     Ok(sizes)
 }
 
-fn read_image_size(reader: impl Read) -> Option<[usize; 2]> {
+fn read_image_size(reader: impl Read, probe_png: bool) -> Option<[usize; 2]> {
     let mut reader = reader.take(HEAD_LIMIT);
     let mut head = Vec::new();
+    // PNG dimensions end at byte 24. Keep the normal probe for mislabeled images.
+    if probe_png {
+        reader.by_ref().take(24).read_to_end(&mut head).ok()?;
+        if head.starts_with(b"\x89PNG\r\n\x1a\n") {
+            let size = imagesize::blob_size(&head).ok()?;
+            return Some([size.width, size.height]);
+        }
+    }
     loop {
-        let read = reader
-            .by_ref()
-            .take(HEAD_STEP)
-            .read_to_end(&mut head)
-            .ok()?;
+        let step = HEAD_STEP - head.len() as u64 % HEAD_STEP;
+        let read = reader.by_ref().take(step).read_to_end(&mut head).ok()?;
         match imagesize::blob_size(&head) {
             Ok(size) => return Some([size.width, size.height]),
             // The header runs past what has been read: read on, if there is more.
@@ -142,6 +152,21 @@ mod tests {
     }
 
     #[test]
+    fn measures_a_large_png_from_its_first_bytes() {
+        let mut page = png(1200, 1829);
+        page.resize(4 * HEAD_STEP as usize, 0);
+        let zip = archive(&[("01.PNG", page, CompressionMethod::Stored)]);
+        let file = CountedFile {
+            data: Cursor::new(zip.get_ref()),
+            read: Default::default(),
+        };
+        let sizes = page_sizes(file.clone()).unwrap();
+        assert_eq!(sizes["01.PNG"], [1200, 1829]);
+        let read = file.read.get() as u64;
+        assert!(read < HEAD_STEP, "read {read} bytes to measure one PNG");
+    }
+
+    #[test]
     fn measures_each_image_from_its_header() {
         let zip = archive(&[
             ("01.png", png(1200, 1829), CompressionMethod::Stored),
@@ -151,6 +176,12 @@ mod tests {
                 jpeg(2200, 1673, 40_000),
                 CompressionMethod::Deflated,
             ),
+            // A JPEG named as a PNG.
+            (
+                "03.png",
+                jpeg(1500, 2100, 40_000),
+                CompressionMethod::Deflated,
+            ),
             (
                 "ComicInfo.xml",
                 b"<ComicInfo/>".to_vec(),
@@ -158,9 +189,10 @@ mod tests {
             ),
         ]);
         let sizes = page_sizes(zip).unwrap();
-        assert_eq!(sizes.len(), 2);
+        assert_eq!(sizes.len(), 3);
         assert_eq!(sizes["01.png"], [1200, 1829]);
         assert_eq!(sizes["02.jpg"], [2200, 1673]);
+        assert_eq!(sizes["03.png"], [1500, 2100]);
     }
 
     #[test]
