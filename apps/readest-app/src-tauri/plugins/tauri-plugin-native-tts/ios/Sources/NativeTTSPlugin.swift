@@ -550,8 +550,9 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
   // rate-scaled TTS timelines, actual speed for unscaled audiobooks).
   private var mediaPlaybackRate: Double = 1.0
   // The seconds the skip buttons show: an audiobook's real skips, or
-  // defaultSkipSec where a skip is a sentence (Read Aloud, CarPlay).
-  private static let defaultSkipSec: Double = 10
+  // defaultSkipSec where a skip is a sentence (Read Aloud, CarPlay). iOS has no
+  // numbered icon for 1 second, so it draws bare − and + arrows (#9369).
+  private static let defaultSkipSec: Double = 1
   private var skipBackwardSec = NativeTTSPlugin.defaultSkipSec
   private var skipForwardSec = NativeTTSPlugin.defaultSkipSec
 
