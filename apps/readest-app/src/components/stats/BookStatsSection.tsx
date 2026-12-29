@@ -17,13 +17,15 @@ import { toStatBook } from './bookStatsEntries';
 
 interface BookStatsSectionProps {
   book: Pick<Book, 'hash' | 'title' | 'author'>;
+  /** The column classes of the grids around it in Book Details. */
+  gridColumns: string;
 }
 
 /**
  * Book Details: this book's reading statistics (#7494). Its page in Reading
  * Statistics has the rest, and merges or deletes them (#7908).
  */
-const BookStatsSection: React.FC<BookStatsSectionProps> = ({ book }) => {
+const BookStatsSection: React.FC<BookStatsSectionProps> = ({ book, gridColumns }) => {
   const _ = useTranslation();
   const { appService, envConfig } = useEnv();
   const { settings } = useSettingsStore();
@@ -73,7 +75,7 @@ const BookStatsSection: React.FC<BookStatsSectionProps> = ({ book }) => {
       {!collapsed && stats !== undefined && (
         <div className='px-4 py-1'>
           {stats ? (
-            <div className='grid grid-cols-2 gap-4 sm:grid-cols-3'>
+            <div className={clsx('grid gap-4 break-words', gridColumns)}>
               <div className='overflow-hidden'>
                 <span className='font-bold'>{_('Reading Time')}</span>
                 <p className='text-neutral-content text-sm'>
