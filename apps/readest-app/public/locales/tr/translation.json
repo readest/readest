@@ -950,6 +950,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} bitirildi olarak işaretle",
   "{{count}} books marked as finished_one": "{{count}} kitap bitirildi olarak işaretlendi",
   "{{count}} books marked as finished_other": "{{count}} kitap bitirildi olarak işaretlendi",
+  "Finish": "Bitir",
   "Finished": "Bitirildi",
   "Unread": "Okunmadı",
   "Clear Status": "Durumu Temizle",

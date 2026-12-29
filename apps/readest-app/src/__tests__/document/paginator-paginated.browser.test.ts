@@ -481,7 +481,8 @@ describe('Paginator multi-view architecture (browser)', () => {
   describe('Accessibility: off-screen pre-loaded views are hidden from AT', () => {
     const getViewWrappers = (el: Renderer) => {
       const container = el.shadowRoot?.getElementById('container');
-      return container ? (Array.from(container.children) as HTMLElement[]) : [];
+      const children = container ? (Array.from(container.children) as HTMLElement[]) : [];
+      return children.filter(({ id }) => id !== 'end-page');
     };
     const wrapperContainsIframeForIndex = (wrapper: HTMLElement, doc: Document) =>
       wrapper.querySelector('iframe')?.contentDocument === doc;

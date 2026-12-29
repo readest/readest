@@ -31,7 +31,7 @@ let currentBookData: {
     }[];
   };
 } | null;
-let currentRenderer: { page: number; pages: number; atEnd?: boolean };
+let currentRenderer: { page: number; pages: number; atLastPage?: boolean };
 let currentSectionFractions: number[] = [];
 let currentTocHrefIndex: Record<string, number> = {};
 
@@ -330,7 +330,7 @@ describe('ProgressBar — calibrated page pair', () => {
     recordChapterScreens('book-1', 0, 2);
     recordChapterScreens('book-1', 1, 2);
     recordChapterScreens('book-1', 2, 1);
-    currentRenderer = { page: 1, pages: 2, atEnd: true };
+    currentRenderer = { page: 1, pages: 2, atLastPage: true };
 
     const { container } = renderProgressBar();
 
