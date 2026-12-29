@@ -1475,6 +1475,17 @@ describe('a book replaced by a newer version while a reader has it open', () => 
     expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['after']);
   });
 
+  it('keeps it when the config taken over is that of another copy', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await importVersion('v2', books);
+    books.push(makeBook({ hash: 'copy', metaHash }));
+    await read('copy', at(30, 50, []));
+    await importVersion('v3', books);
+    await read('v1', at(2, 20, [bookmark('after', 20)]));
+
+    expect((await load('v3')).booknotes?.map(({ id }) => id)).toEqual(['after']);
+  });
+
   it('leaves what changed since in the newer version as it is', async () => {
     const books = [makeBook({ hash: 'v1', metaHash })];
     await importVersion('v2', books);

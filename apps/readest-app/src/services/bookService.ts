@@ -539,6 +539,7 @@ export async function mergeBooks(
       }
     }
     base.booknotes = [...noteMap.values()];
+    base.replacedHashes = configs.flatMap(({ config }) => config.replacedHashes ?? []);
 
     const audiobookEntry = base.audiobook
       ? baseEntry
