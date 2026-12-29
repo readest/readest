@@ -467,6 +467,8 @@ export interface ViewConfig {
   showPaginationButtons: boolean;
   stablePageNumbers: boolean;
   progressStyle: 'percentage' | 'fraction' | 'reference';
+  /** With the app in Chinese, a vertical book's footer writes its numbers as 一二三. */
+  chineseNumerals: boolean;
   referencePageCount: number;
 
   // Styling for the header (section title) and footer (progress readout,

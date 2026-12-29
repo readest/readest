@@ -592,6 +592,7 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
   showPaginationButtons: false,
   stablePageNumbers: true,
   progressStyle: 'fraction',
+  chineseNumerals: true,
   referencePageCount: 0,
 
   headerFooterFontSize: 12,
