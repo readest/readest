@@ -82,6 +82,7 @@
   "Always on Top": "සෑම විටම ඉහළින්",
   "Always Show Status Bar": "සෑම විටම තත්ත්ව තීරුව පෙන්වන්න",
   "Keep Screen Awake": "තිරය අවදි තබන්න",
+  "Keep Screen Awake During Read Aloud": "ශබ්ද නඟා කියවන විට තිරය අවදි තබන්න",
   "Reload Page": "පිටුව නැවත පූරණය කරන්න",
   "Dark Mode": "අඳුරු ආකාරය",
   "Light Mode": "ආලෝකමය ආකාරය",

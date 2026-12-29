@@ -24,6 +24,13 @@ vi.mock('@/app/reader/hooks/useTTSControl', () => ({
   useTTSControl: () => ttsState,
 }));
 
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ appService: { hasWindow: false, isIOSApp: true } }),
+}));
+
+const useScreenWakeLock = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/useScreenWakeLock', () => ({ useScreenWakeLock }));
+
 vi.mock('@/app/reader/hooks/useSpeakerSync', () => ({ useSpeakerSync: () => 0 }));
 
 vi.mock('@/app/reader/hooks/useTTSDownloads', () => ({
@@ -344,5 +351,46 @@ describe('TTSControl', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // #8663
+  describe('Keep Screen Awake During Read Aloud', () => {
+    const saved = useSettingsStore.getState().settings;
+    // As saveSysSettings does: the same settings object, changed in place.
+    const turn = (ttsScreenWakeLock: boolean) => {
+      const { settings, setSettings } = useSettingsStore.getState();
+      settings.ttsScreenWakeLock = ttsScreenWakeLock;
+      setSettings(settings);
+    };
+    const wakeLockRequested = () => useScreenWakeLock.mock.lastCall?.[0];
+
+    beforeEach(() => useSettingsStore.setState({ settings: { ...saved } as SystemSettings }));
+    afterEach(() => useSettingsStore.setState({ settings: saved }));
+
+    test('holds the screen on while the voice reads and lets go on pause', () => {
+      turn(true);
+      const { rerender } = render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+      expect(useScreenWakeLock).toHaveBeenLastCalledWith(true, false, true);
+
+      ttsState['isPlaying'] = false;
+      rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+      expect(wakeLockRequested()).toBe(false);
+
+      ttsState['isPlaying'] = true;
+      rerender(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+      expect(wakeLockRequested()).toBe(true);
+    });
+
+    test('follows the switch while the voice reads', () => {
+      turn(false);
+      render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+      expect(wakeLockRequested()).toBe(false);
+
+      act(() => turn(true));
+      expect(wakeLockRequested()).toBe(true);
+
+      act(() => turn(false));
+      expect(wakeLockRequested()).toBe(false);
+    });
   });
 });

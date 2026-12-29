@@ -1058,6 +1058,7 @@
   "Color E-Ink Mode": "Modo E-Ink colorido",
   "System Screen Brightness": "Brilho da tela do sistema",
   "Keep Screen Awake": "Manter a tela ativa",
+  "Keep Screen Awake During Read Aloud": "Tela ativa durante a leitura em voz alta",
   "Security": "Segurança",
   "Allow JavaScript": "Permitir JavaScript",
   "Enable only if you trust the file.": "Ative apenas se você confiar no arquivo.",
