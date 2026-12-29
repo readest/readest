@@ -29,7 +29,6 @@ RED = {"failure", "cancelled", "timed_out", "action_required", "startup_failure"
 
 
 def gh(path):
-    # One page (per_page=100) covers a PR's runs, reviews and comments; gh 2.46 has no --slurp.
     # A proxy can answer a call with a 5xx or cut it ("unexpected EOF", "TLS handshake timeout"),
     # and a pass makes several calls, so one dropped call failed the whole check. Retry all
     # but a 4xx.
@@ -45,6 +44,17 @@ def gh(path):
         first_line = (out.stderr.strip().splitlines() or ["no output"])[0]
         raise RuntimeError(f"gh api {path}: {first_line[:200]}")
     return json.loads(out.stdout)
+
+
+def gh_all(path):
+    """Every page of a list. gh 2.46 has no --slurp."""
+    items, page = [], 1
+    while True:
+        got = gh(f"{path}?per_page=100&page={page}")
+        items += got
+        if len(got) < 100:
+            return items
+        page += 1
 
 
 def emit(line):
@@ -90,10 +100,11 @@ def check(repo, n, me, seen, pushed=False):
         if "not-owner" not in done:
             done.add("not-owner")
             emit(f"SKIPPED_NOT_OWNER {key} by {pr['user']['login']}")
-        s.update(ids=sorted(ids), done=sorted(done), init=True)
+        # Not init: with "pushed" added later, that pass is the first one.
+        s.update(ids=sorted(ids), done=sorted(done))
         return False
     head = pr["head"]["sha"]
-    for c in gh(f"repos/{repo}/pulls/{n}/commits?per_page=100"):
+    for c in gh_all(f"repos/{repo}/pulls/{n}/commits"):
         author = (c.get("author") or {}).get("login") or c["commit"]["author"]["name"]
         if author != me and f"foreign:{c['sha']}" not in done:
             done.add(f"foreign:{c['sha']}")
@@ -127,9 +138,9 @@ def check(repo, n, me, seen, pushed=False):
             if not first:
                 emit(f"CODERABBIT_DONE {key} head={head[:9]} {st['state']}: {(st.get('description') or '')[:80]}")
 
-    items = [("REVIEW", r) for r in gh(f"repos/{repo}/pulls/{n}/reviews?per_page=100")]
-    items += [("REVIEW_COMMENT", c) for c in gh(f"repos/{repo}/pulls/{n}/comments?per_page=100")]
-    items += [("COMMENT", c) for c in gh(f"repos/{repo}/issues/{n}/comments?per_page=100")]
+    items = [("REVIEW", r) for r in gh_all(f"repos/{repo}/pulls/{n}/reviews")]
+    items += [("REVIEW_COMMENT", c) for c in gh_all(f"repos/{repo}/pulls/{n}/comments")]
+    items += [("COMMENT", c) for c in gh_all(f"repos/{repo}/issues/{n}/comments")]
     for kind, it in items:
         iid = f"{kind}:{it['id']}"
         if iid in ids:
