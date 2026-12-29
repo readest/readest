@@ -4,6 +4,7 @@ import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.StringReader
+import java.util.IdentityHashMap
 import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
 import org.xml.sax.InputSource
@@ -123,6 +124,7 @@ internal object ColdEpubText {
                 .replace("&quot;", "\"")
         }
         return buildList {
+            val slots = IdentityHashMap<Node, CfiSlot>()
             var lineOffset = resumeOffset
             for (line in text.substring(resumeOffset).split('\n')) {
                 val normalized = StringBuilder()
@@ -151,7 +153,7 @@ internal object ColdEpubText {
                             }
                         }
                         val run = runs.getOrNull(runIndex)
-                        val cfi = run?.let { localCfi(it.node, sourceOffset - it.start) }
+                        val cfi = run?.let { localCfi(it.node, sourceOffset - it.start, slots) }
                         add(TextSegment(chunk, cfi))
                         chunkOffset = start + chunk.length
                     }
@@ -161,24 +163,44 @@ internal object ColdEpubText {
         }
     }
 
+    private class CfiSlot(val index: Int, val offset: Int = 0)
+
+    // Paragraphs share ancestors. Index their siblings once per section.
+    private fun indexSlots(parent: Node, slots: IdentityHashMap<Node, CfiSlot>) {
+        indexCfiChildren(parent).forEachIndexed { index, child ->
+            when (child) {
+                is Node -> slots[child] = CfiSlot(index)
+                is List<*> -> {
+                    var offset = 0
+                    for (part in child) {
+                        part as Node
+                        slots[part] = CfiSlot(index, offset)
+                        offset += part.nodeValue?.length ?: 0
+                    }
+                }
+            }
+        }
+    }
+
     // Use the same odd text slots as the resolver, including adjacent text /
     // CDATA nodes. Offsets refer to the original DOM, before speech whitespace
     // normalization or long-chunk splitting.
-    private fun localCfi(textNode: Node, textOffset: Int): String {
+    private fun localCfi(
+        textNode: Node,
+        textOffset: Int,
+        slots: IdentityHashMap<Node, CfiSlot>,
+    ): String {
         var node = textNode
         var offset = textOffset
         val steps = mutableListOf<Int>()
         while (node.parentNode?.nodeType == Node.ELEMENT_NODE) {
             val parent = node.parentNode
-            val children = indexCfiChildren(parent)
-            val index = children.indexOfFirst {
-                it === node || (it is List<*> && it.any { child -> child === node })
+            val slot = slots[node] ?: run {
+                indexSlots(parent, slots)
+                slots.getValue(node)
             }
-            val slot = children[index]
-            if (slot is List<*>) {
-                offset += slot.takeWhile { it !== node }.sumOf { (it as Node).nodeValue?.length ?: 0 }
-            }
-            steps.add(index)
+            offset += slot.offset
+            steps.add(slot.index)
             node = parent
         }
         return steps.asReversed().joinToString("", postfix = ":$offset") { "/$it" }
