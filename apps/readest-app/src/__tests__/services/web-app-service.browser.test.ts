@@ -418,9 +418,14 @@ describe('WebAppService', () => {
       expect(book.toc?.map((item) => item.label)).toEqual(['Alice I', 'Alice II', 'Alice III']);
     });
 
-    it('appends only new novel chapters and reopens the bookmarked passage', async () => {
+    it.each([
+      'cover',
+      'library',
+    ])('appends only new novel chapters and protects the original on %s failure', async (failure) => {
       const { downloadNovel } = await import('@/services/novel/novelImport');
-      const { findNovel, withNovelPrefix } = await import('@/services/novel/novelUpdate');
+      const { findNovel, saveNovelUpdate, withNovelPrefix } = await import(
+        '@/services/novel/novelUpdate'
+      );
       const text = await (await getBookFile('sample-alice.txt')).text();
       const parts = text.split(/^Chapter \d+.*$/m).slice(1, 5);
       const url = 'https://novels.example.org/alice';
@@ -493,14 +498,45 @@ describe('WebAppService', () => {
       const result = await append(chapters);
       expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([chapters[3]!.url]);
       const library = [book];
-      const updated = (await service.importBook(result!.file, library))!;
-      expect(library.filter((b) => !b.deletedAt)).toEqual([updated]);
+      await service.saveLibraryBooks(library);
+      const update = { hash: book.hash, url, title: book.title, count: 3 };
+      const save = () => saveNovelUpdate(service, () => library, result!.file, update);
+      if (failure === 'library') {
+        const write = service.fs.writeFile.bind(service.fs);
+        const failSave = vi.spyOn(service.fs, 'writeFile').mockImplementation(async (...args) => {
+          if (args[0] === 'library.json') throw new Error('disk full');
+          return write(...args);
+        });
+        await expect(save()).rejects.toThrow('disk full');
+        expect((await service.loadLibraryBooks())[0]?.hash).toBe(update.hash);
+        expect(await service.exists(getLocalBookFilename(book), 'Books')).toBe(true);
+        const backup = JSON.parse(
+          (await service.readFile('library.json.bak', 'Books', 'text')) as string,
+        );
+        const replacement = backup.find((row: { deletedAt?: number }) => !row.deletedAt);
+        expect(replacement.hash).not.toBe(update.hash);
+        expect(await service.exists(getLocalBookFilename(replacement), 'Books')).toBe(true);
+        failSave.mockRestore();
+      } else {
+        vi.spyOn(service, 'generateCoverImageUrl').mockRejectedValueOnce(new Error('cover failed'));
+        await expect(save()).rejects.toThrow('cover failed');
+        expect(book.hash).toBe(update.hash);
+        expect(await service.exists(getLocalBookFilename(book), 'Books')).toBe(true);
+      }
+      const editedConfig = await service.loadBookConfig(book, settings);
+      editedConfig.booknotes!.find((note) => note.id === 'highlight')!.note = 'Later note';
+      await service.saveBookConfig(book, editedConfig, settings);
+      const updated = (await save())![0]!;
+      expect(
+        (await service.loadLibraryBooks()).filter((b) => !b.deletedAt).map((b) => b.hash),
+      ).toEqual([updated.hash]);
+      expect(await service.exists(getLocalBookFilename(book), 'Books')).toBe(false);
       const config = await service.loadBookConfig(updated, settings);
       expect(config.location).toBe(cfi);
       expect(config.booknotes).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ type: 'bookmark', cfi }),
-          expect.objectContaining({ type: 'annotation', cfi, note: 'Alice' }),
+          expect.objectContaining({ type: 'annotation', cfi, note: 'Later note' }),
         ]),
       );
       const { book: reopened } = await new DocumentLoader(

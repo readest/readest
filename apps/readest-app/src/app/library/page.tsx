@@ -29,9 +29,9 @@ import { addLibrarySearchHistory } from './utils/searchHistory';
 import type { LibrarySearchTarget } from '@/types/book';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
 import { splitLibraryOpenIds } from '@/utils/audiobook';
-import { getConfigFilename, listFormater, markBookDeleted } from '@/utils/book';
+import { listFormater, markBookDeleted } from '@/utils/book';
 import { BookFileNotFoundError, getImportErrorMessage, ImportError } from '@/services/errors';
-import { ingestFile } from '@/services/ingestService';
+import { ingestFile, queueBookUpload } from '@/services/ingestService';
 import { saveBookMetadataEdit } from '@/services/bookMetadataEdit';
 import { eventDispatcher } from '@/utils/event';
 import { transferManager } from '@/services/transferManager';
@@ -151,8 +151,12 @@ import ImportFromFolderDialog, {
   ImportFromFolderResult,
 } from './components/ImportFromFolderDialog';
 import WebSourcesDialog from './components/WebSourcesDialog';
-import { findNovel, withNovelPrefix, type NovelUpdate } from '@/services/novel/novelUpdate';
-import { partialMD5 } from '@/utils/md5';
+import {
+  findNovel,
+  saveNovelUpdate,
+  withNovelPrefix,
+  type NovelUpdate,
+} from '@/services/novel/novelUpdate';
 import ImportNovelDialog from './components/ImportNovelDialog';
 import ImportPastedTextDialog from './components/ImportPastedTextDialog';
 import NowPlayingBar from './components/NowPlayingBar';
@@ -1496,28 +1500,25 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     await importBooks([{ file: book.file }], searchParams?.get('group') || '');
   };
 
-  // The dialog fetches the chapter list and assembles the EPUB itself
-  // (with its own progress/cancel UI) — from here on the built file takes
-  // exactly the local-file import path, same as a clipped page.
   const handleImportNovelFile = async (file: File, update?: NovelUpdate) => {
     setIsSelectMode(false);
     const groupId = searchParams?.get('group') || '';
     if (!update) return (await importBooks([{ file }], groupId)).importedCount > 0;
-    const hash = await partialMD5(file);
-    // Recheck inside the import queue. Another import may have replaced the original.
+    if (!appService) return false;
     return enqueueImportRun(async () => {
-      const { library } = useLibraryStore.getState();
-      const original = findNovel(library, update.url);
-      if (
-        !appService ||
-        !original ||
-        (await appService.exists(getConfigFilename({ ...original, hash }), 'Books'))
-      )
-        return false;
-      if (original.hash !== update.hash || library.some((b) => b.hash === hash)) return false;
       setLoading(true);
       try {
-        return (await importBooksRun([{ file }], original.groupId)).importedCount > 0;
+        const rows = await saveNovelUpdate(
+          appService,
+          () => useLibraryStore.getState().library,
+          file,
+          update,
+        );
+        if (!rows) return false;
+        await updateBooks(envConfig, rows, { skipSave: true });
+        if (user) queueBookUpload(rows[0]!, useSettingsStore.getState().settings);
+        pushLibrary();
+        return true;
       } finally {
         setLoading(false);
       }

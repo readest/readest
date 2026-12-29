@@ -4,7 +4,8 @@ import type { FileEntry } from '@zip.js/zip.js';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { ClosableFile } from '@/utils/file';
-import { getMetadataHash } from '@/utils/book';
+import { getConfigFilename, getLocalBookFilename, getMetadataHash } from '@/utils/book';
+import { partialMD5 } from '@/utils/md5';
 import { getSourceMetadata } from '@/utils/metadataEdits';
 import { configureZip } from '@/utils/zip';
 import { stableIdentifier } from '@/services/send/conversion/convertToEpub';
@@ -67,6 +68,59 @@ export function findNovel(books: Book[], url: string) {
   )
     return;
   return match;
+}
+
+// A failed library save may already have written the backup. Keep both copies
+// and only let the same dialog retry the destination it started writing.
+const staged = new WeakMap<NovelUpdate, string>();
+
+export async function saveNovelUpdate(
+  service: AppService,
+  getLibrary: () => Book[],
+  file: File,
+  update: NovelUpdate,
+) {
+  const hash = await partialMD5(file);
+  const save = async () => {
+    const library = getLibrary();
+    const original = findNovel(library, update.url);
+    if (!original || original.hash !== update.hash || library.some((book) => book.hash === hash))
+      return;
+    if (!(await service.exists(getLocalBookFilename(original), 'Books'))) return;
+    if (staged.get(update) !== hash) {
+      // An orphan may contain the user's only copy of their notes.
+      if (
+        (await service.exists(hash, 'Books')) ||
+        (await service.exists(getConfigFilename({ ...original, hash }), 'Books'))
+      )
+        return;
+      await service.createDir(hash, 'Books', false);
+      staged.set(update, hash);
+    } else if ((await service.loadLibraryBooks()).some((b) => b.hash === hash)) {
+      return;
+    }
+
+    // Re-read the original config even on retry. The reader may have saved new notes.
+    const rows = [{ ...original }];
+    const retireAfterSave: string[] = [];
+    const updated = await service.importBook(file, rows, { retireAfterSave });
+    if (!updated || updated !== rows[0] || updated.hash !== hash || !rows[1]?.deletedAt) return;
+    const current = getLibrary();
+    if (
+      findNovel(current, update.url)?.hash !== update.hash ||
+      current.some((b) => b.hash === hash)
+    )
+      return;
+    const next = current.filter((b) => b.hash !== update.hash).concat(rows);
+    await service.saveLibraryBooks(next, { throwOnFailure: true });
+    staged.delete(update);
+    for (const directory of retireAfterSave) {
+      await service.deleteDir(directory, 'Books', true).catch(console.warn);
+    }
+    return rows;
+  };
+  if (!globalThis.navigator?.locks) return save();
+  return navigator.locks.request(`readest-novel-${update.hash}`, save);
 }
 
 /** Only accept a complete prefix of a full novel from this same chapter list. */
