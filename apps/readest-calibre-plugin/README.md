@@ -87,7 +87,8 @@ Re-push behavior:
 ## Development
 
 Pure-logic modules (`api.py`, `wire.py`, `oauth.py`) have no calibre or Qt
-dependencies and are covered by unit tests:
+dependencies and are covered by unit tests; `worker.py` is tested with
+stand-ins for both:
 
 ```sh
 make test    # python3 -m unittest discover -s tests
