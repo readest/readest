@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { MdArrowDropDown, MdSearch, MdSort } from 'react-icons/md';
 import { IoMdCloseCircle } from 'react-icons/io';
@@ -18,6 +18,7 @@ import type { IconType } from 'react-icons';
 
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { ankiProfileOf } from '@/services/vocabulary/anki';
@@ -112,7 +113,7 @@ interface VocabularyViewProps {
 
 const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   const _ = useTranslation();
-  const { appService } = useEnv();
+  const { appService, envConfig } = useEnv();
   const entries = useVocabularyStore((s) => s.entries);
   const [state, setState] = useState<VocabularyState | undefined>();
   const [bookGroup, setBookGroup] = useState<ReturnType<typeof listBookGroups>[number]>();
@@ -125,6 +126,14 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   const ankiProfiles = useSettingsStore((s) => s.settings.ankiProfiles);
   // Profiles shape Sync's cards, so the filter shows only where Sync runs.
   const profiles = anki.available ? (ankiProfiles?.profiles ?? []) : [];
+
+  // Opened from the library, no book has loaded the dictionaries yet.
+  const dictionariesLoad = useRef<Promise<boolean>>(null);
+  useEffect(() => {
+    dictionariesLoad.current = useCustomDictionaryStore
+      .getState()
+      .loadCustomDictionaries(envConfig);
+  }, [envConfig]);
 
   const all = useMemo(() => Object.values(entries), [entries]);
   const books = useMemo(() => listBooks(all), [all]);
@@ -536,6 +545,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
               {detail ? (
                 <VocabularyDetail
                   entry={detail}
+                  dictionariesLoad={dictionariesLoad}
                   onBack={() => setSelectedId(null)}
                   onOpenBook={onOpenBook}
                 />
