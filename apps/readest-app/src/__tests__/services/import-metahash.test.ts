@@ -1453,6 +1453,23 @@ describe('a book replaced by a newer version while a reader has it open', () => 
     expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['after', 'ink']);
   });
 
+  it('keeps a drawing saved while the import was removing its folder', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await read('v1', at(4, 40, []));
+    const fs = service.getFs();
+    const write = fs.writeFile.getMockImplementation()!;
+    fs.writeFile.mockImplementation(async (path, base, content, options) => {
+      if (path === 'v2/config.json') await read('v1', at(4, 60, [drawing]));
+      return write(path, base, content, options);
+    });
+    await importVersion('v2', books);
+    fs.writeFile.mockImplementation(write);
+    expect(files.has('v1/ink.json')).toBe(false);
+    await read('v1', at(5, 70, [drawing]));
+
+    expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['ink']);
+  });
+
   it('opens where it was read on, when it had only drawings before', async () => {
     const books = [makeBook({ hash: 'v1', metaHash })];
     await read('v1', at(4, 40, [drawing]));
