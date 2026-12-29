@@ -1195,6 +1195,18 @@ export const updateBookOrbitEbook = async (
   takeShelved(beforeSave);
   const rest = getLibrary().filter((other) => other.hash !== oldHash && other.hash !== hash);
   await appService.saveLibraryBooks([...rest, ...rows], { throwOnFailure: true });
+  // A reader still open on the old file can have saved notes since the import, and a cover
+  // can have been chosen. They come along while nothing can open the new version yet.
+  const { settings } = useSettingsStore.getState();
+  const config = await appService.loadBookConfig(rows[0]!, settings);
+  if (retireAfterSave.length) {
+    await appService.saveBookConfig(rows[0]!, config, settings);
+    const current = getShelved();
+    if (current && hasNewCover(current)) {
+      const [from, to] = [getCoverFilename(current), getCoverFilename(rows[0]!)];
+      await appService.copyFile(from, 'Books', to, 'Books');
+    }
+  }
   const envConfig: EnvConfigType = { getAppService: async () => appService };
   const { updateBooks } = useLibraryStore.getState();
   const afterSave = getShelved();
@@ -1212,16 +1224,6 @@ export const updateBookOrbitEbook = async (
   takeShelved(afterSave);
   await updateBooks(envConfig, rows, { skipSave: afterSave === beforeSave });
   const updated = rows[0]!;
-  const { settings } = useSettingsStore.getState();
-  // Brings in what a reader still open on the old file has saved since the import.
-  const config = await appService.loadBookConfig(updated, settings);
-  if (retireAfterSave.length) {
-    await appService.saveBookConfig(updated, config, settings);
-    if (hasNewCover(afterSave)) {
-      const [from, to] = [getCoverFilename(before), getCoverFilename(updated)];
-      await appService.copyFile(from, 'Books', to, 'Books').catch(console.warn);
-    }
-  }
   for (const directory of retireAfterSave) {
     await appService.deleteDir(directory, 'Books', true).catch(console.warn);
   }

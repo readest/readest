@@ -295,6 +295,44 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
     });
   });
 
+  it('has the notes and the cover of the new version in place before showing it', async () => {
+    const book = await shelve();
+    const saved: string[] = [];
+    const showing = () => live().map((b) => b.hash);
+    const { saveBookConfig, copyFile, saveLibraryBooks } = service;
+    vi.spyOn(service, 'saveLibraryBooks').mockImplementationOnce(async (...args) => {
+      await saveLibraryBooks.apply(service, args);
+      await service.writeFile(getCoverFilename(book), 'Books', 'chosen');
+      useLibraryStore.getState().setLibrary([{ ...book, coverHash: 'c', coverUpdatedAt: 500 }]);
+    });
+    vi.spyOn(service, 'saveBookConfig').mockImplementation(async (...args) => {
+      saved.push(`config with ${showing()}`);
+      await saveBookConfig.apply(service, args);
+    });
+    vi.spyOn(service, 'copyFile').mockImplementation(async (...args) => {
+      saved.push(`cover with ${showing()}`);
+      await copyFile.apply(service, args);
+    });
+    await updateBookOrbitEbook(service, book);
+    expect(saved).toEqual([`config with ${oldHash}`, `cover with ${oldHash}`]);
+    expect(showing()).toEqual([newHash]);
+  });
+
+  it('keeps the old version when a cover chosen for it cannot be copied', async () => {
+    const book = await shelve();
+    const { saveLibraryBooks } = service;
+    vi.spyOn(service, 'saveLibraryBooks').mockImplementationOnce(async (...args) => {
+      await saveLibraryBooks.apply(service, args);
+      await service.writeFile(getCoverFilename(book), 'Books', 'chosen');
+      useLibraryStore.getState().setLibrary([{ ...book, coverHash: 'c', coverUpdatedAt: 500 }]);
+    });
+    vi.spyOn(service, 'copyFile').mockRejectedValueOnce(new Error('disk full'));
+    await expect(updateBookOrbitEbook(service, book)).rejects.toThrow('disk full');
+    expect(live()).toMatchObject([{ hash: oldHash, coverUpdatedAt: 500 }]);
+    expect(await service.exists(getLocalBookFilename(book), 'Books')).toBe(true);
+    expect(await service.readFile(getCoverFilename(book), 'Books', 'text')).toBe('chosen');
+  });
+
   it('stays without a download when that was removed while the file came in', async () => {
     const book = await shelve();
     server.fetchBookFile.mockImplementationOnce(async () => {
