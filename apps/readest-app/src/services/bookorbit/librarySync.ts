@@ -713,8 +713,13 @@ const pushReadingStatuses = async (
     const { readingStatus: status, readingStatusUpdatedAt: statusAt } = book;
     if (!status || compareReadingStatus(book, card, sendOnly) !== 'push') continue;
     if (isCancelled()) return;
+    // Changed here while an earlier one was sent: the next sync sends what it is then.
+    if (!useLibraryStore.getState().library.includes(book)) continue;
     try {
-      card.readStatus = await client.setReadStatus(card.id, SERVER_READ_STATUS[status]);
+      const readStatus = await client.setReadStatus(card.id, SERVER_READ_STATUS[status]);
+      // Sent to the account just replaced: the new one still has to get it.
+      if (isCancelled()) return;
+      card.readStatus = readStatus;
       // Seen at once: a change made here while the server answered is then the later one.
       const { library, setLibrary } = useLibraryStore.getState();
       setLibrary(

@@ -493,6 +493,7 @@ describe('BookOrbit bookshelf sync against the store', () => {
       enableSync();
       setBookOrbit({
         userkey: 'key',
+        apiKey: '',
         syncBookStates: true,
         syncProgress: true,
         strategy: 'prompt',
@@ -601,13 +602,8 @@ describe('BookOrbit bookshelf sync against the store', () => {
       expect(server.setReadStatus.mock.calls).toEqual([[42, 'read']]);
     });
 
-    it.each([
-      { enabled: false },
-      { syncLibrary: false },
-      { syncBookStates: false },
-      { strategy: 'receive' },
-      { apiKey: 'bok_other' },
-    ])('stops sending once the settings change to %o', async (patch) => {
+    /** A second book beside the first, both marked Finished since the last sync. */
+    const finishTwoBooks = async () => {
       const other = {
         hash: 'other',
         metadata: { ...linked, bookOrbitSource: 'bookorbit:ebook:43:102' },
@@ -624,12 +620,59 @@ describe('BookOrbit bookshelf sync against the store', () => {
       const finished = { readingStatus: 'finished', readingStatusUpdatedAt: 5000 } as const;
       const library = useLibraryStore.getState().library.map((book) => ({ ...book, ...finished }));
       useLibraryStore.setState({ library });
+    };
+
+    it.each([
+      { enabled: false },
+      { syncLibrary: false },
+      { syncBookStates: false },
+      { strategy: 'receive' },
+      { apiKey: 'bok_other' },
+    ])('stops sending once the settings change to %o', async (patch) => {
+      await finishTwoBooks();
       server.setReadStatus.mockImplementationOnce(async (_id, status) => {
         setBookOrbit(patch);
         return { status, updatedAt: at(6000) };
       });
       await syncBookOrbitLibrary(app());
       expect(server.setReadStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends the status of every book that changed', async () => {
+      await finishTwoBooks();
+      await syncBookOrbitLibrary(app());
+      expect(server.setReadStatus.mock.calls).toEqual([
+        [42, 'read'],
+        [43, 'read'],
+      ]);
+    });
+
+    it('does not send a status that was changed while another was sent', async () => {
+      await finishTwoBooks();
+      server.setReadStatus.mockImplementationOnce(async (_id, status) => {
+        const onHold = { readingStatus: 'abandoned', readingStatusUpdatedAt: 5500 } as const;
+        const [first, second] = useLibraryStore.getState().library;
+        useLibraryStore.setState({ library: [first!, { ...second!, ...onHold }] });
+        return { status, updatedAt: at(6000) };
+      });
+      await syncBookOrbitLibrary(app());
+      await syncBookOrbitLibrary(app());
+      expect(server.setReadStatus.mock.calls).toEqual([
+        [42, 'read'],
+        [43, 'abandoned'],
+      ]);
+    });
+
+    it('sends a status to the new account when it is replaced meanwhile', async () => {
+      await sync();
+      server.setReadStatus.mockImplementationOnce(async (_id, status) => {
+        setBookOrbit({ apiKey: 'bok_other' });
+        return { status, updatedAt: at(6000) };
+      });
+      await sync({ readingStatus: 'finished', readingStatusUpdatedAt: 5000 });
+      setServerStatus('reading', 1000);
+      expect((await sync()).readingStatus).toBe('finished');
+      expect(server.setReadStatus).toHaveBeenCalledTimes(2);
     });
 
     it('sends its status and takes none with Send only', async () => {
