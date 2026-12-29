@@ -681,6 +681,7 @@ export const DEFAULT_ANNOTATOR_CONFIG: AnnotatorConfig = {
   showInstantDrawButton: true,
   keepSelectionAfterLookup: false,
   annotationToolbarItems: DEFAULT_ANNOTATION_TOOLBAR_ITEMS,
+  annotationToolbarMoreItems: [],
   copyToNotebook: false,
   copyWithCitation: false,
   noteExportConfig: DEFAULT_NOTE_EXPORT_CONFIG,

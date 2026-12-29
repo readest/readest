@@ -29,6 +29,19 @@ export const hasCustomHeaders = (headers?: CustomHeaders | null): boolean => {
   return Object.keys(normalizeCustomHeaders(headers)).length > 0;
 };
 
+/** `headers` with the custom ones over them. Names that differ only in case are one header. */
+export const withCustomHeaders = (
+  headers: CustomHeaders,
+  customHeaders?: CustomHeaders | null,
+): CustomHeaders => {
+  const custom = normalizeCustomHeaders(customHeaders);
+  const merged = new Map<string, [string, string]>();
+  for (const entry of [...Object.entries(headers), ...Object.entries(custom)]) {
+    merged.set(entry[0].toLowerCase(), entry);
+  }
+  return Object.fromEntries(merged.values());
+};
+
 export const parseCustomHeadersInput = (
   input: string,
 ): { headers: CustomHeaders; error?: string } => {
@@ -100,3 +113,19 @@ export const deserializeCustomHeaders = (value?: string | null): CustomHeaders =
     return {};
   }
 };
+
+interface HeaderService {
+  baseUrl?: string;
+  customHeaders?: CustomHeaders;
+}
+
+/**
+ * The encrypted fields an edit clears, for `publishReplicaUpsert`. A new address
+ * without headers clears them too: this device may never have received those
+ * that are synced, and the other devices would send them to that address.
+ */
+export const clearedHeaderFields = (old: HeaderService, edited: HeaderService): string[] =>
+  !hasCustomHeaders(edited.customHeaders) &&
+  (hasCustomHeaders(old.customHeaders) || old.baseUrl !== edited.baseUrl)
+    ? ['customHeaders']
+    : [];

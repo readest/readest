@@ -431,6 +431,8 @@
   "Read": "Citește",
   "#{{number}} isn't in your library": "#{{number}} nu este în biblioteca ta",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} nu sunt în biblioteca ta",
+  "Translator: {{translator}}": "Traducător: {{translator}}",
+  "Publisher: {{publisher}}": "Editor: {{publisher}}",
   "In the cloud": "În cloud",
   "Previous Page": "Pagina anterioară",
   "Next Page": "Pagina următoare",
@@ -1688,7 +1690,6 @@
   "Share text after selection": "Partajează textul după selectare",
   "Customize Toolbar": "Personalizează bara de instrumente",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Trage instrumentele între rânduri pentru a le afișa sau ascunde și pentru a reordona bara de instrumente. Poți de asemenea să atingi un instrument pentru a-l muta.",
-  "In toolbar": "În bara de instrumente",
   "Available": "Disponibile",
   "All tools are in the toolbar.": "Toate instrumentele sunt în bara de instrumente.",
   "Add all": "Adaugă tot",
@@ -3455,5 +3456,11 @@
   "Advance One Page": "Înainte cu o pagină",
   "Go Back One Page": "Înapoi cu o pagină",
   "Pen": "Stilou",
-  "Marker": "Marker"
+  "Marker": "Marker",
+  "Toolbar": "Bară de instrumente",
+  "Extra Request Fields (optional)": "Câmpuri suplimentare ale cererii (opțional)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Adăugați un obiect JSON la fiecare cerere. Setați un câmp la null pentru a-l omite.",
+  "Extra request fields must be a JSON object": "Câmpurile suplimentare ale cererii trebuie să fie un obiect JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} este înlocuit cu un ID care rămâne același cât timp traduceți o carte",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} este înlocuit cu ID-ul vocii selectate"
 }

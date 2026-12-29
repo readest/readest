@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import NotebookTabNavigation from '@/app/reader/components/notebook/NotebookTabNavigation';
 
-const h = vi.hoisted(() => ({ aiEnabled: false, tools: [] as string[] }));
+const h = vi.hoisted(() => ({ aiEnabled: false, tools: [] as string[], more: [] as string[] }));
 
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ appService: {} }),
@@ -24,12 +24,18 @@ vi.mock('@/store/sidebarStore', () => ({
 
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: (select: (s: object) => unknown) =>
-    select({ getViewSettings: () => ({ annotationToolbarItems: h.tools }) }),
+    select({
+      getViewSettings: () => ({
+        annotationToolbarItems: h.tools,
+        annotationToolbarMoreItems: h.more,
+      }),
+    }),
 }));
 
 beforeEach(() => {
   h.aiEnabled = false;
   h.tools = [];
+  h.more = [];
 });
 
 afterEach(cleanup);
@@ -50,6 +56,13 @@ describe('NotebookTabNavigation design regression', () => {
     render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
 
     expect(tabNames()).toEqual(['Notes', 'AI', 'Dictionary']);
+  });
+
+  it("keeps the X-Ray tab while the X-Ray tool is in the toolbar's More drawer", () => {
+    h.more = ['xray'];
+    render(<NotebookTabNavigation activeTab='notes' onTabChange={vi.fn()} />);
+
+    expect(tabNames()).toEqual(['Notes', 'Dictionary', 'X-Ray']);
   });
 
   // With the X-Ray only on the toolbar, its tab stayed until another tab was opened.

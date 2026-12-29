@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import React from 'react';
-import { Position } from '@/utils/sel';
+import { Position, Rect } from '@/utils/sel';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { BookNote, HighlightColor, HighlightStyle } from '@/types/book';
 import Popup from '@/components/Popup';
@@ -8,6 +8,7 @@ import AnnotationToolButton from './AnnotationToolButton';
 import AnnotationNoteEditor from './AnnotationNoteEditor';
 import AnnotationNotes from './AnnotationNotes';
 import HighlightOptions from './HighlightOptions';
+import MoreTools from './MoreTools';
 
 export interface AnnotationNoteEditorTarget {
   value: string;
@@ -15,18 +16,29 @@ export interface AnnotationNoteEditorTarget {
   onCancel: () => void;
 }
 
+interface ToolbarButton {
+  tooltipText: string;
+  Icon: React.ElementType;
+  onClick: () => void;
+  disabled?: boolean;
+  visible?: boolean;
+  /** Drawn with a separator before it, opening a group of tools. */
+  separatorBefore?: boolean;
+  /** Set on the More button: whether its panel is open. */
+  expanded?: boolean;
+}
+
 interface AnnotationPopupProps {
   bookKey: string;
   isVertical: boolean;
-  buttons: Array<{
-    tooltipText: string;
-    Icon: React.ElementType;
-    onClick: () => void;
-    disabled?: boolean;
-    visible?: boolean;
-    /** Drawn with a separator before it, opening a group of tools. */
-    separatorBefore?: boolean;
-  }>;
+  buttons: ToolbarButton[];
+  /** Set while the More panel is open. It takes the style/color strip's place. */
+  moreTools?: {
+    buttons: ToolbarButton[];
+    /** The book cell's safe region, in the coordinates of `position`. */
+    bounds: Rect;
+    onClose: () => void;
+  } | null;
   notes: BookNote[];
   /**
    * Set while the Annotate action is collecting a note for the selection. It
@@ -56,6 +68,7 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
   bookKey,
   isVertical,
   buttons,
+  moreTools,
   notes,
   noteEditor,
   onEditNote,
@@ -111,7 +124,8 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
           'selection-popup pointer-events-auto',
           (notes.length > 0 || noteEditor) && 'bg-transparent',
         )}
-        onDismiss={onDismiss}
+        // Escape and Back close the More panel first.
+        onDismiss={moreTools?.onClose ?? onDismiss}
       >
         <div className={clsx('flex h-full gap-4', isVertical ? 'flex-row' : 'flex-col')}>
           <div
@@ -149,6 +163,7 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
                     Icon={button.Icon}
                     onClick={button.onClick}
                     disabled={button.disabled}
+                    expanded={button.expanded}
                   />
                 );
                 if (!button.separatorBefore) return tool;
@@ -237,6 +252,19 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
               popupWidth={boxWidth}
               popupHeight={boxHeight}
               onDismiss={onDismiss}
+            />
+          ) : moreTools ? (
+            <MoreTools
+              buttons={moreTools.buttons}
+              toolbar={{
+                left: position.point.x,
+                top: position.point.y,
+                right: position.point.x + boxWidth,
+                bottom: position.point.y + boxHeight,
+              }}
+              bounds={moreTools.bounds}
+              dir={trianglePosition.dir!}
+              onClose={moreTools.onClose}
             />
           ) : (
             highlightOptionsVisible && (

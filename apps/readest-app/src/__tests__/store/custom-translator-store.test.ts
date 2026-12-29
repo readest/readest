@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { findCustomTranslator, useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
 import type { CustomTranslator } from '@/types/translation';
 import type { SystemSettings } from '@/types/settings';
 
@@ -38,6 +39,49 @@ describe('customTranslatorStore replica apply', () => {
     const [t] = useCustomTranslatorStore.getState().translators;
     expect(t!.name).toBe('Remote name');
     expect(t!.apiKey).toBe('sk-local');
+  });
+
+  it('applyRemoteTranslator keeps the local headers when the remote row has none', () => {
+    const customHeaders = { 'X-Tenant': 'books' };
+    const headers = () => useCustomTranslatorStore.getState().translators[0]!.customHeaders;
+    useCustomTranslatorStore.setState({ translators: [remote({ customHeaders })] });
+    useCustomTranslatorStore.getState().applyRemoteTranslator(remote());
+    expect(headers()).toEqual(customHeaders);
+    useCustomTranslatorStore.getState().applyRemoteTranslator(remote({ customHeaders: {} }));
+    expect(headers()).toEqual({});
+  });
+
+  it('applyRemoteTranslator does not send the local headers to a changed address', () => {
+    useCustomTranslatorStore.setState({
+      translators: [remote({ customHeaders: { 'X-Token': 't' } })],
+    });
+    const moved = remote({ baseUrl: 'https://other.example/v1' });
+    useCustomTranslatorStore.getState().applyRemoteTranslator(moved);
+    expect(useCustomTranslatorStore.getState().translators[0]!.customHeaders).toBeUndefined();
+  });
+
+  it('sends cleared headers whatever the session lock says, but only as they are cleared', () => {
+    const cleared = () => vi.mocked(publishReplicaUpsert).mock.lastCall![4];
+    useCustomTranslatorStore.setState({
+      translators: [remote({ customHeaders: { 'X-Token': 't' } })],
+    });
+    const { updateTranslator } = useCustomTranslatorStore.getState();
+    updateTranslator('t-1', { customHeaders: {} });
+    expect(cleared()).toEqual(['customHeaders']);
+    updateTranslator('t-1', { name: 'Renamed' });
+    expect(cleared()).toEqual([]);
+  });
+
+  // The server keeps the headers this device left out or never received.
+  it('clears the synced headers when the address changes and it has none to send', () => {
+    const cleared = () => vi.mocked(publishReplicaUpsert).mock.lastCall![4];
+    useCustomTranslatorStore.setState({ translators: [remote({})] });
+    const { updateTranslator } = useCustomTranslatorStore.getState();
+    updateTranslator('t-1', { baseUrl: 'https://other.example/v1' });
+    expect(cleared()).toEqual(['customHeaders']);
+    const customHeaders = { 'X-Id': '1' };
+    updateTranslator('t-1', { baseUrl: 'https://third.example/v1', customHeaders });
+    expect(cleared()).toEqual([]);
   });
 
   it('applyRemoteTranslator accepts a decrypted remote apiKey', () => {

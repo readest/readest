@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   bookData: {} as Record<string, unknown>,
   appService: {} as Record<string, unknown>,
   toolbar: [] as string[],
+  more: [] as string[],
   destinations: [] as unknown[],
   lookups: 0,
   listeners: {} as Record<string, ((event: { payload: string }) => void)[]>,
@@ -51,7 +52,11 @@ vi.mock('@/store/bookDataStore', () => ({
 vi.mock('@/store/readerStore', () => ({
   useReaderStore: {
     getState: () => ({
-      getViewSettings: () => ({ annotationToolbarItems: h.toolbar, xraySpoilerFree: true }),
+      getViewSettings: () => ({
+        annotationToolbarItems: h.toolbar,
+        annotationToolbarMoreItems: h.more,
+        xraySpoilerFree: true,
+      }),
     }),
   },
 }));
@@ -359,6 +364,7 @@ describe('the X-Ray of an open book', () => {
     };
     h.generateChatText.mockReset();
     h.toolbar = [];
+    h.more = [];
     useCustomTranslatorStore.setState({
       loaded: true,
       translators: [
@@ -396,6 +402,19 @@ describe('the X-Ray of an open book', () => {
     const [earlier, later] = await Promise.all(read);
     expect(later!.entities.map(({ name }) => name)).toEqual(['Anna', 'Boris']);
     expect(earlier!.entities.map(({ name }) => name)).toEqual(['Anna']);
+  });
+
+  it('keeps an X-Ray already shown to its page when another pane reads on', async () => {
+    const app = on(await device());
+    await replaceXRay(app, BOOK, 1000, [
+      { position: 0, endCfi: page(0), data: data('Anna') },
+      { position: 1, endCfi: page(1), data: data('Boris') },
+    ]);
+    const earlier = await getXRay(app, BOOK, page(0));
+    const later = await getXRay(app, BOOK, page(1));
+    expect(later!.entities.map(({ name }) => name)).toEqual(['Anna', 'Boris']);
+    expect(earlier!.entities.map(({ name }) => name)).toEqual(['Anna']);
+    expect(earlier!.find('Boris')).toBeUndefined();
   });
 
   it('refreshes the open book after another window saves its X-Ray', async () => {
@@ -619,5 +638,10 @@ describe('the X-Ray of an open book', () => {
     h.toolbar = ['xray'];
     await syncBookXRay(BOOK);
     expect(dest.lists).toBe(1);
+    // In the toolbar's More drawer it is on all the same.
+    h.toolbar = [];
+    h.more = ['xray'];
+    await syncBookXRay(BOOK);
+    expect(dest.lists).toBe(2);
   });
 });

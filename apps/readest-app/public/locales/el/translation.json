@@ -259,6 +259,8 @@
   "Read": "Ανάγνωση",
   "#{{number}} isn't in your library": "Το #{{number}} δεν βρίσκεται στη βιβλιοθήκη σας",
   "#{{first}}–#{{last}} aren't in your library": "Τα #{{first}}–#{{last}} δεν βρίσκονται στη βιβλιοθήκη σας",
+  "Translator: {{translator}}": "Μεταφραστής: {{translator}}",
+  "Publisher: {{publisher}}": "Εκδότης: {{publisher}}",
   "In the cloud": "Στο cloud",
   "Previous Section": "Προηγούμενη ενότητα",
   "Next Page": "Επόμενη σελίδα",
@@ -1653,7 +1655,6 @@
   "Share text after selection": "Κοινοποίηση κειμένου μετά την επιλογή",
   "Customize Toolbar": "Προσαρμογή γραμμής εργαλείων",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Σύρετε εργαλεία ανάμεσα στις σειρές για να τα εμφανίσετε ή να τα αποκρύψετε και να αναδιατάξετε τη γραμμή εργαλείων. Μπορείτε επίσης να πατήσετε ένα εργαλείο για να το μετακινήσετε.",
-  "In toolbar": "Στη γραμμή εργαλείων",
   "Available": "Διαθέσιμα",
   "All tools are in the toolbar.": "Όλα τα εργαλεία βρίσκονται στη γραμμή εργαλείων.",
   "Add all": "Προσθήκη όλων",
@@ -3371,5 +3372,11 @@
   "Advance One Page": "Μία σελίδα μπροστά",
   "Go Back One Page": "Μία σελίδα πίσω",
   "Pen": "Πένα",
-  "Marker": "Μαρκαδόρος"
+  "Marker": "Μαρκαδόρος",
+  "Toolbar": "Γραμμή εργαλείων",
+  "Extra Request Fields (optional)": "Πρόσθετα πεδία αιτήματος (προαιρετικό)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Προσθέστε ένα αντικείμενο JSON σε κάθε αίτημα. Ορίστε ένα πεδίο σε null για να παραλειφθεί.",
+  "Extra request fields must be a JSON object": "Τα πρόσθετα πεδία αιτήματος πρέπει να είναι αντικείμενο JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "Το {{placeholder}} αντικαθίσταται από ένα αναγνωριστικό που μένει ίδιο όσο μεταφράζετε ένα βιβλίο",
+  "{{placeholder}} becomes the ID of the selected voice": "Το {{placeholder}} αντικαθίσταται από το αναγνωριστικό της επιλεγμένης φωνής"
 }

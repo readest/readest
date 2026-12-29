@@ -259,6 +259,8 @@
   "Read": "Читать",
   "#{{number}} isn't in your library": "#{{number}} нет в вашей библиотеке",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} нет в вашей библиотеке",
+  "Translator: {{translator}}": "Переводчик: {{translator}}",
+  "Publisher: {{publisher}}": "Издатель: {{publisher}}",
   "In the cloud": "В облаке",
   "Previous Section": "Предыдущий раздел",
   "Next Page": "Следующая страница",
@@ -1723,7 +1725,6 @@
   "Share text after selection": "Поделиться текстом после выделения",
   "Customize Toolbar": "Настроить панель инструментов",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Перетаскивайте инструменты между строками, чтобы показать или скрыть их и изменить порядок на панели инструментов. Также можно коснуться инструмента, чтобы переместить его.",
-  "In toolbar": "На панели инструментов",
   "Available": "Доступные",
   "All tools are in the toolbar.": "Все инструменты на панели инструментов.",
   "Add all": "Добавить все",
@@ -3539,5 +3540,11 @@
   "Advance One Page": "На одну страницу вперёд",
   "Go Back One Page": "На одну страницу назад",
   "Pen": "Перо",
-  "Marker": "Маркер"
+  "Marker": "Маркер",
+  "Toolbar": "Панель инструментов",
+  "Extra Request Fields (optional)": "Дополнительные поля запроса (необязательно)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Добавьте объект JSON к каждому запросу. Чтобы убрать поле, задайте ему значение null.",
+  "Extra request fields must be a JSON object": "Дополнительные поля запроса должны быть объектом JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} заменяется идентификатором, который не меняется, пока вы переводите книгу",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} заменяется идентификатором выбранного голоса"
 }

@@ -102,6 +102,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   const { fonts: allCustomFonts, folderFonts, getFontFamilies } = useCustomFontStore();
   const viewSettings = getViewSettings(bookKey) || settings.globalViewSettings;
   const view = getView(bookKey);
+  const hasCJKFont = isCJKEnv() || !!view?.language.isCJK;
 
   const fontFamilyOptions = [
     {
@@ -204,7 +205,13 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     setSerifFont(viewSettings.serifFont);
     setSansSerifFont(viewSettings.sansSerifFont);
     setMonospaceFont(viewSettings.monospaceFont);
-  }, [viewSettings.serifFont, viewSettings.sansSerifFont, viewSettings.monospaceFont]);
+    setDefaultCJKFont(viewSettings.defaultCJKFont);
+  }, [
+    viewSettings.serifFont,
+    viewSettings.sansSerifFont,
+    viewSettings.monospaceFont,
+    viewSettings.defaultCJKFont,
+  ]);
 
   // The lists show each font in its own letters.
   useEffect(() => {
@@ -314,7 +321,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
   if (fontPanelView === 'custom-fonts') {
     return (
       <div className='my-4 w-full'>
-        <CustomFonts bookKey={bookKey} onBack={handleBackToMain} />
+        <CustomFonts bookKey={bookKey} onBack={handleBackToMain} hasCJKFont={hasCJKFont} />
       </div>
     );
   }
@@ -412,12 +419,13 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
         </div>
       </BoxedList>
 
-      {(isCJKEnv() || view?.language.isCJK) && (
+      {hasCJKFont && (
         <BoxedList title={_('CJK Font')}>
           <FontFace
             family='serif'
             label={_('CJK Font')}
-            options={CJKFonts}
+            // Custom Fonts can set one whose name doesn't tell that it is a CJK font.
+            options={[...new Set([...CJKFonts, defaultCJKFont])]}
             selected={defaultCJKFont}
             onSelect={setDefaultCJKFont}
             data-setting-id='settings.font.cjkFont'

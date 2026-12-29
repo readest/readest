@@ -1,9 +1,11 @@
 //! CEF view snapshot for the mesh page-curl (#555), through the browser's
 //! DevTools protocol (see `cdp.rs`). The observer pattern follows
 //! `tauri-runtime-cef`'s own `Runtime.evaluate` callback.
+//! `cover_webview_region` freezes a region behind an X11 window, which the
+//! snapshot does not see. The runtime is always on X11, under Wayland too.
 
 use std::any::Any;
-use std::os::raw::c_int;
+use std::os::raw::{c_int, c_uint};
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -11,8 +13,10 @@ use std::time::Duration;
 
 use tauri::Runtime;
 use tauri_runtime_cef::cef::*;
+use x11_dl::xlib;
 
 use super::cdp;
+use crate::models::CaptureWebviewRegionRequest;
 
 /// Chromium produces a fresh frame for the screenshot, so the first one can
 /// take longer than WebKit's snapshot on macOS. A timeout makes the JS side
@@ -128,4 +132,102 @@ wrap_dev_tools_message_observer! {
             let _ = self.registration.lock().unwrap().take();
         }
     }
+}
+
+/// Freeze a webview region, in device pixels, behind a window that shows what
+/// the browser's window shows there. The token is the X11 id of the cover.
+pub fn cover_webview_region<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    payload: CaptureWebviewRegionRequest,
+) -> crate::Result<u32> {
+    let (tx, rx) = mpsc::channel();
+    window
+        .with_webview(move |webview| {
+            let webview: &dyn Any = &*webview;
+            let browser = webview
+                .downcast_ref::<tauri_runtime_cef::Webview>()
+                .and_then(|webview| webview.browser().host())
+                .map_or(0, |host| host.window_handle());
+            let _ = tx.send(with_display(|xlib, display| unsafe {
+                show_cover(xlib, display, browser as xlib::Window, payload)
+            }));
+        })
+        .map_err(|e| crate::Error::NativeBridgeError(e.to_string()))?;
+    rx.recv()
+        .ok()
+        .flatten()
+        .ok_or_else(|| crate::Error::NativeBridgeError("cannot cover the webview".into()))
+}
+
+/// Remove the cover put up by `cover_webview_region`. Closing the browser's
+/// window removes the cover too, and then this callback never runs.
+pub fn uncover_webview_region<R: Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    token: u32,
+) -> crate::Result<()> {
+    window
+        .with_webview(move |_| {
+            with_display(|xlib, display| unsafe {
+                (xlib.XDestroyWindow)(display, token.into());
+                (xlib.XFlush)(display);
+                Some(())
+            });
+        })
+        .map_err(|e| crate::Error::NativeBridgeError(e.to_string()))
+}
+
+/// Run `f` on CEF's own X connection. Must run on the CEF UI thread.
+fn with_display<T>(f: impl FnOnce(&xlib::Xlib, *mut xlib::Display) -> Option<T>) -> Option<T> {
+    let xlib = xlib::Xlib::open().ok()?;
+    let display = get_xdisplay() as *mut xlib::Display;
+    (!display.is_null()).then(|| f(&xlib, display)).flatten()
+}
+
+/// The X server copies the pixels into the cover's background, so the window
+/// appears already drawn. A window that selects no events lets the pointer's
+/// reach the browser's window, its parent.
+///
+/// SAFETY: `display` must be CEF's open connection, on the CEF UI thread.
+unsafe fn show_cover(
+    xlib: &xlib::Xlib,
+    display: *mut xlib::Display,
+    browser: xlib::Window,
+    region: CaptureWebviewRegionRequest,
+) -> Option<u32> {
+    let mut attributes: xlib::XWindowAttributes = std::mem::zeroed();
+    if browser == 0 || (xlib.XGetWindowAttributes)(display, browser, &mut attributes) == 0 {
+        return None;
+    }
+    let (x, y) = (region.x as c_int, region.y as c_int);
+    let (width, height) = (region.width as c_uint, region.height as c_uint);
+
+    let pixels = (xlib.XCreatePixmap)(display, browser, width, height, attributes.depth as c_uint);
+    let mut values: xlib::XGCValues = std::mem::zeroed();
+    // Chromium's GPU process draws into a child of the browser's window.
+    values.subwindow_mode = xlib::IncludeInferiors;
+    let mask = xlib::GCSubwindowMode | xlib::GCGraphicsExposures;
+    let gc = (xlib.XCreateGC)(display, browser, mask.into(), &mut values);
+    (xlib.XCopyArea)(display, browser, pixels, gc, x, y, width, height, 0, 0);
+    (xlib.XFreeGC)(display, gc);
+
+    let mut background: xlib::XSetWindowAttributes = std::mem::zeroed();
+    background.background_pixmap = pixels;
+    let cover = (xlib.XCreateWindow)(
+        display,
+        browser,
+        x,
+        y,
+        width,
+        height,
+        0,
+        xlib::CopyFromParent,
+        xlib::InputOutput as c_uint,
+        std::ptr::null_mut(),
+        xlib::CWBackPixmap,
+        &mut background,
+    );
+    (xlib.XFreePixmap)(display, pixels);
+    (xlib.XMapRaised)(display, cover);
+    (xlib.XSync)(display, xlib::False);
+    Some(cover as u32)
 }

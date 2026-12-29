@@ -259,6 +259,8 @@
   "Read": "읽기",
   "#{{number}} isn't in your library": "#{{number}}이(가) 라이브러리에 없습니다",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}}이(가) 라이브러리에 없습니다",
+  "Translator: {{translator}}": "옮긴이: {{translator}}",
+  "Publisher: {{publisher}}": "출판사: {{publisher}}",
   "In the cloud": "클라우드에 있음",
   "Previous Section": "이전 섹션",
   "Next Page": "다음 페이지",
@@ -1618,7 +1620,6 @@
   "Share text after selection": "선택 후 텍스트 공유",
   "Customize Toolbar": "도구 모음 사용자 지정",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "도구를 행 사이로 드래그하여 표시하거나 숨기고 도구 모음의 순서를 바꿉니다. 도구를 탭하여 옮길 수도 있습니다.",
-  "In toolbar": "도구 모음에 있음",
   "Available": "사용 가능",
   "All tools are in the toolbar.": "모든 도구가 도구 모음에 있습니다.",
   "Add all": "모두 추가",
@@ -3287,5 +3288,11 @@
   "Advance One Page": "한 페이지만 앞으로",
   "Go Back One Page": "한 페이지만 뒤로",
   "Pen": "펜",
-  "Marker": "형광펜"
+  "Marker": "형광펜",
+  "Toolbar": "도구 모음",
+  "Extra Request Fields (optional)": "추가 요청 필드 (선택 사항)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "각 요청에 JSON 객체를 추가합니다. 필드를 null로 설정하면 전송되지 않습니다.",
+  "Extra request fields must be a JSON object": "추가 요청 필드는 JSON 객체여야 합니다",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} 자리에는 책 한 권을 번역하는 동안 바뀌지 않는 ID가 들어갑니다",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 자리에는 선택한 음성의 ID가 들어갑니다"
 }

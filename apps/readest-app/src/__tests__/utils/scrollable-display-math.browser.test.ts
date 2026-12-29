@@ -5,6 +5,7 @@ import {
   applyScrollableStyle,
   findScrollableBox,
   shouldTableScrollConsumeTouch,
+  shouldTableScrollConsumeWheel,
   SCROLL_WRAPPER_CLASS,
   SCROLL_WRAPPER_FIT_CLASS,
 } from '@/utils/scrollable';
@@ -42,12 +43,20 @@ const terms = (n: number) =>
 const WIDE = paragraph(`<math display="block"><mrow><mi>b</mi>${terms(30)}</mrow></math>`);
 const NARROW = paragraph(`<math display="block"><mrow><mi>b</mi>${terms(2)}</mrow></math>`);
 const MEDIUM = paragraph(`<math display="block"><mrow><mi>b</mi>${terms(6)}</mrow></math>`);
+// Past a math font's glyphs, its line overflows the <math> by more the larger the text.
+const large = (n: number) =>
+  paragraph(
+    `<math display="block" style="font-size: 48px"><mrow><mi>b</mi>${terms(n)}</mrow></math>`,
+  );
 const NARROW_COLUMN = 120;
 const rows = Array.from(
   { length: 40 },
   (_, i) => `<mtr><mtd><mi>x</mi><mo>=</mo><mn>${i}</mn></mtd></mtr>`,
 ).join('');
 const TALL = paragraph(`<math display="block"><mtable>${rows}</mtable></math>`);
+const TALL_IN_BOX = paragraph(
+  `<math display="block" style="height: 100px"><mtable>${rows}</mtable></math>`,
+);
 
 let iframe: HTMLIFrameElement | null = null;
 
@@ -117,6 +126,14 @@ describe('a swipe over a display equation that overflows scrolls it instead of t
     );
   });
 
+  it('scrolls an equation taller than the height the book gives it', async () => {
+    const { math } = await loadSection(TALL_IN_BOX, true);
+
+    const box = findScrollableBox(math.querySelector('mtd'));
+    expect(box, 'swipe over the equation finds a scroll box').not.toBeNull();
+    expect(shouldTableScrollConsumeTouch(box!, 2, -40), 'vertical swipe scrolls it').toBe(true);
+  });
+
   it('scrolls an equation that fit at load but overflows after a relayout', async () => {
     // rotating the device or raising the font size relayouts without a reload
     const { math } = await loadSection(MEDIUM);
@@ -138,5 +155,22 @@ describe('a swipe over a display equation that overflows scrolls it instead of t
     expect(wrapper.classList.contains(SCROLL_WRAPPER_FIT_CLASS)).toBe(true);
     expect(findScrollableBox(math.querySelector('msup'))).toBeNull();
     expect(math.getBoundingClientRect().width).toBe(COLUMN);
+  });
+
+  it('leaves an equation in large text that fits to the page turn', async () => {
+    const { math } = await loadSection(large(2), true);
+
+    expect(math.scrollHeight - math.clientHeight, 'the font overflows the box').toBeGreaterThan(4);
+    expect(findScrollableBox(math.querySelector('msup'))).toBeNull();
+  });
+
+  it('scrolls a wide equation in large text sideways only', async () => {
+    const { math } = await loadSection(large(30), true);
+
+    expect(math.scrollHeight - math.clientHeight, 'the font overflows the box').toBeGreaterThan(4);
+    const box = findScrollableBox(math.querySelector('msup'))!;
+    expect(shouldTableScrollConsumeTouch(box, -40, 2), 'sideways swipe').toBe(true);
+    expect(shouldTableScrollConsumeTouch(box, 2, -40), 'vertical swipe').toBe(false);
+    expect(shouldTableScrollConsumeWheel(box, 0, 40), 'vertical wheel').toBe(false);
   });
 });

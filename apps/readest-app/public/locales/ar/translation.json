@@ -257,6 +257,8 @@
   "Read": "قراءة",
   "#{{number}} isn't in your library": "#{{number}} غير موجود في مكتبتك",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} غير موجودة في مكتبتك",
+  "Translator: {{translator}}": "المترجم: {{translator}}",
+  "Publisher: {{publisher}}": "الناشر: {{publisher}}",
   "In the cloud": "في السحابة",
   "Previous Section": "القسم السابق",
   "Next Page": "الصفحة التالية",
@@ -1793,7 +1795,6 @@
   "Share text after selection": "مشاركة النص بعد التحديد",
   "Customize Toolbar": "تخصيص شريط الأدوات",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "اسحب الأدوات بين الصفوف لإظهارها أو إخفائها وإعادة ترتيب شريط الأدوات. يمكنك أيضًا النقر على أداة لنقلها.",
-  "In toolbar": "في شريط الأدوات",
   "Available": "متاحة",
   "All tools are in the toolbar.": "جميع الأدوات موجودة في شريط الأدوات.",
   "Add all": "إضافة الكل",
@@ -3707,5 +3708,11 @@
   "Advance One Page": "التقدم صفحة واحدة",
   "Go Back One Page": "الرجوع صفحة واحدة",
   "Pen": "قلم",
-  "Marker": "قلم تمييز"
+  "Marker": "قلم تمييز",
+  "Toolbar": "شريط الأدوات",
+  "Extra Request Fields (optional)": "حقول إضافية للطلب (اختياري)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "أضف كائن JSON إلى كل طلب. اضبط الحقل على null لحذفه.",
+  "Extra request fields must be a JSON object": "يجب أن تكون الحقول الإضافية للطلب كائن JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "يُستبدل {{placeholder}} بمعرّف يبقى نفسه أثناء ترجمة الكتاب",
+  "{{placeholder}} becomes the ID of the selected voice": "يُستبدل {{placeholder}} بمعرّف الصوت المحدد"
 }

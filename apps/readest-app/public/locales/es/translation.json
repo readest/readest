@@ -282,6 +282,8 @@
   "Read": "Leer",
   "#{{number}} isn't in your library": "El #{{number}} no está en tu biblioteca",
   "#{{first}}–#{{last}} aren't in your library": "Los #{{first}}–#{{last}} no están en tu biblioteca",
+  "Translator: {{translator}}": "Traductor: {{translator}}",
+  "Publisher: {{publisher}}": "Editorial: {{publisher}}",
   "In the cloud": "En la nube",
   "Previous Section": "Sección anterior",
   "Next Page": "Página siguiente",
@@ -1688,7 +1690,6 @@
   "Share text after selection": "Compartir texto tras la selección",
   "Customize Toolbar": "Personalizar barra de herramientas",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Arrastra las herramientas entre las filas para mostrarlas u ocultarlas y reordenar la barra de herramientas. También puedes tocar una herramienta para moverla.",
-  "In toolbar": "En la barra de herramientas",
   "Available": "Disponibles",
   "All tools are in the toolbar.": "Todas las herramientas están en la barra de herramientas.",
   "Add all": "Añadir todo",
@@ -3455,5 +3456,11 @@
   "Advance One Page": "Avanzar una página",
   "Go Back One Page": "Retroceder una página",
   "Pen": "Lápiz",
-  "Marker": "Marcador"
+  "Marker": "Marcador",
+  "Toolbar": "Barra de herramientas",
+  "Extra Request Fields (optional)": "Campos adicionales de la solicitud (opcional)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Añada un objeto JSON a cada solicitud. Asigne null a un campo para omitirlo.",
+  "Extra request fields must be a JSON object": "Los campos adicionales de la solicitud deben ser un objeto JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} se sustituye por un ID que no cambia mientras traduce un libro",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} se sustituye por el ID de la voz seleccionada"
 }

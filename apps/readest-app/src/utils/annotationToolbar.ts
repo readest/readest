@@ -1,5 +1,6 @@
 import type { AnnotationToolbarItem, AnnotationToolType } from '@/types/annotator';
-import { BookFormat, FIXED_LAYOUT_FORMATS } from '@/types/book';
+import { BookFormat, FIXED_LAYOUT_FORMATS, ViewSettings } from '@/types/book';
+import type { PositionDir, Rect } from '@/utils/sel';
 
 // Proofread rewrites the rendered text through the content transformers, which
 // every reflowable format runs (Markdown wires the same pipeline in utils/md.ts
@@ -89,6 +90,31 @@ export const getToolbarToolTypes = (
   canLookUpSystem = false,
 ): AnnotationToolType[] => getToolbarItems(items, canShare, canLookUpSystem).filter(isTool);
 
+// The tools behind the toolbar's More button, in order. A tool on the toolbar
+// too stays there: an older version, which doesn't know More, can put it back.
+export const getMoreToolTypes = (
+  moreItems: AnnotationToolType[] | undefined,
+  items: AnnotationToolbarItem[] | undefined,
+  canShare: boolean,
+  canLookUpSystem = false,
+): AnnotationToolType[] => {
+  const onToolbar = sanitize(items);
+  return getToolbarToolTypes(moreItems ?? [], canShare, canLookUpSystem).filter(
+    (type) => !onToolbar.includes(type),
+  );
+};
+
+/** The tool is on the toolbar or in its More drawer. */
+export const hasTool = (
+  settings:
+    | Partial<Pick<ViewSettings, 'annotationToolbarItems' | 'annotationToolbarMoreItems'>>
+    | null
+    | undefined,
+  type: AnnotationToolType,
+): boolean =>
+  !!settings?.annotationToolbarItems?.includes(type) ||
+  !!settings?.annotationToolbarMoreItems?.includes(type);
+
 // The tools drawn with a separator before them. A separator with no tool on
 // one side, at either end of the toolbar, draws nothing, and a run of them
 // draws one.
@@ -124,8 +150,9 @@ export const getAvailableToolTypes = (
   items: AnnotationToolbarItem[] | undefined,
   canShare: boolean,
   canLookUpSystem = false,
+  moreItems: AnnotationToolType[] = [],
 ): AnnotationToolType[] => {
-  const visible = new Set(sanitize(items));
+  const visible = new Set([...sanitize(items), ...moreItems]);
   return ALL_ANNOTATION_TOOL_TYPES.filter(
     (type) => !visible.has(type) && isOffered(type, canShare, canLookUpSystem),
   );
@@ -165,4 +192,81 @@ export const getToolbarGrid = (count: number, maxWidth: number) => {
   const perRow = Math.max(1, Math.floor((maxWidth - 16) / 32));
   const rows = Math.max(1, Math.ceil(count / perRow));
   return { rows, columns: Math.ceil(count / rows) };
+};
+
+const MORE_PANEL_WIDTH = 360;
+const MORE_PANEL_MIN_WIDTH = 160;
+const MORE_PANEL_TWO_COLUMNS = 260;
+const MORE_PANEL_GAP = 8;
+const MORE_PANEL_PADDING = 8;
+
+// Where the More panel of `count` tools opens, in the coordinates of `toolbar`
+// and `bounds`: past the toolbar, away from the text, when all of it fits
+// there, and otherwise wherever most of it shows, over the text included. A
+// vertical toolbar has it beside it, or above or below where that is too narrow.
+// In a book too short for a row on either side, it covers the toolbar.
+export const getMorePanelBox = (
+  toolbar: Rect,
+  bounds: Rect,
+  dir: PositionDir,
+  count: number,
+  rowHeight: number,
+  pagePadding: number,
+) => {
+  const page = {
+    left: bounds.left + pagePadding,
+    top: bounds.top + pagePadding,
+    right: bounds.right - pagePadding,
+    bottom: bounds.bottom - pagePadding,
+  };
+  const room = {
+    up: toolbar.top - MORE_PANEL_GAP - page.top,
+    down: page.bottom - toolbar.bottom - MORE_PANEL_GAP,
+    left: toolbar.left - MORE_PANEL_GAP - page.left,
+    right: page.right - toolbar.right - MORE_PANEL_GAP,
+  };
+  const isBeside = (side: PositionDir) => side === 'left' || side === 'right';
+  const maxWidth = Math.min(
+    count > 1 ? MORE_PANEL_WIDTH : MORE_PANEL_WIDTH / 2 + 2 * MORE_PANEL_PADDING,
+    page.right - page.left,
+  );
+
+  const fit = (side: PositionDir) => {
+    const width = isBeside(side) ? Math.min(maxWidth, room[side]) : maxWidth;
+    const columns = count > 1 && width >= MORE_PANEL_TWO_COLUMNS ? 2 : 1;
+    const full = Math.ceil(count / columns) * rowHeight + 2 * MORE_PANEL_PADDING;
+    const available = isBeside(side) ? page.bottom - page.top : room[side];
+    // A panel that scrolls ends on half a row, which tells there is more, or on
+    // what there is of the second. With no room for the first, the side is out.
+    const rowsOfRoom = (available - MORE_PANEL_PADDING) / rowHeight;
+    const rows = rowsOfRoom < 1.5 ? rowsOfRoom : Math.floor(rowsOfRoom - 0.5) + 0.5;
+    const scrolled = rows >= 1 ? MORE_PANEL_PADDING + rows * rowHeight : 0;
+    const height = full <= available ? full : scrolled;
+    return { side, width, columns, full, height, shown: height / full };
+  };
+
+  const upDown: PositionDir[] = room.up > room.down ? ['up', 'down'] : ['down', 'up'];
+  const sides = isBeside(dir)
+    ? [...(room[dir] >= MORE_PANEL_MIN_WIDTH ? [dir] : []), ...upDown]
+    : ([dir, dir === 'up' ? 'down' : 'up'] satisfies PositionDir[]);
+  const best = sides.map(fit).reduce((best, next) => (next.shown > best.shown ? next : best));
+  const { side, width, columns } = best;
+  const height = best.height || Math.min(best.full, page.bottom - page.top);
+
+  const within = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+  const centeredLeft = (toolbar.left + toolbar.right - width) / 2;
+  const centeredTop = (toolbar.top + toolbar.bottom - height) / 2;
+  const left = {
+    up: within(centeredLeft, page.left, page.right - width),
+    down: within(centeredLeft, page.left, page.right - width),
+    left: toolbar.left - MORE_PANEL_GAP - width,
+    right: toolbar.right + MORE_PANEL_GAP,
+  }[side];
+  const top = {
+    up: Math.max(page.top, toolbar.top - MORE_PANEL_GAP - height),
+    down: Math.min(page.bottom - height, toolbar.bottom + MORE_PANEL_GAP),
+    left: within(centeredTop, page.top, page.bottom - height),
+    right: within(centeredTop, page.top, page.bottom - height),
+  }[side];
+  return { left, top, width, height, columns };
 };

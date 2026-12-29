@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent } from '@testing-library/react';
+import { render, cleanup, fireEvent, within } from '@testing-library/react';
 
 /**
  * Regression guard for issue #4839 (display error under e-ink mode).
@@ -64,9 +64,10 @@ describe('AnnotationToolbarCustomizer e-ink toolbar preview', () => {
    * fixed dark `bg-gray-600` fill and would be unreadable now.
    */
   it('keeps the empty-toolbar hint readable against the theme-aware preview surface', () => {
-    const { getByText } = render(<AnnotationToolbarCustomizer bookKey='test' onBack={() => {}} />);
-    fireEvent.click(getByText('Clear all'));
-    const hint = getByText('No tools, drag one here');
+    const { getByRole } = render(<AnnotationToolbarCustomizer bookKey='test' onBack={() => {}} />);
+    const toolbar = within(getByRole('group', { name: 'Toolbar' }));
+    fireEvent.click(toolbar.getByText('Clear all'));
+    const hint = toolbar.getByText('No tools, drag one here');
     expect(hint.className).not.toMatch(/text-white/);
   });
 });

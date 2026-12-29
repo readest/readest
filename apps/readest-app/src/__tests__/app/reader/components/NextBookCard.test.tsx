@@ -163,6 +163,21 @@ describe('NextBookCard', () => {
   });
 
   it.each([
+    ['translator', { translator: 'Ann' }, { translator: 'Bob' }, 'Translator: Bob'],
+    ['publisher', { publisher: 'Quay' }, { publisher: 'Pier' }, 'Publisher: Pier'],
+  ])('names the %s of the next book when that changes', async (_name, from, to, note) => {
+    const by = (book: Book, edition: object) => ({
+      ...book,
+      metadata: { ...book.metadata!, ...edition },
+    });
+    open([by(openWater, from), by(stormGlass, to)]);
+    await turn('right');
+    expect(card()?.textContent).toBe(
+      `Next in Harbour Stories#10 Storm Glass#9 isn't in your library${note}Read`,
+    );
+  });
+
+  it.each([
     ['there is no next book', [openWater, chapter(7, 'Fog Bell')], [KEY]],
     ['another book is open beside it', [openWater, stormGlass], [KEY, 'x-k2']],
   ])('leaves the turn alone when %s', async (_name, library, bookKeys) => {
