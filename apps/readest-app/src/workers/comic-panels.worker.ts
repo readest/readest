@@ -91,19 +91,25 @@ const inOrder = (regions: Region[], rtl: boolean, slack: number): Region[] | und
   if (regions.length < 2) return regions;
   for (const rows of [true, false]) {
     const [low, high, from, to] = rows ? ([0, 1, 2, 3] as const) : ([2, 3, 0, 1] as const);
-    // Lines are compared in the middle of the regions: a slanted gutter found
-    // twice meets itself there, those of staggered panels don't.
-    const sides = regions.flatMap((r) => [r[from].at, r[to].at]);
-    const middle = (Math.min(...sides) + Math.max(...sides)) / 2;
-    const start = (r: Region) => on(r[low], middle);
-    const end = (r: Region) => on(r[high], middle);
-    const sorted = [...regions].sort((a, b) => start(a) + end(a) - start(b) - end(b));
+    const center = (r: Region) => {
+      const middle = (r[from].at + r[to].at) / 2;
+      return on(r[low], middle) + on(r[high], middle);
+    };
+    // Lines are compared where two regions are nearest: a gutter that slants or
+    // bends meets itself there, those of staggered panels don't.
+    const isPast = (a: Region, b: Region) => {
+      const start = Math.max(...[a, b].map((r) => on(r[from], a[high].at)));
+      const end = Math.min(...[a, b].map((r) => on(r[to], a[high].at)));
+      const nearest = (start + end) / 2;
+      return on(a[high], nearest) <= on(b[low], nearest) + slack;
+    };
+    const sorted = [...regions].sort((a, b) => center(a) - center(b));
     const groups: Region[][] = [[]];
     sorted.forEach((region, i) => {
       groups.at(-1)!.push(region);
       const rest = sorted.slice(i + 1);
-      const edge = Math.max(...sorted.slice(0, i + 1).map(end));
-      if (rest.length && edge <= Math.min(...rest.map(start)) + slack) groups.push([]);
+      if (rest.length && sorted.slice(0, i + 1).every((a) => rest.every((b) => isPast(a, b))))
+        groups.push([]);
     });
     if (groups.length < 2) continue;
     // Two four-panel strips side by side are read one after the other.
@@ -256,22 +262,29 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
   ): Region[] | undefined => {
     if (rows.subarray(y0, y1).includes(0)) return;
     const margin = Math.ceil(w * MIN_WIDTH);
+    const strips: Line[] = [];
     for (let x = x0 + margin; x < x1 - margin; x++) {
       if (columns[x - 1] || columns[x] || columns[x + 1]) continue;
-      const divider = flat(x);
-      const first = split([top, bottom, left, divider]);
-      const before = first?.filter((r) => r[3] === divider) ?? [];
-      if (!first || before.length < 2) return;
-      const second = split([top, bottom, divider, right]);
-      const after = second?.filter((r) => r[2] === divider) ?? [];
-      if (!second || after.length < 2) return;
-      // A row still meets at the divider.
-      for (const [a] of before.slice(1)) {
-        if (after.slice(1).some(([b]) => Math.abs(on(a, x) - on(b, x)) <= reach)) return;
-      }
-      return [...first, ...second];
+      strips.push(flat(x));
+      x += margin;
     }
-    return;
+    if (!strips.length) return;
+    const stacks = [...strips, right].map((end, i) =>
+      split([top, bottom, strips[i - 1] ?? left, end]),
+    );
+    const dividers = strips.filter((strip, i) => {
+      const before = stacks[i]?.filter((r) => r[3] === strip).slice(1);
+      const after = stacks[i + 1]?.filter((r) => r[2] === strip).slice(1);
+      // A row still meets at the strip.
+      const meets = ([a]: Region) =>
+        after!.some(([b]) => Math.abs(on(a, strip.at) - on(b, strip.at)) <= reach);
+      return before?.length && after?.length && !before.some(meets);
+    });
+    if (!dividers.length) return;
+    const parts = [...dividers, right].map((end, i) =>
+      split([top, bottom, dividers[i - 1] ?? left, end]),
+    );
+    return parts.some((part) => !part) ? undefined : parts.flatMap((part) => part!);
   };
 
   /** Cut a region along its gutters until none is left. Nothing if one is in doubt. */

@@ -302,6 +302,38 @@ describe('finding the panels of a page', () => {
         draw: figures,
       },
     ],
+    [
+      'a row that bends between its panels',
+      'rtl',
+      {
+        panels: [
+          [
+            [232, 40],
+            [300, 594],
+            [760, 676],
+            [760, 40],
+          ],
+          [
+            [40, 40],
+            [40, 638],
+            [284, 594],
+            [216, 40],
+          ],
+          [
+            [302, 610],
+            [368, 1160],
+            [760, 1160],
+            [760, 692],
+          ],
+          [
+            [40, 654],
+            [40, 1160],
+            [352, 1160],
+            [286, 610],
+          ],
+        ],
+      },
+    ],
     ['slanted gutters, right to left', 'rtl', { panels: slanted }],
     ['a balloon and a figure across a gutter', 'ltr', { panels: twoRows, draw: balloonAndFigure }],
   ])('turns through %s', async (_name, dir, sheet) => {
