@@ -376,6 +376,16 @@ describe('turning through panels', () => {
       expectPanel(r, twoRows[0]!, 'first panel');
     });
 
+    it('turns without waiting for panels after a pinch', async () => {
+      const { r, read } = await openUnread();
+      r.pinchZoom!(1.5);
+      const start = performance.now();
+      await r.next();
+      read();
+      expect(r.primaryIndex).toBe(1);
+      expect(performance.now() - start).toBeLessThan(600);
+    });
+
     it('turns at once when no page can be read', async () => {
       vi.spyOn(Worker.prototype, 'postMessage').mockImplementation(function (this: Worker) {
         this.dispatchEvent(new ErrorEvent('error'));
