@@ -70,7 +70,7 @@ export function findNovel(books: Book[], url: string) {
   return match;
 }
 
-// A failed library save may already have written the backup. Keep both copies
+// A failed library save may already have written the new rows. Keep both copies
 // and only let the same dialog retry the destination it started writing.
 const staged = new WeakMap<NovelUpdate, string>();
 

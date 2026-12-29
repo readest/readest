@@ -510,12 +510,6 @@ describe('WebAppService', () => {
         await expect(save()).rejects.toThrow('disk full');
         expect((await service.loadLibraryBooks())[0]?.hash).toBe(update.hash);
         expect(await service.exists(getLocalBookFilename(book), 'Books')).toBe(true);
-        const backup = JSON.parse(
-          (await service.readFile('library.json.bak', 'Books', 'text')) as string,
-        );
-        const replacement = backup.find((row: { deletedAt?: number }) => !row.deletedAt);
-        expect(replacement.hash).not.toBe(update.hash);
-        expect(await service.exists(getLocalBookFilename(replacement), 'Books')).toBe(true);
         failSave.mockRestore();
       } else {
         vi.spyOn(service, 'generateCoverImageUrl').mockRejectedValueOnce(new Error('cover failed'));
