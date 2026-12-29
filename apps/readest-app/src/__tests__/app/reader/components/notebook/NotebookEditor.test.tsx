@@ -17,8 +17,8 @@ const defaultProps = {
 vi.mock('@/app/reader/hooks/useNotebookDocumentCoordinator', () => ({
   flushNotebookDocument: (bookKey: string) => flushNotebookDocument(bookKey),
 }));
-const openExternalUrl = vi.fn();
-vi.mock('@/utils/open', () => ({ openExternalUrl: (url: string) => openExternalUrl(url) }));
+const openReadingLink = vi.fn();
+vi.mock('@/utils/open', () => ({ openReadingLink: (url: string) => openReadingLink(url) }));
 
 const typeAndSelect = (text: string, start: number, end: number) => {
   const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Notebook' });
@@ -176,7 +176,7 @@ describe('NotebookEditor', () => {
     const link = screen.getByText('source');
     expect(link.closest('.select-text')).toBeTruthy();
     expect(fireEvent.click(link)).toBe(false);
-    expect(openExternalUrl).not.toHaveBeenCalled();
+    expect(openReadingLink).not.toHaveBeenCalled();
   });
 
   it('opens a link in the preview outside the app', async () => {
@@ -186,7 +186,7 @@ describe('NotebookEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     const link = screen.getByRole('link', { name: 'source' });
     expect(fireEvent.click(link)).toBe(false);
-    expect(openExternalUrl).toHaveBeenCalledWith('https://example.com/a');
+    expect(openReadingLink).toHaveBeenCalledWith('https://example.com/a');
   });
 
   it('names the way back to editing while previewing', async () => {

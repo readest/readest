@@ -75,6 +75,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 
+private class JpegBuffer : ByteArrayOutputStream() {
+    fun toBase64(): String = Base64.encodeToString(buf, 0, count, Base64.NO_WRAP)
+}
+
 @InvokeArg
 class AuthRequestArgs {
     var authUrl: String? = null
@@ -801,14 +805,12 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                                         null,
                                         PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY,
                                     )
-                                    val bytes = ByteArrayOutputStream().use { output ->
-                                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
-                                            throw IOException("Failed to encode PDF cover")
-                                        }
-                                        output.toByteArray()
+                                    val output = JpegBuffer()
+                                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
+                                        throw IOException("Failed to encode PDF cover")
                                     }
                                     JSObject().apply {
-                                        put("coverBase64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                                        put("coverBase64", output.toBase64())
                                         put("coverMime", "image/jpeg")
                                     }
                                 } finally {
@@ -2685,9 +2687,9 @@ class NativeBridgePlugin(private val activity: Activity): Plugin(activity) {
                                 pluginScope.launch {
                                     try {
                                         val data = withContext(Dispatchers.IO) {
-                                            val out = ByteArrayOutputStream()
+                                            val out = JpegBuffer()
                                             bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-                                            Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                                            out.toBase64()
                                         }
                                         invoke.resolve(JSObject().put("data", data))
                                     } finally {

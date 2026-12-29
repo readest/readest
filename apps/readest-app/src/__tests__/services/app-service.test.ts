@@ -592,8 +592,9 @@ describe('BaseAppService', () => {
       });
     });
 
-    test('evicts lookup state and removes derived plugin indexes before deleting the source', async () => {
-      const removeDictionary = vi.fn().mockResolvedValue(undefined);
+    test('deletes the source of a plugin dictionary before its index, which waits for a build (#10007)', async () => {
+      let buildEnded!: () => void;
+      const removeDictionary = vi.fn(() => new Promise<void>((resolve) => (buildEnded = resolve)));
       vi.mocked(getDictionaryPluginControlStore).mockResolvedValue({
         removeDictionary,
       } as unknown as Awaited<ReturnType<typeof getDictionaryPluginControlStore>>);
@@ -606,11 +607,26 @@ describe('BaseAppService', () => {
         addedAt: 1,
       } as ImportedDictionary;
 
-      await service.deleteDictionary(dict);
-
+      let sourceDeleted!: () => void;
+      vi.mocked(DictSvc.deleteDictionary).mockReturnValueOnce(
+        new Promise((resolve) => (sourceDeleted = resolve)),
+      );
+      const deleting = service.deleteDictionary(dict);
+      await vi.waitFor(() => expect(DictSvc.deleteDictionary).toHaveBeenCalledWith(mockFs, dict));
       expect(evictProvider).toHaveBeenCalledWith(dict.id);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(removeDictionary).not.toHaveBeenCalled();
+
+      sourceDeleted();
+      await vi.waitFor(() => expect(removeDictionary).toHaveBeenCalledWith(dict.id));
+      buildEnded();
+      await deleting;
+
+      // The index goes even when the source can't be deleted.
+      removeDictionary.mockClear().mockResolvedValue(undefined);
+      vi.mocked(DictSvc.deleteDictionary).mockRejectedValueOnce(new Error('The file is in use'));
+      await expect(service.deleteDictionary(dict)).rejects.toThrow('The file is in use');
       expect(removeDictionary).toHaveBeenCalledWith(dict.id);
-      expect(DictSvc.deleteDictionary).toHaveBeenCalledWith(mockFs, dict);
     });
   });
 

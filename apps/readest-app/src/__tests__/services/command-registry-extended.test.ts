@@ -66,11 +66,23 @@ function createMockOptions(
     showAbout: vi.fn(),
     toggleTelemetry: vi.fn(),
     isDesktop: false,
+    isMobileApp: false,
     ...overrides,
   };
 }
 
 describe('buildCommandRegistry', () => {
+  // #9518: the row is in the mobile apps only.
+  it('finds Open Links in App only in the mobile apps', () => {
+    const found = (isMobileApp: boolean) =>
+      searchCommands(
+        'Open Links in App',
+        buildCommandRegistry(createMockOptions({ isMobileApp })),
+      ).some(({ item }) => item.id === 'settings.control.openLinksInApp');
+    expect(found(true)).toBe(true);
+    expect(found(false)).toBe(false);
+  });
+
   it('should return an array of command items', () => {
     const items = buildCommandRegistry(createMockOptions());
     expect(items.length).toBeGreaterThan(0);

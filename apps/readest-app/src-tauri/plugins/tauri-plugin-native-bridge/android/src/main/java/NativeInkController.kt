@@ -221,8 +221,13 @@ private class InkLayer(private val webView: WebView) :
 
     private fun clear() {
         if (inked.isEmpty) return
-        bitmap?.eraseColor(Color.TRANSPARENT)
         val area = Rect().also { inked.roundOut(it) }
+        canvas?.apply {
+            save()
+            clipRect(area)
+            drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            restore()
+        }
         inked.setEmpty()
         post(area)
     }

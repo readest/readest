@@ -1,7 +1,9 @@
 import clsx from 'clsx';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { useEnv } from '@/context/EnvContext';
 import { type TranslationFunc, useTranslation } from '@/hooks/useTranslation';
+import { getAppIconSrc } from '@/utils/appIcon';
 import type { GiftCardFace, GiftTier } from '@/types/gift';
 
 export const giftTierName = (tier: GiftTier, _: TranslationFunc) =>
@@ -190,6 +192,7 @@ const GiftCard: React.FC<GiftCardProps> = ({
   className,
 }) => {
   const _ = useTranslation();
+  const { appService } = useEnv();
   const tier = TIERS[face.tier];
   const ids = useId().replace(/[^\w-]/g, '');
   const goldId = `gift-gold-${ids}`;
@@ -346,7 +349,7 @@ const GiftCard: React.FC<GiftCardProps> = ({
             {/* The Readest icon, set on the cloth like a pasted cover picture. Its
                 transparent margin is taken back so the cover keeps its height. */}
             <Image
-              src='/icon.png'
+              src={getAppIconSrc(appService?.isEink)}
               alt=''
               width={64}
               height={64}

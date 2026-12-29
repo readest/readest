@@ -129,6 +129,52 @@ describe('customFontStore', () => {
       expect(restored.deletedAt).toBeUndefined();
     });
 
+    // ── weights that share one name (issue #7913) ──────────────────
+    // In Chinese a font is listed under its family name alone, and some fonts
+    // name every weight alike, so the name can't tell a family's files apart.
+
+    const importSerif = (weight: number, style: CustomFont['style'] = 'normal', copy = 1) =>
+      useCustomFontStore.getState().addFont(`bundle-${copy}/Serif-${weight}-${style}.otf`, {
+        name: '思源宋体 CN',
+        family: '思源宋体 CN',
+        weight,
+        style,
+        contentId: `cid-${weight}-${style}-${copy}`,
+      });
+
+    test('importing the weights of a family keeps each of them', () => {
+      const imported = [importSerif(300), importSerif(400), importSerif(700)];
+      imported.push(importSerif(400, 'italic'));
+
+      const { fonts } = useCustomFontStore.getState();
+      expect(fonts.map((font) => `${font.weight} ${font.style}`)).toEqual([
+        '300 normal',
+        '400 normal',
+        '700 normal',
+        '400 italic',
+      ]);
+      expect(new Set(imported.map((font) => font.id)).size).toBe(4);
+    });
+
+    test('importing another file of a weight replaces that weight only', () => {
+      importSerif(300);
+      const bold = importSerif(700);
+
+      expect(importSerif(700, 'normal', 2).id).toBe(bold.id);
+      const { fonts } = useCustomFontStore.getState();
+      expect(fonts.map((font) => font.path)).toEqual([
+        'bundle-1/Serif-300-normal.otf',
+        'bundle-2/Serif-700-normal.otf',
+      ]);
+    });
+
+    test('importing a font again that was listed without its weight replaces it', () => {
+      const { id } = useCustomFontStore.getState().addFont('Serif.otf', { name: '思源宋体 CN' });
+
+      expect(importSerif(400).id).toBe(id);
+      expect(useCustomFontStore.getState().fonts).toHaveLength(1);
+    });
+
     // ── reincarnation on re-import (issue #4410) ───────────────────
     // Deleting a font writes a server-side tombstone. Under CRDT
     // remove-wins a plain re-upload can't revive it, so the next pull

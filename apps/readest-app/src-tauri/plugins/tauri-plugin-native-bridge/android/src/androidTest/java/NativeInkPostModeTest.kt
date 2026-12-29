@@ -2,6 +2,7 @@ package com.readest.native_bridge
 
 import android.content.Intent
 import android.eink.EPDCDevice
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -16,7 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The ink layer against a fake of iReader's display class (#9748). */
+/** The ink layer on a device, with a fake of iReader's display class (#9748). */
 @RunWith(AndroidJUnit4::class)
 class NativeInkPostModeTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -44,8 +45,9 @@ class NativeInkPostModeTest {
         event.recycle()
     }
 
-    @Test
-    fun theStrokeBeingDrawnIsShownInTheFirmwaresFastMode() {
+    /** Runs [test] on the ink layer of an empty page. */
+    private fun withLayer(test: (SurfaceView) -> Unit) {
+        EPDCDevice.modes.clear()
         val activity = instrumentation.startActivitySync(
             Intent(instrumentation.targetContext, ClipUrlTestActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -68,23 +70,46 @@ class NativeInkPostModeTest {
             while (!layer.holder.surface.isValid && SystemClock.uptimeMillis() < until) Thread.sleep(20)
             assertTrue("the layer has a surface", layer.holder.surface.isValid)
             instrumentation.waitForIdleSync()
-            assertEquals("an empty layer needs no mode", emptyList<Int>(), EPDCDevice.modes.toList())
-
-            val down = SystemClock.uptimeMillis()
-            touch(MotionEvent.ACTION_DOWN, 100f, down)
-            touch(MotionEvent.ACTION_MOVE, 140f, down)
-            touch(MotionEvent.ACTION_UP, 180f, down)
-            assertEquals("a mode for each frame of ink", List(3) { 0x01000001 }, EPDCDevice.modes.toList())
-
-            // A cancelled stroke clears the layer at once: one frame of ink, then the clear.
-            touch(MotionEvent.ACTION_DOWN, 100f, down)
-            touch(MotionEvent.ACTION_CANCEL, 100f, down)
-            assertEquals("clearing keeps the device's own mode", 4, EPDCDevice.modes.size)
+            test(layer)
         } finally {
             instrumentation.runOnMainSync {
                 ink.stop()
                 activity.finish()
             }
         }
+    }
+
+    @Test
+    fun theStrokeBeingDrawnIsShownInTheFirmwaresFastMode() = withLayer {
+        assertEquals("an empty layer needs no mode", emptyList<Int>(), EPDCDevice.modes.toList())
+
+        val down = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, 100f, down)
+        touch(MotionEvent.ACTION_MOVE, 140f, down)
+        touch(MotionEvent.ACTION_UP, 180f, down)
+        assertEquals("a mode for each frame of ink", List(3) { 0x01000001 }, EPDCDevice.modes.toList())
+
+        // A cancelled stroke clears the layer at once: one frame of ink, then the clear.
+        touch(MotionEvent.ACTION_DOWN, 100f, down)
+        touch(MotionEvent.ACTION_CANCEL, 100f, down)
+        assertEquals("clearing keeps the device's own mode", 4, EPDCDevice.modes.size)
+    }
+
+    @Test
+    fun clearingErasesTheStrokeAndNothingElse() = withLayer { layer ->
+        val bitmap = layer.javaClass.getDeclaredField("bitmap")
+            .apply { isAccessible = true }
+            .get(layer) as Bitmap
+        val down = SystemClock.uptimeMillis()
+        touch(MotionEvent.ACTION_DOWN, 100f, down)
+        touch(MotionEvent.ACTION_MOVE, 140f, down)
+        assertEquals("the stroke is on the layer", Color.BLACK, bitmap.getPixel(120, 200))
+
+        // Never inked, so a clear that keeps to the stroke leaves it alone.
+        bitmap.setPixel(0, 0, Color.BLACK)
+        touch(MotionEvent.ACTION_CANCEL, 140f, down)
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        assertEquals("the pixels left after the clear", listOf(0), pixels.indices.filter { pixels[it] != 0 })
     }
 }

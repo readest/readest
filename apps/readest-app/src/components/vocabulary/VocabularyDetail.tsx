@@ -66,7 +66,7 @@ const HintEditor: React.FC<{
     try {
       let hint = '';
       if (source === 'dictionary') {
-        // A second load would leave out a plugin dictionary the first is rebuilding.
+        // Opened from the library, the dictionaries may still be loading.
         await dictionariesLoad.current;
         const { settings, dictionaries } = useCustomDictionaryStore.getState();
         const providers = getEnabledProviders({

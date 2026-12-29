@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import ReceivedGiftList from '@/app/user/components/gift/ReceivedGiftList';
 import type { ReceivedGiftCard } from '@/types/gift';
 
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ appService: { isEink: false } }),
+}));
+
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation:
     () =>

@@ -129,7 +129,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
       : '{percent}%';
 
   const lang = localStorage?.getItem('i18nextLng') || '';
-  const localize = isVertical && lang.toLowerCase().startsWith('zh');
+  const localize =
+    viewSettings.chineseNumerals && isVertical && lang.toLowerCase().startsWith('zh');
   const pageInfo = bookData?.isFixedLayout ? section : pageinfo;
   // The 页码 pair calibrated into screen space: the renderer's page/pages are
   // the primary section's own measured spread coordinates (0-based), and

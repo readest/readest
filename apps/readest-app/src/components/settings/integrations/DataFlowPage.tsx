@@ -43,6 +43,7 @@ import type {
   FlowKind,
   FlowState,
 } from '@/services/sync/dataFlow/types';
+import { getAppIconSrc } from '@/utils/appIcon';
 import { formatSyncTimeFromNow } from '@/utils/time';
 import SubPageHeader from '../SubPageHeader';
 import { BoxedList, NavigationRow, SettingsRow } from '../primitives';
@@ -107,6 +108,7 @@ const FlowLines: React.FC<{
   sinks: FlowConnector[];
   state: FlowState;
 }> = ({ sources, sinks, state }) => {
+  const isEink = useEnv().appService?.isEink;
   const rows = Math.max(sources.length, sinks.length);
   const height = rows * NODE_HEIGHT + (rows - 1) * NODE_GAP;
   const hub = height / 2;
@@ -139,10 +141,19 @@ const FlowLines: React.FC<{
         {sinks.map((connector, index) => line(connector, LINES_WIDTH, index))}
       </svg>
       <div
-        className='eink-bordered border-base-200 bg-base-100 absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border rtl:translate-x-1/2'
+        className={clsx(
+          'eink-bordered border-base-200 bg-base-100 absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border rtl:translate-x-1/2',
+          isEink ? 'h-12 w-12' : 'h-9 w-9',
+        )}
         style={{ top: hub, insetInlineStart: middle }}
       >
-        <Image src='/icon.png' alt='' width={24} height={24} className='h-6 w-6' />
+        <Image
+          src={getAppIconSrc(isEink)}
+          alt=''
+          width={24}
+          height={24}
+          className={isEink ? 'h-12 w-12 max-w-none' : 'h-6 w-6'}
+        />
       </div>
     </div>
   );
