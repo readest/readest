@@ -1,6 +1,9 @@
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import type { FoliateView } from '@/types/view';
 import { type Crop, originalPageRect } from './pageMargins';
+import { hasReaderOverlay } from './readerOverlay';
+
+export type Panel = Crop & { outline?: [number, number][] };
 
 const taps = new WeakMap<Document, (event: MouseEvent, overview: boolean) => boolean>();
 
@@ -30,6 +33,7 @@ export function bindComicPanels(
   hash: string,
   _: TranslationFunc,
   splitWidePages = false,
+  canEscape = () => true,
 ) {
   const { renderer } = view;
   const { next, prev, beginPageTurn, getPageTurnKey, previewPage } = renderer;
@@ -39,14 +43,17 @@ export function bindComicPanels(
   status.setAttribute('role', 'status');
   view.parentElement?.append(status);
   let worker: Worker | undefined;
+  let reading: Promise<boolean> | undefined;
+  let settle: ((ready: boolean) => void) | undefined;
+  let deadline = 0;
   let doc: Document | undefined;
   let frame: HTMLElement | undefined;
   let page = -1;
   let position = -1;
-  let panels: Crop[] = [];
+  let panels: Panel[] = [];
   let pending = 0;
   // Cache only the last few sets of coordinates. Foliate can discard the page itself.
-  const cache = new Map<number, Crop[]>();
+  const cache = new Map<number, Panel[]>();
 
   function reset() {
     if (!frame) return;
@@ -81,7 +88,9 @@ export function bindComicPanels(
       bounds.top +
       (area.height - bounds.height) / 2 +
       scale * ((bounds.height - height) / 2 - top);
-    box.style.clipPath = `inset(${top}px ${bounds.width - left - width}px ${bounds.height - top - height}px ${left}px)`;
+    box.style.clipPath = panel.outline
+      ? `polygon(${panel.outline.map(([x, y]) => `${left + x * width}px ${top + y * height}px`).join(',')})`
+      : `inset(${top}px ${bounds.width - left - width}px ${bounds.height - top - height}px ${left}px)`;
     box.style.scale = String(scale);
     box.style.translate = `${x}px ${y}px`;
     frame = box;
@@ -120,33 +129,69 @@ export function bindComicPanels(
     const rect = image.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width,
       y = (event.clientY - rect.top) / rect.height;
-    const index = panels.findIndex(
-      (b) => x >= b.left && x < b.left + b.width && y >= b.top && y < b.top + b.height,
-    );
+    const index = panels.findIndex((b) => {
+      const u = (x - b.left) / b.width,
+        v = (y - b.top) / b.height;
+      if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
+      // Hit test the same convex boundary used to clip the panel.
+      return (
+        !b.outline ||
+        b.outline.every(([x1, y1], i, points) => {
+          const [x2, y2] = points[(i + 1) % points.length]!;
+          return (x2 - x1) * (v - y1) <= (y2 - y1) * (u - x1);
+        })
+      );
+    });
     if (index < 0) return false;
     show(index);
     return true;
   }
 
   function onEscape(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || !frame) return;
+    if (e.key !== 'Escape' || !frame || e.defaultPrevented || !canEscape() || hasReaderOverlay())
+      return;
+    if (
+      e.currentTarget === view.ownerDocument &&
+      e.target !== view.ownerDocument &&
+      e.target !== view.ownerDocument.body &&
+      !view.contains(e.target as Node)
+    )
+      return;
     e.preventDefault();
     e.stopPropagation();
     show(-1);
   }
 
-  function leave() {
+  function finish(ready: boolean) {
+    clearTimeout(deadline);
+    settle?.(ready);
+    reading = undefined;
+    settle = undefined;
+    if (worker) {
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
+    }
+  }
+
+  function discard() {
     worker?.terminate();
     worker = undefined;
+  }
+
+  function leave() {
+    if (reading) discard();
     if (doc) {
       taps.delete(doc);
       doc.removeEventListener('keydown', onEscape, true);
+      view.ownerDocument.removeEventListener('keydown', onEscape, true);
     }
-    if (frame) {
+    if (frame || reading) {
       // Split Wide Pages takes ownership during its own relocate listener.
       if (!splitWidePages || renderer.primaryIndex === page) renderer.beginPageTurn = beginPageTurn;
       renderer.previewPage = previewPage;
     }
+    finish(false);
     reset();
     doc = undefined;
     panels = [];
@@ -180,13 +225,18 @@ export function bindComicPanels(
     if (renderer.scrolled || contents.length !== 1 || image.naturalWidth >= image.naturalHeight)
       return;
     doc = current;
-    const install = (boxes: Crop[]) => {
+    const install = (boxes: Panel[]) => {
       if (!cache.has(index) && cache.size >= 16) cache.delete(cache.keys().next().value!);
       cache.set(index, boxes);
-      if (!boxes.length) return;
+      if (!boxes.length) {
+        renderer.beginPageTurn = beginPageTurn;
+        renderer.previewPage = previewPage;
+        return;
+      }
       panels = boxes;
       taps.set(current, tap);
       current.addEventListener('keydown', onEscape, true);
+      view.ownerDocument.addEventListener('keydown', onEscape, true);
       const [savedPage, savedIndex] = localStorage.getItem(key)?.split('/').map(Number) ?? [];
       const saved =
         savedPage === page && savedIndex !== undefined && panels[savedIndex] ? savedIndex : 0;
@@ -198,23 +248,49 @@ export function bindComicPanels(
       return;
     }
     const rtl = view.book.dir === 'rtl';
-    let first: Crop[] | undefined;
+    // A retained turn would advance the entire page before the worker answers.
+    renderer.beginPageTurn = undefined;
+    renderer.previewPage = undefined;
+    reading = new Promise((resolve) => {
+      settle = resolve;
+    });
+    let retried = false;
+    let first: Panel[] | undefined;
+    const initialSize = Math.min(768, Math.floor((image.naturalHeight * 6) / 7));
+    function fail() {
+      discard();
+      if (doc !== current || renderer.primaryIndex !== index) return leave();
+      if (!retried) {
+        retried = true;
+        analyze(first ? 896 : initialSize);
+        return;
+      }
+      renderer.beginPageTurn = beginPageTurn;
+      renderer.previewPage = previewPage;
+      finish(true);
+    }
+    deadline = window.setTimeout(() => {
+      retried = true;
+      fail();
+    }, 1200);
     function analyze(limit: number) {
       try {
         worker ??= new Worker(new URL('../../../workers/comic-panels.worker.ts', import.meta.url), {
           type: 'module',
         });
         worker.onmessage = receive;
-        worker.onerror = () => {
-          if (doc === current) leave();
+        const onError = (event: Event) => {
+          if (worker === event.target) fail();
         };
+        worker.onerror = onError;
+        worker.onmessageerror = onError;
         const pixels = sample(image!, limit);
         worker.postMessage({ image: pixels, rtl }, [pixels.data.buffer]);
       } catch {
-        leave();
+        fail();
       }
     }
-    function receive({ data, target: eventSource }: MessageEvent<Crop[]>) {
+    function receive({ data, target: eventSource }: MessageEvent<Panel[]>) {
       if (
         !worker ||
         worker !== eventSource ||
@@ -229,8 +305,7 @@ export function bindComicPanels(
         analyze(896);
         return;
       }
-      worker?.terminate();
-      worker = undefined;
+      finish(true);
       // Borderless art, lettering across gutters and image noise can give
       // different frames at nearby resolutions. Keep these pages whole.
       if (
@@ -249,7 +324,7 @@ export function bindComicPanels(
         return install([]);
       install(data);
     }
-    analyze(Math.min(768, Math.floor((image.naturalHeight * 6) / 7)));
+    analyze(initialSize);
   }
 
   const relocate = (e: Event) => {
@@ -262,24 +337,33 @@ export function bindComicPanels(
   });
   resize.observe(renderer);
   renderer.addEventListener('relocate', relocate);
-  renderer.next = async (...args) => {
-    if (frame && renderer.primaryIndex === page && panels[position + 1]) show(position + 1);
-    else await next.apply(renderer, args);
-  };
-  renderer.prev = async (...args) => {
-    if (frame && renderer.primaryIndex === page && position > 0) show(position - 1);
-    else await prev.apply(renderer, args);
-  };
+  // Each turn must see the page and detection started by the preceding turn.
+  let turns = Promise.resolve();
+  let disposed = false;
+  function turn(delta: number, args: Parameters<typeof next>) {
+    const result = turns.then(async () => {
+      if (disposed || (reading && !(await reading))) return;
+      if (frame && renderer.primaryIndex === page && panels[position + delta]) {
+        show(position + delta);
+      } else await (delta > 0 ? next : prev).apply(renderer, args);
+    });
+    turns = result.catch(() => {});
+    return result;
+  }
+  renderer.next = (...args) => turn(1, args);
+  renderer.prev = (...args) => turn(-1, args);
   renderer.getPageTurnKey = (delta = 0) => {
     if (frame && renderer.primaryIndex === page && panels[position + delta])
       return getPageTurnKey?.call(renderer) + '/' + (position + delta);
     return getPageTurnKey?.call(renderer, delta) ?? null;
   };
   return () => {
+    disposed = true;
     cancelAnimationFrame(pending);
     resize.disconnect();
     renderer.removeEventListener('relocate', relocate);
     leave();
+    discard();
     status.remove();
     renderer.next = next;
     renderer.prev = prev;
