@@ -9,8 +9,10 @@ ones that happened while it was down. The first time a PR is seen, its current
 reviews and comments are recorded without reporting them.
 
 Only PRs opened by the account it runs as are read; any other PR on the list
-is skipped unread. A commit by anyone else on a followed PR is reported, and
-each review or comment is tagged trusted (CodeRabbit's bot) or untrusted.
+is skipped unread, unless its entry has "pushed": true, for a contributor's PR
+this account pushed to. The triage loop never sets that. A commit by anyone
+else on a followed PR is reported, and each review or comment is tagged trusted
+(CodeRabbit's bot) or untrusted.
 """
 
 import json
@@ -77,14 +79,14 @@ def load(path, default):
         return default
 
 
-def check(repo, n, me, seen):
+def check(repo, n, me, seen, pushed=False):
     key = f"{repo}#{n}"
     s = seen.setdefault(key, {"ids": [], "done": []})
     first = not s.get("init")
     ids, done = set(s["ids"]), set(s["done"])
 
     pr = gh(f"repos/{repo}/pulls/{n}")
-    if pr["user"]["login"] != me:
+    if pr["user"]["login"] != me and not pushed:
         if "not-owner" not in done:
             done.add("not-owner")
             emit(f"SKIPPED_NOT_OWNER {key} by {pr['user']['login']}")
@@ -95,7 +97,8 @@ def check(repo, n, me, seen):
         author = (c.get("author") or {}).get("login") or c["commit"]["author"]["name"]
         if author != me and f"foreign:{c['sha']}" not in done:
             done.add(f"foreign:{c['sha']}")
-            emit(f"FOREIGN_COMMIT {key} {c['sha'][:9]} by {author}")
+            if not (first and pushed):
+                emit(f"FOREIGN_COMMIT {key} {c['sha'][:9]} by {author}")
     if pr["state"] != "open":
         if "closed" not in done:
             done.add("closed")
@@ -169,7 +172,7 @@ def main():
         for pr in load(WATCH, []):
             key = f"{pr['repo']}#{pr['number']}"
             try:
-                check(pr["repo"], pr["number"], me, seen)
+                check(pr["repo"], pr["number"], me, seen, pr.get("pushed", False))
                 errors.pop(key, None)
             except Exception as e:  # one failing PR must not stop the watch, but never stay silent
                 if time.time() - errors.get(key, 0) > 600:
