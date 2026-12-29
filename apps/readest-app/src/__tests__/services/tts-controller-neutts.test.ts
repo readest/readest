@@ -141,6 +141,66 @@ describe('on-device voices in the reader', () => {
     expect(controller.ttsClient.name).toBe('neutts');
   });
 
+  describe('while Edge has not answered', () => {
+    const openBook = (bookLang: string) => {
+      const controller = new TTSController(desktop, view, true);
+      const edge = controller.ttsEdgeClient;
+      let answer = () => {};
+      vi.mocked(edge.init).mockReturnValue(
+        new Promise((resolve) => {
+          answer = () => {
+            edge.initialized = true;
+            resolve(true);
+          };
+        }),
+      );
+      const voice = { id: 'en-US-AriaNeural', name: 'Aria', lang: 'en-US' };
+      vi.mocked(edge.getAllVoices).mockResolvedValue([voice]);
+      const ready = vi.fn();
+      const started = controller.init(bookLang).then(ready);
+      return { controller, answer: () => answer(), ready, started };
+    };
+
+    it('starts a remembered on-device voice, and lets Edge join later', async () => {
+      TTSUtils.setDefaultVoice('neutts', 'en', 'neutts:oscar');
+      const { controller, answer, ready } = openBook('en');
+      await vi.waitFor(() => expect(ready, 'waited for Edge').toHaveBeenCalled());
+      await controller.setLang('en');
+      expect(controller.ttsClient.name).toBe('neutts');
+
+      // The voice list is complete, so it waits.
+      const listed = vi.fn();
+      const list = controller.getVoices('en').then(listed);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(listed).not.toHaveBeenCalled();
+      answer();
+      await list;
+      expect(controller.ttsClient.name).toBe('neutts');
+      expect(controller.ttsEdgeClient.setPrimaryLang).toHaveBeenCalledWith('en');
+      await controller.setVoice('en-US-AriaNeural', 'en');
+      expect(controller.ttsClient.name).toBe('edge-tts');
+    });
+
+    it('waits when the text turns out to be in a language with another voice', async () => {
+      TTSUtils.setDefaultVoice('neutts', 'en', 'neutts:oscar');
+      const { controller, answer, ready } = openBook('en');
+      await vi.waitFor(() => expect(ready, 'waited for Edge').toHaveBeenCalled());
+      const chosen = controller.setLang('fr');
+      answer();
+      await chosen;
+      expect(controller.ttsClient.name).toBe('edge-tts');
+    });
+
+    it('waits for Edge when no on-device voice was chosen', async () => {
+      const { controller, answer, ready, started } = openBook('en');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(ready).not.toHaveBeenCalled();
+      answer();
+      await started;
+      expect(controller.ttsClient.name).toBe('edge-tts');
+    });
+  });
+
   it('frees the model when Read Aloud ends', async () => {
     await (await start(desktop)).shutdown();
     expect(engine.calls).toContain('neutts_unload');

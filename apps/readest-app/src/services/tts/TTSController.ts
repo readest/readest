@@ -473,6 +473,10 @@ export class TTSController extends EventTarget {
   ttsTargetLang: string = '';
   // The clients whose init succeeded, in priority order.
   #availableClients: TTSClient[] = [];
+  // Resolves once every engine has answered, or run out of time.
+  #enginesReady: Promise<void> = Promise.resolve();
+  // Whether init() went on with an on-device voice before that.
+  #startedOnDevice = false;
 
   options: TTSHighlightOptions = { style: 'highlight', color: 'gray' };
 
@@ -800,19 +804,49 @@ export class TTSController extends EventTarget {
     return range;
   }
 
-  async init() {
-    const availableClients: TTSClient[] = [];
-    this.#availableClients = availableClients;
+  // `lang`: the book's language, as far as known before its text is.
+  async init(lang = '') {
     const embeddedNarration = withinEngineTimeout(hasEmbeddedNarration(this.view?.book), false);
     const overlayFound = this.#findOverlayRecording(embeddedNarration, this.#useNarration);
+    const neuttsReady = this.#initNeuTTS();
+    this.#enginesReady = this.#initEngines(neuttsReady);
+    await neuttsReady;
+    this.#startedOnDevice = this.#readsOnDevice(lang);
+    if (this.#startedOnDevice) {
+      this.ttsClient = this.ttsNeuTTSClient!;
+    } else {
+      await this.#enginesReady;
+      this.ttsClient = this.#rememberedClient();
+    }
+
+    // A book that ships its own narration should be read by its narrator, not
+    // synthesized — that is the whole point of having the recording. The
+    // per-book `ttsUseNarration` opt-out (set when the reader picks a synthetic
+    // voice for this book) is what overrides it. Deliberately last, so it wins
+    // over the globally remembered preferred client.
+    this.#embeddedNarration = await embeddedNarration;
+    await overlayFound;
+    if (this.narrationAvailable) {
+      this.#attachNarrationSource(this.view.book);
+      if (this.useNarration && (await this.ttsMediaOverlayClient.init())) {
+        this.ttsClient = this.ttsMediaOverlayClient;
+      }
+    }
+  }
+
+  async #initNeuTTS() {
+    if (this.ttsNeuTTSClient && (await withinEngineTimeout(this.ttsNeuTTSClient.init(), false))) {
+      this.ttsNeuTTSVoices = await this.ttsNeuTTSClient.getAllVoices();
+    }
+  }
+
+  async #initEngines(neuttsReady: Promise<void>) {
+    const availableClients: TTSClient[] = [];
     // Started together: each can take seconds (Edge synthesizes a probe
-    // sentence, system TTS waits for its voices), and play waits on them all.
-    // Results are still taken in priority order.
+    // sentence, system TTS waits for its voices), and play waits on them all,
+    // but for an on-device voice. Results are still taken in priority order.
     const readestReady = withinEngineTimeout(this.ttsReadestClient.init(), false);
     const customReady = withinEngineTimeout(this.ttsCustomClient.init(), false);
-    const neuttsReady = this.ttsNeuTTSClient
-      ? withinEngineTimeout(this.ttsNeuTTSClient.init(), false)
-      : undefined;
     const edgeReady = withinEngineTimeout(this.ttsEdgeClient.init(), false);
     const nativeReady = this.ttsNativeClient
       ? withinEngineTimeout(this.ttsNativeClient.init(), false)
@@ -837,19 +871,9 @@ export class TTSController extends EventTarget {
     if (customOk) {
       availableClients.push(this.ttsCustomClient);
     }
-    if (this.ttsNeuTTSClient && (await neuttsReady)) {
-      this.ttsNeuTTSVoices = await this.ttsNeuTTSClient.getAllVoices();
-      if (this.ttsNeuTTSVoices.length > 0) availableClients.push(this.ttsNeuTTSClient);
-    }
-    this.ttsClient = availableClients[0] || this.ttsWebClient;
-    const preferredClientName = TTSUtils.getPreferredClient();
-    if (preferredClientName) {
-      const preferredClient = availableClients.find(
-        (client) => client.name === preferredClientName,
-      );
-      if (preferredClient) {
-        this.ttsClient = preferredClient;
-      }
+    await neuttsReady;
+    if (this.ttsNeuTTSClient && this.ttsNeuTTSVoices.length > 0) {
+      availableClients.push(this.ttsNeuTTSClient);
     }
     // An engine whose init failed or timed out has no voices to list.
     [this.ttsWebVoices, this.ttsEdgeVoices, this.ttsReadestVoices, this.ttsCustomVoices] =
@@ -859,20 +883,36 @@ export class TTSController extends EventTarget {
         readestOk ? withinEngineTimeout(this.ttsReadestClient.getAllVoices(), []) : [],
         customOk ? this.ttsCustomClient.getAllVoices() : [],
       ]);
+    this.#availableClients = availableClients;
+    // Reading may have begun without them.
+    if (this.ttsLang) this.setPrimaryLang(this.ttsLang);
+  }
 
-    // A book that ships its own narration should be read by its narrator, not
-    // synthesized — that is the whole point of having the recording. The
-    // per-book `ttsUseNarration` opt-out (set when the reader picks a synthetic
-    // voice for this book) is what overrides it. Deliberately last, so it wins
-    // over the globally remembered preferred client.
-    this.#embeddedNarration = await embeddedNarration;
-    await overlayFound;
-    if (this.narrationAvailable) {
-      this.#attachNarrationSource(this.view.book);
-      if (this.useNarration && (await this.ttsMediaOverlayClient.init())) {
-        this.ttsClient = this.ttsMediaOverlayClient;
-      }
-    }
+  #rememberedClient(): TTSClient {
+    const remembered = TTSUtils.getPreferredClient();
+    return (
+      this.#availableClients.find((client) => client.name === remembered) ||
+      this.#availableClients[0] ||
+      this.ttsWebClient
+    );
+  }
+
+  // Whether an on-device voice is the one remembered for the language.
+  #readsOnDevice(lang: string): boolean {
+    return (
+      !!this.ttsNeuTTSClient &&
+      TTSUtils.getPreferredClient(lang) === this.ttsNeuTTSClient.name &&
+      this.#speaks(this.ttsNeuTTSVoices, lang)
+    );
+  }
+
+  #speaks(voices: TTSVoice[], lang: string): boolean {
+    const code = speechLangCode(lang);
+    return voices.some(
+      (voice) =>
+        !voice.disabled &&
+        (voice.lang === MULTILINGUAL_LANG || (!!code && speechLangCode(voice.lang) === code)),
+    );
   }
 
   async #findOverlayRecording(
@@ -3424,6 +3464,12 @@ export class TTSController extends EventTarget {
   async setLang(lang: string) {
     this.ttsLang = lang;
     if (this.#ttsDoc) this.#setPDFTextLang(this.#ttsDoc);
+    // The text is in a language another voice reads: choose as init() would have.
+    if (this.#startedOnDevice && !this.#readsOnDevice(lang)) {
+      await this.#enginesReady;
+      if (!this.narrationActive) this.ttsClient = this.#rememberedClient();
+    }
+    this.#startedOnDevice = false;
     // The engine chosen for this language (its default voice) wins over the
     // global one; the book's own narration wins over both.
     const preferred = TTSUtils.getPreferredClientForLang(lang);
@@ -3434,18 +3480,10 @@ export class TTSController extends EventTarget {
     // choice stays remembered for books it can read.
     // On-device voices likewise, and custom services unless a voice of theirs
     // reads any language.
-    const speaks = (voices: TTSVoice[]) => {
-      const code = speechLangCode(lang);
-      return voices.some(
-        (voice) =>
-          !voice.disabled &&
-          (voice.lang === MULTILINGUAL_LANG || (!!code && speechLangCode(voice.lang) === code)),
-      );
-    };
     if (
-      (this.ttsClient === this.ttsReadestClient && !speaks(this.ttsReadestVoices)) ||
-      (this.ttsClient === this.ttsCustomClient && !speaks(this.ttsCustomVoices)) ||
-      (this.ttsClient === this.ttsNeuTTSClient && !speaks(this.ttsNeuTTSVoices))
+      (this.ttsClient === this.ttsReadestClient && !this.#speaks(this.ttsReadestVoices, lang)) ||
+      (this.ttsClient === this.ttsCustomClient && !this.#speaks(this.ttsCustomVoices, lang)) ||
+      (this.ttsClient === this.ttsNeuTTSClient && !this.#speaks(this.ttsNeuTTSVoices, lang))
     ) {
       this.ttsClient = this.ttsEdgeClient.initialized ? this.ttsEdgeClient : this.ttsWebClient;
     }
@@ -3475,6 +3513,7 @@ export class TTSController extends EventTarget {
   }
 
   async getVoices(lang: string) {
+    await this.#enginesReady;
     const ttsWebVoices = await this.ttsWebClient.getVoices(lang);
     const ttsEdgeVoices = await this.ttsEdgeClient.getVoices(lang);
     const ttsNativeVoices = (await this.ttsNativeClient?.getVoices(lang)) ?? [];

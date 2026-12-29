@@ -83,6 +83,10 @@ describe('MCPForm', () => {
     h.ask.mockResolvedValueOnce(false);
     fireEvent.click(await screen.findByRole('button', { name }));
     await waitFor(() => expect(h.ask).toHaveBeenCalledTimes(1));
+    // The apps answer with Yes and No, so the text has to ask which change to make.
+    expect(h.ask).toHaveBeenCalledWith(
+      `${name} the key? Apps that use the current key will lose access.`,
+    );
     expect(methods()).toEqual(['GET']);
 
     answer(method === 'POST' ? { key: KEY, created_at: MADE } : { created_at: null });
