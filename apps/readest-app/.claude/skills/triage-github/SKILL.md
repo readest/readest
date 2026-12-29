@@ -159,9 +159,11 @@ draft) and each foliate-js PR it depends on (all of them by `$OWNER`):
    These replies and pushes are part of the open PR's review, so they need
    no card. Wait for CodeRabbit's re-review after each push.
 4. **Ready** means: every check on the current head is green, CodeRabbit
-   has finished on that head, and no trusted thread is unanswered. Report
+   has finished on that head, no trusted thread is unanswered, and the PR has
+   no conflict with its base. On a conflict, merge the base into the branch in
+   the PR's worktree, resolve it, re-run the change's tests and push. Report
    each open PR's state in the tick report (green / red with the cause /
-   waiting on review / waiting on a dependency).
+   conflict / waiting on review / waiting on a dependency).
 5. **Merge card.** When a PR is ready and nothing it depends on is still
    open, write a `pending` card with doc id `pr-<N>` (`foliate-js-<N>` for
    foliate-js), `kind: "pr"`, `repo`, `verdict: "merge"`,
@@ -199,6 +201,7 @@ what it reported in `watch-seen.json`.
   `CODERABBIT_DONE`, `REVIEW`, `REVIEW_COMMENT`, `COMMENT` (each tagged
   `trusted` for CodeRabbit, `untrusted` for anyone else; the owner's own
   are not reported), `FOREIGN_COMMIT` (a commit not by the owner),
+  `CONFLICT <pr> head=<sha>` (with the base branch),
   `CLOSED <pr> merged=true|false`, and `WATCH_ERROR` (a failed read: look
   into it, never treat it as quiet). Handle each by running the steps above
   for that PR only. A red CI or a new review is worth a push notification
