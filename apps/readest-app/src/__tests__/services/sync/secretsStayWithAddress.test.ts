@@ -251,6 +251,17 @@ describe.each([
     expect(first.has()).toEqual({ baseUrl: HOME, ...SECRETS });
   });
 
+  it('come back with an address whose change was never sent', async () => {
+    const own = device('own', 'synced');
+    await own.add(SECRETS);
+    await own.pull();
+    const unchanged = server;
+    await own.edit({ baseUrl: OTHER, ...NEW_SECRETS });
+    server = unchanged;
+    await own.pull();
+    expect(own.has()).toEqual({ baseUrl: HOME, ...SECRETS });
+  });
+
   it('leaves new headers alone that replace cleared ones at another address', async () => {
     const second = device('second', 'locked');
     await device('first', 'synced').add(SECRETS);

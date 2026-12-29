@@ -115,6 +115,11 @@ vi.mock('@/utils/misc', () => ({
 }));
 
 import { useReplicaPull, __resetReplicaPullForTests } from '@/hooks/useReplicaPull';
+import { hlcPack } from '@/libs/crdt';
+import { cryptoSession } from '@/libs/crypto/session';
+import { useSettingsStore } from '@/store/settingsStore';
+import type { Hlc } from '@/types/replica';
+import type { SystemSettings } from '@/types/settings';
 
 const fakeService = { createDir: vi.fn(), name: 'fake' };
 
@@ -182,6 +187,57 @@ describe('useReplicaPull', () => {
     expect(manager.pullMany).toHaveBeenCalledOnce();
     expect(applyBookshelvesSpy).toHaveBeenCalledWith(envValue.envConfig, rows);
     expect(manager.pull).not.toHaveBeenCalled();
+  });
+
+  test('keeps a KOSync password changed here since the synced one was seen', async () => {
+    const actual = await vi.importActual<typeof import('@/services/sync/replicaPullAndApply')>(
+      '@/services/sync/replicaPullAndApply',
+    );
+    vi.spyOn(cryptoSession, 'isUnlocked').mockReturnValue(true);
+    vi.spyOn(cryptoSession, 'decryptField').mockResolvedValue('old');
+    localStorage.setItem(
+      'readest_settings_last_seen_cipher_v1',
+      JSON.stringify({ 'kosync.password': 'SEEN' }),
+    );
+    const settings = {
+      kosync: { username: 'me', password: 'changed while locked' },
+      syncCategories: { credentials: true },
+    } as unknown as SystemSettings;
+    useSettingsStore.setState({ settings, saveSettings: vi.fn(async () => {}) });
+    getReplicaSyncSpy.mockReturnValue({ manager: makeManagerMock() });
+    renderHook(() => useReplicaPull({ kinds: ['settings'], delayMs: 100 }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    const deps = pullSpy.mock.calls[0]![0] as Parameters<typeof actual.replicaPullAndApply>[0];
+    const stamp = hlcPack(1, 0, 'other') as Hlc;
+    const password = { c: 'SEEN', i: 'iv', s: 'salt', alg: 'AES-GCM', h: 'hash' };
+
+    await actual.replicaPullAndApply({
+      ...deps,
+      isAuthenticated: undefined,
+      pull: async () => [
+        {
+          user_id: 'u1',
+          kind: 'settings',
+          replica_id: 'singleton',
+          fields_jsonb: {
+            'kosync.username': { v: 'me', t: stamp, s: 'other' },
+            'kosync.password': { v: password, t: stamp, s: 'other' },
+          },
+          manifest_jsonb: null,
+          deleted_at_ts: null,
+          reincarnation: null,
+          updated_at_ts: stamp,
+          schema_version: 1,
+        },
+      ],
+    });
+
+    expect(cryptoSession.decryptField).toHaveBeenCalled();
+    expect(useSettingsStore.getState().settings.kosync.password).toBe('changed while locked');
+    vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   test('does not pull before delayMs elapses', () => {
