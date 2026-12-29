@@ -25,6 +25,7 @@ export default function JumpReturn({
   const _ = useTranslation();
   const view = useReaderStore((s) => s.getView(bookKey));
   const viewState = useReaderStore((s) => s.viewStates[bookKey]);
+  const isToolbarShown = useReaderStore((s) => s.hoveredBookKey === bookKey);
   // An open phone toolbar panel rises over the spot this control takes; the
   // progress panel has its own Go Back and Go Forward.
   const panelOpen = useReaderStore((s) => s.hoveredBookKey === bookKey && !!s.bottomBarTab);
@@ -89,7 +90,10 @@ export default function JumpReturn({
         right: gridInsets.right,
         bottom:
           gridInsets.bottom / 4 +
-          getFloatingRowOffset(viewState?.viewSettings, viewState?.ttsEnabled),
+          getFloatingRowOffset(viewState?.viewSettings, {
+            ttsEnabled: viewState?.ttsEnabled,
+            barVisible: isToolbarShown,
+          }),
       }}
     >
       <div className='bg-base-200 eink-bordered pointer-events-auto flex min-w-0 items-center rounded-full pe-2 shadow-lg'>

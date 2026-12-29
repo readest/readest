@@ -29,7 +29,7 @@ const { reader, view, progress, handwriting } = vi.hoisted(() => {
     reader: {
       hoveredBookKey: 'other-book' as string | null,
       setHoveredBookKey: noop,
-      viewStates: { book: {} },
+      viewStates: { book: {} } as { book: object },
       getView: () => view,
       getViewState: () => null,
       getProgress: () => null,
@@ -271,5 +271,31 @@ describe("a book under another book's toolbar", () => {
   it.each(Object.keys(controls))('keeps %s under it', (name) => {
     handwriting.selection = name.endsWith('selected ink') ? selection : null;
     expect(hit(controls[name]!, true)).toEqual(['toolbar', 'the control']);
+  });
+});
+
+// The player rides above the toolbar, where the jump back and whole page buttons rest.
+describe("a book's own toolbar with Read Aloud on", () => {
+  afterEach(() => {
+    reader.hoveredBookKey = 'other-book';
+    reader.viewStates = { book: {} };
+  });
+
+  it.each(['the jump back button', 'the whole page button'])('keeps %s off the player', (name) => {
+    reader.hoveredBookKey = 'book';
+    reader.viewStates = { book: { ttsEnabled: true, viewSettings: reader.getViewSettings() } };
+    const { container } = render(
+      <div className='relative' style={CELL}>
+        <div data-testid='player'>{controls['the Read Aloud player']![0]}</div>
+        <div data-testid='control'>{controls[name]![0]}</div>
+      </div>,
+    );
+    act(() => {
+      view.dispatchEvent(new CustomEvent('reader-jump', { detail: { from: 'One', to: 'Two' } }));
+    });
+    for (const animation of container.getAnimations({ subtree: true })) animation.finish();
+    const edges = (id: string) =>
+      container.querySelector(`[data-testid=${id}] > div > *`)!.getBoundingClientRect();
+    expect(edges('control').bottom).toBeLessThanOrEqual(edges('player').top);
   });
 });

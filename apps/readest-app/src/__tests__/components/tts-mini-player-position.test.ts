@@ -167,8 +167,19 @@ describe('getFloatingRowOffset', () => {
   const footer = DEFAULT_BOOK_LAYOUT.marginBottomPx;
 
   it('clears the footer, and the minimal player only while it shows', () => {
-    expect(getFloatingRowOffset(settings({ showFooter: false }))).toBe(56);
-    expect(getFloatingRowOffset(minimal)).toBe(footer + 56);
-    expect(getFloatingRowOffset(minimal, true)).toBe(footer + TTS_MINI_PLAYER_HEIGHT + 56);
+    expect(getFloatingRowOffset(settings({ showFooter: false }), {})).toBe(56);
+    expect(getFloatingRowOffset(minimal, {})).toBe(footer + 56);
+    expect(getFloatingRowOffset(minimal, { ttsEnabled: true })).toBe(
+      footer + TTS_MINI_PLAYER_HEIGHT + 56,
+    );
+  });
+
+  it('clears the full player only while the bottom bar raises it', () => {
+    const full = settings({ ttsPlayerStyle: 'full' });
+    expect(getFloatingRowOffset(full, { ttsEnabled: true })).toBe(footer + 56);
+    expect(getFloatingRowOffset(full, { barVisible: true })).toBe(footer + 56);
+    expect(getFloatingRowOffset(full, { ttsEnabled: true, barVisible: true })).toBe(
+      72 + TTS_MINI_PLAYER_HEIGHT + 8,
+    );
   });
 });

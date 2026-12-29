@@ -17,6 +17,7 @@ export default function WholePageButton({
   const _ = useTranslation();
   const view = useReaderStore((s) => s.getView(bookKey));
   const viewState = useReaderStore((s) => s.viewStates[bookKey]);
+  const isToolbarShown = useReaderStore((s) => s.hoveredBookKey === bookKey);
   // An open phone toolbar panel rises over this spot.
   const panelOpen = useReaderStore((s) => s.hoveredBookKey === bookKey && !!s.bottomBarTab);
   const isPanelShown = usePanelShown(view?.renderer);
@@ -31,7 +32,10 @@ export default function WholePageButton({
         right: gridInsets.right,
         bottom:
           gridInsets.bottom / 4 +
-          getFloatingRowOffset(viewState?.viewSettings, viewState?.ttsEnabled),
+          getFloatingRowOffset(viewState?.viewSettings, {
+            ttsEnabled: viewState?.ttsEnabled,
+            barVisible: isToolbarShown,
+          }),
       }}
     >
       <button

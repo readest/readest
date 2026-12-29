@@ -69,14 +69,17 @@ export const getTTSMiniPlayerClearance = (
 
 /**
  * Bottom offset (px), excluding the safe-area inset, of the row JumpReturn and
- * WholePageButton share. It clears the footer or the 'minimal' card, and the
- * 52px at the bottom that bring up the desktop footer bar.
+ * WholePageButton share. It clears the footer or the 'minimal' card, the 52px
+ * at the bottom that bring up the desktop footer bar, and either card while it
+ * rides above the bottom bar.
  */
 export const getFloatingRowOffset = (
   viewSettings: ViewSettings | null | undefined,
-  ttsEnabled = false,
+  { ttsEnabled = false, barVisible = false },
 ): number => {
-  const footer = viewSettings && footerAtBottom(viewSettings) ? viewSettings.marginBottomPx : 0;
-  const player = viewSettings && ttsEnabled ? getTTSMiniPlayerClearance(viewSettings, 0) : 0;
-  return Math.max(footer, player) + 56;
+  if (!viewSettings) return 56;
+  const footer = footerAtBottom(viewSettings) ? viewSettings.marginBottomPx : 0;
+  const player = ttsEnabled ? getTTSMiniPlayerClearance(viewSettings, 0) : 0;
+  const raised = ttsEnabled && barVisible ? ABOVE_MOBILE_BAR + TTS_MINI_PLAYER_HEIGHT : 0;
+  return Math.max(footer + 56, player + 56, raised + PANEL_GAP);
 };
