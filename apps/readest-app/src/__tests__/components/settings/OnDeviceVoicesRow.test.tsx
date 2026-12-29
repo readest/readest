@@ -35,7 +35,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   },
 }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (value: string) => value }));
-const platform = vi.hoisted(() => ({ isDesktopApp: true }));
+const platform = vi.hoisted(() => ({ isDesktopApp: true, isMobileApp: false }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: platform }) }));
 
 import OnDeviceVoicesRow from '@/components/settings/OnDeviceVoicesRow';
@@ -49,7 +49,7 @@ beforeEach(() => {
   engine.status = { supported: true, installed: false, size: 89_611_317 };
   engine.inUse = false;
   engine.calls = [];
-  platform.isDesktopApp = true;
+  Object.assign(platform, { isDesktopApp: true, isMobileApp: false });
   useOnDeviceVoicesStore.setState({ status: null, progress: null });
   toast.mockClear();
   eventDispatcher.on('toast', toast);
@@ -68,6 +68,12 @@ describe('OnDeviceVoicesRow', () => {
     platform.isDesktopApp = false;
     render(<OnDeviceVoicesRow />);
     expect(commands()).toEqual(['neutts_status']);
+  });
+
+  it('is there on a phone whose app has the engine', async () => {
+    Object.assign(platform, { isDesktopApp: false, isMobileApp: true });
+    render(<OnDeviceVoicesRow />);
+    expect(await screen.findByText('Download')).toBeTruthy();
   });
 
   it('downloads only when asked, says how far it is, then offers to delete', async () => {

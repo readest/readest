@@ -275,6 +275,7 @@ jobs:
           pnpm tauri android init
           pnpm tauri icon ../../data/icons/readest-book.png
           git checkout .
+          scripts/fetch-neutts-android.sh
           # Patch the nightly version AFTER checkout so the stamp survives.
           node -e "const f='package.json';const j=require('./'+f);j.version='${version}';require('fs').writeFileSync(f, JSON.stringify(j,null,2)+'\n')"
 

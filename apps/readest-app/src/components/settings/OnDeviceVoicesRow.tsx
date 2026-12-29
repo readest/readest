@@ -2,24 +2,25 @@ import React, { useEffect } from 'react';
 import { RiDeleteBin7Line } from 'react-icons/ri';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
+import { canHaveNeuTTS } from '@/services/tts/providers/neutts';
 import { useOnDeviceVoicesStore } from '@/store/onDeviceVoicesStore';
 import { formatBytes } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
 import { SettingsRow } from './primitives';
 
-// Downloads and deletes the voices that run on this computer. Not shown where
+// Downloads and deletes the voices that run on this device. Not shown where
 // there is no engine for it.
 const OnDeviceVoicesRow: React.FC = () => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const { status, progress, refresh, download, cancelDownload, remove } = useOnDeviceVoicesStore();
-  const isDesktop = !!appService?.isDesktopApp;
+  const canHaveVoices = canHaveNeuTTS(appService);
 
   useEffect(() => {
-    if (isDesktop) void refresh();
-  }, [isDesktop, refresh]);
+    if (canHaveVoices) void refresh();
+  }, [canHaveVoices, refresh]);
 
-  if (!isDesktop || !status?.supported) return null;
+  if (!canHaveVoices || !status?.supported) return null;
 
   const handleDownload = async () => {
     try {

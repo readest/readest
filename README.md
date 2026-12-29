@@ -262,7 +262,7 @@ The following libraries and frameworks are used in this software:
 - [react](https://github.com/facebook/react), which is MIT licensed.
 - [tauri](https://github.com/tauri-apps/tauri), which is MIT licensed.
 
-The On-Device Voices of the desktop apps are [NeuTTS](https://github.com/neuphonic/neutts) by Neuphonic, licensed under the [NeuTTS Open License 1.1](https://cdn.readest.com/neutts/2.0.1/LICENSE). They are neither in this repository nor in the app: Readest downloads them only when the reader asks for them, together with their license, the [notices of the libraries in the engine](https://cdn.readest.com/neutts/2.0.1/THIRD_PARTY_NOTICES.md) and the credits of the voice recordings.
+The On-Device Voices of the desktop and Android apps are [NeuTTS](https://github.com/neuphonic/neutts) by Neuphonic, licensed under the [NeuTTS Open License 1.1](https://cdn.readest.com/neutts/2.0.1/LICENSE). They aren't in this repository, and Readest downloads them only when the reader asks for them, together with their license, the [notices of the libraries in the engine](https://cdn.readest.com/neutts/2.0.1/THIRD_PARTY_NOTICES.md) and the credits of the voice recordings. Only on Android is their engine part of the app, with the same license and notices, in the builds that ran `scripts/fetch-neutts-android.sh`. A build without it doesn't offer these voices.
 
 The following fonts are utilized in this software, either bundled within the application or provided through web fonts:
 

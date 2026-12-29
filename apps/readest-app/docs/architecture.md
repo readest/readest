@@ -455,10 +455,12 @@ Four Read Aloud backends behind one interface (`src/services/tts`):
 
 Synthesized voices other than the system's share `BufferedTTSClient`, one
 `SpeechProvider` per engine (`tts/providers`). `NeuTTSProvider` is the one that
-runs on the computer itself, in the desktop apps: `src-tauri/src/neutts.rs`
-downloads the model and Neuphonic's prebuilt engine from the CDN
-(`scripts/build-neutts-packages.sh` packages them) and loads the engine at run
-time, only when its hash is the pinned one.
+runs on the device itself, in the desktop and Android apps:
+`src-tauri/src/neutts.rs` downloads the model and Neuphonic's prebuilt engine
+from the CDN (`scripts/build-neutts-packages.sh` packages them) and loads the
+engine at run time, only when its hash is the pinned one. On Android the engine
+can't be downloaded: `scripts/fetch-neutts-android.sh` puts it into a build, and
+a build without it, as for F-Droid, does not offer the voices.
 
 `TTSCapabilities` (`wordBoundaries`, `mediaClock`, `gapControl`,
 `liveRateChange`, `continuousTimeline`, `textHighlight`) is how the controller

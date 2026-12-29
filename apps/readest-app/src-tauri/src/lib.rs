@@ -60,7 +60,6 @@ mod localsend;
 mod macos;
 mod media_proxy;
 mod mobi_parser;
-#[cfg(desktop)]
 mod neutts;
 mod nightly_update;
 mod parser_common;
@@ -774,15 +773,10 @@ pub fn run() {
             nightly_update::verify_update_signature,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             nightly_update::install_nightly_update,
-            #[cfg(desktop)]
             neutts::neutts_status,
-            #[cfg(desktop)]
             neutts::neutts_install,
-            #[cfg(desktop)]
             neutts::neutts_uninstall,
-            #[cfg(desktop)]
             neutts::neutts_synthesize,
-            #[cfg(desktop)]
             neutts::neutts_unload,
         ])
         .plugin(tauri_plugin_fs::init())

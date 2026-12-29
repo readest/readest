@@ -1,10 +1,14 @@
 //! NeuTTS Mini 1 (https://github.com/neuphonic/neutts): Read Aloud voices that
-//! run on this computer.
+//! run on this device.
 //!
 //! The model and Neuphonic's prebuilt engine aren't part of the app: the reader
 //! downloads them from Readest's CDN (scripts/build-neutts-packages.sh puts
 //! them there) into `<app local data>/neutts`. The engine is loaded at run time
 //! and only when it is, byte for byte, the one pinned here.
+//!
+//! The stores don't let a phone's app download code. There the engine is part of
+//! the app, in the builds that ran scripts/fetch-neutts-android.sh, and only the
+//! rest is downloaded. A build without it doesn't offer the voices.
 
 use std::collections::HashMap;
 use std::env::consts::ARCH;
@@ -51,12 +55,32 @@ const MODEL: [Asset; 2] = [
     },
 ];
 
-/// The engine for one kind of computer: a zip with its library, the text data
-/// it reads and the voices.
+/// The engine for one kind of device: a zip with its library, the text data it
+/// reads and the voices.
 struct Engine {
     package: Asset,
     library: &'static str,
-    library_sha256: &'static str,
+    /// None where the library isn't in the package but in the app.
+    library_sha256: Option<&'static str>,
+}
+
+impl Engine {
+    fn library_path(&self, dir: &Path) -> Result<PathBuf, String> {
+        let Some(sha256) = self.library_sha256 else {
+            // By its name alone, the system looks for it in the app.
+            return Ok(self.library.into());
+        };
+        let path = dir.join(self.library);
+        if !has_sha256(&path, sha256) {
+            return Err("the NeuTTS engine is missing or damaged".into());
+        }
+        Ok(path)
+    }
+
+    /// False in an app built without the library it should have.
+    fn is_there(&self) -> bool {
+        self.library_sha256.is_some() || Api::load(Path::new(""), self).is_ok()
+    }
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -67,7 +91,7 @@ const ENGINE: Option<Engine> = Some(Engine {
         sha256: "90209f52d9d1008e6eb308946ac9467078a080cf332200fd7093553fe9c69534",
     },
     library: "libneutts.so",
-    library_sha256: "77d0268cf751a00cf4612d51ce73e49caa051aae1966e59ebb1c1919602628a9",
+    library_sha256: Some("77d0268cf751a00cf4612d51ce73e49caa051aae1966e59ebb1c1919602628a9"),
 });
 #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
 const ENGINE: Option<Engine> = Some(Engine {
@@ -77,7 +101,7 @@ const ENGINE: Option<Engine> = Some(Engine {
         sha256: "d42a17e0a1fc3a52b8ca73a094d92748f2135a6365b709b90e54f7e1a871d8d6",
     },
     library: "libneutts.so",
-    library_sha256: "8d4df9ff200fb84d7482dba89400afd357f92ae13c08f66d99aa6caa479883c9",
+    library_sha256: Some("8d4df9ff200fb84d7482dba89400afd357f92ae13c08f66d99aa6caa479883c9"),
 });
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 const ENGINE: Option<Engine> = Some(Engine {
@@ -87,7 +111,7 @@ const ENGINE: Option<Engine> = Some(Engine {
         sha256: "4ede200cca1a03d1b38cbe0e1ddfd28f2f142b9dfcf014f39cda4bae0f0e2954",
     },
     library: "neutts.dll",
-    library_sha256: "33a324e76351ba5c9cb02845c2e643258ffbb0b50cb2caed4291dc997ed0d7bd",
+    library_sha256: Some("33a324e76351ba5c9cb02845c2e643258ffbb0b50cb2caed4291dc997ed0d7bd"),
 });
 // Signed by Readest (see scripts/build-neutts-packages.sh).
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -98,7 +122,7 @@ const ENGINE: Option<Engine> = Some(Engine {
         sha256: "81ab2c2e818eb6ddfb4b11d2e92128ffc2e82ad10c5f24a72de54495264c8db6",
     },
     library: "libneutts.dylib",
-    library_sha256: "0055e52f1514733debfec22691b589c65f88e2caa4c418fda27c8032637a1dc1",
+    library_sha256: Some("0055e52f1514733debfec22691b589c65f88e2caa4c418fda27c8032637a1dc1"),
 });
 // Neuphonic has none for Intel Macs: built from their source, and signed.
 #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
@@ -109,10 +133,22 @@ const ENGINE: Option<Engine> = Some(Engine {
         sha256: "f6e287bb6cc73dacbf6d99d22afc6011db4d53ad320d316432521d555d33f0d8",
     },
     library: "libneutts.dylib",
-    library_sha256: "60bff5625f79a14493376039c219678b9654bc1277f75c4c0637938a81996de2",
+    library_sha256: Some("60bff5625f79a14493376039c219678b9654bc1277f75c4c0637938a81996de2"),
+});
+// The library, compiled from Neuphonic's source, is part of the app.
+#[cfg(target_os = "android")]
+const ENGINE: Option<Engine> = Some(Engine {
+    package: Asset {
+        name: "data.zip",
+        size: 6_763_863,
+        sha256: "4125f60d3e3d8cfad7a75fce5263736b9ce18ec798588e59e99dbe83f7f6d286",
+    },
+    library: "libneutts.so",
+    library_sha256: None,
 });
 /// There is no engine for the others.
 #[cfg(not(any(
+    target_os = "android",
     all(target_os = "linux", target_arch = "x86_64"),
     all(target_os = "linux", target_arch = "aarch64"),
     all(target_os = "windows", target_arch = "x86_64"),
@@ -142,11 +178,14 @@ fn engine() -> Option<Engine> {
 /// None in the Mac App Store's app, the sandboxed one: Apple doesn't let it
 /// download code.
 fn engine_for(sandboxed: bool) -> Option<Engine> {
-    ENGINE.filter(|_| cpu_can_run() && !sandboxed)
+    ENGINE.filter(|engine| cpu_can_run() && !sandboxed && engine.is_there())
 }
 
 fn neutts_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     let data = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    // What Android doesn't back up: a backup may take 25 MB at most.
+    #[cfg(target_os = "android")]
+    let data = data.join("no_backup");
     Ok(data.join("neutts"))
 }
 
@@ -174,7 +213,7 @@ fn has_sha256(path: &Path, sha256: &str) -> bool {
 
 #[derive(Serialize)]
 pub struct NeuTTSStatus {
-    /// Whether there is an engine for this computer.
+    /// Whether there is an engine for this device.
     supported: bool,
     installed: bool,
     /// Bytes to download.
@@ -207,7 +246,7 @@ pub async fn neutts_install<R: Runtime>(
     id: u32,
     on_progress: Channel<u64>,
 ) -> Result<(), String> {
-    let engine = engine().ok_or("no NeuTTS engine for this computer")?;
+    let engine = engine().ok_or("no NeuTTS engine for this device")?;
     let dir = neutts_dir(&app)?;
     let install = async { Ok(install(CDN, &dir, &engine, |p| drop(on_progress.send(p))).await) };
     crate::transfer_file::cancellable(id, install)
@@ -406,10 +445,7 @@ impl Api {
         if let Some(api) = API.get() {
             return Ok(api);
         }
-        let path = dir.join(engine.library);
-        if !has_sha256(&path, engine.library_sha256) {
-            return Err("the NeuTTS engine is missing or damaged".into());
-        }
+        let path = engine.library_path(dir)?;
         // SAFETY: the file is the pinned build, whose functions have the
         // signatures above (runtime/include/neutts.h at v2.0.1).
         let api = unsafe {
@@ -784,7 +820,7 @@ pub async fn neutts_synthesize<R: Runtime>(
     voice: String,
     text: String,
 ) -> Result<Response, String> {
-    let engine = engine().ok_or("no NeuTTS engine for this computer")?;
+    let engine = engine().ok_or("no NeuTTS engine for this device")?;
     let dir = neutts_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut speaker = speaker();
@@ -1091,6 +1127,20 @@ mod tests {
         let dir = temp_dir();
         fs::write(dir.join(INSTALLED), installed_for("another")).unwrap();
         assert!(!is_installed(&dir), "took another processor's engine");
+    }
+
+    #[test]
+    fn an_app_built_without_its_engine_has_none() {
+        let engine = Engine {
+            package: Asset {
+                name: "data.zip",
+                size: 0,
+                sha256: "",
+            },
+            library: "libneutts-left-out.so",
+            library_sha256: None,
+        };
+        assert!(!engine.is_there(), "offers voices that can't read");
     }
 
     #[test]

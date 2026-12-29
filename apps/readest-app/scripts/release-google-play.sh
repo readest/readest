@@ -56,6 +56,9 @@ if ((LATEST_CODE >= VERSION_CODE)); then
 fi
 echo "🔢 versionCode $VERSION_CODE for $VERSION (highest on Google Play: $LATEST_CODE)"
 
+# The on-device voices: their engine can't be downloaded later (see below).
+scripts/fetch-neutts-android.sh
+
 echo "🚀 Running: pnpm tauri android build (googleplay flavor)"
 # Play forbids downloading native code, so its build doesn't list the WebViews.
 ORG_GRADLE_PROJECT_storeFlavor=googleplay pnpm tauri android build \

@@ -49,7 +49,7 @@ import { BufferedTTSClient } from './BufferedTTSClient';
 import { createBookTTSCacheStore } from './providers/bookCacheStore';
 import { CachingProvider, type SectionMark } from './providers/cache';
 import { ReadestVoiceProvider } from './providers/readest';
-import { createNeuTTSReadingProvider } from './providers/neutts';
+import { canHaveNeuTTS, createNeuTTSReadingProvider } from './providers/neutts';
 import { OpenAICompatibleSpeechProvider } from './providers/openaiCompatible';
 import type { CustomTTSService } from '@/types/customTTS';
 import { getSignedInToken, isCustomTTSAllowed } from '@/utils/access';
@@ -459,7 +459,7 @@ export class TTSController extends EventTarget {
   // Supplied by the reader (setCustomTTSServices) so the controller stays free
   // of store imports.
   #customTTSServices: () => CustomTTSService[] = () => [];
-  // Voices that run on this computer, once downloaded (desktop): likewise only
+  // Voices that run on this device, once downloaded: likewise only
   // chosen by picking one of them.
   ttsNeuTTSClient: BufferedTTSClient | null = null;
   ttsNativeClient: TTSClient | null = null;
@@ -511,7 +511,7 @@ export class TTSController extends EventTarget {
       this,
       appService,
     );
-    if (appService?.isDesktopApp) {
+    if (canHaveNeuTTS(appService)) {
       this.ttsNeuTTSClient = new BufferedTTSClient(createNeuTTSReadingProvider(), this, appService);
     }
     // Android TextToSpeech, iOS AVSpeechSynthesizer, or Linux speech-dispatcher.

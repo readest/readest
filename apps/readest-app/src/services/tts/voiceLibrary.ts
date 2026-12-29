@@ -1,7 +1,7 @@
 import type { AppService } from '@/types/system';
 import type { CustomTTSService } from '@/types/customTTS';
 import { EdgeSpeechProvider } from './providers/edge';
-import { NEUTTS_PROVIDER_ID, NeuTTSProvider } from './providers/neutts';
+import { canHaveNeuTTS, NEUTTS_PROVIDER_ID, NeuTTSProvider } from './providers/neutts';
 import {
   CUSTOM_TTS_PROVIDER_ID,
   OpenAICompatibleSpeechProvider,
@@ -62,7 +62,7 @@ export const loadVoiceLibrary = async ({
     getVoices: async (lang) => {
       // Asked each time: they can be downloaded or deleted meanwhile. Edge has
       // voices for all of their languages.
-      const neuttsVoices = appService?.isDesktopApp
+      const neuttsVoices = canHaveNeuTTS(appService)
         ? await neutts.getAllVoices().catch(() => [] as TTSVoice[])
         : [];
       return [
