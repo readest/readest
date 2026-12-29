@@ -60,8 +60,6 @@ pnpm test:browser
 - **Browser:** Chromium (headless, via `@vitest/browser-playwright`)
 - **Use for:** WASM modules (e.g. `@tursodatabase/database-wasm`), Web Worker integration such as bundled dictionary plugins, and browser-specific storage APIs.
 
-CI splits the suite with `--shard`. A shard takes at least as long as its longest file, so every shard runs the files listed in `vitest.browser.shards.mts` and does its share of the tests in them. When a file takes over 20 s, add it to that list.
-
 ### WebKit (`pnpm test:browser:webkit`)
 
 The macOS and iOS apps render in WebKit, which lays pages out differently from Chromium: it cuts anything taller than a page where it falls, where Chromium moves it whole. A browser test of a rule only WebKit needs passes in Chromium either way, so list it in `vitest.browser.webkit.config.mts` too. CI runs those tests in WebKit after the Chromium run.

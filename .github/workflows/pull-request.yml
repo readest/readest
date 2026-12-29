@@ -270,9 +270,8 @@ jobs:
         working-directory: apps/readest-app
         run: pnpm test:pr:web:unit --shard=${{ matrix.shard }}/2
 
-  # The browser tests mostly wait for animations and scrolls, so more shards help
-  # where faster cores wouldn't. Keep the workers at 4: with 7 the CPU was over
-  # 80% busy, and tests that depend on timing failed.
+  # Keep the workers at 4: with 7 the CPU was over 80% busy, and tests that depend
+  # on timing failed.
   test_web_browser:
     needs: gate
     # Pinned: our Playwright (1.60) has no Chromium build for ubuntu26.04,
@@ -281,7 +280,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -323,9 +322,9 @@ jobs:
           for deb in *.deb; do sudo dpkg-deb -x "$deb" /; done
           fc-cache -f
 
-      - name: run web browser tests (shard ${{ matrix.shard }}/8)
+      - name: run web browser tests (shard ${{ matrix.shard }}/2)
         working-directory: apps/readest-app
-        run: pnpm test:browser --maxWorkers=4 --shard=${{ matrix.shard }}/8
+        run: pnpm test:browser --maxWorkers=4 --shard=${{ matrix.shard }}/2
 
   # Browser-extension tests + build and the WebKit tests always run. The koplugin lint + Lua tests
   # (and the ~45s LuaJIT/busted install they need) only run when the koplugin
