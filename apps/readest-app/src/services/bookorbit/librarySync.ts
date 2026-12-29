@@ -703,6 +703,7 @@ const matchListedBooks = (cards: BookOrbitBookCard[], library: Book[]): ListedBo
 
 /** Send the statuses changed here, and note on each card what the server has now. */
 const pushReadingStatuses = async (
+  appService: AppService,
   client: Pick<BookOrbitClient, 'setReadStatus'>,
   listed: ListedBook[],
   sendOnly: boolean,
@@ -729,6 +730,8 @@ const pushReadingStatuses = async (
             : row,
         ),
       );
+      // A sync that changes no row doesn't save the library by itself.
+      appService.retryLibrarySave = true;
     } catch (error) {
       console.warn(`[BookOrbit] sending the status of "${book.title}" failed:`, error);
     }
@@ -833,7 +836,7 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   };
   const listBooks = () => matchListedBooks(cards, useLibraryStore.getState().library);
   const sendOnly = bo.strategy === 'send';
-  await pushReadingStatuses(client, listBooks(), sendOnly, () => {
+  await pushReadingStatuses(appService, client, listBooks(), sendOnly, () => {
     const { bookorbit: latest } = useSettingsStore.getState().settings;
     return isCancelled() || !latest.syncBookStates || latest.strategy === 'receive';
   });

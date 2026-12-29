@@ -530,6 +530,19 @@ describe('BookOrbit bookshelf sync against the store', () => {
       expect(server.setReadStatus).toHaveBeenCalledTimes(1);
     });
 
+    // Sent again after a restart otherwise, over what the server has by then.
+    it('saves that a status was sent, also when nothing else changed', async () => {
+      await sync();
+      const finished = { readingStatus: 'finished', readingStatusUpdatedAt: 5000 } as const;
+      useLibraryStore.setState({ library: [{ ...shelf(), ...finished }] });
+      const appService = app();
+      await syncBookOrbitLibrary(appService);
+      const bookOrbitSeen = expect.objectContaining({ status: 'finished', statusAt: 5000 });
+      expect(appService.saveLibraryBooks).toHaveBeenCalledWith([
+        expect.objectContaining({ metadata: expect.objectContaining({ bookOrbitSeen }) }),
+      ]);
+    });
+
     // The server stamps a status again on every push of progress, and its clock can be ahead.
     it('sends a change over a status the server only stamped again', async () => {
       setServerStatus('reading', 1000);
