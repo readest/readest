@@ -1426,6 +1426,20 @@ describe('a book replaced by a newer version while a reader has it open', () => 
     expect((await load('v3')).booknotes?.map(({ id }) => id)).toEqual(['after']);
   });
 
+  it.each([
+    [16, 10],
+    [10, 16],
+  ])('opens at the furthest page read since, whichever version it was in: %i and %i', async (v1, v2) => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await read('v1', at(4, 40, []));
+    await importVersion('v2', books);
+    await importVersion('v3', books);
+    await read('v1', at(v1, v1 === 16 ? 60 : 70, []));
+    await read('v2', at(v2, v2 === 16 ? 60 : 70, []));
+
+    expect((await load('v3')).progress?.[0]).toBe(16);
+  });
+
   // On desktop a window goes on taking a folder it has seen for there, so its
   // next save fails in the one the import removed.
   it('makes the folder of the replaced version again to save to it', async () => {

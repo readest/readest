@@ -48,6 +48,7 @@ import {
 } from './constants';
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
+import { writeBookFile } from '@/services/bookFile';
 import { hasUnreadInk, storeInk, withStoredInk } from '@/services/handwriting/inkFile';
 import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { configChanged, mergeNotes } from '@/services/sync/file/merge';
@@ -1452,6 +1453,7 @@ async function withReplacedVersions(fs: FileSystem, config: BookConfig): Promise
       return withStoredInk(fs, { hash }, JSON.parse(str) as BookConfig);
     }),
   );
+  const { updatedAt: readAt } = config;
   for (const result of saved) {
     if (result.status === 'rejected') {
       console.warn('Failed to read what a replaced version of a book left:', result.reason);
@@ -1462,7 +1464,7 @@ async function withReplacedVersions(fs: FileSystem, config: BookConfig): Promise
     config = { ...config, booknotes: mergeNotes(config.booknotes ?? [], booknotes) };
     // Older than the last sync maybe, but new to this version: push them all.
     if (configChanged(known, config)) config.lastSyncedAtNotes = 0;
-    if (updatedAt > config.updatedAt && (progress?.[0] ?? 0) > (config.progress?.[0] ?? 0)) {
+    if (updatedAt > readAt && (progress?.[0] ?? 0) > (config.progress?.[0] ?? 0)) {
       config = { ...config, progress, location, xpointer, positionTime, updatedAt };
     }
   }
@@ -1494,23 +1496,6 @@ export async function saveBookConfig(
   config: BookConfig,
   settings?: SystemSettings,
 ): Promise<void> {
-  try {
-    await writeBookConfig(fs, book, config, settings);
-  } catch {
-    // Importing a newer version in another desktop window removes the folder,
-    // which this window still takes for there. Only the book's own is made
-    // again: those above it are missing when its drive is unplugged.
-    await fs.createDir(getDir(book), 'Books').catch(() => {});
-    await writeBookConfig(fs, book, config, settings);
-  }
-}
-
-async function writeBookConfig(
-  fs: FileSystem,
-  book: Book,
-  config: BookConfig,
-  settings?: SystemSettings,
-): Promise<void> {
   config = await storeInk(fs, book, config);
   let serializedConfig: string;
   if (settings) {
@@ -1524,7 +1509,7 @@ async function writeBookConfig(
   }
   // Rewritten on every page turn: written in place, a power cut could empty it
   // and lose the book's notes and bookmarks (#8714).
-  await fs.writeFile(getConfigFilename(book), 'Books', serializedConfig, { atomic: true });
+  await writeBookFile(fs, book, getConfigFilename(book), serializedConfig);
 }
 
 export async function loadBookNav(fs: FileSystem, book: Book): Promise<BookNav | null> {

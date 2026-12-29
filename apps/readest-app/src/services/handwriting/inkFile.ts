@@ -1,5 +1,6 @@
 import type { Book, BookConfig, BookNote } from '@/types/book';
 import type { FileSystem } from '@/types/system';
+import { writeBookFile } from '@/services/bookFile';
 import { mergeInkNotes } from './inkMerge';
 import type { InkPoint, InkStroke } from './model';
 
@@ -176,7 +177,7 @@ export const storeInk = async <T extends Partial<BookConfig>>(
   if (stored === null) return config;
   const ink = config.booknotes!.filter(isInk);
   if (stored?.length !== ink.length || ink.some((note, i) => note !== stored[i])) {
-    await fs.writeFile(path, 'Books', packInkNotes(ink), { atomic: true });
+    await writeBookFile(fs, book, path, packInkNotes(ink));
     known.set(path, ink);
   }
   return { ...config, booknotes: config.booknotes!.filter((note) => !isInk(note)) };

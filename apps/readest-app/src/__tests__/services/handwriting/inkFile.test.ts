@@ -198,6 +198,21 @@ describe('a book with drawings on disk', () => {
     expect((await load()).booknotes).toEqual([a]);
   });
 
+  it('keeps stored drawings the config was put together without when a write is tried again', async () => {
+    await save({ booknotes: [drawing('ink-1', [stroke('a', [])])] } as BookConfig);
+    const other = { ...fs } as FileSystem;
+    writeFile.mockImplementationOnce(writeFile.getMockImplementation()!);
+    writeFile.mockRejectedValueOnce(new Error('busy'));
+    const config = { booknotes: [drawing('ink-2', [stroke('b', [])])] } as BookConfig;
+    await saveBookConfig(other, book, config, settings);
+
+    expect(
+      unpackInkNotes(files.get('h/ink.json')!)
+        .map(({ id }) => id)
+        .sort(),
+    ).toEqual(['ink-1', 'ink-2']);
+  });
+
   it('writes the drawings first, so a crash between the two leaves both copies', async () => {
     writeFile.mockImplementation(async (path: string) => {
       expect(path).toBe('h/ink.json');
