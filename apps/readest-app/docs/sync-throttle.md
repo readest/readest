@@ -3,24 +3,29 @@
 Every sync request the Worker serves costs Supabase egress (rows plus response
 headers) and a log event. A client that re-downloads rows it already has, or
 loops on requests, turns that into a steady bill. `src/libs/syncThrottle.ts`
-throttles per account, in two tiers.
+throttles sync per account, in two tiers, and AI apps in one of their own.
 
 ## Tiers
 
 | Tier | Counts | Applies to | Limit | When exceeded |
 | --- | --- | --- | --- | --- |
-| Burst | requests | every `/api/sync*` route (sync, replicas, replica keys, vocabulary) and `/api/mcp` | `SYNC_RATE_LIMITER` in `wrangler.toml`: 600 per 60 s | `429`, `Retry-After: 60` |
+| Burst | requests | every `/api/sync*` route (sync, replicas, replica keys, vocabulary) | `SYNC_RATE_LIMITER` in `wrangler.toml`: 600 per 60 s | `429`, `Retry-After: 60` |
+| AI apps | requests | `/api/mcp` | `MCP_RATE_LIMITER` in `wrangler.toml`: 60 per 60 s | `429`, `Retry-After: 60` |
 | Volume | bytes of `GET /api/sync` response bodies | pulls only | `SYNC_PULL_DAILY_BUDGET_MB` per UTC day | pulls answer `429` until UTC midnight, `Retry-After` set to match; pushes keep working |
 
 Every `429` also carries the wait as `retryAfter` (seconds) in its JSON body,
 for clients that cannot read response headers.
 
-Both are keyed by the authenticated user id, never by IP: many readers share
+All are keyed by the authenticated user id, never by IP: many readers share
 an IP, and one account's script can run anywhere.
 
 **Burst** uses the Cloudflare rate-limit binding: no storage, no added latency,
 counted per Cloudflare location. Its limit sits far above what any real client
 sends, so it only stops floods.
+
+**AI apps** use a second binding of the same kind, so an app that loops can't use
+up the account's sync requests. A question takes a few calls, and a call reads up
+to 50 highlights, so 60 a minute still reads 3,000.
 
 **Volume** is what bounds egress. A pull whose body is at least 64 KB (UTF-8
 bytes) adds its size in KB to the account's `sync_pull_kb` row in `usage_stats_daily`, through
@@ -58,11 +63,11 @@ advances.
 - Turning the volume tier off: unset `SYNC_PULL_DAILY_BUDGET_MB`. Blocks
   already stored stop counting at once. Blocks are stored per budget value, so
   raising or lowering it also sets aside today's blocks.
-- Self-hosted installs run outside Cloudflare, so they have neither the binding
-  nor the variable and both tiers are off (their schema has no
-  `increment_daily_usage` either). `pnpm dev-web` gets both from `wrangler.toml`.
+- Self-hosted installs run outside Cloudflare, so they have neither the bindings
+  nor the variable and every tier is off (their schema has no
+  `increment_daily_usage` either). `pnpm dev-web` gets them from `wrangler.toml`.
 - `SYNC_THROTTLE_AE` (dataset `sync_throttle`) gets one point per refused
-  request (`blobs[0]` = `burst` or `budget`) and one per account that passes its
+  request (`blobs[0]` = `burst`, `budget` or `mcp`) and one per account that passes its
   budget (`blobs[0]` = `over_budget`, `doubles[0]` = the day's KB);
   `indexes[0]` is the user id. A steady stream of `over_budget` points for
   ordinary accounts means the budget is too low.

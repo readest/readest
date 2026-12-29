@@ -127,7 +127,13 @@ name = "SYNC_RATE_LIMITER"
 namespace_id = "1001"
 simple = { limit = 600, period = 60 }
 
-# Throttle metrics: one point per refused request (blobs ['burst'|'budget'])
+# The same for AI apps (/api/mcp), counted apart from sync.
+[[ratelimits]]
+name = "MCP_RATE_LIMITER"
+namespace_id = "1002"
+simple = { limit = 60, period = 60 }
+
+# Throttle metrics: one point per refused request (blobs ['burst'|'budget'|'mcp'])
 # and per account that passes its daily pull budget (blobs ['over_budget'],
 # doubles [total_kb]); indexes [user_id].
 [[analytics_engine_datasets]]
