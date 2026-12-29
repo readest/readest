@@ -275,6 +275,7 @@ export class CachingProvider implements SpeechProvider {
     const key = this.#key(req);
     const pending = this.#inflight.get(key);
     if (pending) {
+      if (!options?.background) this.#inner.expedite?.(req);
       // Joiners get their own buffer: decodeAudioData detaches its input.
       return pending.then((result) => ({ ...result, audio: result.audio.slice(0) }));
     }

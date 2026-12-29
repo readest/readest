@@ -467,7 +467,17 @@ const ttsPanelItems = [
   {
     id: 'settings.tts.voices',
     labelKey: _('Voice Library'),
-    keywords: ['tts', 'voice', 'preview', 'default', 'language', 'gender', 'read aloud'],
+    keywords: [
+      'tts',
+      'voice',
+      'preview',
+      'default',
+      'language',
+      'gender',
+      'read aloud',
+      'offline',
+      'on-device',
+    ],
     section: 'TTS',
   },
   {

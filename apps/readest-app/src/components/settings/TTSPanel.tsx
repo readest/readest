@@ -20,6 +20,7 @@ import { getTTSCacheConfig, setTTSCacheConfig } from '@/services/tts/providers/b
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import { loadVoiceLibrary, type VoiceLibrary } from '@/services/tts/voiceLibrary';
 import { getEnabledCustomTTSServices, useCustomTTSStore } from '@/store/customTTSStore';
+import { useOnDeviceVoicesStore } from '@/store/onDeviceVoicesStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import {
@@ -30,6 +31,7 @@ import {
   SettingsSwitchRow,
 } from './primitives';
 import CustomTTSServices from './CustomTTSServices';
+import OnDeviceVoicesRow from './OnDeviceVoicesRow';
 import TTSVoicesPage from './TTSVoicesPage';
 import TTSHighlightStyleEditor, { TTSHighlightStyle } from './theme/TTSHighlightStyleEditor';
 
@@ -53,6 +55,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     returnToVoices = null;
   }, []);
   const customServices = useCustomTTSStore((s) => s.services);
+  const hasOnDeviceVoices = useOnDeviceVoicesStore((s) => !!s.status?.installed);
   const [voiceLibrary, setVoiceLibrary] = useState<VoiceLibrary | null>(null);
   const [defaultVoiceName, setDefaultVoiceName] = useState<string | null>(null);
   const { getBookData } = useBookDataStore();
@@ -156,7 +159,8 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   };
 
   // Every engine's voices, for the Voices page and to name the default here.
-  // Loaded again when a custom service was added, edited or removed (#9881).
+  // Loaded again when a custom service was added, edited or removed (#9881),
+  // and when the on-device voices were downloaded or deleted.
   useEffect(() => {
     let current = true;
     loadVoiceLibrary({
@@ -167,7 +171,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     return () => {
       current = false;
     };
-  }, [appService, hasPremium, customServices]);
+  }, [appService, hasPremium, customServices, hasOnDeviceVoices]);
 
   const refreshDefaultVoiceName = async () => {
     const chosen = TTSUtils.getDefaultVoice(voiceLang);
@@ -271,6 +275,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
           onClick={() => setShowVoices(true)}
           data-setting-id='settings.tts.voices'
         />
+        <OnDeviceVoicesRow />
         <NavigationRow
           title={_('Custom TTS Services')}
           status={_('Use your own OpenAI-compatible speech service')}

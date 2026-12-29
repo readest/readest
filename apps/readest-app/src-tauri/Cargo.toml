@@ -233,6 +233,10 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
 tauri-plugin-window-state = "2"
 discord-rich-presence = "1.0.0"
+# The on-device NeuTTS voices (src/neutts.rs): loads the downloaded engine, after
+# checking that it is the expected file.
+libloading = "0.8"
+sha2 = "0.10"
 
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
 # Only turns on system proxies for the updater, whose own `system-proxy` feature
@@ -253,6 +257,9 @@ winreg = "0.52"
 # saved geometry is restored (see restore_main_window_state in src/lib.rs).
 windows = { version = "0.61", features = [
     "Win32_Foundation",
+    # Paths for the NeuTTS engine (src/neutts.rs).
+    "Win32_Globalization",
+    "Win32_Storage_FileSystem",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

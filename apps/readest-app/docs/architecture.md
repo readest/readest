@@ -453,6 +453,13 @@ Four Read Aloud backends behind one interface (`src/services/tts`):
   from `src/services/audiobook` and disable text highlighting when no phrase
   timing is available. See [read-along-narration.md](read-along-narration.md).
 
+Synthesized voices other than the system's share `BufferedTTSClient`, one
+`SpeechProvider` per engine (`tts/providers`). `NeuTTSProvider` is the one that
+runs on the computer itself, in the desktop apps: `src-tauri/src/neutts.rs`
+downloads the model and Neuphonic's prebuilt engine from the CDN
+(`scripts/build-neutts-packages.sh` packages them) and loads the engine at run
+time, only when its hash is the pinned one.
+
 `TTSCapabilities` (`wordBoundaries`, `mediaClock`, `gapControl`,
 `liveRateChange`, `continuousTimeline`, `textHighlight`) is how the controller
 and UI degrade per engine; gate on it rather than comparing client identities.

@@ -313,7 +313,10 @@ static DOWNLOADS: LazyLock<Mutex<HashMap<u32, Arc<Notify>>>> = LazyLock::new(Def
 
 /// Runs a download until it ends or `cancel_download` is called with its id.
 /// Dropping it closes the connection and removes what it has written.
-async fn cancellable<T>(id: u32, download: impl Future<Output = Result<T>>) -> Result<T> {
+pub(crate) async fn cancellable<T>(
+    id: u32,
+    download: impl Future<Output = Result<T>>,
+) -> Result<T> {
     let cancelled = DOWNLOADS.lock().unwrap().entry(id).or_default().clone();
     let result = tokio::select! {
         result = download => result,
@@ -362,7 +365,7 @@ pub async fn download_file<R: tauri::Runtime>(
 
 // Never expose a partial download at the destination. The guard removes the
 // staging file when an error or a cancelled future drops the download.
-struct DownloadTempFile(PathBuf);
+pub(crate) struct DownloadTempFile(pub(crate) PathBuf);
 
 impl Drop for DownloadTempFile {
     fn drop(&mut self) {
@@ -448,7 +451,7 @@ pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(30);
 #[cfg(test)]
 pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(2);
 
-fn download_client() -> reqwest::ClientBuilder {
+pub(crate) fn download_client() -> reqwest::ClientBuilder {
     reqwest::ClientBuilder::new()
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT)

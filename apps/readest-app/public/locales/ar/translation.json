@@ -3045,6 +3045,7 @@
   "Voices are busy right now. Try again in a moment": "الأصوات مشغولة الآن. حاول مرة أخرى بعد لحظات",
   "You have used today's voice previews. Try again tomorrow": "لقد استخدمت معاينات الصوت لهذا اليوم. حاول مرة أخرى غدًا",
   "Voice Library": "مكتبة الأصوات",
+  "On-Device Voices": "أصوات على الجهاز",
   "Remove the downloaded files of {{count}} book(s) and keep them in the cloud._zero": "لا توجد كتب لإزالة ملفاتها المنزّلة.",
   "Remove the downloaded files of {{count}} book(s) and keep them in the cloud._one": "إزالة الملف المنزّل لكتاب واحد والاحتفاظ به في السحابة.",
   "Remove the downloaded files of {{count}} book(s) and keep them in the cloud._two": "إزالة الملفات المنزّلة لكتابين والاحتفاظ بهما في السحابة.",
