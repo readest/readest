@@ -308,6 +308,7 @@ export interface AppService {
   loadLibraryBooks(): Promise<Book[]>;
   requestCoverThumbnail(book: Book): void;
   getCoverThumbnailUrl(book: Book): string | null;
+  retryLibrarySave?: boolean;
   saveLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void>;
   getCoverImageUrl(book: Book): string;
   getCoverImageBlobUrl(book: Book): Promise<string>;

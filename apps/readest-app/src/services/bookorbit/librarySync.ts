@@ -698,8 +698,14 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   }
   const newLibrary = Array.from(merged.values());
 
-  live.setLibrary(newLibrary);
-  await appService.saveLibraryBooks(newLibrary);
+  const changed =
+    merged.size !== live.library.length ||
+    newLibrary.some((book, index) => book !== live.library[index]);
+  if (changed) live.setLibrary(newLibrary);
+  if (changed || appService.retryLibrarySave) {
+    appService.retryLibrarySave = false;
+    await appService.saveLibraryBooks(newLibrary);
+  }
 
   const latestSettings = useSettingsStore.getState().settings;
   const updatedSettings = {
