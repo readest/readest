@@ -3334,6 +3334,7 @@
   "Created on {{date}}": "{{date}} ལ་བཟོས།",
   "Create Key": "ལྡེ་མིག་བཟོ་བ།",
   "AI apps cannot change anything in your library": "AI མཉེན་ཆས་ཀྱིས་ཁྱེད་ཀྱི་དཔེ་མཛོད་ནང་གང་ཡང་བཟོ་བཅོས་བྱེད་མི་ཐུབ།",
+  "Could not copy to clipboard": "སྦྱར་སྡེར་ལ་འདྲ་བཤུས་བྱེད་མ་ཐུབ།",
   "AI apps can read": "AI མཉེན་ཆས་ཀྱིས་ཀློག་ཐུབ་པ།",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "དཔེ་ཆ། ཁ་བྱང་། རྩོམ་པ་པོ། རྣམ་གཞག ཡིག་ཆའི་ངོས་འཛིན་རྟགས། ཚོ། ཀློག་པའི་གནས་བབ། འཕེལ་རིམ། ཁ་སྣོན་དང་མཐའ་མར་བཀླགས་པའམ་བསྒྱུར་བའི་ཚེས་གྲངས།",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "དཔེ་ཆའི་ཞིབ་ཕྲ། ཁ་བྱང་ཕལ་བ། པར་སྐྲུན་ཁང་། པར་སྐྲུན་ཚེས་གྲངས། སྐད་ཡིག ངོས་འཛིན་རྟགས། བརྗོད་བྱ། དཔེ་ཚོགས། འགྲེལ་བཤད།",

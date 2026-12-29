@@ -3589,6 +3589,7 @@
   "Created on {{date}}": "Создан {{date}}",
   "Create Key": "Создать ключ",
   "AI apps cannot change anything in your library": "Приложения с ИИ не могут ничего изменить в вашей библиотеке",
+  "Could not copy to clipboard": "Не удалось скопировать в буфер обмена",
   "AI apps can read": "Приложения с ИИ могут читать",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "Книги: название, автор, формат, отпечаток файла, группа, статус чтения, прогресс, даты добавления и последнего чтения или изменения",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "Сведения о книге: подзаголовок, издатель, дата публикации, язык, идентификатор, темы, серия и описание",

@@ -3759,6 +3759,7 @@
   "Created on {{date}}": "أُنشئ في {{date}}",
   "Create Key": "إنشاء مفتاح",
   "AI apps cannot change anything in your library": "لا يمكن لتطبيقات الذكاء الاصطناعي تغيير أي شيء في مكتبتك",
+  "Could not copy to clipboard": "تعذر النسخ إلى الحافظة",
   "AI apps can read": "يمكن لتطبيقات الذكاء الاصطناعي قراءة",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "الكتب: العنوان والمؤلف والتنسيق وبصمة الملف والمجموعة وحالة القراءة والتقدم وتاريخا الإضافة وآخر قراءة أو تغيير",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "تفاصيل الكتاب: العنوان الفرعي والناشر وتاريخ النشر واللغة والمعرف والمواضيع والسلسلة والوصف",

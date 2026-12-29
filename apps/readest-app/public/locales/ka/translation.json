@@ -3419,6 +3419,7 @@
   "Created on {{date}}": "შეიქმნა {{date}}",
   "Create Key": "გასაღების შექმნა",
   "AI apps cannot change anything in your library": "AI აპებს თქვენს ბიბლიოთეკაში ვერაფრის შეცვლა შეუძლიათ",
+  "Could not copy to clipboard": "ბუფერში კოპირება ვერ მოხერხდა",
   "AI apps can read": "AI აპებს შეუძლიათ წაიკითხონ",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "წიგნები: სათაური, ავტორი, ფორმატი, ფაილის ანაბეჭდი, ჯგუფი, კითხვის სტატუსი, პროგრესი და დამატების და ბოლო წაკითხვის ან ცვლილების თარიღები",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "წიგნის დეტალები: ქვესათაური, გამომცემელი, გამოცემის თარიღი, ენა, იდენტიფიკატორი, თემები, სერია და აღწერა",

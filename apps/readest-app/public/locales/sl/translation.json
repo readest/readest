@@ -3589,6 +3589,7 @@
   "Created on {{date}}": "Ustvarjeno {{date}}",
   "Create Key": "Ustvari ključ",
   "AI apps cannot change anything in your library": "Aplikacije UI ne morejo ničesar spremeniti v vaši knjižnici",
+  "Could not copy to clipboard": "Kopiranje v odložišče ni uspelo",
   "AI apps can read": "Aplikacije UI lahko berejo",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "Knjige: naslov, avtor, oblika, prstni odtis datoteke, skupina, stanje branja, napredek ter datuma dodajanja in zadnjega branja ali spremembe",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "Podrobnosti knjige: podnaslov, založnik, datum izida, jezik, identifikator, teme, zbirka in opis",

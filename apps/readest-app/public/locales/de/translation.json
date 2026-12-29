@@ -3419,6 +3419,7 @@
   "Created on {{date}}": "Erstellt am {{date}}",
   "Create Key": "Schlüssel erstellen",
   "AI apps cannot change anything in your library": "KI-Apps können in Ihrer Bibliothek nichts ändern",
+  "Could not copy to clipboard": "Konnte nicht in die Zwischenablage kopiert werden",
   "AI apps can read": "KI-Apps können lesen",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "Bücher: Titel, Autor, Format, Dateifingerabdruck, Gruppe, Lesestatus, Fortschritt sowie Datum des Hinzufügens und des letzten Lesens oder Änderns",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "Buchdetails: Untertitel, Verlag, Erscheinungsdatum, Sprache, Identifikator, Themen, Serie und Beschreibung",

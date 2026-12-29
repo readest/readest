@@ -3336,6 +3336,7 @@
   "Created on {{date}}": "{{date}}に作成",
   "Create Key": "キーを作成",
   "AI apps cannot change anything in your library": "AIアプリはライブラリの内容を変更できません",
+  "Could not copy to clipboard": "クリップボードにコピーできませんでした",
   "AI apps can read": "AIアプリが読み取れるもの",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "本：タイトル、著者、形式、ファイルのフィンガープリント、グループ、読書状況、進捗、追加日、最後に読んだ日または変更日",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "本の詳細：サブタイトル、出版社、出版日、言語、識別子、主題、シリーズ、説明",

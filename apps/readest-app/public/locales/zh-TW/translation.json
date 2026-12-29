@@ -3334,6 +3334,7 @@
   "Created on {{date}}": "建立於 {{date}}",
   "Create Key": "建立金鑰",
   "AI apps cannot change anything in your library": "AI 應用程式無法變更您書庫中的任何內容",
+  "Could not copy to clipboard": "無法複製到剪貼簿",
   "AI apps can read": "AI 應用程式可以讀取",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "書籍：書名、作者、格式、檔案指紋、分組、閱讀狀態、進度、加入日期，以及最近閱讀或變更的日期",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "書籍詳細資訊：副標題、出版社、出版日期、語言、識別碼、主題、系列和簡介",

@@ -3419,6 +3419,7 @@
   "Created on {{date}}": "ایجاد شده در {{date}}",
   "Create Key": "ایجاد کلید",
   "AI apps cannot change anything in your library": "برنامه‌های هوش مصنوعی نمی‌توانند چیزی را در کتابخانه‌ی شما تغییر دهند",
+  "Could not copy to clipboard": "کپی در کلیپ‌بورد ممکن نشد",
   "AI apps can read": "برنامه‌های هوش مصنوعی می‌توانند بخوانند",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "کتاب‌ها: عنوان، نویسنده، قالب، اثر انگشت فایل، گروه، وضعیت مطالعه، پیشرفت و تاریخ افزودن و آخرین مطالعه یا تغییر",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "جزئیات کتاب: عنوان فرعی، ناشر، تاریخ انتشار، زبان، شناسه، موضوعات، مجموعه و توضیحات",

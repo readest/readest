@@ -3589,6 +3589,7 @@
   "Created on {{date}}": "Створено {{date}}",
   "Create Key": "Створити ключ",
   "AI apps cannot change anything in your library": "Застосунки зі ШІ не можуть нічого змінити у вашій бібліотеці",
+  "Could not copy to clipboard": "Не вдалося скопіювати до буфера обміну",
   "AI apps can read": "Застосунки зі ШІ можуть читати",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "Книги: назва, автор, формат, відбиток файлу, група, статус читання, прогрес, дати додавання та останнього читання або зміни",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "Відомості про книгу: підзаголовок, видавець, дата публікації, мова, ідентифікатор, жанри, серія та опис",

@@ -3419,6 +3419,7 @@
   "Created on {{date}}": "Létrehozva: {{date}}",
   "Create Key": "Kulcs létrehozása",
   "AI apps cannot change anything in your library": "Az MI-alkalmazások semmit sem módosíthatnak a könyvtárában",
+  "Could not copy to clipboard": "Nem sikerült a vágólapra másolni",
   "AI apps can read": "Az MI-alkalmazások olvashatják",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "Könyvek: cím, szerző, formátum, fájlujjlenyomat, csoport, olvasási állapot, haladás, valamint a hozzáadás és az utolsó olvasás vagy módosítás dátuma",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "Könyv adatai: alcím, kiadó, megjelenés dátuma, nyelv, azonosító, témák, sorozat és leírás",

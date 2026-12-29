@@ -3419,6 +3419,7 @@
   "Created on {{date}}": "Yaratilgan sana: {{date}}",
   "Create Key": "Kalit yaratish",
   "AI apps cannot change anything in your library": "AI ilovalari kutubxonangizda hech narsani oʻzgartira olmaydi",
+  "Could not copy to clipboard": "Buferga nusxalab boʻlmadi",
   "AI apps can read": "AI ilovalari oʻqiy oladi",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "Kitoblar: nomi, muallifi, formati, fayl barmoq izi, guruhi, oʻqish holati, jarayoni hamda qoʻshilgan va oxirgi oʻqilgan yoki oʻzgartirilgan sanalari",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "Kitob tafsilotlari: kichik sarlavha, nashriyot, nashr sanasi, til, identifikator, mavzular, turkum va tavsif",

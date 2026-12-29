@@ -3504,6 +3504,7 @@
   "Created on {{date}}": "Creada el {{date}}",
   "Create Key": "Crear clave",
   "AI apps cannot change anything in your library": "Las aplicaciones de IA no pueden cambiar nada en tu biblioteca",
+  "Could not copy to clipboard": "No se pudo copiar al portapapeles",
   "AI apps can read": "Las aplicaciones de IA pueden leer",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "Libros: título, autor, formato, huella del archivo, grupo, estado de lectura, progreso y las fechas en que se añadieron y se leyeron o cambiaron por última vez",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "Detalles del libro: subtítulo, editorial, fecha de publicación, idioma, identificador, temas, serie y descripción",

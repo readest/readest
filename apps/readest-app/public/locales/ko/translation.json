@@ -3334,6 +3334,7 @@
   "Created on {{date}}": "{{date}}에 생성됨",
   "Create Key": "키 만들기",
   "AI apps cannot change anything in your library": "AI 앱은 서재의 어떤 것도 변경할 수 없습니다",
+  "Could not copy to clipboard": "클립보드에 복사할 수 없습니다",
   "AI apps can read": "AI 앱이 읽을 수 있는 항목",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "책: 제목, 저자, 형식, 파일 지문, 그룹, 독서 상태, 진행률, 추가한 날짜와 마지막으로 읽거나 변경한 날짜",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "책 상세 정보: 부제, 출판사, 출간일, 언어, 식별자, 주제, 시리즈, 설명",

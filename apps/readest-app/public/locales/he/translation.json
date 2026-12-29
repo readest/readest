@@ -3504,6 +3504,7 @@
   "Created on {{date}}": "נוצר בתאריך {{date}}",
   "Create Key": "יצירת מפתח",
   "AI apps cannot change anything in your library": "אפליקציות בינה מלאכותית לא יכולות לשנות דבר בספרייה שלכם",
+  "Could not copy to clipboard": "לא ניתן היה להעתיק ללוח",
   "AI apps can read": "אפליקציות בינה מלאכותית יכולות לקרוא",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "ספרים: כותרת, מחבר, פורמט, טביעת אצבע של הקובץ, קבוצה, מצב קריאה, התקדמות ותאריכי ההוספה והקריאה או השינוי האחרונים",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "פרטי הספר: כותרת משנה, מוציא לאור, תאריך פרסום, שפה, מזהה, נושאים, סדרה ותיאור",

@@ -3334,6 +3334,7 @@
   "Created on {{date}}": "Đã tạo vào {{date}}",
   "Create Key": "Tạo khóa",
   "AI apps cannot change anything in your library": "Ứng dụng AI không thể thay đổi bất cứ điều gì trong thư viện của bạn",
+  "Could not copy to clipboard": "Không thể sao chép vào bảng nhớ tạm",
   "AI apps can read": "Ứng dụng AI có thể đọc",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "Sách: tên sách, tác giả, định dạng, dấu vân tay của tệp, nhóm, trạng thái đọc, tiến độ, ngày thêm và ngày đọc hoặc thay đổi gần nhất",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "Chi tiết sách: phụ đề, nhà xuất bản, ngày xuất bản, ngôn ngữ, định danh, chủ đề, bộ sách và mô tả",

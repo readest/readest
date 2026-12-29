@@ -65,9 +65,11 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
   };
 
   const copy = async (text: string) => {
-    if (await writeTextToClipboard(text)) {
-      eventDispatcher.dispatch('toast', { message: _('Copied to clipboard'), type: 'info' });
-    }
+    const copied = await writeTextToClipboard(text);
+    eventDispatcher.dispatch('toast', {
+      message: copied ? _('Copied to clipboard') : _('Could not copy to clipboard'),
+      type: copied ? 'info' : 'error',
+    });
   };
 
   const copyRow = (label: string, text: string) => (
@@ -85,7 +87,7 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
     >
       <button
         type='button'
-        className='btn btn-ghost btn-sm eink-bordered'
+        className='btn btn-ghost btn-sm eink-bordered touch-target'
         onClick={() => copy(text)}
         aria-label={`${_('Copy')} ${label}`}
       >
@@ -104,7 +106,7 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
     2,
   );
   const textButton = clsx(
-    'eink-bordered h-10 rounded-lg px-4 text-sm font-medium',
+    'eink-bordered touch-target h-10 rounded-lg px-4 text-sm font-medium',
     'transition-colors duration-150 disabled:opacity-50',
     'focus-visible:outline-hidden focus-visible:ring-2',
   );

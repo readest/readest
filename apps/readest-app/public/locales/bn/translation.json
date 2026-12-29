@@ -3419,6 +3419,7 @@
   "Created on {{date}}": "{{date}} তারিখে তৈরি",
   "Create Key": "কী তৈরি করুন",
   "AI apps cannot change anything in your library": "AI অ্যাপ আপনার লাইব্রেরির কিছুই বদলাতে পারে না",
+  "Could not copy to clipboard": "ক্লিপবোর্ডে কপি করা যায়নি",
   "AI apps can read": "AI অ্যাপ যা পড়তে পারে",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "বই: শিরোনাম, লেখক, ফরম্যাট, ফাইলের ফিঙ্গারপ্রিন্ট, গ্রুপ, পড়ার অবস্থা, অগ্রগতি এবং যোগ করার ও শেষবার পড়া বা বদলানোর তারিখ",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "বইয়ের বিবরণ: উপশিরোনাম, প্রকাশক, প্রকাশের তারিখ, ভাষা, শনাক্তকারী, বিষয়, সিরিজ ও বর্ণনা",

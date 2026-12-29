@@ -165,12 +165,36 @@ describe('MCPForm', () => {
     h.user = null;
     render(<MCPForm onBack={() => {}} />);
     const listAfter = (title: string) =>
-      screen.getByText(title).parentElement!.querySelector('ul')!.textContent;
-    expect(listAfter('AI apps can read')).toMatch(
-      /^Books: .*Book details: .*Highlights .*The notebook .*$/,
-    );
-    expect(listAfter('AI apps cannot read')).toMatch(
-      /^Book files.*Bookmarks, .*Reading statistics, .*Your email address, .*$/,
+      [...screen.getByText(title).parentElement!.querySelectorAll('li')].map(
+        (li) => li.textContent,
+      );
+    // The fields of docs/mcp.md, which mcp-route.test.ts compares with the server.
+    expect(listAfter('AI apps can read')).toEqual([
+      'Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed',
+      'Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description',
+      'Highlights and text copied to the notebook: the passage, your note, color, page, position and date',
+      'The notebook of each book, and how many highlights, notes and bookmarks it has',
+    ]);
+    expect(listAfter('AI apps cannot read')).toEqual([
+      'Book files, covers and any other text of your books',
+      'Bookmarks, drawings, form entries and deleted items',
+      'Reading statistics, vocabulary and settings',
+      'Your email address, plan and connected services',
+    ]);
+  });
+
+  test('says when copying failed, as the key is shown only once', async () => {
+    answer({ created_at: null });
+    answer({ key: KEY, created_at: MADE });
+    render(<MCPForm onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Key' }));
+    h.copy.mockResolvedValueOnce(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy API Key' }));
+    await waitFor(() =>
+      expect(h.dispatch).toHaveBeenCalledWith('toast', {
+        message: 'Could not copy to clipboard',
+        type: 'error',
+      }),
     );
   });
 

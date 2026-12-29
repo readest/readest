@@ -3419,6 +3419,7 @@
   "Created on {{date}}": "{{date}} දින සාදන ලදී",
   "Create Key": "යතුරක් සාදන්න",
   "AI apps cannot change anything in your library": "AI යෙදුම්වලට ඔබේ පුස්තකාලයේ කිසිවක් වෙනස් කළ නොහැක",
+  "Could not copy to clipboard": "පසුරු පුවරුවට පිටපත් කළ නොහැකි විය",
   "AI apps can read": "AI යෙදුම්වලට කියවිය හැකි දේ",
   "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "පොත්: මාතෘකාව, කතුවරයා, ආකෘතිය, ගොනුවේ ඇඟිලි සලකුණ, සමූහය, කියවීමේ තත්ත්වය, ප්‍රගතිය සහ එක් කළ දිනය හා අවසන් වරට කියවූ හෝ වෙනස් කළ දිනය",
   "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "පොතේ විස්තර: උප මාතෘකාව, ප්‍රකාශකයා, ප්‍රකාශිත දිනය, භාෂාව, හඳුනාගැනීම, විෂයන්, මාලාව සහ විස්තරය",
