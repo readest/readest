@@ -312,21 +312,24 @@ describe('BufferedTTSClient with a windowed provider', () => {
     });
 
     test('a preload is ready with its first sentence, while the second is still being made', async () => {
-      const asked: string[] = [];
-      let finishSecond = () => {};
+      const finish = new Map<string, () => void>();
       const synthesize = vi.fn(async ({ text }: { text: string }) => {
-        asked.push(text);
-        if (text === 'Second sentence.') await new Promise<void>((done) => (finishSecond = done));
+        await new Promise<void>((done) => finish.set(text, done));
         return audio();
       });
       const client = await start(makeProvider({ synthesize }));
       let ready = false;
       const { done } = speak(client, new AbortController().signal, true);
       void done.then(() => (ready = true));
-      await vi.waitFor(() => expect(asked).toEqual(['First sentence.', 'Second sentence.']));
+      await vi.waitFor(() => expect([...finish.keys()]).toEqual(['First sentence.']));
+      await flush();
+      expect(ready).toBe(false);
+
+      finish.get('First sentence.')!();
+      await vi.waitFor(() => expect(finish.has('Second sentence.')).toBe(true));
       await flush();
       expect(ready).toBe(true);
-      finishSecond();
+      finish.get('Second sentence.')!();
     });
 
     test('a cache around a provider without prefetch keeps preloads synthesizing', async () => {
