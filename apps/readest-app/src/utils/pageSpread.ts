@@ -50,7 +50,8 @@ export const getSpreadTurn = (renderer: Renderer, forward: boolean): SpreadTurn 
 const PAN_START = 0.6;
 
 // A leaf turned onto or off the page in view starts or ends just out of it.
-// Its tilt is kept small, and its start allows for the corner that leads.
+// Its tilt is kept small, and its start allows for the corner that leads. A
+// leaf dragged back is tilted as little.
 const STOP_GRAB = [0.5, 0.7] as const;
 const stopStart = (width: number, height: number) => 0.5 - (0.04 * height) / width;
 const stopGrab = (grabY: number) => Math.max(STOP_GRAB[0], Math.min(STOP_GRAB[1], grabY));
@@ -92,7 +93,8 @@ export const spreadFollowing = (
 ) => {
   const follow = (moved: number, y: number) =>
     curlFollowing(width * 2, height, moved, y, row, forward, 2);
-  if (kind === 'leaf') return follow(distance / 2, grabY);
+  // Tilted more, a leaf coming back would trail so far that the view pans under the finger.
+  if (kind === 'leaf') return follow(distance / 2, forward ? grabY : stopGrab(grabY));
   // The leaf comes in straight and tilts over the first half page.
   const y = 0.6 + (stopGrab(grabY) - 0.6) * (forward ? Math.min(1, distance * 2) : 1);
   const pose = follow(forward ? (1 + distance) / 2 : distance / 2, y);

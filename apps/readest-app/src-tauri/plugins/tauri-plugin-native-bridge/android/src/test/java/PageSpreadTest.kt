@@ -51,6 +51,16 @@ class PageSpreadTest {
         }
     }
 
+    @Test fun holdsTheViewStillWhileALeafIsDraggedHoweverSlantedTheDrag() {
+        for ((w, h) in sizes + (720 to 1800)) for (forward in listOf(true, false))
+            for (row in listOf(0.05f, 0.35f, 0.65f, 0.95f)) for (to in listOf(0.05f, 0.35f, 0.65f, 0.95f)) {
+                val dragged = (0.5f + to - row).coerceIn(0.05f, 0.95f)
+                val (progress, grabY) = PageSpread.LEAF.following(mesh, w, h, 0.95f, dragged, row, forward)
+                assertEquals("${w}x$h, forward=$forward, from $row to $to", if (forward) 1f else 0f,
+                    PageSpread.LEAF.pose(forward, progress, grabY, w, h).camera, 0f)
+            }
+    }
+
     @Test fun movesTheLeafsEdgeAcrossTheViewAsFarAsTheFinger() {
         val row = 0.5
         for ((w, h) in sizes) for (kind in listOf(PageSpread.LEAF, PageSpread.STOP)) for (forward in listOf(true, false))

@@ -120,6 +120,22 @@ describe('the leaf and the view of a two-sided turn', () => {
     }
   });
 
+  it('holds the view still while a leaf is dragged, however slanted the drag', () => {
+    for (const [w, h] of [...sizes, [360, 900]] as const) {
+      for (const forward of [true, false]) {
+        for (const row of [0.05, 0.35, 0.65, 0.95]) {
+          for (const to of [0.05, 0.35, 0.65, 0.95]) {
+            const grabY = Math.max(0.05, Math.min(0.95, 0.5 + to - row));
+            const dragged = spreadFollowing('leaf', w, h, 0.95, grabY, row, forward);
+            const { camera } = spreadPose('leaf', forward, dragged.progress, dragged.grabY, w, h);
+            const label = `${w}x${h}, forward ${forward}, from ${row} to ${to}`;
+            expect(camera, label).toBe(forward ? 1 : 0);
+          }
+        }
+      }
+    }
+  });
+
   it("moves the leaf's edge across the view as far as the finger", () => {
     for (const [w, h] of sizes) {
       for (const kind of ['leaf', 'stop'] as const) {

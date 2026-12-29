@@ -1083,7 +1083,7 @@ export class CapturedPageTurn {
   /**
    * Capture the page a two-sided turn goes to and the one facing it. The live
    * view stays where it is until the leaf has landed. Resolves false when
-   * the page cannot be previewed, which leaves the turn to the one-sided curl.
+   * either cannot be previewed, which leaves the turn to the one-sided curl.
    */
   async #captureSpread(active: ActiveTurn, rect: CaptureRect, { kind, facing }: SpreadTurn) {
     const { coverRegion, previewPage } = this.#host;
@@ -1109,7 +1109,7 @@ export class CapturedPageTurn {
         noPaint,
       );
       const [destination, faced = null] = await Promise.all(bitmaps);
-      if (!destination) {
+      if (!destination || (facing && !faced)) {
         active.waitingForPages = waitingForPages;
         return false;
       }

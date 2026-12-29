@@ -66,6 +66,23 @@ final class PageSpreadTests: XCTestCase {
     }
   }
 
+  func testHoldsTheViewStillWhileALeafIsDraggedHoweverSlantedTheDrag() {
+    for size in sizes + [(720, 1800)] {
+      for forward in [true, false] {
+        for row in [0.05, 0.35, 0.65, 0.95] {
+          for to in [0.05, 0.35, 0.65, 0.95] {
+            let grabY = min(max(0.5 + to - row, 0.05), 0.95)
+            let dragged = PageSpread.leaf.following(
+              mesh, Double(size.0), Double(size.1), 0.95, grabY, row, forward)
+            XCTAssertEqual(
+              pose(.leaf, forward, dragged.progress, size, dragged.grabY).camera, forward ? 1 : 0,
+              "\(size), forward=\(forward), from \(row) to \(to)")
+          }
+        }
+      }
+    }
+  }
+
   func testMovesTheLeafsEdgeAcrossTheViewAsFarAsTheFinger() {
     let row = 0.5
     for size in sizes {

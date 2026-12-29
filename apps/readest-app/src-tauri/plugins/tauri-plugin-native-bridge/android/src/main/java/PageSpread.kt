@@ -39,7 +39,8 @@ internal enum class PageSpread {
     fun following(mesh: NativePaperMesh, width: Int, height: Int, distance: Float, grabY: Float, row: Float,
                   forward: Boolean): Pair<Float, Float> {
         fun follow(moved: Float, y: Float) = mesh.following(width * 2, height, moved, y, row, forward, 2)
-        if (this != STOP) return follow(distance / 2, grabY)
+        // Tilted more, a leaf coming back would trail so far that the view pans under the finger.
+        if (this != STOP) return follow(distance / 2, if (forward) grabY else grabY.coerceIn(STOP_GRAB))
         // The leaf comes in straight and tilts over the first half page.
         val y = 0.6f + (grabY.coerceIn(STOP_GRAB) - 0.6f) * (if (forward) min(1f, distance * 2) else 1f)
         val (followed, tilted) = follow(if (forward) (1 + distance) / 2 else distance / 2, y)

@@ -552,8 +552,10 @@ export class NativePageTurn extends CapturedPageTurn {
           flip: this.host.isPageFlip?.() ?? false,
           slide: style === 'slide',
           origin,
-          ...(spread ? { spread: spread.kind } : {}),
-          ...(facing && this.#keys.has(facing) ? { facing } : {}),
+          // Without the page it uncovers, a leaf would show blank paper: curl one-sided.
+          ...(spread && (!facing || this.#keys.has(facing))
+            ? { spread: spread.kind, ...(facing ? { facing } : {}) }
+            : {}),
         });
         if (result.ready === false) throw new Error('Native paper scene was not started');
         if (this.#dead || this.#scene !== scene || !this.#allowed()) return false;

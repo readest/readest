@@ -42,7 +42,10 @@ enum PageSpread: String {
     let follow = { (moved: Double, y: Double) in
       mesh.following(width * 2, height, moved, y, row, forward, 2)
     }
-    if self != .stop { return follow(distance / 2, grabY) }
+    // Tilted more, a leaf coming back would trail so far that the view pans under the finger.
+    if self != .stop {
+      return follow(distance / 2, forward ? grabY : Double(Self.stopGrab(Float(grabY))))
+    }
     // The leaf comes in straight and tilts over the first half page.
     let tilt = Double(Self.stopGrab(Float(grabY))) - 0.6
     let followed = follow(

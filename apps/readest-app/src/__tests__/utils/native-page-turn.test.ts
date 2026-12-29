@@ -266,6 +266,23 @@ describe('Android native page-turn pipeline', () => {
       }
     });
 
+    it('curls one-sided when the facing page cannot be captured', async () => {
+      const f = chapter(1, 6);
+      const preview = f.renderer.previewPage!;
+      f.renderer.previewPage = async (forward, read, signal, distance = 1) =>
+        distance === 2 || f.navigate.mock.calls.length
+          ? null
+          : preview(forward, read, signal, distance);
+      try {
+        expect(await f.controller.turn(true, false)).toBe(true);
+        expect(f.captured()).not.toContain('1:3');
+        const { spread, facing } = f.started()!;
+        expect({ spread, facing }).toEqual({});
+      } finally {
+        f.controller.dispose();
+      }
+    });
+
     it('tells every capture that three pages will show at once', async () => {
       const f = chapter(1, 6);
       try {

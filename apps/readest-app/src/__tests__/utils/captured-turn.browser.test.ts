@@ -2464,6 +2464,25 @@ describe('CapturedPageTurn two-sided curl (browser)', () => {
     expect(log).toEqual(['capture current', 'cover', 'uncover', 'navigate on']);
   });
 
+  it.each([
+    true,
+    false,
+  ])('curls one-sided when only the facing page cannot be previewed (forward: %s)', async (forward) => {
+    const render = vi.spyOn(PageCurlRenderer.prototype, 'render');
+    try {
+      const turn = makeController(
+        { kind: 'leaf', facing: 'x' },
+        { previewPage: async (_forward, capture, pages) => (pages === 1 ? capture() : null) },
+      );
+      expect(await turn.turn(forward, false, 'curl')).toBe(true);
+      expect(setSpread).not.toHaveBeenCalled();
+      expect(log).toContain(`navigate ${forward ? 'on' : 'back'}`);
+      expect(render.mock.calls.at(-1)![0]).toBeGreaterThan(0.9);
+    } finally {
+      render.mockRestore();
+    }
+  });
+
   it('curls one-sided where the host cannot tell the page or cover it', async () => {
     expect(await makeController(null).turn(true, false, 'curl')).toBe(true);
     expect(
