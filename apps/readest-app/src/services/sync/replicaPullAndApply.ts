@@ -12,7 +12,7 @@ import {
   type DecryptRowHooks,
 } from './replicaCryptoMiddleware';
 import { ensurePassphraseUnlocked, rememberVerificationSample } from './passphraseGate';
-import { dropSecretsOfOtherAddress } from './secretsAddress';
+import { dropSecretsOfOtherAddress, secretsOriginOf } from './secretsAddress';
 import { isCredentialsSyncEnabled } from './syncCategories';
 import { cryptoSession } from '@/libs/crypto/session';
 
@@ -203,9 +203,16 @@ const applyRow = async <T extends ReplicaLocalRecord>(
   // A cipher seen before brings nothing new, and the local value may be newer:
   // one changed while the session was locked was never pushed. It is still
   // decrypted above, to notice an orphan or a wrong passphrase.
+  // A value for another address than the row's isn't kept by the store either.
   const localFields = local ? deps.adapter.pack(local) : {};
+  const address = deps.adapter.secretsAddress;
+  const isSameAddress =
+    !address ||
+    secretsOriginOf(localFields[address]) === secretsOriginOf(row.fields_jsonb[address]?.v);
   for (const [field, cipherText] of Object.entries(beforeDecrypt)) {
-    if (localFields[field] && localLastSeen?.[field] === cipherText) delete row.fields_jsonb[field];
+    if (isSameAddress && localFields[field] && localLastSeen?.[field] === cipherText) {
+      delete row.fields_jsonb[field];
+    }
   }
 
   // Build the lastSeenCipher fingerprint to attach to the unpacked
