@@ -1465,6 +1465,16 @@ describe('a book replaced by a newer version while a reader has it open', () => 
     expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['ink']);
   });
 
+  it('keeps it when an exact copy is imported and neither had saved anything', async () => {
+    await importVersion('v2', [
+      makeBook({ hash: 'v2', metaHash }),
+      makeBook({ hash: 'v1', metaHash }),
+    ]);
+    await read('v1', at(2, 20, [bookmark('after', 20)]));
+
+    expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['after']);
+  });
+
   it('leaves what changed since in the newer version as it is', async () => {
     const books = [makeBook({ hash: 'v1', metaHash })];
     await importVersion('v2', books);

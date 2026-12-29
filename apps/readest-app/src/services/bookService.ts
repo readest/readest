@@ -1211,9 +1211,13 @@ export async function importBook(
         );
         await fs.writeFile(getConfigFilename(book), 'Books', serializeRawConfig(config));
       }
-    } else if (bestConfigData) {
-      // Exact hash match with duplicates removed — adopt the best config
-      const config = await prepareConfig(bestConfigData, mergeResult?.audiobookSourceHash);
+    } else if (mergeResult) {
+      // Exact hash match with duplicates removed — adopt the best config, or a
+      // new one that lists them when none has one.
+      const config = await prepareConfig(
+        bestConfigData ?? JSON.stringify(INIT_BOOK_CONFIG),
+        mergeResult.audiobookSourceHash,
+      );
       await fs.writeFile(getConfigFilename(book), 'Books', serializeRawConfig(config));
     }
 
