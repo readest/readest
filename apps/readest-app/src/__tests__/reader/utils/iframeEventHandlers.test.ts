@@ -1259,13 +1259,7 @@ describe('iframeEventHandlers touch forwarding', () => {
 
 describe('handleWheel on a fit-width PDF page (#6552)', () => {
   // The fixed-layout host that scrolls a tall page, as seen from the page iframe.
-  const host = {
-    localName: 'foliate-fxl',
-    scrollTop: 0,
-    scrollHeight: 1200,
-    clientHeight: 500,
-    style: {},
-  };
+  const host = { localName: 'foliate-fxl', scrollTop: 0, scrollHeight: 1200, clientHeight: 500 };
   const wheelEvent = (deltaY: number) =>
     ({
       deltaY,

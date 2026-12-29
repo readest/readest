@@ -30,6 +30,7 @@ import {
   TURN_EDGE_ZONE_RATIO,
   type TurnGestureIntent,
 } from '../utils/turnGestureArena';
+import { panelRenderers } from '../utils/pageOverflow';
 import {
   setLayeredTurnGestureActive,
   TOUCH_SWIPE_THRESHOLD_PX,
@@ -615,7 +616,8 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       }
     };
     const controller =
-      isFixedLayout() && view.renderer.beginPageTurn
+      // Withheld from a comic page read in parts, which can be the first one shown.
+      isFixedLayout() && 'beginPageTurn' in view.renderer
         ? new RetainedPageTurn(turnHost, nativeOptions, onRetainedCommit)
         : nativePaper
           ? new NativePageTurn(turnHost, nativeOptions)
@@ -1190,7 +1192,10 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
         const preparedPixelsBlocked = isPreparedSurfaceBlockedByOverlay();
         const viewSettings = getViewSettings(bookKey);
         panXAtStartRef.current =
-          viewSettings && isFixedLayout() && isPanningFixedLayout(viewSettings)
+          viewSettings &&
+          isFixedLayout() &&
+          isPanningFixedLayout(viewSettings) &&
+          !panelRenderers.has(currentView.renderer)
             ? (currentView.renderer.panX ?? null)
             : undefined;
         const programmaticInputBlocked =

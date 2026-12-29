@@ -1,9 +1,13 @@
 import { zipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hasVerticalPanning } from '@/app/reader/hooks/usePagination';
 import { bindComicPanels, closePanel, openPanel } from '@/app/reader/utils/comicPanels';
 import { handleWheel } from '@/app/reader/utils/iframeEventHandlers';
+import { getLockedPanX } from '@/app/reader/utils/lockedPan';
 import { originalPageRect } from '@/app/reader/utils/pageMargins';
+import { isPageOverflowing } from '@/app/reader/utils/pageOverflow';
 import { DocumentLoader } from '@/libs/document';
+import type { ViewSettings } from '@/types/book';
 import type { FoliateView } from '@/types/view';
 
 type Point = [x: number, y: number];
@@ -191,10 +195,12 @@ describe('finding the panels of a page', () => {
 describe('turning through panels', () => {
   const sheets = [{ panels: twoRows }, { panels: twoRows }];
 
-  const openReadAhead = async () => {
+  const openReadAhead = async (pages = sheets) => {
     const asked = vi.spyOn(Worker.prototype, 'postMessage');
-    const r = await openSheets(sheets);
-    await expect.poll(() => asked.mock.calls.length, { message: 'pages looked at' }).toBe(2);
+    const r = await openSheets(pages);
+    await expect
+      .poll(() => asked.mock.calls.length, { message: 'pages looked at' })
+      .toBeGreaterThan(1);
     // The worker takes one page after the other, so this answer comes last.
     const { port1, port2 } = new MessageChannel();
     const answer = new Promise((resolve) => (port1.onmessage = resolve));
@@ -240,20 +246,116 @@ describe('turning through panels', () => {
 
   it('fills the view from a zoomed page too, and zooming shows the whole page', async () => {
     const r = await openReadAhead();
+    const zoomed = { zoomLevel: 200 } as ViewSettings;
     r.setAttribute('scale-factor', 200);
     await expect.poll(() => shown(r).zoom).toBeCloseTo(2);
-    expect(view!.isOverflowX()).toBe(true);
+    expect(hasVerticalPanning(view, zoomed)).toBe(true);
     await r.next();
     expect(r.primaryIndex).toBe(1);
     expectPanel(r, twoRows[0]!, 'first panel');
     expect(shown(r).zoom).toBeLessThan(1.2);
     // The keys pan a page that overflows, and a drag scrolls it.
-    expect(view!.isOverflowX()).toBe(false);
+    expect(hasVerticalPanning(view, zoomed)).toBe(false);
     r.scrollLeft = r.scrollTop = 100;
     expectPanel(r, twoRows[0]!, 'after a drag');
     r.pinchZoom!(1.1);
     expect(shown(r).zoom).toBeCloseTo(2.2);
     r.pinchEnd!(false);
+  });
+
+  const wholeSheet = { panels: [box(40, 40, 760, 1160)] };
+
+  it('swipes to a panel from a whole page', async () => {
+    const r = await openReadAhead([wholeSheet, ...sheets.slice(1)]);
+    await expect.poll(() => r.beginPageTurn).toBeDefined();
+    expect(await r.beginPageTurn!(true)).toBe(true);
+    await r.endPageTurn!(true, 0);
+    expect(r.primaryIndex).toBe(1);
+    // The turn ends by setting the zoom again, which its observers hear of later.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expectPanel(r, twoRows[0]!, 'first panel of the next page');
+  });
+
+  it('keeps the page when it goes from a panel to scrolled mode', async () => {
+    const r = await openReadAhead([wholeSheet, ...sheets.slice(1), wholeSheet]);
+    await r.next();
+    expectPanel(r, twoRows[0]!, 'first panel');
+    r.setAttribute('flow', 'scrolled');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(r.primaryIndex).toBe(1);
+    expect(r.scrollTop).toBeGreaterThan(300);
+    r.scrollTop -= 100;
+    r.scrollTop += 100;
+    expect(r.scrollTop).toBeGreaterThan(300);
+  });
+
+  it('hides the title on every panel, and keeps where a zoomed page is panned to', async () => {
+    const r = await openReadAhead([wholeSheet, ...sheets.slice(1), wholeSheet]);
+    r.setAttribute('scale-factor', 200);
+    r.toggleAttribute('lock-pan-x', true);
+    await expect.poll(() => shown(r).zoom).toBeCloseTo(2);
+    r.panX = 0.5;
+    const saved = () => getLockedPanX(view, { lockHorizontalPan: true } as ViewSettings);
+    expect(saved()).toBeCloseTo(0.5, 1);
+    for (const panel of twoRows) {
+      await r.next();
+      expectPanel(r, panel, 'panel');
+      expect(isPageOverflowing(r), 'the title would cover the panel').toBe(true);
+      expect(saved(), 'the pan saved from a panel').toBeUndefined();
+    }
+    await r.next();
+    expect(r.primaryIndex).toBe(2);
+    expect(shown(r).zoom).toBeCloseTo(2);
+    expect(saved(), 'the next whole page').toBeCloseTo(0.5, 1);
+  });
+
+  describe('a page still being read', () => {
+    const openUnread = async () => {
+      const shrink = window.createImageBitmap.bind(window) as (
+        image: ImageBitmapSource,
+      ) => Promise<ImageBitmap>;
+      let read = () => {};
+      const held = new Promise<void>((resolve) => (read = resolve));
+      vi.spyOn(window, 'createImageBitmap').mockImplementation(async (image: ImageBitmapSource) => {
+        await held;
+        return shrink(image);
+      });
+      return { r: await openSheets([...sheets, wholeSheet]), read };
+    };
+
+    it('shows its first panel before the next turn', async () => {
+      const { r, read } = await openUnread();
+      expect(r.beginPageTurn, 'a swipe would move the page').toBeUndefined();
+      const turned = r.next();
+      read();
+      await turned;
+      expect(r.primaryIndex).toBe(0);
+      expectPanel(r, twoRows[0]!, 'first panel');
+      await r.next();
+      expectPanel(r, twoRows[1]!, 'second panel');
+    });
+
+    it('does not turn after the reader has gone elsewhere', async () => {
+      const { r, read } = await openUnread();
+      const turned = r.next();
+      await r.goTo({ index: 1 });
+      read();
+      await turned;
+      expect(r.primaryIndex).toBe(1);
+      await expectNoWholePage(r);
+      expectPanel(r, twoRows[0]!, 'first panel');
+    });
+
+    it('turns at once when no page can be read', async () => {
+      vi.spyOn(Worker.prototype, 'postMessage').mockImplementation(function (this: Worker) {
+        this.dispatchEvent(new ErrorEvent('error'));
+      });
+      const r = await openSheets(sheets);
+      const start = performance.now();
+      await r.next();
+      expect(r.primaryIndex).toBe(1);
+      expect(performance.now() - start).toBeLessThan(600);
+    });
   });
 
   it('leaves the wheel to turn a panel, and to scroll a zoomed page', async () => {

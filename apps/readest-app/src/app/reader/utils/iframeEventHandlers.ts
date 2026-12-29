@@ -5,6 +5,7 @@ import { findGlossWord } from '@/app/reader/utils/wordlensRuby';
 import { xrayNameAt } from '@/app/reader/utils/xrayNames';
 import { TURN_GESTURE_LEFT_INSET_ATTRIBUTE } from './brightnessGesture';
 import { closePanel, openPanel } from './comicPanels';
+import { panelRenderers } from './pageOverflow';
 import { getReadingSurfaceModal, hasReaderModal } from './readerOverlay';
 import { getEventTime, hasScrollRoomY } from './wheelGesture';
 import { toParentViewportPoint } from './annotatorUtil';
@@ -508,8 +509,7 @@ const isFixedLayoutScrollingY = (event: WheelEvent) => {
   const doc = event.currentTarget as Document | null;
   const root = doc?.defaultView?.frameElement?.getRootNode();
   const host = root && 'host' in root ? (root.host as HTMLElement) : null;
-  // A comic panel is part of an enlarged page, which it keeps from scrolling.
-  if (host?.localName !== 'foliate-fxl' || host.style.overflow === 'clip') return false;
+  if (host?.localName !== 'foliate-fxl' || panelRenderers.has(host)) return false;
   const last = lastWheelScrollTop.get(host);
   lastWheelScrollTop.set(host, host.scrollTop);
   const moved =

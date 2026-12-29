@@ -201,8 +201,10 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
       }
     }
     const ends = (counts: Uint32Array, least: number) => {
-      const isDrawn = (count: number) => count > least;
-      return [counts.findIndex(isDrawn), counts.findLastIndex(isDrawn) + 1] as const;
+      let [first, last] = [0, counts.length];
+      while (first < last && counts[first]! <= least) first++;
+      while (first < last && counts[last - 1]! <= least) last--;
+      return [first, last] as const;
     };
     const length = ([first, last]: readonly [number, number]) => last - first;
     const [x0, x1] = ends(columns, length(ends(rows, 0)) * share);

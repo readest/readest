@@ -1,6 +1,7 @@
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import type { FoliateView } from '@/types/view';
 import { type Crop, originalPageRect } from './pageMargins';
+import { panelRenderers } from './pageOverflow';
 
 /** A part of a page, with its corners within it from the top left down and around. */
 export type Panel = Crop & { corners: [number, number][] };
@@ -57,6 +58,8 @@ export const bindComicPanels = (
   const worker = new Worker(new URL('../../../workers/comic-panels.worker.ts', import.meta.url), {
     type: 'module',
   });
+  // A page the worker breaks on stays whole.
+  const failed = new Promise<Panel[]>((resolve) => (worker.onerror = () => resolve([])));
   const found = new Map<number, Panel[]>();
   const reading = new Map<number, Promise<void>>();
   let page = -1;
@@ -64,6 +67,16 @@ export const bindComicPanels = (
   let isWhole = false;
   // What the renderer lays the page out in, while it shows a panel.
   let box: HTMLElement | undefined;
+  // The zoom the panel was opened at.
+  let zoom = '';
+  const getZoom = () => `${renderer.getAttribute('zoom')} ${renderer.getAttribute('scale-factor')}`;
+
+  // Scrolled mode places its strip at once, so it can't wait for this to be taken off.
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(":host(:not([flow='scrolled'])) { overflow: clip !important; }");
+  sheet.disabled = true;
+  const root = renderer.shadowRoot!;
+  root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
 
   const status = document.createElement('div');
   status.className = 'sr-only';
@@ -72,23 +85,26 @@ export const bindComicPanels = (
 
   const findPanels = async (image: HTMLImageElement, index: number) => {
     const pixels = await sample(image);
-    const panels = await new Promise<Panel[]>((resolve) => {
+    const answer = new Promise<Panel[]>((resolve) => {
       const { port1, port2 } = new MessageChannel();
       port1.onmessage = ({ data }) => resolve(data);
       const request = { image: pixels, rtl: view.book.dir === 'rtl', port: port2 };
       worker.postMessage(request, [pixels.data.buffer, port2]);
     });
-    found.set(index, panels);
+    found.set(index, await Promise.race([answer, failed]));
     if (index === renderer.primaryIndex) layout();
   };
   // Pages load before the turn to them, so most have their panels by then.
   const readPage = (doc: Document, index: number) => {
     const image = doc.images[0];
-    if (renderer.scrolled || reading.has(index) || !image?.naturalWidth) return;
-    const isTall = image.naturalHeight > image.naturalWidth;
+    if (renderer.scrolled || found.has(index) || reading.has(index) || !image?.naturalWidth) return;
+    if (image.naturalWidth >= image.naturalHeight) {
+      found.set(index, []);
+      return;
+    }
     // A page unloaded meanwhile is read when it is next on screen.
     const retry = () => void reading.delete(index);
-    reading.set(index, isTall ? findPanels(image, index).catch(retry) : Promise.resolve());
+    reading.set(index, findPanels(image, index).catch(retry));
   };
 
   /** Scale and move the page so that the panel fills the view, and hide the rest of it. */
@@ -114,14 +130,14 @@ export const bindComicPanels = (
   const showWholePage = () => {
     for (const name of ['clip-path', 'scale', 'translate']) box?.style.removeProperty(name);
     box = undefined;
-    renderer.style.overflow = '';
-    Reflect.deleteProperty(renderer, 'isOverflowX');
-    Reflect.deleteProperty(renderer, 'isOverflowY');
+    sheet.disabled = true;
+    panelRenderers.delete(renderer);
   };
 
   const layout = (isBack = false) => {
     const index = renderer.primaryIndex;
     const doc = renderer.getContents().find((content) => content.index === index)?.doc;
+    if (!box || index !== page) zoom = getZoom();
     showWholePage();
     if (!doc) return;
     if (index !== page) {
@@ -137,20 +153,18 @@ export const bindComicPanels = (
       position = Math.min(position, panels.length - 1);
       pages.set(doc, { open, close });
       if (!isWhole) {
-        // A page zoomed in on pans and scrolls. The panel doesn't.
-        renderer.style.overflow = 'clip';
-        const value = false;
-        Object.defineProperty(renderer, 'isOverflowX', { value, configurable: true });
-        Object.defineProperty(renderer, 'isOverflowY', { value, configurable: true });
+        sheet.disabled = false;
+        panelRenderers.add(renderer);
         box = fitPanel(doc.defaultView!.frameElement!, panels[position]!);
       }
     }
-    // A retained turn moves a whole page. Split Wide Pages, bound first, has
-    // already decided for a wide one.
+    // A retained turn moves a whole page, which may yet turn out to have panels.
+    // Split Wide Pages, bound first, has already decided for a wide one.
+    const isUnread = isShown && reading.has(index) && !found.has(index);
     const image = doc.images[0];
     const isSplit = splitWidePages && image && image.naturalWidth > image.naturalHeight;
-    if (!isSplit) renderer.beginPageTurn = box ? undefined : beginPageTurn;
-    renderer.previewPage = box ? undefined : previewPage;
+    if (!isSplit) renderer.beginPageTurn = box || isUnread ? undefined : beginPageTurn;
+    renderer.previewPage = box || isUnread ? undefined : previewPage;
 
     if (box) localStorage.setItem(key, `${page}/${position}`);
     else if (found.has(index)) localStorage.removeItem(key);
@@ -198,8 +212,13 @@ export const bindComicPanels = (
   let turns = Promise.resolve();
   const turn = (delta: 1 | -1, args: Parameters<typeof next>) => {
     const result = turns.then(async () => {
+      const from = renderer.primaryIndex;
+      const wasWhole = !box;
       const wait = new Promise((resolve) => setTimeout(resolve, MAX_WAIT));
-      await Promise.race([reading.get(renderer.primaryIndex), wait]);
+      await Promise.race([reading.get(from), wait]);
+      if (renderer.primaryIndex !== from) return;
+      // The wait ended on a panel. It has yet to be read.
+      if (wasWhole && box && found.get(page)![position + delta]) return;
       if (box && found.get(page)![position + delta]) {
         position += delta;
         relocate();
@@ -219,8 +238,11 @@ export const bindComicPanels = (
     close();
     pinchZoom?.apply(renderer, args);
   };
-  const zoomed = new MutationObserver(close);
-  zoomed.observe(renderer, { attributeFilter: ['zoom', 'scale-factor'] });
+  const changed = new MutationObserver(() => {
+    // A page turn sets the same zoom again.
+    if (getZoom() !== zoom) close();
+  });
+  changed.observe(renderer, { attributeFilter: ['zoom', 'scale-factor'] });
 
   const onLoad = (event: Event) => {
     const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail;
@@ -240,7 +262,7 @@ export const bindComicPanels = (
   return () => {
     cancelAnimationFrame(pending);
     resized.disconnect();
-    zoomed.disconnect();
+    changed.disconnect();
     renderer.removeEventListener('load', onLoad);
     renderer.removeEventListener('relocate', onRelocate);
     worker.terminate();
