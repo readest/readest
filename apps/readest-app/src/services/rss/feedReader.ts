@@ -95,8 +95,8 @@ export async function refreshFeedManifest(
   const fs = manifestFs(appService);
   const fetchAndParse = deps.fetchAndParse ?? fetchAndParseFeed;
   const extractFor = deps.extractFor ?? defaultExtractFor;
-  const { manifest: prev, articles } = await loadFeed(appService, feedHash, feedUrl, title);
   const parsed = await fetchAndParse(feedUrl);
+  const { manifest: prev, articles } = await loadFeed(appService, feedHash, feedUrl, title);
   const manifest = assignSlots(prev, parsed);
   const itemById = new Map(parsed.items.map((it) => [it.id, it]));
   const listed = new Set(prev.entries.map(({ id }) => id));
