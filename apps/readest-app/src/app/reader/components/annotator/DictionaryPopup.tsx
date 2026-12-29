@@ -75,7 +75,8 @@ const DictionaryPopup: React.FC<DictionaryPopupProps> = ({
       trianglePosition={box ? undefined : trianglePosition}
       additionalStyle={box ? { left: box.x, top: box.y, width: box.w, height: box.h } : undefined}
       className='select-text'
-      onDismiss={onDismiss}
+      // Escape and Android Back close the search field first.
+      onDismiss={state.isSearching ? state.goBack : onDismiss}
     >
       {/* `overflow-hidden rounded-lg` clips the body's section backgrounds /
           borders to the Popup's rounded shape. */}
@@ -86,6 +87,9 @@ const DictionaryPopup: React.FC<DictionaryPopupProps> = ({
           currentWord={state.currentWord}
           canGoBack={state.canGoBack}
           goBack={state.goBack}
+          isSearching={state.isSearching}
+          onStartSearch={state.startSearch}
+          onSearch={state.search}
           onManage={onManage}
           onPin={onPin && handlePin}
           onSpeak={state.speakWord}

@@ -85,9 +85,9 @@ export const usePopupBox = (insets: Insets, minSize?: number) => {
     },
     moveProps: {
       ...dragProps,
-      // The title row's back, speak and gear buttons keep their clicks.
+      // The title row's buttons and search field keep their clicks.
       onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!(e.target as Element).closest('button')) startDrag(e, true);
+        if (!(e.target as Element).closest('button, label')) startDrag(e, true);
       },
     },
   };

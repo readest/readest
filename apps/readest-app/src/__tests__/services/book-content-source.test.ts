@@ -71,6 +71,20 @@ describe('book content source resolution', () => {
     expect(fs.openFile).toHaveBeenCalledWith('/Users/me/Library/sample.epub', 'None');
   });
 
+  test('releases the temporary copy opened to measure a content URI', async () => {
+    const bytes = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
+    const uri = 'content://com.android.providers.downloads.documents/document/12';
+    const copy = Object.assign(new File([new Uint8Array(bytes)], 'Alice.epub'), {
+      close: vi.fn(),
+      discardTemporaryCopy: vi.fn(),
+    });
+    const fs = makeFs({ files: { [`None:${uri}`]: copy } });
+
+    await expect(getBookFileSize(fs, makeBook({ filePath: uri }))).resolves.toBe(bytes.length);
+    expect(copy.close).toHaveBeenCalledOnce();
+    expect(copy.discardTemporaryCopy).toHaveBeenCalledOnce();
+  });
+
   test('exports a renamed book through the native save dialog without a temporary copy', async () => {
     const bytes = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
     const book = makeBook({ sourceTitle: 'Alice', title: 'My Alice' });

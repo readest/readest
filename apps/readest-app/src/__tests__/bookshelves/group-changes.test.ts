@@ -226,6 +226,64 @@ describe('saving group membership and shelf order together', () => {
     ).toEqual(['b:one']);
   });
 
+  it('remembers a committed rename for watched folders when a later progress retry fails', async () => {
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, autoImportFolders: ['/books/A'] },
+    });
+    save
+      .mockImplementationOnce(async () => {
+        useLibraryStore.getState().setLibrary([{ ...original, progress: [8, 10], updatedAt: 900 }]);
+      })
+      .mockRejectedValueOnce(new Error('retry unavailable'));
+    await expect(
+      saveBookshelfGroupChanges(env, base, draft, [changed], { from: 'A/B', to: 'B' }),
+    ).rejects.toThrow('retry unavailable');
+    expect(useLibraryStore.getState().library[0]?.groupName).toBe('B');
+    expect(useSettingsStore.getState().settings.autoImportFolderGroups).toEqual({
+      '/books/A': { 'A/B': 'B' },
+    });
+  });
+
+  it('remembers a rename for watched folders when all its books are in nested groups', async () => {
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, autoImportFolders: ['/books/A'] },
+    });
+    setBookGroup(changed, md5Fingerprint('Z/B'), 'Z/B');
+    await saveBookshelfGroupChanges(env, base, base, [changed], { from: 'A', to: 'Z' });
+    expect(useSettingsStore.getState().settings.autoImportFolderGroups).toEqual({
+      '/books/A': { A: 'Z' },
+    });
+  });
+
+  it.each([
+    { rollback: false, groups: { '/books/A': { 'A/B': 'B' } } },
+    { rollback: true, groups: undefined },
+  ])('remembers an interrupted rename for watched folders once recovered (rolled back: $rollback)', async ({
+    rollback,
+    groups,
+  }) => {
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, autoImportFolders: ['/books/A'] },
+    });
+    let interrupted: ReturnType<typeof snapshot> | undefined;
+    save.mockImplementationOnce(async () => {
+      interrupted = snapshot();
+      throw new Error('process terminated');
+    });
+    await expect(
+      saveBookshelfGroupChanges(env, base, draft, [changed], { from: 'A/B', to: 'B' }),
+    ).rejects.toThrow('process terminated');
+    restart(interrupted!);
+    const key = groupJournalKeys()[0]!;
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), rollback }),
+    );
+    const recovered = await recoverBookshelfGroupChanges(env, [original]);
+    expect(recovered[0]?.groupName).toBe(rollback ? 'A/B' : 'B');
+    expect(useSettingsStore.getState().settings.autoImportFolderGroups).toEqual(groups);
+  });
+
   it('returns the full disk library unchanged when no move is pending, even with a partial seeded store', async () => {
     const books = [{ ...original }, { ...original, hash: 'other' }];
     useLibraryStore.getState().setLibrary([original]);

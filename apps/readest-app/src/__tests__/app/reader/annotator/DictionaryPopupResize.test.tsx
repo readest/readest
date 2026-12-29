@@ -13,6 +13,7 @@ vi.mock('@/hooks/useResponsiveSize', () => ({
 vi.mock('@/hooks/useKeyDownActions', () => ({
   useKeyDownActions: vi.fn(),
 }));
+vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/app/reader/components/annotator/DictionaryResultsView', () => ({
   useDictionaryResults: () => ({}),
   lookupToPin: () => ({}),
@@ -23,12 +24,14 @@ vi.mock('@/app/reader/components/annotator/DictionaryResultsView', () => ({
   }) => (
     <div data-testid='title-row' {...dragHandleProps}>
       <button type='button'>back</button>
+      <SearchInput value='word' onChange={vi.fn()} />
       header
     </div>
   ),
   DictionaryResultsBody: () => <div>body</div>,
 }));
 
+import SearchInput from '@/components/SearchInput';
 import DictionaryPopup from '@/app/reader/components/annotator/DictionaryPopup';
 import type { Position } from '@/utils/sel';
 
@@ -188,10 +191,11 @@ describe('DictionaryPopup title-row move', () => {
     expect(container.querySelector('.popup-triangle-inner')).toBeTruthy();
   });
 
-  it('leaves presses on the title row buttons to the buttons', () => {
+  // Dragging in the search field selects its text (#9701).
+  it.each(['button', 'input', 'label'])('leaves presses on a %s of the title row to it', (tag) => {
     const { container, popup, titleRow } = renderPopup();
 
-    drag(titleRow.querySelector('button')!, -200, 150);
+    drag(titleRow.querySelector(tag)!, -200, 150);
     expect(boxOf(popup)).toEqual({ x: 300, y: 100, w: 480, h: 360 });
     expect(container.querySelector('.popup-triangle-inner')).toBeTruthy();
   });

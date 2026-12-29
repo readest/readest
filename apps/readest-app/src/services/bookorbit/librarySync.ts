@@ -11,8 +11,15 @@ import type { Book, BookConfig, BookFormat, ReadingStatus } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 import type { AppService } from '@/types/system';
 import type { EnvConfigType } from '@/services/environment';
+import {
+  isBookOrbitAudioFilePath,
+  makeBookOrbitAudioFilePath,
+  parseBookOrbitAudioFilePath,
+} from '@/services/bookorbit/audiobookId';
+import { manifestTracks } from '@/services/bookorbit/manifest';
 import { getCoverFilename, getDir, getLocalBookFilename } from '@/utils/book';
-import { md5 } from '@/utils/md5';
+import { runWithConcurrency } from '@/utils/concurrency';
+import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { stubTranslation as _ } from '@/utils/misc';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -33,7 +40,8 @@ const EBOOK_FORMAT_MAP: Record<string, BookFormat> = {
 };
 
 const AUDIO_FORMATS = new Set(['m4b', 'mp3', 'm4a', 'opus', 'ogg', 'flac']);
-const AUTO_PAIR_MANIFEST_TIMEOUT_MS = 15_000;
+const MANIFEST_TIMEOUT_MS = 15_000;
+const MANIFEST_CONCURRENCY = 4;
 
 const withTimeout = <T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -158,6 +166,27 @@ const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadat
   return Object.keys(next).length ? (next as BookMetadata) : undefined;
 };
 
+const describeCard = (card: BookOrbitBookCard) => {
+  const parsedIdx =
+    typeof card.seriesIndex === 'number'
+      ? card.seriesIndex
+      : typeof card.seriesIndex === 'string' && card.seriesIndex.trim() !== ''
+        ? Number(card.seriesIndex)
+        : undefined;
+  return {
+    title: card.title?.trim() || _('Untitled'),
+    author: (card.authors ?? [])
+      .map((a) => a.trim())
+      .filter(Boolean)
+      .join(', '),
+    series: card.seriesName?.trim() || undefined,
+    seriesIndex: parsedIdx !== undefined && Number.isFinite(parsedIdx) ? parsedIdx : undefined,
+    tags: normalizeStringList(card.tags),
+    subject: normalizeStringList([...(card.genres ?? []), ...(card.tags ?? [])]),
+    readingStatus: mapBookOrbitReadStatus(card.readStatus?.status),
+  };
+};
+
 /** Pure: compute the library delta for BookOrbit ebooks. Exported for tests. */
 export const reconcileBookOrbitBooks = (input: {
   cards: BookOrbitBookCard[];
@@ -201,23 +230,15 @@ export const reconcileBookOrbitBooks = (input: {
     const source = makeBookOrbitEbookSource(card.id, file.id);
     const fileHash = file.fileHash?.trim() || undefined;
     const hash = fileHash ?? md5(source);
-    const serverTitle = card.title?.trim() || _('Untitled');
-    const serverAuthor = (card.authors ?? [])
-      .map((a) => a.trim())
-      .filter(Boolean)
-      .join(', ');
-    const series = card.seriesName?.trim() || undefined;
-    const parsedIdx =
-      typeof card.seriesIndex === 'number'
-        ? card.seriesIndex
-        : typeof card.seriesIndex === 'string' && card.seriesIndex.trim() !== ''
-          ? Number(card.seriesIndex)
-          : undefined;
-    const seriesIndex =
-      parsedIdx !== undefined && Number.isFinite(parsedIdx) ? parsedIdx : undefined;
-    const serverTags = normalizeStringList(card.tags);
-    const serverSubjects = normalizeStringList([...(card.genres ?? []), ...(card.tags ?? [])]);
-    const readingStatus = mapBookOrbitReadStatus(card.readStatus?.status);
+    const {
+      title: serverTitle,
+      author: serverAuthor,
+      tags: serverTags,
+      subject: serverSubjects,
+      series,
+      seriesIndex,
+      readingStatus,
+    } = describeCard(card);
     const serverProgress: Book['progress'] =
       typeof card.readingProgress === 'number' &&
       Number.isFinite(card.readingProgress) &&
@@ -389,6 +410,128 @@ export const reconcileBookOrbitBooks = (input: {
   return { upserts, tombstoneHashes, replacedPairs, checkSaved };
 };
 
+const isAudiobookOnly = (card: BookOrbitBookCard): boolean =>
+  !selectPrimaryEbookFile(card.files) && hasBookOrbitAudiobook(card.files);
+
+/** An audiobook the library sync listed. One added from the OPDS catalog has no source. */
+export const isBookOrbitSyncedAudiobook = (book: Pick<Book, 'metadata'>): boolean =>
+  isBookOrbitAudioFilePath(book.metadata?.bookOrbitSource);
+
+/** The rows of the audiobooks without an ebook, by BookOrbit book id. */
+const findAudiobooks = (library: Book[]): Map<number, Book> => {
+  const audiobooks = new Map<number, Book>();
+  for (const book of library) {
+    const bookId = parseBookOrbitAudioFilePath(book.filePath);
+    if (bookId === null) continue;
+    const prev = audiobooks.get(bookId);
+    if (!prev || prev.deletedAt) audiobooks.set(bookId, book);
+  }
+  return audiobooks;
+};
+
+/** The length in seconds of each listed audiobook the shelf has none for yet. */
+const loadAudiobookDurations = async (
+  client: Pick<BookOrbitClient, 'getManifest'>,
+  cards: BookOrbitBookCard[],
+  library: Book[],
+): Promise<Map<number, number>> => {
+  const audiobooks = findAudiobooks(library);
+  const outcomes = await runWithConcurrency(
+    cards.filter((card) => {
+      const book = audiobooks.get(card.id);
+      return (
+        isAudiobookOnly(card) &&
+        !book?.duration &&
+        (!book || !!book.deletedAt || isBookOrbitSyncedAudiobook(book))
+      );
+    }),
+    MANIFEST_CONCURRENCY,
+    ({ id }) =>
+      withTimeout(
+        client.getManifest(id),
+        MANIFEST_TIMEOUT_MS,
+        'BookOrbit audiobook manifest request',
+      ),
+  );
+  const durations = new Map<number, number>();
+  for (const outcome of outcomes) {
+    const { id, title } = outcome.item;
+    if ('result' in outcome) {
+      durations.set(
+        id,
+        manifestTracks(outcome.result).reduce((sum, track) => sum + track.duration, 0),
+      );
+    } else {
+      console.warn(`[BookOrbit] reading the audiobook "${title}" failed:`, outcome.error);
+    }
+  }
+  return durations;
+};
+
+/** Pure: compute the library delta for the audiobooks that have no ebook. */
+const reconcileBookOrbitAudiobooks = (input: {
+  cards: BookOrbitBookCard[];
+  library: Book[];
+  durations: Map<number, number>;
+  /** When the listing was requested. */
+  listedAt: number;
+  now: number;
+}): { upserts: Book[]; tombstoneHashes: string[] } => {
+  const { cards, library, durations, listedAt, now } = input;
+  const audiobooks = findAudiobooks(library);
+  const listedIds = new Set<number>();
+  const upserts: Book[] = [];
+  for (const card of cards) {
+    if (!isAudiobookOnly(card)) continue;
+    listedIds.add(card.id);
+    const existing = audiobooks.get(card.id);
+    if (existing && !existing.deletedAt && !isBookOrbitSyncedAudiobook(existing)) continue;
+    // Changed here since, as by the player: the next listing is compared with it.
+    if (existing && existing.updatedAt > listedAt) continue;
+    const duration = existing?.duration || durations.get(card.id);
+    // Without its manifest and tracks the player can't open it either.
+    if (!duration) continue;
+
+    const { title, author, tags, series, seriesIndex, subject, readingStatus } = describeCard(card);
+    const keepMetadata = !!existing?.metadataUpdatedAt;
+    // The listing has a rounded percentage, and the player saves the exact second.
+    const heard = Math.round(((card.readingProgress ?? 0) / 100) * duration);
+    const movedOnServer =
+      heard > 0 && (!existing?.progress || Math.abs(heard - existing.progress[0]) >= 60);
+    const filePath = makeBookOrbitAudioFilePath(card.id);
+    const updated: Book = {
+      ...(existing ?? { createdAt: now, updatedAt: now, sourceTitle: title }),
+      // The same row as playing it from the OPDS catalog adds.
+      hash: md5(filePath),
+      format: 'BOOKORBIT',
+      filePath,
+      title: keepMetadata ? existing!.title : title,
+      author: keepMetadata ? existing!.author : author,
+      tags: keepMetadata ? existing!.tags : tags,
+      primaryLanguage: card.language?.trim() || existing?.primaryLanguage,
+      duration,
+      progress: movedOnServer ? [heard, Math.round(duration)] : existing?.progress,
+      readingStatus: existing?.readingStatusUpdatedAt
+        ? existing.readingStatus
+        : (readingStatus ?? existing?.readingStatus),
+      deletedAt: null,
+      metadata: applyBookOrbitMetadata(
+        existing?.metadata,
+        { bookOrbitSource: filePath, series, seriesIndex, subject },
+        keepMetadata,
+      ),
+    };
+    if (existing && JSON.stringify(existing) === JSON.stringify(updated)) continue;
+    upserts.push({ ...updated, updatedAt: now });
+  }
+  const tombstoneHashes = [...audiobooks]
+    .filter(
+      ([id, book]) => !book.deletedAt && isBookOrbitSyncedAudiobook(book) && !listedIds.has(id),
+    )
+    .map(([, book]) => book.hash);
+  return { upserts, tombstoneHashes };
+};
+
 export const downloadBookOrbitCover = async (
   appService: AppService,
   client: BookOrbitClient,
@@ -402,7 +545,7 @@ export const downloadBookOrbitCover = async (
     if (!bytes.byteLength) return false;
     await appService.createDir(getDir(book), 'Books', true);
     await appService.writeFile(getCoverFilename(book), 'Books', bytes);
-    book.coverHash = await appService.computeCoverHash(book);
+    book.coverHash = partialMD5FromBytes(bytes);
     book.coverImageUrl = await appService.generateCoverImageUrl(book);
     book.coverDownloadedAt = Date.now();
     return true;
@@ -426,7 +569,7 @@ const autoPairDeps = async (
     loadManifest: (id) =>
       withTimeout(
         client.getManifest(id),
-        AUTO_PAIR_MANIFEST_TIMEOUT_MS,
+        MANIFEST_TIMEOUT_MS,
         'BookOrbit audiobook manifest request',
       ),
     loadTocChapterIds: (target) => loadEbookChapterIds(appService, target),
@@ -445,6 +588,7 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   const client = createBookOrbitClient();
   if (!client) return;
 
+  const listedAt = Date.now();
   const libraries = await client.getLibraries();
   const selectedLibraries = bo.libraryIds
     ? libraries.filter((lib) => bo.libraryIds!.includes(lib.id))
@@ -477,20 +621,32 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     file.fileHash ??= hashes?.get(file.id) ?? knownHashes.get(file.id);
   }
 
+  const { library } = useLibraryStore.getState();
+  const durations = await loadAudiobookDurations(client, cards, library);
+
   const now = Date.now();
   const initial = reconcileBookOrbitBooks({
     cards,
     library: useLibraryStore.getState().library,
     now,
   });
+  const initialAudiobooks = reconcileBookOrbitAudiobooks({
+    cards,
+    library,
+    durations,
+    listedAt,
+    now,
+  });
   const coverMap = new Map<
     string,
     Pick<Book, 'coverHash' | 'coverImageUrl' | 'coverDownloadedAt'>
   >();
-  for (const book of initial.upserts) {
-    const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
-    if (!parsed || (await appService.exists(getCoverFilename(book), 'Books'))) continue;
-    if (await downloadBookOrbitCover(appService, client, book, parsed.bookId)) {
+  for (const book of [...initial.upserts, ...initialAudiobooks.upserts]) {
+    const bookId =
+      parseBookOrbitEbookSource(book.metadata?.bookOrbitSource)?.bookId ??
+      parseBookOrbitAudioFilePath(book.filePath);
+    if (!bookId || (await appService.exists(getCoverFilename(book), 'Books'))) continue;
+    if (await downloadBookOrbitCover(appService, client, book, bookId)) {
       coverMap.set(book.hash, {
         coverHash: book.coverHash,
         coverImageUrl: book.coverImageUrl,
@@ -526,15 +682,30 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     newerSaved,
     now,
   });
-  for (const book of upserts) merged.set(book.hash, { ...book, ...coverMap.get(book.hash) });
-  for (const hash of tombstoneHashes) {
+  const audiobooks = reconcileBookOrbitAudiobooks({
+    cards,
+    library: live.library,
+    durations,
+    listedAt,
+    now,
+  });
+  for (const book of [...upserts, ...audiobooks.upserts]) {
+    merged.set(book.hash, { ...book, ...coverMap.get(book.hash) });
+  }
+  for (const hash of [...tombstoneHashes, ...audiobooks.tombstoneHashes]) {
     const existing = merged.get(hash);
     if (existing) merged.set(hash, { ...existing, deletedAt: now });
   }
   const newLibrary = Array.from(merged.values());
 
-  live.setLibrary(newLibrary);
-  await appService.saveLibraryBooks(newLibrary);
+  const changed =
+    merged.size !== live.library.length ||
+    newLibrary.some((book, index) => book !== live.library[index]);
+  if (changed) live.setLibrary(newLibrary);
+  if (changed || appService.retryLibrarySave) {
+    appService.retryLibrarySave = false;
+    await appService.saveLibraryBooks(newLibrary);
+  }
 
   const latestSettings = useSettingsStore.getState().settings;
   const updatedSettings = {
@@ -642,9 +813,10 @@ export const removeBookOrbitLibraryBooks = async (appService: AppService): Promi
   const { library } = useLibraryStore.getState();
   let changed = false;
   const newLibrary = library.map((book) => {
-    if (!isBookOrbitSyncedBook(book) || book.deletedAt) return book;
+    const isAudio = isBookOrbitSyncedAudiobook(book);
+    if (book.deletedAt || !(isBookOrbitSyncedBook(book) || isAudio)) return book;
     changed = true;
-    if (!isBookOrbitOnly(book)) {
+    if (!isAudio && !isBookOrbitOnly(book)) {
       return {
         ...book,
         updatedAt: now,

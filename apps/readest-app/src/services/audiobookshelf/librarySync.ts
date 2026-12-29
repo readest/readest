@@ -18,7 +18,7 @@ import {
   parseAbsFilePath,
 } from '@/utils/audiobook';
 import { getCoverFilename, getSeriesIndex } from '@/utils/book';
-import { md5 } from '@/utils/md5';
+import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { stubTranslation as _, uniqueId } from '@/utils/misc';
 import { findABSServerById, useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -344,7 +344,7 @@ const downloadAbsCover = async (
     const bytes = (await appService.readFile(tmpPath, 'None', 'binary')) as ArrayBuffer;
     if (!bytes?.byteLength) return false;
     await appService.writeFile(getCoverFilename(book), 'Books', bytes);
-    book.coverHash = await appService.computeCoverHash(book);
+    book.coverHash = partialMD5FromBytes(bytes);
     book.coverImageUrl = await appService.generateCoverImageUrl(book);
     return true;
   } catch (error) {

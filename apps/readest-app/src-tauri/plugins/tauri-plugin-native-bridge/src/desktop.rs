@@ -1,6 +1,7 @@
 use serde::de::DeserializeOwned;
 use std::collections::HashMap;
-use tauri::{plugin::PluginApi, AppHandle, Runtime};
+use std::sync::{Mutex, MutexGuard};
+use tauri::{plugin::PluginApi, AppHandle, Manager, Runtime};
 
 use crate::models::*;
 
@@ -18,6 +19,79 @@ pub fn init<R: Runtime, C: DeserializeOwned>(
     // and the TS layer falls back to the ephemeral store.
     install_default_keyring_store();
     Ok(NativeBridge(app.clone()))
+}
+
+/// The covers on the screen, as webview label and token. A page removes its
+/// own; when it reloads first, nobody else knows them.
+struct PageCovers(Mutex<Vec<(String, u32)>>);
+
+static PAGE_COVERS: PageCovers = PageCovers::new();
+
+impl PageCovers {
+    const fn new() -> Self {
+        Self(Mutex::new(Vec::new()))
+    }
+
+    fn list(&self) -> MutexGuard<'_, Vec<(String, u32)>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn add(&self, webview: &str, token: u32) {
+        self.list().push((webview.into(), token));
+    }
+
+    /// Whether the cover was still there.
+    fn remove(&self, webview: &str, token: u32) -> bool {
+        let mut covers = self.list();
+        let before = covers.len();
+        covers.retain(|(w, t)| w != webview || *t != token);
+        covers.len() < before
+    }
+
+    fn take_all(&self, webview: &str) -> Vec<u32> {
+        let mut covers = self.list();
+        let taken = covers.iter().filter(|(w, _)| w == webview);
+        let tokens = taken.map(|(_, token)| *token).collect();
+        covers.retain(|(w, _)| w != webview);
+        tokens
+    }
+}
+
+/// Remove the covers a page left behind when it reloaded or crashed. Runs when
+/// the next page starts loading and again when it has loaded, for a cover that
+/// was still being put up the first time.
+pub fn remove_page_covers<R: Runtime>(webview: &tauri::Webview<R>) {
+    let covers = PAGE_COVERS.take_all(webview.label());
+    let Some(window) = webview.get_webview_window(webview.label()) else {
+        return;
+    };
+    for token in covers {
+        let _ = remove_cover(&window, token);
+    }
+}
+
+fn remove_cover<R: Runtime>(window: &tauri::WebviewWindow<R>, token: u32) -> crate::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        crate::platform::macos::uncover_webview_region(window, token)
+    }
+    #[cfg(windows)]
+    {
+        crate::platform::windows::uncover_webview_region(window, token)
+    }
+    #[cfg(all(target_os = "linux", feature = "cef"))]
+    {
+        crate::platform::linux_cef::uncover_webview_region(window, token)
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        windows,
+        all(target_os = "linux", feature = "cef")
+    )))]
+    {
+        let _ = (window, token);
+        Err(crate::Error::UnsupportedPlatformError)
+    }
 }
 
 /// The system's fonts and their families. A style such as "Georgia Bold" has an
@@ -632,23 +706,31 @@ impl<R: Runtime> NativeBridge<R> {
         }
     }
 
-    /// Native cover for the two-column page curl (#6106): not implemented on
-    /// desktop, where the leaf keeps a paper back.
+    /// Freeze a region of `window`'s webview behind a native view or window
+    /// that `capture_webview_region` does not see, for the page curl (#6106).
     pub fn cover_webview_region(
         &self,
         window: &tauri::WebviewWindow<R>,
         payload: CaptureWebviewRegionRequest,
     ) -> crate::Result<CoverWebviewRegionResponse> {
         #[cfg(target_os = "macos")]
-        {
-            crate::platform::macos::cover_webview_region(window, payload)
-                .map(|token| CoverWebviewRegionResponse { token })
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (window, payload);
+        let token = crate::platform::macos::cover_webview_region(window, payload);
+        #[cfg(windows)]
+        let token = crate::platform::windows::cover_webview_region(window, payload);
+        #[cfg(all(target_os = "linux", feature = "cef"))]
+        let token = crate::platform::linux_cef::cover_webview_region(window, payload);
+        #[cfg(not(any(
+            target_os = "macos",
+            windows,
+            all(target_os = "linux", feature = "cef")
+        )))]
+        let token = {
+            let _ = payload;
             Err(crate::Error::UnsupportedPlatformError)
-        }
+        };
+        let token = token?;
+        PAGE_COVERS.add(window.label(), token);
+        Ok(CoverWebviewRegionResponse { token })
     }
 
     pub fn uncover_webview_region(
@@ -656,15 +738,10 @@ impl<R: Runtime> NativeBridge<R> {
         window: &tauri::WebviewWindow<R>,
         payload: UncoverWebviewRegionRequest,
     ) -> crate::Result<()> {
-        #[cfg(target_os = "macos")]
-        {
-            crate::platform::macos::uncover_webview_region(window, payload.token)
+        if !PAGE_COVERS.remove(window.label(), payload.token) {
+            return Ok(());
         }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (window, payload);
-            Err(crate::Error::UnsupportedPlatformError)
-        }
+        remove_cover(window, payload.token)
     }
 
     /// Probe the iCloud ubiquity container. Non-macOS desktops report
@@ -794,9 +871,24 @@ fn get_secure_item_value(
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_windows_secure_item_value, encode_windows_secure_item_value,
+        decode_windows_secure_item_value, encode_windows_secure_item_value, PageCovers,
         WINDOWS_SECURE_ITEM_PREFIX,
     };
+
+    #[test]
+    fn a_page_load_takes_every_cover_its_own_webview_still_has() {
+        let covers = PageCovers::new();
+        covers.add("main", 1);
+        covers.add("reader-1", 2);
+        covers.add("main", 3);
+        covers.add("main", 4);
+
+        assert!(covers.remove("main", 3));
+        assert_eq!(covers.take_all("main"), [1, 4]);
+        // The old page's own request can still arrive after that.
+        assert!(!covers.remove("main", 1));
+        assert!(covers.remove("reader-1", 2));
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

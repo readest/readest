@@ -202,6 +202,12 @@ export interface GrimmorySettings {
   username: string;
   /** Kept to sign in again once the server's refresh token runs out. */
   password: string;
+  /**
+   * The account this device signed in to with OIDC, used in place of the server
+   * and account above. Its tokens are in the keychain and can't be shared, so
+   * neither they nor this sync: the devices signed in with a password keep it.
+   */
+  oidc?: { serverUrl: string; username: string };
   strategy: KOSyncStrategy;
   syncProgress: boolean;
   /** Highlights, notes and bookmarks. */
@@ -636,6 +642,14 @@ export interface SystemSettings {
    * {@link autoImportFolders}.
    */
   autoImportFolderMinSizes?: Record<string, number>;
+  /**
+   * The groups renamed in the library since each of {@link autoImportFolders}
+   * was watched, keyed by the folder's path as stored there, then by the group
+   * name its subfolder stands for. Auto-import puts new books in the renamed
+   * group instead of bringing the old name back. Device-local, and excluded
+   * from cloud settings backups alongside {@link autoImportFolders}.
+   */
+  autoImportFolderGroups?: Record<string, Record<string, string>>;
   /**
    * How many of the next unread books to keep on this device, keyed by the
    * series' name. Device-local, and excluded from cloud settings backups via

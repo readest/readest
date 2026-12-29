@@ -1,8 +1,6 @@
-import { type as osType } from '@tauri-apps/plugin-os';
-import { authWithCustomTab, authWithSafari } from '@/app/auth/utils/nativeAuth';
 import { READEST_WEB_BASE_URL } from '@/services/constants';
 import { isTauriAppPlatform } from '@/services/environment';
-import { openDesktopAuthSession } from '@/services/sync/providers/oauth/oauthDesktop';
+import { openAuthSession } from '@/services/sync/providers/oauth/authSession';
 import { stubTranslation as _ } from '@/utils/misc';
 
 // AniList's implicit grant: the consent page hands the token back in the
@@ -45,22 +43,11 @@ const readRedirect = (redirectUrl: string, state: string | undefined): string =>
   return accessToken;
 };
 
-const openAuthSession = async (authUrl: string): Promise<string> => {
-  switch (osType()) {
-    case 'android':
-      return (await authWithCustomTab({ authUrl, callbackUrl: ANILIST_APP_REDIRECT_URI }))
-        .redirectUrl;
-    case 'ios':
-      return (await authWithSafari({ authUrl, callbackScheme: 'readest' })).redirectUrl;
-    default:
-      return openDesktopAuthSession(authUrl, ANILIST_APP_REDIRECT_URI);
-  }
-};
-
 /** App sign-in: the system browser (or the platform's auth session) and back. */
 export const signInToAniList = async (): Promise<string> => {
   const state = crypto.randomUUID();
-  return readRedirect(await openAuthSession(buildAuthorizeUrl(APP_CLIENT_ID, state)), state);
+  const authUrl = buildAuthorizeUrl(APP_CLIENT_ID, state);
+  return readRedirect(await openAuthSession(authUrl, ANILIST_APP_REDIRECT_URI), state);
 };
 
 /** Web sign-in, first half: the URL to send the whole page to. */

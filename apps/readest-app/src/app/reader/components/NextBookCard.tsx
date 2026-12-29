@@ -15,7 +15,7 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
 import { formatTitle, seriesLabel } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
-import { missingBetween, nextInSeries } from '@/utils/series';
+import { missingBetween, nextInSeries, otherEdition } from '@/utils/series';
 import { applyPageTurnAttributes, hasActiveSelection } from '../hooks/useCapturedTurn';
 import { useTouchInterceptor } from '../hooks/useTouchInterceptor';
 import { isTurnTaken } from '../utils/readerTurn';
@@ -213,6 +213,7 @@ export default function NextBookCard({
   if (!next || !book || !settings) return null;
 
   const missing = missingBetween(book, next);
+  const { translator, publisher } = otherEdition(book, next);
   const isInCloud = getBookshelfField('availability')?.read(next) === 'cloud';
   // Above the toolbar and the Read Aloud player while they show.
   const barTop = getTTSMiniPlayerBottomOffset(settings, {
@@ -233,6 +234,8 @@ export default function NextBookCard({
             first: missing[0],
             last: missing[1],
           })),
+    translator && _('Translator: {{translator}}', { translator }),
+    publisher && _('Publisher: {{publisher}}', { publisher }),
     isInCloud && _('In the cloud'),
   ].filter(Boolean);
 
