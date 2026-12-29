@@ -711,19 +711,23 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
 
       // A build can take minutes, so only a lookup in that dictionary waits for it.
       for (const dict of unbuilt) {
+        const setUnavailable = (unavailable?: true) =>
+          set((state) => ({
+            dictionaries: state.dictionaries.map((d) =>
+              d.id === dict.id && d.unavailable !== unavailable ? { ...d, unavailable } : d,
+            ),
+          }));
         void import('@/services/dictionaries/plugins/materialize')
           .then((module) =>
             module.materializePluginDictionary(appService, dict, {
               controlStore: pluginControlStore,
             }),
           )
+          // The build of an earlier load may have failed.
+          .then(() => setUnavailable())
           .catch((error) => {
             console.warn('Failed to materialize plugin dictionary', dict.id, error);
-            set((state) => ({
-              dictionaries: state.dictionaries.map((d) =>
-                d.id === dict.id ? { ...d, unavailable: true } : d,
-              ),
-            }));
+            setUnavailable(true);
           });
       }
       return true;

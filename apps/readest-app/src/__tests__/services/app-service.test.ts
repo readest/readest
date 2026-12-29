@@ -592,8 +592,9 @@ describe('BaseAppService', () => {
       });
     });
 
-    test('evicts lookup state and removes derived plugin indexes before deleting the source', async () => {
-      const removeDictionary = vi.fn().mockResolvedValue(undefined);
+    test('deletes the source of a plugin dictionary before its index, which waits for a build (#10007)', async () => {
+      let buildEnded!: () => void;
+      const removeDictionary = vi.fn(() => new Promise<void>((resolve) => (buildEnded = resolve)));
       vi.mocked(getDictionaryPluginControlStore).mockResolvedValue({
         removeDictionary,
       } as unknown as Awaited<ReturnType<typeof getDictionaryPluginControlStore>>);
@@ -606,11 +607,14 @@ describe('BaseAppService', () => {
         addedAt: 1,
       } as ImportedDictionary;
 
-      await service.deleteDictionary(dict);
+      vi.mocked(DictSvc.deleteDictionary).mockClear();
+      const deleting = service.deleteDictionary(dict);
+      await vi.waitFor(() => expect(removeDictionary).toHaveBeenCalledWith(dict.id));
 
       expect(evictProvider).toHaveBeenCalledWith(dict.id);
-      expect(removeDictionary).toHaveBeenCalledWith(dict.id);
       expect(DictSvc.deleteDictionary).toHaveBeenCalledWith(mockFs, dict);
+      buildEnded();
+      await deleting;
     });
   });
 

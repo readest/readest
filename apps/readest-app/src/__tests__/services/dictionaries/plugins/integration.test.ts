@@ -582,9 +582,8 @@ describe('bundled dictionary plugin integration', () => {
       await createSyncedDictionary(root);
 
     const { building, finish } = await startSlowBuild('first-build');
-    const removing = controlStore
-      .removeDictionary(dict.id)
-      .then(() => rm(dirname(sourcePath), { recursive: true }));
+    await rm(dirname(sourcePath), { recursive: true });
+    const removing = controlStore.removeDictionary(dict.id);
     const waiting = build('second-build');
     setTimeout(finish, 50);
 

@@ -409,16 +409,17 @@ export abstract class BaseAppService implements AppService {
   }
 
   async deleteDictionary(dict: ImportedDictionary): Promise<void> {
-    if (dict.kind === 'plugin') {
-      const [{ evictProvider }, { getDictionaryPluginControlStore }] = await Promise.all([
-        import('./dictionaries/registry'),
-        import('./dictionaries/plugins/controlService'),
-      ]);
-      evictProvider(dict.id);
-      const controlStore = await getDictionaryPluginControlStore(this);
-      await controlStore.removeDictionary(dict.id);
-    }
-    return DictSvc.deleteDictionary(this.fs, dict);
+    if (dict.kind !== 'plugin') return DictSvc.deleteDictionary(this.fs, dict);
+    const [{ evictProvider }, { getDictionaryPluginControlStore }] = await Promise.all([
+      import('./dictionaries/registry'),
+      import('./dictionaries/plugins/controlService'),
+    ]);
+    evictProvider(dict.id);
+    // The source goes first: a build waiting for its turn can't make the index
+    // again without it, and removing the index waits for the build that runs.
+    await DictSvc.deleteDictionary(this.fs, dict);
+    const controlStore = await getDictionaryPluginControlStore(this);
+    await controlStore.removeDictionary(dict.id);
   }
 
   async importBook(

@@ -731,7 +731,7 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
   const handleDelete = async (row: ProviderRow) => {
     if (row.imported) {
       const dict = row.imported;
-      // Its files stay until a running index build ends, so the row doesn't wait.
+      // Deleting its index waits for a build that runs, so the row doesn't wait.
       appService?.deleteDictionary(dict).catch((err) => {
         console.warn('Failed to delete dictionary files:', err);
       });

@@ -36,11 +36,13 @@ const usable = () =>
 describe('loadCustomDictionaries while a plugin index is being built (#10007)', () => {
   const settings = useSettingsStore.getState().settings;
   let fail: (error: Error) => void;
+  let finish: () => void;
 
   beforeEach(() => {
     materialize.mockReset().mockImplementation(
       () =>
-        new Promise<void>((_resolve, reject) => {
+        new Promise<void>((resolve, reject) => {
+          finish = resolve;
           fail = reject;
         }),
     );
@@ -81,5 +83,20 @@ describe('loadCustomDictionaries while a plugin index is being built (#10007)', 
     useCustomDictionaryStore.getState().addDictionary(dict('oxford', { kind: 'mdict' }));
     fail(new Error('SHA-256 mismatch'));
     await vi.waitFor(() => expect(usable()).toEqual(['collins', 'oxford']));
+  });
+
+  it('has a dictionary available again once the build of a second load succeeds', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const load = () => useCustomDictionaryStore.getState().loadCustomDictionaries(env);
+    await load();
+    await vi.waitFor(() => expect(materialize).toHaveBeenCalledTimes(1));
+    const failFirst = fail;
+    await load();
+    await vi.waitFor(() => expect(materialize).toHaveBeenCalledTimes(2));
+
+    failFirst(new Error('The disk is full'));
+    await vi.waitFor(() => expect(usable()).toEqual(['collins']));
+    finish();
+    await vi.waitFor(() => expect(usable()).toEqual(['yomitan', 'collins']));
   });
 });
