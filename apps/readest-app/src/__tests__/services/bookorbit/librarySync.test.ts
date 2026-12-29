@@ -593,6 +593,7 @@ describe('BookOrbit bookshelf sync against the store', () => {
       { syncLibrary: false },
       { syncBookStates: false },
       { strategy: 'receive' },
+      { apiKey: 'bok_other' },
     ])('stops sending once the settings change to %o', async (patch) => {
       const other = {
         hash: 'other',

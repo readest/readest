@@ -823,7 +823,13 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
 
   const isCancelled = () => {
     const latest = useSettingsStore.getState().settings.bookorbit;
-    return gen !== syncGeneration || !latest?.enabled || !latest.syncLibrary;
+    return (
+      gen !== syncGeneration ||
+      !latest?.enabled ||
+      !latest.syncLibrary ||
+      // The listing is another account's when the credentials were replaced meanwhile.
+      (['username', 'userkey', 'apiKey'] as const).some((key) => latest[key] !== bo[key])
+    );
   };
   const listBooks = () => matchListedBooks(cards, useLibraryStore.getState().library);
   const sendOnly = bo.strategy === 'send';
@@ -878,8 +884,6 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   const saved = initial.checkSaved.size ? await appService.loadLibraryBooks() : [];
   if (isCancelled()) return;
   const latestBo = useSettingsStore.getState().settings.bookorbit;
-  // The listing is another account's when the credentials were replaced meanwhile.
-  if ((['username', 'userkey', 'apiKey'] as const).some((key) => latestBo[key] !== bo[key])) return;
   const nowSendOnly = latestBo.strategy === 'send';
 
   const live = useLibraryStore.getState();
