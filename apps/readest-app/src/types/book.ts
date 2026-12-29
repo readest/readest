@@ -109,6 +109,8 @@ export interface ImportBookOptions {
    * hold other rows than `books` by the time the import is done.
    */
   retired?: Book[];
+  /** Collect obsolete directories for removal after the caller saves the new library rows. */
+  retireAfterSave?: string[];
   /** Notes a new book starts with, such as those of the books it was merged from. */
   booknotes?: BookNote[];
 }

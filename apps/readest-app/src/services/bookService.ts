@@ -1259,6 +1259,10 @@ export async function importBook(
     for (const directory of cleanupDirectories) {
       // Drawings nothing could be made of didn't come along: this is the only copy.
       if (hasUnreadInk(fs, { hash: directory })) continue;
+      if (options.retireAfterSave) {
+        options.retireAfterSave.push(directory);
+        continue;
+      }
       try {
         if (await fs.exists(directory, 'Books')) {
           await fs.removeDir(directory, 'Books', true);
