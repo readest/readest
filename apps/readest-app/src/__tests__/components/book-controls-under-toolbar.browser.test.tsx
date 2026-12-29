@@ -5,7 +5,7 @@
  *
  * Needs real stacking and hit testing, so it runs as a browser test.
  */
-import type { ReactNode } from 'react';
+import { cloneElement, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { page } from 'vitest/browser';
@@ -21,7 +21,7 @@ const { reader, view, progress, handwriting } = vi.hoisted(() => {
   const history = Object.assign(new EventTarget(), { canGoBack: true, canGoForward: false });
   const view = Object.assign(new EventTarget(), {
     history,
-    renderer: { page: 1, pages: 4, getContents: () => [] },
+    renderer: Object.assign(new EventTarget(), { page: 1, pages: 4, getContents: () => [] }),
     getSectionFractions: () => [],
   });
   return {
@@ -29,7 +29,7 @@ const { reader, view, progress, handwriting } = vi.hoisted(() => {
     reader: {
       hoveredBookKey: 'other-book' as string | null,
       setHoveredBookKey: noop,
-      viewStates: { book: {} },
+      viewStates: { book: {} } as { book: object },
       getView: () => view,
       getViewState: () => null,
       getProgress: () => null,
@@ -80,9 +80,11 @@ vi.mock('@/store/bookDataStore', () => {
 vi.mock('@/hooks/useMedianPageDurationSecs', () => ({ useMedianPageDurationSecs: () => null }));
 vi.mock('@/app/reader/hooks/useHandwriting', () => ({ useHandwriting: () => handwriting }));
 
+const { panelRenderers } = await import('@/app/reader/utils/pageOverflow');
 const { useVimFindStore } = await import('@/store/vimFindStore');
 const { useSettingsStore } = await import('@/store/settingsStore');
 const { default: JumpReturn } = await import('@/app/reader/components/JumpReturn');
+const { default: WholePageButton } = await import('@/app/reader/components/WholePageButton');
 const { default: VimCommandLine } = await import('@/app/reader/components/VimCommandLine');
 const { default: ContentNavBar } = await import('@/app/reader/components/sidebar/ContentNavBar');
 const { default: ProgressBar } = await import('@/app/reader/components/ProgressBar');
@@ -110,7 +112,7 @@ const speedReading = Object.assign(new EventTarget(), {
 }) as unknown as RSVPController;
 
 // What takes taps at the bottom of a book, and one place in it.
-const controls: Record<string, [ReactNode, string]> = {
+const controls: Record<string, [ReactElement, string]> = {
   'the page number': [
     <ProgressBar
       key='c'
@@ -206,11 +208,15 @@ const controls: Record<string, [ReactNode, string]> = {
     'button',
   ],
   'the jump back button': [<JumpReturn key='c' bookKey='book' gridInsets={insets} />, 'button'],
+  'the whole page button': [
+    <WholePageButton key='c' bookKey='book' gridInsets={insets} />,
+    'button',
+  ],
   'the search line': [<VimCommandLine key='c' bookKey='book' gridInsets={insets} />, 'span'],
 };
 
 /** What a tap on the control hits. */
-const hit = ([control, selector]: [ReactNode, string], underToolbar: boolean) => {
+const hit = ([control, selector]: [ReactElement, string], underToolbar: boolean) => {
   useVimFindStore.setState({ bookKey: 'book', typing: false, term: 'word' });
   const { container } = render(
     <div style={{ position: 'fixed', left: 0, top: 0, ...CELL }}>
@@ -247,6 +253,7 @@ const hit = ([control, selector]: [ReactNode, string], underToolbar: boolean) =>
 };
 
 beforeEach(async () => {
+  panelRenderers.add(view.renderer);
   await page.viewport(CELL.width, CELL.height);
   reader.getViewSettings = () => ({
     ...DEFAULT_BOOK_LAYOUT,
@@ -264,5 +271,48 @@ describe("a book under another book's toolbar", () => {
   it.each(Object.keys(controls))('keeps %s under it', (name) => {
     handwriting.selection = name.endsWith('selected ink') ? selection : null;
     expect(hit(controls[name]!, true)).toEqual(['toolbar', 'the control']);
+  });
+});
+
+// The player rides above the toolbar, where the jump back and whole page buttons rest.
+describe("a book's own toolbar with Read Aloud on", () => {
+  afterEach(() => {
+    reader.hoveredBookKey = 'other-book';
+    reader.viewStates = { book: {} };
+  });
+
+  it.each(['the jump back button', 'the whole page button'])('keeps %s off the player', (name) => {
+    reader.hoveredBookKey = 'book';
+    reader.viewStates = { book: { ttsEnabled: true, viewSettings: reader.getViewSettings() } };
+    // Elements of its own each time, or React would keep what it has.
+    const cell = () => (
+      <div className='relative' style={CELL}>
+        <div data-testid='player'>{cloneElement(controls['the Read Aloud player']![0])}</div>
+        <div data-testid='control'>{cloneElement(controls[name]![0])}</div>
+      </div>
+    );
+    const { container, rerender } = render(cell());
+    act(() => {
+      view.dispatchEvent(new CustomEvent('reader-jump', { detail: { from: 'One', to: 'Two' } }));
+    });
+    const animations = () => container.getAnimations({ subtree: true });
+    for (const animation of animations()) animation.finish();
+    const edges = (id: string) =>
+      container.querySelector(`[data-testid=${id}] > div > *`)!.getBoundingClientRect();
+    const gap = () => edges('player').top - edges('control').bottom;
+    expect(gap()).toBeGreaterThanOrEqual(0);
+
+    // The toolbar goes, and the player slides down.
+    const raised = edges('player').top;
+    reader.hoveredBookKey = null;
+    rerender(cell());
+    for (const time of [1, 100, 200]) {
+      for (const animation of animations()) {
+        animation.pause();
+        animation.currentTime = time;
+      }
+      expect(gap(), `${time} ms`).toBeGreaterThanOrEqual(0);
+    }
+    expect(edges('player').top, 'the player moved').toBeGreaterThan(raised);
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   TTS_MINI_PLAYER_HEIGHT,
+  getFloatingRowOffset,
   getTTSMiniPlayerBottomOffset,
   getTTSMiniPlayerClearance,
 } from '@/app/reader/utils/ttsMiniPlayerPosition';
@@ -158,5 +159,27 @@ describe('getTTSMiniPlayerClearance', () => {
     expect(
       getTTSMiniPlayerClearance(settings({ ttsPlayerStyle: 'minimal', showFooter: false }), 0),
     ).toBe(16 + TTS_MINI_PLAYER_HEIGHT);
+  });
+});
+
+describe('getFloatingRowOffset', () => {
+  const minimal = settings({ ttsPlayerStyle: 'minimal' });
+  const footer = DEFAULT_BOOK_LAYOUT.marginBottomPx;
+
+  it('clears the footer, and the minimal player only while it shows', () => {
+    expect(getFloatingRowOffset(settings({ showFooter: false }), {})).toBe(56);
+    expect(getFloatingRowOffset(minimal, {})).toBe(footer + 56);
+    expect(getFloatingRowOffset(minimal, { ttsEnabled: true })).toBe(
+      footer + TTS_MINI_PLAYER_HEIGHT + 56,
+    );
+  });
+
+  it('clears the full player only while the bottom bar raises it', () => {
+    const full = settings({ ttsPlayerStyle: 'full' });
+    expect(getFloatingRowOffset(full, { ttsEnabled: true })).toBe(footer + 56);
+    expect(getFloatingRowOffset(full, { barVisible: true })).toBe(footer + 56);
+    expect(getFloatingRowOffset(full, { ttsEnabled: true, barVisible: true })).toBe(
+      72 + TTS_MINI_PLAYER_HEIGHT + 8,
+    );
   });
 });

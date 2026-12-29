@@ -1,6 +1,8 @@
+import { act, renderHook } from '@testing-library/react';
 import { zipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hasVerticalPanning } from '@/app/reader/hooks/usePagination';
+import { usePanelShown } from '@/app/reader/hooks/usePanelShown';
 import { bindComicPanels, closePanel, openPanel } from '@/app/reader/utils/comicPanels';
 import { handleWheel } from '@/app/reader/utils/iframeEventHandlers';
 import { getLockedPanX } from '@/app/reader/utils/lockedPan';
@@ -428,5 +430,37 @@ describe('turning through panels', () => {
     expectPanel(r, twoRows[1]!, 'tapped');
     // Taps on a panel turn the page.
     expect(tap(0.5, 0.6)).toBe(false);
+  });
+
+  it('tells the reader when a panel shows and when the whole page does', async () => {
+    const r = await openSheets(sheets);
+    const seen: boolean[] = [];
+    const { result, unmount } = renderHook(() => {
+      const isShown = usePanelShown(r);
+      seen.push(isShown);
+      return isShown;
+    });
+    const expectShown = (isPanel: boolean, message: string) =>
+      expect.poll(() => result.current, { message }).toBe(isPanel);
+    // The panels are found after the page is on screen.
+    await expectShown(true, 'opened');
+    seen.length = 0;
+    await r.next();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(shown(r).page, 'next panel').toBe(1);
+    expect(seen, 'hidden between two panels').not.toContain(false);
+    act(() => void closePanel(shownDoc(r)));
+    expect(result.current, 'closed').toBe(false);
+    await act(() => r.next());
+    await expectShown(true, 'next page');
+    act(() => r.setAttribute('scale-factor', '200'));
+    await expectShown(false, 'zoomed');
+    r.setAttribute('scale-factor', '100');
+    await act(() => r.prev());
+    await expectShown(true, 'previous page');
+    act(() => unbind!());
+    unbind = undefined;
+    expect(result.current, 'Panel View turned off').toBe(false);
+    unmount();
   });
 });

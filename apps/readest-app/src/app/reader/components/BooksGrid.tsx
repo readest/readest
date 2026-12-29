@@ -56,6 +56,7 @@ const HandwritingOverlay = dynamic(() => import('./handwriting/HandwritingOverla
 });
 const PageNavigationButtons = dynamic(() => import('./PageNavigationButtons'), { ssr: false });
 const JumpReturn = dynamic(() => import('./JumpReturn'), { ssr: false });
+const WholePageButton = dynamic(() => import('./WholePageButton'), { ssr: false });
 const NextBookCard = dynamic(() => import('./NextBookCard'), { ssr: false });
 const BookmarkPullDown = dynamic(() => import('./BookmarkPullDown'), { ssr: false });
 const Annotator = dynamic(() => import('./annotator/Annotator'), { ssr: false });
@@ -445,6 +446,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
           <BookmarkPullDown bookKey={bookKey} ribbonHidden={!!hoveredBookKey} slideRef={slideRef} />
           <PageNavigationButtons bookKey={bookKey} isDropdownOpen={isDropdownOpen} />
           <JumpReturn bookKey={bookKey} gridInsets={gridInsets} />
+          <WholePageButton bookKey={bookKey} gridInsets={gridInsets} />
           <NextBookCard bookKey={bookKey} gridInsets={gridInsets} />
           <SearchResultsNav bookKey={bookKey} gridInsets={gridInsets} />
           <VimCommandLine bookKey={bookKey} gridInsets={gridInsets} />

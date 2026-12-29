@@ -18,6 +18,7 @@ const h = vi.hoisted(() => {
     HandwritingOverlay: false,
     PageNavigationButtons: false,
     JumpReturn: false,
+    WholePageButton: false,
     NextBookCard: false,
     BookmarkPullDown: false,
     SearchResultsNav: false,
@@ -73,6 +74,7 @@ vi.mock('@/app/reader/components/handwriting/HandwritingOverlay', () =>
 );
 vi.mock('@/app/reader/components/PageNavigationButtons', () => h.marker('PageNavigationButtons'));
 vi.mock('@/app/reader/components/JumpReturn', () => h.marker('JumpReturn'));
+vi.mock('@/app/reader/components/WholePageButton', () => h.marker('WholePageButton'));
 vi.mock('@/app/reader/components/NextBookCard', () => h.marker('NextBookCard'));
 vi.mock('@/app/reader/components/BookmarkPullDown', () => h.marker('BookmarkPullDown'));
 vi.mock('@/app/reader/components/sidebar/SearchResultsNav', () => h.marker('SearchResultsNav'));
