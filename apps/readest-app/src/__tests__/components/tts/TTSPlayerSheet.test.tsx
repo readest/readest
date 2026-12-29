@@ -243,6 +243,7 @@ describe('TTSPlayerSheet', () => {
     delete viewSettings['ttsUseNarration'];
     delete viewSettings['ttsPauseAfterSentence'];
     delete viewSettings['ttsRoles'];
+    delete viewSettings['ttsHideTextAhead'];
     ai.xray = undefined;
     getBookData.mockReturnValue({
       book: { title: 'Alice in Wonderland', coverImageUrl: null },
@@ -276,6 +277,33 @@ describe('TTSPlayerSheet', () => {
 
     expect(onHighlight).toHaveBeenCalledOnce();
     expect(props.onTogglePlay).not.toHaveBeenCalled();
+  });
+
+  test.each([true, false])('hides the text ahead with a switch, now %s', (on) => {
+    viewSettings['ttsHideTextAhead'] = on;
+    const props = makeProps({ onHighlight: vi.fn() });
+    render(<TTSPlayerSheet {...props} />);
+
+    const toggle = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'Hide Text Ahead of Highlight',
+    });
+    expect(toggle.checked).toBe(on);
+    fireEvent.click(toggle);
+
+    expect(saveViewSettings).toHaveBeenCalledExactlyOnceWith(
+      envConfig,
+      'b1',
+      'ttsHideTextAhead',
+      !on,
+      false,
+      false,
+    );
+  });
+
+  test('has no switch to hide the text ahead where nothing is highlighted', () => {
+    render(<TTSPlayerSheet {...makeProps()} />);
+
+    expect(screen.queryByRole('checkbox', { name: 'Hide Text Ahead of Highlight' })).toBeNull();
   });
 
   test('opened while the clients initialize, it loads the voices once they are ready', async () => {
