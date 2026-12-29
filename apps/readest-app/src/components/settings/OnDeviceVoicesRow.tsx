@@ -2,24 +2,25 @@ import React, { useEffect } from 'react';
 import { RiDeleteBin7Line } from 'react-icons/ri';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
+import { canHaveNeuTTS } from '@/services/tts/providers/neutts';
 import { useOnDeviceVoicesStore } from '@/store/onDeviceVoicesStore';
 import { formatBytes } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
 import { SettingsRow } from './primitives';
 
-// Downloads and deletes the voices that run on this computer. Not shown where
+// Downloads and deletes the voices that run on this device. Not shown where
 // there is no engine for it.
 const OnDeviceVoicesRow: React.FC = () => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const { status, progress, refresh, download, cancelDownload, remove } = useOnDeviceVoicesStore();
-  const isDesktop = !!appService?.isDesktopApp;
+  const canHaveVoices = canHaveNeuTTS(appService);
 
   useEffect(() => {
-    if (isDesktop) void refresh();
-  }, [isDesktop, refresh]);
+    if (canHaveVoices) void refresh();
+  }, [canHaveVoices, refresh]);
 
-  if (!isDesktop || !status?.supported) return null;
+  if (!canHaveVoices || !status?.supported) return null;
 
   const handleDownload = async () => {
     try {
@@ -66,7 +67,7 @@ const OnDeviceVoicesRow: React.FC = () => {
           <button
             type='button'
             onClick={cancelDownload}
-            className='btn btn-ghost btn-sm eink-bordered eink:me-0 -me-[calc(0.75rem+1px)]'
+            className='btn btn-ghost btn-sm touch-target eink-bordered eink:me-0 -me-[calc(0.75rem+1px)]'
           >
             {_('Cancel')}
           </button>
@@ -83,7 +84,11 @@ const OnDeviceVoicesRow: React.FC = () => {
           <RiDeleteBin7Line className='h-4 w-4' />
         </button>
       ) : (
-        <button type='button' onClick={handleDownload} className='btn btn-contrast btn-sm shrink-0'>
+        <button
+          type='button'
+          onClick={handleDownload}
+          className='btn btn-contrast btn-sm touch-target shrink-0'
+        >
           {_('Download')}
         </button>
       )}

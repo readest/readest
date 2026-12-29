@@ -1,4 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import type { AppService } from '@/types/system';
 import { alignSpokenWords, type SpokenWord } from '../spokenWords';
 import type { TTSVoice } from '../types';
 import { CachingProvider } from './cache';
@@ -10,18 +11,21 @@ import {
   type SpeechSynthesisResult,
 } from './types';
 
-// NeuTTS Mini 1 by Neuphonic: voices that run on this computer, in the desktop
-// apps. src-tauri/src/neutts.rs downloads the model and runs it.
+// NeuTTS Mini 1 by Neuphonic: voices that run on this device, in the desktop and
+// phone apps. src-tauri/src/neutts.rs downloads the model and runs it.
 
 export const NEUTTS_PROVIDER_ID = 'neutts';
 
 export interface NeuTTSStatus {
-  // Whether there is an engine for this computer.
+  // Whether there is an engine for this device.
   supported: boolean;
   installed: boolean;
   // Bytes to download.
   size: number;
 }
+
+export const canHaveNeuTTS = (appService: AppService | null) =>
+  !!(appService?.isDesktopApp || appService?.isMobileApp);
 
 export const getNeuTTSStatus = () => invoke<NeuTTSStatus>('neutts_status');
 

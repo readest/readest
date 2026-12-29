@@ -18,6 +18,11 @@
 # Neuphonic has no wheel for Intel Macs, so that library is compiled here from
 # their unchanged source, which needs Xcode and CMake (and Rosetta on arm64).
 #
+# A phone's app holds the engine itself and downloads data.zip, the rest of such
+# a package. android.zip has the libraries scripts/fetch-neutts-android.sh puts
+# into the app, also compiled from that source: with ANDROID_NDK (r28 or newer)
+# and ANDROID_HOME set, and skipped otherwise. Its hash can differ per build too.
+#
 # The NeuTTS Open License asks for a copy of itself with every copy of the
 # model or the engine. Keep LICENSE and the notices next to the files.
 set -euo pipefail
@@ -42,11 +47,23 @@ model() { # <file> <sha256>
   fetch "https://www.modelscope.cn/models/neuphonic/neutts-mini-1/resolve/master/$1" "$OUT/$1" "$2"
 }
 
-intel_mac_library() { # <library>
-  local src="$WORK/neutts-$VERSION"
-  fetch "https://files.pythonhosted.org/packages/source/n/neutts/neutts-$VERSION.tar.gz" "$src.tar.gz" \
+source_code() { # <dir>: puts Neuphonic's source in <dir>/neutts-$VERSION
+  mkdir -p "$1"
+  fetch "https://files.pythonhosted.org/packages/source/n/neutts/neutts-$VERSION.tar.gz" "$1/source.tar.gz" \
     05c283f090dc5db15e23d6fec50a365dcb819a4bb6ef414c579cafa313184fc4
-  tar -xzf "$src.tar.gz" -C "$WORK"
+  tar -xzf "$1/source.tar.gz" -C "$1"
+}
+
+pack() { # <dir> <zip>
+  find "$1" -exec touch -t 202001010000 {} +
+  find "$1" -type f -exec chmod 644 {} +
+  rm -f "$2"
+  (cd "$1" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | zip -q -9 -X -D "$2" -@)
+}
+
+intel_mac_library() { # <library>
+  local src="$WORK/intel/neutts-$VERSION"
+  source_code "$WORK/intel"
   # The instruction sets of Neuphonic's other x86 builds, which ggml leaves out
   # when the Mac that builds is arm64. Telemetry -1: never report usage.
   cmake -S "$src/runtime" -B "$src/build" -DCMAKE_BUILD_TYPE=Release \
@@ -68,12 +85,29 @@ runtime() { # <target> <wheel tag> <library> <sha256>
   if [[ "$1" == macos-* ]]; then
     codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$dir/neutts/$3"
   fi
-  find "$dir" -exec touch -t 202001010000 {} +
-  find "$dir" -type f -exec chmod 644 {} +
-  rm -f "$zip"
-  (cd "$dir/neutts" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | zip -q -9 -X -D "$zip" -@)
+  pack "$dir/neutts" "$zip"
   echo "$1 library: $(shasum -a 256 "$dir/neutts/$3" | cut -d' ' -f1)"
-  if [[ "$1" == linux-x86_64 ]]; then cp -R "$dir/neutts/licenses/." "$OUT/"; fi
+  if [[ "$1" == linux-x86_64 ]]; then
+    cp -R "$dir/neutts/licenses/." "$OUT/"
+    rm "$dir/neutts/$3"
+    pack "$dir/neutts" "$OUT/data.zip"
+  fi
+}
+
+android() {
+  local dir="$WORK/android"
+  source_code "$dir"
+  # Telemetry -1: never report usage.
+  NEUTTS_TELEMETRY_DEFAULT=-1 NEUTTS_TELEMETRY_URL= \
+    "$dir/neutts-$VERSION/runtime/scripts/build_android.sh" --abi arm64-v8a,x86_64 --out "$dir/out" >/dev/null
+  for abi in arm64-v8a x86_64; do
+    mkdir -p "$dir/pack/jniLibs/$abi"
+    cp "$dir/out/libs/$abi/libneutts.so" "$dir/pack/jniLibs/$abi/"
+  done
+  # Goes into the app with the libraries, as the license asks.
+  mkdir -p "$dir/pack/assets/neutts"
+  cp -R "$dir/neutts-$VERSION/runtime/"{LICENSE,THIRD_PARTY_NOTICES.md,licenses} "$dir/pack/assets/neutts/"
+  pack "$dir/pack" "$OUT/android.zip"
 }
 
 jobs=()
@@ -92,6 +126,11 @@ if [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
     70d7bbab02e3ddc6d646acc1afeb31b5015ab15a8fbcc936f87f1574d814b8dc & jobs+=($!)
 else
   echo "macOS skipped: set APPLE_SIGNING_IDENTITY on a Mac to build its packages" >&2
+fi
+if [[ -n "${ANDROID_NDK:-}" ]]; then
+  android & jobs+=($!)
+else
+  echo "Android skipped: set ANDROID_NDK and ANDROID_HOME to build its libraries" >&2
 fi
 for job in "${jobs[@]}"; do wait "$job"; done
 

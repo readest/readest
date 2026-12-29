@@ -73,6 +73,7 @@ const view = {
   tts: null,
 } as unknown as FoliateView;
 const desktop = { isDesktopApp: true } as AppService;
+const phone = { isMobileApp: true } as AppService;
 
 const start = async (appService: AppService | null, lang = 'en') => {
   const controller = new TTSController(appService, view, true);
@@ -92,8 +93,11 @@ beforeEach(() => {
 });
 
 describe('on-device voices in the reader', () => {
-  it('lists them on desktop, and never picks them by itself', async () => {
-    const controller = await start(desktop);
+  it.each([
+    ['desktop', desktop],
+    ['a phone', phone],
+  ])('lists them on %s, and never picks them by itself', async (_device, appService) => {
+    const controller = await start(appService);
     expect(await engines(controller, 'en')).toEqual(['neutts']);
     expect(controller.ttsClient).toBe(controller.ttsEdgeClient);
   });

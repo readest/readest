@@ -89,11 +89,14 @@ describe('loadVoiceLibrary', () => {
     expect(await library.getVoices('de')).toEqual([]);
   });
 
-  test('offers the on-device voices on desktop while they are downloaded', async () => {
+  test.each([
+    ['desktop', { isDesktopApp: true }],
+    ['a phone', { isMobileApp: true }],
+  ])('offers the on-device voices on %s while they are downloaded', async (_platform, app) => {
     const engines = async (library: VoiceLibrary) =>
       (await library.getVoices('ko')).map((group) => group.engine);
     neutts.installed = false;
-    const library = await load({ isDesktopApp: true });
+    const library = await load(app);
     expect(await engines(library)).toEqual([]);
     // Without loading the other engines' voices again, which takes seconds.
     neutts.installed = true;
@@ -101,6 +104,6 @@ describe('loadVoiceLibrary', () => {
     neutts.installed = false;
     expect(await engines(library)).toEqual([]);
     neutts.installed = true;
-    expect(await engines(await load({ isAndroidApp: true }))).not.toContain('neutts');
+    expect(await engines(await load({}))).not.toContain('neutts');
   });
 });
