@@ -165,7 +165,7 @@ export interface DictionaryResultsState {
   visibleDefinitionProviders: DictionaryProvider[];
   /** The dictionaries that didn't have the word, while none is visible. */
   missedProviders: DictionaryProvider[];
-  /** The closest headwords to a word that no dictionary has (#9701). */
+  /** The closest headwords to a word that no imported dictionary has (#9701). */
   similarWords: string[];
   webSearchProviders: DictionaryProvider[];
   /** Whether the web-search section renders above the dictionaries one (#5083). */
@@ -603,12 +603,14 @@ export function useDictionaryResults({
   const missedProviders = visibleDefinitionProviders.length > 0 ? [] : definitionProviders;
 
   const [similarWords, setSimilarWords] = useState<string[]>([]);
-  const nothingFound = missedProviders.length > 0;
+  // They come from the imported dictionaries, so a miss in those is enough: the
+  // built-in ones have nearly every word.
+  const importedMissed = visibleDefinitionProviders.every((p) => p.id.startsWith('builtin:'));
   useEffect(() => {
     setSimilarWords([]);
     // The punctuation of a selection would lead to another part of the index.
     const wanted = lookupWord.replace(EDGE_PUNCT, '');
-    if (!nothingFound || !wanted) return;
+    if (!importedMissed || !wanted) return;
     let stale = false;
     const searched = definitionProviders.filter((p) => cards[p.id]?.state === 'empty');
     void Promise.allSettled(searched.map((p) => p.headwordsNear?.(wanted))).then((results) => {
@@ -619,9 +621,9 @@ export function useDictionaryResults({
     return () => {
       stale = true;
     };
-    // Every card has settled once nothing was found, so `cards` needs no watching.
+    // The cards of the imported ones have settled by then, so `cards` needs no watching.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nothingFound, definitionProviders, lookupWord]);
+  }, [importedMissed, definitionProviders, lookupWord]);
 
   const resolveWebSearchUrl = useCallback(
     (id: string): string | undefined => {
@@ -1027,6 +1029,30 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   // the two comes first.
   const sectionClassName = 'px-4 pt-4 first:pt-2';
 
+  // A section of its own, so it stays in place (and keeps the focus) when a
+  // built-in dictionary still loading above turns out not to have the word.
+  const similarWordsSection = similarWords.length > 0 && (
+    <section className={clsx(sectionClassName, 'text-sm')}>
+      <h4 id={similarWordsId} className='mb-2'>
+        {_('Similar words')}
+      </h4>
+      <ul aria-labelledby={similarWordsId} className='flex flex-wrap gap-2'>
+        {similarWords.map((word) => (
+          <li key={word}>
+            <button
+              type='button'
+              dir='auto'
+              onClick={() => search(word)}
+              className='eink-bordered border-base-content/20 not-eink:hover:bg-base-200/60 focus-visible:ring-base-content/15 min-h-8 rounded-full border px-3 focus-visible:outline-hidden focus-visible:ring-2'
+            >
+              {word}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+
   const definitionsSection = visibleDefinitionProviders.length > 0 && (
     <section className={sectionClassName}>
       <h3 className='not-eink:opacity-60 mb-2 text-xs font-medium uppercase tracking-wide'>
@@ -1142,27 +1168,6 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
           })}
         </p>
       )}
-      {similarWords.length > 0 && (
-        <>
-          <h4 id={similarWordsId} className='mt-4 mb-2'>
-            {_('Similar words')}
-          </h4>
-          <ul aria-labelledby={similarWordsId} className='flex flex-wrap gap-2'>
-            {similarWords.map((word) => (
-              <li key={word}>
-                <button
-                  type='button'
-                  dir='auto'
-                  onClick={() => search(word)}
-                  className='eink-bordered border-base-content/20 not-eink:hover:bg-base-200/60 focus-visible:ring-base-content/15 min-h-8 rounded-full border px-3 focus-visible:outline-hidden focus-visible:ring-2'
-                >
-                  {word}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
     </section>
   );
 
@@ -1212,10 +1217,12 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
           <>
             {webSearchSection}
             {definitionsSection || missedSection}
+            {similarWordsSection}
           </>
         ) : (
           <>
             {definitionsSection || missedSection}
+            {similarWordsSection}
             {webSearchSection}
           </>
         )}
