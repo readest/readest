@@ -352,7 +352,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       await saveOrAsk(async () => {
         // Read at each try: they can change in another window while it asks.
         await saveConfig(envConfig, bookKey, config, useSettingsStore.getState().settings);
-        // saveConfig defers the library.json write by up to 30s, and closing the
+        // saveConfig defers the library.json write by minutes, and closing the
         // last window quits the app on Windows/Linux before it lands: the shelf
         // then shows the old progress on the next launch (#6623).
         await flushPendingLibrarySave();

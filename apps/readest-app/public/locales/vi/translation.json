@@ -259,6 +259,8 @@
   "Read": "Đọc",
   "#{{number}} isn't in your library": "#{{number}} không có trong thư viện của bạn",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} không có trong thư viện của bạn",
+  "Translator: {{translator}}": "Người dịch: {{translator}}",
+  "Publisher: {{publisher}}": "Nhà xuất bản: {{publisher}}",
   "In the cloud": "Trên đám mây",
   "Previous Section": "Phần trước",
   "Next Page": "Trang tiếp theo",

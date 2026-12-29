@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import { loadBookConfig, saveBookConfig } from '@/services/bookService';
 import { safeLoadJSON, safeSaveJSON } from '@/services/persistence';
@@ -82,4 +82,22 @@ describe('saves that lose power (#8714)', () => {
     const config = await loadBookConfig(fs, book, { globalViewSettings } as SystemSettings);
     expect(config.booknotes).toEqual([bookmark]);
   });
+});
+
+// iOS can freeze the app within a second of leaving it, between the two writes
+// of the library (#9862). If it is then killed, the next start reads the file.
+test('an app frozen between the two writes has saved the file it reads', async () => {
+  const { fs } = createDisk();
+  await safeSaveJSON(fs, 'library.json', 'Books', [{ hash: 'a', progress: [1, 31] }]);
+  const write = fs.writeFile.bind(fs);
+  const writeFile = vi
+    .spyOn(fs, 'writeFile')
+    .mockImplementationOnce(write)
+    .mockReturnValue(new Promise<void>(() => {}));
+
+  void safeSaveJSON(fs, 'library.json', 'Books', [{ hash: 'a', progress: [9, 31] }]);
+  await vi.waitFor(() => expect(writeFile).toHaveBeenCalledTimes(2));
+
+  const books = await safeLoadJSON(fs, 'library.json', 'Books', []);
+  expect(books).toEqual([{ hash: 'a', progress: [9, 31] }]);
 });

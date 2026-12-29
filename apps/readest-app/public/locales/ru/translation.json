@@ -259,6 +259,8 @@
   "Read": "Читать",
   "#{{number}} isn't in your library": "#{{number}} нет в вашей библиотеке",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} нет в вашей библиотеке",
+  "Translator: {{translator}}": "Переводчик: {{translator}}",
+  "Publisher: {{publisher}}": "Издатель: {{publisher}}",
   "In the cloud": "В облаке",
   "Previous Section": "Предыдущий раздел",
   "Next Page": "Следующая страница",

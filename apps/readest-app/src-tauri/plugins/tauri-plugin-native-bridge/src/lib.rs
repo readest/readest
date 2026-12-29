@@ -58,7 +58,10 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     unsafe {
         mobile::register_background_refresh()
     };
-    Builder::new("native-bridge")
+    let builder = Builder::new("native-bridge");
+    #[cfg(desktop)]
+    let builder = builder.on_page_load(|webview, _| desktop::remove_page_covers(webview));
+    builder
         .invoke_handler(tauri::generate_handler![
             commands::auth_with_safari,
             commands::auth_with_custom_tab,

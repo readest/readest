@@ -2235,18 +2235,63 @@ describe('CapturedPageTurn two-column curl (browser)', () => {
   it('commits the incoming column when no overlay interferes', async () => {
     const setIncoming = vi.spyOn(PageCurlRenderer.prototype, 'setIncoming');
     try {
-      // The turn waits INCOMING_WAIT_MS for the capture, then lands the leaf
-      // and rightly drops a bitmap that arrives after that. The capture needs
-      // four paint frames plus a decode, so on a loaded runner a 40 ms leaf
-      // lands first. Keep the leaf in flight until the bitmap is in.
-      const turning = makeController({}, 5_000).turn(true, false, 'curl');
-      await vi.waitFor(() => expect(setIncoming).toHaveBeenCalledTimes(1), { timeout: 3_000 });
+      await makeController().turn(true, false, 'curl');
+      expect(setIncoming).toHaveBeenCalledTimes(1);
       expect(setIncoming.mock.calls[0]![0]).toBeInstanceOf(ImageBitmap);
-      controller!.dispose();
-      await turning;
     } finally {
       setIncoming.mockRestore();
     }
+  });
+
+  // The cover lies over the column the leaf lands on, so a leaf that starts
+  // before it is gone is cut at the spine and shows the old page on its back.
+  it.each([
+    'a tapped',
+    'a released',
+  ])('holds %s leaf until a slow capture of its back is done', async (kind) => {
+    capture.mockImplementation(async (rect) => {
+      if (isInner(rect)) await new Promise((resolve) => setTimeout(resolve, 300));
+      return png;
+    });
+    const render = vi.spyOn(PageCurlRenderer.prototype, 'render');
+    let movedUnderCover = false;
+    uncover.mockImplementation(async () => {
+      movedUnderCover = render.mock.calls.some(([progress]) => progress > 0);
+    });
+    try {
+      const turn = makeController();
+      if (kind === 'a tapped') {
+        expect(await turn.turn(true, false, 'curl')).toBe(true);
+      } else {
+        expect(await turn.beginDrag(true, false, 'curl')).toBe(true);
+        await turn.endDrag(true);
+      }
+      expect(uncover).toHaveBeenCalledTimes(1);
+      expect(movedUnderCover).toBe(false);
+      expect(render.mock.calls.some(([progress]) => progress > 0)).toBe(true);
+    } finally {
+      render.mockRestore();
+    }
+  });
+
+  // Windows and Linux put each cover in a window of its own, so one left by a
+  // drag that was let go would lie over the next turn.
+  it("removes a cancelled drag's cover before the next turn starts", async () => {
+    const uncoveredAtCapture: number[] = [];
+    capture.mockImplementation(async (rect) => {
+      if (isInner(rect)) await new Promise((resolve) => setTimeout(resolve, 300));
+      else uncoveredAtCapture.push(uncover.mock.calls.length);
+      return png;
+    });
+    const turn = makeController();
+    expect(await turn.beginDrag(true, false, 'curl')).toBe(true);
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+    const cancelled = turn.endDrag(false);
+    expect(await turn.turn(false, false, 'curl')).toBe(true);
+    await cancelled;
+    // The drag's old page, then the next turn's old and previous pages.
+    expect(uncoveredAtCapture).toEqual([0, 1, 1]);
+    expect(uncover).toHaveBeenCalledTimes(2);
   });
 
   it('lifts the cover when the turn is disposed mid-capture', async () => {

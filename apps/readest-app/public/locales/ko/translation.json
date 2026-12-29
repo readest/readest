@@ -259,6 +259,8 @@
   "Read": "읽기",
   "#{{number}} isn't in your library": "#{{number}}이(가) 라이브러리에 없습니다",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}}이(가) 라이브러리에 없습니다",
+  "Translator: {{translator}}": "옮긴이: {{translator}}",
+  "Publisher: {{publisher}}": "출판사: {{publisher}}",
   "In the cloud": "클라우드에 있음",
   "Previous Section": "이전 섹션",
   "Next Page": "다음 페이지",

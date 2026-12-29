@@ -174,6 +174,18 @@ describe('sanitizeSettingsForBackup - blacklist', () => {
     expect(out['savedBookCoverForLockScreenPath']).toBeUndefined();
   });
 
+  it("leaves out the groups of this device's watched folders, and keeps them on restore", () => {
+    const here = { '/Users/me/Books': { 'Books/SciFi': 'Books/Space' } };
+    const elsewhere = { 'C:\\Books': { Books: 'Library' } };
+    const current = makeSettings({ autoImportFolderGroups: here });
+    expect(rec(sanitizeSettingsForBackup(current))['autoImportFolderGroups']).toBeUndefined();
+    const restored = mergeRestoredSettings(
+      current,
+      makeSettings({ autoImportFolderGroups: elsewhere }),
+    );
+    expect(restored.autoImportFolderGroups).toEqual(here);
+  });
+
   it('strips the per-device Obsidian vault settings', () => {
     const out = rec(
       sanitizeSettingsForBackup(

@@ -21,6 +21,7 @@ import {
   selectNewImportableFiles,
   toWatchedFolderImports,
 } from '@/services/bookService';
+import { getWatchedFolderGroupName } from '@/services/watchedFolderGroups';
 import { debounce } from '@/utils/debounce';
 import { createSerialRunner, runWithConcurrency } from '@/utils/concurrency';
 import { createThrottledCheckpoint } from '@/utils/checkpoint';
@@ -37,7 +38,7 @@ import { eventDispatcher } from '@/utils/event';
 import { transferManager } from '@/services/transferManager';
 import { purgeCloudBookData } from '@/services/purgeCloudBookData';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
-import { getFilename, getFolderImportGroupName, joinScannedPath } from '@/utils/path';
+import { getFilename, joinScannedPath } from '@/utils/path';
 import {
   extractCollectionPack,
   isReadestPackFile,
@@ -1119,7 +1120,11 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
           getGroupName,
         );
         if (resolvedGroupId === undefined && path && basePath) {
-          resolvedGroupName = getFolderImportGroupName(path, basePath);
+          resolvedGroupName = getWatchedFolderGroupName(
+            path,
+            basePath,
+            useSettingsStore.getState().settings.autoImportFolderGroups,
+          );
           resolvedGroupId = getGroupId(resolvedGroupName);
         }
         // Read settings from the store at call-time rather than the
@@ -1839,6 +1844,8 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
     if (!enabled) delete minSizes[folder];
     else if (minSizeKB !== undefined) minSizes[folder] = minSizeKB;
     const minSizeChanged = minSizes[folder] !== liveSettings.autoImportFolderMinSizes?.[folder];
+    const groups = { ...liveSettings.autoImportFolderGroups };
+    if (!enabled) delete groups[folder];
     if (
       enabled === present &&
       flattenWanted === flattenPresent &&
@@ -1862,6 +1869,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
       autoImportFlattenFolders: nextFlatten,
       autoImportFolderFormats: formats,
       autoImportFolderMinSizes: minSizes,
+      autoImportFolderGroups: groups,
     };
     setSettings(nextSettings);
     try {
