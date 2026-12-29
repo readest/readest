@@ -9,7 +9,10 @@ import { getDictionaryPluginControlStore } from './controlService';
 import { acquirePluginLookupRuntime, type PluginLookupRuntimeLease } from './lookupRuntime';
 import { renderPluginDictionaryResult } from './renderer';
 
-type PluginProviderHost = Pick<AppService, 'openFile' | 'openDatabase' | 'deleteDatabase'>;
+type PluginProviderHost = Pick<
+  AppService,
+  'openFile' | 'openDatabase' | 'installDatabase' | 'deleteDatabase'
+>;
 
 interface CreatePluginDictionaryProviderArgs {
   dict: ImportedDictionary;
@@ -58,13 +61,14 @@ export const createPluginDictionaryProvider = ({
     initializing = (async () => {
       const controlStore =
         providedControlStore ?? (await getDictionaryPluginControlStore(host as AppService));
-      const generation = await controlStore.getActiveGeneration(dict.id);
-      if (!generation)
-        throw new Error('Dictionary plugin index is not materialized on this device');
-      if (generation.pluginId !== metadata.pluginId)
-        throw new Error('Dictionary plugin index owner mismatch');
-      if (generation.indexVersion !== metadata.indexVersion) {
-        throw new Error('Dictionary plugin index needs to be rebuilt');
+      let generation = await controlStore.getActiveGeneration(dict.id);
+      if (
+        generation?.pluginId !== metadata.pluginId ||
+        generation.indexVersion !== metadata.indexVersion
+      ) {
+        // Loading the dictionaries builds a missing index: wait for that build.
+        const { materializePluginDictionary } = await import('./materialize');
+        generation = await materializePluginDictionary(host, dict, { plugin, controlStore });
       }
       const source = await host.openFile(
         `${dict.bundleDir}/${dict.files.pluginSource}`,

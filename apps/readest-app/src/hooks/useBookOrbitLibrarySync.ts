@@ -11,20 +11,23 @@ export function useBookOrbitLibrarySync() {
   const { appService } = useEnv();
   const libraryLoaded = useLibraryStore((s) => s.libraryLoaded);
   const isSyncingRef = useRef(false);
+  const syncAgainRef = useRef(false);
 
   const checkBookOrbitLibrary = useCallback(async () => {
     if (!appService || isSyncingRef.current) return;
     const { bookorbit } = useSettingsStore.getState().settings;
     if (!bookorbit?.enabled || !bookorbit.syncLibrary) return;
 
-    try {
-      isSyncingRef.current = true;
-      await syncBookOrbitLibrary(appService);
-    } catch (error) {
-      console.error('[BookOrbit] library sync error:', error);
-    } finally {
-      isSyncingRef.current = false;
-    }
+    isSyncingRef.current = true;
+    do {
+      syncAgainRef.current = false;
+      try {
+        await syncBookOrbitLibrary(appService);
+      } catch (error) {
+        console.error('[BookOrbit] library sync error:', error);
+      }
+    } while (syncAgainRef.current);
+    isSyncingRef.current = false;
   }, [appService]);
 
   useEffect(() => {
@@ -33,6 +36,8 @@ export function useBookOrbitLibrarySync() {
 
   useEffect(() => {
     const handler = () => {
+      // Asked for by hand, as after a changed setting: a running sync doesn't have it.
+      syncAgainRef.current = isSyncingRef.current;
       void checkBookOrbitLibrary();
     };
     eventDispatcher.on('sync-bookorbit-library', handler);

@@ -468,6 +468,27 @@ describe('BookDetailView offline Audiobookshelf download (#6256)', () => {
   });
 });
 
+describe('BookDetailView BookOrbit update (#9996)', () => {
+  const metadata = {
+    title: 'Test Book',
+    author: 'Test Author',
+    language: 'en',
+    bookOrbitSource: 'bookorbit:ebook:42:101',
+  };
+
+  it.each([
+    [true, 500, 'Update Book'],
+    [undefined, 500, 'Download from Cloud'],
+    [true, null, 'Download from Cloud'],
+  ])('names the button for update %s, downloaded %s: %s', (bookOrbitUpdate, downloadedAt, title) => {
+    const onDownload = vi.fn();
+    const book = makeBook({ downloadedAt, metadata: { ...metadata, bookOrbitUpdate } });
+    renderView({ book, onDownload });
+    fireEvent.click(screen.getByTitle(title));
+    expect(onDownload).toHaveBeenCalledOnce();
+  });
+});
+
 describe('BookDetailView untrusted description', () => {
   it('removes executable markup while preserving description formatting', () => {
     const { container } = renderView({

@@ -338,10 +338,10 @@ export class StarDictReader {
   private wordAt = async (i: number) => (await this.decodeIdxEntry(i)).word;
 
   async headwordsNear(word: string): Promise<string[]> {
-    return [
-      ...(await keysAround(word, this.idxCount, this.wordAt, compareEntries)),
-      ...(await keysAround(word, this.idxCount, this.wordAt)),
-    ];
+    const own = await keysAround(word, this.idxCount, this.wordAt, compareEntries);
+    if (own.includes(word)) return own;
+    const withoutCase = await keysAround(word, this.idxCount, this.wordAt);
+    return withoutCase.includes(word) ? withoutCase : [...own, ...withoutCase];
   }
 
   private async ensureSynBuilt(): Promise<void> {

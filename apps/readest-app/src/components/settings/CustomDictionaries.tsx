@@ -731,11 +731,10 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
   const handleDelete = async (row: ProviderRow) => {
     if (row.imported) {
       const dict = row.imported;
-      try {
-        await appService?.deleteDictionary(dict);
-      } catch (err) {
+      // Deleting its index waits for a build that runs, so the row doesn't wait.
+      appService?.deleteDictionary(dict).catch((err) => {
         console.warn('Failed to delete dictionary files:', err);
-      }
+      });
       removeDictionary(dict.id);
       evictProvider(dict.id);
     } else if (row.kind === 'web' && !row.builtinWeb && row.webSearch) {

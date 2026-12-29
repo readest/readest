@@ -177,6 +177,34 @@ describe('BookOrbit audiobooks on the bookshelf', () => {
     expect(shelf()).toEqual([]);
   });
 
+  // For a mixed library whose audiobooks are played in another app (#9995).
+  it('leaves out audiobooks without an ebook when they are turned off', async () => {
+    const setAudiobooks = (syncAudiobooks: boolean) =>
+      useSettingsStore.setState({
+        settings: {
+          bookorbit: { enabled: true, syncLibrary: true, userkey: 'key', syncAudiobooks },
+        } as SystemSettings,
+      });
+    const readAlong = makeCard({ id: 8, title: 'Read Along', files: [ebook, audio] });
+    await sync();
+    change({ progress: [917, 3600] });
+    server.fetchCover.mockClear();
+    server.getManifest.mockClear();
+
+    setAudiobooks(false);
+    server.cards = [makeCard({ hasCover: true }), readAlong, makeCard({ id: 9 })];
+    await syncBookOrbitLibrary(app);
+    expect(shelf().map((book) => book.title)).toEqual(['Read Along']);
+    expect(shelf()[0]!.metadata?.bookOrbitHasAudiobook).toBe(true);
+    expect(server.getManifest).not.toHaveBeenCalled();
+    expect(server.fetchCover.mock.calls).toEqual([[8]]);
+
+    setAudiobooks(true);
+    server.cards = [makeCard()];
+    await syncBookOrbitLibrary(app);
+    expect(shelf()).toMatchObject([{ hash, progress: [917, 3600] }]);
+  });
+
   it('leaves one the reader added from the OPDS catalog alone', async () => {
     const added: Book = {
       hash,
