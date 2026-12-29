@@ -34,6 +34,7 @@ const store = vi.hoisted(() => ({
   failEvents: false,
   failTotals: false,
   failList: false,
+  quarters: [] as { quarter: number; seconds: number }[],
 }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => env }));
 vi.mock('@/hooks/useTranslation', () => ({
@@ -50,6 +51,8 @@ vi.mock('@/services/statistics/statsSync', () => ({
 }));
 vi.mock('@/libs/sync', () => ({ SyncClient: class SyncClient {} }));
 vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn() }));
+const drawReadingCard = vi.hoisted(() => vi.fn(() => 'card'));
+vi.mock('@/components/stats/readingCardRenderer', () => ({ drawReadingCard }));
 
 // Each test drives the whole Reading Statistics dialog: its charts, the list
 // and a book's page. That takes about a second alone and several times that
@@ -88,12 +91,13 @@ const fakeDb = () => {
   store.failEvents = false;
   store.failTotals = false;
   store.failList = false;
+  store.quarters = [];
   const books = () => store.left as BookStats[];
   sync.deleteBookStats.mockImplementation(async (_db, _client, gone: { bookMd5: string }[]) => {
     store.left = books().filter((b) => !gone.some((d) => d.bookMd5 === b.md5));
   });
   db.open.mockResolvedValue({
-    getQuarterHourDurations: async () => [],
+    getQuarterHourDurations: async () => store.quarters,
     getBookQuarterHourDurations: async () => [],
     getReadingSpeedSamples: async () => [],
     getReadingSpeedTotals: async () => [],
@@ -152,6 +156,26 @@ describe('A book’s statistics page', () => {
     // back to the list, onto the row the page was opened from
     fireEvent.click(screen.getByRole('button', { name: 'Statistics by Book' }));
     await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Dune/));
+  });
+
+  it('shares a card over the statistics, with the streak they show', async () => {
+    // Emma on the 1st, Dune on the 2nd and 3rd: three days in a row
+    store.quarters = [at(1, 10), at(2, 10), at(3, 10)].map((time) => ({
+      quarter: time / 900,
+      seconds: 90,
+    }));
+    await openDunePage();
+    fireEvent.click(screen.getByRole('button', { name: 'Share Reading Card' }));
+
+    const card = await screen.findByRole('dialog', { name: 'Share Reading Card' });
+    const statistics = screen.getByRole('dialog', { name: 'Reading Statistics' });
+    // inside, the statistics' box would hold the card's to its own width
+    expect(statistics.contains(card)).toBe(false);
+    expect(drawReadingCard).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ streak: 3 }),
+      expect.anything(),
+    );
   });
 
   it('moves focus to the book’s heading as the page opens', async () => {

@@ -9,6 +9,7 @@ import {
 } from '@/services/statistics/readingStats';
 import { BoxedList, SettingsRow } from '@/components/settings/primitives';
 import SubPageHeader from '@/components/settings/SubPageHeader';
+import ModalPortal from '@/components/ModalPortal';
 import type { BookStats, StatBook } from '@/types/statistics';
 import { formatDate } from '@/utils/book';
 import { formatDuration } from '@/utils/duration';
@@ -25,6 +26,8 @@ interface BookStatsPageProps {
   db: StatisticsDb;
   /** The book, with its library title and authors when it has no statistics yet. */
   book: StatBook;
+  /** Seconds read each day in all books, for the streak on a shared card. */
+  allDaily: Map<string, number>;
   /** Changes when the dialog reads its statistics again (after a pull, a merge or a deletion). */
   reloadKey: unknown;
   onBack: () => void;
@@ -48,7 +51,14 @@ const ACTION_ICON = 'bg-base-200 flex h-9 w-9 shrink-0 items-center justify-cent
  * A book's page in Reading Statistics (#7908): its figures, the days it was
  * read, and merging other entries into it or deleting its statistics.
  */
-const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBack, onChange }) => {
+const BookStatsPage: React.FC<BookStatsPageProps> = ({
+  db,
+  book,
+  allDaily,
+  reloadKey,
+  onBack,
+  onChange,
+}) => {
   const _ = useTranslation();
   const [figures, setFigures] = useState<BookFigures | null>(null);
   const [failed, setFailed] = useState(false);
@@ -200,13 +210,16 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
       </div>
       {sharing && figures.card && stats?.md5 === book.bookMd5 && (
         <React.Suspense fallback={null}>
-          <ReadingCardDialog
-            key={target.bookMd5}
-            card={figures.card}
-            book={target}
-            daily={daily}
-            onClose={() => setSharing(false)}
-          />
+          {/* Inside the statistics dialog, its box would hold this one to its own width. */}
+          <ModalPortal showOverlay={false}>
+            <ReadingCardDialog
+              key={target.bookMd5}
+              card={figures.card}
+              book={target}
+              daily={allDaily}
+              onClose={() => setSharing(false)}
+            />
+          </ModalPortal>
         </React.Suspense>
       )}
       {others && (

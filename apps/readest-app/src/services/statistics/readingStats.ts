@@ -170,6 +170,9 @@ export const getReadingBars = (
   return bars;
 };
 
+/** A page glanced at would read as thousands of pages per hour. */
+const MIN_PACE_SECONDS = 60;
+
 /** One book's visits in time order. Keep only the totals once the page has loaded. */
 export const getReadingCard = (events: PageStatEvent[]) => {
   const limit = Date.now() / 1000;
@@ -229,8 +232,12 @@ export const getReadingCard = (events: PageStatEvent[]) => {
   return {
     date,
     days,
-    session: { seconds: sessionSeconds, pages: session.size, showPace: sessionPace },
-    week: { seconds, pages: week.size, showPace: weekPace },
+    session: {
+      seconds: sessionSeconds,
+      pages: session.size,
+      showPace: sessionPace && sessionSeconds >= MIN_PACE_SECONDS,
+    },
+    week: { seconds, pages: week.size, showPace: weekPace && seconds >= MIN_PACE_SECONDS },
     progress:
       latest.totalPages > 0 ? Math.min(1, Math.max(0, latest.page / latest.totalPages)) : null,
   };

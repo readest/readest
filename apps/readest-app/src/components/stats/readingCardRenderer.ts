@@ -5,6 +5,7 @@ import { formatDuration } from '@/utils/duration';
 import {
   QUOTE_CARD_COLORS,
   type QuoteCardColors,
+  ellipsize,
   fitTextBlock,
   getTextDirection,
 } from '@/utils/quoteCard';
@@ -83,6 +84,10 @@ export function drawReadingCard(
     ctx.direction = getTextDirection(s);
     ctx.fillText(s, x, y, max);
   };
+  const measure = (s: string, font: string) => {
+    ctx.font = font;
+    return ctx.measureText(s).width;
+  };
   const block = (
     s: string,
     x: number,
@@ -103,10 +108,7 @@ export function drawReadingCard(
         lineHeight: 1.12,
         paragraphGap: 0,
       },
-      (s, font) => {
-        ctx.font = font;
-        return ctx.measureText(s).width;
-      },
+      measure,
       { maxHeight: height },
     );
     for (const line of b.lines)
@@ -222,7 +224,9 @@ export function drawReadingCard(
     paper ? serif : sans,
     story,
   );
-  text(book.authors, middle, titleY + titleHeight + 105, 45, tw, 400, ink, align);
+  // The canvas squeezes a line past its room, a long list of authors until it can't be read.
+  const authors = ellipsize(book.authors.slice(0, 512), `400 45px ${sans}`, tw, measure);
+  text(authors, middle, titleY + titleHeight + 105, 45, tw, 400, ink, align);
   const bottom = story ? 1246 : compact ? 582 : 676;
   if (progress !== null) {
     const bar = tw - 157;

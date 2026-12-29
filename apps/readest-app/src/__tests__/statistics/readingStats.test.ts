@@ -182,4 +182,17 @@ describe('reading cards', () => {
     expect(midnight?.days[0]?.seconds).toBe(60);
     expect(getReadingCard([])).toBeNull();
   });
+
+  it('leaves the pace out until there is a minute to measure it on', () => {
+    const read = (page: number, duration: number) => ({
+      bookMd5: 'alice',
+      page,
+      totalPages: 69,
+      duration,
+      startTime: unix('2020-10-25T20:00:00') + page * 30,
+    });
+    expect(getReadingCard([read(1, 3)])?.session.showPace).toBe(false);
+    expect(getReadingCard([read(1, 30), read(2, 30)])?.session.showPace).toBe(true);
+    expect(getReadingCard([read(1, 30), read(2, 30)])?.week.showPace).toBe(true);
+  });
 });
