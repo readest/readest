@@ -11,7 +11,6 @@ import {
 import { LuSearch } from 'react-icons/lu';
 import clsx from 'clsx';
 import dynamic from 'next/dynamic';
-import { openUrl } from '@tauri-apps/plugin-opener';
 
 import { useTranslation } from '@/hooks/useTranslation';
 import { useEnv } from '@/context/EnvContext';
@@ -34,6 +33,7 @@ import Select from '@/components/Select';
 import { closestWords } from '@/services/dictionaries/closestWords';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import { isTauriAppPlatform } from '@/services/environment';
+import { openReadingLink } from '@/utils/open';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { hasVisibleFocus } from '@/utils/tabFocus';
 import { cancelWordPronounce, pronounceWord, warmWordAudio } from '@/services/tts/wordPronouncer';
@@ -449,15 +449,13 @@ export function useDictionaryResults({
       return;
     }
 
-    // External links: on Tauri we route http(s) anchors through `openUrl`
+    // External links: on Tauri we route http(s) anchors through the opener
     // because target="_blank" doesn't work; on web the anchor handles it.
     if (!isTauri || !anchor) return;
     const rawHref = anchor.getAttribute('href');
     if (!rawHref || !/^https?:\/\//i.test(rawHref)) return;
     e.preventDefault();
-    void openUrl(rawHref).catch((err) => {
-      console.warn('Failed to open external URL', rawHref, err);
-    });
+    openReadingLink(rawHref);
   }, []);
 
   // One in-flight lookup per provider; a new lookup for a provider aborts its
@@ -643,9 +641,7 @@ export function useDictionaryResults({
       e.preventDefault();
       const url = resolveWebSearchUrl(id);
       if (!url) return;
-      void openUrl(url).catch((err) => {
-        console.warn('Failed to open external URL', url, err);
-      });
+      openReadingLink(url);
     },
     [resolveWebSearchUrl],
   );

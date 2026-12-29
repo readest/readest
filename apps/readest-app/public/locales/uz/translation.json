@@ -1037,6 +1037,8 @@
   "System Screen Brightness": "Tizim ekran yorqinligi",
   "Keep Screen Awake": "Ekranni faol saqlash",
   "Keep Screen Awake During Read Aloud": "Ovoz chiqarib oʻqishda ekranni faol saqlash",
+  "Open Links in App": "Havolalarni ilovada ochish",
+  "In books, notes and dictionaries": "Kitoblar, eslatmalar va lugʻatlarda",
   "Security": "Xavfsizlik",
   "Allow JavaScript": "JavaScript-ga ruxsat berish",
   "Enable only if you trust the file.": "Faqat faylga ishonsangiz yoqing.",

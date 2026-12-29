@@ -666,6 +666,8 @@ export interface SystemSettings {
   screenWakeLock: boolean;
   /** Keep the screen awake only while Read Aloud plays. */
   ttsScreenWakeLock: boolean;
+  /** Mobile: open links in books, notes and dictionaries over the reader (#9518). */
+  openLinksInApp: boolean;
   autohideCursor: boolean;
   screenBrightness: number;
   autoScreenBrightness: boolean;

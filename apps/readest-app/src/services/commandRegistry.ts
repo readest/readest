@@ -640,6 +640,12 @@ const controlPanelItems = [
     section: 'Device',
   },
   {
+    id: 'settings.control.openLinksInApp',
+    labelKey: _('Open Links in App'),
+    keywords: ['link', 'url', 'web', 'browser', 'external', 'in-app', 'custom', 'tabs', 'safari'],
+    section: 'Device',
+  },
+  {
     id: 'settings.control.autohideCursor',
     labelKey: _('Auto-hide Cursor'),
     keywords: ['cursor', 'mouse', 'pointer', 'hide', 'autohide', 'idle'],

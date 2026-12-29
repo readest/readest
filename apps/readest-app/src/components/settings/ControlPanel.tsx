@@ -110,6 +110,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const [screenOrientation, setScreenOrientation] = useState(viewSettings.screenOrientation);
   const [screenWakeLock, setScreenWakeLock] = useState(settings.screenWakeLock);
   const [ttsScreenWakeLock, setTtsScreenWakeLock] = useState(settings.ttsScreenWakeLock);
+  const [openLinksInApp, setOpenLinksInApp] = useState(settings.openLinksInApp);
   const [autohideCursor, setAutohideCursor] = useState(settings.autohideCursor);
   const [gamepadEnabled, setGamepadEnabled] = useState(settings.gamepadEnabled);
   const [explorerThumbnails, setExplorerThumbnails] = useState(false);
@@ -492,6 +493,12 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     saveSysSettings(envConfig, 'ttsScreenWakeLock', ttsScreenWakeLock);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ttsScreenWakeLock]);
+
+  useEffect(() => {
+    if (openLinksInApp === settings.openLinksInApp) return;
+    saveSysSettings(envConfig, 'openLinksInApp', openLinksInApp);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openLinksInApp]);
 
   useEffect(() => {
     if (autohideCursor === settings.autohideCursor) return;
@@ -936,6 +943,15 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           onChange={() => setTtsScreenWakeLock(!ttsScreenWakeLock)}
           data-setting-id='settings.control.ttsScreenWakeLock'
         />
+        {appService?.isMobileApp && (
+          <SettingsSwitchRow
+            label={_('Open Links in App')}
+            description={_('In books, notes and dictionaries')}
+            checked={openLinksInApp}
+            onChange={() => setOpenLinksInApp(!openLinksInApp)}
+            data-setting-id='settings.control.openLinksInApp'
+          />
+        )}
         {!appService?.isMobile && (
           <SettingsSwitchRow
             label={_('Auto-hide Cursor')}
