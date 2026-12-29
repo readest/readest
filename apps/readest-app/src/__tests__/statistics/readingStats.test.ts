@@ -6,6 +6,7 @@ import { getMigrations } from '@/services/database/migrations';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import {
   getDailySeconds,
+  getReadingCard,
   getReadingBars,
   getStreaks,
   shiftPeriod,
@@ -143,5 +144,55 @@ describe('shiftPeriod', () => {
     expect(toDateKey(shiftPeriod('month', new Date('2026-01-31T12:00:00'), -1))).toBe('2025-12-01');
     expect(toDateKey(shiftPeriod('month', new Date('2026-01-31T12:00:00'), 1))).toBe('2026-02-01');
     expect(toDateKey(shiftPeriod('year', today, -1))).toBe('2025-01-01');
+  });
+});
+
+describe('reading cards', () => {
+  it('keeps the latest sitting separate from the book’s Monday to Sunday totals', () => {
+    const read = (time: string, page: number) => ({
+      bookMd5: 'alice',
+      page,
+      totalPages: 69,
+      duration: 60,
+      startTime: unix(time),
+    });
+    const card = getReadingCard([
+      read('2020-10-18T23:30:00', 12),
+      read('2020-10-19T12:00:00', 13),
+      read('2020-10-25T09:00:00', 14),
+      read('2020-10-25T20:00:00', 14),
+      read('2020-10-25T20:06:00', 15),
+      read('2099-01-01T17:30:00', 16),
+    ]);
+    expect(card?.session).toMatchObject({ seconds: 120, pages: 2 });
+    expect(card?.week).toMatchObject({ seconds: 240, pages: 3 });
+    expect(card?.days.map((day) => day.seconds)).toEqual([60, 0, 0, 0, 0, 0, 180]);
+    const overlap = getReadingCard([
+      { ...read('2020-10-25T19:00:00', 12), duration: 600 },
+      read('2020-10-25T19:01:00', 13),
+    ]);
+    expect(overlap?.session).toMatchObject({ seconds: 600, showPace: false });
+    expect(overlap?.progress).toBe(12 / 69);
+    const midnight = getReadingCard([
+      { ...read('2020-10-18T23:59:00', 12), duration: 120 },
+      read('2020-10-19T00:00:00', 13),
+    ]);
+    expect(midnight?.session.seconds).toBe(120);
+    expect(midnight?.week.seconds).toBe(60);
+    expect(midnight?.days[0]?.seconds).toBe(60);
+    expect(getReadingCard([])).toBeNull();
+  });
+
+  it('leaves the pace out until there is a minute to measure it on', () => {
+    const read = (page: number, duration: number) => ({
+      bookMd5: 'alice',
+      page,
+      totalPages: 69,
+      duration,
+      startTime: unix('2020-10-25T20:00:00') + page * 30,
+    });
+    expect(getReadingCard([read(1, 3)])?.session.showPace).toBe(false);
+    expect(getReadingCard([read(1, 30), read(2, 30)])?.session.showPace).toBe(true);
+    expect(getReadingCard([read(1, 30), read(2, 30)])?.week.showPace).toBe(true);
   });
 });

@@ -1,10 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { MdCallMerge, MdOutlineDelete } from 'react-icons/md';
+import { MdCallMerge, MdOutlineDelete, MdShare } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { StatisticsDb } from '@/services/statistics/statisticsDb';
-import { getDailySeconds } from '@/services/statistics/readingStats';
+import {
+  getDailySeconds,
+  getReadingCard,
+  type ReadingCard,
+} from '@/services/statistics/readingStats';
 import { BoxedList, SettingsRow } from '@/components/settings/primitives';
 import SubPageHeader from '@/components/settings/SubPageHeader';
+import ModalPortal from '@/components/ModalPortal';
 import type { BookStats, StatBook } from '@/types/statistics';
 import { formatDate } from '@/utils/book';
 import { formatDuration } from '@/utils/duration';
@@ -15,10 +20,14 @@ import BookStatsMergeDialog from './BookStatsMergeDialog';
 import ReadingHeatmap from './ReadingHeatmap';
 import { toStatBook } from './bookStatsEntries';
 
+const ReadingCardDialog = React.lazy(() => import('./ReadingCardDialog'));
+
 interface BookStatsPageProps {
   db: StatisticsDb;
   /** The book, with its library title and authors when it has no statistics yet. */
   book: StatBook;
+  /** Seconds read each day in all books, for the streak on a shared card. */
+  allDaily: Map<string, number>;
   /** Changes when the dialog reads its statistics again (after a pull, a merge or a deletion). */
   reloadKey: unknown;
   onBack: () => void;
@@ -28,6 +37,7 @@ interface BookStatsPageProps {
 
 interface BookFigures {
   stats: BookStats | null;
+  card: ReadingCard | null;
   daily: Map<string, number>;
   /** Seconds per page read, a page read twice counted twice. */
   pace: number | null;
@@ -41,13 +51,21 @@ const ACTION_ICON = 'bg-base-200 flex h-9 w-9 shrink-0 items-center justify-cent
  * A book's page in Reading Statistics (#7908): its figures, the days it was
  * read, and merging other entries into it or deleting its statistics.
  */
-const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBack, onChange }) => {
+const BookStatsPage: React.FC<BookStatsPageProps> = ({
+  db,
+  book,
+  allDaily,
+  reloadKey,
+  onBack,
+  onChange,
+}) => {
   const _ = useTranslation();
   const [figures, setFigures] = useState<BookFigures | null>(null);
   const [failed, setFailed] = useState(false);
   // the other entries, while those to merge into this book are picked
   const [others, setOthers] = useState<BookStats[] | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const load = useCallback(async () => {
     const [[stats], events] = await Promise.all([
@@ -57,6 +75,7 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
     const read = events.filter((e) => e.duration > 0);
     setFigures({
       stats: stats ?? null,
+      card: getReadingCard(read),
       daily: getDailySeconds(
         read.map((e) => ({ quarter: Math.floor(e.startTime / 900), seconds: e.duration })),
       ),
@@ -153,6 +172,14 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
           </BoxedList>
         )}
         <BoxedList>
+          {figures.card && stats?.md5 === book.bookMd5 && (
+            <button type='button' className={ACTION_ROW} onClick={() => setSharing(true)}>
+              <span className={ACTION_ICON}>
+                <MdShare className='h-5 w-5' />
+              </span>
+              {_('Share Reading Card')}
+            </button>
+          )}
           <button
             type='button'
             className={ACTION_ROW}
@@ -181,6 +208,20 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
           )}
         </BoxedList>
       </div>
+      {sharing && figures.card && stats?.md5 === book.bookMd5 && (
+        <React.Suspense fallback={null}>
+          {/* Inside the statistics dialog, its box would hold this one to its own width. */}
+          <ModalPortal showOverlay={false}>
+            <ReadingCardDialog
+              key={target.bookMd5}
+              card={figures.card}
+              book={target}
+              daily={allDaily}
+              onClose={() => setSharing(false)}
+            />
+          </ModalPortal>
+        </React.Suspense>
+      )}
       {others && (
         <BookStatsMergeDialog
           db={db}
