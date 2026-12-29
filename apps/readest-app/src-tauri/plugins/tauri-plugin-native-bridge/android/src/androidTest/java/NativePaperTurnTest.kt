@@ -266,14 +266,46 @@ open class NativePaperTurnTest {
             val page = slideFixture(f)
             f.touch(MotionEvent.ACTION_DOWN, w * 0.9f)
             f.touch(MotionEvent.ACTION_MOVE, w * 0.8f)
-            // JS took the drag a tenth of a page in, and counts from there.
-            val started = f.command("start") { key = "current"; destination = "next"; slide = true; progress = 0f }
+            // JS took the drag a tenth of a page in, and counts from there. The
+            // finger has gone on by the time native hears of it.
+            f.touch(MotionEvent.ACTION_MOVE, w * 0.7f)
+            val started = f.command("start") { key = "current"; destination = "next"; slide = true; progress = 0f; origin = 0.1f }
             assertTrue(started.getBoolean("touchTracked"))
-            f.awaitMoved(page, 0, "Taken by the finger")
+            f.awaitMoved(page, -w / 10, "Caught up with the finger")
             f.touch(MotionEvent.ACTION_MOVE, w * 0.55f)
             f.awaitMoved(page, -w / 4, "Following the finger")
             f.touch(MotionEvent.ACTION_UP, w * 0.55f)
             f.command("animate") { commit = true; velocity = 1f }
+            f.awaitNativeColor(Color.BLUE)
+            f.command("finish")
+        }
+    }
+
+    @Test fun aNewTouchHurriesASlideWithoutAJump() {
+        Harness().use { f ->
+            slideFixture(f)
+            f.command("start") { key = "current"; destination = "next"; slide = true; released = true }
+            val done = CountDownLatch(1)
+            val error = AtomicReference<String>()
+            val step = AtomicReference(0f)
+            instrumentation.runOnMainSync {
+                val progress = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
+                val choreographer = android.view.Choreographer.getInstance()
+                choreographer.postFrameCallback(object : android.view.Choreographer.FrameCallback {
+                    var last = 0f; var touched = false
+                    override fun doFrame(now: Long) {
+                        val pose = progress.getFloat(f.paper)
+                        if (touched) step.set(maxOf(step.get(), pose - last))
+                        last = pose
+                        // Well over 100 ms into the slide's 450.
+                        if (pose > 0.15f && !touched) { touched = true; f.paper.command(f.args("complete")) { _, _ -> } }
+                        if (pose < 1f) choreographer.postFrameCallback(this)
+                    }
+                })
+                f.paper.command(f.args("animate") { commit = true }) { _, message -> error.set(message); done.countDown() }
+            }
+            assertTrue(done.await(4, TimeUnit.SECONDS)); assertNull(error.get())
+            assertTrue("Moved ${step.get()} of the page in one frame", step.get() in 0.01f..0.45f)
             f.awaitNativeColor(Color.BLUE)
             f.command("finish")
         }

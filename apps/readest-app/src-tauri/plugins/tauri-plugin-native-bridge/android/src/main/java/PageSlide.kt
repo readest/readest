@@ -26,6 +26,10 @@ internal object PageSlide {
         return if (boost > 0f) maxOf(minOf(90f, rest), rest / (1 + boost)) else rest
     }
 
+    /** How far [ms] take a settle of [duration]. [hurried] by a new touch, one lasts 100 ms at most. */
+    fun step(ms: Float, duration: Float, hurried: Boolean) =
+        if (hurried) ms * maxOf(1f, duration / 100) else ms
+
     /** Ease in and out, leaning toward ease-out for a flick. */
     fun ease(t: Float, boost: Float): Float {
         val left = 1 - t

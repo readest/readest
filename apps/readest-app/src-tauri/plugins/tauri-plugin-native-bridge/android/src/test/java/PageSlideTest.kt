@@ -1,6 +1,7 @@
 package com.readest.native_bridge
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PageSlideTest {
@@ -27,6 +28,23 @@ class PageSlideTest {
     private data class Row(val span: Float, val speed: Float, val duration: Float,
                            val at1: Float, val at3: Float, val at5: Float, val at8: Float) {
         constructor(v: List<Float>) : this(v[0], v[1], v[2], v[3], v[4], v[5], v[6])
+    }
+
+    @Test fun aNewTouchHurriesTheRestOfThePageWithoutAJump() {
+        // 150 ms into a tapped slide, a finger comes down.
+        val duration = PageSlide.duration(1f, 0f)
+        var elapsed = 150f
+        var before = PageSlide.ease(elapsed / duration, 0f)
+        var frames = 0
+        while (elapsed < duration) {
+            elapsed += PageSlide.step(1000f / 60, duration, true); frames++
+            val now = PageSlide.ease((elapsed / duration).coerceAtMost(1f), 0f)
+            assertTrue("Moved ${now - before} of the page in a frame", now - before < 0.4f)
+            before = now
+        }
+        assertTrue("Landed within 100 ms, in $frames frames", frames <= 6)
+        assertEquals("Untouched", 16f, PageSlide.step(16f, duration, false), 0f)
+        assertEquals("Never slower", 16f, PageSlide.step(16f, 45f, true), 0f)
     }
 
     @Test fun theShadowGoesWithTheLastOfThePage() {

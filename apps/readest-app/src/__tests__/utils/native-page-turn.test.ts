@@ -169,6 +169,40 @@ describe('Android native page-turn pipeline', () => {
     }
   });
 
+  // The finger has moved on by the time native hears of the drag, so native
+  // cannot tell by itself where the page was taken.
+  it('tells the native scene how far the finger had gone when it took the page', async () => {
+    const f = fixture();
+    try {
+      expect(await f.controller.beginDrag(true, false, 'slide', 0.07)).toBe(true);
+      const start = f.call.mock.calls.find(([args]) => args.op === 'start')?.[0];
+      expect(start).toMatchObject({ slide: true, origin: 0.07 });
+      await f.controller.endDrag(false);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
+  // A comic pinched to 70% names its pages as it did at 100%.
+  it('does not turn pages captured at another zoom', async () => {
+    const f = fixture();
+    const captured = () =>
+      f.call.mock.calls.filter(([args]) => args.op === 'capture').map(([args]) => args.key);
+    try {
+      Object.assign(f.renderer, { scaleFactor: 100 });
+      expect(await f.controller.prepareCapture('slide')).toBe(true);
+      const before = captured();
+      expect(before.length).toBe(3);
+      Object.assign(f.renderer, { scaleFactor: 70 });
+      expect(await f.controller.prepareCapture('slide')).toBe(true);
+      const after = captured().slice(before.length);
+      expect(after.length).toBe(3);
+      expect(after.filter((key) => before.includes(key))).toEqual([]);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
   it('does not ask the native scene to slide a curl', async () => {
     const f = fixture();
     try {

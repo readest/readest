@@ -26,6 +26,24 @@ final class PageSlideTests: XCTestCase {
     }
   }
 
+  func testANewTouchHurriesTheRestOfThePageWithoutAJump() {
+    // 150 ms into a tapped slide, a finger comes down.
+    let duration = PageSlide.duration(1, 0)
+    var elapsed = 150.0
+    var before = PageSlide.ease(elapsed / duration, 0)
+    var frames = 0
+    while elapsed < duration {
+      elapsed += PageSlide.step(1000.0 / 60, duration, true)
+      frames += 1
+      let now = PageSlide.ease(min(elapsed / duration, 1), 0)
+      XCTAssertLessThan(now - before, 0.4, "Moved in one frame")
+      before = now
+    }
+    XCTAssertLessThanOrEqual(frames, 6, "Landed within 100 ms")
+    XCTAssertEqual(PageSlide.step(16, duration, false), 16, "Untouched")
+    XCTAssertEqual(PageSlide.step(16, 45, true), 16, "Never slower")
+  }
+
   func testTheShadowGoesWithTheLastOfThePage() {
     XCTAssertEqual(PageSlide.shadowAlpha(1080, 80), 0.35, accuracy: 1e-6)
     XCTAssertEqual(PageSlide.shadowAlpha(80, 80), 0.35, accuracy: 1e-6)

@@ -27,6 +27,7 @@ struct NativePaperArgs: Decodable {
   let columns: Int?
   let flip: Bool?
   let slide: Bool?
+  let origin: Double?
 }
 
 private struct PaperError: LocalizedError {
@@ -385,7 +386,7 @@ final class NativePaperTurn {
         let bufferedRelease = released && distance > 0
         // A spread turns as a curl.
         sliding = args.slide ?? false
-        slideOrigin = sliding ? fingerDistance() - distance : 0
+        slideOrigin = args.origin ?? 0
         flipping = (args.flip ?? false) && !sliding && (args.columns ?? 1) < 2
         if flipping {
           if released { flip.reset() } else { flip.beginDrag(!forward, CACurrentMediaTime()) }
@@ -634,10 +635,13 @@ final class NativePaperTurn {
       guard let self, self.animationPending === p, p.live else { return }
       // A stalled frame advances the clock by at most 1/6 of the minimum
       // duration, so a hitch slows the sheet instead of skipping poses.
-      if lastTime != 0 { elapsed += min(max((now - lastTime) * 1000, 0), 100.0 / 6) }
+      if lastTime != 0 {
+        let ms = min(max((now - lastTime) * 1000, 0), 100.0 / 6)
+        elapsed += self.sliding ? PageSlide.step(ms, duration, self.completeRequested) : ms
+      }
       lastTime = now
       // A following gesture accelerates the tail, keeping the 100 ms minimum.
-      let settle = self.completeRequested ? min(duration, 100) : duration
+      let settle = self.completeRequested && !self.sliding ? min(duration, 100) : duration
       let t = min(elapsed / settle, 1)
       let eased = self.sliding ? PageSlide.ease(t, boost) : t * (start + (1 - start) * t)
       self.progress = from + (self.animationTarget - from) * Float(eased)

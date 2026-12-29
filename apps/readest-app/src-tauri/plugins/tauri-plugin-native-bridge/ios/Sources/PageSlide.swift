@@ -24,6 +24,11 @@ enum PageSlide {
     return boost > 0 ? max(min(90, rest), rest / (1 + boost)) : rest
   }
 
+  /// How far `ms` take a settle of `duration`. `hurried` by a new touch, one lasts 100 ms at most.
+  static func step(_ ms: Double, _ duration: Double, _ hurried: Bool) -> Double {
+    hurried ? ms * max(1, duration / 100) : ms
+  }
+
   /// Ease in and out, leaning toward ease-out for a flick.
   static func ease(_ t: Double, _ boost: Double) -> Double {
     let left = 1 - t

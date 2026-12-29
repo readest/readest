@@ -502,12 +502,14 @@ export class CapturedPageTurn {
    * Finger-tracked turn: captures, navigates instantly under the overlay,
    * then applies the latest `moveDrag` sample (including samples buffered
    * during capture). Resolves false when the turn could not start (no host
-   * element/rect).
+   * element/rect). `_origin` is how far the finger had gone when it took the
+   * page, in page widths, for a native scene that follows the finger itself.
    */
   async beginDrag(
     forward: boolean,
     rtl: boolean,
     style: CapturedTurnStyle = 'curl',
+    _origin = 0,
   ): Promise<boolean> {
     // A finger that lands while a programmatic capture is running belongs to
     // that navigation epoch. Do not queue a fresh captured turn behind it;

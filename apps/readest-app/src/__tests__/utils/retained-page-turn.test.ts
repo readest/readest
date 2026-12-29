@@ -53,6 +53,89 @@ describe('retained page-turn controller', () => {
     expect(capture).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
   });
+  // A tap ends its turn at once. A release that came before the turn existed was
+  // lost, and the native sheet stayed over the page the reader had turned to.
+  it.each(['slide', 'curl'] as const)('settles a tapped %s', async (style) => {
+    let page = 1;
+    const ops: string[] = [];
+    const tapped = new RetainedPageTurn(
+      {
+        getHostElement: () => document.body,
+        getContentRect: () => new DOMRect(0, 0, 360, 780),
+        capture,
+        navigate: async () => void page++,
+      },
+      {
+        renderer: Object.assign(document.createElement('div'), api, {
+          getPageTurnKey: (delta = 0) => String(page + delta),
+        }) as unknown as Renderer,
+        enabled: () => true,
+        call: async ({ op }) => {
+          ops.push(op);
+          return {};
+        },
+      },
+      committed,
+    );
+    try {
+      for (const turned of [2, 3]) {
+        ops.length = 0;
+        expect(await tapped.turn(true, false, style)).toBe(true);
+        expect(ops.filter((op) => ['start', 'animate', 'finish'].includes(op))).toEqual([
+          'start',
+          'animate',
+          'finish',
+        ]);
+        expect(page).toBe(turned);
+        expect(tapped.active).toBe(false);
+        expect(document.body.dataset['nativeTurnFrozen']).toBeUndefined();
+      }
+    } finally {
+      tapped.dispose();
+    }
+  });
+  // An edge drag of a zoomed page still settles when the next swipe is over.
+  it('settles a slide flicked while a push still settles', async () => {
+    let settle = (_: boolean) => {};
+    api.endPageTurn.mockImplementationOnce(() => new Promise<boolean>((done) => (settle = done)));
+    const ops: string[] = [];
+    let page = 1;
+    const flicked = new RetainedPageTurn(
+      {
+        getHostElement: () => document.body,
+        getContentRect: () => new DOMRect(0, 0, 360, 780),
+        capture,
+        navigate: async () => void page++,
+      },
+      {
+        renderer: Object.assign(document.createElement('div'), api, {
+          getPageTurnKey: (delta = 0) => String(page + delta),
+        }) as unknown as Renderer,
+        enabled: () => true,
+        call: async ({ op }) => {
+          ops.push(op);
+          return {};
+        },
+      },
+      committed,
+    );
+    try {
+      await flicked.beginDrag(true, false, 'push');
+      const pushed = flicked.endDrag(true);
+      const began = flicked.beginDrag(true, false, 'slide');
+      const ended = flicked.endDrag(true);
+      await Promise.resolve();
+      expect(ops).not.toContain('start');
+      settle(true);
+      await pushed;
+      expect(await began).toBe(true);
+      await ended;
+      expect(ops.slice(-2)).toEqual(['animate', 'finish']);
+      expect(flicked.active).toBe(false);
+    } finally {
+      flicked.dispose();
+    }
+  });
   it('coalesces touch samples and commits the actual views', async () => {
     expect(await controller.beginDrag(true, false, 'push')).toBe(true);
     api.movePageTurn.mockClear();

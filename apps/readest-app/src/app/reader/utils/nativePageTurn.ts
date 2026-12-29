@@ -37,6 +37,8 @@ export interface NativePaperCommand {
   columns?: number;
   flip?: boolean;
   slide?: boolean;
+  /** How far the finger had gone when it took the page, in page widths. */
+  origin?: number;
   keepCover?: boolean;
   allowActive?: boolean;
 }
@@ -129,9 +131,12 @@ export class NativePageTurn extends CapturedPageTurn {
       ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
       : null;
   }
-  /** Resolve a page identity within the current paginator layout. */
+  /** Resolve a page identity within the current paginator layout. A fixed-layout
+   * page keeps its name at every zoom, but not its pixels. */
   #key(delta = 0) {
-    return this.native.renderer.getPageTurnKey?.(delta) ?? null;
+    const { renderer } = this.native;
+    const key = renderer.getPageTurnKey?.(delta) ?? null;
+    return key && renderer.scaleFactor !== undefined ? `${key}@${renderer.scaleFactor}` : key;
   }
   /** Reject capture after disposal or while the host blocks interaction. */
   #allowed() {
@@ -399,6 +404,7 @@ export class NativePageTurn extends CapturedPageTurn {
     forward: boolean,
     rtl: boolean,
     style: CapturedTurnStyle = 'curl',
+    origin = 0,
   ): Promise<boolean> {
     if (!this.#eligible(style)) return super.beginDrag(forward, rtl, style);
     this.#claim();
@@ -498,6 +504,7 @@ export class NativePageTurn extends CapturedPageTurn {
           // The native scene may still curl, e.g. a spread.
           flip: this.host.isPageFlip?.() ?? false,
           slide: style === 'slide',
+          origin,
         });
         if (result.ready === false) throw new Error('Native paper scene was not started');
         if (this.#dead || this.#scene !== scene || !this.#allowed()) return false;

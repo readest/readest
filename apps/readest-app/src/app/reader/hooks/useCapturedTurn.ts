@@ -49,6 +49,10 @@ import type { NativeTouchEventType } from '@/types/system';
 // for the rest of the session: the renderer's own `turn-style` animations
 // take over where the engine supports them, push everywhere else.
 let captureBroken = false;
+// Native turns that failed in a row. One can be interrupted; three mean the
+// device cannot draw them, and its swipes would never turn a page.
+let nativeFailures = 0;
+const MAX_NATIVE_FAILURES = 3;
 
 /**
  * A fixed-layout view whose page does not fit the cell pans instead of
@@ -298,6 +302,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     const viewSettings = getViewSettings(bookKey);
     if (
       controllerRef.current instanceof NativePageTurn &&
+      ++nativeFailures < MAX_NATIVE_FAILURES &&
       ((controllerRef.current instanceof RetainedPageTurn && style === 'push') ||
         controllerRef.current.canQueueNativeTurn(style))
     ) {
@@ -421,6 +426,8 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       nativePaper &&
       ['curl', 'flip', 'slide'].includes(getViewSettings(bookKey)?.pageTurnStyle ?? '') &&
       !getViewSettings(bookKey)?.vertical &&
+      // A panned page is named the same wherever it is panned to.
+      !(isFixedLayout() && isPanningFixedLayout(getViewSettings(bookKey)!)) &&
       // The native paper also turns a two-column spread as one leaf, and
       // fixed layouts, which name their pages but cannot preview them.
       (view.renderer.columnCount ?? 1) <= 2 &&
@@ -981,6 +988,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       }
       try {
         await controller.turn(forward, viewSettings.rtl, style);
+        nativeFailures = 0;
       } catch (error) {
         markCaptureBroken(error, style);
         return forward ? originals.next() : originals.prev();
@@ -1369,13 +1377,19 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
           updateDragSample(startedState, detail, viewSettings.rtl);
           dragRef.current = startedState;
           if (startedState.edgeTurn) edgeTurnRef.current = startedState.edgeTurn;
-          const beginning = controller.beginDrag(forward, viewSettings.rtl, style);
+          const beginning = controller.beginDrag(
+            forward,
+            viewSettings.rtl,
+            style,
+            startedState.visualOriginDistance / width,
+          );
           // moveDrag buffers this initial sample even while native capture is
           // pending, then applies it before a queued release can settle.
           controller.moveDrag(startedState.progress, startedState.grabY, startedState.row);
           beginning
             .then((ok) => {
-              if (!ok) {
+              if (ok) nativeFailures = 0;
+              else {
                 if (dragRef.current === startedState) dragRef.current = null;
                 forgetEdgeTurn(startedState);
               }

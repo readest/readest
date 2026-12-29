@@ -41,7 +41,7 @@ class NativePaperArgs {
     var commit = false; var velocity = 0f
     var columns = 1
     var flip = false
-    var slide = false
+    var slide = false; var origin = 0f
     var allowActive = false
     var keepCover = false
 }
@@ -292,7 +292,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     // A spread turns as a curl.
                     flipping = args.flip && !args.slide && args.columns < 2 && view?.supportsFlip == true
                     sliding = args.slide
-                    slideOrigin = if (sliding) fingerDistance() - args.progress else 0f
+                    slideOrigin = args.origin
                     if (flipping) { if (args.released) flip.reset() else flip.beginDrag(!forward, seconds()) }
                     // A tap starts from the flat sheet.
                     if (args.released && !bufferedRelease) { dragged = 0f; progress = 0f; grabY = args.grabY }
@@ -514,12 +514,15 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                 // one has yet to reach the screen: a stall must not spend the
                 // entire animation on unseen frames.
                 if (view?.behind == true) { choreographer.postFrameCallback(this); return }
-                if (last != 0L) elapsed += ((now - last) / 1_000_000f).coerceIn(0f, 100f / 6f)
+                if (last != 0L) {
+                    val ms = ((now - last) / 1_000_000f).coerceIn(0f, 100f / 6f)
+                    elapsed += if (sliding) PageSlide.step(ms, duration, completeRequested) else ms
+                }
                 last = now
                 // A following gesture accelerates the tail, but cannot erase
                 // a scene before its first curved frame. Keep the 100ms
                 // minimum even when completion arrived before animate.
-                val settleDuration = if (completeRequested) minOf(duration, 100f) else duration
+                val settleDuration = if (completeRequested && !sliding) minOf(duration, 100f) else duration
                 val t = (elapsed / settleDuration).coerceAtMost(1f)
                 progress = from + (animationTarget - from) * if (sliding) PageSlide.ease(t, boost) else t * (start + (1 - start) * t)
                 if (t >= 1f) completeAnimation()
