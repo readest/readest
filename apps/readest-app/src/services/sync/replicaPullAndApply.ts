@@ -143,8 +143,7 @@ const applyRow = async <T extends ReplicaLocalRecord>(
   // incoming ciphers against the local record's last-seen-cipher
   // fingerprint:
   //   * fingerprint matches → we already had the plaintext for this
-  //     exact ciphertext; skip the prompt, and the decrypt too while
-  //     the local record has a value of its own
+  //     exact ciphertext; skip the prompt, and keep the local value
   //   * fingerprint differs (or local has no fingerprint yet) AND
   //     session is locked → prompt the gate so we can decrypt the new
   //     value (covers fresh device + password rotation on Device A)
@@ -184,12 +183,6 @@ const applyRow = async <T extends ReplicaLocalRecord>(
     !cryptoSession.isUnlocked() &&
     Object.keys(beforeDecrypt).length > 0 &&
     cipherTextsChanged(beforeDecrypt, localLastSeen);
-  // A cipher seen before brings nothing new, and the local value may be newer:
-  // one changed while the session was locked was never pushed.
-  const localFields = local ? deps.adapter.pack(local) : {};
-  for (const [field, cipherText] of Object.entries(beforeDecrypt)) {
-    if (localFields[field] && localLastSeen?.[field] === cipherText) delete row.fields_jsonb[field];
-  }
   const hooks: DecryptRowHooks = {};
   if (needsPrompt) {
     hooks.onLocked = (verifyWith) => ensurePassphraseUnlocked({ verifyWith, auto: true });
@@ -205,6 +198,14 @@ const applyRow = async <T extends ReplicaLocalRecord>(
   const decryptResult = await decryptRowFields(row.fields_jsonb, encryptedFields, undefined, hooks);
   if (decryptResult.saltNotFound.length > 0 && deps.onSaltNotFound) {
     deps.onSaltNotFound(decryptResult.saltNotFound);
+  }
+
+  // A cipher seen before brings nothing new, and the local value may be newer:
+  // one changed while the session was locked was never pushed. It is still
+  // decrypted above, to notice an orphan or a wrong passphrase.
+  const localFields = local ? deps.adapter.pack(local) : {};
+  for (const [field, cipherText] of Object.entries(beforeDecrypt)) {
+    if (localFields[field] && localLastSeen?.[field] === cipherText) delete row.fields_jsonb[field];
   }
 
   // Build the lastSeenCipher fingerprint to attach to the unpacked

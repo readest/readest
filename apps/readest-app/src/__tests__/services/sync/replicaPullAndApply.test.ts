@@ -570,6 +570,25 @@ describe('replicaPullAndApply credentials category gate (opds adapter)', () => {
     expect(applied.lastSeenCipher).toEqual(lastSeenCipher);
   });
 
+  test('still reports a synced password that can no longer be decrypted', async () => {
+    setCredentialsCategory(true);
+    cryptoMocks.isUnlocked.mockReturnValue(true);
+    cryptoMocks.decryptField.mockRejectedValue(new SyncError('SALT_NOT_FOUND', 'no salt'));
+    const deps = { ...makeOpdsDeps(), onSaltNotFound: vi.fn() };
+    vi.mocked(deps.findByContentId).mockReturnValue({
+      id: 'local',
+      name: 'Project Gutenberg',
+      url: 'https://example.com/opds',
+      password: 'mine',
+      lastSeenCipher: { username: 'CIPHERTEXT', password: 'CIPHERTEXT' },
+    });
+    vi.mocked(deps.pull).mockResolvedValue([opdsRow()]);
+
+    await replicaPullAndApply(deps);
+
+    expect(deps.onSaltNotFound).toHaveBeenCalledWith(['username', 'password']);
+  });
+
   test('takes a password changed on another device', async () => {
     setCredentialsCategory(true);
     cryptoMocks.isUnlocked.mockReturnValue(true);
