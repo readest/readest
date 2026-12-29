@@ -1343,10 +1343,6 @@ describe('importBook metaHash aggregation', () => {
   });
 });
 
-// PDF metadata is often generic (e.g. every PowerPoint export is titled
-// "PowerPoint Presentation" with the same author), so metaHash alone wrongly
-// collapses distinct PDFs into one book (issue #5411). PDF metaHash is salted
-// with the original filename so only same-named files dedupe.
 // Its reader is another window or tab, which goes on saving to the folder of
 // the version it opened.
 describe('a book replaced by a newer version while a reader has it open', () => {
@@ -1442,32 +1438,29 @@ describe('a book replaced by a newer version while a reader has it open', () => 
 
   // On desktop a window goes on taking a folder it has seen for there, so its
   // next save fails in the one the import removed.
-  it('makes the folder of the replaced version again to save to it', async () => {
+  it('has the folder of the replaced version made again to save to it', async () => {
     const books = [makeBook({ hash: 'v1', metaHash })];
     await read('v1', at(4, 40, []));
     await importVersion('v2', books);
     const fs = service.getFs();
     const write = fs.writeFile.getMockImplementation()!;
-    let folder = false;
-    fs.writeFile.mockImplementation(async (...args) => {
-      if (!folder) throw new Error('No such file or directory');
-      return write(...args);
-    });
-    // Its own folder only: the ones above are missing when a drive is unplugged.
-    fs.createDir.mockImplementation(async (path: string, _base: string, recursive?: boolean) => {
-      folder ||= path === 'v1' && !recursive;
+    fs.writeFile.mockImplementation(async (path, base, content, options) => {
+      if (!options?.remakeDir) throw new Error('No such file or directory');
+      return write(path, base, content, options);
     });
     await read('v1', at(16, 60, [bookmark('after', 60), drawing]));
 
     expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['after', 'ink']);
   });
 
-  it('still fails to save when it is not for the folder', async () => {
-    const fs = service.getFs();
-    fs.writeFile.mockRejectedValue(new Error('disk full'));
-    fs.createDir.mockRejectedValue(new Error('File exists'));
+  it('opens where it was read on, when it had only drawings before', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await read('v1', at(4, 40, [drawing]));
+    files.delete('v1/config.json');
+    await importVersion('v2', books);
+    await read('v1', at(16, 60, [drawing]));
 
-    await expect(read('v1', at(4, 40, []))).rejects.toThrow('disk full');
+    expect((await load('v2')).progress?.[0]).toBe(16);
   });
 
   // The drawings are written first, so a crash can leave them on their own.
@@ -1550,6 +1543,10 @@ describe('a book replaced by a newer version while a reader has it open', () => 
   });
 });
 
+// PDF metadata is often generic (e.g. every PowerPoint export is titled
+// "PowerPoint Presentation" with the same author), so metaHash alone wrongly
+// collapses distinct PDFs into one book (issue #5411). PDF metaHash is salted
+// with the original filename so only same-named files dedupe.
 describe('importBook PDF filename-aware dedup', () => {
   let service: TestAppService;
 

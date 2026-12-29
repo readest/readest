@@ -48,7 +48,6 @@ import {
 } from './constants';
 import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
-import { writeBookFile } from '@/services/bookFile';
 import { hasUnreadInk, storeInk, withStoredInk } from '@/services/handwriting/inkFile';
 import { mergeInkNotes } from '@/services/handwriting/inkMerge';
 import { configChanged, mergeNotes } from '@/services/sync/file/merge';
@@ -1130,6 +1129,8 @@ export async function importBook(
       }
       config.bookHash = hash;
       config.metaHash = metaHash;
+      // Without one, as when it had only drawings, loading it would say now.
+      config.updatedAt ??= 0;
       // The notes now belong to a new hash: push them all again, or peers that
       // match by the new hash/metaHash never receive the older ones.
       config.lastSyncedAtNotes = 0;
@@ -1509,7 +1510,10 @@ export async function saveBookConfig(
   }
   // Rewritten on every page turn: written in place, a power cut could empty it
   // and lose the book's notes and bookmarks (#8714).
-  await writeBookFile(fs, book, getConfigFilename(book), serializedConfig);
+  await fs.writeFile(getConfigFilename(book), 'Books', serializedConfig, {
+    atomic: true,
+    remakeDir: true,
+  });
 }
 
 export async function loadBookNav(fs: FileSystem, book: Book): Promise<BookNav | null> {
