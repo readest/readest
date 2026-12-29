@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -95,11 +95,54 @@ describe('MCPForm', () => {
     ).toBeTruthy();
   });
 
-  test('does not offer a new key while it cannot tell whether one exists', async () => {
+  test('after a failed lookup offers to try again, not a new key', async () => {
     h.fetchWithAuth.mockRejectedValueOnce(new Error('offline'));
     render(<MCPForm onBack={() => {}} />);
-    await waitFor(() => expect(h.dispatch).toHaveBeenCalled());
+    const retry = await screen.findByRole('button', { name: 'Try Again' });
+    expect(h.dispatch).toHaveBeenCalled();
     expect(button('Create Key')).toBeNull();
+
+    answer({ created_at: null });
+    fireEvent.click(retry);
+    expect(await screen.findByRole('button', { name: 'Create Key' })).toBeTruthy();
+    expect(methods()).toEqual(['GET', 'GET']);
+    expect(button('Try Again')).toBeNull();
+  });
+
+  test.each([
+    ['signing out', null],
+    ['switching accounts', { id: 'u2' }],
+  ])('%s takes the key off the page', async (_name, next) => {
+    answer({ created_at: null });
+    answer({ key: KEY, created_at: MADE });
+    const { rerender } = render(<MCPForm onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Key' }));
+    await screen.findByRole('button', { name: 'Copy API Key' });
+
+    if (next) answer({ created_at: null });
+    h.user = next;
+    rerender(<MCPForm onBack={() => {}} />);
+    expect(
+      await screen.findByRole('button', { name: next ? 'Create Key' : 'Sign in' }),
+    ).toBeTruthy();
+    expect(button('Copy API Key')).toBeNull();
+    expect(button('Copy mcp.json')).toBeNull();
+    expect(button('Replace')).toBeNull();
+  });
+
+  test('an answer for the previous account is not shown to the next one', async () => {
+    let reply = (_response: Response) => {};
+    answer({ created_at: null });
+    h.fetchWithAuth.mockReturnValueOnce(new Promise<Response>((resolve) => (reply = resolve)));
+    const { rerender } = render(<MCPForm onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Key' }));
+
+    answer({ created_at: null });
+    h.user = { id: 'u2' };
+    rerender(<MCPForm onBack={() => {}} />);
+    await act(async () => reply(Response.json({ key: KEY, created_at: MADE })));
+    expect(button('Create Key')).toBeTruthy();
+    expect(button('Copy API Key')).toBeNull();
   });
 
   test('signed out, asks to sign in and requests nothing', () => {

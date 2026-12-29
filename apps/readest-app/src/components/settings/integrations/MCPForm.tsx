@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MdContentCopy } from 'react-icons/md';
 import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
@@ -18,8 +18,7 @@ interface MCPFormProps {
   onBack: () => void;
 }
 
-/** Settings → Integrations → MCP Server: the key AI apps read the library with. */
-const MCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
+const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
   const _ = useTranslation();
   const router = useAppRouter();
   const { appService } = useEnv();
@@ -30,27 +29,25 @@ const MCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
   const [createdAt, setCreatedAt] = useState<string | null>();
   // The key itself, only right after it is made: the server keeps its hash.
   const [key, setKey] = useState('');
-  const [busy, setBusy] = useState(false);
+  // Busy from the start: opening the page looks the key up.
+  const [busy, setBusy] = useState(true);
 
-  const requestKey = useCallback(
-    async (method: 'GET' | 'POST' | 'DELETE') => {
-      setBusy(true);
-      try {
-        const response = await fetchWithAuth(`${serverUrl}/key`, { method });
-        const body = (await response.json()) as { key?: string; created_at: string | null };
-        setKey(body.key ?? '');
-        setCreatedAt(body.created_at);
-      } catch {
-        eventDispatcher.dispatch('toast', {
-          message: _('Please check your connection and try again.'),
-          type: 'error',
-        });
-      } finally {
-        setBusy(false);
-      }
-    },
-    [_, serverUrl],
-  );
+  const requestKey = async (method: 'GET' | 'POST' | 'DELETE') => {
+    setBusy(true);
+    try {
+      const response = await fetchWithAuth(`${serverUrl}/key`, { method });
+      const body = (await response.json()) as { key?: string; created_at: string | null };
+      setKey(body.key ?? '');
+      setCreatedAt(body.created_at);
+    } catch {
+      eventDispatcher.dispatch('toast', {
+        message: _('Please check your connection and try again.'),
+        type: 'error',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const userId = user?.id;
   useEffect(() => {
@@ -140,6 +137,15 @@ const MCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
                   {_('Sign in')}
                 </button>
               )}
+              {user && createdAt === undefined && !busy && (
+                <button
+                  type='button'
+                  className='btn btn-ghost btn-sm eink-bordered'
+                  onClick={() => requestKey('GET')}
+                >
+                  {_('Try Again')}
+                </button>
+              )}
               {user && createdAt === null && (
                 <button
                   type='button'
@@ -187,6 +193,15 @@ const MCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
       </div>
     </div>
   );
+};
+
+/**
+ * Settings → Integrations → MCP Server: the key AI apps read the library with.
+ * Starts over when the account changes, so that no key outlives its sign-in.
+ */
+const MCPForm: React.FC<MCPFormProps> = (props) => {
+  const { user } = useAuth();
+  return <AccountMCPForm key={user?.id} {...props} />;
 };
 
 export default MCPForm;
