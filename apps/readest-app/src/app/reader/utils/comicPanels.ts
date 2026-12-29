@@ -183,8 +183,9 @@ export const bindComicPanels = (
     renderer.dispatchEvent(new CustomEvent('relocate', { detail }));
   };
   const close = () => {
-    if (!box) return false;
+    // Also for a page still being read.
     isWhole = true;
+    if (!box) return false;
     relocate();
     return true;
   };

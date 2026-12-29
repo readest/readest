@@ -335,6 +335,36 @@ describe('turning through panels', () => {
       expectPanel(r, twoRows[1]!, 'second panel');
     });
 
+    it.each<[string, (r: Renderer) => void]>([
+      ['pinched', (r) => r.pinchZoom!(1.5)],
+      ['zoomed', (r) => r.setAttribute('scale-factor', 150)],
+    ])('stays whole when it is %s meanwhile', async (_name, zoom) => {
+      const { r, read } = await openUnread();
+      // The renderer lays its first page out once more.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      zoom(r);
+      await expect.poll(() => shown(r).zoom).toBeCloseTo(1.5);
+      read();
+      // Panels were found when a tap on one opens it.
+      const image = shownDoc(r).images[0]!;
+      const { width, height } = image.getBoundingClientRect();
+      const [clientX, clientY] = [width / 2, height / 4];
+      const isOpened = new Promise((resolve) => {
+        const tap = (event: MouseEvent) => {
+          expect(shown(r).zoom, 'a panel over the zoomed page').toBeCloseTo(1.5);
+          if (openPanel(event)) resolve(true);
+          else
+            setTimeout(
+              () => image.dispatchEvent(new MouseEvent('click', { clientX, clientY })),
+              20,
+            );
+        };
+        image.addEventListener('click', tap);
+      });
+      image.dispatchEvent(new MouseEvent('click', { clientX, clientY }));
+      expect(await isOpened).toBe(true);
+    });
+
     it('does not turn after the reader has gone elsewhere', async () => {
       const { r, read } = await openUnread();
       const turned = r.next();
