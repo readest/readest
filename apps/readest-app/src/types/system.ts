@@ -73,13 +73,14 @@ export interface FileSystem {
   /**
    * `atomic` (text, in the native app) replaces the file through a synced temp
    * file, so a crash or power cut leaves the old content or the new one, never
-   * an empty file (#8714).
+   * an empty file (#8714). `remakeDir` makes the file's folder again when that
+   * fails, for one that another window may have removed.
    */
   writeFile(
     path: string,
     base: BaseDir,
     content: string | ArrayBuffer | File,
-    options?: { atomic?: boolean },
+    options?: { atomic?: boolean; remakeDir?: boolean },
   ): Promise<void>;
   removeFile(path: string, base: BaseDir): Promise<void>;
   readDir(

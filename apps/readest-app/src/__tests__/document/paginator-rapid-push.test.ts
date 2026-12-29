@@ -88,16 +88,14 @@ const setupPaginator = async ({ vertical = false } = {}) => {
   vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(rect(400));
   vi.spyOn(background, 'getBoundingClientRect').mockReturnValue(rect(400));
 
-  const origAppend = container.append.bind(container);
+  const origInsertBefore = container.insertBefore.bind(container);
   let viewEl: HTMLElement | null = null;
-  vi.spyOn(container, 'append').mockImplementation((...nodes: Array<Node | string>) => {
-    origAppend(...nodes);
-    for (const n of nodes) {
-      if (!(n instanceof HTMLElement)) continue;
-      viewEl = n;
-      vi.spyOn(n, 'getBoundingClientRect').mockReturnValue(vertical ? rect(400, 2000) : rect(2000));
-    }
-  });
+  vi.spyOn(container, 'insertBefore').mockImplementation(((n: HTMLElement, next: Node | null) => {
+    origInsertBefore(n, next);
+    viewEl = n;
+    vi.spyOn(n, 'getBoundingClientRect').mockReturnValue(vertical ? rect(400, 2000) : rect(2000));
+    return n;
+  }) as typeof container.insertBefore);
 
   let tx = 0;
   const origGCS = window.getComputedStyle.bind(window);

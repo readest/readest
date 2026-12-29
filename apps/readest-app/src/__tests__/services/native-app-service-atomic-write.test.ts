@@ -3,12 +3,13 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 
 const invokeMock = vi.fn().mockResolvedValue(undefined);
 const writeTextFileMock = vi.fn().mockResolvedValue(undefined);
+const mkdirMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('@tauri-apps/plugin-os', () => ({ type: () => 'android' }));
 
 vi.mock('@tauri-apps/plugin-fs', () => ({
   exists: vi.fn().mockResolvedValue(true),
-  mkdir: vi.fn().mockResolvedValue(undefined),
+  mkdir: (...args: unknown[]) => mkdirMock(...args),
   writeTextFile: (...args: unknown[]) => writeTextFileMock(...args),
   BaseDirectory: { AppConfig: 13, AppData: 14, AppCache: 16, Temp: 12 },
 }));
@@ -54,6 +55,50 @@ describe('nativeFileSystem.writeFile with atomic', () => {
       path: '/data/user/0/com.bilingify.readest/settings.json',
       contents: '{}',
     });
+  });
+
+  // Another window can have removed the folder, which this one takes for there.
+  test('makes the folder again when asked to, before a later write gets its turn', async () => {
+    const options = { atomic: true, remakeDir: true };
+    await nativeFileSystem.writeFile('hash/config.json', 'Books', 'first', options);
+    invokeMock.mockClear();
+    mkdirMock.mockClear();
+    invokeMock.mockRejectedValueOnce('No such file or directory');
+    await Promise.all([
+      nativeFileSystem.writeFile('hash/config.json', 'Books', 'older', options),
+      nativeFileSystem.writeFile('hash/config.json', 'Books', 'newer', options),
+    ]);
+
+    expect(invokeMock.mock.calls.map(([, args]) => args.contents)).toEqual([
+      'older',
+      'older',
+      'newer',
+    ]);
+    // Only the folder itself: those above are missing when a drive is unplugged.
+    expect(mkdirMock.mock.calls).toEqual([
+      ['Readest/Books/hash', { baseDir: 14, recursive: false }],
+    ]);
+  });
+
+  test('fails with the error of the write when that is not for the folder', async () => {
+    mkdirMock.mockRejectedValueOnce('File exists');
+    invokeMock.mockRejectedValueOnce('disk full').mockRejectedValueOnce('disk full');
+
+    await expect(
+      nativeFileSystem.writeFile('hash/config.json', 'Books', '{}', {
+        atomic: true,
+        remakeDir: true,
+      }),
+    ).rejects.toBe('disk full');
+  });
+
+  test('leaves a missing folder alone unless asked', async () => {
+    invokeMock.mockRejectedValueOnce('No such file or directory');
+
+    await expect(
+      nativeFileSystem.writeFile('hash/speakers.json', 'Books', '{}', { atomic: true }),
+    ).rejects.toBe('No such file or directory');
+    expect(mkdirMock).not.toHaveBeenCalled();
   });
 
   test('keeps the plain write without it', async () => {

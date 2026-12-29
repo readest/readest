@@ -47,6 +47,30 @@ export const findMatches = async (
   return [...exact, ...others];
 };
 
+/**
+ * The keys around where a word is, or would be, in an index sorted by `order`.
+ * `span` is wide since phrases sit between related words: ECDICT has 400 keys
+ * between "disperse" and "dispersive".
+ */
+export const keysAround = async (
+  word: string,
+  count: number,
+  keyAt: (i: number) => string | Promise<string>,
+  order = cmpAsciiCI,
+): Promise<string[]> => {
+  const span = 500;
+  let lo = 0;
+  let hi = count;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (order(await keyAt(mid), word) < 0) lo = mid + 1;
+    else hi = mid;
+  }
+  const from = Math.max(0, lo - span);
+  const to = Math.min(count, lo + span);
+  return Promise.all(Array.from({ length: to - from }, (_, i) => keyAt(from + i)));
+};
+
 /** An article listed more than once under a word is shown once. */
 export const uniqueArticles = <T>(entries: T[], placeOf: (entry: T) => string): T[] => {
   const places = entries.map(placeOf);

@@ -149,7 +149,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   // re-renders the pair.
   useSyncExternalStore(subscribeChapterScreens, getChapterScreensVersion);
   const calibratedPair = usesScreenPages(viewSettings, bookData?.isFixedLayout, sections)
-    ? getScreenPageInfo(bookKey, view, sections!, progress, preview ?? view?.renderer)
+    ? getScreenPageInfo(bookKey, view, sections!, progress, preview ?? undefined)
     : null;
   const referenceInfo =
     readingProgressStyle === 'reference'

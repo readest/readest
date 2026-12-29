@@ -7,6 +7,7 @@ import type { DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
 import type { PageSpeed } from '@/types/statistics';
+import { eventDispatcher } from '@/utils/event';
 
 async function freshStatsDb(): Promise<DatabaseService> {
   // In-memory libsql DB; run the same migrations production uses.
@@ -131,6 +132,21 @@ describe('StatisticsDb', () => {
         speed: [{ ...speed, startTimeMs: startTime * 1000 }],
       },
     ]);
+
+  // The page after the last one shows them, and is there before the page just left is saved.
+  it('says when reading was saved, once it can be read back', async () => {
+    let seconds: Promise<number | undefined> | undefined;
+    const onSaved = vi.fn(() => {
+      seconds = stats.getBookStats('m1').then(([book]) => book?.seconds);
+    });
+    eventDispatcher.on('book-stats-changed', onSaved);
+    await stats.recordEvents({ bookMd5: 'm1', title: 'm1', authors: '' }, [
+      { page: 1, startTime: 50, duration: 20, totalPages: 9 },
+    ]);
+    eventDispatcher.off('book-stats-changed', onSaved);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(await seconds).toBe(20);
+  });
 
   it('dates a speed sample by its own start, not by the page event that carried it', async () => {
     // An idle pause saved the page; the next page, opened after midnight, carries its sample.

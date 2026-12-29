@@ -158,9 +158,9 @@ export const hasUnreadInk = (fs: FileSystem, book: Pick<Book, 'hash'>) =>
   onDiskOf(fs).get(inkPath(book)) === null;
 
 /**
- * Writes the drawings of a config to their file, if any changed, and returns
- * what is left for the config's own. They stay in the config while the file
- * can't be read, for it may hold others.
+ * Writes the drawings of a config to their file, if any changed or it is gone,
+ * and returns what is left for the config's own. They stay in the config while
+ * the file can't be read, for it may hold others.
  */
 export const storeInk = async <T extends Partial<BookConfig>>(
   fs: FileSystem,
@@ -175,8 +175,13 @@ export const storeInk = async <T extends Partial<BookConfig>>(
   const stored = known.get(path);
   if (stored === null) return config;
   const ink = config.booknotes!.filter(isInk);
-  if (stored?.length !== ink.length || ink.some((note, i) => note !== stored[i])) {
-    await fs.writeFile(path, 'Books', packInkNotes(ink), { atomic: true });
+  if (
+    stored?.length !== ink.length ||
+    ink.some((note, i) => note !== stored[i]) ||
+    // Gone when another window imported a newer version of the book.
+    !(await fs.exists(path, 'Books'))
+  ) {
+    await fs.writeFile(path, 'Books', packInkNotes(ink), { atomic: true, remakeDir: true });
     known.set(path, ink);
   }
   return { ...config, booknotes: config.booknotes!.filter((note) => !isInk(note)) };

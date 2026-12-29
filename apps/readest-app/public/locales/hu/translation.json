@@ -130,6 +130,7 @@
   "This will move all your app data to the new location. Make sure the destination has enough free space.": "Ez az összes alkalmazásadatot az új helyre helyezi át. Győződjön meg róla, hogy a célhelyen elegendő szabad hely áll rendelkezésre.",
   "Restart App": "Alkalmazás újraindítása",
   "Start Migration": "Áttelepítés indítása",
+  "Finish": "Befejezés",
   "Finished": "Befejezett",
   "Unread": "Olvasatlan",
   "Open": "Megnyitás",
@@ -3409,5 +3410,7 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Adjon egy JSON-objektumot minden kéréshez. Egy mező kihagyásához állítsa null értékre.",
   "Extra request fields must be a JSON object": "A további kérésmezőknek JSON-objektumnak kell lenniük",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "A {{placeholder}} helyére egy azonosító kerül, amely egy könyv fordítása közben változatlan marad",
-  "{{placeholder}} becomes the ID of the selected voice": "A {{placeholder}} helyére a kiválasztott hang azonosítója kerül"
+  "{{placeholder}} becomes the ID of the selected voice": "A {{placeholder}} helyére a kiválasztott hang azonosítója kerül",
+  "Sign-in cancelled": "Bejelentkezés megszakítva",
+  "Similar words": "Hasonló szavak"
 }

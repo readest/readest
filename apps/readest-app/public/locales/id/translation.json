@@ -933,6 +933,7 @@
   "Mark as Finished": "Tandai sebagai Selesai",
   "Mark #{{first}}–#{{last}} as Finished": "Tandai #{{first}}–#{{last}} sebagai Selesai",
   "{{count}} books marked as finished_other": "{{count}} buku ditandai sebagai Selesai",
+  "Finish": "Selesaikan",
   "Finished": "Selesai",
   "Unread": "Belum Dibaca",
   "Clear Status": "Hapus Status",
@@ -3324,5 +3325,7 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Tambahkan objek JSON ke setiap permintaan. Atur bidang ke null untuk menghilangkannya.",
   "Extra request fields must be a JSON object": "Bidang permintaan tambahan harus berupa objek JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} diganti dengan ID yang tetap sama selama Anda menerjemahkan sebuah buku",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} diganti dengan ID suara yang dipilih"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} diganti dengan ID suara yang dipilih",
+  "Sign-in cancelled": "Proses masuk dibatalkan",
+  "Similar words": "Kata serupa"
 }

@@ -933,6 +933,7 @@
   "Mark as Finished": "Đánh dấu là đã hoàn thành",
   "Mark #{{first}}–#{{last}} as Finished": "Đánh dấu #{{first}}–#{{last}} là đã hoàn thành",
   "{{count}} books marked as finished_other": "Đã đánh dấu {{count}} sách là đã hoàn thành",
+  "Finish": "Hoàn thành",
   "Finished": "Đã hoàn thành",
   "Unread": "Chưa đọc",
   "Clear Status": "Xóa trạng thái",
@@ -3324,5 +3325,7 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Thêm một đối tượng JSON vào mỗi yêu cầu. Đặt một trường thành null để bỏ trường đó.",
   "Extra request fields must be a JSON object": "Trường yêu cầu bổ sung phải là một đối tượng JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} được thay bằng một ID giữ nguyên trong khi bạn dịch một cuốn sách",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} được thay bằng ID của giọng nói đã chọn"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} được thay bằng ID của giọng nói đã chọn",
+  "Sign-in cancelled": "Đã hủy đăng nhập",
+  "Similar words": "Từ tương tự"
 }

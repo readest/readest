@@ -1119,7 +1119,9 @@ class NativeBridgePlugin: Plugin {
 
       if let error = error {
         logger.error("Auth session error: \(error.localizedDescription)")
-        invoke.reject(error.localizedDescription)
+        // Shown to the reader, translated: the key is in nativeAuth.ts.
+        let cancelled = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+        invoke.reject(cancelled ? "Sign-in cancelled" : error.localizedDescription)
         return
       }
 

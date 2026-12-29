@@ -33,9 +33,11 @@ vi.mock('@/services/dictionaries/registry', () => {
     label: 'Plain',
     lookup: async (word, ctx) => {
       asked.list.push([word, ctx]);
+      if (/^lookedd$/i.test(word)) return { ok: false, reason: 'empty' };
       ctx.container.append(`entry of ${word}`);
       return { ok: true, headword: word };
     },
+    headwordsNear: async () => ['looker'],
   };
   return { getEnabledProviders: () => [provider], evictProvider: vi.fn() };
 });
@@ -113,6 +115,22 @@ describe.each([
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     await screen.findByText('entry of looked');
     expect(title()).toBe('looked');
+  });
+
+  it('closes the field when a link or a similar word is chosen instead', async () => {
+    render(view());
+    await screen.findByText('entry of looked');
+
+    openSearch();
+    act(() => asked.list.at(-1)![1].onNavigate!('lookedd'));
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(title()).toBe('lookedd');
+
+    const similar = await screen.findByRole('button', { name: 'looker' });
+    openSearch();
+    fireEvent.click(similar);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(title()).toBe('looker');
   });
 
   it('starts from the word on screen, selected so that typing replaces it', () => {

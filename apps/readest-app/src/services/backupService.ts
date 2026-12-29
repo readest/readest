@@ -139,24 +139,39 @@ export const BACKUP_SETTINGS_BLACKLIST = [
  * leaves it alone. Either way this device's credentials never go to a
  * server from the backup. Whether the account is switched on goes with its
  * credentials: on without them it reads as connected and can't sync.
+ *
+ * What Disconnect leaves for the next sign-in, the username and KOReader
+ * Sync's password, is part of the connection: with nothing else, the backup
+ * holds no account.
  */
 const BACKUP_SETTINGS_SERVER_CREDENTIALS = [
   {
-    connection: ['kosync.enabled', 'kosync.serverUrl', 'kosync.customHeaders'],
-    credentials: ['kosync.username', 'kosync.userkey', 'kosync.password'],
-  },
-  {
-    connection: ['bookorbit.enabled', 'bookorbit.serverUrl', 'bookorbit.customHeaders'],
-    credentials: [
-      'bookorbit.username',
-      'bookorbit.userkey',
-      'bookorbit.password',
-      'bookorbit.apiKey',
+    connection: [
+      'kosync.enabled',
+      'kosync.serverUrl',
+      'kosync.customHeaders',
+      'kosync.username',
+      'kosync.password',
     ],
+    credentials: ['kosync.userkey'],
   },
   {
-    connection: ['grimmory.enabled', 'grimmory.serverUrl', 'grimmory.customHeaders'],
-    credentials: ['grimmory.username', 'grimmory.password'],
+    connection: [
+      'bookorbit.enabled',
+      'bookorbit.serverUrl',
+      'bookorbit.customHeaders',
+      'bookorbit.username',
+    ],
+    credentials: ['bookorbit.userkey', 'bookorbit.password', 'bookorbit.apiKey'],
+  },
+  {
+    connection: [
+      'grimmory.enabled',
+      'grimmory.serverUrl',
+      'grimmory.customHeaders',
+      'grimmory.username',
+    ],
+    credentials: ['grimmory.password'],
   },
   {
     connection: ['readwise.enabled', 'readwise.baseUrl'],

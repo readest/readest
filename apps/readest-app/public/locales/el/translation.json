@@ -946,6 +946,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "Σήμανση #{{first}}–#{{last}} ως ολοκληρωμένα",
   "{{count}} books marked as finished_one": "{{count}} βιβλίο σημειώθηκε ως ολοκληρωμένο",
   "{{count}} books marked as finished_other": "{{count}} βιβλία σημειώθηκαν ως ολοκληρωμένα",
+  "Finish": "Ολοκλήρωση",
   "Finished": "Ολοκληρώθηκε",
   "Unread": "Μη αναγνωσμένο",
   "Clear Status": "Εκκαθάριση κατάστασης",
@@ -3409,5 +3410,7 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Προσθέστε ένα αντικείμενο JSON σε κάθε αίτημα. Ορίστε ένα πεδίο σε null για να παραλειφθεί.",
   "Extra request fields must be a JSON object": "Τα πρόσθετα πεδία αιτήματος πρέπει να είναι αντικείμενο JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "Το {{placeholder}} αντικαθίσταται από ένα αναγνωριστικό που μένει ίδιο όσο μεταφράζετε ένα βιβλίο",
-  "{{placeholder}} becomes the ID of the selected voice": "Το {{placeholder}} αντικαθίσταται από το αναγνωριστικό της επιλεγμένης φωνής"
+  "{{placeholder}} becomes the ID of the selected voice": "Το {{placeholder}} αντικαθίσταται από το αναγνωριστικό της επιλεγμένης φωνής",
+  "Sign-in cancelled": "Η σύνδεση ακυρώθηκε",
+  "Similar words": "Παρόμοιες λέξεις"
 }

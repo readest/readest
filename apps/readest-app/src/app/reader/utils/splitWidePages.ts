@@ -207,6 +207,8 @@ export const bindSplitPages = (view: FoliateView, hash: string) => {
   };
 
   renderer.addEventListener('relocate', (event) => {
+    // On the page after the last one, the book is still left on that one.
+    if (getPageTurnKey?.call(renderer) === 'end') return;
     const { scrolled, primaryIndex } = renderer;
     const { reason } = (event as CustomEvent).detail;
     if (previous < 0) second = saved === String(primaryIndex);

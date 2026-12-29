@@ -136,6 +136,7 @@
   "This will move all your app data to the new location. Make sure the destination has enough free space.": "Isso moverá todos os dados do seu aplicativo para o novo local. Certifique-se de que o destino tenha espaço livre suficiente.",
   "Restart App": "Reiniciar aplicativo",
   "Start Migration": "Iniciar migração",
+  "Finish": "Concluir",
   "Finished": "Concluído",
   "Unread": "Não lido",
   "Open": "Abrir",
@@ -3494,5 +3495,7 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Adicione um objeto JSON a cada requisição. Defina um campo como null para omiti-lo.",
   "Extra request fields must be a JSON object": "Os campos adicionais da requisição devem ser um objeto JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} é substituído por um ID que permanece o mesmo enquanto você traduz um livro",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} é substituído pelo ID da voz selecionada"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} é substituído pelo ID da voz selecionada",
+  "Sign-in cancelled": "Login cancelado",
+  "Similar words": "Palavras semelhantes"
 }

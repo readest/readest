@@ -220,7 +220,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     passRunning.current = true;
     const notes = { connector: 'bookorbit', kind: 'notes', bookTitle: book.title } as const;
     const counts = { pushed: 0, pulled: 0 };
-    // Finishing at 100% updates the library row, not bookData's copy of the book.
+    // Finishing the book updates the library row, not bookData's copy of it.
     const status = useLibraryStore.getState().getBookByHash(book.hash) ?? book;
     try {
       await runBookOrbitNotesPass(

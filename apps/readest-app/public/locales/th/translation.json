@@ -933,6 +933,7 @@
   "Mark as Finished": "ทำเครื่องหมายว่าอ่านจบแล้ว",
   "Mark #{{first}}–#{{last}} as Finished": "ทำเครื่องหมาย #{{first}}–#{{last}} ว่าอ่านจบแล้ว",
   "{{count}} books marked as finished_other": "ทำเครื่องหมายว่าอ่านจบแล้ว {{count}} เล่ม",
+  "Finish": "ทำเครื่องหมายว่าอ่านจบแล้ว",
   "Finished": "อ่านจบแล้ว",
   "Unread": "ยังไม่ได้อ่าน",
   "Clear Status": "ล้างสถานะ",
@@ -3324,5 +3325,7 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "เพิ่มออบเจ็กต์ JSON ในแต่ละคำขอ ตั้งค่าฟิลด์เป็น null เพื่อไม่ส่งฟิลด์นั้น",
   "Extra request fields must be a JSON object": "ฟิลด์คำขอเพิ่มเติมต้องเป็นออบเจ็กต์ JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} จะถูกแทนที่ด้วย ID ที่คงเดิมตลอดการแปลหนังสือหนึ่งเล่ม",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} จะถูกแทนที่ด้วย ID ของเสียงที่เลือก"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} จะถูกแทนที่ด้วย ID ของเสียงที่เลือก",
+  "Sign-in cancelled": "ยกเลิกการลงชื่อเข้าใช้แล้ว",
+  "Similar words": "คำที่คล้ายกัน"
 }

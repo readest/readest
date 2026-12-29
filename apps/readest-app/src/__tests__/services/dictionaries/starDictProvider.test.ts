@@ -211,6 +211,25 @@ describe('starDictProvider', () => {
     expect(missed).toEqual([]);
   });
 
+  it.each([
+    ['its own order', stardictOrder],
+    ['an order without the case of any letter', withoutCase],
+  ])('gives the headwords near a missing word of an index in %s', async (_name, order) => {
+    const many = Array.from({ length: 2000 }, (_, i) => `Übung ${i}`);
+    const { ifo, idx, dictDz } = buildBundle(
+      ['ähnlich', ...many].map((word) => ({ word, text: word })),
+      [],
+      order,
+    );
+    const reader = new StarDictReader();
+    await reader.load({
+      ifo: new Blob([ifo as BlobPart]),
+      idx: new Blob([idx as BlobPart]),
+      dict: new Blob([dictDz as BlobPart]),
+    });
+    expect((await reader.headwordsNear('ähnlick')).includes('ähnlich')).toBe(true);
+  });
+
   it('keeps the entry whose Ü is a capital, where the index has the two together', async () => {
     const { ifo, idx, dictDz } = buildBundle([
       { word: 'Übel', text: 'noun' },
@@ -453,6 +472,12 @@ describe('starDictProvider — real cmudict fixture', () => {
       if (base === DICT_FIXTURE_NAME) return readDictFile();
       throw new Error(`Unknown fixture file: ${base}`);
     },
+  });
+
+  it('gives the headwords near a missing word', async () => {
+    const provider = createStarDictProvider({ dict: realDict, fs: makeRealFs() });
+    const near = await provider.headwordsNear?.('dispersively');
+    expect(near).toEqual(expect.arrayContaining(['disperse', 'dispersion']));
   });
 
   it('looks up a real headword and renders the definition', async () => {

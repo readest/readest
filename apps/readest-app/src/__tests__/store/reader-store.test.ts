@@ -432,17 +432,15 @@ describe('readerStore', () => {
       unsubscribe();
     });
 
-    // A two-page spread is at its left page, so a comic that ends on a pair never read 100%.
+    // Only the reader finishes a book, on the page after its last one (#9643).
     test.each([
-      ['the last page, alone', 20, true, 'finished'],
-      ['the last two pages, side by side', 19, true, 'finished'],
-      ['the last page but one, alone', 19, false, 'reading'],
-      ['the first page, in a strip that is still being laid out', 1, true, 'reading'],
-    ])('a comic on %s is %s of 20, at the end: %s, %s', (_name, page, atEnd, status) => {
+      ['a book', false, [1000, 1000]],
+      ['a comic', true, [20, 20]],
+    ])('the last page does not finish %s', (_name, isFixedLayout, progress) => {
       seedViewState('abc-1', { isPrimary: true });
       useBookDataStore.setState({
         booksData: {
-          abc: { id: 'abc', config: { updatedAt: 0 }, isFixedLayout: true } as unknown as BookData,
+          abc: { id: 'abc', config: { updatedAt: 0 }, isFixedLayout } as unknown as BookData,
         },
       });
       const { getBookByHash, updateBookProgress } = useLibraryStore.getState();
@@ -456,14 +454,13 @@ describe('readerStore', () => {
           'epubcfi(/6/38)',
           {} as never,
           undefined,
-          { current: page - 1, total: 20 } as never,
-          { current: 400, next: 500, total: 1000 } as never,
+          { current: 19, total: 20 } as never,
+          { current: 999, next: 1000, total: 1000 } as never,
           {} as never,
           {} as Range,
-          0.95,
-          atEnd,
+          1,
         );
-      expect(updateBookProgress).toHaveBeenCalledWith('abc', [page, 20], status);
+      expect(updateBookProgress).toHaveBeenCalledWith('abc', progress, 'reading');
     });
   });
 

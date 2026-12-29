@@ -950,6 +950,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} bitirildi olarak işaretle",
   "{{count}} books marked as finished_one": "{{count}} kitap bitirildi olarak işaretlendi",
   "{{count}} books marked as finished_other": "{{count}} kitap bitirildi olarak işaretlendi",
+  "Finish": "Bitir",
   "Finished": "Bitirildi",
   "Unread": "Okunmadı",
   "Clear Status": "Durumu Temizle",
@@ -3409,5 +3410,7 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Her isteğe bir JSON nesnesi ekleyin. Bir alanı göndermemek için değerini null yapın.",
   "Extra request fields must be a JSON object": "Ek istek alanları bir JSON nesnesi olmalıdır",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} yerine, bir kitabı çevirdiğiniz sürece değişmeyen bir kimlik konur",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} yerine seçilen sesin kimliği konur"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} yerine seçilen sesin kimliği konur",
+  "Sign-in cancelled": "Giriş iptal edildi",
+  "Similar words": "Benzer kelimeler"
 }

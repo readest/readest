@@ -54,7 +54,7 @@
  */
 import { unzlibSync } from 'fflate';
 import { LRU } from './dictZip';
-import { findMatches, uniqueArticles } from './findMatches';
+import { findMatches, keysAround, uniqueArticles } from './findMatches';
 
 const utf8 = new TextDecoder('utf-8');
 
@@ -362,17 +362,25 @@ export class SlobReader {
     return ref;
   }
 
+  private keyAt = async (i: number) => (await this.decodeRef(i)).key;
+
   /** Look up the refs whose key case-insensitively matches `word`, one per blob. */
   async findRefs(word: string): Promise<SlobRef[]> {
-    const keyAt = async (i: number) => (await this.decodeRef(i)).key;
     // A slob can be sorted by the rules of another language, so a word may be
     // next to the place it has in ours. Scan a tiny window.
     const NEAR_WINDOW = 8;
     const refs: SlobRef[] = [];
-    for (const i of await findMatches(word, this.refCount, keyAt, compareRefs, NEAR_WINDOW)) {
+    const { refCount, keyAt } = this;
+    for (const i of await findMatches(word, refCount, keyAt, compareRefs, NEAR_WINDOW)) {
       refs.push(await this.decodeRef(i));
     }
     return uniqueArticles(refs, (r) => `${r.binIndex}:${r.itemIndex}`);
+  }
+
+  async headwordsNear(word: string): Promise<string[]> {
+    const keys = await keysAround(word, this.refCount, this.keyAt, compareRefs);
+    // The bundled CSS and JS files are in the index too.
+    return keys.filter((key) => !key.startsWith('~/'));
   }
 
   /**

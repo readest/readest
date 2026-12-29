@@ -970,6 +970,7 @@
   "{{count}} books marked as finished_few": "{{count}} книги отмечены как прочитанные",
   "{{count}} books marked as finished_many": "{{count}} книг отмечено как прочитанные",
   "{{count}} books marked as finished_other": "{{count}} книг отмечено как прочитанные",
+  "Finish": "Отметить как прочитанное",
   "Finished": "Прочитано",
   "Unread": "Не прочитано",
   "Clear Status": "Очистить статус",
@@ -3579,5 +3580,7 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Добавьте объект JSON к каждому запросу. Чтобы убрать поле, задайте ему значение null.",
   "Extra request fields must be a JSON object": "Дополнительные поля запроса должны быть объектом JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} заменяется идентификатором, который не меняется, пока вы переводите книгу",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} заменяется идентификатором выбранного голоса"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} заменяется идентификатором выбранного голоса",
+  "Sign-in cancelled": "Вход отменён",
+  "Similar words": "Похожие слова"
 }

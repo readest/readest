@@ -199,5 +199,8 @@ export const createStarDictProvider = ({
         };
       }
     },
+    async headwordsNear(word) {
+      return (await initOnce()).headwordsNear(word);
+    },
   };
 };

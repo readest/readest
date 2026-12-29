@@ -134,6 +134,7 @@
   "This will move all your app data to the new location. Make sure the destination has enough free space.": "Acest lucru va muta toate datele aplicației dvs. în noua locație. Asigurați-vă că destinația are suficient spațiu liber.",
   "Restart App": "Reporniți aplicația",
   "Start Migration": "Începeți migrarea",
+  "Finish": "Termină",
   "Finished": "Terminat",
   "Unread": "Necitit",
   "Open": "Deschide",
@@ -3494,5 +3495,7 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Adăugați un obiect JSON la fiecare cerere. Setați un câmp la null pentru a-l omite.",
   "Extra request fields must be a JSON object": "Câmpurile suplimentare ale cererii trebuie să fie un obiect JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} este înlocuit cu un ID care rămâne același cât timp traduceți o carte",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} este înlocuit cu ID-ul vocii selectate"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} este înlocuit cu ID-ul vocii selectate",
+  "Sign-in cancelled": "Autentificare anulată",
+  "Similar words": "Cuvinte similare"
 }

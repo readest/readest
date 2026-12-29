@@ -479,7 +479,7 @@ export const nativeFileSystem: FileSystem = {
     path: string,
     base: BaseDir,
     content: string | ArrayBuffer | File,
-    options?: { atomic?: boolean },
+    options?: { atomic?: boolean; remakeDir?: boolean },
   ) {
     const dst = this.resolvePath(path, base);
     const fileOptions = dst.baseDir ? { baseDir: dst.baseDir } : undefined;
@@ -490,7 +490,18 @@ export const nativeFileSystem: FileSystem = {
           // The plugin truncates the file in place, which a power cut can leave
           // empty; the command writes a synced temp file and renames it over.
           const target = await join(await this.getPrefix(base), path);
-          return invoke('write_file_atomic', { path: target, contents: content });
+          const write = () =>
+            invoke<void>('write_file_atomic', { path: target, contents: content });
+          if (!options.remakeDir) return write();
+          try {
+            return await write();
+          } catch {
+            // Importing a newer version of a book in another window removes the
+            // folder, which this window still takes for there. Only the folder
+            // itself: those above it are missing when its drive is unplugged.
+            await this.createDir(getDirPath(path), base).catch(() => {});
+            return write();
+          }
         }
         return writeTextFile(dst.fp, content, fileOptions);
       }

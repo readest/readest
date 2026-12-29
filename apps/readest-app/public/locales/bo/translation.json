@@ -933,6 +933,7 @@
   "Mark as Finished": "ཚར་བར་རྟགས་རྒྱག",
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} ཚར་བར་རྟགས་རྒྱག",
   "{{count}} books marked as finished_other": "དེབ་ {{count}} ཚར་བར་རྟགས་བརྒྱབ་ཟིན།",
+  "Finish": "ཚར་བར་རྟགས་རྒྱག",
   "Finished": "ཚར་སོང་།",
   "Unread": "མ་ཀློག་པ།",
   "Clear Status": "གནས་སྟངས་གཙང་མ།",
@@ -3324,5 +3325,7 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "རེ་ཞུ་རེ་རེའི་ནང་ JSON དངོས་པོ་ཞིག་སྣོན། ཡིག་སྒམ་ཞིག་མི་གཏོང་བར་དེ་ null ལ་སྒྲིག",
   "Extra request fields must be a JSON object": "རེ་ཞུའི་ཁ་སྣོན་ཡིག་སྒམ་ནི་ JSON དངོས་པོ་ཞིག་ཡིན་དགོས།",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} ནི་དེབ་ཅིག་སྒྱུར་བའི་རིང་མི་འགྱུར་བའི་ ID ཞིག་གིས་བརྗེ་ངེས།",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} ནི་བདམས་པའི་སྐད་གདངས་ཀྱི་ ID ཡིས་བརྗེ་ངེས།"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} ནི་བདམས་པའི་སྐད་གདངས་ཀྱི་ ID ཡིས་བརྗེ་ངེས།",
+  "Sign-in cancelled": "ནང་འཛུལ་ཕྱིར་འཐེན་སོང་།",
+  "Similar words": "འདྲ་མཚུངས་ཀྱི་ཚིག"
 }
