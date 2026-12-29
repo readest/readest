@@ -377,10 +377,11 @@ class ReadestClient:
         rows = (result or {}).get('configs') or []
         return rows[0] if rows else None
 
-    def push_books(self, records, configs=()):
-        return self._api(
-            'POST', '/sync', body={'books': records, 'notes': [], 'configs': list(configs)}
-        )
+    def push_configs(self, configs):
+        return self._api('POST', '/sync', body={'books': [], 'notes': [], 'configs': configs})
+
+    def push_books(self, records):
+        return self._api('POST', '/sync', body={'books': records, 'notes': [], 'configs': []})
 
     def get_upload_url(self, file_name, file_size, book_hash):
         return self._api(

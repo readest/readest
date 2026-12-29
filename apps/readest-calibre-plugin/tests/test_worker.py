@@ -89,6 +89,7 @@ class FakeCloud:
         self.deleted = []
         self.stored_configs = {}
         self.pushed_configs = []
+        self.config_error = None
         self.bad_titles = set()
         self.push_error = None
         self.quota_after = None
@@ -118,7 +119,12 @@ class FakeCloud:
     def pull_config(self, book_hash):
         return self.stored_configs.get(book_hash)
 
-    def push_books(self, records, configs=()):
+    def push_configs(self, configs):
+        if self.config_error:
+            raise self.config_error
+        self.pushed_configs.extend(configs)
+
+    def push_books(self, records):
         self.pushes.append([r['title'] for r in records])
         if self.push_error:
             raise self.push_error
@@ -127,7 +133,6 @@ class FakeCloud:
             raise api.ReadestAPIError('ON CONFLICT DO UPDATE cannot affect row a second time', 500)
         if self.bad_titles & {r['title'] for r in records}:
             raise api.ReadestAPIError('unsupported Unicode escape sequence', 500)
-        self.pushed_configs.extend(configs)
 
 
 class PushWorkerTest(unittest.TestCase):
@@ -237,7 +242,7 @@ class PushWorkerTest(unittest.TestCase):
             api.RateLimitedError('Try again after 12:00.', 429, 60),
         ]
 
-        def push(records, _configs):
+        def push(records):
             cloud.pushes.append(records)
             raise errors.pop(0)
 
@@ -309,6 +314,15 @@ class PushWorkerTest(unittest.TestCase):
             [(c['bookHash'], c['location']) for c in cloud.pushed_configs],
             [(api.partial_md5(books[1][2]), 'epubcfi(/6/8!/4/2/6)')],
         )
+
+    def test_does_not_replace_a_book_whose_position_was_not_saved(self):
+        # The next push skips a book whose new row is saved, so it would never
+        # hand the position over.
+        books, cloud = self.replaced([12, 40])
+        cloud.stored_configs['old-hash'] = {'updated_at': '2026-01-02T00:00:00Z'}
+        cloud.config_error = api.ReadestAPIError('Server error', 500)
+        self.run_worker(books, cloud)
+        self.assertEqual((self.statuses, cloud.pushes, cloud.deleted), ({1: 'failed'}, [], []))
 
     def test_looks_up_the_position_of_books_that_were_read_only(self):
         books, cloud = self.replaced(None)

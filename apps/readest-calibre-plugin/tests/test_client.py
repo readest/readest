@@ -238,6 +238,16 @@ class SyncTest(unittest.TestCase):
             transport.requests[0]['url'], API_BASE + '/sync?type=configs&since=0&book=h1'
         )
 
+    def test_push_configs(self):
+        transport = FakeTransport()
+        client = make_client(transport, tokens=valid_tokens())
+        transport.queue(200, {'configs': []})
+        client.push_configs([{'bookHash': 'h1'}])
+        self.assertEqual(
+            json.loads(transport.requests[0]['body']),
+            {'books': [], 'notes': [], 'configs': [{'bookHash': 'h1'}]},
+        )
+
     def test_push_books(self):
         transport = FakeTransport()
         transport.queue(200, {'books': [{'book_hash': 'h1'}]})

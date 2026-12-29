@@ -381,8 +381,8 @@ def carry_config(row, record):
     """Wire config that gives a replaced book's reading position to its new file.
 
     Readest looks a position up by the file's hash, and leaves out the ones of
-    deleted books, as the replaced one is from now on (readest#10037). It keeps
-    the time it was read, so whatever is read in the new file since wins.
+    deleted books, as the replaced one is from now on (readest#10037). If the
+    new file already has a position, the server keeps the one read last.
     """
     config = {
         'bookHash': record['bookHash'],

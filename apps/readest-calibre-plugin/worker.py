@@ -372,11 +372,13 @@ class PushWorker(_CloudWorker):
         batches = [pending]
         while batches:
             batch = batches.pop(0)
+            configs = [push.config for push in batch if push.config]
             try:
-                self.client.push_books(
-                    [record for push in batch for record in push.records],
-                    [push.config for push in batch if push.config],
-                )
+                # The positions first: a book whose new row is saved is skipped
+                # by the next push, which could not make up for a lost one.
+                if configs:
+                    self.client.push_configs(configs)
+                self.client.push_books([record for push in batch for record in push.records])
             except STOP_ERRORS as err:
                 for push in chain(batch, *batches):
                     self._report(push.book_id, 'failed', str(err))
