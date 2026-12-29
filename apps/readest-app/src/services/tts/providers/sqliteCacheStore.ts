@@ -87,6 +87,7 @@ export interface SqliteTTSCacheStoreOptions {
 
 interface EntryRow extends DatabaseRow {
   audio: unknown;
+  pack_path: string | null;
   boundaries: string;
   duration_ms: number | null;
   pack_id: number | null;
@@ -280,14 +281,20 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     return this.#ready;
   }
 
-  async get(key: string): Promise<TTSCacheEntry | null> {
-    await this.#ensureSchema();
-    const rows = await this.#db.select<EntryRow>(
-      `SELECT audio, boundaries, duration_ms, pack_id, pack_offset, pack_length
-         FROM entries WHERE key = ?`,
+  async #entry(key: string) {
+    const [row] = await this.#db.select<EntryRow>(
+      `SELECT e.audio, e.boundaries, e.duration_ms, e.pack_id, e.pack_offset, e.pack_length,
+              p.path AS pack_path
+         FROM entries e LEFT JOIN packs p ON p.id = e.pack_id
+        WHERE e.key = ?`,
       [key],
     );
-    const row = rows[0];
+    return row;
+  }
+
+  async get(key: string): Promise<TTSCacheEntry | null> {
+    await this.#ensureSchema();
+    const row = await this.#entry(key);
     if (!row) return null;
     const audio = toArrayBuffer(row.audio) ?? (await this.#readPackedAudio(key, row));
     if (!audio) return null;
@@ -312,11 +319,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
     ) {
       return null;
     }
-    const packs = await this.#db.select<DatabaseRow & { path: string }>(
-      'SELECT path FROM packs WHERE id = ?',
-      [row.pack_id],
-    );
-    const path = packs[0]?.path;
+    const path = row.pack_path;
     if (!path) {
       // Dangling pack reference (crash artifact or interleaved eviction):
       // detach to a loose miss so the next synthesis repopulates the row
@@ -325,8 +328,8 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
         `UPDATE entries
             SET pack_id = NULL, audio = NULL, size = 0,
                 pack_offset = NULL, pack_length = NULL
-          WHERE key = ?`,
-        [key],
+          WHERE key = ? AND pack_id = ?`,
+        [key, row.pack_id],
       );
       return null;
     }
@@ -345,12 +348,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
       // The heal may have repointed this entry to a surviving pack: retry so
       // the reader gets the audio instead of a false miss. Each retry removes
       // a pack row, so this terminates.
-      const healed = await this.#db.select<EntryRow>(
-        `SELECT audio, boundaries, duration_ms, pack_id, pack_offset, pack_length
-           FROM entries WHERE key = ?`,
-        [key],
-      );
-      const healedRow = healed[0];
+      const healedRow = await this.#entry(key);
       if (!healedRow) return null;
       const healedAudio = toArrayBuffer(healedRow.audio);
       if (healedAudio) return healedAudio;
@@ -1012,11 +1010,7 @@ export class SqliteTTSCacheStore implements TTSCacheStore {
         // content is identical by key, so embedding a copy is safe. Read the
         // row again: repairing an earlier sentence's pack may have moved this
         // one to a surviving pack.
-        const [current] = await this.#db.select<EntryRow>(
-          `SELECT audio, boundaries, duration_ms, pack_id, pack_offset, pack_length
-             FROM entries WHERE key = ?`,
-          [row.key],
-        );
+        const current = await this.#entry(row.key);
         audio = current ? await this.#readPackedAudio(row.key, current) : null;
       }
       if (!audio) {

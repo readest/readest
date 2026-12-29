@@ -84,6 +84,7 @@ export interface BookOrbitBookCard {
   tags?: string[];
   readingProgress?: number | null;
   readStatus?: BookOrbitUserBookStatus | null;
+  hasCover?: boolean;
 }
 
 export interface BookOrbitBooksPage {
