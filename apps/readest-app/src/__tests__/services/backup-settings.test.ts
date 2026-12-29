@@ -648,6 +648,52 @@ describe('mergeRestoredSettings', () => {
     expect(merged.aiSettings.openrouterBaseUrl).toBe('https://openrouter.ai/api/v1');
   });
 
+  // Disconnect keeps the username, and KOReader Sync the password too, to fill
+  // in the form again. A backup made after it has no account to restore.
+  it.each([
+    [
+      'kosync',
+      { ...makeSettings().kosync, serverUrl: 'https://device.example', username: 'me' },
+      { userkey: '', enabled: false },
+    ],
+    [
+      'bookorbit',
+      {
+        ...DEFAULT_BOOKORBIT_SETTINGS,
+        enabled: true,
+        serverUrl: 'https://device.example',
+        username: 'me',
+        userkey: 'key',
+        password: 'pass',
+      },
+      { userkey: '', password: '', apiKey: '', enabled: false },
+    ],
+    [
+      'grimmory',
+      {
+        ...DEFAULT_GRIMMORY_SETTINGS,
+        enabled: true,
+        serverUrl: 'https://device.example',
+        username: 'me',
+        password: 'pass',
+      },
+      { password: '', oidc: undefined, enabled: false },
+    ],
+  ] as const)('keeps this device’s %s account when the backup’s was disconnected', (service, account, disconnect) => {
+    const device = makeSettings({ [service]: account });
+    const other = makeSettings({
+      [service]: {
+        ...account,
+        serverUrl: 'https://other.example',
+        username: 'other',
+        customHeaders: { 'X-Secret': 'other' },
+        ...disconnect,
+      },
+    });
+    const backup = sanitizeSettingsForBackup(other, { includeCredentials: true });
+    expect(mergeRestoredSettings(device, backup)[service]).toEqual(account);
+  });
+
   it("keeps this device's WebDAV server and sign-in when the backup has none", () => {
     const device = makeSettings();
     const other = makeSettings({
