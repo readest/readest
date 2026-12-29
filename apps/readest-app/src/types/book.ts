@@ -113,6 +113,11 @@ export interface ImportBookOptions {
   retireAfterSave?: string[];
   /** Notes a new book starts with, such as those of the books it was merged from. */
   booknotes?: BookNote[];
+  /**
+   * The row in `books` this file is a newer version of, whatever its own title and
+   * identifiers say. The book keeps its details and its reading status.
+   */
+  replaces?: Book;
 }
 
 export interface Book {

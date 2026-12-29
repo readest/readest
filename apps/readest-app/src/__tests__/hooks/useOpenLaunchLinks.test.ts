@@ -72,8 +72,18 @@ vi.mock('@/store/readerStore', () => {
   return { useReaderStore };
 });
 
+// A BookOrbit book without its file here downloads the newer version, with another hash.
+const replacedBy: Record<string, string> = { bookOld: 'bookNew' };
+vi.mock('@/hooks/useMakeBookAvailable', () => ({
+  useMakeBookAvailable: () => async (book: { hash: string }) => {
+    book.hash = replacedBy[book.hash] ?? book.hash;
+    return true;
+  },
+}));
+
 import { useOpenLaunchLinks } from '@/hooks/useOpenLaunchLinks';
 import { eventDispatcher } from '@/utils/event';
+import { consumePendingTTSAutoplay } from '@/utils/ttsAutoplay';
 
 const urlFor = (hash: string) => `readest://book/${hash}`;
 const CFI = 'epubcfi(/6/4!/4/2)';
@@ -170,6 +180,31 @@ describe('useOpenLaunchLinks — reader already mounted (annotation link)', () =
     // through the in-place switch event carrying the target cfi.
     expect(navigateToReaderMock).not.toHaveBeenCalled();
     expect(switched).toHaveBeenCalledWith(expect.objectContaining({ bookHash: 'bookB', cfi: CFI }));
+  });
+
+  it('opens the newer version a book was replaced by when its file was fetched (#9996)', async () => {
+    const { switched, stop } = collectSwitch();
+    renderHook(() => useOpenLaunchLinks());
+    await eventDispatcher.dispatch('app-incoming-url', { urls: [annotationUrlFor('bookOld')] });
+    await Promise.resolve();
+    stop();
+    expect(switched).toHaveBeenCalledWith(
+      expect.objectContaining({ bookHash: 'bookNew', cfi: CFI }),
+    );
+
+    window.history.replaceState({}, '', '/library');
+    await eventDispatcher.dispatch('app-incoming-url', { urls: [urlFor('bookOld')] });
+    await Promise.resolve();
+    expect(navigateToReaderMock).toHaveBeenLastCalledWith(expect.anything(), ['bookNew']);
+  });
+
+  it('starts Read Aloud in the newer version a link was followed to', async () => {
+    renderHook(() => useOpenLaunchLinks());
+    const url = `${urlFor('bookOld')}?autoplay=tts`;
+    await eventDispatcher.dispatch('app-incoming-url', { urls: [url] });
+    await Promise.resolve();
+    expect(consumePendingTTSAutoplay('bookOld')).toBe(false);
+    expect(consumePendingTTSAutoplay('bookNew')).toBe(true);
   });
 
   it('jumps in place when the target book is the currently displayed one', async () => {
