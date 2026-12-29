@@ -147,6 +147,11 @@ mod tests {
         assert_eq!(sizes["0000_cover.jpeg"], [1448, 2200]);
         assert!(file.read.get() < data.len());
 
+        let mut zip = open_zip(Cursor::new(data.as_slice())).unwrap();
+        let mut page = zip.by_name("0_0.png").unwrap().take(HEAD_LIMIT);
+        assert_eq!(read_image_size(&mut page, true), Some(sizes["0_0.png"]));
+        assert_eq!(HEAD_LIMIT - page.limit(), 24);
+
         let prefixed = [b"prefix".as_slice(), &data].concat();
         assert_eq!(page_sizes(Cursor::new(prefixed)).unwrap(), sizes);
     }
