@@ -25,8 +25,10 @@ export interface DictionaryPluginGeneration {
   createdAt: number;
 }
 
+const LEASE_POLL_MS = 500;
+
 /** Another build or removal of the dictionary is running, in this window or another. */
-export class DictionaryPluginBusyError extends Error {
+class DictionaryPluginBusyError extends Error {
   constructor(dictionaryId: string) {
     super(`Dictionary plugin operation is busy: ${dictionaryId}`);
   }
@@ -133,6 +135,21 @@ export class DictionaryPluginControlStore {
         return lease;
       }),
     );
+  }
+
+  /** Takes the lease once no other build or removal of the dictionary holds it. */
+  async waitForLease(
+    dictionaryId: string,
+    operation: DictionaryPluginLease['operation'],
+  ): Promise<DictionaryPluginLease> {
+    for (;;) {
+      try {
+        return await this.acquireLease(dictionaryId, operation);
+      } catch (error) {
+        if (!(error instanceof DictionaryPluginBusyError)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, LEASE_POLL_MS));
+      }
+    }
   }
 
   async releaseLease(lease: DictionaryPluginLease): Promise<void> {
@@ -470,7 +487,7 @@ export class DictionaryPluginControlStore {
   }
 
   async removeDictionary(dictionaryId: string): Promise<void> {
-    const lease = await this.acquireLease(dictionaryId, 'remove');
+    const lease = await this.waitForLease(dictionaryId, 'remove');
     try {
       const generations = await this.serialized(() =>
         this.transaction(async () => {

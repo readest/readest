@@ -35,14 +35,12 @@ const usable = () =>
 
 describe('loadCustomDictionaries while a plugin index is being built (#10007)', () => {
   const settings = useSettingsStore.getState().settings;
-  let finish: () => void;
   let fail: (error: Error) => void;
 
   beforeEach(() => {
     materialize.mockReset().mockImplementation(
       () =>
-        new Promise<void>((resolve, reject) => {
-          finish = resolve;
+        new Promise<void>((_resolve, reject) => {
           fail = reject;
         }),
     );
@@ -67,24 +65,21 @@ describe('loadCustomDictionaries while a plugin index is being built (#10007)', 
     useSettingsStore.setState({ settings });
   });
 
-  it('has every dictionary in the store before the build ends', async () => {
-    const loading = useCustomDictionaryStore.getState().loadCustomDictionaries(env);
-    await vi.waitFor(() => expect(materialize).toHaveBeenCalled());
-
+  it('returns with every dictionary in the store before the build ends', async () => {
+    await expect(useCustomDictionaryStore.getState().loadCustomDictionaries(env)).resolves.toBe(
+      true,
+    );
     expect(usable()).toEqual(['yomitan', 'collins']);
-    finish();
-    await loading;
-    expect(usable()).toEqual(['yomitan', 'collins']);
+    await vi.waitFor(() => expect(materialize).toHaveBeenCalledTimes(1));
   });
 
   it('marks a dictionary unavailable once its build fails, and keeps later changes', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const loading = useCustomDictionaryStore.getState().loadCustomDictionaries(env);
+    await useCustomDictionaryStore.getState().loadCustomDictionaries(env);
     await vi.waitFor(() => expect(materialize).toHaveBeenCalled());
 
     useCustomDictionaryStore.getState().addDictionary(dict('oxford', { kind: 'mdict' }));
     fail(new Error('SHA-256 mismatch'));
-    await loading;
-    expect(usable()).toEqual(['collins', 'oxford']);
+    await vi.waitFor(() => expect(usable()).toEqual(['collins', 'oxford']));
   });
 });

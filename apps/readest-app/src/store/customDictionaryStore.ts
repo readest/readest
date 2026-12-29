@@ -709,27 +709,23 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
       };
       set({ dictionaries, settings: settingsMerged });
 
-      // A build can take minutes: the other dictionaries don't wait for it, and
-      // a lookup in this one does.
-      await Promise.all(
-        unbuilt.map(async (dict) => {
-          try {
-            const { materializePluginDictionary } = await import(
-              '@/services/dictionaries/plugins/materialize'
-            );
-            await materializePluginDictionary(appService, dict, {
+      // A build can take minutes, so only a lookup in that dictionary waits for it.
+      for (const dict of unbuilt) {
+        void import('@/services/dictionaries/plugins/materialize')
+          .then((module) =>
+            module.materializePluginDictionary(appService, dict, {
               controlStore: pluginControlStore,
-            });
-          } catch (error) {
+            }),
+          )
+          .catch((error) => {
             console.warn('Failed to materialize plugin dictionary', dict.id, error);
             set((state) => ({
               dictionaries: state.dictionaries.map((d) =>
                 d.id === dict.id ? { ...d, unavailable: true } : d,
               ),
             }));
-          }
-        }),
-      );
+          });
+      }
       return true;
     } catch (error) {
       console.error('Failed to load custom dictionaries settings:', error);

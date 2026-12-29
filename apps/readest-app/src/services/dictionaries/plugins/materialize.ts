@@ -6,11 +6,10 @@ import { getBundledPlugin, type BundledPluginDefinition } from '@/services/plugi
 import { createPluginHostCallHandler } from '@/services/plugins/hostCalls';
 import { createPluginRuntime } from '@/services/plugins/runtime';
 import type { ImportedDictionary } from '../types';
-import {
-  DictionaryPluginBusyError,
-  type DictionaryPluginControlStore,
-  type DictionaryPluginGeneration,
-  type DictionaryPluginLease,
+import type {
+  DictionaryPluginControlStore,
+  DictionaryPluginGeneration,
+  DictionaryPluginLease,
 } from './controlStore';
 import { getDictionaryPluginControlStore } from './controlService';
 import { computePluginDictionaryContentId, sha256File } from './integrity';
@@ -35,27 +34,12 @@ const createBuildId = (): string => {
   return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
 };
 
-const LEASE_POLL_MS = 500;
-
-/** Takes the lease for a build, after any build or removal that holds it. */
-const waitForLease = async (
-  controlStore: DictionaryPluginControlStore,
-  dictionaryId: string,
-): Promise<DictionaryPluginLease> => {
-  for (;;) {
-    try {
-      return await controlStore.acquireLease(dictionaryId, 'build');
-    } catch (error) {
-      if (!(error instanceof DictionaryPluginBusyError)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, LEASE_POLL_MS));
-    }
-  }
-};
-
-export const materializePluginDictionary = async (
+const buildIndex = async (
   host: MaterializationHost,
   dict: ImportedDictionary,
-  options: MaterializeOptions = {},
+  controlStore: DictionaryPluginControlStore,
+  lease: DictionaryPluginLease,
+  options: MaterializeOptions,
 ): Promise<DictionaryPluginGeneration> => {
   if (dict.kind !== 'plugin') throw new Error('Dictionary is not plugin-backed');
   const metadata = pluginDictionaryMetadataSchema.parse(dict.plugin);
@@ -74,10 +58,7 @@ export const materializePluginDictionary = async (
   if (!contribution || contribution.indexVersion !== metadata.indexVersion) {
     throw new Error('Dictionary plugin contribution or index version is incompatible');
   }
-  const controlStore =
-    options.controlStore ?? (await getDictionaryPluginControlStore(host as AppService));
   const source = await host.openFile(`${dict.bundleDir}/${sourceName}`, 'Dictionaries');
-  let lease: DictionaryPluginLease | undefined;
   let stopLeaseHeartbeat: (() => Promise<void>) | undefined;
   let database: DatabaseService | undefined;
   let databaseHandle: string | undefined;
@@ -105,18 +86,6 @@ export const materializePluginDictionary = async (
     ]);
     if (contentId !== (dict.contentId ?? dict.id)) {
       throw new Error('Dictionary plugin source integrity check failed: content identity mismatch');
-    }
-
-    lease = await waitForLease(controlStore, dict.id);
-    // The build it waited for may have made this index.
-    const current = await controlStore.getActiveGeneration(dict.id);
-    if (
-      !options.force &&
-      current &&
-      current.pluginId === metadata.pluginId &&
-      current.indexVersion === metadata.indexVersion
-    ) {
-      return current;
     }
 
     stopLeaseHeartbeat = controlStore.startLeaseHeartbeat(lease);
@@ -176,9 +145,35 @@ export const materializePluginDictionary = async (
     await stopLeaseHeartbeat?.().catch(() => undefined);
     if (databaseHandle) sqlBroker.revoke(databaseHandle);
     await database?.close().catch(() => undefined);
-    if (lease) await controlStore.releaseLease(lease).catch(() => undefined);
     sourceBroker.revoke(sourceHandle);
     runtime.close();
     await (source as ClosableFile).close?.();
+  }
+};
+
+/** Builds the dictionary's index on this device, unless it has a current one. */
+export const materializePluginDictionary = async (
+  host: MaterializationHost,
+  dict: ImportedDictionary,
+  options: MaterializeOptions = {},
+): Promise<DictionaryPluginGeneration> => {
+  const controlStore =
+    options.controlStore ?? (await getDictionaryPluginControlStore(host as AppService));
+  // What held the lease may have built this index, or deleted the dictionary:
+  // look for the index and open the file only now.
+  const lease = await controlStore.waitForLease(dict.id, 'build');
+  try {
+    const current = await controlStore.getActiveGeneration(dict.id);
+    if (
+      !options.force &&
+      current &&
+      current.pluginId === dict.plugin?.pluginId &&
+      current.indexVersion === dict.plugin.indexVersion
+    ) {
+      return current;
+    }
+    return await buildIndex(host, dict, controlStore, lease, options);
+  } finally {
+    await controlStore.releaseLease(lease).catch(() => undefined);
   }
 };

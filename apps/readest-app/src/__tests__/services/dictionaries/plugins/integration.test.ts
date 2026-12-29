@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { BlobWriter, TextReader, Uint8ArrayReader, ZipWriter } from '@zip.js/zip.js';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
@@ -246,6 +246,7 @@ describe('bundled dictionary plugin integration', () => {
   afterEach(async () => {
     if (root) await rm(root, { recursive: true, force: true });
     root = undefined;
+    vi.unstubAllGlobals();
   });
 
   test('routes legacy-only files without opening the plugin control database', async () => {
@@ -263,6 +264,7 @@ describe('bundled dictionary plugin integration', () => {
   });
 
   test('invalidates a missing healthy derived index without retrying the stale pointer', async () => {
+    vi.stubGlobal('Worker', LoopbackWorker);
     const source = new File(['x'], 'dictionary.zip');
     const dict = {
       id: 'dict-1',
@@ -300,6 +302,8 @@ describe('bundled dictionary plugin integration', () => {
           : undefined,
       ),
       discardFailedGeneration,
+      waitForLease: vi.fn(async () => ({})),
+      releaseLease: vi.fn(async () => undefined),
     } as unknown as DictionaryPluginControlStore;
     const openDatabase = vi.fn().mockRejectedValue(new Error('derived database missing'));
     const host = {
@@ -315,7 +319,7 @@ describe('bundled dictionary plugin integration', () => {
     const provider = createPluginDictionaryProvider({ dict, host, plugin, controlStore });
 
     await expect(provider.init!()).rejects.toThrow('derived database missing');
-    await expect(provider.init!()).rejects.not.toThrow('derived database missing');
+    await expect(provider.init!()).rejects.toThrow(/SHA-256 mismatch/);
     expect(discardFailedGeneration).toHaveBeenCalledWith(dict.id, 'build-1', 'healthy');
     expect(openDatabase).toHaveBeenCalledOnce();
     provider.dispose?.();
@@ -572,6 +576,27 @@ describe('bundled dictionary plugin integration', () => {
     await controlDb.close();
   });
 
+  test('deletes a dictionary once its build ends, and builds it no more (#10007)', async () => {
+    root = await mkdtemp(join(tmpdir(), 'readest-yomitan-delete-'));
+    const { dict, sourcePath, controlDb, controlStore, build, startSlowBuild } =
+      await createSyncedDictionary(root);
+
+    const { building, finish } = await startSlowBuild('first-build');
+    const removing = controlStore
+      .removeDictionary(dict.id)
+      .then(() => rm(dirname(sourcePath), { recursive: true }));
+    const waiting = build('second-build');
+    setTimeout(finish, 50);
+
+    const [, removed, second] = await Promise.allSettled([building, removing, waiting]);
+    expect(removed).toMatchObject({ status: 'fulfilled' });
+    expect(second).toMatchObject({ status: 'rejected' });
+    expect(await controlStore.getActiveGeneration(dict.id)).toBeUndefined();
+    const files = await readdir(root);
+    expect(files.filter((name) => name.startsWith('dictionary-plugin-'))).toEqual([]);
+    await controlDb.close();
+  });
+
   test('looks a word up once the index being built is ready (#10007)', async () => {
     root = await mkdtemp(join(tmpdir(), 'readest-yomitan-lookup-'));
     vi.stubGlobal('Worker', LoopbackWorker);
@@ -591,7 +616,6 @@ describe('bundled dictionary plugin integration', () => {
     await building;
     provider.dispose?.();
     await controlDb.close();
-    vi.unstubAllGlobals();
   });
 
   test('installs a portable index without rebuilding its Yomitan banks', async () => {
