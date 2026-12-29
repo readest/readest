@@ -194,8 +194,10 @@ describe('SqliteTTSCacheStore pack compaction', () => {
 
   test('packed entries read back through range reads, byte for byte', async () => {
     await cacheSection(3, ['m1', 'm2'], ['k1', 'k2']);
-    await store.compact();
+    expect(await store.compact()).toBe(1);
+    const select = vi.spyOn(db, 'select');
     const got = await store.get('k2');
+    expect(select).toHaveBeenCalledTimes(1);
     expect(got).not.toBeNull();
     expect(got!.audio.byteLength).toBe(40);
     expect(new Uint8Array(got!.audio)[0]).toBe(2);
