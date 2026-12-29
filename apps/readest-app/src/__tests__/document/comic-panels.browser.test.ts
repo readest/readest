@@ -283,6 +283,19 @@ describe('finding the panels of a page', () => {
       },
     ],
     [
+      'staggered columns far apart',
+      'rtl',
+      {
+        panels: [
+          box(448, 40, 760, 530),
+          box(448, 546, 760, 1160),
+          box(40, 40, 352, 360),
+          box(40, 376, 352, 700),
+          box(40, 716, 352, 1160),
+        ],
+      },
+    ],
+    [
       'a wide drawing without a border over two panels',
       'rtl',
       {

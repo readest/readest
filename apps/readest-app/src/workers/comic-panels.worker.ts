@@ -266,6 +266,7 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
     for (let x = x0 + margin; x < x1 - margin; x++) {
       if (columns[x - 1] || columns[x] || columns[x + 1]) continue;
       strips.push(flat(x));
+      while (!columns[x]) x++;
       x += margin;
     }
     if (!strips.length) return;
