@@ -154,15 +154,15 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
     const widths = new Uint32Array(reach + 1);
     let best: (Line & { score: number }) | undefined;
 
-    const measure = (line: Line, first: number, last: number) => {
+    const measure = (at: number, slope: number, first: number, last: number) => {
       const n = Math.floor((last - first) / 3) + 1;
       const cellAt = (i: number) => {
         const t = first + i * 3;
-        return t * along + Math.round(on(line, t)) * beside;
+        return t * along + Math.round(at + slope * t) * beside;
       };
       // Most lines run through a drawing, which a quarter of the points tells.
       let hits = 0;
-      for (let i = 0; i < n; i += 4) if (gaps[cellAt(i)]) hits++;
+      for (let i = 0; i < n; i += 4) hits += Number(!!gaps[cellAt(i)]);
       if (hits < n * 0.08) return 0;
       widths.fill(0);
       const nearEnd = Math.min(reach, (last - first) * 0.1) / 3;
@@ -191,19 +191,19 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
       return Math.max(open ? even / OPEN_GUTTER : 0, even / CLOSED_GUTTER);
     };
 
+    const fits = (value: number, t: number) =>
+      value - on(low, t) >= least && on(high, t) - value >= least;
     const steps = Math.floor((span * MAX_SLANT) / 3);
     for (let step = 0; step <= steps * 2; step++) {
       // Straight ones first: 0, 3, -3, 6, -6... pixels from end to end.
       const slope = ((step % 2 ? 3 : -3) * Math.ceil(step / 2)) / span;
       for (let at = start + least; at <= end - least; at += 2) {
-        const line = { at: at - slope * ((on(from, at) + on(to, at)) / 2), slope };
+        const origin = at - slope * ((on(from, at) + on(to, at)) / 2);
         const first = Math.ceil(on(from, at - (slope * span) / 2));
         const last = Math.floor(on(to, at + (slope * span) / 2)) - 1;
-        const fits = [first, last].every(
-          (t) => on(line, t) - on(low, t) >= least && on(high, t) - on(line, t) >= least,
-        );
-        const score = fits ? measure(line, first, last) : 0;
-        if (score > (best?.score ?? 0) + 0.01) best = { ...line, score };
+        if (!fits(origin + slope * first, first) || !fits(origin + slope * last, last)) continue;
+        const score = measure(origin, slope, first, last);
+        if (score > (best?.score ?? 0) + 0.01) best = { at: origin, slope, score };
       }
     }
     return best;
