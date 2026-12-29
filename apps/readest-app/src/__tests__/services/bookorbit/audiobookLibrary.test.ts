@@ -74,18 +74,19 @@ const sync = async (card: Partial<BookOrbitBookCard> | null = {}) => {
 const change = (patch: Partial<Book>) =>
   useLibraryStore.setState({ library: [{ ...shelf()[0]!, ...patch }] });
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  server.fetchCover.mockReset();
+  useLibraryStore.setState({ library: [], libraryLoaded: true });
+  useSettingsStore.setState({
+    settings: {
+      bookorbit: { enabled: true, syncLibrary: true, userkey: 'key' },
+    } as SystemSettings,
+  });
+});
+
 // Audiobooks without an ebook in a BookOrbit library (#9386).
 describe('BookOrbit audiobooks on the bookshelf', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    useLibraryStore.setState({ library: [], libraryLoaded: true });
-    useSettingsStore.setState({
-      settings: {
-        bookorbit: { enabled: true, syncLibrary: true, userkey: 'key' },
-      } as SystemSettings,
-    });
-  });
-
   it('lists an audiobook the player can open, with its length and cover', async () => {
     expect(await sync()).toMatchObject({
       hash,
@@ -192,5 +193,55 @@ describe('BookOrbit audiobooks on the bookshelf', () => {
     await sync(null);
     await removeBookOrbitLibraryBooks(app);
     expect(shelf()).toEqual([added]);
+  });
+});
+
+describe.each([
+  ['an ebook', ebook],
+  ['an audiobook', audio],
+])('the BookOrbit cover of %s', (_kind, file) => {
+  const card = { files: [file], hasCover: true };
+  const failing = async () => new Response(null, { status: 503 });
+
+  it('is fetched by the next sync when the download failed, and saved', async () => {
+    server.fetchCover.mockImplementationOnce(failing);
+    expect((await sync(card)).coverHash).toBeUndefined();
+
+    const covered = await sync(card);
+    expect(covered.coverHash).toBe(await partialMD5(new File([new Uint8Array([1])], 'cover.png')));
+    expect(covered.coverImageUrl).toBe('blob:cover');
+    expect(app.saveLibraryBooks).toHaveBeenLastCalledWith([covered]);
+
+    // Once there, it is left alone, also when the reader removed it.
+    expect(await sync(card)).toBe(covered);
+    expect(server.fetchCover).toHaveBeenCalledTimes(2);
+  });
+
+  it('is asked for once per sync, also when the listing changed', async () => {
+    server.fetchCover.mockImplementation(failing);
+    await sync(card);
+    await sync({ ...card, title: 'New Title' });
+    expect(server.fetchCover).toHaveBeenCalledTimes(2);
+  });
+
+  it('is fetched for a book another device synced here', async () => {
+    await sync(card);
+    // The hash comes along, the file and the mark for it don't.
+    change({ coverDownloadedAt: undefined, coverImageUrl: null, syncedAt: 5 });
+    expect((await sync(card)).coverImageUrl).toBe('blob:cover');
+  });
+
+  it('is not asked for again when the server has none', async () => {
+    server.fetchCover.mockImplementation(async () => new Response(null, { status: 404 }));
+    await sync({ ...card, hasCover: false });
+    await sync({ ...card, hasCover: false });
+    expect(server.fetchCover).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not asked for when the book was imported here', async () => {
+    await sync(card);
+    change({ coverDownloadedAt: undefined, downloadedAt: 5 });
+    await sync(card);
+    expect(server.fetchCover).toHaveBeenCalledTimes(1);
   });
 });

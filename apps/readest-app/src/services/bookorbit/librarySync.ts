@@ -873,10 +873,27 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     string,
     Pick<Book, 'coverHash' | 'coverImageUrl' | 'coverDownloadedAt'>
   >();
-  for (const book of [...initial.upserts, ...initialAudiobooks.upserts]) {
-    const bookId =
-      parseBookOrbitEbookSource(book.metadata?.bookOrbitSource)?.bookId ??
-      parseBookOrbitAudioFilePath(book.filePath);
+  const getBookId = (book: Book) => {
+    const source = book.metadata?.bookOrbitSource;
+    return parseBookOrbitEbookSource(source)?.bookId ?? parseBookOrbitAudioFilePath(source);
+  };
+  // The listed rows still without one: its download failed, or another device
+  // synced the row here. A book imported here has the cover of its own file.
+  const coverIds = new Set<number | null>(
+    cards.filter((card) => card.hasCover).map((card) => card.id),
+  );
+  const uncovered = library
+    .filter((book) => !book.deletedAt && !book.downloadedAt && !book.coverDownloadedAt)
+    .filter((book) => coverIds.has(getBookId(book)))
+    .map((book) => ({ ...book }));
+  const toCover = new Map(
+    [...uncovered, ...initial.upserts, ...initialAudiobooks.upserts].map((book) => [
+      book.hash,
+      book,
+    ]),
+  );
+  for (const book of toCover.values()) {
+    const bookId = getBookId(book);
     if (!bookId || (await appService.exists(getCoverFilename(book), 'Books'))) continue;
     if (await downloadBookOrbitCover(appService, client, book, bookId)) {
       coverMap.set(book.hash, {
@@ -926,8 +943,10 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     listedAt,
     now,
   });
-  for (const book of [...upserts, ...audiobooks.upserts]) {
-    merged.set(book.hash, { ...book, ...coverMap.get(book.hash) });
+  for (const book of [...upserts, ...audiobooks.upserts]) merged.set(book.hash, book);
+  for (const [hash, cover] of coverMap) {
+    const book = merged.get(hash);
+    if (book) merged.set(hash, { ...book, ...cover });
   }
   for (const hash of [...tombstoneHashes, ...audiobooks.tombstoneHashes]) {
     const existing = merged.get(hash);
