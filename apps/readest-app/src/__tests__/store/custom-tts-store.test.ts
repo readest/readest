@@ -87,10 +87,16 @@ describe('customTTSStore', () => {
     expect(headers()).toEqual({});
   });
 
-  it('does not send the local headers to an address another device changed', () => {
-    useCustomTTSStore.setState({ services: [remote({ customHeaders: { 'X-Token': 't' } })] });
-    useCustomTTSStore.getState().applyRemoteService(remote({ baseUrl: 'https://other.example' }));
-    expect(useCustomTTSStore.getState().services[0]!.customHeaders).toBeUndefined();
+  it('does not send the local secrets to an address another device changed', () => {
+    const secrets = { apiKey: 'sk-local', customHeaders: { 'X-Token': 't' } };
+    useCustomTTSStore.setState({ services: [remote(secrets)] });
+    const store = useCustomTTSStore.getState();
+    store.applyRemoteService(remote({ baseUrl: 'https://api.openai.com/v2' }));
+    expect(useCustomTTSStore.getState().services[0]).toMatchObject(secrets);
+    store.applyRemoteService(remote({ baseUrl: 'https://other.example' }));
+    const [service] = useCustomTTSStore.getState().services;
+    expect(service!.apiKey).toBeUndefined();
+    expect(service!.customHeaders).toBeUndefined();
   });
 
   // A locked session or credentials left out of the sync drop the field, and the
@@ -104,14 +110,11 @@ describe('customTTSStore', () => {
     expect(publishReplicaUpsert.mock.lastCall![4]).toEqual([]);
   });
 
-  // The server keeps the headers this device left out or never received.
-  it('clears the synced headers when the address changes and it has none to send', () => {
+  it('says what an edit changed, so the sync can tell where its secrets went before', () => {
     const store = useCustomTTSStore.getState();
-    const { id } = store.addService(input);
-    store.updateService(id, { baseUrl: 'https://other.example' });
-    expect(publishReplicaUpsert.mock.lastCall![4]).toEqual(['customHeaders']);
-    store.updateService(id, { baseUrl: 'https://third.example', customHeaders: { 'X-Id': '1' } });
-    expect(publishReplicaUpsert.mock.lastCall![4]).toEqual([]);
+    const added = store.addService(input);
+    store.updateService(added.id, { baseUrl: 'https://other.example' });
+    expect(publishReplicaUpsert.mock.lastCall![5]).toEqual(added);
   });
 
   it('lists enabled services, reading settings before the store hydrates', () => {
