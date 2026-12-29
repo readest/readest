@@ -10,11 +10,13 @@
 # version gets a new folder), then replace the pins.
 #
 # The files are Neuphonic's own, unchanged: the model from ModelScope, where it
-# needs no account, and the engine from the `neutts` wheels on PyPI. The one
-# exception is the macOS library: Readest's hardened runtime only loads code
-# signed by its own team, so that package is built on a Mac, with
+# needs no account, and the engine from the `neutts` wheels on PyPI. The
+# exception is the macOS libraries: Readest's hardened runtime only loads code
+# signed by its own team, so those packages are built on a Mac, with
 # APPLE_SIGNING_IDENTITY set, and skipped elsewhere. The signature holds the
-# time, so every build has other hashes: upload the one whose hashes you pin.
+# time, so every build has other hashes: upload the ones whose hashes you pin.
+# Neuphonic has no wheel for Intel Macs, so that library is compiled here from
+# their unchanged source, which needs Xcode and CMake (and Rosetta on arm64).
 #
 # The NeuTTS Open License asks for a copy of itself with every copy of the
 # model or the engine. Keep LICENSE and the notices next to the files.
@@ -40,11 +42,29 @@ model() { # <file> <sha256>
   fetch "https://www.modelscope.cn/models/neuphonic/neutts-mini-1/resolve/master/$1" "$OUT/$1" "$2"
 }
 
+intel_mac_library() { # <library>
+  local src="$WORK/neutts-$VERSION"
+  fetch "https://files.pythonhosted.org/packages/source/n/neutts/neutts-$VERSION.tar.gz" "$src.tar.gz" \
+    05c283f090dc5db15e23d6fec50a365dcb819a4bb6ef414c579cafa313184fc4
+  tar -xzf "$src.tar.gz" -C "$WORK"
+  # The instruction sets of Neuphonic's other x86 builds, which ggml leaves out
+  # when the Mac that builds is arm64. Telemetry -1: never report usage.
+  cmake -S "$src/runtime" -B "$src/build" -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DGGML_NATIVE=OFF \
+    -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_BMI2=ON -DGGML_FMA=ON -DGGML_F16C=ON \
+    -DNEUTTS_SHARED=ON -DNEUTTS_CLI=OFF -DNEUTTS_TELEMETRY_DEFAULT=-1 -DNEUTTS_TELEMETRY_URL= >/dev/null
+  cmake --build "$src/build" --parallel "$(sysctl -n hw.ncpu)" >/dev/null
+  cmake --install "$src/build" --prefix "$src/install" --strip >/dev/null
+  cp "$src/install/lib/libneutts.dylib" "$1"
+}
+
 runtime() { # <target> <wheel tag> <library> <sha256>
   local wheel="$WORK/$1.whl" dir="$WORK/$1" zip="$OUT/$1.zip"
   fetch "https://files.pythonhosted.org/packages/py3/n/neutts/neutts-$VERSION-py3-none-$2.whl" "$wheel" "$4"
   unzip -q "$wheel" "neutts/$3" 'neutts/neutts-data/*' 'neutts/voices/*' '*.dist-info/licenses/*' -d "$dir"
   mv "$dir/neutts-$VERSION.dist-info/licenses" "$dir/neutts/licenses"
+  # The rest of that package, text data and voices, is the same as in this wheel.
+  if [[ "$1" == macos-x86_64 ]]; then intel_mac_library "$dir/neutts/$3"; fi
   if [[ "$1" == macos-* ]]; then
     codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$dir/neutts/$3"
   fi
@@ -68,8 +88,10 @@ runtime windows-x86_64 win_amd64 neutts.dll \
 if [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
   runtime macos-aarch64 macosx_11_0_arm64 libneutts.dylib \
     70d7bbab02e3ddc6d646acc1afeb31b5015ab15a8fbcc936f87f1574d814b8dc & jobs+=($!)
+  runtime macos-x86_64 macosx_11_0_arm64 libneutts.dylib \
+    70d7bbab02e3ddc6d646acc1afeb31b5015ab15a8fbcc936f87f1574d814b8dc & jobs+=($!)
 else
-  echo "macos-aarch64 skipped: set APPLE_SIGNING_IDENTITY on a Mac to build it" >&2
+  echo "macOS skipped: set APPLE_SIGNING_IDENTITY on a Mac to build its packages" >&2
 fi
 for job in "${jobs[@]}"; do wait "$job"; done
 
