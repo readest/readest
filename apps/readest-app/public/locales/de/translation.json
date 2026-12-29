@@ -3410,5 +3410,6 @@
   "Extra request fields must be a JSON object": "Zusätzliche Anfragefelder müssen ein JSON-Objekt sein",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} wird durch eine ID ersetzt, die gleich bleibt, solange Sie ein Buch übersetzen",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} wird durch die ID der ausgewählten Stimme ersetzt",
+  "Sign-in cancelled": "Anmeldung abgebrochen",
   "Similar words": "Ähnliche Wörter"
 }

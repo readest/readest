@@ -20,6 +20,7 @@ import { manifestTracks } from '@/services/bookorbit/manifest';
 import { getCoverFilename, getDir, getLocalBookFilename } from '@/utils/book';
 import { runWithConcurrency } from '@/utils/concurrency';
 import { md5, partialMD5FromBytes } from '@/utils/md5';
+import { getPositionTime } from '@/utils/positionTime';
 import { stubTranslation as _ } from '@/utils/misc';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -42,6 +43,7 @@ const EBOOK_FORMAT_MAP: Record<string, BookFormat> = {
 const AUDIO_FORMATS = new Set(['m4b', 'mp3', 'm4a', 'opus', 'ogg', 'flac']);
 const MANIFEST_TIMEOUT_MS = 15_000;
 const MANIFEST_CONCURRENCY = 4;
+const PROGRESS_CHECK_CONCURRENCY = 4;
 
 const withTimeout = <T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -112,8 +114,52 @@ export const mapBookOrbitReadStatus = (
   if (!status) return undefined;
   if (status === 'reading' || status === 'rereading') return 'reading';
   if (status === 'read' || status === 'skimmed') return 'finished';
-  if (status === 'abandoned') return 'abandoned';
+  // Readest calls its `abandoned` status "On hold".
+  if (status === 'abandoned' || status === 'on_hold') return 'abandoned';
   return 'unread';
+};
+
+const SERVER_READ_STATUS: Record<ReadingStatus, BookOrbitReadStatus> = {
+  unread: 'unread',
+  reading: 'reading',
+  finished: 'read',
+  abandoned: 'abandoned',
+};
+
+/** Which side's reading status changed since the last sync, or last if both did. */
+const compareReadingStatus = (
+  book: Book,
+  card: BookOrbitBookCard,
+  sendOnly = false,
+): 'pull' | 'push' | 'keep' => {
+  const server = mapBookOrbitReadStatus(card.readStatus?.status);
+  const { readingStatus: local, readingStatusUpdatedAt: localAt } = book;
+  if (server === local || book.deletedAt) return 'keep';
+  const seen = book.metadata?.bookOrbitSeen;
+  const known = seen?.status !== undefined;
+  const localChanged = !!localAt && localAt !== seen?.statusAt;
+  // The server stamps a status again when progress leaves it as it was, so its
+  // time only counts for a status that differs from the one last seen.
+  if (server && server !== seen?.status) {
+    const serverIsLater = localAt ? Date.parse(card.readStatus?.updatedAt ?? '') > localAt : !local;
+    if ((serverIsLater && !sendOnly) || (known && !localChanged)) return 'pull';
+  }
+  // The server dates a status it is sent today, so one from before the first
+  // sync isn't sent. No status is what reading an unread book leaves.
+  return known && localChanged && local && local !== (server ?? 'unread') ? 'push' : 'keep';
+};
+
+const getServerPercent = (card: BookOrbitBookCard): number | undefined =>
+  typeof card.readingProgress === 'number' &&
+  Number.isFinite(card.readingProgress) &&
+  card.readingProgress > 0
+    ? Math.round(Math.min(100, card.readingProgress))
+    : undefined;
+
+/** The two sides round differently: one percent apart is the same place. */
+const isAtPercent = (book: Book, percent: number): boolean => {
+  const [current, total] = book.progress ?? [0, 1];
+  return Math.abs((current / total) * 100 - percent) <= 1;
 };
 
 const normalizeStringList = (values?: string[] | null): string[] | undefined => {
@@ -132,13 +178,15 @@ const applyBookOrbitMetadata = (
     bookOrbitSource: string;
     bookOrbitFileHash?: string;
     bookOrbitHasAudiobook?: boolean;
+    bookOrbitSeen?: BookMetadata['bookOrbitSeen'];
     series?: string;
     seriesIndex?: number;
     subject?: string[];
   },
   keepMetadata: boolean,
 ): BookMetadata => {
-  const next: Record<string, unknown> = { ...base, bookOrbitSource: fields.bookOrbitSource };
+  const { bookOrbitSource, bookOrbitSeen } = fields;
+  const next: Record<string, unknown> = { ...base, bookOrbitSource, bookOrbitSeen };
   if (fields.bookOrbitFileHash) next['bookOrbitFileHash'] = fields.bookOrbitFileHash;
   else delete next['bookOrbitFileHash'];
   if (fields.bookOrbitHasAudiobook) next['bookOrbitHasAudiobook'] = true;
@@ -152,10 +200,19 @@ const applyBookOrbitMetadata = (
   return next as BookMetadata;
 };
 
+/** `percent` in the pages the book was last laid out in here. */
+const toPagesOf = ({ progress }: Book, percent: number): [number, number] => {
+  const total = progress?.[1] || 100;
+  return [Math.max(1, Math.round((percent / 100) * total)), total];
+};
+
 // A row only BookOrbit put here: no local file, no cloud copy, never synced.
 // Anything else is the user's book too, so it is detached, never deleted.
 const isBookOrbitOnly = (book: Book): boolean =>
   !book.downloadedAt && !book.uploadedAt && !book.syncedAt;
+
+const isNeverDownloaded = (book: Book): boolean =>
+  isBookOrbitOnly(book) && book.downloadedAt === undefined && !book.filePath;
 
 const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadata | undefined => {
   if (!metadata) return undefined;
@@ -163,6 +220,7 @@ const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadat
   delete next['bookOrbitSource'];
   delete next['bookOrbitFileHash'];
   delete next['bookOrbitHasAudiobook'];
+  delete next['bookOrbitSeen'];
   return Object.keys(next).length ? (next as BookMetadata) : undefined;
 };
 
@@ -192,6 +250,16 @@ export const reconcileBookOrbitBooks = (input: {
   cards: BookOrbitBookCard[];
   library: Book[];
   newerSaved?: Set<Book>;
+  /** Whether the reader's own copies take a reading status from the server. */
+  syncStatus?: boolean;
+  syncProgress?: boolean;
+  /** The reader's own copies send their status and take none. */
+  sendOnly?: boolean;
+  /**
+   * Whether the server's progress is newer, for the copies it was checked for. By
+   * object, not by hash: a page turned here since makes a new one, and the answer old.
+   */
+  newerProgress?: Map<Book, boolean>;
   now: number;
 }): {
   upserts: Book[];
@@ -200,6 +268,8 @@ export const reconcileBookOrbitBooks = (input: {
   replacedPairs: Array<{ from: Book; to: Book }>;
 } => {
   const { cards, library, now } = input;
+  /** Whether the reader's own copy takes what it has none of. */
+  const mayFill = (enabled = true) => enabled && !input.sendOnly;
 
   const existingByBookId = new Map<number, Book>();
   const existingByHash = new Map<string, Book>();
@@ -239,12 +309,8 @@ export const reconcileBookOrbitBooks = (input: {
       seriesIndex,
       readingStatus,
     } = describeCard(card);
-    const serverProgress: Book['progress'] =
-      typeof card.readingProgress === 'number' &&
-      Number.isFinite(card.readingProgress) &&
-      card.readingProgress > 0
-        ? [Math.round(Math.min(100, card.readingProgress)), 100]
-        : undefined;
+    const serverPercent = getServerPercent(card);
+    const serverProgress: Book['progress'] = serverPercent ? [serverPercent, 100] : undefined;
 
     // When the server replaces a book's file, list the new one under its own
     // hash. An entry with no copy anywhere goes; the user's copy keeps its file
@@ -270,25 +336,55 @@ export const reconcileBookOrbitBooks = (input: {
       const author = keepMetadata ? existing.author : serverAuthor;
       const tags = keepMetadata ? existing.tags : serverTags;
       // A removed download has downloadedAt: null and can still have local progress.
-      const catalogOnly =
-        existing.metadata?.bookOrbitSource === source &&
-        isBookOrbitOnly(existing) &&
-        existing.downloadedAt === undefined &&
-        !existing.filePath &&
-        !existing.readingStatusUpdatedAt;
+      const neverOpened =
+        existing.metadata?.bookOrbitSource === source && isNeverDownloaded(existing);
+      const takesServerProgress = neverOpened && card.readingProgress !== undefined;
+      const catalogOnly = neverOpened && !existing.readingStatusUpdatedAt;
       const keepReading = input.newerSaved?.has(existing);
+      const seen = existing.metadata?.bookOrbitSeen;
+      const statusChange = input.syncStatus
+        ? compareReadingStatus(existing, card, input.sendOnly)
+        : undefined;
+      const pullStatus = statusChange === 'pull' && !input.sendOnly && !catalogOnly && !keepReading;
+      const progressIsNewer = input.newerProgress?.get(existing);
       // The server sends null once progress is cleared, whatever the status.
       const progress = keepReading
         ? existing.progress
-        : catalogOnly && card.readingProgress !== undefined
+        : takesServerProgress
           ? serverProgress
-          : (existing.progress ?? serverProgress);
-      const nextStatus =
-        keepReading || (existing.readingStatusUpdatedAt && !existing.deletedAt)
+          : progressIsNewer && serverPercent
+            ? toPagesOf(existing, serverPercent)
+            : (existing.progress ?? (mayFill(input.syncProgress) ? serverProgress : undefined));
+      const nextStatus = pullStatus
+        ? readingStatus
+        : keepReading || (existing.readingStatusUpdatedAt && !existing.deletedAt)
           ? existing.readingStatus
           : catalogOnly
             ? (readingStatus ?? existing.readingStatus)
-            : (existing.readingStatus ?? readingStatus);
+            : (existing.readingStatus ?? (mayFill(input.syncStatus) ? readingStatus : undefined));
+      const nextStatusAt = pullStatus
+        ? Math.max(
+            Math.min(Date.parse(card.readStatus?.updatedAt ?? '') || now, now),
+            (existing.readingStatusUpdatedAt ?? 0) + 1,
+          )
+        : existing.readingStatusUpdatedAt;
+      // A change that wasn't sent, taken or checked isn't seen yet: the next sync tries again.
+      const statusSettled =
+        pullStatus || (!keepReading && (catalogOnly || statusChange === 'keep'));
+      const progressSettled =
+        takesServerProgress ||
+        progressIsNewer !== undefined ||
+        (!!serverPercent && isAtPercent(existing, serverPercent));
+      const nextSeen = {
+        ...(statusSettled
+          ? { status: readingStatus ?? null, statusAt: nextStatusAt }
+          : { status: seen?.status, statusAt: seen?.statusAt }),
+        progress: progressSettled ? serverPercent : seen?.progress,
+      };
+      const seenChanged =
+        nextSeen.status !== seen?.status ||
+        nextSeen.statusAt !== seen?.statusAt ||
+        nextSeen.progress !== seen?.progress;
 
       const sameSubject = Array.isArray(existing.metadata?.subject)
         ? stringArrayEqual(existing.metadata.subject, serverSubjects)
@@ -306,7 +402,7 @@ export const reconcileBookOrbitBooks = (input: {
         existing.progress?.[0] !== progress?.[0] ||
         existing.progress?.[1] !== progress?.[1] ||
         existing.readingStatus !== nextStatus;
-      if (catalogOnly && readingChanged) checkSaved.add(hash);
+      if (neverOpened && readingChanged) checkSaved.add(hash);
       const rowChanged =
         existing.title !== title ||
         existing.author !== author ||
@@ -316,7 +412,7 @@ export const reconcileBookOrbitBooks = (input: {
         existing.metadata?.bookOrbitSource !== source ||
         existing.metadata?.bookOrbitFileHash !== fileHash;
 
-      if (!rowChanged && !metaChanged && !audiobookFlagChanged) {
+      if (!rowChanged && !metaChanged && !audiobookFlagChanged && !seenChanged) {
         if (replaced && !byId.deletedAt) replacedCandidates.push({ from: byId, to: existing });
         continue;
       }
@@ -331,6 +427,7 @@ export const reconcileBookOrbitBooks = (input: {
         primaryLanguage: card.language?.trim() || existing.primaryLanguage,
         progress,
         readingStatus: nextStatus,
+        readingStatusUpdatedAt: nextStatusAt,
         deletedAt: null,
         updatedAt: rowChanged ? now : existing.updatedAt,
         metadata: applyBookOrbitMetadata(
@@ -339,6 +436,7 @@ export const reconcileBookOrbitBooks = (input: {
             bookOrbitSource: source,
             bookOrbitFileHash: fileHash,
             bookOrbitHasAudiobook: hasAudiobook,
+            bookOrbitSeen: nextSeen,
             series,
             seriesIndex,
             subject: serverSubjects,
@@ -370,6 +468,7 @@ export const reconcileBookOrbitBooks = (input: {
             bookOrbitSource: source,
             bookOrbitFileHash: fileHash,
             bookOrbitHasAudiobook: hasAudiobook,
+            bookOrbitSeen: { status: readingStatus ?? null, progress: serverPercent },
             series,
             seriesIndex,
             subject: serverSubjects,
@@ -578,6 +677,110 @@ const autoPairDeps = async (
   };
 };
 
+interface ListedBook {
+  card: BookOrbitBookCard;
+  book: Book;
+  /** Missing until the server has read the file. */
+  fileHash?: string | null;
+}
+
+/** The listed books on the shelf: linked by an earlier sync, or the same file. */
+const matchListedBooks = (cards: BookOrbitBookCard[], library: Book[]): ListedBook[] => {
+  const byBookId = new Map<number, Book>();
+  const byHash = new Map<string, Book>();
+  for (const book of library) {
+    if (book.deletedAt) continue;
+    byHash.set(book.hash, book);
+    const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
+    if (parsed) byBookId.set(parsed.bookId, book);
+  }
+  return cards.flatMap((card) => {
+    const fileHash = selectPrimaryEbookFile(card.files)?.file.fileHash;
+    const book = byBookId.get(card.id) ?? (fileHash ? byHash.get(fileHash) : undefined);
+    return book ? [{ card, book, fileHash }] : [];
+  });
+};
+
+/** Send the statuses changed here, and note on each card what the server has now. */
+const pushReadingStatuses = async (
+  appService: AppService,
+  client: Pick<BookOrbitClient, 'setReadStatus'>,
+  listed: ListedBook[],
+  sendOnly: boolean,
+  isCancelled: () => boolean,
+): Promise<void> => {
+  for (const { card, book } of listed) {
+    const { readingStatus: status, readingStatusUpdatedAt: statusAt } = book;
+    if (!status || compareReadingStatus(book, card, sendOnly) !== 'push') continue;
+    if (isCancelled()) return;
+    // Changed here while an earlier one was sent: the next sync sends what it is then.
+    if (!useLibraryStore.getState().library.includes(book)) continue;
+    try {
+      const readStatus = await client.setReadStatus(card.id, SERVER_READ_STATUS[status]);
+      // Sent to the account just replaced: the new one still has to get it.
+      if (isCancelled()) return;
+      card.readStatus = readStatus;
+      // Seen at once: a change made here while the server answered is then the later one.
+      const { library, setLibrary } = useLibraryStore.getState();
+      setLibrary(
+        library.map((row) =>
+          row.hash === book.hash && row.metadata?.bookOrbitSeen
+            ? {
+                ...row,
+                metadata: {
+                  ...row.metadata,
+                  bookOrbitSeen: { ...row.metadata.bookOrbitSeen, status, statusAt },
+                },
+              }
+            : row,
+        ),
+      );
+      // A sync that changes no row doesn't save the library by itself.
+      appService.retryLibrarySave = true;
+    } catch (error) {
+      console.warn(`[BookOrbit] sending the status of "${book.title}" failed:`, error);
+    }
+  }
+};
+
+/** Whether progress that changed on the server was read later than the reader's own copy. */
+const checkNewerProgress = async (
+  appService: AppService,
+  settings: SystemSettings,
+  listed: ListedBook[],
+): Promise<Map<Book, boolean>> => {
+  const changed = listed.flatMap(({ card, book, fileHash }) => {
+    const percent = getServerPercent(card);
+    return fileHash &&
+      !isNeverDownloaded(book) &&
+      percent !== undefined &&
+      percent !== book.metadata?.bookOrbitSeen?.progress &&
+      !isAtPercent(book, percent)
+      ? [{ book, fileHash }]
+      : [];
+  });
+  if (!changed.length) return new Map();
+  const { BookOrbitClient } = await import('@/services/bookorbit/BookOrbitClient');
+  const client = new BookOrbitClient(settings.bookorbit);
+  const outcomes = await runWithConcurrency(
+    changed,
+    PROGRESS_CHECK_CONCURRENCY,
+    async ({ book, fileHash }) => {
+      const readAt = await client.getProgressTime(fileHash);
+      const config = await appService.loadBookConfig(book, settings);
+      return readAt > (config.location ? (getPositionTime(config) ?? config.updatedAt) : 0);
+    },
+  );
+  const newer = new Map<Book, boolean>();
+  for (const outcome of outcomes) {
+    const { book } = outcome.item;
+    if ('result' in outcome) newer.set(book, outcome.result);
+    else
+      console.warn(`[BookOrbit] checking the progress of "${book.title}" failed:`, outcome.error);
+  }
+  return newer;
+};
+
 export const syncBookOrbitLibrary = async (appService: AppService): Promise<void> => {
   const gen = syncGeneration;
   const { settings, setSettings, saveSettings } = useSettingsStore.getState();
@@ -626,6 +829,26 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     file.fileHash ??= hashes?.get(file.id) ?? knownHashes.get(file.id);
   }
 
+  const isCancelled = () => {
+    const latest = useSettingsStore.getState().settings.bookorbit;
+    return (
+      gen !== syncGeneration ||
+      !latest?.enabled ||
+      !latest.syncLibrary ||
+      // The listing is another account's when the credentials were replaced meanwhile.
+      (['username', 'userkey', 'apiKey'] as const).some((key) => latest[key] !== bo[key])
+    );
+  };
+  const listBooks = () => matchListedBooks(cards, useLibraryStore.getState().library);
+  const sendOnly = bo.strategy === 'send';
+  await pushReadingStatuses(appService, client, listBooks(), sendOnly, () => {
+    const { bookorbit: latest } = useSettingsStore.getState().settings;
+    return isCancelled() || !latest.syncBookStates || latest.strategy === 'receive';
+  });
+  const newerProgress =
+    bo.syncProgress && bo.userkey && !sendOnly
+      ? await checkNewerProgress(appService, settings, listBooks())
+      : undefined;
   const { library } = useLibraryStore.getState();
   const durations = await loadAudiobookDurations(client, cards, library);
 
@@ -633,6 +856,10 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   const initial = reconcileBookOrbitBooks({
     cards,
     library: useLibraryStore.getState().library,
+    syncStatus: bo.syncBookStates,
+    syncProgress: bo.syncProgress,
+    sendOnly,
+    newerProgress,
     now,
   });
   const initialAudiobooks = reconcileBookOrbitAudiobooks({
@@ -663,10 +890,9 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   // Another window may have downloaded and read a catalog entry since this shelf loaded.
   for (const hash of initial.tombstoneHashes) initial.checkSaved.add(hash);
   const saved = initial.checkSaved.size ? await appService.loadLibraryBooks() : [];
+  if (isCancelled()) return;
   const latestBo = useSettingsStore.getState().settings.bookorbit;
-  if (gen !== syncGeneration || !latestBo?.enabled || !latestBo.syncLibrary) return;
-  // The listing is another account's when the credentials were replaced meanwhile.
-  if ((['username', 'userkey', 'apiKey'] as const).some((key) => latestBo[key] !== bo[key])) return;
+  const nowSendOnly = latestBo.strategy === 'send';
 
   const live = useLibraryStore.getState();
   if (!live.libraryLoaded) return;
@@ -687,6 +913,10 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     cards,
     library: newerSaved.size ? Array.from(merged.values()) : live.library,
     newerSaved,
+    syncStatus: latestBo.syncBookStates,
+    syncProgress: latestBo.syncProgress,
+    sendOnly: nowSendOnly,
+    newerProgress: latestBo.syncProgress && !nowSendOnly ? newerProgress : undefined,
     now,
   });
   const audiobooks = reconcileBookOrbitAudiobooks({

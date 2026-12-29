@@ -290,3 +290,21 @@ describe('BookOrbitClient – catalog file hashes', () => {
     ]);
   });
 });
+
+describe('BookOrbitClient – time of the last progress', () => {
+  it('gives when a file was last read on any device, and 0 for one never read', async () => {
+    const fetchMock = setFetch(async (url: unknown) =>
+      jsonResponse(
+        200,
+        String(url).endsWith('a') ? { percentage: 0.4, timestamp: 1700000000 } : {},
+      ),
+    );
+    const client = new BookOrbitClient(makeConfig({ serverUrl: 'https://books.example.com' }));
+
+    expect(await client.getProgressTime('a')).toBe(1700000000_000);
+    expect(await client.getProgressTime('b')).toBe(0);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'https://books.example.com/api/v1/koreader/syncs/progress/a',
+    );
+  });
+});

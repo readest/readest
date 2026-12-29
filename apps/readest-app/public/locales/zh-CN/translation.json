@@ -3325,5 +3325,6 @@
   "Extra request fields must be a JSON object": "额外请求字段必须是 JSON 对象",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} 会替换为一个 ID，在翻译同一本书期间保持不变",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 会替换为所选声音的 ID",
+  "Sign-in cancelled": "登录已取消",
   "Similar words": "相似单词"
 }

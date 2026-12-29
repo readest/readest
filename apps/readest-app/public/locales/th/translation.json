@@ -3325,5 +3325,6 @@
   "Extra request fields must be a JSON object": "ฟิลด์คำขอเพิ่มเติมต้องเป็นออบเจ็กต์ JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} จะถูกแทนที่ด้วย ID ที่คงเดิมตลอดการแปลหนังสือหนึ่งเล่ม",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} จะถูกแทนที่ด้วย ID ของเสียงที่เลือก",
+  "Sign-in cancelled": "ยกเลิกการลงชื่อเข้าใช้แล้ว",
   "Similar words": "คำที่คล้ายกัน"
 }

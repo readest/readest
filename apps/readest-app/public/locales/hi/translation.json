@@ -3410,5 +3410,6 @@
   "Extra request fields must be a JSON object": "अतिरिक्त अनुरोध फ़ील्ड एक JSON ऑब्जेक्ट होने चाहिए",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} की जगह एक ID आती है, जो किताब का अनुवाद करते समय वही रहती है",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} की जगह चुनी गई आवाज़ की ID आती है",
+  "Sign-in cancelled": "साइन-इन रद्द किया गया",
   "Similar words": "मिलते-जुलते शब्द"
 }

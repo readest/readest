@@ -3325,5 +3325,6 @@
   "Extra request fields must be a JSON object": "Medan permintaan tambahan mestilah objek JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} digantikan dengan ID yang kekal sama semasa anda menterjemah sebuah buku",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} digantikan dengan ID suara yang dipilih",
+  "Sign-in cancelled": "Log masuk dibatalkan",
   "Similar words": "Perkataan serupa"
 }

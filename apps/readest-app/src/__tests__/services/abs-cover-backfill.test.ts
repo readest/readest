@@ -193,7 +193,7 @@ describe('backfillAbsCovers', () => {
   });
 });
 
-describe('syncAbsServer while covers download (#8956)', () => {
+describe('syncAbsServer', () => {
   const item = (id: string, title: string) => ({
     id,
     mediaType: 'book',
@@ -210,7 +210,7 @@ describe('syncAbsServer while covers download (#8956)', () => {
     client.getMe.mockResolvedValue({ mediaProgress: [] });
   });
 
-  it('applies the server delta onto the library as it is after the downloads', async () => {
+  it('applies the server delta onto the library as it is after the downloads (#8956)', async () => {
     // item1 is on the shelf and the server renamed it; item2 is new and has
     // no cover yet, so the sync downloads one.
     const shelved = makeAbsBook('item1', {
@@ -231,5 +231,33 @@ describe('syncAbsServer while covers download (#8956)', () => {
     expect(entry.progress).toEqual([500, 1000]);
     expect(library.map((b) => b.title)).toEqual(expect.arrayContaining(['Imported', 'New Book']));
     expect(library.find((b) => b.title === 'New Book')?.coverHash).toBe(coverHash);
+  });
+
+  it('saves the library only when the server changed something or a save failed', async () => {
+    const library = () => useLibraryStore.getState().library;
+    useLibraryStore.getState().setLibrary([]);
+    client.getLibraryItems.mockResolvedValue([item('item1', 'New Book')]);
+    const appService = makeAppService(true);
+    await syncAbsServer(appService, server);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1);
+
+    const listed = library();
+    await syncAbsServer(appService, server);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(1);
+    expect(library()).toBe(listed);
+
+    appService.retryLibrarySave = true;
+    await syncAbsServer(appService, server);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(2);
+    expect(appService.retryLibrarySave).toBe(false);
+
+    client.getLibraryItems.mockResolvedValue([item('item1', 'Renamed')]);
+    await syncAbsServer(appService, server);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(3);
+
+    client.getLibraryItems.mockResolvedValue([]);
+    await syncAbsServer(appService, server);
+    expect(appService.saveLibraryBooks).toHaveBeenCalledTimes(4);
+    expect(library()[0]!.deletedAt).toBeTruthy();
   });
 });

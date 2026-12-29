@@ -3327,5 +3327,6 @@
   "Extra request fields must be a JSON object": "追加のリクエストフィールドはJSONオブジェクトで入力してください",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} は、1冊の本を翻訳している間は変わらないIDに置き換えられます",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} は、選択した音声のIDに置き換えられます",
+  "Sign-in cancelled": "サインインをキャンセルしました",
   "Similar words": "似た単語"
 }
