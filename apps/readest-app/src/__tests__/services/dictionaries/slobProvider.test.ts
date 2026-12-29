@@ -45,6 +45,32 @@ describe('slobReader — real eng-nld.slob fixture', () => {
     expect(refUpper?.key).toBe('hello');
   });
 
+  it('finds every word of the index, which is sorted without spaces and punctuation', async () => {
+    const reader = new SlobReader({ refCacheSize: 8000 });
+    await reader.load({ slob: await readSlobFile() });
+    const words: string[] = [];
+    for (let i = 0; i < reader.refCount; i++) words.push((await reader['decodeRef'](i)).key);
+    expect(words).toEqual(expect.arrayContaining(['handshake', 'hand over', 'he‐goat']));
+    const missed: string[] = [];
+    for (const word of words) if (!(await reader.findRefs(word)).length) missed.push(word);
+    expect(missed).toEqual([]);
+  });
+
+  it('gives headwords near a missing word that can be looked up', async () => {
+    const reader = new SlobReader();
+    await reader.load({ slob: await readSlobFile() });
+    expect(await reader.headwordsNear('he‐goax')).toContain('he‐goat');
+    expect((await reader.findRefs('he‐goat'))[0]?.key).toBe('he‐goat');
+  });
+
+  it('gives the headwords near a missing word in the order of the index', async () => {
+    const phrases = Array.from({ length: 2000 }, (_, i) => `hand over ${i}`);
+    const keys = ['handicap', ...phrases, 'handshake'];
+    const reader = new SlobReader();
+    Object.assign(reader, { refCount: keys.length, keyAt: async (i: number) => keys[i] });
+    expect((await reader.headwordsNear('handicax')).includes('handicap')).toBe(true);
+  });
+
   it('decompresses a bin and reads the html blob', async () => {
     const file = await readSlobFile();
     const reader = new SlobReader();
@@ -174,6 +200,14 @@ describe('slobProvider — real eng-nld.slob fixture', () => {
     await provider.lookup('mold', { signal: abort.signal, container });
     expect(readBlob).toHaveBeenCalledTimes(1);
     expect(container.childElementCount).toBe(0);
+  });
+
+  it('gives the headwords near a missing word, without the bundled files', async () => {
+    const provider = createSlobProvider({ dict: realDict, fs: makeRealFs() });
+    expect(await provider.headwordsNear?.('happyness')).toContain('happiness');
+    const first = await provider.headwordsNear?.('aaa');
+    expect(first).toContain('able');
+    expect(first!.filter((word) => word.startsWith('~/'))).toEqual([]);
   });
 
   it('returns empty for missing headwords', async () => {

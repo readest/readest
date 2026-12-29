@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import BookDetailEdit from '@/components/metadata/BookDetailEdit';
+import { BROWSER_UA } from '@/services/send/conversion/httpHeaders';
 import type { Book } from '@/types/book';
 
 const { browserFetch, appService } = vi.hoisted(() => ({
@@ -73,7 +74,8 @@ describe('cover image search in metadata editor', () => {
       expect(onFieldChange).toHaveBeenCalledWith('coverImageFile', '/cache/cover.png'),
     );
     expect(browserFetch).toHaveBeenCalledWith('https://images.example/cover.png', {
-      headers: { Referer: 'https://example.com/book' },
+      // Wikimedia answers 403 to a request without a User-Agent (#10013).
+      headers: { 'user-agent': BROWSER_UA, Referer: 'https://example.com/book' },
     });
     expect(onFieldChange).toHaveBeenCalledWith('coverImageBlobUrl', undefined);
     expect(onFieldChange).toHaveBeenCalledWith('coverImageUrl', 'cached-cover');

@@ -5,6 +5,7 @@ import {
   MdOutlineCloudUpload,
   MdOutlineDelete,
   MdOutlineDownloadForOffline,
+  MdOutlineSync,
   MdOutlineEdit,
   MdMenu,
   MdExpandMore,
@@ -15,6 +16,7 @@ import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
 import { openExternalUrl } from '@/utils/open';
 import { sanitizeHtml } from '@/utils/sanitize';
+import { getTextZoom } from '@/utils/style';
 import { getBookGoodreadsQuery, getGoodreadsSearchUrl } from '@/utils/goodreads';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -98,6 +100,10 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
   const authors = getBookAuthors(book);
   const subjects = getContributorNames(metadata?.subject);
   const visibleSubjects = subjectsExpanded ? subjects : subjects.slice(0, 3);
+  // Android's system font size grows the text but not the dialog, whose three columns
+  // are then too narrow for a word: keep the two that phones have.
+  const largeText = getTextZoom() > 1.2;
+  const gridColumns = largeText ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3';
 
   const renderMetadataChip = (type: MetadataValueType, value: string) => {
     const className = 'badge badge-outline h-auto min-h-6 whitespace-normal px-2 py-1 text-xs';
@@ -163,6 +169,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
   // Export and Share both read the book file off disk; `fileSize` is only
   // non-null when getBookFileSize could actually open the local copy.
   const hasLocalFile = fileSize !== null;
+  const hasUpdate = !!book.downloadedAt && !!book.metadata?.bookOrbitUpdate;
 
   const toggleSeriesCollapse = () => {
     saveSysSettings(envConfig, 'metadataSeriesCollapsed', !settings.metadataSeriesCollapsed);
@@ -182,7 +189,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
 
   return (
     <div className='relative w-full rounded-lg'>
-      <div className='mb-6 me-4 flex h-32 items-start'>
+      <div className='mb-6 me-4 flex min-h-32 items-start'>
         <button
           type='button'
           aria-label={_('View Book Cover')}
@@ -192,7 +199,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
           <BookCover mode='list' book={book} showSpine={skeuomorphicCovers} />
         </button>
         {coverSrc && <BookCoverViewer src={coverSrc} onClose={closeCoverViewer} />}
-        <div className='title-author flex h-32 flex-col justify-between'>
+        <div className='title-author flex min-h-32 flex-col justify-between'>
           <div>
             {/* A title or name takes its own direction, so the ellipsis comes at its end in
                 either UI direction. match-parent keeps it next to the cover, where Blink
@@ -221,8 +228,15 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
               </button>
             )}
             {(book.uploadedAt || isBookOrbitSyncedBook(book)) && onDownload && (
-              <button onClick={onDownload} title={_('Download from Cloud')}>
-                <MdOutlineCloudDownload className='fill-base-content' />
+              <button
+                onClick={onDownload}
+                title={hasUpdate ? _('Update Book') : _('Download from Cloud')}
+              >
+                {hasUpdate ? (
+                  <MdOutlineSync className='fill-base-content' />
+                ) : (
+                  <MdOutlineCloudDownload className='fill-base-content' />
+                )}
               </button>
             )}
             {/* A feed book is fileless — there is nothing to push (#5307). An
@@ -381,7 +395,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
           </button>
           {!settings.metadataOthersCollapsed && (
             <div className='px-4 py-1'>
-              <div className='grid grid-cols-2 gap-4 sm:grid-cols-3'>
+              <div className={clsx('grid gap-4 break-words', gridColumns)}>
                 <div className='overflow-hidden'>
                   <span className='font-bold'>{_('Publisher')}</span>
                   <p className='text-neutral-content text-sm'>
@@ -467,7 +481,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                   and tell apart in-place vs hash-copy imports at a glance.
                 */}
                 {book.filePath && (
-                  <div className='col-span-2 overflow-hidden sm:col-span-3'>
+                  <div className='col-span-full overflow-hidden'>
                     <span className='font-bold'>{_('File Path')}</span>
                     <p className='text-neutral-content text-sm break-all' title={book.filePath}>
                       {book.filePath}
@@ -480,13 +494,13 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                   following cell onto a fresh row and left holes in the
                   two-column layout.
                 */}
-                <div className='col-span-2 overflow-hidden sm:col-span-3'>
+                <div className='col-span-full overflow-hidden'>
                   <span className='font-bold'>
                     {authors.length > 1 ? _('Authors') : _('Author')}
                   </span>
                   {renderMetadataChips('author', authors)}
                 </div>
-                <div className='col-span-2 overflow-hidden sm:col-span-3'>
+                <div className='col-span-full overflow-hidden'>
                   <div className='flex items-center gap-1'>
                     <span className='font-bold'>{_('Subjects')}</span>
                     {subjects.length > 3 && (
@@ -502,7 +516,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                   </div>
                   {renderMetadataChips('subject', visibleSubjects)}
                 </div>
-                <div className='col-span-2 overflow-hidden sm:col-span-3'>
+                <div className='col-span-full overflow-hidden'>
                   <span className='font-bold'>{_('Tags')}</span>
                   {renderMetadataChips('tag', book.tags ?? [])}
                 </div>
@@ -529,8 +543,8 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
           </button>
           {!settings.metadataSeriesCollapsed && (
             <div className='px-4 py-1'>
-              <div className='grid grid-cols-2 gap-4 sm:grid-cols-3'>
-                <div className='overflow-hidden sm:col-span-2'>
+              <div className={clsx('grid gap-4 break-words', gridColumns)}>
+                <div className={clsx('overflow-hidden', !largeText && 'sm:col-span-2')}>
                   <span className='font-bold'>{_('Series')}</span>
                   <p className='text-neutral-content text-sm'>{metadata?.series || _('Unknown')}</p>
                 </div>
@@ -544,7 +558,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
             </div>
           )}
         </div>
-        <BookStatsSection book={book} />
+        <BookStatsSection book={book} gridColumns={gridColumns} />
         <div className='metadata-description'>
           <button
             className={clsx(

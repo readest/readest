@@ -109,8 +109,15 @@ export interface ImportBookOptions {
    * hold other rows than `books` by the time the import is done.
    */
   retired?: Book[];
+  /** Collect obsolete directories for removal after the caller saves the new library rows. */
+  retireAfterSave?: string[];
   /** Notes a new book starts with, such as those of the books it was merged from. */
   booknotes?: BookNote[];
+  /**
+   * The row in `books` this file is a newer version of, whatever its own title and
+   * identifiers say. The book keeps its details and its reading status.
+   */
+  replaces?: Book;
 }
 
 export interface Book {
@@ -465,6 +472,8 @@ export interface ViewConfig {
   showPaginationButtons: boolean;
   stablePageNumbers: boolean;
   progressStyle: 'percentage' | 'fraction' | 'reference';
+  /** With the app in Chinese, a vertical book's footer writes its numbers as 一二三. */
+  chineseNumerals: boolean;
   referencePageCount: number;
 
   // Styling for the header (section title) and footer (progress readout,
@@ -849,6 +858,12 @@ export interface BookConfig {
    * `at` is 0 until that page is saved.
    */
   positionTime?: { location: string; at: number; isFirst?: true };
+  /**
+   * The versions of the book this one replaced on import. A reader that had one
+   * open in another window or tab still saves to its folder, so loading this
+   * config looks there too. Device-local like widePages.
+   */
+  replacedHashes?: string[];
 
   lastSyncedAtConfig?: number;
   lastSyncedAtNotes?: number;

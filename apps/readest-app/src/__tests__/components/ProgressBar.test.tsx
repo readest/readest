@@ -31,7 +31,7 @@ let currentBookData: {
     }[];
   };
 } | null;
-let currentRenderer: { page: number; pages: number; atEnd?: boolean };
+let currentRenderer: { page: number; pages: number; atLastPage?: boolean };
 let currentSectionFractions: number[] = [];
 let currentTocHrefIndex: Record<string, number> = {};
 
@@ -330,7 +330,7 @@ describe('ProgressBar — calibrated page pair', () => {
     recordChapterScreens('book-1', 0, 2);
     recordChapterScreens('book-1', 1, 2);
     recordChapterScreens('book-1', 2, 1);
-    currentRenderer = { page: 1, pages: 2, atEnd: true };
+    currentRenderer = { page: 1, pages: 2, atLastPage: true };
 
     const { container } = renderProgressBar();
 
@@ -522,6 +522,29 @@ describe('ProgressBar — localized numerals', () => {
     const label = container.querySelector('.progressinfo')?.getAttribute('aria-label') ?? '';
     expect(label).toMatch(/[〇一二三四五六七八九十百]+m left in book/);
     expect(label).not.toMatch(/\d+m left/);
+  });
+
+  // #10012
+  it.each([
+    [true, '二 · 五', '一m and 三 pages left in chapter'],
+    [false, '2 · 5', '1m and 3 pages left in chapter'],
+  ])('with Chinese Numerals %s, reads %s', (chineseNumerals, page, left) => {
+    localStorage.setItem('i18nextLng', 'zh-CN');
+    currentViewSettings = {
+      ...baseSettings,
+      vertical: true,
+      showRemainingTime: true,
+      showRemainingPages: true,
+      chineseNumerals,
+    } as ViewSettings;
+    currentProgress = { ...makeProgress(2, 5), pageinfo: { current: 1, total: 5 } } as BookProgress;
+    currentRenderer = { page: 1, pages: 4 };
+
+    const { container } = renderProgressBar();
+
+    const label = container.querySelector('.progressinfo')?.getAttribute('aria-label') ?? '';
+    expect(label.split(', ')).toEqual(expect.arrayContaining([left]));
+    expect(container.textContent).toContain(page);
   });
 });
 

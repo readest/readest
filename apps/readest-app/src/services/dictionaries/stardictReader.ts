@@ -54,7 +54,7 @@
  *                     + LRU chunk cache (≤ ~1 MB after warmup).
  */
 import { LRU, loadDictBody, type DictBody } from './dictZip';
-import { findMatches, uniqueArticles } from './findMatches';
+import { findMatches, keysAround, uniqueArticles } from './findMatches';
 
 export interface StarDictEntry {
   word: string;
@@ -63,6 +63,32 @@ export interface StarDictEntry {
 }
 
 const decoder = new TextDecoder('utf-8');
+const encoder = new TextEncoder();
+
+/** The order of the format, `stardict_strcmp`: A to Z without case, then UTF-8 bytes. */
+const compareEntries = (a: string, b: string): number => {
+  const [x, y] = [a, b].map((word) =>
+    encoder.encode(word.replace(/[A-Z]/g, (letter) => letter.toLowerCase())),
+  );
+  const i = x!.findIndex((byte, at) => byte !== y![at]);
+  return i < 0 ? x!.length - y!.length : x![i]! - (y![i] ?? -1);
+};
+
+/** Some tools sort without the case of any letter instead, so both orders are searched. */
+const findEntries = async (
+  word: string,
+  count: number,
+  keyAt: (i: number) => Promise<string>,
+): Promise<number[]> => {
+  const found = new Set([
+    ...(await findMatches(word, count, keyAt, compareEntries)),
+    ...(await findMatches(word, count, keyAt)),
+  ]);
+  const exact: number[] = [];
+  const others: number[] = [];
+  for (const i of found) ((await keyAt(i)) === word ? exact : others).push(i);
+  return [...exact, ...others];
+};
 
 /** Parse the key=value `.ifo` text into a record. */
 export function parseIfo(text: string): Record<string, string> {
@@ -306,8 +332,16 @@ export class StarDictReader {
    * entry's worth of bytes (~16) from the .idx Blob.
    */
   async lookup(word: string): Promise<StarDictEntry[]> {
-    const wordAt = async (i: number) => (await this.decodeIdxEntry(i)).word;
-    return this.decodeIdxEntries(await findMatches(word, this.idxCount, wordAt));
+    return this.decodeIdxEntries(await findEntries(word, this.idxCount, this.wordAt));
+  }
+
+  private wordAt = async (i: number) => (await this.decodeIdxEntry(i)).word;
+
+  async headwordsNear(word: string): Promise<string[]> {
+    const own = await keysAround(word, this.idxCount, this.wordAt, compareEntries);
+    if (own.includes(word)) return own;
+    const withoutCase = await keysAround(word, this.idxCount, this.wordAt);
+    return withoutCase.includes(word) ? withoutCase : [...own, ...withoutCase];
   }
 
   private async ensureSynBuilt(): Promise<void> {
@@ -356,7 +390,7 @@ export class StarDictReader {
     await this.ensureSynBuilt();
     const synAt = async (i: number) => (await this.decodeSynEntry(i)).syn;
     const targets: number[] = [];
-    for (const i of await findMatches(word, this.synCount, synAt)) {
+    for (const i of await findEntries(word, this.synCount, synAt)) {
       targets.push((await this.decodeSynEntry(i)).idxIndex);
     }
     return this.decodeIdxEntries(targets);

@@ -1,3 +1,4 @@
+import { DEFAULT_STATS_TRACKING_CONFIG, type PageStatEvent } from '@/types/statistics';
 import type { ReadingSpeed, ReadingSpeedSample } from '@/types/statistics';
 
 /** Minimum reading in a day for it to count toward a streak. */
@@ -168,3 +169,78 @@ export const getReadingBars = (
   }
   return bars;
 };
+
+/** A page glanced at would read as thousands of pages per hour. */
+const MIN_PACE_SECONDS = 60;
+
+/** One book's visits in time order. Keep only the totals once the page has loaded. */
+export const getReadingCard = (events: PageStatEvent[]) => {
+  const limit = Date.now() / 1000;
+  let last: PageStatEvent | undefined;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+    if (event.duration > 0 && event.startTime < limit) {
+      last = event;
+      break;
+    }
+  }
+  if (!last) return null;
+  const date = new Date(last.startTime * 1000);
+  const monday = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate() - ((date.getDay() + 6) % 7),
+  );
+  const days = Array.from({ length: 7 }, (_, i) => ({ date: addDays(monday, i), seconds: 0 }));
+  const week = new Set<number>();
+  const session = new Set<number>();
+  let seconds = 0;
+  let sessionSeconds = 0;
+  let weekPace = true,
+    sessionPace = true;
+  let latest = last;
+  let weekEnd = 0;
+  let end = 0;
+  for (const event of events) {
+    if (event.startTime > last.startTime) break;
+    if (event.duration <= 0) continue;
+    if (event.startTime - end > DEFAULT_STATS_TRACKING_CONFIG.idleTimeoutSeconds) {
+      session.clear();
+      sessionSeconds = 0;
+      sessionPace = true;
+    }
+    const elapsed = Math.max(0, event.startTime + event.duration - Math.max(end, event.startTime));
+    if (event.startTime + event.duration >= end) {
+      latest = event;
+      end = event.startTime + event.duration;
+    }
+    const singlePage = event.duration <= DEFAULT_STATS_TRACKING_CONFIG.maxEventSeconds;
+    sessionPace &&= singlePage;
+    session.add(event.page);
+    sessionSeconds += elapsed;
+    if (event.startTime < monday.getTime() / 1000) continue;
+    week.add(event.page);
+    weekPace &&= singlePage;
+    const weekElapsed = Math.max(
+      0,
+      event.startTime + event.duration - Math.max(weekEnd, event.startTime),
+    );
+    weekEnd = Math.max(weekEnd, event.startTime + event.duration);
+    seconds += weekElapsed;
+    days[(new Date(event.startTime * 1000).getDay() + 6) % 7]!.seconds += weekElapsed;
+  }
+  return {
+    date,
+    days,
+    session: {
+      seconds: sessionSeconds,
+      pages: session.size,
+      showPace: sessionPace && sessionSeconds >= MIN_PACE_SECONDS,
+    },
+    week: { seconds, pages: week.size, showPace: weekPace && seconds >= MIN_PACE_SECONDS },
+    progress:
+      latest.totalPages > 0 ? Math.min(1, Math.max(0, latest.page / latest.totalPages)) : null,
+  };
+};
+
+export type ReadingCard = NonNullable<ReturnType<typeof getReadingCard>>;

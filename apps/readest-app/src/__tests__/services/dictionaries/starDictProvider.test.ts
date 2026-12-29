@@ -62,18 +62,28 @@ function buildDictAndIndex(entries: Entry[]) {
   return { dict: concatU8(dictParts), indexEntries };
 }
 
+type Order = (a: string, b: string) => number;
+
+const withoutCase: Order = (a, b) => {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+
+/** The order of the format, `stardict_strcmp`: only A to Z are sorted without case. */
+const stardictOrder: Order = (a, b) => {
+  const fold = (word: string) => word.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+  return Buffer.compare(Buffer.from(fold(a)), Buffer.from(fold(b)));
+};
+
 /** Build a `.idx` blob (word\0 offset_be size_be ...). */
-function buildIdx(indexEntries: { word: string; offset: number; size: number }[]) {
+function buildIdx(
+  indexEntries: { word: string; offset: number; size: number }[],
+  order: Order = withoutCase,
+) {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [];
   // .idx must be sorted by word for the binary search in dict.js.
-  const sorted = [...indexEntries].sort((a, b) =>
-    a.word.toLowerCase() < b.word.toLowerCase()
-      ? -1
-      : a.word.toLowerCase() > b.word.toLowerCase()
-        ? 1
-        : 0,
-  );
+  const sorted = [...indexEntries].sort((a, b) => order(a.word, b.word));
   for (const e of sorted) {
     parts.push(enc.encode(e.word));
     const tail = new Uint8Array(1 + 8); // null terminator + offset + size
@@ -85,16 +95,10 @@ function buildIdx(indexEntries: { word: string; offset: number; size: number }[]
 }
 
 /** Build a `.syn` blob (synonym\0 idx_be ...) where idx_be points into `.idx`. */
-function buildSyn(synonyms: { word: string; idxIndex: number }[]) {
+function buildSyn(synonyms: { word: string; idxIndex: number }[], order: Order = withoutCase) {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [];
-  const sorted = [...synonyms].sort((a, b) =>
-    a.word.toLowerCase() < b.word.toLowerCase()
-      ? -1
-      : a.word.toLowerCase() > b.word.toLowerCase()
-        ? 1
-        : 0,
-  );
+  const sorted = [...synonyms].sort((a, b) => order(a.word, b.word));
   for (const s of sorted) {
     parts.push(enc.encode(s.word));
     const tail = new Uint8Array(1 + 4);
@@ -110,7 +114,11 @@ function buildDictDz(dict: Uint8Array): Uint8Array {
 }
 
 /** Build a full StarDict bundle for the given entries. */
-function buildBundle(entries: Entry[], synonyms: { word: string; idxIndex: number }[] = []) {
+function buildBundle(
+  entries: Entry[],
+  synonyms: { word: string; idxIndex: number }[] = [],
+  order?: Order,
+) {
   const ifo = new TextEncoder().encode(
     [
       "StarDict's dict ifo file",
@@ -123,10 +131,27 @@ function buildBundle(entries: Entry[], synonyms: { word: string; idxIndex: numbe
     ].join('\n'),
   );
   const { dict, indexEntries } = buildDictAndIndex(entries);
-  const idx = buildIdx(indexEntries);
+  const idx = buildIdx(indexEntries, order);
   const dictDz = buildDictDz(dict);
-  const syn = synonyms.length ? buildSyn(synonyms) : undefined;
+  const syn = synonyms.length ? buildSyn(synonyms, order) : undefined;
   return { ifo, idx, dictDz, syn };
+}
+
+/** Opens a bundle of `words`, each with a synonym that ends in "s". */
+async function openWords(words: string[], order: Order) {
+  const { ifo, idx, dictDz, syn } = buildBundle(
+    words.map((word) => ({ word, text: word })),
+    words.map((word) => ({ word: `${word}s`, idxIndex: 0 })),
+    order,
+  );
+  const reader = new StarDictReader();
+  await reader.load({
+    ifo: new Blob([ifo as BlobPart]),
+    idx: new Blob([idx as BlobPart]),
+    dict: new Blob([dictDz as BlobPart]),
+    syn: new Blob([syn as BlobPart]),
+  });
+  return reader;
 }
 
 // ---------------------------------------------------------------------------
@@ -176,6 +201,50 @@ describe('starDictProvider', () => {
       buf.set(bytes);
       return new File([buf], base);
     },
+  });
+
+  it.each([
+    ['its own order', stardictOrder],
+    ['an order without the case of any letter', withoutCase],
+  ])('finds every word of an index in %s', async (_name, order) => {
+    const words = ['Zebra', 'Äpfel', 'Öl', 'Übel', 'Übung', 'ähnlich', 'öffnen', 'übel', 'bär'];
+    const reader = await openWords(words, order);
+    const missed: string[] = [];
+    for (const word of words) {
+      if ((await reader.lookup(word))[0]?.word !== word) missed.push(word);
+      if (!(await reader.resolveSynonym(`${word}s`)).length) missed.push(`${word}s`);
+    }
+    expect(missed).toEqual([]);
+  });
+
+  it.each([
+    ['its own order', stardictOrder],
+    ['an order without the case of any letter', withoutCase],
+  ])('gives the headwords near a missing word of an index in %s', async (_name, order) => {
+    const many = Array.from({ length: 2000 }, (_, i) => `Übung ${i}`);
+    const reader = await openWords(['ähnlich', ...many], order);
+    expect((await reader.headwordsNear('ähnlick')).includes('ähnlich')).toBe(true);
+  });
+
+  it.each([
+    ['its own order', stardictOrder],
+    ['an order without the case of any letter', withoutCase],
+  ])('gives the headwords around a word as they follow in %s', async (_name, order) => {
+    const words = ['Zebra', 'Äpfel', 'Öl', 'Übel', 'Übung', 'ähnlich', 'öffnen', 'übel', 'bär'];
+    const reader = await openWords(words, order);
+    const sorted = [...words].sort(order);
+    for (const word of words) expect(await reader.headwordsNear(word)).toEqual(sorted);
+  });
+
+  it('starts with the exact spelling, where the index has every case together', async () => {
+    const reader = await openWords(['ÜBEL', 'übel', 'Übel'], withoutCase);
+    const words = (await reader.lookup('Übel')).map(({ word }) => word);
+    expect(words).toEqual(['Übel', 'ÜBEL', 'übel']);
+  });
+
+  it('finds a rare character, which the format sorts after the full-width ones', async () => {
+    const reader = await openWords(['丈', 'Ａ', '𠮷'], stardictOrder);
+    expect((await reader.lookup('𠮷')).map(({ word }) => word)).toEqual(['𠮷']);
   });
 
   it('initializes lazily and looks up a headword', async () => {
@@ -406,6 +475,12 @@ describe('starDictProvider — real cmudict fixture', () => {
       if (base === DICT_FIXTURE_NAME) return readDictFile();
       throw new Error(`Unknown fixture file: ${base}`);
     },
+  });
+
+  it('gives the headwords near a missing word', async () => {
+    const provider = createStarDictProvider({ dict: realDict, fs: makeRealFs() });
+    const near = await provider.headwordsNear?.('dispersively');
+    expect(near).toEqual(expect.arrayContaining(['disperse', 'dispersion']));
   });
 
   it('looks up a real headword and renders the definition', async () => {

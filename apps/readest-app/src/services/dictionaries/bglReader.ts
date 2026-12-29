@@ -46,6 +46,7 @@
  * (0x28), transcriptions (0x50/0x60), and a few opaque fields we skip.
  */
 import { gunzipSync } from 'fflate';
+import { cmpAsciiCI } from './findMatches';
 
 export interface BglMetadata {
   title?: string;
@@ -421,6 +422,7 @@ export class BglReader {
   /** Decompressed block stream; definition spans point into it. */
   private data: Uint8Array = new Uint8Array(0);
   private entries: EntrySpan[] = [];
+  private sortedHeadwords?: string[];
   /** Lowercased headword/alternate → indices into `entries`. */
   private index = new Map<string, number[]>();
 
@@ -504,6 +506,19 @@ export class BglReader {
         definition: this.processDefi(this.data.subarray(span.defiStart, span.defiEnd)),
       };
     });
+  }
+
+  /** The headwords that start like `word`, and the one on each side of them. */
+  headwordsNear(word: string): string[] {
+    // The entries of the file aren't sorted.
+    this.sortedHeadwords ??= this.entries.map(({ headword }) => headword).sort(cmpAsciiCI);
+    const initial = word.charAt(0).toLowerCase();
+    const startsAlike = (headword: string) => headword.charAt(0).toLowerCase() === initial;
+    const first = this.sortedHeadwords.findIndex(startsAlike);
+    if (first < 0) return [];
+    let end = first;
+    while (startsAlike(this.sortedHeadwords[end] ?? '')) end++;
+    return this.sortedHeadwords.slice(Math.max(0, first - 1), end + 1);
   }
 
   private resolveMetadata(rawInfo: Map<number, Uint8Array>, defaultCharset: string): void {

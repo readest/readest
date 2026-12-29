@@ -14,6 +14,7 @@ import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { withOriginSuppressed } from '@/app/opds/utils/opdsReq';
 import { isTauriAppPlatform } from '@/services/environment';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { runWithConcurrency } from '@/utils/concurrency';
 import { tlsFetch } from '@/utils/tls';
 import { isUnauthorizedDownload, tauriDownload, type ProgressHandler } from '@/utils/transfer';
 import type { BookOrbitSettings } from '@/types/settings';
@@ -83,6 +84,7 @@ export interface BookOrbitBookCard {
   tags?: string[];
   readingProgress?: number | null;
   readStatus?: BookOrbitUserBookStatus | null;
+  hasCover?: boolean;
 }
 
 export interface BookOrbitBooksPage {
@@ -93,6 +95,7 @@ export interface BookOrbitBooksPage {
 }
 
 const MAX_LIBRARY_PAGES = 500;
+const HASH_CONCURRENCY = 6;
 
 /**
  * The server this client talks to. Deliberately the settings row the KOReader
@@ -128,7 +131,7 @@ export class BookOrbitAuthError extends Error {
 type TokenPatch = { accessToken: string };
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   headers?: Record<string, string>;
   body?: string;
   signal?: AbortSignal;
@@ -279,6 +282,12 @@ export class BookOrbitClient {
     this.#onTokensUpdated({ accessToken });
   }
 
+  /** Throws when the credentials are refused. False when the answer isn't BookOrbit's. */
+  async checkAuth(): Promise<boolean> {
+    const user = await this.#request<{ username?: string } | null>('/api/v1/auth/me');
+    return !!user?.username;
+  }
+
   async getManifest(bookId: number): Promise<BookOrbitManifest> {
     const manifest = await this.#request<unknown>(`/api/v1/audiobooks/${bookId}/manifest`);
     if (!isSupportedManifest(manifest)) {
@@ -381,6 +390,33 @@ export class BookOrbitClient {
     }
 
     return Array.from(byId.values());
+  }
+
+  setReadStatus(bookId: number, status: BookOrbitReadStatus): Promise<BookOrbitUserBookStatus> {
+    return this.#request<BookOrbitUserBookStatus>(`/api/v1/books/${bookId}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  /**
+   * File id -> the file's partial MD5, for the files of these books. The
+   * listing leaves the hash out and only BookOrbit 3 has it here, so prefer
+   * the KOReader catalog, which reads them all at once, when its login is set.
+   */
+  async getFileHashes(bookIds: number[]): Promise<Map<number, string>> {
+    const hashes = new Map<number, string>();
+    const outcomes = await runWithConcurrency(bookIds, HASH_CONCURRENCY, (id) =>
+      this.#request<{ files?: BookOrbitBookFileRef[] }>(`/api/v1/books/${id}`),
+    );
+    for (const outcome of outcomes) {
+      if ('error' in outcome) throw outcome.error;
+      for (const { id, fileHash } of outcome.result.files ?? []) {
+        if (fileHash) hashes.set(id, fileHash);
+      }
+    }
+    return hashes;
   }
 
   fetchCover(bookId: number): Promise<Response> {

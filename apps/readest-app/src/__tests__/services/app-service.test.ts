@@ -592,8 +592,9 @@ describe('BaseAppService', () => {
       });
     });
 
-    test('evicts lookup state and removes derived plugin indexes before deleting the source', async () => {
-      const removeDictionary = vi.fn().mockResolvedValue(undefined);
+    test('deletes the source of a plugin dictionary before its index, which waits for a build (#10007)', async () => {
+      let buildEnded!: () => void;
+      const removeDictionary = vi.fn(() => new Promise<void>((resolve) => (buildEnded = resolve)));
       vi.mocked(getDictionaryPluginControlStore).mockResolvedValue({
         removeDictionary,
       } as unknown as Awaited<ReturnType<typeof getDictionaryPluginControlStore>>);
@@ -606,11 +607,26 @@ describe('BaseAppService', () => {
         addedAt: 1,
       } as ImportedDictionary;
 
-      await service.deleteDictionary(dict);
-
+      let sourceDeleted!: () => void;
+      vi.mocked(DictSvc.deleteDictionary).mockReturnValueOnce(
+        new Promise((resolve) => (sourceDeleted = resolve)),
+      );
+      const deleting = service.deleteDictionary(dict);
+      await vi.waitFor(() => expect(DictSvc.deleteDictionary).toHaveBeenCalledWith(mockFs, dict));
       expect(evictProvider).toHaveBeenCalledWith(dict.id);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(removeDictionary).not.toHaveBeenCalled();
+
+      sourceDeleted();
+      await vi.waitFor(() => expect(removeDictionary).toHaveBeenCalledWith(dict.id));
+      buildEnded();
+      await deleting;
+
+      // The index goes even when the source can't be deleted.
+      removeDictionary.mockClear().mockResolvedValue(undefined);
+      vi.mocked(DictSvc.deleteDictionary).mockRejectedValueOnce(new Error('The file is in use'));
+      await expect(service.deleteDictionary(dict)).rejects.toThrow('The file is in use');
       expect(removeDictionary).toHaveBeenCalledWith(dict.id);
-      expect(DictSvc.deleteDictionary).toHaveBeenCalledWith(mockFs, dict);
     });
   });
 
@@ -720,6 +736,30 @@ describe('BaseAppService', () => {
     test('loadLibraryBooks delegates', async () => {
       const result = await service.loadLibraryBooks();
       expect(result).toEqual([{ title: 'Book1' }]);
+    });
+
+    test('a slow library save cannot overwrite a later addition', async () => {
+      const { saveLibraryBooks } = await vi.importActual<typeof LibrarySvc>(
+        '@/services/libraryService',
+      );
+      vi.mocked(LibrarySvc.saveLibraryBooks)
+        .mockImplementationOnce(saveLibraryBooks)
+        .mockImplementationOnce(saveLibraryBooks);
+      const disk = new Map<string, string>();
+      mockFs.readFile = async (path) => disk.get(path) ?? '[]';
+      mockFs.writeFile = async (path, _, contents) => {
+        if (contents === '[]') await new Promise<void>((resolve) => setImmediate(resolve));
+        disk.set(path, String(contents));
+      };
+      const alice = {
+        hash: 'c3fb0267501e739bcaba03de24d1d974',
+        title: "Alice's Adventures in Wonderland",
+      } as Parameters<TestAppService['deleteBook']>[0];
+
+      await Promise.all([service.saveLibraryBooks([]), service.saveLibraryBooks([alice])]);
+
+      expect(disk.get('library.json')).toBe(JSON.stringify([alice]));
+      expect(disk.get('library.json.bak')).toBe(disk.get('library.json'));
     });
   });
 

@@ -282,6 +282,8 @@ export const DEFAULT_SYSTEM_SETTINGS: Partial<SystemSettings> = {
   autoCheckUpdates: true,
   updateChannel: 'stable',
   screenWakeLock: false,
+  ttsScreenWakeLock: false,
+  openLinksInApp: false,
   autohideCursor: true,
   screenBrightness: -1, // -1~100, -1 for system default
   autoScreenBrightness: true,
@@ -591,6 +593,7 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
   showPaginationButtons: false,
   stablePageNumbers: true,
   progressStyle: 'fraction',
+  chineseNumerals: true,
   referencePageCount: 0,
 
   headerFooterFontSize: 12,

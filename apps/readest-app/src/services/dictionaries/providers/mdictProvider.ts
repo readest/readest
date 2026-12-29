@@ -42,6 +42,13 @@ interface MDXInstance {
   meta: MDXMeta;
   header: MDXHeader;
   lookupAll(word: string): MDXLookupResult[] | Promise<MDXLookupResult[]>;
+  /** The blocks the sorted headwords are stored in, over a thousand in each. */
+  keyInfoList: { firstKey: string; keyBlockInfoIndex: number }[];
+  lookupPartialKeyBlockListByKeyInfoId(
+    index: number,
+  ): { keyText: string }[] | Promise<{ keyText: string }[]>;
+  /** A headword as the file sorts it: without case, spaces and punctuation. */
+  strip(key: string): string;
 }
 
 interface MDDInstance {
@@ -826,6 +833,20 @@ export const createMdictProvider = ({
           message: (err as Error).message,
         };
       }
+    },
+    async headwordsNear(word) {
+      await initOnce();
+      const { keyInfoList } = mdx!;
+      const key = mdx!.strip(word);
+      const after = keyInfoList.findIndex(({ firstKey }) => mdx!.strip(firstKey) > key);
+      const index = (after < 0 ? keyInfoList.length : after) - 1;
+      // The word can belong at the edge of its block, so read the ones around it too.
+      const blocks = await Promise.all(
+        keyInfoList
+          .slice(Math.max(0, index - 1), index + 2)
+          .map((block) => mdx!.lookupPartialKeyBlockListByKeyInfoId(block.keyBlockInfoIndex)),
+      );
+      return blocks.flat().map(({ keyText }) => keyText);
     },
     dispose() {
       for (const url of trackedUrls) {

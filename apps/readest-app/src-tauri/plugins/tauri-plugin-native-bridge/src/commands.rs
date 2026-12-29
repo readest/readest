@@ -547,8 +547,8 @@ pub(crate) async fn paper_curl<R: Runtime>(
 
 /// Freeze the on-screen pixels of a webview region behind a native layer
 /// that `capture_webview_region` does not see, for the two-column page curl
-/// (#6106) and a backward turn's previous page. Android, iOS and macOS;
-/// other platforms reject.
+/// (#6106) and a backward turn's previous page. Rejects where
+/// `capture_webview_region` does.
 #[command]
 pub(crate) async fn cover_webview_region<R: Runtime>(
     app: AppHandle<R>,

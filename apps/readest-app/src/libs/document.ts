@@ -1,5 +1,5 @@
 import { imageBlob } from '@/utils/image';
-import { BookFormat } from '@/types/book';
+import { BookFormat, ReadingStatus } from '@/types/book';
 import { Collection, Contributor, Identifier, LanguageMap } from '@/utils/book';
 import { configureZip } from '@/utils/zip';
 import { getOSPlatform } from '@/utils/misc';
@@ -125,6 +125,20 @@ export type BookMetadata = {
   bookOrbitSource?: string;
   bookOrbitFileHash?: string;
   bookOrbitHasAudiobook?: boolean;
+  /**
+   * What the last BookOrbit library sync saw, to tell which side changed since.
+   * `status` is null when the server had none, and `statusAt` is the book's own
+   * `readingStatusUpdatedAt` at that time. `size` is the listed file's, in bytes: the
+   * listing has no hash, so another size is how a rewritten file shows (#9996).
+   */
+  bookOrbitSeen?: {
+    status?: ReadingStatus | null;
+    statusAt?: number;
+    progress?: number;
+    size?: number;
+  };
+  /** The server has a newer file than this entry's; `bookOrbitFileHash` is the newer one's. */
+  bookOrbitUpdate?: boolean;
   // What the OPDS catalog said about the book when it was downloaded. Its
   // values are merged into the fields above; Refresh Metadata reads the file
   // again and merges these over it.

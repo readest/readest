@@ -31,6 +31,8 @@ vi.mock('@/services/grimmory/GrimmorySyncStore', () => ({
   }),
 }));
 
+import { DEFAULT_GRIMMORY_SETTINGS } from '@/services/constants';
+import type { SystemSettings } from '@/types/settings';
 import { GrimmoryRequestError } from '@/services/grimmory/GrimmoryClient';
 import { grimmoryProgressProvider } from '@/app/reader/hooks/grimmoryProgressProvider';
 
@@ -74,5 +76,21 @@ describe('grimmoryProgressProvider', () => {
     mocks.getBook.mockRejectedValueOnce(new GrimmoryRequestError(503, 'down'));
     expect(await client.getProgress(book)).toBeNull();
     expect(mocks.deleteBook).not.toHaveBeenCalled();
+  });
+
+  test('syncs with the account signed in to with OIDC, whatever password was synced here', () => {
+    const grimmory = {
+      ...DEFAULT_GRIMMORY_SETTINGS,
+      enabled: true,
+      serverUrl: 'https://old.example',
+      username: 'local',
+      password: 'secret',
+      oidc: { serverUrl: 'https://grimmory.example', username: 'reader' },
+    };
+    expect(grimmoryProgressProvider.selectConfig({ grimmory } as SystemSettings)).toMatchObject({
+      serverUrl: 'https://grimmory.example',
+      username: 'reader',
+      password: '',
+    });
   });
 });

@@ -105,7 +105,7 @@ it('gives every clickable chip a 32px hit area that stays off its neighbors', ()
   renderDetails(AUTHORS);
 
   const chipsIn = (label: string, names: string[]) => {
-    const section = screen.getByText(label).closest('.col-span-2') as HTMLElement;
+    const section = screen.getByText(label).closest('.col-span-full') as HTMLElement;
     return names.map((name) => within(section).getByRole('button', { name }));
   };
   const chips = [

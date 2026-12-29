@@ -12,6 +12,7 @@ import {
   type DecryptRowHooks,
 } from './replicaCryptoMiddleware';
 import { ensurePassphraseUnlocked, rememberVerificationSample } from './passphraseGate';
+import { dropSecretsOfOtherAddress, secretsOriginOf } from './secretsAddress';
 import { isCredentialsSyncEnabled } from './syncCategories';
 import { cryptoSession } from '@/libs/crypto/session';
 
@@ -141,8 +142,8 @@ const applyRow = async <T extends ReplicaLocalRecord>(
   // plaintext. The prompt-decision heuristic compares the row's
   // incoming ciphers against the local record's last-seen-cipher
   // fingerprint:
-  //   * fingerprint matches → we already have the plaintext for this
-  //     exact ciphertext; skip the prompt + decrypt entirely
+  //   * fingerprint matches → we already had the plaintext for this
+  //     exact ciphertext; skip the prompt, and keep the local value
   //   * fingerprint differs (or local has no fingerprint yet) AND
   //     session is locked → prompt the gate so we can decrypt the new
   //     value (covers fresh device + password rotation on Device A)
@@ -150,6 +151,13 @@ const applyRow = async <T extends ReplicaLocalRecord>(
   // Cancel / failure leaves the field absent; the store's applyRemote
   // merge preserves any local plaintext copy.
   const encryptedFields = deps.adapter.encryptedFields;
+  const localLastSeen = local?.lastSeenCipher && { ...local.lastSeenCipher };
+  if (encryptedFields && deps.adapter.secretsAddress) {
+    const { secretsAddress } = deps.adapter;
+    const dropped = dropSecretsOfOtherAddress(row.fields_jsonb, encryptedFields, secretsAddress);
+    // The store drops its copy too, so ask again if the address comes back.
+    for (const field of dropped) delete localLastSeen?.[field];
+  }
   // Credentials meta-toggle (default OFF): when the user hasn't opted
   // in, every cipher payload in this row's encrypted slots gets stripped
   // before we even capture the cipher fingerprint. The decrypt loop
@@ -163,7 +171,6 @@ const applyRow = async <T extends ReplicaLocalRecord>(
     }
   }
   const beforeDecrypt = captureCipherTexts(row.fields_jsonb, encryptedFields);
-  const localLastSeen = local?.lastSeenCipher;
 
   // Hand the gate a cipher envelope from this row so an entered passphrase
   // can be verified before it's accepted — and so the Settings → Enter
@@ -191,6 +198,21 @@ const applyRow = async <T extends ReplicaLocalRecord>(
   const decryptResult = await decryptRowFields(row.fields_jsonb, encryptedFields, undefined, hooks);
   if (decryptResult.saltNotFound.length > 0 && deps.onSaltNotFound) {
     deps.onSaltNotFound(decryptResult.saltNotFound);
+  }
+
+  // A cipher seen before brings nothing new, and the local value may be newer:
+  // one changed while the session was locked was never pushed. It is still
+  // decrypted above, to notice an orphan or a wrong passphrase.
+  // A value for another address than the row's isn't kept by the store either.
+  const localFields = local ? deps.adapter.pack(local) : {};
+  const address = deps.adapter.secretsAddress;
+  const isSameAddress =
+    !address ||
+    secretsOriginOf(localFields[address]) === secretsOriginOf(row.fields_jsonb[address]?.v);
+  for (const [field, cipherText] of Object.entries(beforeDecrypt)) {
+    if (isSameAddress && localFields[field] && localLastSeen?.[field] === cipherText) {
+      delete row.fields_jsonb[field];
+    }
   }
 
   // Build the lastSeenCipher fingerprint to attach to the unpacked

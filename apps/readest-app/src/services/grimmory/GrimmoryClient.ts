@@ -1,11 +1,22 @@
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { withOriginSuppressed } from '@/app/opds/utils/opdsReq';
+import i18n from '@/i18n/i18n';
 import type { GrimmorySettings } from '@/types/settings';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
+import { eventDispatcher } from '@/utils/event';
 import { stubTranslation as _ } from '@/utils/misc';
 import { isLanAddress } from '@/utils/network';
-import { allowsSelfSignedCert, tlsFetch } from '@/utils/tls';
+import { allowsSelfSignedCert, allowsSelfSignedCertAt, tlsFetch } from '@/utils/tls';
 import { getAPIBaseUrl, isTauriAppPlatform } from '../environment';
+import {
+  authorizeWithProvider,
+  discoverAuthEndpoint,
+  loadGrimmorySession,
+  replaceGrimmorySession,
+  saveGrimmorySession,
+  withGrimmorySessionLock,
+  type GrimmorySession,
+} from './grimmoryOidc';
 import type {
   GrimmoryAnnotation,
   GrimmoryAnnotationCreate,
@@ -21,15 +32,26 @@ import type {
   GrimmoryBookType,
   GrimmoryProgressUpdate,
   GrimmoryProxyPayload,
+  GrimmoryPublicSettings,
   GrimmoryReadStatus,
   GrimmoryReadingSession,
   GrimmorySessionPage,
+  GrimmoryTokens,
 } from './types';
 
+/** With a blank password, the account is the one signed in to with OIDC. */
 export type GrimmoryConnection = Pick<
   GrimmorySettings,
   'serverUrl' | 'username' | 'password' | 'customHeaders' | 'allowSelfSignedCert'
 >;
+
+/** The account this device syncs with, or null when it isn't signed in. */
+export const grimmoryConnection = (grimmory: GrimmorySettings): GrimmoryConnection | null => {
+  const { oidc, customHeaders, allowSelfSignedCert } = grimmory;
+  const { serverUrl, username, password } = oidc ? { ...oidc, password: '' } : grimmory;
+  if (!oidc && !(serverUrl && username && password)) return null;
+  return { serverUrl, username, password, customHeaders, allowSelfSignedCert };
+};
 
 export class GrimmoryRequestError extends Error {
   status: number;
@@ -69,9 +91,20 @@ const errorMessage = async (response: Response): Promise<string> => {
   return `Grimmory request failed with status ${response.status}`;
 };
 
+const toSession = (
+  account: string,
+  { accessToken, refreshToken, expires }: GrimmoryTokens,
+): GrimmorySession => ({
+  account,
+  accessToken,
+  refreshToken,
+  expiresAt: Date.now() + expires * 1000,
+});
+
 /**
  * Client for a Grimmory server's REST API. Signs in with the account's
- * username and password and sends the bearer token; a 401 signs in again once.
+ * username and password, or takes up its OIDC session, and sends the bearer
+ * token; a 401 signs in again once.
  */
 export class GrimmoryClient {
   private config: GrimmoryConnection;
@@ -120,10 +153,16 @@ export class GrimmoryClient {
     });
   }
 
-  private async login(): Promise<string> {
+  /** `refused` is the access token the server no longer takes, if that is why. */
+  private async login(refused?: string): Promise<string> {
     const inFlight = logins.get(this.accountKey);
     if (inFlight) return inFlight;
     const login = (async () => {
+      if (!this.config.password) {
+        const token = await withGrimmorySessionLock(() => this.resumeSession(refused));
+        tokens.set(this.accountKey, token);
+        return token;
+      }
       const response = await this.send('/api/v1/auth/login', {
         method: 'POST',
         body: { username: this.config.username, password: this.config.password },
@@ -147,12 +186,83 @@ export class GrimmoryClient {
     return login;
   }
 
+  private async resumeSession(refused?: string): Promise<string> {
+    const session = await loadGrimmorySession(this.accountKey);
+    if (!session) throw new GrimmoryRequestError(401, _('Sign-in expired'));
+    // Not the refused one when another window has renewed the session.
+    if (session.accessToken !== refused && Date.now() < session.expiresAt) {
+      return session.accessToken;
+    }
+    const response = await this.send('/api/v1/auth/refresh', {
+      method: 'POST',
+      body: { refreshToken: session.refreshToken },
+    });
+    if (response.status === 401) {
+      // It ran out, or signing out of Grimmory's website ended it. It never
+      // works again, and trying it counts towards the server's rate limit.
+      await replaceGrimmorySession(session, null);
+      const expired = _('Your Grimmory sign-in has expired. Sign in again in Settings.');
+      eventDispatcher.dispatch('toast', { message: i18n.t(expired) || expired, type: 'error' });
+      throw new GrimmoryRequestError(401, _('Sign-in expired'));
+    }
+    if (!response.ok) {
+      throw new GrimmoryRequestError(response.status, await errorMessage(response));
+    }
+    const renewed = toSession(session.account, (await response.json()) as GrimmoryTokens);
+    await replaceGrimmorySession(session, renewed);
+    return renewed.accessToken;
+  }
+
+  /** JSON from an endpoint that needs no session, or that `token` is sent to. */
+  private async request<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
+    const response = await this.send(path, init, token);
+    if (!response.ok) {
+      throw new GrimmoryRequestError(response.status, await errorMessage(response));
+    }
+    return (await response.json().catch(() => null)) as T;
+  }
+
+  /**
+   * Signs in at the server's OIDC provider, in the browser, and keeps the
+   * session in the keychain. Resolves with the account's username.
+   */
+  async signInWithOidc(): Promise<string> {
+    const settings = await this.request<GrimmoryPublicSettings | null>('/api/v1/public-settings');
+    if (typeof settings?.oidcEnabled !== 'boolean') {
+      throw new GrimmoryRequestError(0, _('Not a Grimmory server. Check the Server URL.'));
+    }
+    const provider = settings.oidcProviderDetails;
+    if (!settings.oidcEnabled || !provider) {
+      throw new Error(_('OIDC is turned off on this Grimmory server.'));
+    }
+    const discoveryUrl = `${normalizeGrimmoryServerUrl(provider.issuerUri)}/.well-known/openid-configuration`;
+    const authEndpoint = await discoverAuthEndpoint(
+      discoveryUrl,
+      allowsSelfSignedCertAt({ ...this.config, url: this.serverUrl }, discoveryUrl),
+    );
+    // Last, as the server forgets it after five minutes.
+    const { state } = await this.request<{ state: string }>('/api/v1/auth/oidc/state');
+    const issued = await this.request<GrimmoryTokens>('/api/v1/auth/oidc/callback', {
+      method: 'POST',
+      body: await authorizeWithProvider(provider, authEndpoint, state),
+    });
+    const { username } = await this.request<{ username: string }>(
+      '/api/v1/users/me',
+      {},
+      issued.accessToken,
+    );
+    const account = grimmoryAccountKey({ serverUrl: this.serverUrl, username });
+    await saveGrimmorySession(toSession(account, issued));
+    tokens.set(account, issued.accessToken);
+    return username;
+  }
+
   private async authorized(path: string, init: RequestInit = {}): Promise<Response> {
     let token = tokens.get(this.accountKey) ?? (await this.login());
     let response = await this.send(path, init, token);
     if (response.status === 401) {
       tokens.delete(this.accountKey);
-      token = await this.login();
+      token = await this.login(token);
       response = await this.send(path, init, token);
     }
     return response;
@@ -174,7 +284,10 @@ export class GrimmoryClient {
 
   private connectionFailure(error: unknown) {
     if (error instanceof GrimmoryRequestError && error.status === 401) {
-      return { success: false, message: _('Invalid credentials.') };
+      return {
+        success: false,
+        message: this.config.password ? _('Invalid credentials.') : _('Sign-in expired'),
+      };
     }
     return { success: false, message: (error as Error).message || _('Connection error.') };
   }

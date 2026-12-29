@@ -409,16 +409,20 @@ export abstract class BaseAppService implements AppService {
   }
 
   async deleteDictionary(dict: ImportedDictionary): Promise<void> {
-    if (dict.kind === 'plugin') {
-      const [{ evictProvider }, { getDictionaryPluginControlStore }] = await Promise.all([
-        import('./dictionaries/registry'),
-        import('./dictionaries/plugins/controlService'),
-      ]);
-      evictProvider(dict.id);
+    if (dict.kind !== 'plugin') return DictSvc.deleteDictionary(this.fs, dict);
+    const [{ evictProvider }, { getDictionaryPluginControlStore }] = await Promise.all([
+      import('./dictionaries/registry'),
+      import('./dictionaries/plugins/controlService'),
+    ]);
+    evictProvider(dict.id);
+    // The source goes first: a build waiting for its turn can't make the index
+    // again without it, and removing the index waits for the build that runs.
+    try {
+      await DictSvc.deleteDictionary(this.fs, dict);
+    } finally {
       const controlStore = await getDictionaryPluginControlStore(this);
       await controlStore.removeDictionary(dict.id);
     }
-    return DictSvc.deleteDictionary(this.fs, dict);
   }
 
   async importBook(
@@ -728,7 +732,21 @@ export abstract class BaseAppService implements AppService {
   // Prompt for storage permission at most once per session (see saveLibraryBooks).
   private storagePermissionRequested = false;
 
-  async saveLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
+  // A later save may only cover a few rows. Only a full refresh can consume this retry.
+  retryLibrarySave = false;
+  private libraryWrite?: Promise<void>;
+
+  saveLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
+    // Keep the read and merge in the same queue as the two file writes.
+    const write = () => this.writeLibraryBooks(books, options);
+    const pending = this.libraryWrite ? this.libraryWrite.then(write) : write();
+    this.libraryWrite = pending.catch(() => {
+      this.retryLibrarySave = true;
+    });
+    return pending;
+  }
+
+  private async writeLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
     try {
       return await LibrarySvc.saveLibraryBooks(this.fs, books, options);
     } catch (error) {
@@ -751,6 +769,7 @@ export abstract class BaseAppService implements AppService {
         }
       }
       if (options?.throwOnFailure) throw error;
+      this.retryLibrarySave = true;
       console.warn('[library] not saved: storage permission not granted', error);
     }
   }

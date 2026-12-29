@@ -194,8 +194,10 @@ describe('SqliteTTSCacheStore pack compaction', () => {
 
   test('packed entries read back through range reads, byte for byte', async () => {
     await cacheSection(3, ['m1', 'm2'], ['k1', 'k2']);
-    await store.compact();
+    expect(await store.compact()).toBe(1);
+    const select = vi.spyOn(db, 'select');
     const got = await store.get('k2');
+    expect(select).toHaveBeenCalledTimes(1);
     expect(got).not.toBeNull();
     expect(got!.audio.byteLength).toBe(40);
     expect(new Uint8Array(got!.audio)[0]).toBe(2);
@@ -488,6 +490,23 @@ describe('SqliteTTSCacheStore pack compaction', () => {
       "SELECT pack_id FROM entries WHERE key = 'k1'",
     );
     expect(rows[0]!.pack_id).toBeNull();
+  });
+
+  test('a sentence stored again while its vanished pack is detached keeps its new audio', async () => {
+    await cacheSection(3, ['m1'], ['k1']);
+    await store.compact();
+    await db.execute('DELETE FROM packs', []);
+    const originalSelect = db.select.bind(db);
+    const select = vi.spyOn(db, 'select').mockImplementationOnce(async (query, params) => {
+      const rows = await originalSelect(query, params);
+      await store.put('k1', sentence(9));
+      return rows as never;
+    });
+    expect(await store.get('k1')).toBeNull();
+    select.mockRestore();
+
+    const got = await store.get('k1');
+    expect(got && new Uint8Array(got.audio)[0]).toBe(9);
   });
 
   test('a transfer candidate with malformed sidecar offsets is skipped, not committed as NULL', async () => {

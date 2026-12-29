@@ -9,6 +9,7 @@ import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.FileObserver
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -17,11 +18,15 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 /** Instrumented tests for copying a picked file (run via connectedAndroidTest). */
@@ -56,6 +61,30 @@ class FileCopyTest {
             assertArrayEquals("$size bytes", bytes, dst.readBytes())
             assertEquals(listOf("stored.mdd"), dir.list()!!.toList())
         }
+    }
+
+    /** A book that fits in one chunk has no work to share between workers (#10024). */
+    @Test
+    fun opensTheOutputOnceForABookThatFitsInOneChunk() {
+        val src = File(shared, "pick.epub").apply { writeBytes(Random(3).nextBytes(700_000)) }
+        val dst = File(dir, "stored.epub")
+        val opens = AtomicInteger()
+        val renamed = CountDownLatch(1)
+        // Android merges equal events in a row, so opens only count apart with
+        // the closes between them.
+        val observer = object : FileObserver(dir.path, OPEN or CLOSE_WRITE or MOVED_TO) {
+            override fun onEvent(event: Int, path: String?) {
+                if (path == dst.name) renamed.countDown()
+                else if (path != null && event and OPEN != 0) opens.incrementAndGet()
+            }
+        }
+
+        observer.startWatching()
+        copy(src, dst)
+        assertTrue("the copy was renamed into place", renamed.await(5, TimeUnit.SECONDS))
+        observer.stopWatching()
+
+        assertEquals("times the output was opened", 1, opens.get())
     }
 
     @Test

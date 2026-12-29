@@ -185,6 +185,24 @@ it('follows a box whose text is replaced', async () => {
   expect(countWrong(covered, await takePixels())).toBe(0);
 });
 
+// Custom Reader UI CSS can dim the unread text instead of hiding it (#9994).
+it('dims the unread text evenly by a variable', async () => {
+  const { cover } = await readPage(
+    `<p><span id="now">The road bends past a garden and over a bridge to the north.</span> The south road ends at a mill. <span style="${BLUE}">East road</span></p>`,
+  );
+  const shown = await takePixels();
+  cover();
+  const hidden = await takePixels();
+  host!.style.setProperty('--overlayer-ahead-mask-opacity', '0.5');
+  const dimmed = await takePixels();
+  expect(countWrong(shown, hidden)).toBeGreaterThan(0);
+  // Halfway everywhere, also where two covers overlap.
+  const wrong = dimmed.data.filter(
+    (value, i) => Math.abs(value - (shown.data[i]! + hidden.data[i]!) / 2) > 12,
+  );
+  expect(wrong).toHaveLength(0);
+});
+
 // Images, math and ruby are covered on their own, apart from the text. What a
 // wide table's frame cuts off must not be covered on the page beside it.
 const IN_FRAME = (content: string, after = '') =>

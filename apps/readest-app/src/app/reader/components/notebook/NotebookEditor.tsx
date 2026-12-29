@@ -4,7 +4,7 @@ import { MdFormatBold, MdFormatListBulleted, MdFormatUnderlined } from 'react-ic
 import { parseNoteMarkdown } from '../../utils/noteMarkdown';
 import { PiCaretDown, PiNotePencil } from 'react-icons/pi';
 import { getDirFromUILanguage } from '@/utils/rtl';
-import { openExternalUrl } from '@/utils/open';
+import { openReadingLink } from '@/utils/open';
 import type { TextEditorRef } from '@/components/TextEditor';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useNotebookDocumentStore } from '@/store/notebookDocumentStore';
@@ -276,7 +276,7 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
               if (!link) return;
               event.preventDefault();
               const href = link.getAttribute('href') ?? '';
-              if (/^https?:\/\//i.test(href)) openExternalUrl(href);
+              if (/^https?:\/\//i.test(href)) openReadingLink(href);
             }}
             dangerouslySetInnerHTML={{ __html: previewHtml }}
           />
