@@ -3301,10 +3301,10 @@
   "Apps that use the current key will lose access.": "使用当前密钥的应用将无法再访问。",
   "MCP Server": "MCP 服务器",
   "Let AI apps read your library, highlights and notes": "允许 AI 应用读取你的书库、高亮和笔记",
-  "Copy the key now. It won't be shown again": "请立即复制密钥，它不会再次显示",
+  "Copy the key now. It won't be shown again.": "请立即复制密钥，它不会再次显示。",
   "Created on {{date}}": "创建于 {{date}}",
   "Create Key": "创建密钥",
   "AI apps cannot change your library or read the text of your books": "AI 应用无法更改你的书库，也无法读取书籍正文",
   "Only what you sync to Readest Cloud is included": "仅包含同步到 Readest 云端的内容",
-  "What an AI app reads is sent to its provider. Keep the key private": "AI 应用读取的内容会发送给其服务商。请妥善保管密钥"
+  "What an AI app reads is sent to its provider. Keep the key private.": "AI 应用读取的内容会发送给其服务商。请妥善保管密钥。"
 }

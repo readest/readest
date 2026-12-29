@@ -3385,10 +3385,10 @@
   "Apps that use the current key will lose access.": "বর্তমান কী ব্যবহার করা অ্যাপগুলো অ্যাক্সেস হারাবে।",
   "MCP Server": "MCP সার্ভার",
   "Let AI apps read your library, highlights and notes": "AI অ্যাপকে আপনার লাইব্রেরি, হাইলাইট ও নোট পড়তে দিন",
-  "Copy the key now. It won't be shown again": "কী-টি এখনই কপি করুন। এটি আর দেখানো হবে না",
+  "Copy the key now. It won't be shown again.": "কী-টি এখনই কপি করুন। এটি আর দেখানো হবে না।",
   "Created on {{date}}": "{{date}} তারিখে তৈরি",
   "Create Key": "কী তৈরি করুন",
   "AI apps cannot change your library or read the text of your books": "AI অ্যাপ আপনার লাইব্রেরি বদলাতে বা বইয়ের লেখা পড়তে পারে না",
   "Only what you sync to Readest Cloud is included": "শুধু Readest Cloud-এ সিঙ্ক করা বিষয়গুলো অন্তর্ভুক্ত",
-  "What an AI app reads is sent to its provider. Keep the key private": "AI অ্যাপ যা পড়ে তা এর প্রদানকারীর কাছে পাঠানো হয়। কী-টি গোপন রাখুন"
+  "What an AI app reads is sent to its provider. Keep the key private.": "AI অ্যাপ যা পড়ে তা এর প্রদানকারীর কাছে পাঠানো হয়। কী-টি গোপন রাখুন।"
 }

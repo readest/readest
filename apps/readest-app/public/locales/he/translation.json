@@ -3469,10 +3469,10 @@
   "Apps that use the current key will lose access.": "אפליקציות שמשתמשות במפתח הנוכחי יאבדו את הגישה.",
   "MCP Server": "שרת MCP",
   "Let AI apps read your library, highlights and notes": "אפשרו לאפליקציות בינה מלאכותית לקרוא את הספרייה, ההדגשות וההערות שלכם",
-  "Copy the key now. It won't be shown again": "העתיקו את המפתח עכשיו. הוא לא יוצג שוב",
+  "Copy the key now. It won't be shown again.": "העתיקו את המפתח עכשיו. הוא לא יוצג שוב.",
   "Created on {{date}}": "נוצר בתאריך {{date}}",
   "Create Key": "יצירת מפתח",
   "AI apps cannot change your library or read the text of your books": "אפליקציות בינה מלאכותית לא יכולות לשנות את הספרייה או לקרוא את הטקסט של הספרים",
   "Only what you sync to Readest Cloud is included": "כולל רק את מה שמסונכרן עם Readest Cloud",
-  "What an AI app reads is sent to its provider. Keep the key private": "מה שאפליקציית בינה מלאכותית קוראת נשלח לספק שלה. שמרו על סודיות המפתח"
+  "What an AI app reads is sent to its provider. Keep the key private.": "מה שאפליקציית בינה מלאכותית קוראת נשלח לספק שלה. שמרו על סודיות המפתח."
 }

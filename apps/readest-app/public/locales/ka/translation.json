@@ -3385,10 +3385,10 @@
   "Apps that use the current key will lose access.": "აპები, რომლებიც მიმდინარე გასაღებს იყენებენ, წვდომას დაკარგავენ.",
   "MCP Server": "MCP სერვერი",
   "Let AI apps read your library, highlights and notes": "მიეცით AI აპებს თქვენი ბიბლიოთეკის, მარკირებებისა და შენიშვნების წაკითხვის უფლება",
-  "Copy the key now. It won't be shown again": "დააკოპირეთ გასაღები ახლავე. ის აღარ გამოჩნდება",
+  "Copy the key now. It won't be shown again.": "დააკოპირეთ გასაღები ახლავე. ის აღარ გამოჩნდება.",
   "Created on {{date}}": "შეიქმნა {{date}}",
   "Create Key": "გასაღების შექმნა",
   "AI apps cannot change your library or read the text of your books": "AI აპებს არ შეუძლიათ თქვენი ბიბლიოთეკის შეცვლა ან წიგნების ტექსტის წაკითხვა",
   "Only what you sync to Readest Cloud is included": "შედის მხოლოდ ის, რასაც Readest Cloud-თან ასინქრონებთ",
-  "What an AI app reads is sent to its provider. Keep the key private": "რასაც AI აპი კითხულობს, მის მომწოდებელს ეგზავნება. შეინახეთ გასაღები საიდუმლოდ"
+  "What an AI app reads is sent to its provider. Keep the key private.": "რასაც AI აპი კითხულობს, მის მომწოდებელს ეგზავნება. შეინახეთ გასაღები საიდუმლოდ."
 }

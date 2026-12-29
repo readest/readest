@@ -3301,10 +3301,10 @@
   "Apps that use the current key will lose access.": "Các ứng dụng đang dùng khóa hiện tại sẽ mất quyền truy cập.",
   "MCP Server": "Máy chủ MCP",
   "Let AI apps read your library, highlights and notes": "Cho phép ứng dụng AI đọc thư viện, đánh dấu và ghi chú của bạn",
-  "Copy the key now. It won't be shown again": "Hãy sao chép khóa ngay. Khóa sẽ không hiển thị lại",
+  "Copy the key now. It won't be shown again.": "Hãy sao chép khóa ngay. Khóa sẽ không hiển thị lại.",
   "Created on {{date}}": "Đã tạo vào {{date}}",
   "Create Key": "Tạo khóa",
   "AI apps cannot change your library or read the text of your books": "Ứng dụng AI không thể thay đổi thư viện hoặc đọc nội dung sách của bạn",
   "Only what you sync to Readest Cloud is included": "Chỉ bao gồm những gì bạn đồng bộ với Readest Cloud",
-  "What an AI app reads is sent to its provider. Keep the key private": "Nội dung ứng dụng AI đọc được gửi đến nhà cung cấp của ứng dụng đó. Hãy giữ bí mật khóa"
+  "What an AI app reads is sent to its provider. Keep the key private.": "Nội dung ứng dụng AI đọc được gửi đến nhà cung cấp của ứng dụng đó. Hãy giữ bí mật khóa."
 }

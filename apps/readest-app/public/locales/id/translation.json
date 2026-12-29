@@ -3301,10 +3301,10 @@
   "Apps that use the current key will lose access.": "Aplikasi yang memakai kunci saat ini akan kehilangan akses.",
   "MCP Server": "Server MCP",
   "Let AI apps read your library, highlights and notes": "Izinkan aplikasi AI membaca perpustakaan, sorotan, dan catatan Anda",
-  "Copy the key now. It won't be shown again": "Salin kunci sekarang. Kunci tidak akan ditampilkan lagi",
+  "Copy the key now. It won't be shown again.": "Salin kunci sekarang. Kunci tidak akan ditampilkan lagi.",
   "Created on {{date}}": "Dibuat pada {{date}}",
   "Create Key": "Buat Kunci",
   "AI apps cannot change your library or read the text of your books": "Aplikasi AI tidak dapat mengubah perpustakaan atau membaca isi buku Anda",
   "Only what you sync to Readest Cloud is included": "Hanya yang Anda sinkronkan ke Readest Cloud yang disertakan",
-  "What an AI app reads is sent to its provider. Keep the key private": "Yang dibaca aplikasi AI dikirim ke penyedianya. Jaga kerahasiaan kunci"
+  "What an AI app reads is sent to its provider. Keep the key private.": "Yang dibaca aplikasi AI dikirim ke penyedianya. Jaga kerahasiaan kunci."
 }

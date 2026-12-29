@@ -3385,10 +3385,10 @@
   "Apps that use the current key will lose access.": "मौजूदा कुंजी का उपयोग करने वाले ऐप्स की पहुँच समाप्त हो जाएगी।",
   "MCP Server": "MCP सर्वर",
   "Let AI apps read your library, highlights and notes": "AI ऐप्स को अपनी लाइब्रेरी, हाइलाइट्स और नोट्स पढ़ने दें",
-  "Copy the key now. It won't be shown again": "कुंजी अभी कॉपी करें। यह दोबारा नहीं दिखाई जाएगी",
+  "Copy the key now. It won't be shown again.": "कुंजी अभी कॉपी करें। यह दोबारा नहीं दिखाई जाएगी।",
   "Created on {{date}}": "{{date}} को बनाई गई",
   "Create Key": "कुंजी बनाएं",
   "AI apps cannot change your library or read the text of your books": "AI ऐप्स आपकी लाइब्रेरी नहीं बदल सकते और न ही आपकी किताबों का पाठ पढ़ सकते हैं",
   "Only what you sync to Readest Cloud is included": "केवल वही शामिल है जो आप Readest Cloud से सिंक करते हैं",
-  "What an AI app reads is sent to its provider. Keep the key private": "AI ऐप जो पढ़ता है वह उसके प्रदाता को भेजा जाता है। कुंजी को गोपनीय रखें"
+  "What an AI app reads is sent to its provider. Keep the key private.": "AI ऐप जो पढ़ता है वह उसके प्रदाता को भेजा जाता है। कुंजी को गोपनीय रखें।"
 }

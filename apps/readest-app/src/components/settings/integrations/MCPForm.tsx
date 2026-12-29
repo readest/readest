@@ -118,7 +118,7 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
         onBack={onBack}
       />
       <div className='space-y-5'>
-        <BoxedList description={key ? _("Copy the key now. It won't be shown again") : undefined}>
+        <BoxedList description={key ? _("Copy the key now. It won't be shown again.") : undefined}>
           {copyRow(_('Server URL'), serverUrl)}
           {key ? (
             copyRow(_('API Key'), key)
@@ -191,7 +191,7 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
         <Tips>
           <li>{_('AI apps cannot change your library or read the text of your books')}</li>
           <li>{_('Only what you sync to Readest Cloud is included')}</li>
-          <li>{_('What an AI app reads is sent to its provider. Keep the key private')}</li>
+          <li>{_('What an AI app reads is sent to its provider. Keep the key private.')}</li>
         </Tips>
       </div>
     </div>

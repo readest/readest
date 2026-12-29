@@ -3385,10 +3385,10 @@
   "Apps that use the current key will lose access.": "Appar som använder den nuvarande nyckeln förlorar åtkomsten.",
   "MCP Server": "MCP-server",
   "Let AI apps read your library, highlights and notes": "Låt AI-appar läsa ditt bibliotek, dina markeringar och anteckningar",
-  "Copy the key now. It won't be shown again": "Kopiera nyckeln nu. Den visas inte igen",
+  "Copy the key now. It won't be shown again.": "Kopiera nyckeln nu. Den visas inte igen.",
   "Created on {{date}}": "Skapad {{date}}",
   "Create Key": "Skapa nyckel",
   "AI apps cannot change your library or read the text of your books": "AI-appar kan inte ändra ditt bibliotek eller läsa texten i dina böcker",
   "Only what you sync to Readest Cloud is included": "Endast det du synkroniserar med Readest Cloud ingår",
-  "What an AI app reads is sent to its provider. Keep the key private": "Det en AI-app läser skickas till dess leverantör. Håll nyckeln hemlig"
+  "What an AI app reads is sent to its provider. Keep the key private.": "Det en AI-app läser skickas till dess leverantör. Håll nyckeln hemlig."
 }

@@ -3469,10 +3469,10 @@
   "Apps that use the current key will lose access.": "Aplicațiile care folosesc cheia actuală vor pierde accesul.",
   "MCP Server": "Server MCP",
   "Let AI apps read your library, highlights and notes": "Permite aplicațiilor AI să citească biblioteca, evidențierile și notele tale",
-  "Copy the key now. It won't be shown again": "Copiază cheia acum. Nu va mai fi afișată",
+  "Copy the key now. It won't be shown again.": "Copiază cheia acum. Nu va mai fi afișată.",
   "Created on {{date}}": "Creată pe {{date}}",
   "Create Key": "Creează cheie",
   "AI apps cannot change your library or read the text of your books": "Aplicațiile AI nu îți pot modifica biblioteca și nu pot citi textul cărților",
   "Only what you sync to Readest Cloud is included": "Este inclus doar ce sincronizezi cu Readest Cloud",
-  "What an AI app reads is sent to its provider. Keep the key private": "Ce citește o aplicație AI este trimis furnizorului ei. Păstrează cheia secretă"
+  "What an AI app reads is sent to its provider. Keep the key private.": "Ce citește o aplicație AI este trimis furnizorului ei. Păstrează cheia secretă."
 }

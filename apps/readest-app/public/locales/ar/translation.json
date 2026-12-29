@@ -3721,10 +3721,10 @@
   "Apps that use the current key will lose access.": "ستفقد التطبيقات التي تستخدم المفتاح الحالي إمكانية الوصول.",
   "MCP Server": "خادم MCP",
   "Let AI apps read your library, highlights and notes": "اسمح لتطبيقات الذكاء الاصطناعي بقراءة مكتبتك وتمييزاتك وملاحظاتك",
-  "Copy the key now. It won't be shown again": "انسخ المفتاح الآن. لن يظهر مرة أخرى",
+  "Copy the key now. It won't be shown again.": "انسخ المفتاح الآن. لن يظهر مرة أخرى.",
   "Created on {{date}}": "أُنشئ في {{date}}",
   "Create Key": "إنشاء مفتاح",
   "AI apps cannot change your library or read the text of your books": "لا يمكن لتطبيقات الذكاء الاصطناعي تغيير مكتبتك أو قراءة نصوص كتبك",
   "Only what you sync to Readest Cloud is included": "يشمل فقط ما تزامنه مع Readest Cloud",
-  "What an AI app reads is sent to its provider. Keep the key private": "يُرسَل ما يقرؤه تطبيق الذكاء الاصطناعي إلى مزوّده. حافظ على سرية المفتاح"
+  "What an AI app reads is sent to its provider. Keep the key private.": "يُرسَل ما يقرؤه تطبيق الذكاء الاصطناعي إلى مزوّده. حافظ على سرية المفتاح."
 }

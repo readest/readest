@@ -3553,10 +3553,10 @@
   "Apps that use the current key will lose access.": "Aplikacije, ki uporabljajo trenutni ključ, bodo izgubile dostop.",
   "MCP Server": "Strežnik MCP",
   "Let AI apps read your library, highlights and notes": "Dovolite aplikacijam UI branje vaše knjižnice, označb in opomb",
-  "Copy the key now. It won't be shown again": "Kopirajte ključ zdaj. Ne bo več prikazan",
+  "Copy the key now. It won't be shown again.": "Kopirajte ključ zdaj. Ne bo več prikazan.",
   "Created on {{date}}": "Ustvarjeno {{date}}",
   "Create Key": "Ustvari ključ",
   "AI apps cannot change your library or read the text of your books": "Aplikacije UI ne morejo spreminjati vaše knjižnice ali brati besedila vaših knjig",
   "Only what you sync to Readest Cloud is included": "Vključeno je samo tisto, kar sinhronizirate z Readest Cloud",
-  "What an AI app reads is sent to its provider. Keep the key private": "Kar aplikacija UI prebere, se pošlje njenemu ponudniku. Ključ hranite na varnem"
+  "What an AI app reads is sent to its provider. Keep the key private.": "Kar aplikacija UI prebere, se pošlje njenemu ponudniku. Ključ hranite na varnem."
 }

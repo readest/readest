@@ -3301,10 +3301,10 @@
   "Apps that use the current key will lose access.": "ད་ལྟའི་ལྡེ་མིག་བེད་སྤྱོད་བྱེད་པའི་མཉེན་ཆས་ཀྱིས་འཚམས་འདྲི་བྱེད་མི་ཐུབ།",
   "MCP Server": "MCP ཞབས་ཞུ་ཆས།",
   "Let AI apps read your library, highlights and notes": "AI མཉེན་ཆས་ལ་ཁྱེད་ཀྱི་དཔེ་མཛོད་དང་། གཙོ་གནད། ཟིན་བྲིས་བཅས་ཀློག་ཏུ་འཇུག་པ།",
-  "Copy the key now. It won't be shown again": "ལྡེ་མིག་ད་ལྟ་འདྲ་བཤུས་བྱོས། ཡང་བསྐྱར་མི་མངོན།",
+  "Copy the key now. It won't be shown again.": "ལྡེ་མིག་ད་ལྟ་འདྲ་བཤུས་བྱོས། ཡང་བསྐྱར་མི་མངོན།",
   "Created on {{date}}": "{{date}} ལ་བཟོས།",
   "Create Key": "ལྡེ་མིག་བཟོ་བ།",
   "AI apps cannot change your library or read the text of your books": "AI མཉེན་ཆས་ཀྱིས་ཁྱེད་ཀྱི་དཔེ་མཛོད་བཟོ་བཅོས་བྱེད་པའམ་དཔེ་ཆའི་ནང་དོན་ཀློག་མི་ཐུབ།",
   "Only what you sync to Readest Cloud is included": "Readest Cloud ལ་མཉམ་བགྲིགས་བྱས་པ་ཁོ་ན་ཚུད་ཡོད།",
-  "What an AI app reads is sent to its provider. Keep the key private": "AI མཉེན་ཆས་ཀྱིས་བཀླགས་པ་དེ་མཁོ་སྤྲོད་པ་ལ་སྐུར་གྱི་ཡོད། ལྡེ་མིག་གསང་བར་ཉར་རོགས།"
+  "What an AI app reads is sent to its provider. Keep the key private.": "AI མཉེན་ཆས་ཀྱིས་བཀླགས་པ་དེ་མཁོ་སྤྲོད་པ་ལ་སྐུར་གྱི་ཡོད། ལྡེ་མིག་གསང་བར་ཉར་རོགས།"
 }

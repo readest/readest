@@ -3385,10 +3385,10 @@
   "Apps that use the current key will lose access.": "Joriy kalitdan foydalanayotgan ilovalar ruxsatni yoʻqotadi.",
   "MCP Server": "MCP serveri",
   "Let AI apps read your library, highlights and notes": "AI ilovalariga kutubxonangiz, belgilashlar va eslatmalarni oʻqishga ruxsat bering",
-  "Copy the key now. It won't be shown again": "Kalitni hozir nusxalang. U qayta koʻrsatilmaydi",
+  "Copy the key now. It won't be shown again.": "Kalitni hozir nusxalang. U qayta koʻrsatilmaydi.",
   "Created on {{date}}": "Yaratilgan sana: {{date}}",
   "Create Key": "Kalit yaratish",
   "AI apps cannot change your library or read the text of your books": "AI ilovalari kutubxonangizni oʻzgartira olmaydi va kitoblaringiz matnini oʻqiy olmaydi",
   "Only what you sync to Readest Cloud is included": "Faqat Readest Cloud bilan sinxronlangan maʼlumotlar kiritiladi",
-  "What an AI app reads is sent to its provider. Keep the key private": "AI ilovasi oʻqigan maʼlumot uning provayderiga yuboriladi. Kalitni sir saqlang"
+  "What an AI app reads is sent to its provider. Keep the key private.": "AI ilovasi oʻqigan maʼlumot uning provayderiga yuboriladi. Kalitni sir saqlang."
 }

@@ -3469,10 +3469,10 @@
   "Apps that use the current key will lose access.": "Le app che usano la chiave attuale perderanno l’accesso.",
   "MCP Server": "Server MCP",
   "Let AI apps read your library, highlights and notes": "Consenti alle app di IA di leggere la tua biblioteca, le evidenziazioni e le note",
-  "Copy the key now. It won't be shown again": "Copia la chiave ora. Non verrà più mostrata",
+  "Copy the key now. It won't be shown again.": "Copia la chiave ora. Non verrà più mostrata.",
   "Created on {{date}}": "Creata il {{date}}",
   "Create Key": "Crea chiave",
   "AI apps cannot change your library or read the text of your books": "Le app di IA non possono modificare la tua biblioteca né leggere il testo dei tuoi libri",
   "Only what you sync to Readest Cloud is included": "È incluso solo ciò che sincronizzi con Readest Cloud",
-  "What an AI app reads is sent to its provider. Keep the key private": "Ciò che un’app di IA legge viene inviato al suo fornitore. Tieni segreta la chiave"
+  "What an AI app reads is sent to its provider. Keep the key private.": "Ciò che un’app di IA legge viene inviato al suo fornitore. Tieni segreta la chiave."
 }

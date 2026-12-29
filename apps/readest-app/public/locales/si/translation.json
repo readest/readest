@@ -3385,10 +3385,10 @@
   "Apps that use the current key will lose access.": "වත්මන් යතුර භාවිත කරන යෙදුම්වලට ප්‍රවේශය අහිමි වේ.",
   "MCP Server": "MCP සේවාදායකය",
   "Let AI apps read your library, highlights and notes": "AI යෙදුම්වලට ඔබේ පුස්තකාලය, ඉස්මතු කිරීම් සහ සටහන් කියවීමට ඉඩ දෙන්න",
-  "Copy the key now. It won't be shown again": "යතුර දැන් පිටපත් කරන්න. එය නැවත පෙන්වන්නේ නැත",
+  "Copy the key now. It won't be shown again.": "යතුර දැන් පිටපත් කරන්න. එය නැවත පෙන්වන්නේ නැත.",
   "Created on {{date}}": "{{date}} දින සාදන ලදී",
   "Create Key": "යතුරක් සාදන්න",
   "AI apps cannot change your library or read the text of your books": "AI යෙදුම්වලට ඔබේ පුස්තකාලය වෙනස් කිරීමට හෝ පොත්වල පෙළ කියවීමට නොහැක",
   "Only what you sync to Readest Cloud is included": "ඔබ Readest Cloud වෙත සමමුහුර්ත කරන දේ පමණක් ඇතුළත් වේ",
-  "What an AI app reads is sent to its provider. Keep the key private": "AI යෙදුමක් කියවන දේ එහි සැපයුම්කරු වෙත යවනු ලැබේ. යතුර රහසිගතව තබා ගන්න"
+  "What an AI app reads is sent to its provider. Keep the key private.": "AI යෙදුමක් කියවන දේ එහි සැපයුම්කරු වෙත යවනු ලැබේ. යතුර රහසිගතව තබා ගන්න."
 }

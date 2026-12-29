@@ -3385,10 +3385,10 @@
   "Apps that use the current key will lose access.": "தற்போதைய விசையைப் பயன்படுத்தும் செயலிகள் அணுகலை இழக்கும்.",
   "MCP Server": "MCP சேவையகம்",
   "Let AI apps read your library, highlights and notes": "உங்கள் நூலகம், சிறப்பம்சங்கள் மற்றும் குறிப்புகளைப் படிக்க AI செயலிகளை அனுமதிக்கவும்",
-  "Copy the key now. It won't be shown again": "விசையை இப்போதே நகலெடுக்கவும். இது மீண்டும் காட்டப்படாது",
+  "Copy the key now. It won't be shown again.": "விசையை இப்போதே நகலெடுக்கவும். இது மீண்டும் காட்டப்படாது.",
   "Created on {{date}}": "{{date}} அன்று உருவாக்கப்பட்டது",
   "Create Key": "விசையை உருவாக்கு",
   "AI apps cannot change your library or read the text of your books": "AI செயலிகளால் உங்கள் நூலகத்தை மாற்றவோ புத்தகங்களின் உரையைப் படிக்கவோ முடியாது",
   "Only what you sync to Readest Cloud is included": "Readest Cloud உடன் நீங்கள் ஒத்திசைப்பவை மட்டுமே சேர்க்கப்படும்",
-  "What an AI app reads is sent to its provider. Keep the key private": "AI செயலி படிப்பவை அதன் வழங்குநருக்கு அனுப்பப்படும். விசையை ரகசியமாக வைத்திருங்கள்"
+  "What an AI app reads is sent to its provider. Keep the key private.": "AI செயலி படிப்பவை அதன் வழங்குநருக்கு அனுப்பப்படும். விசையை ரகசியமாக வைத்திருங்கள்."
 }

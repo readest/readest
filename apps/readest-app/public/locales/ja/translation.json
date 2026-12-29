@@ -3303,10 +3303,10 @@
   "Apps that use the current key will lose access.": "現在のキーを使用しているアプリはアクセスできなくなります。",
   "MCP Server": "MCPサーバー",
   "Let AI apps read your library, highlights and notes": "AIアプリにライブラリ、ハイライト、メモの読み取りを許可します",
-  "Copy the key now. It won't be shown again": "今すぐキーをコピーしてください。再表示されません",
+  "Copy the key now. It won't be shown again.": "今すぐキーをコピーしてください。再表示されません。",
   "Created on {{date}}": "{{date}}に作成",
   "Create Key": "キーを作成",
   "AI apps cannot change your library or read the text of your books": "AIアプリはライブラリの変更や本の本文の読み取りはできません",
   "Only what you sync to Readest Cloud is included": "Readest Cloudに同期したものだけが対象です",
-  "What an AI app reads is sent to its provider. Keep the key private": "AIアプリが読み取った内容は提供元に送信されます。キーは他人に知らせないでください"
+  "What an AI app reads is sent to its provider. Keep the key private.": "AIアプリが読み取った内容は提供元に送信されます。キーは他人に知らせないでください。"
 }

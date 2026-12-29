@@ -3385,10 +3385,10 @@
   "Apps that use the current key will lose access.": "A jelenlegi kulcsot használó alkalmazások elveszítik a hozzáférést.",
   "MCP Server": "MCP-kiszolgáló",
   "Let AI apps read your library, highlights and notes": "Engedélyezze MI-alkalmazásoknak a könyvtár, a kiemelések és a jegyzetek olvasását",
-  "Copy the key now. It won't be shown again": "Másolja ki most a kulcsot. Többé nem jelenik meg",
+  "Copy the key now. It won't be shown again.": "Másolja ki most a kulcsot. Többé nem jelenik meg.",
   "Created on {{date}}": "Létrehozva: {{date}}",
   "Create Key": "Kulcs létrehozása",
   "AI apps cannot change your library or read the text of your books": "Az MI-alkalmazások nem módosíthatják a könyvtárát, és nem olvashatják a könyvei szövegét",
   "Only what you sync to Readest Cloud is included": "Csak az szerepel benne, amit a Readest Clouddal szinkronizál",
-  "What an AI app reads is sent to its provider. Keep the key private": "Amit egy MI-alkalmazás elolvas, azt elküldi a szolgáltatójának. Tartsa titokban a kulcsot"
+  "What an AI app reads is sent to its provider. Keep the key private.": "Amit egy MI-alkalmazás elolvas, azt elküldi a szolgáltatójának. Tartsa titokban a kulcsot."
 }

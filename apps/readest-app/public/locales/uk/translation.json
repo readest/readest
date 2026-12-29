@@ -3553,10 +3553,10 @@
   "Apps that use the current key will lose access.": "Застосунки, що використовують поточний ключ, втратять доступ.",
   "MCP Server": "Сервер MCP",
   "Let AI apps read your library, highlights and notes": "Дозвольте застосункам зі ШІ читати вашу бібліотеку, виділення та нотатки",
-  "Copy the key now. It won't be shown again": "Скопіюйте ключ зараз. Він більше не відображатиметься",
+  "Copy the key now. It won't be shown again.": "Скопіюйте ключ зараз. Він більше не відображатиметься.",
   "Created on {{date}}": "Створено {{date}}",
   "Create Key": "Створити ключ",
   "AI apps cannot change your library or read the text of your books": "Застосунки зі ШІ не можуть змінювати бібліотеку чи читати текст ваших книг",
   "Only what you sync to Readest Cloud is included": "Доступне лише те, що ви синхронізуєте з Readest Cloud",
-  "What an AI app reads is sent to its provider. Keep the key private": "Усе, що читає застосунок зі ШІ, надсилається його постачальнику. Тримайте ключ у таємниці"
+  "What an AI app reads is sent to its provider. Keep the key private.": "Усе, що читає застосунок зі ШІ, надсилається його постачальнику. Тримайте ключ у таємниці."
 }
