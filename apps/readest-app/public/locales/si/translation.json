@@ -3376,5 +3376,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "සෑම ඉල්ලීමකටම JSON වස්තුවක් එක් කරන්න. ක්ෂේත්‍රයක් අත්හැරීමට එය null ලෙස සකසන්න.",
   "Extra request fields must be a JSON object": "අමතර ඉල්ලීම් ක්ෂේත්‍ර JSON වස්තුවක් විය යුතුය",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} වෙනුවට, පොතක් පරිවර්තනය කරන අතරතුර නොවෙනස්ව පවතින ID එකක් යෙදේ",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} වෙනුවට තෝරාගත් හඬේ ID එක යෙදේ"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} වෙනුවට තෝරාගත් හඬේ ID එක යෙදේ",
+  "Apps that use the current key will lose access.": "වත්මන් යතුර භාවිත කරන යෙදුම්වලට ප්‍රවේශය අහිමි වේ.",
+  "MCP Server": "MCP සේවාදායකය",
+  "Let AI apps read your library, highlights and notes": "AI යෙදුම්වලට ඔබේ පුස්තකාලය, ඉස්මතු කිරීම් සහ සටහන් කියවීමට ඉඩ දෙන්න",
+  "Copy the key now. It won't be shown again": "යතුර දැන් පිටපත් කරන්න. එය නැවත පෙන්වන්නේ නැත",
+  "Created on {{date}}": "{{date}} දින සාදන ලදී",
+  "Create Key": "යතුරක් සාදන්න",
+  "AI apps cannot change your library or read the text of your books": "AI යෙදුම්වලට ඔබේ පුස්තකාලය වෙනස් කිරීමට හෝ පොත්වල පෙළ කියවීමට නොහැක",
+  "Only what you sync to Readest Cloud is included": "ඔබ Readest Cloud වෙත සමමුහුර්ත කරන දේ පමණක් ඇතුළත් වේ",
+  "What an AI app reads is sent to its provider. Keep the key private": "AI යෙදුමක් කියවන දේ එහි සැපයුම්කරු වෙත යවනු ලැබේ. යතුර රහසිගතව තබා ගන්න"
 }

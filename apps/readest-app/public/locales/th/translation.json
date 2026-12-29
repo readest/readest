@@ -3292,5 +3292,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "เพิ่มออบเจ็กต์ JSON ในแต่ละคำขอ ตั้งค่าฟิลด์เป็น null เพื่อไม่ส่งฟิลด์นั้น",
   "Extra request fields must be a JSON object": "ฟิลด์คำขอเพิ่มเติมต้องเป็นออบเจ็กต์ JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} จะถูกแทนที่ด้วย ID ที่คงเดิมตลอดการแปลหนังสือหนึ่งเล่ม",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} จะถูกแทนที่ด้วย ID ของเสียงที่เลือก"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} จะถูกแทนที่ด้วย ID ของเสียงที่เลือก",
+  "Apps that use the current key will lose access.": "แอปที่ใช้คีย์ปัจจุบันจะไม่สามารถเข้าถึงได้อีก",
+  "MCP Server": "เซิร์ฟเวอร์ MCP",
+  "Let AI apps read your library, highlights and notes": "ให้แอป AI อ่านคลังหนังสือ ไฮไลต์ และบันทึกของคุณ",
+  "Copy the key now. It won't be shown again": "คัดลอกคีย์ตอนนี้ คีย์จะไม่แสดงอีก",
+  "Created on {{date}}": "สร้างเมื่อ {{date}}",
+  "Create Key": "สร้างคีย์",
+  "AI apps cannot change your library or read the text of your books": "แอป AI ไม่สามารถเปลี่ยนคลังหนังสือหรืออ่านเนื้อหาในหนังสือของคุณ",
+  "Only what you sync to Readest Cloud is included": "รวมเฉพาะสิ่งที่คุณซิงค์กับ Readest Cloud",
+  "What an AI app reads is sent to its provider. Keep the key private": "สิ่งที่แอป AI อ่านจะถูกส่งไปยังผู้ให้บริการของแอป โปรดเก็บคีย์เป็นความลับ"
 }

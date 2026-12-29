@@ -3376,5 +3376,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "ஒவ்வொரு கோரிக்கையிலும் ஒரு JSON பொருளைச் சேர்க்கவும். ஒரு புலத்தைத் தவிர்க்க அதை null ஆக அமைக்கவும்.",
   "Extra request fields must be a JSON object": "கூடுதல் கோரிக்கை புலங்கள் ஒரு JSON பொருளாக இருக்க வேண்டும்",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} என்பதற்குப் பதிலாக, ஒரு புத்தகத்தை மொழிபெயர்க்கும் வரை மாறாத ID இடப்படும்",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} என்பதற்குப் பதிலாக, தேர்ந்தெடுத்த குரலின் ID இடப்படும்"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} என்பதற்குப் பதிலாக, தேர்ந்தெடுத்த குரலின் ID இடப்படும்",
+  "Apps that use the current key will lose access.": "தற்போதைய விசையைப் பயன்படுத்தும் செயலிகள் அணுகலை இழக்கும்.",
+  "MCP Server": "MCP சேவையகம்",
+  "Let AI apps read your library, highlights and notes": "உங்கள் நூலகம், சிறப்பம்சங்கள் மற்றும் குறிப்புகளைப் படிக்க AI செயலிகளை அனுமதிக்கவும்",
+  "Copy the key now. It won't be shown again": "விசையை இப்போதே நகலெடுக்கவும். இது மீண்டும் காட்டப்படாது",
+  "Created on {{date}}": "{{date}} அன்று உருவாக்கப்பட்டது",
+  "Create Key": "விசையை உருவாக்கு",
+  "AI apps cannot change your library or read the text of your books": "AI செயலிகளால் உங்கள் நூலகத்தை மாற்றவோ புத்தகங்களின் உரையைப் படிக்கவோ முடியாது",
+  "Only what you sync to Readest Cloud is included": "Readest Cloud உடன் நீங்கள் ஒத்திசைப்பவை மட்டுமே சேர்க்கப்படும்",
+  "What an AI app reads is sent to its provider. Keep the key private": "AI செயலி படிப்பவை அதன் வழங்குநருக்கு அனுப்பப்படும். விசையை ரகசியமாக வைத்திருங்கள்"
 }

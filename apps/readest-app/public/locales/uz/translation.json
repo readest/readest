@@ -3376,5 +3376,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Har bir soʻrovga JSON obyekt qoʻshing. Maydonni tashlab ketish uchun uni null qiling.",
   "Extra request fields must be a JSON object": "Qoʻshimcha soʻrov maydonlari JSON obyekt boʻlishi kerak",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} oʻrniga kitob tarjima qilinayotganda oʻzgarmaydigan ID qoʻyiladi",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} oʻrniga tanlangan ovozning ID raqami qoʻyiladi"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} oʻrniga tanlangan ovozning ID raqami qoʻyiladi",
+  "Apps that use the current key will lose access.": "Joriy kalitdan foydalanayotgan ilovalar ruxsatni yoʻqotadi.",
+  "MCP Server": "MCP serveri",
+  "Let AI apps read your library, highlights and notes": "AI ilovalariga kutubxonangiz, belgilashlar va eslatmalarni oʻqishga ruxsat bering",
+  "Copy the key now. It won't be shown again": "Kalitni hozir nusxalang. U qayta koʻrsatilmaydi",
+  "Created on {{date}}": "Yaratilgan sana: {{date}}",
+  "Create Key": "Kalit yaratish",
+  "AI apps cannot change your library or read the text of your books": "AI ilovalari kutubxonangizni oʻzgartira olmaydi va kitoblaringiz matnini oʻqiy olmaydi",
+  "Only what you sync to Readest Cloud is included": "Faqat Readest Cloud bilan sinxronlangan maʼlumotlar kiritiladi",
+  "What an AI app reads is sent to its provider. Keep the key private": "AI ilovasi oʻqigan maʼlumot uning provayderiga yuboriladi. Kalitni sir saqlang"
 }

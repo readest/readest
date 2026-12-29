@@ -3292,5 +3292,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Tambah objek JSON pada setiap permintaan. Tetapkan medan kepada null untuk meninggalkannya.",
   "Extra request fields must be a JSON object": "Medan permintaan tambahan mestilah objek JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} digantikan dengan ID yang kekal sama semasa anda menterjemah sebuah buku",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} digantikan dengan ID suara yang dipilih"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} digantikan dengan ID suara yang dipilih",
+  "Apps that use the current key will lose access.": "Aplikasi yang menggunakan kunci semasa akan hilang akses.",
+  "MCP Server": "Pelayan MCP",
+  "Let AI apps read your library, highlights and notes": "Benarkan aplikasi AI membaca perpustakaan, serlahan dan nota anda",
+  "Copy the key now. It won't be shown again": "Salin kunci sekarang. Ia tidak akan dipaparkan lagi",
+  "Created on {{date}}": "Dicipta pada {{date}}",
+  "Create Key": "Cipta Kunci",
+  "AI apps cannot change your library or read the text of your books": "Aplikasi AI tidak boleh mengubah perpustakaan atau membaca teks buku anda",
+  "Only what you sync to Readest Cloud is included": "Hanya yang anda segerakkan ke Readest Cloud disertakan",
+  "What an AI app reads is sent to its provider. Keep the key private": "Apa yang dibaca oleh aplikasi AI dihantar kepada pembekalnya. Rahsiakan kunci ini"
 }

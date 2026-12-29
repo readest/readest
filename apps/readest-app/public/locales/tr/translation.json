@@ -3376,5 +3376,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Her isteğe bir JSON nesnesi ekleyin. Bir alanı göndermemek için değerini null yapın.",
   "Extra request fields must be a JSON object": "Ek istek alanları bir JSON nesnesi olmalıdır",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} yerine, bir kitabı çevirdiğiniz sürece değişmeyen bir kimlik konur",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} yerine seçilen sesin kimliği konur"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} yerine seçilen sesin kimliği konur",
+  "Apps that use the current key will lose access.": "Geçerli anahtarı kullanan uygulamalar erişimini kaybedecek.",
+  "MCP Server": "MCP Sunucusu",
+  "Let AI apps read your library, highlights and notes": "Yapay zekâ uygulamalarının kütüphanenizi, vurgularınızı ve notlarınızı okumasına izin verin",
+  "Copy the key now. It won't be shown again": "Anahtarı şimdi kopyalayın. Bir daha gösterilmeyecek",
+  "Created on {{date}}": "Oluşturulma: {{date}}",
+  "Create Key": "Anahtar Oluştur",
+  "AI apps cannot change your library or read the text of your books": "Yapay zekâ uygulamaları kütüphanenizi değiştiremez ve kitaplarınızın metnini okuyamaz",
+  "Only what you sync to Readest Cloud is included": "Yalnızca Readest Cloud ile eşitledikleriniz dahildir",
+  "What an AI app reads is sent to its provider. Keep the key private": "Bir yapay zekâ uygulamasının okudukları sağlayıcısına gönderilir. Anahtarı gizli tutun"
 }

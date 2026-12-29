@@ -3292,5 +3292,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "각 요청에 JSON 객체를 추가합니다. 필드를 null로 설정하면 전송되지 않습니다.",
   "Extra request fields must be a JSON object": "추가 요청 필드는 JSON 객체여야 합니다",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} 자리에는 책 한 권을 번역하는 동안 바뀌지 않는 ID가 들어갑니다",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 자리에는 선택한 음성의 ID가 들어갑니다"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 자리에는 선택한 음성의 ID가 들어갑니다",
+  "Apps that use the current key will lose access.": "현재 키를 사용하는 앱은 더 이상 접근할 수 없습니다.",
+  "MCP Server": "MCP 서버",
+  "Let AI apps read your library, highlights and notes": "AI 앱이 내 서재, 하이라이트, 메모를 읽을 수 있게 합니다",
+  "Copy the key now. It won't be shown again": "지금 키를 복사하세요. 다시 표시되지 않습니다",
+  "Created on {{date}}": "{{date}}에 생성됨",
+  "Create Key": "키 만들기",
+  "AI apps cannot change your library or read the text of your books": "AI 앱은 서재를 변경하거나 책의 본문을 읽을 수 없습니다",
+  "Only what you sync to Readest Cloud is included": "Readest Cloud에 동기화한 항목만 포함됩니다",
+  "What an AI app reads is sent to its provider. Keep the key private": "AI 앱이 읽은 내용은 해당 제공업체로 전송됩니다. 키를 공개하지 마세요"
 }

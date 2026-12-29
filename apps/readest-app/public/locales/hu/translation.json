@@ -3376,5 +3376,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Adjon egy JSON-objektumot minden kéréshez. Egy mező kihagyásához állítsa null értékre.",
   "Extra request fields must be a JSON object": "A további kérésmezőknek JSON-objektumnak kell lenniük",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "A {{placeholder}} helyére egy azonosító kerül, amely egy könyv fordítása közben változatlan marad",
-  "{{placeholder}} becomes the ID of the selected voice": "A {{placeholder}} helyére a kiválasztott hang azonosítója kerül"
+  "{{placeholder}} becomes the ID of the selected voice": "A {{placeholder}} helyére a kiválasztott hang azonosítója kerül",
+  "Apps that use the current key will lose access.": "A jelenlegi kulcsot használó alkalmazások elveszítik a hozzáférést.",
+  "MCP Server": "MCP-kiszolgáló",
+  "Let AI apps read your library, highlights and notes": "Engedélyezze MI-alkalmazásoknak a könyvtár, a kiemelések és a jegyzetek olvasását",
+  "Copy the key now. It won't be shown again": "Másolja ki most a kulcsot. Többé nem jelenik meg",
+  "Created on {{date}}": "Létrehozva: {{date}}",
+  "Create Key": "Kulcs létrehozása",
+  "AI apps cannot change your library or read the text of your books": "Az MI-alkalmazások nem módosíthatják a könyvtárát, és nem olvashatják a könyvei szövegét",
+  "Only what you sync to Readest Cloud is included": "Csak az szerepel benne, amit a Readest Clouddal szinkronizál",
+  "What an AI app reads is sent to its provider. Keep the key private": "Amit egy MI-alkalmazás elolvas, azt elküldi a szolgáltatójának. Tartsa titokban a kulcsot"
 }

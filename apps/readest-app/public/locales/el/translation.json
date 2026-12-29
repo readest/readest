@@ -3376,5 +3376,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Προσθέστε ένα αντικείμενο JSON σε κάθε αίτημα. Ορίστε ένα πεδίο σε null για να παραλειφθεί.",
   "Extra request fields must be a JSON object": "Τα πρόσθετα πεδία αιτήματος πρέπει να είναι αντικείμενο JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "Το {{placeholder}} αντικαθίσταται από ένα αναγνωριστικό που μένει ίδιο όσο μεταφράζετε ένα βιβλίο",
-  "{{placeholder}} becomes the ID of the selected voice": "Το {{placeholder}} αντικαθίσταται από το αναγνωριστικό της επιλεγμένης φωνής"
+  "{{placeholder}} becomes the ID of the selected voice": "Το {{placeholder}} αντικαθίσταται από το αναγνωριστικό της επιλεγμένης φωνής",
+  "Apps that use the current key will lose access.": "Οι εφαρμογές που χρησιμοποιούν το τρέχον κλειδί θα χάσουν την πρόσβαση.",
+  "MCP Server": "Διακομιστής MCP",
+  "Let AI apps read your library, highlights and notes": "Επιτρέψτε σε εφαρμογές ΤΝ να διαβάζουν τη βιβλιοθήκη, τις επισημάνσεις και τις σημειώσεις σας",
+  "Copy the key now. It won't be shown again": "Αντιγράψτε το κλειδί τώρα. Δεν θα εμφανιστεί ξανά",
+  "Created on {{date}}": "Δημιουργήθηκε στις {{date}}",
+  "Create Key": "Δημιουργία κλειδιού",
+  "AI apps cannot change your library or read the text of your books": "Οι εφαρμογές ΤΝ δεν μπορούν να αλλάξουν τη βιβλιοθήκη σας ούτε να διαβάσουν το κείμενο των βιβλίων σας",
+  "Only what you sync to Readest Cloud is included": "Περιλαμβάνονται μόνο όσα συγχρονίζετε με το Readest Cloud",
+  "What an AI app reads is sent to its provider. Keep the key private": "Ό,τι διαβάζει μια εφαρμογή ΤΝ αποστέλλεται στον πάροχό της. Κρατήστε το κλειδί μυστικό"
 }

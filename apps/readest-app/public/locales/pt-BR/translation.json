@@ -3460,5 +3460,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Adicione um objeto JSON a cada requisição. Defina um campo como null para omiti-lo.",
   "Extra request fields must be a JSON object": "Os campos adicionais da requisição devem ser um objeto JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} é substituído por um ID que permanece o mesmo enquanto você traduz um livro",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} é substituído pelo ID da voz selecionada"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} é substituído pelo ID da voz selecionada",
+  "Apps that use the current key will lose access.": "Os aplicativos que usam a chave atual perderão o acesso.",
+  "MCP Server": "Servidor MCP",
+  "Let AI apps read your library, highlights and notes": "Permita que aplicativos de IA leiam sua biblioteca, destaques e notas",
+  "Copy the key now. It won't be shown again": "Copie a chave agora. Ela não será exibida novamente",
+  "Created on {{date}}": "Criada em {{date}}",
+  "Create Key": "Criar chave",
+  "AI apps cannot change your library or read the text of your books": "Os aplicativos de IA não podem alterar sua biblioteca nem ler o texto dos seus livros",
+  "Only what you sync to Readest Cloud is included": "Inclui apenas o que você sincroniza com o Readest Cloud",
+  "What an AI app reads is sent to its provider. Keep the key private": "O que um aplicativo de IA lê é enviado ao provedor dele. Mantenha a chave em sigilo"
 }

@@ -783,6 +783,12 @@ const integrationsPanelItems = [
     keywords: ['ai', 'llm', 'api key', 'openai', 'deepseek', 'ollama', 'x-ray', 'translation'],
     section: 'AI',
   },
+  {
+    id: 'settings.integrations.mcp',
+    labelKey: _('MCP Server'),
+    keywords: ['mcp', 'ai', 'agent', 'claude', 'chatgpt', 'grok', 'api key', 'highlights'],
+    section: 'AI',
+  },
 ];
 
 // custom panel items

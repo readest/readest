@@ -3292,5 +3292,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "為每個請求新增一個 JSON 物件。將欄位設為 null 即可不傳送該欄位。",
   "Extra request fields must be a JSON object": "額外請求欄位必須是 JSON 物件",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} 會替換為一個 ID，在翻譯同一本書期間保持不變",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 會替換為所選聲音的 ID"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 會替換為所選聲音的 ID",
+  "Apps that use the current key will lose access.": "使用目前金鑰的應用程式將無法再存取。",
+  "MCP Server": "MCP 伺服器",
+  "Let AI apps read your library, highlights and notes": "允許 AI 應用程式讀取您的書庫、劃線和筆記",
+  "Copy the key now. It won't be shown again": "請立即複製金鑰，它不會再次顯示",
+  "Created on {{date}}": "建立於 {{date}}",
+  "Create Key": "建立金鑰",
+  "AI apps cannot change your library or read the text of your books": "AI 應用程式無法變更您的書庫，也無法讀取書籍內文",
+  "Only what you sync to Readest Cloud is included": "僅包含同步到 Readest 雲端的內容",
+  "What an AI app reads is sent to its provider. Keep the key private": "AI 應用程式讀取的內容會傳送給其服務供應商。請妥善保管金鑰"
 }

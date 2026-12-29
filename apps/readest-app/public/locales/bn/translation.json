@@ -3376,5 +3376,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "প্রতিটি অনুরোধে একটি JSON অবজেক্ট যোগ করুন। কোনো ফিল্ড বাদ দিতে সেটিকে null করুন।",
   "Extra request fields must be a JSON object": "অতিরিক্ত অনুরোধ ফিল্ড একটি JSON অবজেক্ট হতে হবে",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} এর জায়গায় একটি ID বসে, যা একটি বই অনুবাদ করার সময় একই থাকে",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} এর জায়গায় নির্বাচিত কণ্ঠস্বরের ID বসে"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} এর জায়গায় নির্বাচিত কণ্ঠস্বরের ID বসে",
+  "Apps that use the current key will lose access.": "বর্তমান কী ব্যবহার করা অ্যাপগুলো অ্যাক্সেস হারাবে।",
+  "MCP Server": "MCP সার্ভার",
+  "Let AI apps read your library, highlights and notes": "AI অ্যাপকে আপনার লাইব্রেরি, হাইলাইট ও নোট পড়তে দিন",
+  "Copy the key now. It won't be shown again": "কী-টি এখনই কপি করুন। এটি আর দেখানো হবে না",
+  "Created on {{date}}": "{{date}} তারিখে তৈরি",
+  "Create Key": "কী তৈরি করুন",
+  "AI apps cannot change your library or read the text of your books": "AI অ্যাপ আপনার লাইব্রেরি বদলাতে বা বইয়ের লেখা পড়তে পারে না",
+  "Only what you sync to Readest Cloud is included": "শুধু Readest Cloud-এ সিঙ্ক করা বিষয়গুলো অন্তর্ভুক্ত",
+  "What an AI app reads is sent to its provider. Keep the key private": "AI অ্যাপ যা পড়ে তা এর প্রদানকারীর কাছে পাঠানো হয়। কী-টি গোপন রাখুন"
 }

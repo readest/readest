@@ -3292,5 +3292,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "རེ་ཞུ་རེ་རེའི་ནང་ JSON དངོས་པོ་ཞིག་སྣོན། ཡིག་སྒམ་ཞིག་མི་གཏོང་བར་དེ་ null ལ་སྒྲིག",
   "Extra request fields must be a JSON object": "རེ་ཞུའི་ཁ་སྣོན་ཡིག་སྒམ་ནི་ JSON དངོས་པོ་ཞིག་ཡིན་དགོས།",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} ནི་དེབ་ཅིག་སྒྱུར་བའི་རིང་མི་འགྱུར་བའི་ ID ཞིག་གིས་བརྗེ་ངེས།",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} ནི་བདམས་པའི་སྐད་གདངས་ཀྱི་ ID ཡིས་བརྗེ་ངེས།"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} ནི་བདམས་པའི་སྐད་གདངས་ཀྱི་ ID ཡིས་བརྗེ་ངེས།",
+  "Apps that use the current key will lose access.": "ད་ལྟའི་ལྡེ་མིག་བེད་སྤྱོད་བྱེད་པའི་མཉེན་ཆས་ཀྱིས་འཚམས་འདྲི་བྱེད་མི་ཐུབ།",
+  "MCP Server": "MCP ཞབས་ཞུ་ཆས།",
+  "Let AI apps read your library, highlights and notes": "AI མཉེན་ཆས་ལ་ཁྱེད་ཀྱི་དཔེ་མཛོད་དང་། གཙོ་གནད། ཟིན་བྲིས་བཅས་ཀློག་ཏུ་འཇུག་པ།",
+  "Copy the key now. It won't be shown again": "ལྡེ་མིག་ད་ལྟ་འདྲ་བཤུས་བྱོས། ཡང་བསྐྱར་མི་མངོན།",
+  "Created on {{date}}": "{{date}} ལ་བཟོས།",
+  "Create Key": "ལྡེ་མིག་བཟོ་བ།",
+  "AI apps cannot change your library or read the text of your books": "AI མཉེན་ཆས་ཀྱིས་ཁྱེད་ཀྱི་དཔེ་མཛོད་བཟོ་བཅོས་བྱེད་པའམ་དཔེ་ཆའི་ནང་དོན་ཀློག་མི་ཐུབ།",
+  "Only what you sync to Readest Cloud is included": "Readest Cloud ལ་མཉམ་བགྲིགས་བྱས་པ་ཁོ་ན་ཚུད་ཡོད།",
+  "What an AI app reads is sent to its provider. Keep the key private": "AI མཉེན་ཆས་ཀྱིས་བཀླགས་པ་དེ་མཁོ་སྤྲོད་པ་ལ་སྐུར་གྱི་ཡོད། ལྡེ་མིག་གསང་བར་ཉར་རོགས།"
 }

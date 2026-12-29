@@ -3376,5 +3376,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Voeg een JSON-object toe aan elke aanvraag. Zet een veld op null om het weg te laten.",
   "Extra request fields must be a JSON object": "Extra aanvraagvelden moeten een JSON-object zijn",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} wordt vervangen door een ID dat gelijk blijft zolang u een boek vertaalt",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} wordt vervangen door de ID van de gekozen stem"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} wordt vervangen door de ID van de gekozen stem",
+  "Apps that use the current key will lose access.": "Apps die de huidige sleutel gebruiken, verliezen hun toegang.",
+  "MCP Server": "MCP-server",
+  "Let AI apps read your library, highlights and notes": "Laat AI-apps uw bibliotheek, markeringen en notities lezen",
+  "Copy the key now. It won't be shown again": "Kopieer de sleutel nu. Deze wordt niet opnieuw getoond",
+  "Created on {{date}}": "Gemaakt op {{date}}",
+  "Create Key": "Sleutel maken",
+  "AI apps cannot change your library or read the text of your books": "AI-apps kunnen uw bibliotheek niet wijzigen en de tekst van uw boeken niet lezen",
+  "Only what you sync to Readest Cloud is included": "Alleen wat u met Readest Cloud synchroniseert, is inbegrepen",
+  "What an AI app reads is sent to its provider. Keep the key private": "Wat een AI-app leest, wordt naar de aanbieder gestuurd. Houd de sleutel geheim"
 }

@@ -3376,5 +3376,14 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "დაამატეთ JSON ობიექტი თითოეულ მოთხოვნას. ველის გამოსატოვებლად მიანიჭეთ მას null.",
   "Extra request fields must be a JSON object": "მოთხოვნის დამატებითი ველები უნდა იყოს JSON ობიექტი",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} იცვლება ID-ით, რომელიც უცვლელი რჩება წიგნის თარგმნისას",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} იცვლება არჩეული ხმის ID-ით"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} იცვლება არჩეული ხმის ID-ით",
+  "Apps that use the current key will lose access.": "აპები, რომლებიც მიმდინარე გასაღებს იყენებენ, წვდომას დაკარგავენ.",
+  "MCP Server": "MCP სერვერი",
+  "Let AI apps read your library, highlights and notes": "მიეცით AI აპებს თქვენი ბიბლიოთეკის, მარკირებებისა და შენიშვნების წაკითხვის უფლება",
+  "Copy the key now. It won't be shown again": "დააკოპირეთ გასაღები ახლავე. ის აღარ გამოჩნდება",
+  "Created on {{date}}": "შეიქმნა {{date}}",
+  "Create Key": "გასაღების შექმნა",
+  "AI apps cannot change your library or read the text of your books": "AI აპებს არ შეუძლიათ თქვენი ბიბლიოთეკის შეცვლა ან წიგნების ტექსტის წაკითხვა",
+  "Only what you sync to Readest Cloud is included": "შედის მხოლოდ ის, რასაც Readest Cloud-თან ასინქრონებთ",
+  "What an AI app reads is sent to its provider. Keep the key private": "რასაც AI აპი კითხულობს, მის მომწოდებელს ეგზავნება. შეინახეთ გასაღები საიდუმლოდ"
 }
