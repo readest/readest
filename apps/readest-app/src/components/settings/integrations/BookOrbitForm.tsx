@@ -125,6 +125,8 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const debouncedSaveDeviceName = useCallback(
     debounce((newDeviceName: string) => {
+      // As they are now: Disconnect or a switch may have changed them since the edit.
+      const { settings } = useSettingsStore.getState();
       const newSettings = {
         ...settings,
         bookorbit: { ...settings.bookorbit, deviceName: newDeviceName },
@@ -132,7 +134,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
       setSettings(newSettings);
       saveSettings(envConfig, newSettings);
     }, 500),
-    [settings, setSettings, saveSettings, envConfig],
+    [setSettings, saveSettings, envConfig],
   );
 
   const handleDeviceNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -150,6 +152,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
         return;
       }
       setHeaderError('');
+      const { settings } = useSettingsStore.getState();
       const bookorbit = {
         ...settings.bookorbit,
         customHeaders: hasCustomHeaders(parsed.headers) ? parsed.headers : undefined,
@@ -158,7 +161,7 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
       setSettings(newSettings);
       saveSettings(envConfig, newSettings);
     }, 500),
-    [settings, setSettings, saveSettings, envConfig],
+    [setSettings, saveSettings, envConfig],
   );
 
   const handleCustomHeadersChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
