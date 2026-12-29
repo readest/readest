@@ -1,7 +1,7 @@
 import { unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cdp } from 'vitest/browser';
-import { bindComicPanels } from '@/app/reader/utils/comicPanels';
+import { bindComicPanels, panelTap } from '@/app/reader/utils/comicPanels';
 import { isRendered } from '@/app/reader/utils/followRange';
 import { type Crop, originalPageRect, originalPageRects } from '@/app/reader/utils/pageMargins';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
@@ -128,10 +128,14 @@ describe('Panel View', () => {
       const inset = i === 0 ? 120 : 0;
       const y = Math.floor(i / 2) * 770 + inset;
       const image = await createImageBitmap(new Blob([new Uint8Array(sample['01.png']!)]));
+      ctx.save();
+      // The lower frames share a diagonal gutter. Their rectangles overlap.
+      if (i >= 2) ctx.transform(0.965, 0, -0.05, 1, 76.5, 0);
       ctx.drawImage(image, x, y, 584, 754 - inset);
       image.close();
       ctx.lineWidth = 4;
       ctx.strokeRect(x + 2, y + 2, 580, 750 - inset);
+      ctx.restore();
     }
     const first = new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer());
     const file = new File(
@@ -143,29 +147,53 @@ describe('Panel View', () => {
     let stop = start();
     try {
       await r.goTo({ index: 0 });
-      const side = () => {
+      const panel = () => {
         const frame = shownPage(r).defaultView!.frameElement!.getBoundingClientRect();
-        const mid = frame.left + frame.width / 2;
-        const center = r.getBoundingClientRect().left + r.clientWidth / 2;
-        return Math.abs(mid - center) < 5 ? 'whole' : mid < center ? 'right' : 'left';
+        const area = r.getBoundingClientRect();
+        const x = area.left + area.width / 2 - (frame.left + frame.width / 2);
+        const y = area.top + area.height / 2 - (frame.top + frame.height / 2);
+        if (Math.abs(x) < 5 && Math.abs(y) < 5) return 'whole';
+        return `${y < 0 ? 'top' : 'bottom'} ${x < 0 ? 'left' : 'right'}`;
       };
       const firstSide = dir === 'rtl' ? 'right' : 'left';
       const secondSide = dir === 'rtl' ? 'left' : 'right';
-      await expect.poll(side).toBe(firstSide);
+      await expect.poll(panel).toBe(`top ${firstSide}`);
       await r.next();
-      expect(r.primaryIndex).toBe(0);
-      expect(side()).toBe(secondSide);
+      expect(panel()).toBe(`top ${secondSide}`);
+      await r.next();
+      expect(panel()).toBe(`bottom ${firstSide}`);
       stop();
       stop = start();
-      await expect.poll(side).toBe(secondSide);
+      await expect.poll(panel).toBe(`bottom ${firstSide}`);
       await r.prev();
-      expect(side()).toBe(firstSide);
-      shownPage(r).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      expect(side()).toBe('whole');
+      expect(panel()).toBe(`top ${secondSide}`);
+      await r.next();
+      expect(panel()).toBe(`bottom ${firstSide}`);
+      await r.next();
+      expect(r.primaryIndex).toBe(0);
+      expect(panel()).toBe(`bottom ${secondSide}`);
       await r.next();
       expect(shown(r)).toBe('2 ' + firstSide);
       await r.prev();
-      await expect.poll(side).toBe(secondSide);
+      await expect.poll(panel).toBe(`bottom ${secondSide}`);
+      // The same x coordinate is on opposite sides of the slanted gutter.
+      const doc = shownPage(r);
+      doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(panel()).toBe('whole');
+      const image = doc.images[0]!;
+      const rect = image.getBoundingClientRect();
+      image.addEventListener('click', (event) => panelTap(event, false), { once: true });
+      image.dispatchEvent(
+        new MouseEvent('click', {
+          clientX: rect.left + rect.width * 0.5,
+          clientY: rect.top + rect.height * (dir === 'rtl' ? 0.54 : 0.96),
+        }),
+      );
+      expect(panel()).toBe(`bottom ${secondSide}`);
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(panel()).toBe('whole');
+      await r.next();
+      expect(shown(r)).toBe('2 ' + firstSide);
     } finally {
       stop();
     }
