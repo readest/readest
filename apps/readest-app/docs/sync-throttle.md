@@ -60,6 +60,9 @@ advances.
   too) from reading a refused push as a row rejection: the rows stay queued.
 - The KOReader plugin signs out only on `401` or `Not authenticated`; a `429` is
   an ordinary sync error.
+- The Calibre plugin sends the rows of up to 100 books in one request, and at
+  most every 3 seconds unless 100 are ready. Versions up to 0.12.26 send one
+  request per book, several hundred a minute when only metadata changed.
 - The Calibre plugin from #8365 on stops the job and says when to try again.
   Earlier versions stop the job with "Could not reach Readest" when the first
   pull is refused; when a per-book push is refused, they mark that book failed
