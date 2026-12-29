@@ -304,6 +304,20 @@ describe('native iOS screen wake lock', () => {
     );
   });
 
+  // Speed Reading can follow Read Aloud, and each keeps the screen on.
+  it('keeps the idle timer off until the last holder lets go', async () => {
+    const speedReading = renderHook(() => useScreenWakeLock(true, false, true));
+    const readAloud = renderHook(() => useScreenWakeLock(true, false, true));
+    await waitFor(() => expect(mocks.setScreenWakeLock).toHaveBeenCalledTimes(2));
+
+    speedReading.unmount();
+    await act(async () => {});
+    expect(mocks.setScreenWakeLock).not.toHaveBeenCalledWith(false);
+
+    readAloud.unmount();
+    await waitFor(() => expect(mocks.setScreenWakeLock).toHaveBeenLastCalledWith(false));
+  });
+
   it('can release after a failed native request', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     mocks.setScreenWakeLock.mockRejectedValueOnce(new Error('native failure'));

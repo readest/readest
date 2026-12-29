@@ -664,6 +664,8 @@ export interface SystemSettings {
   autoCheckUpdates: boolean;
   updateChannel: 'stable' | 'nightly';
   screenWakeLock: boolean;
+  /** Keep the screen awake only while Read Aloud plays. */
+  ttsScreenWakeLock: boolean;
   autohideCursor: boolean;
   screenBrightness: number;
   autoScreenBrightness: boolean;

@@ -27,6 +27,7 @@ const server = vi.hoisted(() => ({
   cards: [] as BookOrbitBookCard[],
   hashes: new Map<number, string>(),
   manifestReads: 0,
+  getFileHashes: vi.fn(async (_bookIds: number[]) => server.hashes),
   fetchBookFile: vi.fn(async (_fileId: number) => new Response(new Uint8Array([1, 2, 3]))),
   getManifest: vi.fn(async (_bookId: number): Promise<BookOrbitManifest> => {
     throw new Error('BookOrbit GET /api/v1/audiobooks/manifest failed: 404');
@@ -50,6 +51,7 @@ vi.mock('@/services/bookorbit/createClient', () => ({
     fetchCover: async () => new Response(null, { status: 404 }),
     fetchBookFile: (fileId: number) => server.fetchBookFile(fileId),
     getManifest: (bookId: number) => server.getManifest(bookId),
+    getFileHashes: (bookIds: number[]) => server.getFileHashes(bookIds),
   }),
 }));
 
@@ -445,7 +447,7 @@ describe('BookOrbit bookshelf sync against the store', () => {
     useSettingsStore.setState({
       settings: {
         ...settings,
-        bookorbit: { ...settings.bookorbit, enabled: true, syncLibrary: true },
+        bookorbit: { ...settings.bookorbit, enabled: true, syncLibrary: true, userkey: 'key' },
       } as SystemSettings,
     });
   };
@@ -538,6 +540,44 @@ describe('BookOrbit bookshelf sync against the store', () => {
     ]);
   });
 
+  it('saves a download on the next refresh after Android denied the local write', async () => {
+    const { BaseAppService } = await import('@/services/appService');
+    const storage = await import('@/services/libraryService');
+    const write = vi.spyOn(storage, 'saveLibraryBooks').mockResolvedValue(undefined);
+    try {
+      enableSync();
+      const app: AppService = Object.assign(
+        Object.create(BaseAppService.prototype),
+        makeAppService(),
+        {
+          isAndroidApp: true,
+          storagePermissionRequested: true,
+          saveLibraryBooks: BaseAppService.prototype.saveLibraryBooks,
+        },
+      );
+      useLibraryStore.setState({ library: [], libraryLoaded: true });
+      server.cards = [
+        makeCard({ title: "Alice's Adventures in Wonderland", authors: ['Lewis Carroll'] }),
+      ];
+      await syncBookOrbitLibrary(app);
+      const { library, updateBook } = useLibraryStore.getState();
+      const downloaded = { ...library[0]!, downloadedAt: Date.now() };
+      write.mockRejectedValueOnce(new Error('EACCES'));
+      await updateBook({ getAppService: async () => app }, downloaded);
+      await app.saveLibraryBooks([]);
+      write.mockClear();
+      write.mockRejectedValueOnce(new Error('Storage unavailable'));
+      await expect(syncBookOrbitLibrary(app)).rejects.toThrow('Storage unavailable');
+      await syncBookOrbitLibrary(app);
+      expect(write.mock.calls[0]?.[1]).toEqual([downloaded]);
+      expect(write.mock.calls[1]?.[1]).toEqual([downloaded]);
+      await syncBookOrbitLibrary(app);
+      expect(write).toHaveBeenCalledTimes(2);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it('reads the catalog only while a listed file is new to the shelf', async () => {
     enableSync();
     useLibraryStore.setState({ library: [], libraryLoaded: true });
@@ -552,6 +592,42 @@ describe('BookOrbit bookshelf sync against the store', () => {
     await syncBookOrbitLibrary(makeAppService());
 
     expect(server.manifestReads).toBe(1);
+  });
+
+  it('reads the hashes of new books over the REST API without a KOReader login', async () => {
+    enableSync();
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({
+      settings: {
+        ...settings,
+        bookorbit: { ...settings.bookorbit, userkey: '', apiKey: 'bok_key' },
+      },
+    });
+    const known = makeBook({
+      hash: 'known-hash',
+      metadata: makeMeta({
+        bookOrbitSource: 'bookorbit:ebook:43:103',
+        bookOrbitFileHash: 'known-hash',
+      }),
+    });
+    useLibraryStore.setState({ library: [known], libraryLoaded: true });
+    server.cards = [
+      makeCard({ files: [{ id: 101, format: 'epub', role: 'primary' }] }),
+      makeCard({ id: 43, files: [{ id: 103, format: 'epub', role: 'primary' }] }),
+    ];
+    server.hashes = new Map([[101, 'file-hash']]);
+    server.manifestReads = 0;
+
+    await syncBookOrbitLibrary(makeAppService());
+
+    expect(server.manifestReads).toBe(0);
+    expect(server.getFileHashes.mock.calls).toEqual([[[42]]]);
+    expect(
+      useLibraryStore
+        .getState()
+        .library.map((b) => b.hash)
+        .sort(),
+    ).toEqual(['file-hash', 'known-hash']);
   });
 
   it('keeps each entry under its file hash on a pass that does not read the catalog', async () => {
@@ -662,6 +738,31 @@ describe('BookOrbit bookshelf sync against the store', () => {
     expect(live.map((b) => [b.hash, b.metadata?.bookOrbitSource])).toEqual([
       ['source-hash', 'bookorbit:ebook:42:101'],
     ]);
+  });
+
+  // The credentials can be replaced without disconnecting (#9384).
+  it.each([
+    { username: 'bob' },
+    { userkey: 'other' },
+    { apiKey: 'bok_other' },
+  ])('drops a running sync once the account changes to %o', async (account) => {
+    enableSync();
+    useLibraryStore.setState({ library: [], libraryLoaded: true });
+    server.cards = [makeCard()];
+    const app = makeAppService();
+    app.exists = async () => {
+      const { settings } = useSettingsStore.getState();
+      useSettingsStore.setState({
+        settings: { ...settings, bookorbit: { ...settings.bookorbit, ...account } },
+      });
+      return true;
+    };
+    await syncBookOrbitLibrary(app);
+    expect(useLibraryStore.getState().library).toEqual([]);
+    expect(app.saveLibraryBooks).not.toHaveBeenCalled();
+
+    await syncBookOrbitLibrary(makeAppService());
+    expect(useLibraryStore.getState().library).toHaveLength(1);
   });
 
   it('keeps Readest Cloud books when sync is turned off', async () => {

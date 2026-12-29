@@ -19,7 +19,7 @@ import {
 import { manifestTracks } from '@/services/bookorbit/manifest';
 import { getCoverFilename, getDir, getLocalBookFilename } from '@/utils/book';
 import { runWithConcurrency } from '@/utils/concurrency';
-import { md5 } from '@/utils/md5';
+import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { stubTranslation as _ } from '@/utils/misc';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -545,7 +545,7 @@ export const downloadBookOrbitCover = async (
     if (!bytes.byteLength) return false;
     await appService.createDir(getDir(book), 'Books', true);
     await appService.writeFile(getCoverFilename(book), 'Books', bytes);
-    book.coverHash = await appService.computeCoverHash(book);
+    book.coverHash = partialMD5FromBytes(bytes);
     book.coverImageUrl = await appService.generateCoverImageUrl(book);
     book.coverDownloadedAt = Date.now();
     return true;
@@ -613,9 +613,14 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     return !!selected && !knownHashes.has(selected.file.id);
   };
   let hashes: Map<number, string> | undefined;
-  if (cards.some(needsHash)) {
-    const { BookOrbitClient } = await import('@/services/bookorbit/BookOrbitClient');
-    hashes = await new BookOrbitClient(bo).getFileHashes();
+  const unknown = cards.filter(needsHash);
+  if (unknown.length > 0) {
+    if (bo.userkey) {
+      const { BookOrbitClient } = await import('@/services/bookorbit/BookOrbitClient');
+      hashes = await new BookOrbitClient(bo).getFileHashes();
+    } else {
+      hashes = await client.getFileHashes(unknown.map((card) => card.id));
+    }
   }
   for (const file of cards.flatMap((card) => card.files ?? [])) {
     file.fileHash ??= hashes?.get(file.id) ?? knownHashes.get(file.id);
@@ -660,6 +665,8 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   const saved = initial.checkSaved.size ? await appService.loadLibraryBooks() : [];
   const latestBo = useSettingsStore.getState().settings.bookorbit;
   if (gen !== syncGeneration || !latestBo?.enabled || !latestBo.syncLibrary) return;
+  // The listing is another account's when the credentials were replaced meanwhile.
+  if ((['username', 'userkey', 'apiKey'] as const).some((key) => latestBo[key] !== bo[key])) return;
 
   const live = useLibraryStore.getState();
   if (!live.libraryLoaded) return;
@@ -698,8 +705,14 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   }
   const newLibrary = Array.from(merged.values());
 
-  live.setLibrary(newLibrary);
-  await appService.saveLibraryBooks(newLibrary);
+  const changed =
+    merged.size !== live.library.length ||
+    newLibrary.some((book, index) => book !== live.library[index]);
+  if (changed) live.setLibrary(newLibrary);
+  if (changed || appService.retryLibrarySave) {
+    appService.retryLibrarySave = false;
+    await appService.saveLibraryBooks(newLibrary);
+  }
 
   const latestSettings = useSettingsStore.getState().settings;
   const updatedSettings = {

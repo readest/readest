@@ -429,6 +429,8 @@ const Dialog: React.FC<DialogProps> = ({
     pendingSwipeRef.current = null;
     if (!dismissible || !isMobile || e.touches.length !== 1) return;
     const target = e.target as HTMLElement;
+    // React also passes on touches from a layer portalled out of the sheet; they aren't on it.
+    if (!e.currentTarget.contains(target)) return;
     // The handle starts its own drag on touchstart; don't arm a second one.
     if (target.closest('.drag-handle')) return;
     if (isEditable(target) || hasScrollableAncestor(target, e.currentTarget)) return;
