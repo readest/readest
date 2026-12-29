@@ -169,7 +169,8 @@ export const bindComicPanels = (
     if (!isSplit) renderer.beginPageTurn = box || isUnread ? undefined : beginPageTurn;
     renderer.previewPage = box || isUnread ? undefined : previewPage;
 
-    if (box) localStorage.setItem(key, `${page}/${position}`);
+    // On a backward turn, Infinity means the last panel until we know the count.
+    if (box || (isUnread && !isWhole)) localStorage.setItem(key, `${page}/${position}`);
     else if (found.has(index)) localStorage.removeItem(key);
     // The reader announces the page as it turns.
     const text = box
@@ -188,7 +189,10 @@ export const bindComicPanels = (
   const close = () => {
     // Also for a page still being read.
     isWhole = true;
-    if (!box) return false;
+    if (!box) {
+      if (reading.has(page) && !found.has(page)) localStorage.removeItem(key);
+      return false;
+    }
     relocate();
     return true;
   };
