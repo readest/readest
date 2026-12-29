@@ -7,7 +7,7 @@ import { AniListClient } from '@/services/anilist';
 import { getAPIBaseUrl, isTauriAppPlatform } from '@/services/environment';
 import { createAbsClient } from '@/services/audiobookshelf/createClient';
 import { BookOrbitClient } from '@/services/bookorbit/BookOrbitClient';
-import { GrimmoryClient } from '@/services/grimmory/GrimmoryClient';
+import { GrimmoryClient, grimmoryConnection } from '@/services/grimmory/GrimmoryClient';
 import {
   createHardcoverTokenStore,
   HardcoverClient,
@@ -119,7 +119,8 @@ const readingConnectors = ({ settings, envConfig }: ConnectorContext): FlowConne
       },
     });
   }
-  if (grimmory?.enabled && grimmory.serverUrl && grimmory.username && grimmory.password) {
+  const grimmoryAccount = grimmory?.enabled && grimmoryConnection(grimmory);
+  if (grimmoryAccount) {
     const progress = grimmory.syncProgress ? byStrategy(grimmory.strategy, ['progress']) : null;
     const notes: FlowKind[] = grimmory.syncNotes ? ['notes'] : [];
     connectors.push({
@@ -127,7 +128,7 @@ const readingConnectors = ({ settings, envConfig }: ConnectorContext): FlowConne
       title: _('Grimmory'),
       sources: [...(progress?.sources ?? []), ...notes],
       sinks: [...(progress?.sinks ?? []), ...notes],
-      check: async () => fromResult(await new GrimmoryClient(grimmory).checkConnection()),
+      check: async () => fromResult(await new GrimmoryClient(grimmoryAccount).checkConnection()),
     });
   }
   if (readwise?.enabled && readwise.accessToken) {

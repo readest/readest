@@ -355,8 +355,10 @@ test('a sign-in answer never reaches the log, which crash reports carry', async 
   expect(JSON.stringify(logged)).not.toContain('secret');
 });
 
-test('a sign-in answer that starts the app is not a file to open', async () => {
-  const answer = 'readest://anilist-auth#access_token=secret&state=s';
+test.each([
+  'readest://anilist-auth#access_token=secret&state=s',
+  'readest://grimmory-auth?code=secret&state=s',
+])('a sign-in answer that starts the app is not a file to open: %s', async (answer) => {
   window.OPEN_WITH_FILES = [answer];
   expect(await parseOpenWithFiles(null)).toEqual([]);
   window.OPEN_WITH_FILES = ['/path/to/book.epub', answer];
