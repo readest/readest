@@ -17,7 +17,7 @@ import {
   parseWidgetEditShelfDeepLink,
   parseWidgetGroupDeepLink,
 } from '@/utils/deeplink';
-import { setPendingTTSAutoplay } from '@/utils/ttsAutoplay';
+import { consumePendingTTSAutoplay, setPendingTTSAutoplay } from '@/utils/ttsAutoplay';
 import { isMainAppWindow } from '@/utils/window';
 import { markLaunchUrl } from '@/utils/deeplinkConsume';
 import { useMakeBookAvailable } from './useMakeBookAvailable';
@@ -110,6 +110,8 @@ export function useOpenLaunchLinks() {
         releaseLaunchLinkGate();
         return;
       }
+
+      if (consumePendingTTSAutoplay(bookHash)) setPendingTTSAutoplay(book.hash);
 
       // A mounted reader doesn't re-init on router.push, so switch the book in
       // place (useBooksManager focuses it if open), carrying the cfi.

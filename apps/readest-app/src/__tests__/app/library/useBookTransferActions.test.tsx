@@ -631,8 +631,15 @@ describe('useBookTransferActions BookOrbit books', () => {
       expect(book).toMatchObject({ hash: 'book-2', downloadedAt: 900 });
     });
 
-    it('says nothing about a book deleted meanwhile', async () => {
-      expect(await run(outdated())).toMatchObject({ ok: false, toasts: [] });
+    it('says nothing about a book deleted meanwhile, and leaves no file of it', async () => {
+      const book = outdated();
+      useLibraryStore.getState().setLibrary([book]);
+      updateBookOrbitEbook.mockImplementationOnce(async () => {
+        useLibraryStore.getState().setLibrary([{ ...book, deletedAt: 600 }]);
+        return null;
+      });
+      expect(await run(book)).toMatchObject({ ok: false, toasts: [] });
+      expect(deleteBook).toHaveBeenCalledWith(expect.objectContaining({ hash: 'book-1' }), 'local');
     });
 
     it('reports a failure and keeps the copy, without fetching the old one again', async () => {

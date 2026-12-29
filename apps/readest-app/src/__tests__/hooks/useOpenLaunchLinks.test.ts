@@ -83,6 +83,7 @@ vi.mock('@/hooks/useMakeBookAvailable', () => ({
 
 import { useOpenLaunchLinks } from '@/hooks/useOpenLaunchLinks';
 import { eventDispatcher } from '@/utils/event';
+import { consumePendingTTSAutoplay } from '@/utils/ttsAutoplay';
 
 const urlFor = (hash: string) => `readest://book/${hash}`;
 const CFI = 'epubcfi(/6/4!/4/2)';
@@ -195,6 +196,15 @@ describe('useOpenLaunchLinks — reader already mounted (annotation link)', () =
     await eventDispatcher.dispatch('app-incoming-url', { urls: [urlFor('bookOld')] });
     await Promise.resolve();
     expect(navigateToReaderMock).toHaveBeenLastCalledWith(expect.anything(), ['bookNew']);
+  });
+
+  it('starts Read Aloud in the newer version a link was followed to', async () => {
+    renderHook(() => useOpenLaunchLinks());
+    const url = `${urlFor('bookOld')}?autoplay=tts`;
+    await eventDispatcher.dispatch('app-incoming-url', { urls: [url] });
+    await Promise.resolve();
+    expect(consumePendingTTSAutoplay('bookOld')).toBe(false);
+    expect(consumePendingTTSAutoplay('bookNew')).toBe(true);
   });
 
   it('jumps in place when the target book is the currently displayed one', async () => {

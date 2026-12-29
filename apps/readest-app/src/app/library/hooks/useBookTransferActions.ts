@@ -188,7 +188,10 @@ export const useBookTransferActions = (
           if (hasUpdate) {
             const updated = await updateBookOrbitEbook(appService, book);
             tracker.done();
-            if (!updated) return false;
+            if (!updated) {
+              await deletedMeanwhile();
+              return false;
+            }
             // The newer file has another hash: what opens or shows the entry it was
             // given goes on with that one.
             Object.assign(book, updated);

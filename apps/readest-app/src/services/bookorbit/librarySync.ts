@@ -1137,7 +1137,7 @@ export const downloadBookOrbitEbook = async (
 /**
  * Replace a book's file with the newer one the server has (#9996). It stays the same
  * book: its details, what was read and noted in it and its audiobook come along.
- * Resolves to its new row, or null when it was deleted meanwhile.
+ * Resolves to its new row, or null when it or its download was deleted meanwhile.
  */
 export const updateBookOrbitEbook = async (
   appService: AppService,
@@ -1148,42 +1148,79 @@ export const updateBookOrbitEbook = async (
   const client = createBookOrbitClient();
   if (!parsed || !client) throw new Error('No BookOrbit account to update the book from');
 
+  const { hash: oldHash, downloadedAt } = book;
+  const getLibrary = () => useLibraryStore.getState().library;
+  // The shelf's row for the book as it is now, unless it or its download was deleted.
+  const getShelved = () =>
+    getLibrary().find(
+      (row) => row.hash === oldHash && !row.deletedAt && (row.downloadedAt || !downloadedAt),
+    );
+
   const bytes = await fetchBookOrbitEbook(client, parsed.fileId);
   const hash = partialMD5FromBytes(bytes);
-  const getLibrary = () => useLibraryStore.getState().library;
-  const original = getLibrary().find((row) => row.hash === book.hash && !row.deletedAt);
-  if (!original) return null;
-  if (getLibrary().some((row) => row !== original && row.hash === hash && !row.deletedAt)) {
+  const shelved = getShelved();
+  if (!shelved) return null;
+  if (getLibrary().some((row) => row !== shelved && row.hash === hash && !row.deletedAt)) {
     throw new Error('The newer file is another book on the shelf');
   }
 
   // As for a new entry, the server's cover goes before the one in the file.
-  await downloadBookOrbitCover(appService, client, { ...original, hash }, parsed.bookId);
-  const { bookOrbitUpdate: _update, ...metadata } = original.metadata!;
-  const row: Book = { ...original, metadata };
+  await downloadBookOrbitCover(appService, client, { ...shelved, hash }, parsed.bookId);
+  const before = { ...shelved };
+  const row = { ...shelved };
   const rows = [row];
   const retireAfterSave: string[] = [];
-  const file = new File([bytes], getLocalBookFilename(original).split('/').pop()!);
+  const file = new File([bytes], getLocalBookFilename(shelved).split('/').pop()!);
   await appService.importBook(file, rows, { replaces: row, retireAfterSave });
-  row.createdAt = original.createdAt;
+  const { createdAt: _createdAt, ...imported } = Object.fromEntries(
+    Object.entries(row).filter(([key, value]) => value !== before[key as keyof Book]),
+  ) as Partial<Book>;
+  // What the import didn't set comes from the shelf: it can have been read or edited since.
+  const takeShelved = (current: Book) => {
+    const { bookOrbitUpdate: _update, ...metadata } = current.metadata!;
+    rows[0] = { ...current, ...imported, metadata };
+  };
+  const dropImported = async () => {
+    if (hash === oldHash || getLibrary().some((row) => row.hash === hash && !row.deletedAt)) return;
+    await appService.deleteDir(hash, 'Books', true).catch(console.warn);
+  };
 
-  const current = getLibrary();
-  if (!current.some(({ hash, deletedAt }) => hash === original.hash && !deletedAt)) return null;
-  const rest = current.filter((other) => other.hash !== original.hash && other.hash !== hash);
+  const beforeSave = getShelved();
+  if (!beforeSave) {
+    await dropImported();
+    return null;
+  }
+  takeShelved(beforeSave);
+  const rest = getLibrary().filter((other) => other.hash !== oldHash && other.hash !== hash);
   await appService.saveLibraryBooks([...rest, ...rows], { throwOnFailure: true });
   const envConfig: EnvConfigType = { getAppService: async () => appService };
-  await useLibraryStore.getState().updateBooks(envConfig, rows, { skipSave: true });
+  const { updateBooks } = useLibraryStore.getState();
+  const afterSave = getShelved();
+  if (!afterSave) {
+    // Saved already: take the new row back, and save the old one as the shelf has it.
+    const now = Date.now();
+    const old = getLibrary().find((other) => other.hash === oldHash);
+    await updateBooks(envConfig, [
+      { ...rows[0]!, deletedAt: now, updatedAt: now },
+      ...(old ? [{ ...old, updatedAt: now }] : []),
+    ]);
+    await dropImported();
+    return null;
+  }
+  takeShelved(afterSave);
+  await updateBooks(envConfig, rows, { skipSave: afterSave === beforeSave });
   for (const directory of retireAfterSave) {
     await appService.deleteDir(directory, 'Books', true).catch(console.warn);
   }
-  recordFlow({ ...LIBRARY_PULL, bookTitle: row.title });
+  const updated = rows[0]!;
+  recordFlow({ ...LIBRARY_PULL, bookTitle: updated.title });
 
   // One unpaired by hand stays so, as on a library sync.
   const { settings } = useSettingsStore.getState();
-  if (!original.downloadedAt || (await appService.loadBookConfig(row, settings)).audiobook) {
-    await pairDownloadedEbook(appService, client, row, parsed.bookId);
+  if (!downloadedAt || (await appService.loadBookConfig(updated, settings)).audiobook) {
+    await pairDownloadedEbook(appService, client, updated, parsed.bookId);
   }
-  return row;
+  return updated;
 };
 
 /** Remove BookOrbit-only entries and detach the user's own copies. */

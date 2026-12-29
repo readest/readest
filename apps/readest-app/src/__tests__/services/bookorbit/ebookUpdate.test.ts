@@ -209,6 +209,75 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
     expect(live()).toEqual([]);
   });
 
+  describe.each([
+    'importBook',
+    'saveLibraryBooks',
+  ] as const)('changed on the shelf during %s', (step) => {
+    /** Runs `change` on the shelf's row while the update waits for this step. */
+    const updateWhile = async (change: Partial<Book>) => {
+      const book = await shelve();
+      const run = service[step].bind(service) as (...args: unknown[]) => Promise<never>;
+      vi.spyOn(service, step).mockImplementationOnce(async (...args: unknown[]) => {
+        const result = await run(...args);
+        const { library, setLibrary } = useLibraryStore.getState();
+        setLibrary(library.map((row) => (row.hash === oldHash ? { ...row, ...change } : row)));
+        return result;
+      });
+      return updateBookOrbitEbook(service, book);
+    };
+    const saved = async () =>
+      (await service.loadLibraryBooks()).filter(({ deletedAt }) => !deletedAt);
+
+    it('keeps the edits', async () => {
+      const metadata = { title: 'My Title', bookOrbitUpdate: true } as BookMetadata;
+      const updated = await updateWhile({
+        title: 'My Title',
+        progress: [40, 100],
+        readingStatus: 'reading',
+        metadata,
+        metadataUpdatedAt: 500,
+      });
+      expect(updated).toMatchObject({
+        hash: newHash,
+        title: 'My Title',
+        progress: [40, 100],
+        readingStatus: 'reading',
+        metadataUpdatedAt: 500,
+      });
+      expect(updated!.metadata).toEqual({ title: 'My Title' });
+      expect(live()).toEqual([updated]);
+      expect(await saved()).toMatchObject([{ hash: newHash, title: 'My Title' }]);
+      const { file } = await service.loadBookContent(updated!);
+      expect(partialMD5FromBytes(await file.arrayBuffer())).toBe(newHash);
+    });
+
+    it('stays deleted', async () => {
+      expect(await updateWhile({ deletedAt: 400, downloadedAt: null })).toBeNull();
+      expect(live()).toEqual([]);
+      if (step === 'saveLibraryBooks') expect(await saved()).toEqual([]);
+      expect(await service.exists(newHash, 'Books')).toBe(false);
+    });
+
+    it('stays without a download once that was removed', async () => {
+      expect(await updateWhile({ downloadedAt: null })).toBeNull();
+      expect(live()).toMatchObject([{ hash: oldHash, downloadedAt: null }]);
+      if (step === 'saveLibraryBooks') {
+        expect(await saved()).toMatchObject([{ hash: oldHash, downloadedAt: null }]);
+      }
+      expect(await service.exists(newHash, 'Books')).toBe(false);
+    });
+  });
+
+  it('stays without a download when that was removed while the file came in', async () => {
+    const book = await shelve();
+    server.fetchBookFile.mockImplementationOnce(async () => {
+      useLibraryStore.getState().setLibrary([{ ...book, downloadedAt: null }]);
+      return new Response(newFile);
+    });
+    expect(await updateBookOrbitEbook(service, book)).toBeNull();
+    expect(live()).toMatchObject([{ hash: oldHash, downloadedAt: null }]);
+  });
+
   it('goes back to a version it was updated from', async () => {
     const updated = await updateBookOrbitEbook(service, await shelve());
     server.fetchBookFile.mockImplementationOnce(async () => new Response(oldFile));
