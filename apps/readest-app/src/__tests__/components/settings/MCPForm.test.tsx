@@ -95,6 +95,22 @@ describe('MCPForm', () => {
     ).toBeTruthy();
   });
 
+  test.each([
+    'Replace',
+    'Delete',
+  ])('when the reply to %s is lost, drops the key, which may not work any more', async (name) => {
+    answer({ created_at: null });
+    answer({ key: KEY, created_at: MADE });
+    render(<MCPForm onBack={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Key' }));
+    fireEvent.click(await screen.findByRole('button', { name }));
+    h.fetchWithAuth.mockRejectedValueOnce(new Error('connection lost'));
+
+    expect(await screen.findByRole('button', { name: 'Try Again' })).toBeTruthy();
+    expect(button('Copy API Key')).toBeNull();
+    expect(button(name)).toBeNull();
+  });
+
   test('after a failed lookup offers to try again, not a new key', async () => {
     h.fetchWithAuth.mockRejectedValueOnce(new Error('offline'));
     render(<MCPForm onBack={() => {}} />);

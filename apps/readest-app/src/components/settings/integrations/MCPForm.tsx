@@ -40,6 +40,9 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
       setKey(body.key ?? '');
       setCreatedAt(body.created_at);
     } catch {
+      // The server may have replaced or deleted the key before the reply was lost.
+      setKey('');
+      setCreatedAt(undefined);
       eventDispatcher.dispatch('toast', {
         message: _('Please check your connection and try again.'),
         type: 'error',
