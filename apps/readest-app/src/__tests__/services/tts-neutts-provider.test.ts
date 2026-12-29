@@ -117,7 +117,12 @@ describe('NeuTTSProvider', () => {
     expect(nowReading()).toEqual(['ahead 1', 'now', 'ahead 2']);
   });
 
-  it('moves a sentence fetched ahead to the front once it is listened to', async () => {
+  // Asked for again after it joined the queue, or right away. The cache takes
+  // both for one sentence, whatever the space between their words.
+  it.each([
+    true,
+    false,
+  ])('moves a sentence fetched ahead to the front once it is listened to (%s)', async (queued) => {
     const reading = createNeuTTSReadingProvider();
     const background = { background: true };
     const speeches = [
@@ -125,8 +130,8 @@ describe('NeuTTSProvider', () => {
       reading.synthesize(request('ahead 2'), signal(), background),
       reading.synthesize(request('ahead 3'), signal(), background),
     ];
-    await settle();
-    speeches.push(reading.synthesize(request('ahead 3'), signal()));
+    if (queued) await settle();
+    speeches.push(reading.synthesize(request('ahead  3'), signal()));
     for (const _ of [1, 2, 3]) {
       await settle();
       engine.reading.at(-1)!.finish(response([], [1]));

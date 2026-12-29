@@ -125,6 +125,18 @@ describe('on-device voices in the reader', () => {
     expect((await start(desktop)).ttsClient.name).toBe('edge-tts');
   });
 
+  it('goes back to a voice picked after the download, past a language it cannot read', async () => {
+    engine.installed = false;
+    const controller = await start(desktop);
+    engine.installed = true;
+    await controller.getVoices('en');
+    await controller.setVoice('neutts:oscar', 'en');
+    await controller.setLang('ru');
+    expect(controller.ttsClient.name).toBe('edge-tts');
+    await controller.setLang('en');
+    expect(controller.ttsClient.name).toBe('neutts');
+  });
+
   it('frees the model when Read Aloud ends', async () => {
     await (await start(desktop)).shutdown();
     expect(engine.calls).toContain('neutts_unload');

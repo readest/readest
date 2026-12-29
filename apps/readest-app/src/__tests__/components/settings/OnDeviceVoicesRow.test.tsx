@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 
 const engine = vi.hoisted(() => ({
   status: { supported: true, installed: false, size: 89_611_317 },
+  inUse: false,
   calls: [] as { command: string; args?: Record<string, unknown> }[],
   // The install under way.
   progress: (_percent: number) => {},
@@ -16,7 +17,10 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (command: string, args?: Record<string, unknown>) => {
     engine.calls.push({ command, args });
     if (command === 'neutts_status') return { ...engine.status };
-    if (command === 'neutts_uninstall') engine.status.installed = false;
+    if (command === 'neutts_uninstall') {
+      engine.status.installed = false;
+      if (engine.inUse) throw 'in use';
+    }
     if (command === 'cancel_download') engine.finish('cancelled');
     if (command !== 'neutts_install') return undefined;
     const channel = args!['onProgress'] as { onmessage: (percent: number) => void };
@@ -43,6 +47,7 @@ const toast = vi.fn();
 
 beforeEach(() => {
   engine.status = { supported: true, installed: false, size: 89_611_317 };
+  engine.inUse = false;
   engine.calls = [];
   platform.isDesktopApp = true;
   useOnDeviceVoicesStore.setState({ status: null, progress: null });
@@ -95,6 +100,19 @@ describe('OnDeviceVoicesRow', () => {
     const cancel = engine.calls.find(({ command }) => command === 'cancel_download')!;
     expect(cancel.args!['id']).toBe(install.args!['id']);
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  // The voices are gone all the same: the engine forgets them first.
+  it('says so when a file cannot be deleted, and offers the download', async () => {
+    engine.status.installed = true;
+    engine.inUse = true;
+    render(<OnDeviceVoicesRow />);
+    fireEvent.click(await screen.findByText('Delete'));
+    expect(await screen.findByText('Download')).toBeTruthy();
+    expect(toast.mock.calls[0]![0].detail).toMatchObject({
+      type: 'error',
+      message: 'Failed to delete files',
+    });
   });
 
   it('says so when the download fails', async () => {

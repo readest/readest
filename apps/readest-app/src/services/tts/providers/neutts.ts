@@ -133,10 +133,9 @@ export class NeuTTSProvider implements SpeechProvider {
     };
   }
 
-  expedite({ text, voice: voiceId }: SpeechSynthesisRequest) {
-    for (const job of waiting) {
-      if (job.req.text === text && job.req.voice === voiceId) job.background = false;
-    }
+  expedite(req: SpeechSynthesisRequest) {
+    const job = waiting.find((job) => job.req === req);
+    if (job) job.background = false;
   }
 
   async shutdown(): Promise<void> {

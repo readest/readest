@@ -73,27 +73,22 @@ export const alignSpokenWords = (
 
   if (speechLangCode(lang) === 'zh') {
     // Chinese is spoken as pinyin, one syllable per character. What isn't
-    // Chinese (2026, OK) shares the other syllables by its length.
+    // Chinese (2026, 30%, OK) can have more or fewer. If so, from the first
+    // such word to the last only the sum is known: they stay together.
     const isChinese = (word: TextWord) => /^\p{Script=Han}+$/u.test(word.text);
-    const sizes = textWords.map((word) => [...word.text].length);
-    const total = (chinese: boolean) =>
-      sizes.reduce((sum, size, i) => (isChinese(textWords[i]!) === chinese ? sum + size : sum), 0);
-    const others = total(false);
-    const left = spoken.length - total(true);
-    if (left < 0 || (left > 0 && others === 0)) return [];
-    let at = 0;
-    let othersRead = 0;
-    textWords.forEach((word, i) => {
-      const from = at;
-      if (isChinese(word)) {
-        at += sizes[i]!;
-      } else {
-        const before = Math.round((left * othersRead) / others);
-        othersRead += sizes[i]!;
-        at += Math.round((left * othersRead) / others) - before;
-      }
-      add(i, i + 1, from, at);
-    });
+    const length = (words: TextWord[]) =>
+      words.reduce((sum, word) => sum + [...word.text].length, 0);
+    if (spoken.length < length(textWords.filter(isChinese))) return [];
+    const extra = spoken.length - length(textWords);
+    const others = textWords.flatMap((word, i) => (isChinese(word) ? [] : [i]));
+    if (extra && !others.length) return [];
+    for (let i = 0, at = 0; i < textWords.length; ) {
+      const together = extra !== 0 && i === others[0];
+      const next = together ? others.at(-1)! + 1 : i + 1;
+      const to = at + length(textWords.slice(i, next)) + (together ? extra : 0);
+      add(i, next, at, to);
+      [i, at] = [next, to];
+    }
     return boundaries;
   }
 

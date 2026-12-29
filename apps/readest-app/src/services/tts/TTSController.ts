@@ -3505,6 +3505,10 @@ export class TTSController extends EventTarget {
     // Asked again too: they may have been downloaded or deleted meanwhile.
     if (this.ttsNeuTTSClient?.initialized) {
       this.ttsNeuTTSVoices = await this.ttsNeuTTSClient.refreshVoices();
+      const others = this.#availableClients.filter((client) => client !== this.ttsNeuTTSClient);
+      this.#availableClients = this.ttsNeuTTSVoices.length
+        ? [...others, this.ttsNeuTTSClient]
+        : others;
     }
     const ttsNeuTTSVoices = ((await this.ttsNeuTTSClient?.getVoices(lang)) ?? []).filter(
       (group) => group.voices.length > 0,

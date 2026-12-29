@@ -148,7 +148,9 @@ pub struct NeuTTSStatus {
 pub fn neutts_status<R: Runtime>(app: AppHandle<R>) -> Result<NeuTTSStatus, String> {
     let engine = engine();
     let dir = neutts_dir(&app)?;
-    delete_leftovers(&dir);
+    if let Ok(_installing) = INSTALLING.try_lock() {
+        delete_leftovers(&dir);
+    }
     Ok(NeuTTSStatus {
         installed: engine.is_some() && is_installed(&dir),
         size: engine.as_ref().map_or(0, download_size),
@@ -266,7 +268,12 @@ fn unpack(package: &Path, dir: &Path) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn neutts_uninstall<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    let dir = neutts_dir(&app)?;
+    delete(neutts_dir(&app)?).await
+}
+
+async fn delete(dir: PathBuf) -> Result<(), String> {
+    // Not while a download, of another window perhaps, puts the files there.
+    let _installing = INSTALLING.lock().await;
     tauri::async_runtime::spawn_blocking(move || {
         // Held to the end: no window may open the model while it goes.
         let mut speaker = speaker();
@@ -279,10 +286,8 @@ pub async fn neutts_uninstall<R: Runtime>(app: AppHandle<R>) -> Result<(), Strin
 
 /// Removes what a deletion had to keep, but not a download that can go on.
 fn delete_leftovers(dir: &Path) {
-    if let Ok(_installing) = INSTALLING.try_lock() {
-        if !is_installed(dir) && !dir.join(BACKBONE).exists() {
-            let _ = uninstall(dir);
-        }
+    if !is_installed(dir) && !dir.join(BACKBONE).exists() {
+        let _ = uninstall(dir);
     }
 }
 
@@ -412,9 +417,18 @@ impl Api {
 fn c_path(path: &Path) -> Result<CString, String> {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::{BOOL, PCWSTR};
-    use windows::Win32::Globalization::{WideCharToMultiByte, CP_ACP, WC_NO_BEST_FIT_CHARS};
+    use windows::Win32::Globalization::{
+        GetACP, WideCharToMultiByte, CP_ACP, CP_UTF8, WC_NO_BEST_FIT_CHARS,
+    };
     use windows::Win32::Storage::FileSystem::GetShortPathNameW;
 
+    // UTF-8, which Windows offers as an option, has every character. The call
+    // below isn't documented to work with it.
+    // SAFETY: takes and changes nothing.
+    if unsafe { GetACP() } == CP_UTF8 {
+        let path = path.to_str().ok_or("the folder's name isn't Unicode")?;
+        return CString::new(path).map_err(|e| e.to_string());
+    }
     let encode = |wide: &[u16]| -> Option<CString> {
         let mut lossy = BOOL(0);
         let mut bytes = vec![0u8; wide.len() * 4];
@@ -765,6 +779,7 @@ pub async fn neutts_unload() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     fn speech(text: &str) -> Speech {
         Speech {
@@ -988,6 +1003,19 @@ mod tests {
             fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
         }
         assert_eq!((deleted, left), (Ok(()), in_use.len()));
+    }
+
+    #[tokio::test]
+    async fn deleting_waits_for_a_download_to_finish() {
+        let dir = temp_dir();
+        fs::write(dir.join(BACKBONE), "x").unwrap();
+        let installing = INSTALLING.lock().await;
+        let mut deletion = tokio::spawn(delete(dir.clone()));
+        let early = tokio::time::timeout(Duration::from_millis(200), &mut deletion).await;
+        assert!(early.is_err() && dir.join(BACKBONE).exists());
+        drop(installing);
+        assert_eq!(deletion.await.unwrap(), Ok(()));
+        assert!(!dir.exists());
     }
 
     #[test]

@@ -89,16 +89,30 @@ describe('alignSpokenWords', () => {
     });
   });
 
-  it('gives what is not Chinese in a Chinese sentence the syllables left over', () => {
-    const boundaries = align(
+  it.each([
+    // A syllable for each digit.
+    ['第3回，2026年。', 'di4|san1|hui2,|er4|ling2|er4|liu4|nian2.', ['第', 1], ['2026', 4]],
+    // One number: it has what the characters around it leave.
+    ['漲了30%。好。', 'zhang3|le|bai3|fen1|zhi1|san1|shi2.|hao3.', ['30', 5], ['好', 1]],
+    // Several: which syllable is whose isn't known, so they stay together.
+    [
       '第3回写道：2026年漲了30%。',
-      'zh',
       'di4|san1|hui2|xie3|dao4,|er4|ling2|er4|liu4|nian2|zhang3|le|bai3|fen1|zhi1|san1|shi2.',
+      ['第', 1],
+      ['3回写道：2026年漲了30', 16],
+    ],
+  ] as [
+    string,
+    string,
+    ...[string, number][],
+  ][])('gives the numbers in %s their own syllables', (text, words, ...expected) => {
+    const boundaries = align(text, 'zh', words);
+    const lengths = boundaries.map((b) => [b.text, b.duration / 10_000_000]);
+    expect(lengths).toEqual(expect.arrayContaining(expected));
+    // Nothing is read twice or left out.
+    expect(lengths.reduce((sum, [, length]) => sum + Number(length), 0)).toBe(
+      words.split('|').length,
     );
-    const at = (text: string) => boundaries.find((b) => b.text === text)!.offset / 10_000_000;
-    expect(at('3')).toBe(1);
-    expect(at('2026')).toBe(5);
-    expect(boundaries.at(-1)!.offset + boundaries.at(-1)!.duration).toBe(170_000_000);
   });
 
   it('has no words to follow when the voice returned none', () => {

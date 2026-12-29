@@ -29,6 +29,15 @@ const OnDeviceVoicesRow: React.FC = () => {
     }
   };
 
+  const handleDelete = async () => {
+    try {
+      await remove();
+    } catch (error) {
+      console.warn('Failed to delete the on-device voices', error);
+      eventDispatcher.dispatch('toast', { type: 'error', message: _('Failed to delete files') });
+    }
+  };
+
   const secondary = 'btn btn-ghost btn-sm eink-bordered shrink-0';
   return (
     <SettingsRow
@@ -58,7 +67,7 @@ const OnDeviceVoicesRow: React.FC = () => {
           </button>
         </div>
       ) : status.installed ? (
-        <button type='button' onClick={() => void remove()} className={secondary}>
+        <button type='button' onClick={handleDelete} className={secondary}>
           {_('Delete')}
         </button>
       ) : (

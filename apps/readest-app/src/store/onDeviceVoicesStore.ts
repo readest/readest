@@ -42,7 +42,10 @@ export const useOnDeviceVoicesStore = create<OnDeviceVoicesState>((set, get) => 
   cancelDownload: () => abort?.abort(),
 
   remove: async () => {
-    await uninstallNeuTTS();
-    await get().refresh();
+    try {
+      await uninstallNeuTTS();
+    } finally {
+      await get().refresh();
+    }
   },
 }));

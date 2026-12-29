@@ -122,7 +122,7 @@ export interface SpeechProvider {
     signal: AbortSignal,
     options?: PrefetchOptions,
   ): void;
-  // A sentence asked for in the background is now listened to: a provider that
+  // This request, made in the background, is now listened to: a provider that
   // makes requests wait takes it first.
   expedite?(req: SpeechSynthesisRequest): void;
   // The cache already has this sentence (e.g. a synced pack arrived): a
