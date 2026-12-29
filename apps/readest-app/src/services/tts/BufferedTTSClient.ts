@@ -117,10 +117,10 @@ export class BufferedTTSClient implements TTSClient {
   #pitch = 1.0;
   #sentenceGapSec = DEFAULT_SENTENCE_GAP_SEC;
   #paragraphGapSec = DEFAULT_PARAGRAPH_GAP_SEC;
-  // When the speakers reach the end of the last utterance (performance.now()),
-  // and the position to report until then.
+  // The last utterance that played to its end, and when the speakers reach that
+  // end (performance.now()).
+  #ended: { generation: number; chunkMeta: ChunkMeta[] } | null = null;
   #heardUntil = 0;
-  #endPosition: number | null = null;
 
   // iOS plays natively (app-process AVPlayer): audio in the app's own audio
   // session makes Now Playing, pause-slot retention, AirPods routing, and the
@@ -316,7 +316,7 @@ export class BufferedTTSClient implements TTSClient {
         startUpTo(Infinity);
         if (event.type === 'session-end') {
           if (chunkMeta.length) {
-            this.#endPosition = this.#positionIn(generation);
+            this.#ended = { generation, chunkMeta };
             this.#heardUntil = performance.now() + this.#outputDelayMs();
           }
           queue.push({ kind: 'session-end' });
@@ -821,14 +821,14 @@ export class BufferedTTSClient implements TTSClient {
   }
 
   getChunkPosition(): number | null {
-    if (this.getUnheardMs()) return this.#endPosition;
-    return this.#activeGeneration === null ? null : this.#positionIn(this.#activeGeneration);
-  }
-
-  #positionIn(generation: number): number | null {
+    const { generation, chunkMeta } =
+      this.getUnheardMs() && this.#ended
+        ? this.#ended
+        : { generation: this.#activeGeneration, chunkMeta: this.#chunkMeta };
+    if (generation === null) return null;
     const pos = this.#player.getPlaybackPosition(generation);
     if (!pos) return null;
-    const meta = this.#chunkMeta[pos.chunkIndex];
+    const meta = chunkMeta[pos.chunkIndex];
     if (!meta) return null;
     // Trim-relative and clamped: the section timeline sums TRIMMED durations,
     // while the player reports untrimmed media time (kept that way for word
@@ -839,8 +839,8 @@ export class BufferedTTSClient implements TTSClient {
     );
     // The position is in the sentence, which can play in several parts.
     let before = 0;
-    for (let i = pos.chunkIndex - 1; this.#chunkMeta[i]?.mark.name === meta.mark.name; i--) {
-      before += this.#chunkMeta[i]!.trimmedDurationSec;
+    for (let i = pos.chunkIndex - 1; chunkMeta[i]?.mark.name === meta.mark.name; i--) {
+      before += chunkMeta[i]!.trimmedDurationSec;
     }
     return before + within;
   }

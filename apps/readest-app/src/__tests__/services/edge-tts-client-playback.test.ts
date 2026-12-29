@@ -390,6 +390,7 @@ describe('EdgeTTSClient Web Audio playback', () => {
       ctx().currentTime = end + 0.2;
       runRaf();
       expect(controller.dispatchSpeakWord).toHaveBeenLastCalledWith(1);
+      expect(client.getChunkPosition()).toBeCloseTo(1 - LATENCY + 0.2, 5);
       await wait(LATENCY * 1000);
       expect(lastMark()).toBe('b');
     });
@@ -442,6 +443,32 @@ describe('EdgeTTSClient Web Audio playback', () => {
       await ctx().advanceTo(ctx().sources[1]!.endTime);
       await second.done;
       expect(client.getChunkPosition()).toBeLessThanOrEqual(0.1);
+    });
+
+    test('a paragraph without audio does not end the last words of the one before', async () => {
+      createAudioDataBehavior = async (text) => {
+        if (text === 'Silent.') throw new Error('No audio data received.');
+        return {
+          ...audioOf(1),
+          boundaries: [
+            { offset: 0, duration: 7_000_000, text: 'by' },
+            { offset: 8_000_000, duration: 2_000_000, text: 'her' },
+          ],
+        };
+      };
+      parsedMarks = [{ name: 'a', text: 'by her', language: 'en' }];
+      const client = await startClient();
+      const first = await start(client);
+      const end = ctx().sources[0]!.endTime;
+      await ctx().advanceTo(end);
+      await first.done;
+
+      parsedMarks = [{ name: 'b', text: 'Silent.', language: 'en' }];
+      await client.stop(true);
+      await (await start(client)).done;
+      ctx().currentTime = end + 0.2;
+      runRaf();
+      expect(controller.dispatchSpeakWord).toHaveBeenLastCalledWith(1);
     });
 
     test('a paragraph without audio leaves nothing to be heard', async () => {

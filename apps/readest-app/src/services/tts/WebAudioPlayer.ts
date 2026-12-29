@@ -409,7 +409,8 @@ export class WebAudioPlayer implements TTSAudioPlayer {
     const session = this.#session;
     if (!session) return;
     this.#session = null;
-    this.#finished = session.endedEmitted ? timesOf(session) : null;
+    // One without audio leaves the speakers with the session before it.
+    if (session.chunks.length) this.#finished = session.endedEmitted ? timesOf(session) : null;
     // A session cut short (stop, seek, skip to another sentence) has no end to
     // hand over: its scheduled tail never sounds, so the next session must
     // start from the live clock. The handover between two paragraphs aborts
