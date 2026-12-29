@@ -172,7 +172,7 @@ describe('FileSyncEngine cover repair for existing local rows (#5931)', () => {
     const book = makeBook();
     const provider = makeProvider(makeIndex([book]), new ArrayBuffer(64));
     const saveBookCover = vi.fn(async (_book: Book, _bytes: ArrayBuffer) => {});
-    const store = makeStore({ saveBookCover });
+    const store = makeStore({ hasBookCover: async () => false, saveBookCover });
 
     const engine = new FileSyncEngine(provider, store);
     const result = await engine.syncLibrary([book], {
@@ -207,19 +207,21 @@ describe('FileSyncEngine cover repair for existing local rows (#5931)', () => {
     expect(result.coversDownloaded).toBe(0);
   });
 
-  test('a book whose cover is already local is left alone', async () => {
+  test.each(['silent', 'receive'] as const)('keeps local covers (%s)', async (strategy) => {
     const book = makeBook();
     const localCover = new ArrayBuffer(64);
     const provider = makeProvider(makeIndex([book]), localCover);
     const saveBookCover = vi.fn(async (_book: Book, _bytes: ArrayBuffer) => {});
+    const loadBookCover = vi.fn(async () => ({ bytes: localCover, size: localCover.byteLength }));
     const store = makeStore({
-      loadBookCover: async () => ({ bytes: localCover, size: localCover.byteLength }),
+      hasBookCover: async () => true,
+      loadBookCover,
       saveBookCover,
     });
 
     const engine = new FileSyncEngine(provider, store);
     const result = await engine.syncLibrary([book], {
-      strategy: 'silent',
+      strategy,
       syncBooks: false,
       fullSync: true,
       deviceId: 'phone',
@@ -227,6 +229,7 @@ describe('FileSyncEngine cover repair for existing local rows (#5931)', () => {
 
     // Same size as the remote copy: the existing HEAD short-circuit skips the
     // upload, and the repair must not fire either.
+    expect(loadBookCover).toHaveBeenCalledTimes(strategy === 'receive' ? 0 : 1);
     expect(saveBookCover).not.toHaveBeenCalled();
     expect(result.coversDownloaded).toBe(0);
     expect(result.coversUploaded).toBe(0);

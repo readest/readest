@@ -1,8 +1,11 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises';
+import { unzipSync } from 'fflate';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { OPDSGenericLink } from '@/types/opds';
+import { partialMD5 } from '@/utils/md5';
 
 vi.mock('@/services/environment', () => ({
   isWebAppPlatform: vi.fn(() => false),
@@ -32,7 +35,7 @@ const createMockAppService = (coverBytes = new Uint8Array([1, 2, 3]).buffer) =>
     readFile: vi.fn(async () => coverBytes),
     writeFile: vi.fn(async () => {}),
     deleteFile: vi.fn(async () => {}),
-    computeCoverHash: vi.fn(async () => 'opds-cover-hash'),
+    computeCoverHash: vi.fn(),
     generateCoverImageUrl: vi.fn(async () => 'asset://books/h1/cover.png'),
   }) as unknown as AppService;
 
@@ -97,7 +100,9 @@ describe('applyOPDSCover', () => {
   });
 
   it('overwrites the extracted cover with the one from the OPDS feed', async () => {
-    const appService = createMockAppService();
+    const alice = await readFile(new URL('../fixtures/data/sample-alice.epub', import.meta.url));
+    const bytes = new Uint8Array(unzipSync(alice)['OPS/images/cover.png']!);
+    const appService = createMockAppService(bytes.buffer);
     const book = createBook();
 
     const applied = await applyOPDSCover({
@@ -112,7 +117,8 @@ describe('applyOPDSCover', () => {
     );
     expect(appService.writeFile).toHaveBeenCalledWith('h1/cover.png', 'Books', expect.anything());
     // Keeps the coverHash === partialMD5(cover.png) invariant (issue #4544).
-    expect(book.coverHash).toBe('opds-cover-hash');
+    expect(appService.computeCoverHash).not.toHaveBeenCalled();
+    expect(book.coverHash).toBe(await partialMD5(new File([bytes], 'cover.png')));
     expect(book.coverImageUrl).toBe('asset://books/h1/cover.png');
   });
 

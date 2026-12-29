@@ -915,7 +915,10 @@ export class FileSyncEngine {
         async (rb) => {
           const local = allBooksMap.get(rb.hash)!;
           try {
-            if (await this.store.loadBookCover(local)) return;
+            const hasCover = this.store.hasBookCover
+              ? await this.store.hasBookCover(local)
+              : !!(await this.store.loadBookCover(local));
+            if (hasCover) return;
             const coverBytes = await this.pullBookCover(rb.hash);
             if (!coverBytes) return;
             const repaired: Book = { ...local, coverDownloadedAt: Date.now() };

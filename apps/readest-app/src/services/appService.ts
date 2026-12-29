@@ -728,7 +728,21 @@ export abstract class BaseAppService implements AppService {
   // Prompt for storage permission at most once per session (see saveLibraryBooks).
   private storagePermissionRequested = false;
 
-  async saveLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
+  // A later save may only cover a few rows. Only a full refresh can consume this retry.
+  retryLibrarySave = false;
+  private libraryWrite?: Promise<void>;
+
+  saveLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
+    // Keep the read and merge in the same queue as the two file writes.
+    const write = () => this.writeLibraryBooks(books, options);
+    const pending = this.libraryWrite ? this.libraryWrite.then(write) : write();
+    this.libraryWrite = pending.catch(() => {
+      this.retryLibrarySave = true;
+    });
+    return pending;
+  }
+
+  private async writeLibraryBooks(books: Book[], options?: SaveLibraryBooksOptions): Promise<void> {
     try {
       return await LibrarySvc.saveLibraryBooks(this.fs, books, options);
     } catch (error) {
@@ -751,6 +765,7 @@ export abstract class BaseAppService implements AppService {
         }
       }
       if (options?.throwOnFailure) throw error;
+      this.retryLibrarySave = true;
       console.warn('[library] not saved: storage permission not granted', error);
     }
   }

@@ -19,7 +19,7 @@ import {
 import { manifestTracks } from '@/services/bookorbit/manifest';
 import { getCoverFilename, getDir, getLocalBookFilename } from '@/utils/book';
 import { runWithConcurrency } from '@/utils/concurrency';
-import { md5 } from '@/utils/md5';
+import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { getPositionTime } from '@/utils/positionTime';
 import { stubTranslation as _ } from '@/utils/misc';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -644,7 +644,7 @@ export const downloadBookOrbitCover = async (
     if (!bytes.byteLength) return false;
     await appService.createDir(getDir(book), 'Books', true);
     await appService.writeFile(getCoverFilename(book), 'Books', bytes);
-    book.coverHash = await appService.computeCoverHash(book);
+    book.coverHash = partialMD5FromBytes(bytes);
     book.coverImageUrl = await appService.generateCoverImageUrl(book);
     book.coverDownloadedAt = Date.now();
     return true;
@@ -927,8 +927,14 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   }
   const newLibrary = Array.from(merged.values());
 
-  live.setLibrary(newLibrary);
-  await appService.saveLibraryBooks(newLibrary);
+  const changed =
+    merged.size !== live.library.length ||
+    newLibrary.some((book, index) => book !== live.library[index]);
+  if (changed) live.setLibrary(newLibrary);
+  if (changed || appService.retryLibrarySave) {
+    appService.retryLibrarySave = false;
+    await appService.saveLibraryBooks(newLibrary);
+  }
 
   const latestSettings = useSettingsStore.getState().settings;
   const updatedSettings = {

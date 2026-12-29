@@ -872,6 +872,44 @@ describe('BookOrbit bookshelf sync against the store', () => {
     ]);
   });
 
+  it('saves a download on the next refresh after Android denied the local write', async () => {
+    const { BaseAppService } = await import('@/services/appService');
+    const storage = await import('@/services/libraryService');
+    const write = vi.spyOn(storage, 'saveLibraryBooks').mockResolvedValue(undefined);
+    try {
+      enableSync();
+      const app: AppService = Object.assign(
+        Object.create(BaseAppService.prototype),
+        makeAppService(),
+        {
+          isAndroidApp: true,
+          storagePermissionRequested: true,
+          saveLibraryBooks: BaseAppService.prototype.saveLibraryBooks,
+        },
+      );
+      useLibraryStore.setState({ library: [], libraryLoaded: true });
+      server.cards = [
+        makeCard({ title: "Alice's Adventures in Wonderland", authors: ['Lewis Carroll'] }),
+      ];
+      await syncBookOrbitLibrary(app);
+      const { library, updateBook } = useLibraryStore.getState();
+      const downloaded = { ...library[0]!, downloadedAt: Date.now() };
+      write.mockRejectedValueOnce(new Error('EACCES'));
+      await updateBook({ getAppService: async () => app }, downloaded);
+      await app.saveLibraryBooks([]);
+      write.mockClear();
+      write.mockRejectedValueOnce(new Error('Storage unavailable'));
+      await expect(syncBookOrbitLibrary(app)).rejects.toThrow('Storage unavailable');
+      await syncBookOrbitLibrary(app);
+      expect(write.mock.calls[0]?.[1]).toEqual([downloaded]);
+      expect(write.mock.calls[1]?.[1]).toEqual([downloaded]);
+      await syncBookOrbitLibrary(app);
+      expect(write).toHaveBeenCalledTimes(2);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it('reads the catalog only while a listed file is new to the shelf', async () => {
     enableSync();
     useLibraryStore.setState({ library: [], libraryLoaded: true });
