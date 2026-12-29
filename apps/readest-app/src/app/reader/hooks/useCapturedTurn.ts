@@ -419,7 +419,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       : isDesktopTurnBlockedByOverlay;
     const bufferedPagesEnabled = () =>
       nativePaper &&
-      ['curl', 'flip'].includes(getViewSettings(bookKey)?.pageTurnStyle ?? '') &&
+      ['curl', 'flip', 'slide'].includes(getViewSettings(bookKey)?.pageTurnStyle ?? '') &&
       !getViewSettings(bookKey)?.vertical &&
       // The native paper also turns a two-column spread as one leaf, and
       // fixed layouts, which name their pages but cannot preview them.

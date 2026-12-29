@@ -269,6 +269,7 @@ beforeEach(() => {
   h.settingsDialogOpen = false;
   h.settingsListeners.clear();
   h.viewSettings.pageTurnStyle = 'curl';
+  h.viewSettings.vertical = false;
   h.isFixedLayout = false;
   h.format = 'EPUB';
   h.viewSettings.zoomLevel = 100;
@@ -561,9 +562,16 @@ describe('useCapturedTurn scroll-lock gate', () => {
 
   test.each(
     (['Android', 'iOS'] as const).flatMap((platform) =>
-      (['native curl', 'slide', 'fixed curl', 'curl without preview'] as const).map(
-        (mode) => [platform, mode] as const,
-      ),
+      (
+        [
+          'native curl',
+          'native slide',
+          'vertical slide',
+          'fixed curl',
+          'fixed slide',
+          'curl without preview',
+        ] as const
+      ).map((mode) => [platform, mode] as const),
     ),
   )('uses the matching recovery path after a failed %s %s', async (platform, mode) => {
     vi.resetModules();
@@ -575,12 +583,14 @@ describe('useCapturedTurn scroll-lock gate', () => {
     h.ios = platform === 'iOS';
     h.renderer.getPageTurnKey = () => '1';
     h.renderer.previewPage = mode === 'curl without preview' ? undefined : async () => null;
-    h.viewSettings.pageTurnStyle = mode === 'slide' ? 'slide' : 'curl';
-    h.isFixedLayout = mode === 'fixed curl';
+    h.viewSettings.pageTurnStyle = mode.endsWith('slide') ? 'slide' : 'curl';
+    h.viewSettings.vertical = mode === 'vertical slide';
+    h.isFixedLayout = mode.startsWith('fixed');
     h.viewSettings.zoomLevel = 100;
     h.viewSettings.zoomMode = 'fit-page';
-    // Fixed layouts and renderers without previews turn natively too.
-    const native = mode !== 'slide';
+    // Fixed layouts and renderers without previews turn natively too. Vertical
+    // text names no pages, so it still turns from a page image.
+    const native = mode !== 'vertical slide';
     const invalidate = vi.spyOn(NativePageTurn.prototype, 'invalidateNativePages');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const view = makeView();

@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.HardwareRenderer
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -24,11 +25,13 @@ import android.util.Log
 import android.view.View
 import androidx.annotation.RequiresApi
 import java.nio.ShortBuffer
+import kotlin.math.roundToInt
 
 /**
  * Single-column Curl and Page Flip drawn by AGSL in the popup's own HWUI frames:
  * no GL thread, no SurfaceTexture queue and no cross-thread presentation. It draws
  * what [NativePaperView] draws for one column, from the same mesh and flip model.
+ * Slide needs no shader and draws its pages as they are.
  */
 @RequiresApi(33)
 internal class NativePaperRuntimeView(context: Context) : View(context), PaperSurface {
@@ -63,6 +66,11 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
     private val flipPaint = Paint().apply { shader = flipShader }
     private val flatPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val bounds = Rect()
+    private val shadowWidth = (PageSlide.SHADOW_DP * resources.displayMetrics.density).roundToInt()
+    private val shadowPaint = Paint().apply {
+        shader = LinearGradient(0f, 0f, shadowWidth.toFloat(), 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
+    }
+    private var sliding = false
     private val flipFrame = FloatArray(PageFlipModel.FRAME_SIZE)
     private var flipMode = false
     private var lutDirty = false
@@ -114,13 +122,13 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
     private fun recycleLater(page: Page) { main.postDelayed({ page.bitmap.recycle() }, 50) }
 
     override fun scene(from: String, to: String, forwards: Boolean, mirrored: Boolean,
-                       p: Float, y: Float, spreadColumns: Int, done: (Exception?) -> Unit) {
+                       p: Float, y: Float, spreadColumns: Int, slide: Boolean, done: (Exception?) -> Unit) {
         if (!pages.containsKey(from) || !pages.containsKey(to)) {
             done(IllegalStateException("Native page textures are not ready")); return
         }
         // Used last, so [upload] drops the page farther from the reader than these two.
         for (key in arrayOf(from, to)) pages[key] = pages.remove(key)!!
-        current = from; destination = to; forward = forwards; rtl = mirrored
+        current = from; destination = to; forward = forwards; rtl = mirrored; sliding = slide
         draw(p, y)
         done(null)
     }
@@ -164,6 +172,7 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
 
     override fun onDraw(canvas: Canvas) {
         val w = width; val h = height
+        if (sliding) return drawSlide(canvas, w, h)
         val base = pages[(if (forward) destination else current) ?: return] ?: return
         val sheet = pages[(if (forward) current else destination) ?: return] ?: return
         base.fit(w, h); sheet.fit(w, h)
@@ -186,6 +195,24 @@ internal class NativePaperRuntimeView(context: Context) : View(context), PaperSu
             setFloatUniform("uRoll", CylindricalCurlMath.ROLL)
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), curlPaint)
+    }
+
+    private fun drawSlide(canvas: Canvas, w: Int, h: Int) {
+        val beneath = pages[destination ?: return] ?: return
+        val leaving = pages[current ?: return] ?: return
+        val left = forward != rtl
+        // Whole pixels, so the moving text stays as sharp as the page.
+        val shift = (w * progress).roundToInt()
+        bounds.set(0, 0, w, h)
+        canvas.drawBitmap(beneath.bitmap, null, bounds, flatPaint)
+        canvas.save()
+        canvas.translate((if (left) w - shift else shift).toFloat(), 0f)
+        if (!left) canvas.scale(-1f, 1f)
+        shadowPaint.alpha = (255 * PageSlide.shadowAlpha(w - shift, shadowWidth)).roundToInt()
+        canvas.drawRect(0f, 0f, shadowWidth.toFloat(), h.toFloat(), shadowPaint)
+        canvas.restore()
+        bounds.offset(if (left) -shift else shift, 0)
+        canvas.drawBitmap(leaving.bitmap, null, bounds, flatPaint)
     }
 
     private fun drawFlip(canvas: Canvas, base: Page, sheet: Page, w: Int, h: Int) {

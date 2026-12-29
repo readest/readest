@@ -144,6 +144,42 @@ describe('Android native page-turn pipeline', () => {
     }
   });
 
+  // `capture` throws in this fixture: a page image crossing into JS fails the turn.
+  it('slides through the native scene, taps and drags alike, without a page image in JS', async () => {
+    for (const forward of [true, false]) {
+      const f = fixture();
+      const host = (f.controller as unknown as { host: CapturedTurnHost }).host;
+      const styles: string[] = [];
+      host.onBeforeCapture = (style) => void styles.push(style);
+      host.onCovered = (style) => void styles.push(style);
+      host.onCancelled = (style) => void styles.push(style);
+      try {
+        expect(await f.controller.turn(forward, false, 'slide')).toBe(true);
+        expect(await f.controller.beginDrag(forward, false, 'slide')).toBe(true);
+        await f.controller.endDrag(false);
+        expect(f.capture).not.toHaveBeenCalled();
+        expect(f.navigate.mock.calls).toEqual([[forward]]);
+        const starts = f.call.mock.calls.filter(([args]) => args.op === 'start');
+        expect(starts.length).toBe(2);
+        for (const [args] of starts) expect(args).toMatchObject({ forward, slide: true });
+        expect(new Set(styles)).toEqual(new Set(['slide']));
+      } finally {
+        f.controller.dispose();
+      }
+    }
+  });
+
+  it('does not ask the native scene to slide a curl', async () => {
+    const f = fixture();
+    try {
+      expect(await f.controller.turn(true, false)).toBe(true);
+      const start = f.call.mock.calls.find(([args]) => args.op === 'start')?.[0];
+      expect(start?.slide ?? false).toBe(false);
+    } finally {
+      f.controller.dispose();
+    }
+  });
+
   // Hiding the toolbars as a turn starts changes the system UI, which invalidates
   // the native pages while the live page is parked on a neighbour for its capture.
   it('keeps the cover and its sheet through an invalidation during a cold turn', async () => {

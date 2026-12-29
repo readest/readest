@@ -142,6 +142,25 @@ open class NativePaperTurnTest {
             }
             return pixel
         }
+        fun nativeFrame(): IntArray {
+            val pixels = IntArray(w * h)
+            instrumentation.runOnMainSync {
+                val image = paperFrame(nativeView())!!
+                image.getPixels(pixels, 0, w, 0, 0, w, h); image.recycle()
+            }
+            return pixels
+        }
+        /** Wait for a frame that shows [page] moved right by [shift] pixels, wherever the page still is. */
+        fun awaitMoved(page: IntArray, shift: Int, message: String) {
+            val deadline = SystemClock.uptimeMillis() + 2000
+            var wrong = -1
+            while (wrong != 0 && SystemClock.uptimeMillis() < deadline) {
+                val frame = nativeFrame()
+                wrong = frame.indices.count { i -> i % w - shift in 0 until w && absColor(frame[i], page[i - shift]) > 1 }
+                if (wrong != 0) Thread.sleep(16)
+            }
+            assertEquals("$message: pixels off a page moved by $shift", 0, wrong)
+        }
         fun awaitNativeColor(expected: Int, x: Int = w / 2, y: Int = h / 2) {
             val deadline = SystemClock.uptimeMillis() + 2000
             var pixel = 0
@@ -193,6 +212,84 @@ open class NativePaperTurnTest {
             f.awaitNativeColor(Color.BLUE, w / 8, h / 2)
             f.awaitNativeColor(Color.YELLOW, w * 7 / 8, h / 2)
             f.command("finish")
+        }
+    }
+
+    /** Capture a page of diagonal stripes, which shows any move, and a blue one beneath. Returns the first. */
+    private fun slideFixture(f: Harness, columns: Int = 1): IntArray {
+        f.color("repeating-linear-gradient(30deg,rgb(255,0,0) 0 37px,rgb(0,255,0) 37px 91px)")
+        f.capture("current", columns); f.command("cover") { key = "current" }
+        val deadline = SystemClock.uptimeMillis() + 2000
+        var page = f.nativeFrame()
+        while (page.distinct().size < 2 && SystemClock.uptimeMillis() < deadline) { Thread.sleep(16); page = f.nativeFrame() }
+        assertTrue("The page shows its stripes", page.distinct().size >= 2)
+        f.color("rgb(0,0,255)"); f.capture("next", columns)
+        return page
+    }
+
+    @Test fun slidesTheLeavingPageOffTheOneBeneath() {
+        Harness().use { f ->
+            val page = slideFixture(f)
+            var turn = 0
+            for ((onward, mirrored) in listOf(true to false, false to false, true to true, false to true)) {
+                val left = onward != mirrored
+                f.command("start") {
+                    key = "current"; destination = "next"; slide = true; progress = 0.25f
+                    forward = onward; rtl = mirrored; turnId = ++turn
+                }
+                f.awaitMoved(page, if (left) -w / 4 else w / 4, "forward=$onward rtl=$mirrored")
+                f.awaitNativeColor(Color.BLUE, if (left) w - 3 else 2)
+                val shaded = Color.blue(f.nativePixel(if (left) w * 3 / 4 + 1 else w / 4 - 2))
+                assertTrue("The page casts a shadow at its edge: $shaded", shaded in 150..200)
+                f.command("animate") { commit = true; turnId = turn }
+                // The landed frame stays up until the live page is ready.
+                for (x in listOf(1, w / 2, w - 2)) f.awaitNativeColor(Color.BLUE, x)
+                f.command("finish") { turnId = turn }
+            }
+        }
+    }
+
+    @Test fun slidesASpreadWholeAndBackWhenCancelled() {
+        Harness().use { f ->
+            val page = slideFixture(f, columns = 2)
+            f.command("start") { key = "current"; destination = "next"; slide = true; progress = 0.25f; columns = 2 }
+            f.awaitMoved(page, -w / 4, "A spread")
+            f.awaitNativeColor(Color.BLUE, w - 3)
+            f.command("animate") { commit = false }
+            f.awaitMoved(page, 0, "A cancelled slide")
+            f.command("finish")
+        }
+    }
+
+    @Test fun aSlidingPageLeavesFromUnderTheFingerWithoutAJump() {
+        Harness().use { f ->
+            val page = slideFixture(f)
+            f.touch(MotionEvent.ACTION_DOWN, w * 0.9f)
+            f.touch(MotionEvent.ACTION_MOVE, w * 0.8f)
+            // JS took the drag a tenth of a page in, and counts from there.
+            val started = f.command("start") { key = "current"; destination = "next"; slide = true; progress = 0f }
+            assertTrue(started.getBoolean("touchTracked"))
+            f.awaitMoved(page, 0, "Taken by the finger")
+            f.touch(MotionEvent.ACTION_MOVE, w * 0.55f)
+            f.awaitMoved(page, -w / 4, "Following the finger")
+            f.touch(MotionEvent.ACTION_UP, w * 0.55f)
+            f.command("animate") { commit = true; velocity = 1f }
+            f.awaitNativeColor(Color.BLUE)
+            f.command("finish")
+        }
+    }
+
+    @Test fun aCurlAfterASlideCurls() {
+        Harness().use { f ->
+            val page = slideFixture(f)
+            f.command("start") { key = "current"; destination = "next"; slide = true; progress = 0.25f }
+            f.awaitMoved(page, -w / 4, "The slide")
+            f.command("animate") { commit = false }; f.command("finish")
+            f.command("start") { key = "current"; destination = "next"; progress = 0.25f; turnId = 1 }
+            // A curled page has not moved: its flat part is still in place.
+            f.awaitNativeColor(page[h / 2 * w + 4], 4)
+            assertTrue((0 until w / 2).all { absColor(f.nativePixel(it, h / 2), page[h / 2 * w + it]) <= 3 })
+            f.command("animate") { commit = true; turnId = 1 }; f.command("finish") { turnId = 1 }
         }
     }
 

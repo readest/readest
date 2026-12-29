@@ -16,9 +16,9 @@ import { measurePageTurn, type PageTurnMeasurement } from './pageTurnDiagnostics
  *   navigate instantly under it → animate/scrub the turn → dispose.
  *
  * Two overlay renderers share the pipeline: the WebGL mesh curl, and the
- * flat slide. Mobile Tauri keeps both here so the decoded outgoing page can
- * be prepared before a gesture; web and desktop builds can use browser View
- * Transitions for the slide.
+ * flat slide. Web and desktop builds can use browser View Transitions for the
+ * slide. Mobile Tauri draws both natively (`NativePageTurn`), and comes here
+ * only for vertical text and for three or more columns.
  *
  * A backward curl returns the previous sheet around the same book spine.
  * It captures that sheet underneath the outgoing cover before reversing the
