@@ -248,6 +248,7 @@ const BookMenu: React.FC<BookMenuProps> = ({
         <ul className='max-h-60 overflow-y-auto'>
           {getVisibleLibrary()
             .filter((book) => !!book.downloadedAt)
+            .sort((a, b) => b.updatedAt - a.updatedAt)
             .slice(0, 20)
             .map((book) => (
               <MenuItem

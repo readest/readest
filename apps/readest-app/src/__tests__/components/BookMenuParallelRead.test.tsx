@@ -60,6 +60,22 @@ describe('BookMenu Parallel Read book list', () => {
     render(<BookMenu />);
     expect(screen.getByRole('menuitem', { name: /A PDF Book/ })).toBeTruthy();
   });
+
+  // Loaded from disk, the library is in the order the books were added.
+  it('lists the most recently read books first, however long ago they were added', () => {
+    const books = Array.from({ length: 30 }, (_, i) => ({
+      ...makeBook(`hash-${i}`, `Book ${i}`, 'EPUB'),
+      updatedAt: i,
+    }));
+    books[28]!.updatedAt = 100;
+    books[29]!.updatedAt = 101;
+    useLibraryStore.getState().setLibrary(books);
+
+    render(<BookMenu />);
+    const titles = screen.getAllByRole('menuitem', { name: /Book \d+/ }).map((b) => b.textContent);
+    expect(titles).toHaveLength(20);
+    expect(titles.slice(0, 3)).toEqual(['Book 29', 'Book 28', 'Book 27']);
+  });
 });
 
 describe('BookMenu Enter Parallel Sync', () => {
