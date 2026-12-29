@@ -515,22 +515,22 @@ describe('CustomFonts closed during a download', () => {
     expect(current().serifFont).toBe('Bitter');
   });
 
-  it('sets the last pick of a book after one in another book', async () => {
+  it.each(['Lora', 'Inter'])('drops an older pick after %s in another book', async (other) => {
     cleanup();
     vi.mocked(saveViewSettings).mockReset();
     const own = () => ({ viewSettings: { ...DEFAULT_BOOK_FONT, isGlobal: false } });
     useReaderStore.setState({ viewStates: { a: own(), b: own() } as never });
-    for (const [bookKey, font] of [
-      ['a', 'Inter'],
-      ['a', 'Lora'],
-      ['b', 'Lora'],
-    ] as const) {
+    const pick = (bookKey: string, font: string) => {
       const { unmount } = render(<CustomFonts bookKey={bookKey} onBack={vi.fn()} />);
       fireEvent.click(screen.getByText(font));
       unmount();
-    }
-    await finishDownload(cloudFont());
-    expect(saveViewSettings).not.toHaveBeenCalled();
+    };
+    pick('a', 'Inter');
+    const finishFirst = finish[cloudFont().contentId!]!;
+    pick('a', 'Lora');
+    pick('b', other);
+    await act(async () => finishFirst(true));
+    expect(vi.mocked(saveViewSettings).mock.calls.map((call) => call[3])).toEqual([]);
     useReaderStore.setState({ viewStates: {} });
   });
 });

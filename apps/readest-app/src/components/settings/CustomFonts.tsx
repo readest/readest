@@ -228,7 +228,8 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }
     // in Readest Cloud, while queuing a Readest Cloud download can't tell.
     const cloudFonts = getCloudFonts(family);
     const selection = { family: family.name };
-    latestPicks[targetFont] = family.name;
+    const pick = `${bookKey}/${family.name}`;
+    latestPicks[targetFont] = pick;
     if (cloudFonts.length > 0) {
       setFileDownloads((downloads) => [...downloads, selection]);
       const queued = await Promise.all(
@@ -250,7 +251,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }
       // A font chosen while this one downloaded stays, here or anywhere else (#9944).
       const { globalViewSettings } = useSettingsStore.getState().settings;
       const current = (bookSettings || globalViewSettings)[targetFont];
-      if (family.name !== latestPicks[targetFont] || current !== currentFontFamily) return;
+      if (pick !== latestPicks[targetFont] || current !== currentFontFamily) return;
     }
     saveViewSettings(envConfig, bookKey, targetFont, family.name);
   };
