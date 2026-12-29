@@ -15,9 +15,9 @@ export interface PageSlideSettleOptions {
  * Slide renderer for the captured page-turn pipeline (readest#555). Draws
  * the captured outgoing page on a plain 2D canvas and translates it
  * horizontally out of the reader cell — the flat sibling of the WebGL
- * `PageCurlRenderer`, used by mobile Tauri so the outgoing page can be
- * captured and decoded ahead of the gesture (and as the fallback where View
- * Transitions are unavailable).
+ * `PageCurlRenderer`, used by desktop Tauri where View Transitions are
+ * unavailable. Mobile Tauri slides natively (`NativePageTurn`, which mirrors
+ * this look and its settle) except in the layouts that path does not take.
  *
  * Mirrors the paginator's VT slide choreography: the moving page exits
  * toward the spine side on forward turns with a soft edge shadow, while the
