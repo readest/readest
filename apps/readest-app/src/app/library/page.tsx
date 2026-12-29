@@ -29,7 +29,7 @@ import { addLibrarySearchHistory } from './utils/searchHistory';
 import type { LibrarySearchTarget } from '@/types/book';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
 import { splitLibraryOpenIds } from '@/utils/audiobook';
-import { listFormater, markBookDeleted } from '@/utils/book';
+import { getConfigFilename, listFormater, markBookDeleted } from '@/utils/book';
 import { BookFileNotFoundError, getImportErrorMessage, ImportError } from '@/services/errors';
 import { ingestFile } from '@/services/ingestService';
 import { saveBookMetadataEdit } from '@/services/bookMetadataEdit';
@@ -151,6 +151,8 @@ import ImportFromFolderDialog, {
   ImportFromFolderResult,
 } from './components/ImportFromFolderDialog';
 import WebSourcesDialog from './components/WebSourcesDialog';
+import { findNovel, withNovelPrefix, type NovelUpdate } from '@/services/novel/novelUpdate';
+import { partialMD5 } from '@/utils/md5';
 import ImportNovelDialog from './components/ImportNovelDialog';
 import ImportPastedTextDialog from './components/ImportPastedTextDialog';
 import NowPlayingBar from './components/NowPlayingBar';
@@ -1497,10 +1499,29 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // The dialog fetches the chapter list and assembles the EPUB itself
   // (with its own progress/cancel UI) — from here on the built file takes
   // exactly the local-file import path, same as a clipped page.
-  const handleImportNovelFile = async (file: File) => {
+  const handleImportNovelFile = async (file: File, update?: NovelUpdate) => {
     setIsSelectMode(false);
     const groupId = searchParams?.get('group') || '';
-    await importBooks([{ file }], groupId);
+    if (!update) return (await importBooks([{ file }], groupId)).importedCount > 0;
+    const hash = await partialMD5(file);
+    // Recheck inside the import queue. Another import may have replaced the original.
+    return enqueueImportRun(async () => {
+      const { library } = useLibraryStore.getState();
+      const original = findNovel(library, update.url);
+      if (
+        !appService ||
+        !original ||
+        (await appService.exists(getConfigFilename({ ...original, hash }), 'Books'))
+      )
+        return false;
+      if (original.hash !== update.hash || library.some((b) => b.hash === hash)) return false;
+      setLoading(true);
+      try {
+        return (await importBooksRun([{ file }], original.groupId)).importedCount > 0;
+      } finally {
+        setLoading(false);
+      }
+    });
   };
 
   const handleImportPastedText = async (file: File) => {
@@ -2505,6 +2526,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
         isOpen={showImportNovel}
         onClose={() => setShowImportNovel(false)}
         onImport={handleImportNovelFile}
+        readPrevious={async (url, chapters, use) => {
+          const book = findNovel(useLibraryStore.getState().library, url);
+          if (!appService || !book) return;
+          const hash = book.hash;
+          return withNovelPrefix(appService, book, url, chapters, (prefix) => use(prefix, hash));
+        }}
       />
       <ImportPastedTextDialog
         isOpen={showImportPastedText}

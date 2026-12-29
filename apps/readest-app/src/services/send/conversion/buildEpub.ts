@@ -1,6 +1,9 @@
+import type { FileEntry } from '@zip.js/zip.js';
 import { configureZip } from '@/utils/zip';
 import { buildNavMap } from './toc';
 import type { EpubChapter, EpubBuildMetadata, EpubImage } from './types';
+
+type ImageResource = EpubImage | { path: string; mime: string; entry: FileEntry };
 
 // Zero the zip timestamps so converting the same source twice yields
 // byte-identical EPUBs — that keeps the import-time hash stable and dedups
@@ -32,7 +35,7 @@ const toXhtmlBody = (html: string): string =>
 
 // System font stack only — the bundled EPUB stays self-contained and never
 // reaches out to the network when opened offline.
-const CSS = `
+export const EPUB_STYLES = `
 body { line-height: 1.6; font-size: 1em; text-align: justify;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif; }
@@ -58,16 +61,20 @@ pre { white-space: pre-wrap; background: #f5f5f5; padding: 0.6em 0.8em; border-r
  * `packages/foliate-js/epub.js`), so EPUB 2.0 style is enough.
  */
 export async function buildEpub(
-  chapters: EpubChapter[],
-  metadata: EpubBuildMetadata,
-  images: EpubImage[] = [],
-  coverImage?: EpubImage,
+  chapters: (EpubChapter | { title: string; entry: FileEntry })[],
+  metadata: EpubBuildMetadata & {
+    chapterFingerprint?: (opf: string, ncx: string) => Promise<string>;
+  },
+  images: ImageResource[] = [],
+  coverImage?: ImageResource,
 ): Promise<Blob> {
   if (chapters.length === 0) {
     throw new Error('buildEpub: no chapters');
   }
   await configureZip();
-  const { BlobWriter, TextReader, Uint8ArrayReader, ZipWriter } = await import('@zip.js/zip.js');
+  const { BlobReader, BlobWriter, TextReader, Uint8ArrayReader, ZipWriter } = await import(
+    '@zip.js/zip.js'
+  );
   const { title, author, language, identifier } = metadata;
 
   const zipWriter = new ZipWriter(new BlobWriter('application/epub+zip'), {
@@ -116,28 +123,38 @@ export async function buildEpub(
 </ncx>`;
   await zipWriter.add('toc.ncx', new TextReader(tocNcx), zipWriteOptions);
 
-  await zipWriter.add('style.css', new TextReader(CSS), zipWriteOptions);
+  await zipWriter.add('style.css', new TextReader(EPUB_STYLES), zipWriteOptions);
 
   // Inline images: keep relative to OEBPS/ so `<img src="images/abc.png">`
   // inside a chapter resolves correctly.
-  for (const image of images) {
-    await zipWriter.add(
-      `OEBPS/${image.path}`,
-      new Uint8ArrayReader(new Uint8Array(image.bytes)),
-      zipWriteOptions,
-    );
-  }
-
-  if (coverImage) {
-    await zipWriter.add(
-      `OEBPS/${coverImage.path}`,
-      new Uint8ArrayReader(new Uint8Array(coverImage.bytes)),
-      zipWriteOptions,
-    );
+  // Copy existing chapters and assets without decoding or recompressing them.
+  const copy = async (entry: FileEntry) => {
+    const { compressionMethod, signature, uncompressedSize } = entry;
+    const data = await entry.getData(new BlobWriter(), { passThrough: true });
+    await zipWriter.add(entry.filename, new BlobReader(data), {
+      ...zipWriteOptions,
+      passThrough: true,
+      compressionMethod,
+      signature,
+      uncompressedSize,
+    });
+  };
+  for (const image of coverImage ? [...images, coverImage] : images) {
+    if ('entry' in image) await copy(image.entry);
+    else
+      await zipWriter.add(
+        'OEBPS/' + image.path,
+        new Uint8ArrayReader(new Uint8Array(image.bytes)),
+        zipWriteOptions,
+      );
   }
 
   for (let i = 0; i < chapters.length; i++) {
     const chapter = chapters[i]!;
+    if ('entry' in chapter) {
+      await copy(chapter.entry);
+      continue;
+    }
     const xhtml = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" lang="${escapeXml(language)}" xml:lang="${escapeXml(language)}">
@@ -192,7 +209,14 @@ export async function buildEpub(
     ${spine}
   </spine>
 </package>`;
-  await zipWriter.add('content.opf', new TextReader(contentOpf), zipWriteOptions);
+  const fingerprint = await metadata.chapterFingerprint?.(contentOpf, tocNcx);
+  const opf = fingerprint
+    ? contentOpf.replace(
+        '</metadata>',
+        '<meta name="readest-chapters" content="' + escapeXml(fingerprint) + '"/></metadata>',
+      )
+    : contentOpf;
+  await zipWriter.add('content.opf', new TextReader(opf), zipWriteOptions);
 
   return (await zipWriter.close()) as Blob;
 }
