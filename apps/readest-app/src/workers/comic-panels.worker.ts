@@ -36,7 +36,11 @@ const flat = (at: number): Line => ({ at, slope: 0 });
 const readTones = ({ data, width: w, height: h }: ImageData) => {
   const [across, down] = [8, 12];
   const tiles = across * down;
-  const tones = new Uint8Array(w * h);
+  // The reader transfers the RGBA buffer. Writing one tone for every four
+  // bytes read leaves the unread pixels ahead of us.
+  const size = w * h;
+  const plane = (i: number) => new Uint8Array(data.buffer, data.byteOffset + i * size, size);
+  const tones = plane(0);
   const counts = new Uint32Array(tiles * 256);
   const tileAt = (x: number, y: number) =>
     Math.floor((y * down) / h) * across + Math.floor((x * across) / w);
@@ -59,7 +63,7 @@ const readTones = ({ data, width: w, height: h }: ImageData) => {
   const least = lightest(0, tiles) * 0.8;
   const paper = Array.from({ length: tiles }, (_, i) => Math.max(lightest(i, i + 1), least));
 
-  const cells = new Uint8Array(w * h);
+  const cells = plane(1);
   const rim = Math.round(w * RIM);
   for (let y = 0, i = 0; y < h; y++) {
     for (let x = 0; x < w; x++, i++) {
@@ -70,8 +74,14 @@ const readTones = ({ data, width: w, height: h }: ImageData) => {
   }
 
   const reach = Math.round(h * MAX_GUTTER);
-  const gapsAlong = (lines: number, start: number, length: number, step: number) => {
-    const gaps = new Uint8Array(w * h);
+  const gapsAlong = (
+    lines: number,
+    start: number,
+    length: number,
+    step: number,
+    gaps: Uint8Array,
+  ) => {
+    gaps.fill(0);
     for (let line = 0; line < lines; line++) {
       for (let i = 0, last = -1; i < length; i++) {
         if (cells[line * start + i * step] !== INK) continue;
@@ -83,7 +93,12 @@ const readTones = ({ data, width: w, height: h }: ImageData) => {
     }
     return gaps;
   };
-  return { cells, reach, down: gapsAlong(w, 1, h, w), across: gapsAlong(h, w, w, 1) };
+  return {
+    cells,
+    reach,
+    down: gapsAlong(w, 1, h, w, plane(2)),
+    across: gapsAlong(h, w, w, 1, plane(3)),
+  };
 };
 
 /** Rows from the top down, then the columns of each in the reading direction, and so on. */
