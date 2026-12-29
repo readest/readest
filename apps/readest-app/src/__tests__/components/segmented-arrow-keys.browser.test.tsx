@@ -22,6 +22,7 @@ import { ScopeSwitch } from '@/components/settings/primitives';
 import DialogueHighlightSettings from '@/components/settings/theme/DialogueHighlightSettings';
 import ThemeModeSelector from '@/components/settings/theme/ThemeModeSelector';
 import VoiceList from '@/components/tts/VoiceList';
+import { useAtmosphereStore } from '@/store/atmosphereStore';
 import type { ThemeMode, ThemeScope } from '@/styles/themes';
 
 const Segmented = () => {
@@ -146,6 +147,15 @@ describe('arrow keys in the segmented switches', () => {
     checked().focus();
     expect(await press('ArrowRight')).toBe('Light Mode');
     expect(onWindowKey).not.toHaveBeenCalled();
+  });
+
+  // The reader's header moves the focus to any option. A click on the selected Light or Dark Mode
+  // starts its video and sound.
+  it('moves to the selected option without a click', async () => {
+    render(<Mode initial='light' />);
+    radios()[0]!.focus();
+    expect(await press('ArrowRight')).toBe('Light Mode');
+    expect(useAtmosphereStore.getState().active).toBe(false);
   });
 
   // Alt+Left and Alt+Right are Back and Forward, or the chapter before and after.

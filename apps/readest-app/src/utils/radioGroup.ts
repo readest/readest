@@ -35,5 +35,6 @@ export const handleRadioGroupKeyDown = (event: KeyboardEvent<HTMLElement>) => {
   event.preventDefault();
   event.stopPropagation();
   next?.focus();
-  next?.click();
+  // The focus can be on another option than the selected one, where a click does more (Theme Mode).
+  if (next?.getAttribute('aria-checked') === 'false') next.click();
 };
