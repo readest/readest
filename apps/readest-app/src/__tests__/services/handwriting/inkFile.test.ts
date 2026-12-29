@@ -117,6 +117,7 @@ describe('a book with drawings on disk', () => {
       exists: async (path: string) => files.has(path),
       readFile,
       writeFile,
+      createDir: async () => {},
     } as unknown as FileSystem;
   });
 
@@ -198,7 +199,7 @@ describe('a book with drawings on disk', () => {
   });
 
   it('writes the drawings first, so a crash between the two leaves both copies', async () => {
-    writeFile.mockImplementationOnce(async (path: string) => {
+    writeFile.mockImplementation(async (path: string) => {
       expect(path).toBe('h/ink.json');
       throw new Error('disk full');
     });

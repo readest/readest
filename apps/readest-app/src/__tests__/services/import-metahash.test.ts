@@ -1426,6 +1426,36 @@ describe('a book replaced by a newer version while a reader has it open', () => 
     expect((await load('v3')).booknotes?.map(({ id }) => id)).toEqual(['after']);
   });
 
+  // On desktop a window goes on taking a folder it has seen for there, so its
+  // next save fails in the one the import removed.
+  it('makes the folder of the replaced version again to save to it', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await read('v1', at(4, 40, []));
+    await importVersion('v2', books);
+    const fs = service.getFs();
+    const write = fs.writeFile.getMockImplementation()!;
+    let folder = false;
+    fs.writeFile.mockImplementation(async (...args) => {
+      if (!folder) throw new Error('No such file or directory');
+      return write(...args);
+    });
+    // Its own folder only: the ones above are missing when a drive is unplugged.
+    fs.createDir.mockImplementation(async (path: string, _base: string, recursive?: boolean) => {
+      folder ||= path === 'v1' && !recursive;
+    });
+    await read('v1', at(16, 60, [bookmark('after', 60), drawing]));
+
+    expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['after', 'ink']);
+  });
+
+  it('still fails to save when it is not for the folder', async () => {
+    const fs = service.getFs();
+    fs.writeFile.mockRejectedValue(new Error('disk full'));
+    fs.createDir.mockRejectedValue(new Error('File exists'));
+
+    await expect(read('v1', at(4, 40, []))).rejects.toThrow('disk full');
+  });
+
   it('leaves what changed since in the newer version as it is', async () => {
     const books = [makeBook({ hash: 'v1', metaHash })];
     await importVersion('v2', books);

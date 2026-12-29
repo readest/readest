@@ -1481,6 +1481,23 @@ export async function saveBookConfig(
   config: BookConfig,
   settings?: SystemSettings,
 ): Promise<void> {
+  try {
+    await writeBookConfig(fs, book, config, settings);
+  } catch {
+    // Importing a newer version in another desktop window removes the folder,
+    // which this window still takes for there. Only the book's own is made
+    // again: those above it are missing when its drive is unplugged.
+    await fs.createDir(getDir(book), 'Books').catch(() => {});
+    await writeBookConfig(fs, book, config, settings);
+  }
+}
+
+async function writeBookConfig(
+  fs: FileSystem,
+  book: Book,
+  config: BookConfig,
+  settings?: SystemSettings,
+): Promise<void> {
   config = await storeInk(fs, book, config);
   let serializedConfig: string;
   if (settings) {
