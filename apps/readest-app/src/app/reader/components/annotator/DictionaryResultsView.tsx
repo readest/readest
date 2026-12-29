@@ -16,6 +16,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
+import { debounce } from '@/utils/debounce';
 import { convertBlobUrlToDataUrl } from '@/libs/document';
 import ModalPortal from '@/components/ModalPortal';
 import SearchInput from '@/components/SearchInput';
@@ -34,6 +35,7 @@ import Select from '@/components/Select';
 import { closestWords } from '@/services/dictionaries/closestWords';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import { isTauriAppPlatform } from '@/services/environment';
+import { getOSPlatform } from '@/utils/misc';
 import { getDirFromUILanguage } from '@/utils/rtl';
 import { hasVisibleFocus } from '@/utils/tabFocus';
 import { cancelWordPronounce, pronounceWord, warmWordAudio } from '@/services/tts/wordPronouncer';
@@ -994,10 +996,27 @@ interface DictionaryResultsBodyProps extends DictionaryResultsState {
   dir?: 'ltr' | 'rtl';
 }
 
+/** The words selected in an entry in `body`: one line, short enough to look up. */
+const selectedWords = (body: HTMLElement | null): string => {
+  const selection = document.getSelection();
+  // Firefox points inside the shadow root of an MDict entry, the others at its host.
+  const root = selection?.anchorNode?.getRootNode();
+  const node = root instanceof ShadowRoot ? root.host : selection?.anchorNode;
+  const element = node instanceof Element ? node : node?.parentElement;
+  if (!body?.contains(element ?? null) || !element?.closest('[data-dict-content]')) return '';
+  return (
+    selection
+      ?.toString()
+      .trim()
+      .match(/^.{1,60}$/)?.[0] ?? ''
+  );
+};
+
 export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   visibleDefinitionProviders,
   missedProviders,
   similarWords,
+  startSearch,
   search,
   webSearchProviders,
   webSearchFirst,
@@ -1022,6 +1041,19 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   const safeAreaInsets = useThemeStore((s) => s.safeAreaInsets);
   const aiServices = getAIServices();
   const similarWordsId = useId();
+
+  // A long press or a double click selects a word. The delay also keeps the
+  // button there for a tap on it that clears the selection first.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [selected, setSelected] = useState('');
+  useEffect(() => {
+    const update = debounce(() => setSelected(selectedWords(bodyRef.current)), 250);
+    document.addEventListener('selectionchange', update);
+    return () => {
+      update.cancel();
+      document.removeEventListener('selectionchange', update);
+    };
+  }, []);
 
   // `first:pt-2` keeps the leading section's tighter top padding whichever of
   // the two comes first.
@@ -1051,7 +1083,8 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                   if (keepOpenOnTap && expanded) return;
                   // Releasing a drag that selected text isn't a tap (#7731). A
                   // double click still toggles twice, as before.
-                  if (e.detail < 2 && document.getSelection()?.isCollapsed === false) return;
+                  // `isCollapsed` is true for a selection inside an MDict's shadow root.
+                  if (e.detail < 2 && document.getSelection()?.toString()) return;
                   const path = e.nativeEvent.composedPath();
                   for (const node of path) {
                     if (node === e.currentTarget) break;
@@ -1197,7 +1230,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   );
 
   return (
-    <div className='flex h-full flex-col'>
+    <div ref={bodyRef} className='relative flex h-full flex-col'>
       <div className='flex-1 overflow-y-auto'>
         {noProvidersAtAll ? (
           <div className='flex h-full flex-col items-center justify-center px-6 text-center'>
@@ -1220,6 +1253,27 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
           </>
         )}
       </div>
+      {selected && startSearch && (
+        <div
+          className={clsx(
+            'pointer-events-none absolute inset-x-0 flex justify-center',
+            // Chrome on Android covers the end of the page with a search bar.
+            !isTauri && getOSPlatform() === 'android' ? 'bottom-22' : 'bottom-3',
+          )}
+          style={{ paddingBottom: (safeAreaInsets?.bottom ?? 0) * 0.33 }}
+        >
+          <button
+            type='button'
+            onClick={() => {
+              setSelected('');
+              search(selected);
+            }}
+            className='btn btn-contrast btn-sm pointer-events-auto rounded-full px-4'
+          >
+            {_('Look up')}
+          </button>
+        </div>
+      )}
       {zoomedImageSrc && (
         <ModalPortal showOverlay={false}>
           <ImageViewer
