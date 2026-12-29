@@ -269,10 +269,17 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
     it('keeps a cover chosen for it', async () => {
       const cover = strToU8('chosen');
       const coverHash = partialMD5FromBytes(cover.slice().buffer);
+      // As on the web, where the URL holds the cover as it was when that was made.
+      vi.spyOn(service, 'generateCoverImageUrl').mockImplementation(async (book) => {
+        const name = getCoverFilename(book);
+        const has = await service.exists(name, 'Books');
+        return `blob:${has ? await service.readFile(name, 'Books', 'text') : 'none'}`;
+      });
       const updated = await updateWhile({ coverHash, coverUpdatedAt: 500 }, (book) =>
         service.writeFile(getCoverFilename(book), 'Books', cover.slice().buffer),
       );
       expect(updated).toMatchObject({ hash: newHash, coverHash, coverUpdatedAt: 500 });
+      expect(updated!.coverImageUrl).toBe('blob:chosen');
       expect(await service.readFile(getCoverFilename(updated!), 'Books', 'text')).toBe('chosen');
     });
 

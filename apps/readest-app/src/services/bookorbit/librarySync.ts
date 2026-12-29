@@ -1226,6 +1226,7 @@ export const updateBookOrbitEbook = async (
       if (current && hasNewCover(current)) {
         const [from, to] = [getCoverFilename(before), getCoverFilename(rows[0]!)];
         await appService.copyFile(from, 'Books', to, 'Books');
+        imported.coverImageUrl = await appService.generateCoverImageUrl(rows[0]!);
       }
     }
   } catch (error) {
