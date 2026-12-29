@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 /**
  * Synced custom fonts download on demand (issue #6654): a font pulled from
@@ -47,6 +47,7 @@ import CustomFonts from '@/components/settings/CustomFonts';
 import FontPanel from '@/components/settings/FontPanel';
 import DialogMenu from '@/components/settings/DialogMenu';
 import { useCustomFontStore } from '@/store/customFontStore';
+import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTransferStore } from '@/store/transferStore';
 import { saveViewSettings } from '@/helpers/settings';
@@ -402,6 +403,92 @@ describe('CustomFonts for CJK text', () => {
 
     expect(shown('cjkFont')).toBe('Plane 2');
     expect(shown('serifFont')).toBe(DEFAULT_BOOK_FONT.serifFont);
+  });
+});
+
+// Issue #9944: a download goes on while Custom Fonts is closed.
+describe('CustomFonts closed during a download', () => {
+  const finish: Record<string, () => void> = {};
+  const lora = cloudFont({ id: 'lora', contentId: 'hash-lora', name: 'Lora', family: 'Lora' });
+  const current = () => useSettingsStore.getState().settings.globalViewSettings;
+  const openCustomFonts = () => fireEvent.click(screen.getByText('Manage Fonts'));
+  const back = () => fireEvent.click(screen.getByText('Font'));
+  const finishDownload = (font: CustomFont) => act(async () => finish[font.contentId!]!());
+
+  beforeEach(async () => {
+    const { saveViewSettings: save } =
+      await vi.importActual<typeof import('@/helpers/settings')>('@/helpers/settings');
+    vi.mocked(saveViewSettings).mockImplementation(save);
+    vi.mocked(runFileFontDownload).mockImplementation(
+      (_env, font) => new Promise((resolve) => (finish[font.contentId!] = () => resolve(true))),
+    );
+    env.envConfig = { getAppService: async () => ({ saveSettings: vi.fn() }) };
+    localStorage.setItem('i18nextLng', 'zh-CN');
+    useSettingsStore.setState({
+      settings: { globalViewSettings: { ...DEFAULT_BOOK_FONT } } as unknown as SystemSettings,
+      fontPanelView: 'main-fonts',
+    });
+    useCustomFontStore.setState({ fonts: [cloudFont(), lora] });
+    render(<FontPanel bookKey='' onRegisterReset={vi.fn()} />);
+  });
+  afterEach(() => vi.mocked(runFileFontDownload).mockReset().mockResolvedValue(false));
+
+  it('sets the font once it is here', async () => {
+    openCustomFonts();
+    fireEvent.click(screen.getByText('Inter'));
+    back();
+    await finishDownload(cloudFont());
+    expect(current().serifFont).toBe('Inter');
+  });
+
+  it.each([
+    ['serifFont', 'Literata'],
+    ['defaultCJKFont', 'FangSong'],
+  ] as const)('keeps a %s chosen in the Font panel meanwhile', async (key, font) => {
+    openCustomFonts();
+    if (key === 'defaultCJKFont') fireEvent.click(screen.getByRole('radio', { name: 'CJK Font' }));
+    fireEvent.click(screen.getByText('Inter'));
+    back();
+    const id = key === 'serifFont' ? 'serifFont' : 'cjkFont';
+    const row = document.querySelector<HTMLElement>(`[data-setting-id="settings.font.${id}"]`)!;
+    fireEvent.click(within(row).getByLabelText(font));
+    expect(current()[key]).toBe(font);
+
+    await finishDownload(cloudFont());
+    expect(current()[key]).toBe(font);
+  });
+
+  it('sets the last of two fonts picked before and after it was closed', async () => {
+    openCustomFonts();
+    fireEvent.click(screen.getByText('Inter'));
+    back();
+    openCustomFonts();
+    fireEvent.click(screen.getByText('Lora'));
+    await finishDownload(cloudFont());
+    await finishDownload(lora);
+    expect(current().serifFont).toBe('Lora');
+  });
+
+  it('keeps the picks of two books with settings of their own', async () => {
+    cleanup();
+    const own = () => ({ viewSettings: { ...DEFAULT_BOOK_FONT, isGlobal: false } });
+    useReaderStore.setState({ viewStates: { a: own(), b: own() } as never });
+    vi.mocked(saveViewSettings).mockReset();
+    for (const [bookKey, font] of [
+      ['a', 'Inter'],
+      ['b', 'Lora'],
+    ] as const) {
+      const { unmount } = render(<CustomFonts bookKey={bookKey} onBack={vi.fn()} />);
+      fireEvent.click(screen.getByText(font));
+      unmount();
+    }
+    await finishDownload(cloudFont());
+    await finishDownload(lora);
+    expect(vi.mocked(saveViewSettings).mock.calls.map((call) => call.slice(1))).toEqual([
+      ['a', 'serifFont', 'Inter'],
+      ['b', 'serifFont', 'Lora'],
+    ]);
+    useReaderStore.setState({ viewStates: {} });
   });
 });
 
