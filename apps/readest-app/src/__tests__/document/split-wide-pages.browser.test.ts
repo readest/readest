@@ -1,6 +1,7 @@
 import { unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cdp } from 'vitest/browser';
+import { bindComicPanels, closePanel, openPanel } from '@/app/reader/utils/comicPanels';
 import { isRendered } from '@/app/reader/utils/followRange';
 import { type Crop, originalPageRect, originalPageRects } from '@/app/reader/utils/pageMargins';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
@@ -110,6 +111,94 @@ const atTop = (r: FoliateView['renderer']) => {
   const y = r.getBoundingClientRect().top + 1 - frame.top;
   return `${r.primaryIndex + 1} ${y < frame.height / 2 - 1 ? 'left' : 'right'}`;
 };
+
+describe('Panel View', () => {
+  it.each([
+    'rtl',
+    'ltr',
+  ])('turns within one page and reopens at the same panel (%s)', async (dir) => {
+    // The first two panels share a bottom edge but start at different heights.
+    const sample = unzipSync(new Uint8Array(await (await makeComic()).arrayBuffer()));
+    const sheet = new OffscreenCanvas(1184, 1524);
+    const ctx = sheet.getContext('2d')!;
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, sheet.width, sheet.height);
+    for (let i = 0; i < 4; i++) {
+      const x = (i % 2) * 600;
+      const inset = i === 0 ? 120 : 0;
+      const y = Math.floor(i / 2) * 770 + inset;
+      const image = await createImageBitmap(new Blob([new Uint8Array(sample['01.png']!)]));
+      ctx.save();
+      // The lower frames share a diagonal gutter. Their rectangles overlap.
+      if (i >= 2) ctx.transform(0.965, 0, -0.05, 1, 76.5, 0);
+      ctx.drawImage(image, x, y, 584, 754 - inset);
+      image.close();
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x + 2, y + 2, 580, 750 - inset);
+      ctx.restore();
+    }
+    const first = new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer());
+    const file = new File(
+      [new Uint8Array(zipSync({ '01.png': first, '02.png': sample['02.png']! }))],
+      'panels.cbz',
+    );
+    const r = await openBook(file, dir);
+    const start = () => bindComicPanels(view!, HASH, (key) => key, true);
+    let stop = start();
+    try {
+      await r.goTo({ index: 0 });
+      const panel = () => {
+        const frame = shownPage(r).defaultView!.frameElement!.getBoundingClientRect();
+        const area = r.getBoundingClientRect();
+        const x = area.left + area.width / 2 - (frame.left + frame.width / 2);
+        const y = area.top + area.height / 2 - (frame.top + frame.height / 2);
+        if (Math.abs(x) < 5 && Math.abs(y) < 5) return 'whole';
+        return `${y < 0 ? 'top' : 'bottom'} ${x < 0 ? 'left' : 'right'}`;
+      };
+      const firstSide = dir === 'rtl' ? 'right' : 'left';
+      const secondSide = dir === 'rtl' ? 'left' : 'right';
+      await expect.poll(panel).toBe(`top ${firstSide}`);
+      await r.next();
+      expect(panel()).toBe(`top ${secondSide}`);
+      await r.next();
+      expect(panel()).toBe(`bottom ${firstSide}`);
+      stop();
+      stop = start();
+      await expect.poll(panel).toBe(`bottom ${firstSide}`);
+      await r.prev();
+      expect(panel()).toBe(`top ${secondSide}`);
+      await r.next();
+      expect(panel()).toBe(`bottom ${firstSide}`);
+      await r.next();
+      expect(r.primaryIndex).toBe(0);
+      expect(panel()).toBe(`bottom ${secondSide}`);
+      await r.next();
+      expect(shown(r)).toBe('2 ' + firstSide);
+      await r.prev();
+      await expect.poll(panel).toBe(`bottom ${secondSide}`);
+      // The same x coordinate is on opposite sides of the slanted gutter.
+      const doc = shownPage(r);
+      closePanel(doc);
+      expect(panel()).toBe('whole');
+      const image = doc.images[0]!;
+      const rect = image.getBoundingClientRect();
+      image.addEventListener('click', openPanel, { once: true });
+      image.dispatchEvent(
+        new MouseEvent('click', {
+          clientX: rect.left + rect.width * 0.5,
+          clientY: rect.top + rect.height * (dir === 'rtl' ? 0.54 : 0.96),
+        }),
+      );
+      expect(panel()).toBe(`bottom ${secondSide}`);
+      closePanel(doc);
+      expect(panel()).toBe('whole');
+      await r.next();
+      expect(shown(r)).toBe('2 ' + firstSide);
+    } finally {
+      stop();
+    }
+  });
+});
 
 describe('Split Wide Pages (#9233)', () => {
   it.each([

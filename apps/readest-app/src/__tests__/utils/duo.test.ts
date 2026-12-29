@@ -138,6 +138,15 @@ describe('getRendererLayout', () => {
     expect(layout.columnGapPx).toBe(0);
   });
 
+  it('shows one page at a time in Panel View', () => {
+    setViewport(951, 669);
+    const viewSettings = settings({ panelView: true, spreadMode: 'auto' });
+    expect(getRendererLayout(viewSettings, 'off', 951, null).spreadMode).toBe('none');
+    expect(getRendererLayout(viewSettings, 'inner-landscape', 891, bookFold).spreadMode).toBe(
+      'none',
+    );
+  });
+
   it('lays the book out the same flat and part way folded, crease kept clear in both', () => {
     setViewport(951, 669);
     const flatWithRegion = { ...bookFold, status: 'open' as const, regionActive: false };

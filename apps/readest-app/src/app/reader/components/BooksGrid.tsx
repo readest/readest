@@ -326,6 +326,7 @@ const BookCellInner: React.FC<BookCellProps> = ({
             (viewSettings.trimComicMargins || viewSettings.trimPDFMargins
               ? `${viewerKey}-trim-${viewSettings.keepCoverSpread}`
               : viewerKey) +
+            (viewSettings.panelView ? '-panels' : '') +
             (viewSettings.splitWidePages ? `-split-${!!viewSettings.webtoonMode}` : '') +
             (cropKey(viewSettings.pdfCrop) ? `-crop-${cropKey(viewSettings.pdfCrop)}` : '')
           }

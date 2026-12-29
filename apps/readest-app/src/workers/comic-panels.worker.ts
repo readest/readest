@@ -1,0 +1,273 @@
+import type { Panel } from '../app/reader/utils/comicPanels';
+
+/** A line along the page: `at` its start, moving by `slope` with every pixel. */
+type Line = { at: number; slope: number };
+type Region = [top: Line, bottom: Line, left: Line, right: Line];
+
+const INK = 0;
+const FAINT = 1;
+const PAPER = 2;
+
+// All as a share of the page's height or width.
+const MAX_GUTTER = 0.03;
+const MIN_HEIGHT = 0.085;
+const MIN_WIDTH = 0.1;
+const RIM = 0.012;
+// How far a gutter may slant over its length.
+const MAX_SLANT = 0.2;
+// The share of a gutter that has one width between two drawings. Lettering and
+// balloons cross the rest. One with a drawing at an end needs more of it.
+const OPEN_GUTTER = 0.55;
+const CLOSED_GUTTER = 0.72;
+// Lines nearly as good as a gutter leave the page in doubt.
+const OPEN_DOUBT = 0.42;
+const CLOSED_DOUBT = 0.68;
+const OPEN_INK = 0.2;
+const MAX_INK = 0.28;
+
+const on = (line: Line, t: number) => line.at + line.slope * t;
+const flat = (at: number): Line => ({ at, slope: 0 });
+
+/**
+ * Tell ink from paper, which yellows and darkens toward the spine in an old scan:
+ * each part of the page has its own lightest tone. Every light pixel between two
+ * drawings no further apart than a gutter also gets their distance, down and across.
+ */
+const readTones = ({ data, width: w, height: h }: ImageData) => {
+  const [across, down] = [8, 12];
+  const tiles = across * down;
+  const tones = new Uint8Array(w * h);
+  const counts = new Uint32Array(tiles * 256);
+  const tileAt = (x: number, y: number) =>
+    Math.floor((y * down) / h) * across + Math.floor((x * across) / w);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i++) {
+      const p = i * 4;
+      tones[i] = (data[p]! * 77 + data[p + 1]! * 150 + data[p + 2]! * 29) >> 8;
+      counts[tileAt(x, y) * 256 + tones[i]!]!++;
+    }
+  }
+  const lightest = (from: number, to: number) => {
+    let tone = 256;
+    for (let seen = 0; tone > 0 && seen < ((w * h) / tiles) * (to - from) * 0.03; ) {
+      tone--;
+      for (let tile = from; tile < to; tile++) seen += counts[tile * 256 + tone]!;
+    }
+    return tone;
+  };
+  // A part of the page can be all drawing.
+  const least = lightest(0, tiles) * 0.8;
+  const paper = Array.from({ length: tiles }, (_, i) => Math.max(lightest(i, i + 1), least));
+
+  const cells = new Uint8Array(w * h);
+  const rim = Math.round(w * RIM);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i++) {
+      const tone = tones[i]! / paper[tileAt(x, y)]!;
+      const edge = x < rim || y < rim || x >= w - rim || y >= h - rim;
+      cells[i] = edge || tone >= 0.94 ? PAPER : tone >= 0.82 ? FAINT : INK;
+    }
+  }
+
+  const reach = Math.round(h * MAX_GUTTER);
+  const gapsAlong = (lines: number, start: number, length: number, step: number) => {
+    const gaps = new Uint8Array(w * h);
+    for (let line = 0; line < lines; line++) {
+      for (let i = 0, last = -1; i < length; i++) {
+        if (cells[line * start + i * step] !== INK) continue;
+        const gap = i - last - 1;
+        if (last >= 0 && gap > 1 && gap <= reach)
+          for (let k = last + 1; k < i; k++) gaps[line * start + k * step] = gap;
+        last = i;
+      }
+    }
+    return gaps;
+  };
+  return { cells, reach, down: gapsAlong(w, 1, h, w), across: gapsAlong(h, w, w, 1) };
+};
+
+/** Rows from the top down, then the columns of each in the reading direction, and so on. */
+const inOrder = (panels: Panel[], rtl: boolean): Panel[] | undefined => {
+  if (panels.length < 2) return panels;
+  for (const rows of [true, false]) {
+    // The middle of an edge: two panels along a slanted gutter overlap as boxes.
+    const edgeOf = (p: Panel, a: number, b: number) =>
+      rows
+        ? p.top + ((p.corners[a]![1] + p.corners[b]![1]) / 2) * p.height
+        : p.left + ((p.corners[a]![0] + p.corners[b]![0]) / 2) * p.width;
+    const start = (p: Panel) => (rows ? edgeOf(p, 0, 3) : edgeOf(p, 0, 1));
+    const end = (p: Panel) => (rows ? edgeOf(p, 1, 2) : edgeOf(p, 2, 3));
+    const sorted = [...panels].sort((a, b) => start(a) + end(a) - start(b) - end(b));
+    const groups: Panel[][] = [[]];
+    sorted.forEach((panel, i) => {
+      groups.at(-1)!.push(panel);
+      const rest = sorted.slice(i + 1);
+      const edge = Math.max(...sorted.slice(0, i + 1).map(end));
+      if (rest.length && edge <= Math.min(...rest.map(start)) + 0.05) groups.push([]);
+    });
+    if (groups.length < 2) continue;
+    // Two four-panel strips side by side are read one after the other.
+    if (rows && rtl && groups.length === 4 && groups.every((row) => row.length === 2)) return;
+    if (!rows && rtl) groups.reverse();
+    const parts = groups.map((group) => inOrder(group, rtl));
+    return parts.some((part) => !part) ? undefined : parts.flatMap((part) => part!);
+  }
+  return;
+};
+
+/** The panels of a page in reading order. None if they can't be told apart. */
+const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
+  const { width: w, height: h } = image;
+  const { cells, reach, down, across } = readTones(image);
+
+  /** The line that is most like a gutter, and how much: in doubt under 1. */
+  const findGutter = ([top, bottom, left, right]: Region, rows: boolean) => {
+    const [low, high, from, to] = rows ? [top, bottom, left, right] : [left, right, top, bottom];
+    const [along, beside, gaps] = rows ? [1, w, down] : [w, 1, across];
+    const least = rows ? h * MIN_HEIGHT : w * MIN_WIDTH;
+    const ends = [0, rows ? h : w].flatMap((t) => [on(from, t), on(to, t)]);
+    const start = Math.min(...ends.map((t) => on(low, t)));
+    const end = Math.max(...ends.map((t) => on(high, t)));
+    const middle = (start + end) / 2;
+    const span = on(to, middle) - on(from, middle);
+    const widths = new Uint32Array(reach + 1);
+    let best: (Line & { score: number }) | undefined;
+
+    const measure = (line: Line, first: number, last: number) => {
+      const n = Math.floor((last - first) / 3) + 1;
+      const cellAt = (i: number) => {
+        const t = first + i * 3;
+        return t * along + Math.round(on(line, t)) * beside;
+      };
+      // Most lines run through a drawing, which a quarter of the points tells.
+      let hits = 0;
+      for (let i = 0; i < n; i += 4) if (gaps[cellAt(i)]) hits++;
+      if (hits < n * 0.08) return 0;
+      widths.fill(0);
+      const nearEnd = Math.min(reach, (last - first) * 0.1) / 3;
+      let ink = 0;
+      let [headOpen, tailOpen] = [true, true];
+      for (let i = 0; i < n; i++) {
+        const cell = cellAt(i);
+        widths[gaps[cell]!]!++;
+        if (cells[cell] !== INK) continue;
+        if (++ink > n * MAX_INK) return 0;
+        if (i < nearEnd) headOpen = false;
+        if (n - 1 - i < nearEnd) tailOpen = false;
+      }
+      // Two drawn ends are those of a window or a door frame.
+      if (!headOpen && !tailOpen) return 0;
+      let even = 0;
+      for (let width = 2; width <= reach; width++) {
+        const slack = Math.max(1, Math.round(width * 0.15));
+        let alike = 0;
+        for (let k = Math.max(1, width - slack); k <= Math.min(reach, width + slack); k++)
+          alike += widths[k]!;
+        even = Math.max(even, alike / n);
+      }
+      const open = headOpen && tailOpen && ink <= n * OPEN_INK;
+      if (even < (open ? OPEN_DOUBT : CLOSED_DOUBT)) return 0;
+      return Math.max(open ? even / OPEN_GUTTER : 0, even / CLOSED_GUTTER);
+    };
+
+    const steps = Math.floor((span * MAX_SLANT) / 3);
+    for (let step = 0; step <= steps * 2; step++) {
+      // Straight ones first: 0, 3, -3, 6, -6... pixels from end to end.
+      const slope = ((step % 2 ? 3 : -3) * Math.ceil(step / 2)) / span;
+      for (let at = start + least; at <= end - least; at += 2) {
+        const line = { at: at - slope * ((on(from, at) + on(to, at)) / 2), slope };
+        const first = Math.ceil(on(from, at - (slope * span) / 2));
+        const last = Math.floor(on(to, at + (slope * span) / 2)) - 1;
+        const fits = [first, last].every(
+          (t) => on(line, t) - on(low, t) >= least && on(high, t) - on(line, t) >= least,
+        );
+        const score = fits ? measure(line, first, last) : 0;
+        if (score > (best?.score ?? 0) + 0.01) best = { ...line, score };
+      }
+    }
+    return best;
+  };
+
+  /** What is drawn in a region, up to `cell`, less the outer lines with little on them. */
+  const bounds = ([top, bottom, left, right]: Region, cell: number, share: number) => {
+    const columns = new Uint32Array(w);
+    const rows = new Uint32Array(h);
+    for (let y = 0; y < h; y++) {
+      const end = Math.min(w, on(right, y));
+      for (let x = Math.max(0, Math.ceil(on(left, y))); x < end; x++) {
+        if (cells[y * w + x]! > cell || y < on(top, x) || y >= on(bottom, x)) continue;
+        columns[x]!++;
+        rows[y]!++;
+      }
+    }
+    const ends = (counts: Uint32Array, least: number) => {
+      let [first, last] = [0, counts.length];
+      while (first < last && counts[first]! <= least) first++;
+      while (first < last && counts[last - 1]! <= least) last--;
+      return [first, last] as const;
+    };
+    const length = ([first, last]: readonly [number, number]) => last - first;
+    const [x0, x1] = ends(columns, length(ends(rows, 0)) * share);
+    const [y0, y1] = ends(rows, length(ends(columns, 0)) * share);
+    return { x0, x1, y0, y1 };
+  };
+
+  const toPanel = (region: Region): Panel => {
+    const [top, bottom, left, right] = region;
+    const { x0, x1, y0, y1 } = bounds(region, FAINT, 0.01);
+    const corners = (
+      [
+        [top, left],
+        [bottom, left],
+        [bottom, right],
+        [top, right],
+      ] as const
+    ).map(([row, column]): [number, number] => {
+      const x = on(column, row.at) / (1 - column.slope * row.slope);
+      const within = (n: number, from: number, to: number) =>
+        Math.min(1, Math.max(0, (n - from) / (to - from)));
+      return [within(x, x0, x1), within(on(row, x), y0, y1)];
+    });
+    return { left: x0 / w, top: y0 / h, width: (x1 - x0) / w, height: (y1 - y0) / h, corners };
+  };
+
+  /** Bring the straight edges of a region in to what is drawn there. */
+  const trim = (region: Region): Region | undefined => {
+    const { x0, x1, y0, y1 } = bounds(region, INK, 0.04);
+    if (x1 <= x0 || y1 <= y0) return;
+    const [top, bottom, left, right] = region;
+    return [
+      top.slope ? top : flat(Math.max(top.at, y0)),
+      bottom.slope ? bottom : flat(Math.min(bottom.at, y1)),
+      left.slope ? left : flat(Math.max(left.at, x0)),
+      right.slope ? right : flat(Math.min(right.at, x1)),
+    ];
+  };
+
+  /** Cut a region along its gutters until none is left. Nothing if one is in doubt. */
+  const split = (region: Region): Region[] | undefined => {
+    const drawn = trim(region);
+    if (!drawn) return [];
+    const [top, bottom, left, right] = region;
+    for (const rows of [true, false]) {
+      const gutter = findGutter(drawn, rows);
+      if (!gutter) continue;
+      if (gutter.score < 1) return;
+      const first = split(rows ? [top, gutter, left, right] : [top, bottom, left, gutter]);
+      const rest = split(rows ? [gutter, bottom, left, right] : [top, bottom, gutter, right]);
+      return first && rest && [...first, ...rest];
+    }
+    return [region];
+  };
+
+  const page = trim([flat(0), flat(h), flat(0), flat(w)]);
+  const panels = (page && split(page)?.map(toPanel)) ?? [];
+  const area = panels.reduce((sum, { width, height }) => sum + width * height, 0);
+  return (panels.length > 1 && area >= 0.5 && inOrder(panels, rtl)) || [];
+};
+
+type Request = { image: ImageData; rtl: boolean; port: MessagePort };
+
+self.onmessage = ({ data: { image, rtl, port } }: MessageEvent<Request>) => {
+  port.postMessage(findPanels(image, rtl));
+};

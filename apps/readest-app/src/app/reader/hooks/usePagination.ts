@@ -17,7 +17,7 @@ import {
 } from '@/utils/keybinding';
 import { getCachedEinkRefreshSupported, refreshEinkScreen } from '@/utils/bridge';
 import { getReadingRulerMoveDirection } from '../utils/readingRuler';
-import { isPageOverflowing } from '../utils/pageOverflow';
+import { isPageOverflowing, panelRenderers } from '../utils/pageOverflow';
 import { isTurnTaken } from '../utils/readerTurn';
 import { isDragPastPanEdge } from '../utils/turnGestureArena';
 import { hasReaderControlsOverlay, subscribeReaderOverlays } from '../utils/readerOverlay';
@@ -57,7 +57,7 @@ const resolveTurnSide = (viewSettings: ViewSettings, forward: boolean): Paginati
 };
 
 const isPanningView = (view: FoliateView | null, viewSettings: ViewSettings | null | undefined) => {
-  if (!view || !viewSettings) return false;
+  if (!view || !viewSettings || panelRenderers.has(view.renderer)) return false;
   return (
     view.book.rendition?.layout === 'pre-paginated' &&
     (viewSettings.zoomLevel > 100 || viewSettings.zoomMode !== 'fit-page')
