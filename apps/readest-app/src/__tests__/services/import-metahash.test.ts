@@ -1456,6 +1456,15 @@ describe('a book replaced by a newer version while a reader has it open', () => 
     await expect(read('v1', at(4, 40, []))).rejects.toThrow('disk full');
   });
 
+  // The drawings are written first, so a crash can leave them on their own.
+  it('keeps drawings saved there without a config', async () => {
+    await importVersion('v2', [makeBook({ hash: 'v1', metaHash })]);
+    await read('v1', at(16, 60, [drawing]));
+    files.delete('v1/config.json');
+
+    expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['ink']);
+  });
+
   it('leaves what changed since in the newer version as it is', async () => {
     const books = [makeBook({ hash: 'v1', metaHash })];
     await importVersion('v2', books);

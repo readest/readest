@@ -1436,21 +1436,25 @@ async function readBookConfig(fs: FileSystem, book: Pick<Book, 'hash'>): Promise
  * open, so all of this may have been brought in before.
  */
 async function withReplacedVersions(fs: FileSystem, config: BookConfig): Promise<BookConfig> {
-  for (const hash of config.replacedHashes ?? []) {
-    try {
-      const str = await readBookConfig(fs, { hash });
-      if (str === null) continue;
-      const left = await withStoredInk(fs, { hash }, JSON.parse(str) as BookConfig);
-      const known = config;
-      config = { ...config, booknotes: mergeNotes(config.booknotes ?? [], left.booknotes ?? []) };
-      // Older than the last sync maybe, but new to this version: push them all.
-      if (configChanged(known, config)) config.lastSyncedAtNotes = 0;
-      const { progress, location, xpointer, positionTime, updatedAt } = left;
-      if (updatedAt > config.updatedAt && (progress?.[0] ?? 0) > (config.progress?.[0] ?? 0)) {
-        config = { ...config, progress, location, xpointer, positionTime, updatedAt };
-      }
-    } catch (error) {
-      console.warn('Failed to read what a replaced version of a book left:', hash, error);
+  // All at once: most have no folder, which takes three calls each to find.
+  const saved = await Promise.allSettled(
+    (config.replacedHashes ?? []).map(async (hash) => {
+      const str = (await readBookConfig(fs, { hash })) ?? '{}';
+      return withStoredInk(fs, { hash }, JSON.parse(str) as BookConfig);
+    }),
+  );
+  for (const result of saved) {
+    if (result.status === 'rejected') {
+      console.warn('Failed to read what a replaced version of a book left:', result.reason);
+      continue;
+    }
+    const { booknotes = [], progress, location, xpointer, positionTime, updatedAt } = result.value;
+    const known = config;
+    config = { ...config, booknotes: mergeNotes(config.booknotes ?? [], booknotes) };
+    // Older than the last sync maybe, but new to this version: push them all.
+    if (configChanged(known, config)) config.lastSyncedAtNotes = 0;
+    if (updatedAt > config.updatedAt && (progress?.[0] ?? 0) > (config.progress?.[0] ?? 0)) {
+      config = { ...config, progress, location, xpointer, positionTime, updatedAt };
     }
   }
   return config;
