@@ -1,4 +1,3 @@
-import { md5 } from 'js-md5';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
 import type { OPDSGenericLink } from '@/types/opds';
@@ -7,6 +6,7 @@ import { downloadFile } from '@/libs/storage';
 import { getProxiedURL, needsProxy, probeAuth } from '@/app/opds/utils/opdsReq';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { getCoverFilename } from '@/utils/book';
+import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { uniqueId } from '@/utils/misc';
 
 /**
@@ -123,6 +123,7 @@ export const applyOPDSCover = async ({
     const bytes = (await appService.readFile(tmpPath, 'None', 'binary')) as ArrayBuffer;
     if (!bytes?.byteLength) return false;
     await appService.writeFile(getCoverFilename(book), 'Books', bytes);
+    book.coverHash = partialMD5FromBytes(bytes);
   } catch (error) {
     console.warn('[OPDS] failed to apply the feed cover:', error);
     return false;
@@ -134,10 +135,7 @@ export const applyOPDSCover = async ({
     }
   }
 
-  // Keep coverHash === partialMD5(cover.png) so cross-device cover sync still
-  // sees the truth (issue #4544), and refresh the URL the library renders from
-  // — on web it is a blob URL bound to the bytes we just replaced.
-  book.coverHash = await appService.computeCoverHash(book);
+  // On web the old blob URL still points to the cover we replaced.
   book.coverImageUrl = await appService.generateCoverImageUrl(book);
   return true;
 };

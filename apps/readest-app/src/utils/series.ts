@@ -5,6 +5,7 @@ import {
   comicSeries,
   compareComicChapters,
   formatPublisher,
+  getContributorNames,
   getPrimaryLanguage,
   parseSeriesPosition,
   seriesLabel,
@@ -30,13 +31,17 @@ const languageOf = (book: Book) => {
   return isValidLang(language) ? getPrimaryLanguage(language) : undefined;
 };
 
+// An EPUB can give a translator as an object, with more than the name.
+const translatorOf = (book: Book) => getContributorNames(book.metadata?.translator).join(', ');
+const publisherOf = (book: Book) => formatPublisher(book.metadata?.publisher || '');
+
 /** How many of the details that tell two releases of one book apart are the same. */
 const likeness = (a: Book, b: Book) =>
   [
     (book: Book) => book.format,
     (book: Book) => String(book.metadata?.language ?? ''),
-    (book: Book) => book.metadata?.translator ?? '',
-    (book: Book) => formatPublisher(book.metadata?.publisher || ''),
+    translatorOf,
+    publisherOf,
   ].filter((read) => read(a) === read(b)).length;
 
 /**
@@ -165,4 +170,17 @@ export const missingBetween = (book: Book, next: Book): [number, number] | undef
   const first = Math.floor(number) + 1;
   const last = Math.ceil(seriesNumber(next)) - 1;
   return first <= last && Number.isFinite(last) ? [first, last] : undefined;
+};
+
+/** Who `next` is from, where that is known to be someone else than for `book`. */
+export const otherEdition = (
+  book: Book,
+  next: Book,
+): { translator?: string; publisher?: string } => {
+  const changed = (read: (book: Book) => string) =>
+    read(book) && read(next) && read(book) !== read(next) ? read(next) : undefined;
+  const translator = changed(translatorOf);
+  if (translator) return { translator };
+  const publisher = changed(publisherOf);
+  return publisher ? { publisher } : {};
 };

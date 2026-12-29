@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BookOrbitSettings } from '@/types/settings';
 
 vi.mock('@tauri-apps/plugin-http', () => ({ fetch: vi.fn() }));
-vi.mock('@/services/environment', () => ({
+vi.mock('@/services/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/environment')>()),
   isTauriAppPlatform: () => false,
   getAPIBaseUrl: () => 'https://web.readest.com/api',
 }));
@@ -46,6 +47,82 @@ afterEach(() => {
 });
 
 describe('BookOrbitClient', () => {
+  describe('connect with an API key (#9384)', () => {
+    const answer = (routes: Record<string, unknown>) =>
+      setFetch(async (url) => {
+        const path = String(url).replace('http://192.168.1.50:3000/api/v1', '');
+        return routes[path] ?? jsonResponse(404, {});
+      });
+    const keyOnly = makeConfig({ username: '', userkey: '', apiKey: 'bok_key' });
+
+    it('asks only the REST API when there is no KOReader login', async () => {
+      const fetchMock = answer({ '/auth/me': jsonResponse(200, { username: 'alice' }) });
+
+      expect(await new BookOrbitClient(keyOnly).connect()).toMatchObject({ success: true });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer bok_key');
+    });
+
+    it.each([
+      401, 403,
+    ])('says the key was refused (%i), whatever the KOReader login', async (status) => {
+      const config = makeConfig({ apiKey: 'bok_revoked' });
+      answer({
+        '/auth/me': jsonResponse(status, {}),
+        '/koreader/users/auth': jsonResponse(200, { authorized: 'OK' }),
+      });
+
+      expect(await new BookOrbitClient(config).connect()).toEqual({
+        success: false,
+        message: 'Invalid or expired API key.',
+      });
+    });
+
+    it('checks the KOReader login as well when there is one', async () => {
+      answer({
+        '/auth/me': jsonResponse(200, { username: 'alice' }),
+        '/koreader/users/auth': jsonResponse(401, {}),
+      });
+
+      expect(await new BookOrbitClient(makeConfig({ apiKey: 'bok_key' })).connect()).toEqual({
+        success: false,
+        message: 'Invalid username or password.',
+      });
+    });
+
+    // The web app proxies the KOReader API only, so there the key can't be checked.
+    it('connects with the login when the key cannot be checked', async () => {
+      setFetch(async (url) => {
+        if (String(url).endsWith('/auth/me')) throw new TypeError('Failed to fetch');
+        return jsonResponse(200, { capabilities: ['bookmarkSync'] });
+      });
+
+      expect(await new BookOrbitClient(makeConfig({ apiKey: 'bok_key' })).connect()).toEqual({
+        success: true,
+        capabilities: ['bookmarkSync'],
+        message: 'Connected, but the API key could not be checked.',
+      });
+      expect(await new BookOrbitClient(keyOnly).connect()).toEqual({
+        success: false,
+        message: 'Failed to fetch',
+      });
+    });
+
+    it.each([
+      '<!DOCTYPE html>',
+      '{}',
+      'null',
+    ])('recognizes a server that is not BookOrbit by its answer (%s)', async (body) => {
+      answer({ '/auth/me': { ok: true, status: 200, json: async () => JSON.parse(body) } });
+
+      expect(await new BookOrbitClient(keyOnly).connect()).toEqual({
+        success: false,
+        message: 'Not a BookOrbit server. Check the Server URL.',
+      });
+    });
+  });
+
   it('POSTs the exchange to the plugin API with auth headers and device fields', async () => {
     const fetchMock = setFetch(async () => jsonResponse(200, { results: [], unmatched: [] }));
     const client = new BookOrbitClient(makeConfig());
@@ -211,5 +288,23 @@ describe('BookOrbitClient – catalog file hashes', () => {
       'https://books.example.com/api/v1/koreader/plugin/catalog/manifest?size=200',
       'https://books.example.com/api/v1/koreader/plugin/catalog/manifest?size=200&cursor=next%2Fpage',
     ]);
+  });
+});
+
+describe('BookOrbitClient – time of the last progress', () => {
+  it('gives when a file was last read on any device, and 0 for one never read', async () => {
+    const fetchMock = setFetch(async (url: unknown) =>
+      jsonResponse(
+        200,
+        String(url).endsWith('a') ? { percentage: 0.4, timestamp: 1700000000 } : {},
+      ),
+    );
+    const client = new BookOrbitClient(makeConfig({ serverUrl: 'https://books.example.com' }));
+
+    expect(await client.getProgressTime('a')).toBe(1700000000_000);
+    expect(await client.getProgressTime('b')).toBe(0);
+    expect(fetchMock.mock.calls[0]![0]).toBe(
+      'https://books.example.com/api/v1/koreader/syncs/progress/a',
+    );
   });
 });

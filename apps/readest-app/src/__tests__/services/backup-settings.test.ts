@@ -174,6 +174,18 @@ describe('sanitizeSettingsForBackup - blacklist', () => {
     expect(out['savedBookCoverForLockScreenPath']).toBeUndefined();
   });
 
+  it("leaves out the groups of this device's watched folders, and keeps them on restore", () => {
+    const here = { '/Users/me/Books': { 'Books/SciFi': 'Books/Space' } };
+    const elsewhere = { 'C:\\Books': { Books: 'Library' } };
+    const current = makeSettings({ autoImportFolderGroups: here });
+    expect(rec(sanitizeSettingsForBackup(current))['autoImportFolderGroups']).toBeUndefined();
+    const restored = mergeRestoredSettings(
+      current,
+      makeSettings({ autoImportFolderGroups: elsewhere }),
+    );
+    expect(restored.autoImportFolderGroups).toEqual(here);
+  });
+
   it('strips the per-device Obsidian vault settings', () => {
     const out = rec(
       sanitizeSettingsForBackup(
@@ -325,6 +337,21 @@ describe('sanitizeSettingsForBackup - credentials', () => {
     });
     expect(rec(out.grimmory)['password']).toBeUndefined();
     expect(rec(out.grimmory)['customHeaders']).toBeUndefined();
+  });
+
+  it('leaves out a Grimmory OIDC sign-in, whose tokens stay in the keychain', () => {
+    const oidc = { serverUrl: 'https://grimmory.device', username: 'me' };
+    const device = makeSettings({
+      grimmory: { ...DEFAULT_GRIMMORY_SETTINGS, enabled: true, oidc },
+    });
+    const backup = sanitizeSettingsForBackup(device, { includeCredentials: true });
+    expect(rec(backup.grimmory)['oidc']).toBeUndefined();
+    // Restored on this device the sign-in is still there, on another it can't be.
+    expect(mergeRestoredSettings(device, backup).grimmory).toMatchObject({ enabled: true, oidc });
+    const fresh = makeSettings({ grimmory: DEFAULT_GRIMMORY_SETTINGS });
+    const other = mergeRestoredSettings(fresh, backup);
+    expect(other.grimmory.oidc).toBeUndefined();
+    expect(other.grimmory.enabled).toBe(false);
   });
 
   it('strips each server address with the credentials sent to it', () => {
@@ -619,6 +646,52 @@ describe('mergeRestoredSettings', () => {
       bucket: 'mine',
     });
     expect(merged.aiSettings.openrouterBaseUrl).toBe('https://openrouter.ai/api/v1');
+  });
+
+  // Disconnect keeps the username, and KOReader Sync the password too, to fill
+  // in the form again. A backup made after it has no account to restore.
+  it.each([
+    [
+      'kosync',
+      { ...makeSettings().kosync, serverUrl: 'https://device.example', username: 'me' },
+      { userkey: '', enabled: false },
+    ],
+    [
+      'bookorbit',
+      {
+        ...DEFAULT_BOOKORBIT_SETTINGS,
+        enabled: true,
+        serverUrl: 'https://device.example',
+        username: 'me',
+        userkey: 'key',
+        password: 'pass',
+      },
+      { userkey: '', password: '', apiKey: '', enabled: false },
+    ],
+    [
+      'grimmory',
+      {
+        ...DEFAULT_GRIMMORY_SETTINGS,
+        enabled: true,
+        serverUrl: 'https://device.example',
+        username: 'me',
+        password: 'pass',
+      },
+      { password: '', oidc: undefined, enabled: false },
+    ],
+  ] as const)('keeps this device’s %s account when the backup’s was disconnected', (service, account, disconnect) => {
+    const device = makeSettings({ [service]: account });
+    const other = makeSettings({
+      [service]: {
+        ...account,
+        serverUrl: 'https://other.example',
+        username: 'other',
+        customHeaders: { 'X-Secret': 'other' },
+        ...disconnect,
+      },
+    });
+    const backup = sanitizeSettingsForBackup(other, { includeCredentials: true });
+    expect(mergeRestoredSettings(device, backup)[service]).toEqual(account);
   });
 
   it("keeps this device's WebDAV server and sign-in when the backup has none", () => {

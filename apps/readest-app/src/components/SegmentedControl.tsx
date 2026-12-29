@@ -1,5 +1,6 @@
 import clsx from 'clsx';
 import React from 'react';
+import { getRadioTabIndex, handleRadioGroupKeyDown } from '@/utils/radioGroup';
 
 export interface SegmentedControlOption<T extends string | number> {
   value: T;
@@ -53,6 +54,7 @@ const SegmentedControl = <T extends string | number>({
     <div
       role='radiogroup'
       aria-label={ariaLabel}
+      onKeyDownCapture={handleRadioGroupKeyDown}
       className={clsx(
         'bg-base-200 eink-bordered rounded-lg p-0.5',
         fullWidth ? 'flex w-full' : 'inline-flex',
@@ -68,6 +70,7 @@ const SegmentedControl = <T extends string | number>({
             type='button'
             role='radio'
             aria-checked={selected}
+            tabIndex={getRadioTabIndex(selected)}
             aria-label={option.ariaLabel}
             disabled={optionDisabled}
             onClick={() => {

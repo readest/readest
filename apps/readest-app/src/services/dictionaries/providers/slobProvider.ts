@@ -150,5 +150,8 @@ export const createSlobProvider = ({
         };
       }
     },
+    async headwordsNear(word) {
+      return (await initOnce()).headwordsNear(word);
+    },
   };
 };

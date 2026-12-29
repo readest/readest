@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   MdArrowBack,
   MdChevronRight,
@@ -8,6 +8,7 @@ import {
   MdSettings,
   MdVolumeUp,
 } from 'react-icons/md';
+import { LuSearch } from 'react-icons/lu';
 import clsx from 'clsx';
 import dynamic from 'next/dynamic';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -17,6 +18,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { convertBlobUrlToDataUrl } from '@/libs/document';
 import ModalPortal from '@/components/ModalPortal';
+import SearchInput from '@/components/SearchInput';
 import ImageViewer from '@/app/reader/components/ImageViewer';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
 import { getEnabledProviders } from '@/services/dictionaries/registry';
@@ -29,9 +31,11 @@ import {
 import { xrayProvider } from '@/services/dictionaries/providers/xrayProvider';
 import { useXRayStore } from '@/services/xray/xrayService';
 import Select from '@/components/Select';
+import { closestWords } from '@/services/dictionaries/closestWords';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getDirFromUILanguage } from '@/utils/rtl';
+import { hasVisibleFocus } from '@/utils/tabFocus';
 import { cancelWordPronounce, pronounceWord, warmWordAudio } from '@/services/tts/wordPronouncer';
 import {
   getBuiltinWebSearch,
@@ -46,7 +50,7 @@ import type {
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import type { Insets } from '@/types/misc';
 import type { VocabularyOccurrence, VocabularyState } from '@/services/vocabulary/types';
-import { entryId, normalizeWordKey } from '@/services/vocabulary/entry';
+import { EDGE_PUNCT, entryId, normalizeWordKey } from '@/services/vocabulary/entry';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 
 const XRayStatus = dynamic(() => import('./XRayStatus'), { ssr: false });
@@ -152,9 +156,17 @@ export interface DictionaryResultsState {
   currentWord: string;
   canGoBack: boolean;
   goBack: () => void;
+  /** The search field is open in place of the title (#9701). */
+  isSearching: boolean;
+  /** Open the search field; unset where the X-Ray alone is asked. */
+  startSearch?: () => void;
+  /** Look another word up; Back returns from it. */
+  search: (word: string) => void;
   visibleDefinitionProviders: DictionaryProvider[];
   /** The dictionaries that didn't have the word, while none is visible. */
   missedProviders: DictionaryProvider[];
+  /** The closest headwords to a word that no dictionary has (#9701). */
+  similarWords: string[];
   webSearchProviders: DictionaryProvider[];
   /** Whether the web-search section renders above the dictionaries one (#5083). */
   webSearchFirst: boolean;
@@ -241,6 +253,7 @@ export function useDictionaryResults({
   // the visible one so the sections don't reshuffle as lookups settle.
   const webSearchFirst = providers[0]?.kind === 'web';
 
+  const [isSearching, setIsSearching] = useState(false);
   const [historyStack, setHistoryStack] = useState<string[]>([word.trim()]);
   const currentWord = historyStack[historyStack.length - 1] ?? word.trim();
   // Some books have invisible soft hyphens inside most words; no dictionary does.
@@ -287,6 +300,7 @@ export function useDictionaryResults({
   // trailing whitespace, so trim before seeding.
   useEffect(() => {
     setHistoryStack([word.trim()]);
+    setIsSearching(false);
   }, [word]);
 
   const [cards, setCards] = useState<Record<string, CardState>>({});
@@ -305,7 +319,11 @@ export function useDictionaryResults({
     [],
   );
 
+  // A word typed in the search field, reached through a link in an entry or
+  // chosen from the similar ones: Back returns from it, and it goes without the
+  // passage and isn't saved.
   const pushWord = useCallback((next: string) => {
+    setIsSearching(false);
     const trimmed = next.trim();
     if (!trimmed) return;
     setHistoryStack((prev) => {
@@ -313,10 +331,12 @@ export function useDictionaryResults({
       return [...prev, trimmed];
     });
   }, []);
+  const startSearch = useCallback(() => setIsSearching(true), []);
 
   const goBack = useCallback(() => {
-    setHistoryStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
-  }, []);
+    if (isSearching) setIsSearching(false);
+    else setHistoryStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+  }, [isSearching]);
 
   // Pronounce the current headword (#4876). `isSpeaking` covers both the
   // Edge fetch and playback so the header button can show one active state.
@@ -582,6 +602,27 @@ export function useDictionaryResults({
 
   const missedProviders = visibleDefinitionProviders.length > 0 ? [] : definitionProviders;
 
+  const [similarWords, setSimilarWords] = useState<string[]>([]);
+  const nothingFound = missedProviders.length > 0;
+  useEffect(() => {
+    setSimilarWords([]);
+    // The punctuation of a selection would lead to another part of the index.
+    const wanted = lookupWord.replace(EDGE_PUNCT, '');
+    if (!nothingFound || !wanted) return;
+    let stale = false;
+    const searched = definitionProviders.filter((p) => cards[p.id]?.state === 'empty');
+    void Promise.allSettled(searched.map((p) => p.headwordsNear?.(wanted))).then((results) => {
+      if (stale) return;
+      const near = results.flatMap((r) => (r.status === 'fulfilled' ? (r.value ?? []) : []));
+      setSimilarWords(closestWords(wanted, near));
+    });
+    return () => {
+      stale = true;
+    };
+    // Every card has settled once nothing was found, so `cards` needs no watching.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nothingFound, definitionProviders, lookupWord]);
+
   const resolveWebSearchUrl = useCallback(
     (id: string): string | undefined => {
       if (id.startsWith('web:builtin:')) {
@@ -616,8 +657,12 @@ export function useDictionaryResults({
     currentWord,
     canGoBack,
     goBack,
+    isSearching,
+    startSearch: xrayOnly ? undefined : startSearch,
+    search: pushWord,
     visibleDefinitionProviders,
     missedProviders,
+    similarWords,
     webSearchProviders,
     webSearchFirst,
     cards,
@@ -645,6 +690,11 @@ interface DictionaryResultsHeaderProps {
   currentWord: string;
   canGoBack: boolean;
   goBack: () => void;
+  /** Shows the search field for `onSearch` in place of the title. */
+  isSearching?: boolean;
+  /** Opens the search field; omit to hide its button. */
+  onStartSearch?: () => void;
+  onSearch?: (word: string) => void;
   onManage?: () => void;
   /** Move the lookup into the Notebook's Dictionary tab (#7730); omit to hide the pin. */
   onPin?: () => void;
@@ -762,11 +812,46 @@ const LearningHintField: React.FC<{ word: string; lang: string }> = ({ word, lan
   );
 };
 
+/** Looks up a word without selecting it in the book (#9701). */
+export const DictionarySearchField: React.FC<{
+  /** What to start from, selected so that typing replaces it. */
+  word?: string;
+  autoFocus?: boolean;
+  onSearch: (word: string) => void;
+}> = ({ word = '', autoFocus, onSearch }) => {
+  const _ = useTranslation();
+  const [query, setQuery] = useState(word);
+  return (
+    <form
+      className='w-full'
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (query.trim()) onSearch(query);
+      }}
+    >
+      <SearchInput
+        className='input input-sm eink-bordered border-base-content/20 flex h-7 w-full items-center gap-2'
+        icon={<LuSearch aria-hidden='true' className='size-4 shrink-0' />}
+        value={query}
+        onChange={setQuery}
+        onFocus={(e) => e.target.select()}
+        autoFocus={autoFocus}
+        enterKeyHint='search'
+        placeholder={_('Search')}
+        aria-label={_('Search')}
+      />
+    </form>
+  );
+};
+
 export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = ({
   headerClassName,
   currentWord,
   canGoBack,
   goBack,
+  isSearching,
+  onStartSearch,
+  onSearch,
   onManage,
   onPin,
   onSpeak,
@@ -777,6 +862,15 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
   dir,
 }) => {
   const _ = useTranslation();
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const openedFromKeyboard = useRef(false);
+  // The field takes the focus with it when it closes. It goes back to the button,
+  // unless a click opened the field: Space turns the page again then.
+  useEffect(() => {
+    if (isSearching || !openedFromKeyboard.current) return;
+    openedFromKeyboard.current = false;
+    if (document.activeElement === document.body) searchButtonRef.current?.focus();
+  }, [isSearching]);
   // `rtl:` would also match under `<html dir=rtl>` or an RTL book's panel.
   const mirror = (dir ?? getDirFromUILanguage()) === 'rtl';
   const slotClassName = 'flex h-8 w-8 items-center justify-center';
@@ -794,7 +888,7 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
         {/* As wide as the end side, so the word stays centered. */}
         <div className={clsx('flex', onPin ? 'w-16' : 'w-8')}>
           <div className={slotClassName}>
-            {canGoBack ? (
+            {canGoBack || isSearching ? (
               <button
                 type='button'
                 aria-label={_('Back')}
@@ -807,26 +901,47 @@ export const DictionaryResultsHeader: React.FC<DictionaryResultsHeaderProps> = (
           </div>
         </div>
         <div className='flex min-w-0 flex-1 items-center justify-center gap-1'>
-          {onSpeak ? (
-            <button
-              type='button'
-              aria-label={_('Speak')}
-              title={_('Speak')}
-              aria-pressed={!!speaking}
-              onClick={onSpeak}
-              className={clsx(
-                'btn btn-ghost btn-square btn-xs shrink-0',
-                speaking
-                  ? 'text-base-content not-eink:animate-pulse'
-                  : 'text-base-content/60 hover:text-base-content not-eink:hover:bg-base-200/60',
-              )}
-            >
-              <MdVolumeUp size={18} />
-            </button>
-          ) : null}
-          <span data-testid='dict-title' className='line-clamp-1 min-w-0 font-bold'>
-            {currentWord}
-          </span>
+          {isSearching && onSearch ? (
+            <DictionarySearchField word={currentWord} autoFocus onSearch={onSearch} />
+          ) : (
+            <>
+              {onSpeak ? (
+                <button
+                  type='button'
+                  aria-label={_('Speak')}
+                  title={_('Speak')}
+                  aria-pressed={!!speaking}
+                  onClick={onSpeak}
+                  className={clsx(
+                    'btn btn-ghost btn-square btn-xs shrink-0',
+                    speaking
+                      ? 'text-base-content not-eink:animate-pulse'
+                      : 'text-base-content/60 hover:text-base-content not-eink:hover:bg-base-200/60',
+                  )}
+                >
+                  <MdVolumeUp size={18} />
+                </button>
+              ) : null}
+              <span data-testid='dict-title' className='line-clamp-1 min-w-0 font-bold'>
+                {currentWord}
+              </span>
+              {onStartSearch ? (
+                <button
+                  ref={searchButtonRef}
+                  type='button'
+                  aria-label={_('Search')}
+                  title={_('Search')}
+                  onClick={(e) => {
+                    openedFromKeyboard.current = hasVisibleFocus(e.currentTarget);
+                    onStartSearch();
+                  }}
+                  className={clsx(iconButtonClassName, 'shrink-0')}
+                >
+                  <LuSearch size={16} />
+                </button>
+              ) : null}
+            </>
+          )}
         </div>
         <div className='flex'>
           {onPin ? (
@@ -882,6 +997,8 @@ interface DictionaryResultsBodyProps extends DictionaryResultsState {
 export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   visibleDefinitionProviders,
   missedProviders,
+  similarWords,
+  search,
   webSearchProviders,
   webSearchFirst,
   cards,
@@ -904,6 +1021,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   const mirror = (dir ?? getDirFromUILanguage()) === 'rtl';
   const safeAreaInsets = useThemeStore((s) => s.safeAreaInsets);
   const aiServices = getAIServices();
+  const similarWordsId = useId();
 
   // `first:pt-2` keeps the leading section's tighter top padding whichever of
   // the two comes first.
@@ -1023,6 +1141,27 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
             dictionaries: failedProviders.map((p) => _(p.label)).join(', '),
           })}
         </p>
+      )}
+      {similarWords.length > 0 && (
+        <>
+          <h4 id={similarWordsId} className='mt-4 mb-2'>
+            {_('Similar words')}
+          </h4>
+          <ul aria-labelledby={similarWordsId} className='flex flex-wrap gap-2'>
+            {similarWords.map((word) => (
+              <li key={word}>
+                <button
+                  type='button'
+                  dir='auto'
+                  onClick={() => search(word)}
+                  className='eink-bordered border-base-content/20 not-eink:hover:bg-base-200/60 focus-visible:ring-base-content/15 min-h-8 rounded-full border px-3 focus-visible:outline-hidden focus-visible:ring-2'
+                >
+                  {word}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

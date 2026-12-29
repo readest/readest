@@ -4,8 +4,10 @@ import type { BookOrbitSettings } from '@/types/settings';
 import { isLanAddress } from '@/utils/network';
 import { normalizeCustomHeaders } from '@/utils/customHeaders';
 import { allowsSelfSignedCert, tlsFetch } from '@/utils/tls';
+import { stubTranslation as _ } from '@/utils/misc';
 import { getAppVersion } from '@/utils/version';
 import { getAPIBaseUrl, isTauriAppPlatform } from '../environment';
+import { BookOrbitAuthError, BookOrbitClient as BookOrbitRestClient } from './client';
 import { formatKoDatetime } from './noteMapping';
 import type {
   BookOrbitVersionInfo,
@@ -22,6 +24,9 @@ import type {
   PageStatsBookWire,
   PluginDeviceFields,
 } from './types';
+
+// A wrong Server URL can land on a web UI that answers 200 with HTML.
+const NOT_BOOKORBIT = _('Not a BookOrbit server. Check the Server URL.');
 
 export class BookOrbitRequestError extends Error {
   status: number;
@@ -125,22 +130,68 @@ export class BookOrbitClient {
     });
   }
 
+  /** Checks each credential the connection has: the API key, the KOReader login or both. */
   async connect(): Promise<{ success: boolean; message?: string; capabilities?: string[] }> {
+    const key = this.config.apiKey ? await this.checkApiKey(this.config.apiKey) : undefined;
+    if (!this.config.userkey) {
+      return { success: !key, message: key?.message };
+    }
+    if (key?.refused) return { success: false, message: key.message };
+    const login = await this.checkLogin();
+    // The web app reaches the KOReader API through a proxy, but the REST API
+    // only where the server allows it. The apps can still use the key.
+    return login.success && key
+      ? { ...login, message: _('Connected, but the API key could not be checked.') }
+      : login;
+  }
+
+  /** Undefined when the server accepts the key. */
+  private async checkApiKey(
+    apiKey: string,
+  ): Promise<{ refused: boolean; message: string } | undefined> {
+    const { serverUrl, username, customHeaders } = this.config;
+    const client = new BookOrbitRestClient(
+      {
+        serverUrl,
+        username,
+        customHeaders,
+        apiKey,
+        allowSelfSignedCert: allowsSelfSignedCert(this.config),
+      },
+      { onTokensUpdated: () => {} },
+    );
+    try {
+      return (await client.checkAuth()) ? undefined : { refused: false, message: NOT_BOOKORBIT };
+    } catch (e) {
+      if (e instanceof BookOrbitAuthError) {
+        return { refused: true, message: _('Invalid or expired API key.') };
+      }
+      if (e instanceof SyntaxError) {
+        return { refused: false, message: NOT_BOOKORBIT };
+      }
+      return { refused: false, message: (e as Error).message || 'Connection error.' };
+    }
+  }
+
+  private async checkLogin(): Promise<{
+    success: boolean;
+    message?: string;
+    capabilities?: string[];
+  }> {
     try {
       const authResponse = await this.request('/users/auth');
       if (!authResponse.ok) {
         if (authResponse.status === 401) {
-          return { success: false, message: 'Invalid credentials.' };
+          return { success: false, message: _('Invalid username or password.') };
         }
         return {
           success: false,
           message: `Authorization failed with status: ${authResponse.status}`,
         };
       }
-      // A wrong Server URL can land on a web UI that answers 200 with HTML.
       const data: unknown = await authResponse.json().catch(() => null);
       if (typeof data !== 'object' || data === null) {
-        return { success: false, message: 'Not a BookOrbit server. Check the Server URL.' };
+        return { success: false, message: NOT_BOOKORBIT };
       }
       try {
         const version = await this.getVersion();
@@ -187,6 +238,19 @@ export class BookOrbitClient {
       cursor = page.hasNext ? page.nextCursor : null;
     } while (cursor);
     return hashes;
+  }
+
+  /**
+   * When the file was last read on any device, 0 if never. The REST library
+   * listing has no time for its progress, and REST's own progress rows keep
+   * theirs when a KOReader client writes one.
+   */
+  async getProgressTime(fileHash: string): Promise<number> {
+    const { timestamp = 0 } = await this.requestJson<{ timestamp?: number }>(
+      `/syncs/progress/${fileHash}`,
+      { direct: true },
+    );
+    return timestamp * 1000;
   }
 
   async matchCheck(books: MatchCheckBook[]): Promise<MatchCheckResponse> {

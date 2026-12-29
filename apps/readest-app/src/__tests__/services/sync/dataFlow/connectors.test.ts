@@ -96,6 +96,10 @@ describe('getFlowConnectors', () => {
         'grimmory',
       ),
     ).toBeUndefined();
+    const oidc = { ...grimmory, password: '', oidc: { serverUrl: 'https://g', username: 'a' } };
+    expect(byId(context({ settings: settings({ grimmory: oidc }) }), 'grimmory')).toMatchObject({
+      sources: ['progress', 'notes'],
+    });
   });
 
   it('shows exporters only as sinks', () => {
@@ -238,11 +242,33 @@ describe('getFlowConnectors', () => {
   it('drops the data kinds BookOrbit is told not to sync', () => {
     const ctx = context({
       settings: settings({
-        bookorbit: { enabled: true, syncProgress: false, syncNotes: true, strategy: 'silent' },
+        bookorbit: {
+          enabled: true,
+          userkey: 'k',
+          syncProgress: false,
+          syncNotes: true,
+          strategy: 'silent',
+        },
       }),
     });
 
     expect(byId(ctx, 'bookorbit')).toMatchObject({ sources: ['notes'], sinks: ['notes'] });
+  });
+
+  it('leaves BookOrbit out with an API key alone, which carries no progress or notes', () => {
+    const ctx = context({
+      settings: settings({
+        bookorbit: {
+          enabled: true,
+          apiKey: 'bok_key',
+          syncProgress: true,
+          syncNotes: true,
+          strategy: 'silent',
+        },
+      }),
+    });
+
+    expect(byId(ctx, 'bookorbit')).toBeUndefined();
   });
 
   it('shows what a file backend is set to carry', () => {

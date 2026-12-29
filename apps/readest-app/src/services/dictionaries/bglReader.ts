@@ -506,6 +506,14 @@ export class BglReader {
     });
   }
 
+  /** The headwords that start like `word`: the entries aren't sorted. */
+  headwordsNear(word: string): string[] {
+    const initial = word.charAt(0).toLowerCase();
+    return this.entries
+      .map(({ headword }) => headword)
+      .filter((headword) => headword.charAt(0).toLowerCase() === initial);
+  }
+
   private resolveMetadata(rawInfo: Map<number, Uint8Array>, defaultCharset: string): void {
     const langOf = (code: number | undefined) => (code === undefined ? undefined : LANGUAGES[code]);
     const charsetOf = (v: Uint8Array | undefined) =>

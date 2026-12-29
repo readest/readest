@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 
@@ -364,6 +364,49 @@ describe('Settings > Behavior > Device > Gamepad Support', () => {
     fireEvent.click(gamepadSwitch()!);
 
     expect(saveSysSettings).toHaveBeenCalledWith({}, 'gamepadEnabled', false);
+  });
+});
+
+// #8663
+describe('Settings > Behavior > Device > Keep Screen Awake During Read Aloud', () => {
+  const settingSwitch = (id: string) =>
+    document.querySelector<HTMLInputElement>(`[data-setting-id="settings.control.${id}"] input`)!;
+
+  beforeEach(() => {
+    sysSettings['screenWakeLock'] = false;
+    sysSettings['ttsScreenWakeLock'] = false;
+  });
+
+  afterEach(() => {
+    delete sysSettings['screenWakeLock'];
+    delete sysSettings['ttsScreenWakeLock'];
+  });
+
+  it('is off by default', () => {
+    expect(DEFAULT_SYSTEM_SETTINGS.ttsScreenWakeLock).toBe(false);
+  });
+
+  it('saves the choice and leaves Keep Screen Awake as it is', () => {
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    expect(settingSwitch('ttsScreenWakeLock').checked).toBe(false);
+
+    fireEvent.click(settingSwitch('ttsScreenWakeLock'));
+
+    expect(saveSysSettings).toHaveBeenCalledWith({}, 'ttsScreenWakeLock', true);
+    expect(saveSysSettings).not.toHaveBeenCalledWith({}, 'screenWakeLock', expect.anything());
+  });
+
+  it('shows on and locked while Keep Screen Awake covers it, then its own value', () => {
+    sysSettings['screenWakeLock'] = true;
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    expect(settingSwitch('ttsScreenWakeLock').checked).toBe(true);
+    expect(settingSwitch('ttsScreenWakeLock').disabled).toBe(true);
+
+    fireEvent.click(settingSwitch('screenWakeLock'));
+
+    expect(settingSwitch('ttsScreenWakeLock').checked).toBe(false);
+    expect(settingSwitch('ttsScreenWakeLock').disabled).toBe(false);
+    expect(saveSysSettings).not.toHaveBeenCalledWith({}, 'ttsScreenWakeLock', expect.anything());
   });
 });
 

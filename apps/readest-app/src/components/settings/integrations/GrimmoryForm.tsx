@@ -1,10 +1,21 @@
 import clsx from 'clsx';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
-import { GrimmoryClient, normalizeGrimmoryServerUrl } from '@/services/grimmory/GrimmoryClient';
+import { isTauriAppPlatform } from '@/services/environment';
+import {
+  GrimmoryClient,
+  grimmoryAccountKey,
+  grimmoryConnection,
+  normalizeGrimmoryServerUrl,
+} from '@/services/grimmory/GrimmoryClient';
+import {
+  clearGrimmorySession,
+  GRIMMORY_OIDC_REDIRECT_URI,
+  loadGrimmorySession,
+} from '@/services/grimmory/grimmoryOidc';
 import type { GrimmorySettings, KOSyncStrategy, SystemSettings } from '@/types/settings';
 import { debounce } from '@/utils/debounce';
 import {
@@ -28,6 +39,7 @@ interface GrimmoryFormProps {
   onBack: () => void;
 }
 
+type GrimmorySignIn = 'password' | 'oidc';
 type GrimmoryToggleField = 'syncProgress' | 'syncNotes' | 'syncStats' | 'syncBookStates';
 
 const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
@@ -36,17 +48,26 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
   const { envConfig } = useEnv();
   const grimmory = settings.grimmory;
 
-  const [url, setUrl] = useState(grimmory.serverUrl || '');
+  const [url, setUrl] = useState(grimmory.oidc?.serverUrl || grimmory.serverUrl || '');
   const [username, setUsername] = useState(grimmory.username || '');
   const [password, setPassword] = useState('');
-  const [isConnecting, setIsConnecting] = useState(false);
+  const [connecting, setConnecting] = useState<GrimmorySignIn | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [customHeadersInput, setCustomHeadersInput] = useState(
     formatCustomHeadersInput(grimmory.customHeaders),
   );
   const [headerError, setHeaderError] = useState('');
   const [allowSelfSignedCert, setAllowSelfSignedCert] = useState(allowsSelfSignedCert(grimmory));
 
-  const isConfigured = !!grimmory.password;
+  const account = grimmoryConnection(grimmory);
+
+  useEffect(() => {
+    if (!grimmory.oidc) return;
+    loadGrimmorySession(grimmoryAccountKey(grimmory.oidc)).then(
+      (session) => setSessionExpired(!session),
+      (error) => console.warn('[Grimmory] Failed to read the session', error),
+    );
+  }, [grimmory.oidc]);
 
   const save = async (patch: Partial<GrimmorySettings>) => {
     const { settings } = useSettingsStore.getState();
@@ -67,20 +88,29 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
     }, 500),
   );
 
-  const handleConnect = async () => {
+  const handleConnect = async (method: GrimmorySignIn) => {
     const parsedHeaders = parseCustomHeadersInput(customHeadersInput);
     if (parsedHeaders.error) {
       setHeaderError(parsedHeaders.error);
       return;
     }
     setHeaderError('');
-    setIsConnecting(true);
-    const config = {
-      serverUrl: normalizeGrimmoryServerUrl(url),
-      username: username.trim(),
-      password,
+    setConnecting(method);
+    const serverUrl = normalizeGrimmoryServerUrl(url);
+    const options = {
       customHeaders: hasCustomHeaders(parsedHeaders.headers) ? parsedHeaders.headers : undefined,
-      allowSelfSignedCert,
+      // While connected (Reconnect), the switch changes the setting itself.
+      allowSelfSignedCert: account ? allowsSelfSignedCert(grimmory) : allowSelfSignedCert,
+    };
+    const signIn = async (): Promise<Partial<GrimmorySettings>> => {
+      if (method === 'oidc') {
+        const client = new GrimmoryClient({ serverUrl, username: '', password: '', ...options });
+        return { ...options, oidc: { serverUrl, username: await client.signInWithOidc() } };
+      }
+      const config = { serverUrl, username: username.trim(), password, ...options };
+      const result = await new GrimmoryClient(config).connect();
+      if (!result.success) throw new Error(result.message || _('Connection error'));
+      return config;
     };
     const fail = (message: string) =>
       eventDispatcher.dispatch('toast', {
@@ -88,33 +118,38 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
         type: 'error',
       });
     try {
-      const result = await new GrimmoryClient(config).connect();
-      if (result.success) {
-        const connected = (s: SystemSettings) => ({
-          ...s,
-          grimmory: { ...s.grimmory, ...config, enabled: true },
-        });
-        const before = useSettingsStore.getState().settings;
-        // Show the connection only once it is stored, so a failed save leaves
-        // nothing to undo.
-        await saveSettings(envConfig, connected(before));
-        // Keep, and store, anything else that changed during the write.
-        const latest = useSettingsStore.getState().settings;
-        setSettings(connected(latest));
-        if (latest !== before) await saveSettings(envConfig, connected(latest));
-      } else {
-        fail(_(result.message || 'Connection error'));
-      }
+      const signedIn = await signIn();
+      const connected = (s: SystemSettings) => ({
+        ...s,
+        grimmory: { ...s.grimmory, ...signedIn, enabled: true },
+      });
+      const before = useSettingsStore.getState().settings;
+      // Show the connection only once it is stored, so a failed save leaves
+      // nothing to undo.
+      await saveSettings(envConfig, connected(before));
+      // Keep, and store, anything else that changed during the write.
+      const latest = useSettingsStore.getState().settings;
+      setSettings(connected(latest));
+      if (latest !== before) await saveSettings(envConfig, connected(latest));
     } catch (error) {
-      fail(error instanceof Error ? error.message : String(error));
+      fail(_(error instanceof Error ? error.message : String(error)));
     } finally {
-      setIsConnecting(false);
+      setConnecting(null);
       setPassword('');
     }
   };
 
   const handleDisconnect = async () => {
-    await save({ password: '', enabled: false });
+    if (grimmory.oidc) {
+      try {
+        await clearGrimmorySession();
+      } catch (error) {
+        console.warn('[Grimmory] Failed to forget the session', error);
+        eventDispatcher.dispatch('toast', { message: _('Failed to disconnect'), type: 'error' });
+        return;
+      }
+    }
+    await save({ password: '', oidc: undefined, enabled: false });
     setUsername('');
     setHeaderError('');
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
@@ -154,8 +189,26 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
     </div>
   );
 
-  const description = isConfigured
-    ? _('Sync as {{userDisplayName}}', { userDisplayName: grimmory.username })
+  // The redirect goes to the app's own scheme, which the website doesn't have.
+  const canUseOidc = isTauriAppPlatform();
+  const oidcButton = (label: string) => (
+    <button
+      type='button'
+      onClick={() => handleConnect('oidc')}
+      disabled={!!connecting || !url}
+      className={clsx(
+        'btn btn-ghost eink-bordered',
+        'h-10 min-h-10 rounded-lg px-4 text-sm font-medium',
+        'focus-visible:ring-base-content/15 focus-visible:outline-hidden focus-visible:ring-2',
+        connecting === 'oidc' && 'opacity-60',
+      )}
+    >
+      {connecting === 'oidc' ? <span className='loading loading-spinner loading-sm' /> : label}
+    </button>
+  );
+
+  const description = account
+    ? _('Sync as {{userDisplayName}}', { userDisplayName: account.username })
     : _('Connect to your Grimmory server.');
 
   return (
@@ -167,7 +220,7 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
         onBack={onBack}
       />
 
-      {isConfigured ? (
+      {account ? (
         <div className='space-y-5'>
           <BoxedList>
             <SettingsSwitchRow
@@ -217,12 +270,14 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
 
           {customHeadersField(saveCustomHeaders)}
 
-          <div className='flex justify-end'>
+          <div className='flex flex-wrap justify-end gap-2'>
+            {grimmory.oidc && sessionExpired && oidcButton(_('Reconnect'))}
             <button
               type='button'
               onClick={handleDisconnect}
+              disabled={!!connecting}
               className={clsx(
-                'eink-bordered',
+                'eink-bordered disabled:opacity-60',
                 'h-10 rounded-lg px-4 text-sm font-medium',
                 'text-error hover:bg-error/10',
                 'transition-colors duration-150',
@@ -239,7 +294,7 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
             className='space-y-4'
             onSubmit={(e) => {
               e.preventDefault();
-              handleConnect();
+              handleConnect('password');
             }}
           >
             <div className='space-y-1.5'>
@@ -303,20 +358,29 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
                   'Books are matched by file: a book syncs when the same file is in your Grimmory library.',
                 )}
               </li>
+              {canUseOidc && (
+                <li>
+                  {_(
+                    'For OIDC, add {{uri}} to the Mobile Redirect URIs in Grimmory and to the redirect URIs at your identity provider.',
+                    { uri: GRIMMORY_OIDC_REDIRECT_URI },
+                  )}
+                </li>
+              )}
             </Tips>
 
-            <div className='flex justify-end pt-1'>
+            <div className='flex flex-wrap justify-end gap-2 pt-1'>
+              {canUseOidc && oidcButton(_('Sign in with {{provider}}', { provider: 'OIDC' }))}
               <button
                 type='submit'
-                disabled={isConnecting || !url || !username || !password}
+                disabled={!!connecting || !url || !username || !password}
                 className={clsx(
                   'btn btn-contrast',
                   'h-10 min-h-10 rounded-lg border-0 px-5 text-sm font-medium',
                   'focus-visible:ring-primary/40 focus-visible:outline-hidden focus-visible:ring-2',
-                  isConnecting && 'opacity-60',
+                  connecting === 'password' && 'opacity-60',
                 )}
               >
-                {isConnecting ? (
+                {connecting === 'password' ? (
                   <span className='loading loading-spinner loading-sm' />
                 ) : (
                   _('Connect')

@@ -541,6 +541,36 @@ describe('RSVPOverlay — manual word stepping (#4476)', () => {
     fireEvent.keyDown(document, { key: ',' });
     expect(controller.prevWord).toHaveBeenCalledTimes(1);
   });
+
+  const tapOverlay = (container: HTMLElement, clientX: number) => {
+    const overlay = container.querySelector('[data-testid="rsvp-overlay"]')!;
+    fireEvent.touchStart(overlay, { touches: [{ clientX, clientY: 300 }] });
+    fireEvent.touchEnd(overlay, { changedTouches: [{ clientX, clientY: 300 }] });
+  };
+
+  test('a tap on the right side steps to the next word', () => {
+    const { container, controller } = renderOverlay(wordsState());
+    tapOverlay(container, window.innerWidth * 0.9);
+    expect(controller.nextWord).toHaveBeenCalledTimes(1);
+    expect(controller.skipForward).not.toHaveBeenCalled();
+    expect(controller.togglePlayPause).not.toHaveBeenCalled();
+  });
+
+  test('a tap on the left side steps to the previous word', () => {
+    const { container, controller } = renderOverlay(wordsState());
+    tapOverlay(container, window.innerWidth * 0.1);
+    expect(controller.prevWord).toHaveBeenCalledTimes(1);
+    expect(controller.skipBackward).not.toHaveBeenCalled();
+    expect(controller.togglePlayPause).not.toHaveBeenCalled();
+  });
+
+  test('a tap in the middle still plays or pauses', () => {
+    const { container, controller } = renderOverlay(wordsState());
+    tapOverlay(container, window.innerWidth * 0.5);
+    expect(controller.togglePlayPause).toHaveBeenCalledTimes(1);
+    expect(controller.nextWord).not.toHaveBeenCalled();
+    expect(controller.prevWord).not.toHaveBeenCalled();
+  });
 });
 
 describe('RSVPOverlay — dictionary lookup (#4475)', () => {
@@ -793,13 +823,13 @@ describe('RSVPOverlay — dictionary lookup (#4475)', () => {
     expect(controller.togglePlayPause).not.toHaveBeenCalled();
   });
 
-  test('tapping Look up near the edge does not skip words (#8879)', () => {
+  test('tapping Look up near the edge does not step words (#8879)', () => {
     const { container, controller } = renderOverlay(wordsState());
     const panel = container.querySelector('[data-testid="rsvp-context-panel"]') as HTMLElement;
     mockSelection('serendipity', panel);
     fireEvent(document, new Event('selectionchange'));
     tap(container.querySelector('[aria-label="Look up"]')!, 40);
-    expect(controller.skipBackward).not.toHaveBeenCalled();
+    expect(controller.prevWord).not.toHaveBeenCalled();
   });
 });
 

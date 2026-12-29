@@ -19,3 +19,18 @@ export const delayStops = (strip: HTMLElement) => {
       style.setProperty('scroll-snap-type', wanted);
   });
 };
+
+/** A busy browser draws a glide in a few steps: here, 200 ms apart. */
+export const slowGlides = (strip: HTMLElement) => {
+  let steps = 0;
+  const glide = ({ top }: ScrollToOptions) => {
+    clearInterval(steps);
+    const from = strip.scrollTop;
+    let step = 0;
+    steps = window.setInterval(() => {
+      if (++step === 3) clearInterval(steps);
+      strip.scrollTop = from + ((top! - from) * step) / 3;
+    }, 200);
+  };
+  strip.scrollTo = glide as typeof strip.scrollTo;
+};

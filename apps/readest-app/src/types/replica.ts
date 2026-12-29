@@ -47,6 +47,8 @@ export interface CipherEnvelope {
   s: string;
   alg: string;
   h: string;
+  /** The origin a secret was entered for. Older versions don't write it. */
+  o?: string;
 }
 
 export const isCipherEnvelope = (v: unknown): v is CipherEnvelope =>

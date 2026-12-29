@@ -41,6 +41,8 @@ export interface LocalStore {
    */
   prepareLocalBookPath(book: Book): Promise<string>;
 
+  /** Check for a local cover without reading its bytes during Full Sync. */
+  hasBookCover?(book: Book): Promise<boolean>;
   /** Buffered cover source, or null when the book has no local cover. */
   loadBookCover(book: Book): Promise<BookBytes | null>;
   /** Write a freshly-pulled cover image to disk. */

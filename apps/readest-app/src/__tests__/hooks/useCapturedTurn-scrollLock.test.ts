@@ -28,6 +28,7 @@ const h = vi.hoisted(() => ({
   android: false,
   macos: false,
   ios: false,
+  mobile: true,
   autoScrollEnabled: false,
   nativeCommit: false,
   retainedCommit: null as (() => void) | null,
@@ -37,6 +38,12 @@ const h = vi.hoisted(() => ({
     onCovered?: (style: 'curl' | 'slide', surfaceAlreadyPainted?: boolean) => Promise<void> | void;
     onCancelled?: (style: 'curl' | 'slide') => Promise<void> | void;
     isCaptureAllowed?: () => boolean;
+    coverRegion?: (rect: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }) => Promise<() => Promise<void>>;
     preparePixelCapture?: () =>
       | void
       | (() => void | Promise<void>)
@@ -161,13 +168,15 @@ vi.mock('@/store/settingsStore', () => {
 });
 vi.mock('@/utils/bridge', () => ({
   captureWebviewRegion: vi.fn(),
+  coverWebviewRegion: vi.fn(async () => ({ token: 7 })),
+  uncoverWebviewRegion: vi.fn(async () => {}),
   paperCurl: vi.fn(async () => ({})),
 }));
 vi.mock('@/utils/viewTransition', () => ({ detectViewTransitionGroup: () => false }));
 vi.mock('@/services/environment', () => ({
   isTauriAppPlatform: () => process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'tauri',
   getInitializedAppService: () => ({
-    isMobileApp: process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'tauri' && !h.macos,
+    isMobileApp: process.env['NEXT_PUBLIC_APP_PLATFORM'] === 'tauri' && !h.macos && h.mobile,
     isMacOSApp: h.macos,
     isAndroidApp: h.android,
     isIOSApp: h.ios,
@@ -182,6 +191,7 @@ vi.mock('@/app/reader/utils/capturedTurn', () => ({
   },
 }));
 
+import { coverWebviewRegion, uncoverWebviewRegion } from '@/utils/bridge';
 import { useCapturedTurn } from '@/app/reader/hooks/useCapturedTurn';
 import { dispatchTouchInterceptors } from '@/app/reader/hooks/useTouchInterceptor';
 import {
@@ -233,6 +243,7 @@ beforeEach(() => {
   h.android = false;
   h.macos = false;
   h.ios = false;
+  h.mobile = true;
   h.nativeCommit = false;
   h.renderer.previewPage = undefined;
   h.renderer.beginPageTurn = undefined;
@@ -277,6 +288,18 @@ afterEach(() => {
 });
 
 describe('useCapturedTurn scroll-lock gate', () => {
+  test('covers the page for a capture on Windows and Linux (#9819)', async () => {
+    h.mobile = false;
+    renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
+    const rect = { x: 0, y: 0, width: 300, height: 400 };
+
+    const uncover = await h.controllerHost!.coverRegion!(rect);
+    expect(coverWebviewRegion).toHaveBeenCalledWith(rect);
+    expect(uncoverWebviewRegion).not.toHaveBeenCalled();
+    await uncover();
+    expect(uncoverWebviewRegion).toHaveBeenCalledWith({ token: 7 });
+  });
+
   test('invalidates native sheets when fonts settle without a relocation', async () => {
     vi.resetModules();
     const { useCapturedTurn: useFreshCapturedTurn } = await import(

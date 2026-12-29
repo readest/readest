@@ -176,6 +176,14 @@ describe('slobProvider — real eng-nld.slob fixture', () => {
     expect(container.childElementCount).toBe(0);
   });
 
+  it('gives the headwords near a missing word, without the bundled files', async () => {
+    const provider = createSlobProvider({ dict: realDict, fs: makeRealFs() });
+    expect(await provider.headwordsNear?.('happyness')).toContain('happiness');
+    const first = await provider.headwordsNear?.('aaa');
+    expect(first).toContain('able');
+    expect(first!.filter((word) => word.startsWith('~/'))).toEqual([]);
+  });
+
   it('returns empty for missing headwords', async () => {
     const provider = createSlobProvider({ dict: realDict, fs: makeRealFs() });
     const container = document.createElement('div');

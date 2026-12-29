@@ -1,3 +1,4 @@
+import { chapterFingerprint, type NovelPrefix } from './novelUpdate';
 import { assertNovelUrlAllowed, renderNovelPage } from './renderNovelPage';
 import { bundleAssets, MAX_TOTAL_ASSET_BYTES } from '@/services/send/conversion/assetBundler';
 import { Readability } from '@mozilla/readability';
@@ -57,6 +58,7 @@ export interface NovelDownloadOptions {
   /** Stable input for the EPUB identifier. Defaults to the chapter-list URL;
    *  selected volumes supply their chapter URLs so each volume stays distinct. */
   identityKey?: string;
+  previous?: NovelPrefix;
   fetchPage?: FetchPage;
   fetchCover?: FetchCover;
   renderPage?: FetchPage;
@@ -389,7 +391,9 @@ export async function downloadNovel(
   try {
     signal.throwIfAborted();
 
-    const chapters = toc.chapters.slice(0, MAX_NOVEL_CHAPTERS);
+    const { previous } = options;
+    const all = toc.chapters.slice(0, MAX_NOVEL_CHAPTERS);
+    const chapters = all.slice(previous?.chapters.length ?? 0);
     const total = chapters.length;
     const results: EpubChapter[] = new Array(total);
     const images: EpubImage[][] = new Array(total);
@@ -499,14 +503,19 @@ export async function downloadNovel(
     await Promise.all(Array.from({ length: Math.min(CHAPTER_CONCURRENCY, total) }, worker));
 
     let cover: EpubImage | undefined;
-    if (toc.coverUrl) {
+    signal.throwIfAborted();
+    if (previous && (failures || !total))
+      throw new Error(
+        translate(_('Could not update the novel. The original book has not changed.')),
+      );
+    if (!previous && toc.coverUrl) {
       const fetched = await fetchCover(toc.coverUrl, sourceUrl);
       if (fetched) {
         const ext = fetched.mime.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
         cover = { path: `cover.${ext}`, bytes: fetched.bytes, mime: fetched.mime };
       }
     }
-    if (!cover) {
+    if (!previous && !cover) {
       const siteName = (() => {
         try {
           return new URL(sourceUrl).hostname.replace(/^www\./, '');
@@ -523,32 +532,40 @@ export async function downloadNovel(
       sample += ` ${stripTags(chapter.html)}`;
       if (sample.length >= 2048) break;
     }
-    const language = detectLanguage(`${toc.title} ${sample}`.slice(0, 2048)) || 'en';
+    const language =
+      previous?.language || detectLanguage(`${toc.title} ${sample}`.slice(0, 2048)) || 'en';
 
     signal.throwIfAborted();
+    const oldImages = previous && new Set(previous.images.map((image) => image.path));
     const blob = await buildEpub(
-      results,
+      previous ? [...previous.chapters, ...results] : results,
       {
-        title: toc.title,
-        author: toc.author,
+        title: previous?.title ?? toc.title,
+        author: previous?.author ?? toc.author,
+        chapterFingerprint:
+          identityKey === sourceUrl && failures === 0 && crypto.subtle
+            ? (opf, ncx) => chapterFingerprint(sourceUrl, all, opf, ncx)
+            : undefined,
         language,
         identifier: stableIdentifier(identityKey),
       },
       [
+        ...(previous?.images ?? []),
         ...new Map(
           images
             .flat()
-            .filter(Boolean)
+            .filter((image) => image && !oldImages?.has(image.path))
             .map((image) => [image.path, image]),
         ).values(),
       ],
-      cover,
+      previous?.cover ?? cover,
     );
-    const file = new File([blob], `${safeFileName(toc.title)}.epub`, {
+    const title = previous?.title ?? toc.title;
+    const file = new File([blob], `${safeFileName(title)}.epub`, {
       type: 'application/epub+zip',
     });
     signal.throwIfAborted();
-    return { file, title: toc.title, author: toc.author, chapterCount: total, failures };
+    return { file, title, author: previous?.author ?? toc.author, chapterCount: total, failures };
   } finally {
     options.signal?.removeEventListener('abort', onAbort);
   }

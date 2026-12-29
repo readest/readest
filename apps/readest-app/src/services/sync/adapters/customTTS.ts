@@ -79,4 +79,5 @@ export const customTTSAdapter: ReplicaAdapter<CustomTTSService> = {
   },
 
   encryptedFields: ['apiKey', 'customHeaders'] as const,
+  secretsAddress: 'baseUrl',
 };
