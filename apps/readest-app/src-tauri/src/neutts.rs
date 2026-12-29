@@ -7,8 +7,8 @@
 //! and only when it is, byte for byte, the one pinned here.
 //!
 //! The stores don't let a phone's app download code. There the engine is part of
-//! the app, in the builds that ran scripts/fetch-neutts-android.sh, and only the
-//! rest is downloaded. A build without it doesn't offer the voices.
+//! the app, in the builds that ran scripts/fetch-neutts-android.sh or
+//! scripts/fetch-neutts-ios.sh, and only the rest is downloaded. A build without it doesn't offer the voices.
 
 use std::collections::HashMap;
 use std::env::consts::ARCH;
@@ -136,19 +136,22 @@ const ENGINE: Option<Engine> = Some(Engine {
     library_sha256: Some("60bff5625f79a14493376039c219678b9654bc1277f75c4c0637938a81996de2"),
 });
 // The library, compiled from Neuphonic's source, is part of the app.
-#[cfg(target_os = "android")]
+#[cfg(mobile)]
 const ENGINE: Option<Engine> = Some(Engine {
     package: Asset {
         name: "data.zip",
         size: 6_763_863,
         sha256: "4125f60d3e3d8cfad7a75fce5263736b9ce18ec798588e59e99dbe83f7f6d286",
     },
+    #[cfg(target_os = "android")]
     library: "libneutts.so",
+    #[cfg(target_os = "ios")]
+    library: "@rpath/NeuTTS.framework/NeuTTS",
     library_sha256: None,
 });
 /// There is no engine for the others.
 #[cfg(not(any(
-    target_os = "android",
+    mobile,
     all(target_os = "linux", target_arch = "x86_64"),
     all(target_os = "linux", target_arch = "aarch64"),
     all(target_os = "windows", target_arch = "x86_64"),
@@ -265,6 +268,8 @@ async fn install(
 ) -> Result<(), String> {
     let _installing = INSTALLING.lock().await;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "ios")]
+    keep_out_of_backup(dir)?;
     let total = download_size(engine);
     let mut done = 0;
     for asset in MODEL.iter().chain([&engine.package]) {
@@ -283,6 +288,22 @@ async fn install(
     fs::write(dir.join(INSTALLED), installed_for(ARCH)).map_err(|e| e.to_string())?;
     let _ = fs::remove_file(package);
     Ok(())
+}
+
+/// Apple asks it of files that can be downloaded again.
+#[cfg(target_os = "ios")]
+fn keep_out_of_backup(dir: &Path) -> Result<(), String> {
+    use objc2_foundation::{NSNumber, NSString, NSURLIsExcludedFromBackupKey, NSURL};
+    let path = NSString::from_str(&dir.to_string_lossy());
+    let url = NSURL::fileURLWithPath_isDirectory(&path, true);
+    // SAFETY: the key takes a boolean number.
+    unsafe {
+        url.setResourceValue_forKey_error(
+            Some(&NSNumber::new_bool(true)),
+            NSURLIsExcludedFromBackupKey,
+        )
+    }
+    .map_err(|e| e.to_string())
 }
 
 async fn download(

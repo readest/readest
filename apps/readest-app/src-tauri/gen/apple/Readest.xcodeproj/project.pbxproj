@@ -388,6 +388,7 @@
 				D688C250839BE2493EC2C660 /* Resources */,
 				13234A71E754A795C45E44EC /* Frameworks */,
 				A279EE551117F7AC6F6762E7 /* Embed Foundation Extensions */,
+				5E0C9589A1D24B7F93C6E802 /* Embed On-Device Voices */,
 			);
 			buildRules = (
 			);
@@ -525,6 +526,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "pnpm tauri ios xcode-script -v --platform ${PLATFORM_DISPLAY_NAME:?} --sdk-root ${SDKROOT:?} --framework-search-paths \"${FRAMEWORK_SEARCH_PATHS:?}\" --header-search-paths \"${HEADER_SEARCH_PATHS:?}\" --gcc-preprocessor-definitions \"${GCC_PREPROCESSOR_DEFINITIONS:-}\" --configuration ${CONFIGURATION:?} ${FORCE_COLOR} ${ARCHS:?}";
+		};
+		5E0C9589A1D24B7F93C6E802 /* Embed On-Device Voices */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed On-Device Voices";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/../../../scripts/embed-neutts-ios.sh\"";
 		};
 /* End PBXShellScriptBuildPhase section */
 

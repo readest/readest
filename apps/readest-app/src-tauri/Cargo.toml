@@ -263,5 +263,14 @@ windows = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[target.'cfg(target_os = "ios")'.dependencies]
+# Keeps the downloaded voices out of the iCloud backup (src/neutts.rs).
+objc2-foundation = { version = "0.3", features = [
+  "NSError",
+  "NSString",
+  "NSURL",
+  "NSValue",
+] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 libc = "0.2"
