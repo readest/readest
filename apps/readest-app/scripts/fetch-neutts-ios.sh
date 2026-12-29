@@ -7,7 +7,7 @@
 set -euo pipefail
 
 URL=https://cdn.readest.com/neutts/2.0.1/ios.zip
-SHA256=
+SHA256=cedbc9928643e6b3c2a6b5bc76ac7d31073791697ca93f863ff64c40864fcace
 DIR="$(dirname "$0")/../src-tauri/gen/apple/NeuTTS"
 
 zip="${1:-}"
