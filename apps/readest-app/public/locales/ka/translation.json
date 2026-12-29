@@ -2172,6 +2172,7 @@
   "All Servers": "ყველა სერვერი",
   "Last synced {{time}}": "ბოლოს დასინქრონდა {{time}}",
   "Libraries to Sync": "დასასინქრონებელი ბიბლიოთეკები",
+  "Sync Audiobooks Without an Ebook": "ელწიგნის გარეშე აუდიოწიგნების სინქრონიზაცია",
   "No book libraries found on this server.": "ამ სერვერზე წიგნების ბიბლიოთეკები ვერ მოიძებნა.",
   "Sync Now": "სინქრონიზაცია ახლა",
   "Remove Server": "სერვერის წაშლა",

@@ -2172,6 +2172,7 @@
   "All Servers": "Barcha serverlar",
   "Last synced {{time}}": "Oxirgi sinxronlash {{time}}",
   "Libraries to Sync": "Sinxronlanadigan kutubxonalar",
+  "Sync Audiobooks Without an Ebook": "Elektron kitobi yo‘q audiokitoblarni sinxronlash",
   "No book libraries found on this server.": "Bu serverda kitob kutubxonalari topilmadi.",
   "Sync Now": "Hozir sinxronlash",
   "Remove Server": "Serverni olib tashlash",

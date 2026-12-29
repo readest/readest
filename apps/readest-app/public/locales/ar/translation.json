@@ -2400,6 +2400,7 @@
   "All Servers": "جميع الخوادم",
   "Last synced {{time}}": "آخر مزامنة {{time}}",
   "Libraries to Sync": "المكتبات المراد مزامنتها",
+  "Sync Audiobooks Without an Ebook": "مزامنة الكتب الصوتية التي ليس لها كتاب إلكتروني",
   "No book libraries found on this server.": "لم يتم العثور على مكتبات كتب في هذا الخادم.",
   "Sync Now": "مزامنة الآن",
   "Remove Server": "إزالة الخادم",

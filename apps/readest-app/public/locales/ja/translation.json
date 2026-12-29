@@ -2117,6 +2117,7 @@
   "All Servers": "全サーバー",
   "Last synced {{time}}": "最終同期：{{time}}",
   "Libraries to Sync": "同期するライブラリ",
+  "Sync Audiobooks Without an Ebook": "電子書籍のないオーディオブックを同期",
   "No book libraries found on this server.": "このサーバーに本のライブラリが見つかりません。",
   "Sync Now": "今すぐ同期",
   "Remove Server": "サーバーを削除",

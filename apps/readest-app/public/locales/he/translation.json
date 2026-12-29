@@ -2229,6 +2229,7 @@
   "All Servers": "כל השרתים",
   "Last synced {{time}}": "סונכרן לאחרונה {{time}}",
   "Libraries to Sync": "ספריות לסנכרון",
+  "Sync Audiobooks Without an Ebook": "סנכרון ספרים קוליים ללא ספר אלקטרוני",
   "No book libraries found on this server.": "לא נמצאו ספריות ספרים בשרת זה.",
   "Sync Now": "סנכרן עכשיו",
   "Remove Server": "הסרת שרת",

@@ -2172,6 +2172,7 @@
   "All Servers": "সব সার্ভার",
   "Last synced {{time}}": "সর্বশেষ সিঙ্ক {{time}}",
   "Libraries to Sync": "সিঙ্ক করার জন্য লাইব্রেরি",
+  "Sync Audiobooks Without an Ebook": "ই-বুক ছাড়া অডিওবুক সিঙ্ক করুন",
   "No book libraries found on this server.": "এই সার্ভারে কোনো বইয়ের লাইব্রেরি পাওয়া যায়নি।",
   "Sync Now": "এখনই সিঙ্ক করুন",
   "Remove Server": "সার্ভার সরান",

@@ -2179,6 +2179,7 @@
   "All Servers": "Tüm Sunucular",
   "Last synced {{time}}": "Son senkronizasyon {{time}}",
   "Libraries to Sync": "Senkronize Edilecek Kütüphaneler",
+  "Sync Audiobooks Without an Ebook": "E-kitabı Olmayan Sesli Kitapları Eşitle",
   "No book libraries found on this server.": "Bu sunucuda kitap kütüphanesi bulunamadı.",
   "Sync Now": "Şimdi Senkronize Et",
   "Remove Server": "Sunucuyu Kaldır",

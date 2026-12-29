@@ -2172,6 +2172,7 @@
   "All Servers": "Alla servrar",
   "Last synced {{time}}": "Senast synkad {{time}}",
   "Libraries to Sync": "Bibliotek att synka",
+  "Sync Audiobooks Without an Ebook": "Synkronisera ljudböcker utan e-bok",
   "No book libraries found on this server.": "Inga bokbibliotek hittades på den här servern.",
   "Sync Now": "Synka nu",
   "Remove Server": "Ta bort server",

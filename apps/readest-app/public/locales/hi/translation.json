@@ -2172,6 +2172,7 @@
   "All Servers": "सभी सर्वर",
   "Last synced {{time}}": "अंतिम बार {{time}} को सिंक हुआ",
   "Libraries to Sync": "सिंक करने के लिए लाइब्रेरी",
+  "Sync Audiobooks Without an Ebook": "बिना ई-पुस्तक वाली ऑडियोबुक सिंक करें",
   "No book libraries found on this server.": "इस सर्वर पर कोई पुस्तक लाइब्रेरी नहीं मिली।",
   "Sync Now": "अभी सिंक करें",
   "Remove Server": "सर्वर हटाएँ",

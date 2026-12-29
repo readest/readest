@@ -2115,6 +2115,7 @@
   "All Servers": "Tất Cả Máy Chủ",
   "Last synced {{time}}": "Đồng bộ lần cuối {{time}}",
   "Libraries to Sync": "Thư Viện Cần Đồng Bộ",
+  "Sync Audiobooks Without an Ebook": "Đồng bộ sách nói không có sách điện tử",
   "No book libraries found on this server.": "Không tìm thấy thư viện sách nào trên máy chủ này.",
   "Sync Now": "Đồng Bộ Ngay",
   "Remove Server": "Xóa Máy Chủ",

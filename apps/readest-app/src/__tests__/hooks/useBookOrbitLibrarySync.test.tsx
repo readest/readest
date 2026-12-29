@@ -11,6 +11,7 @@ import { useBookOrbitLibrarySync } from '@/hooks/useBookOrbitLibrarySync';
 import { syncBookOrbitLibrary } from '@/services/bookorbit/librarySync';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { eventDispatcher } from '@/utils/event';
 
 beforeEach(() => {
   useLibraryStore.setState({ libraryLoaded: false });
@@ -44,4 +45,35 @@ test('syncs once the library has loaded, not five minutes later', async () => {
     useLibraryStore.setState({ libraryLoaded: true });
   });
   expect(syncBookOrbitLibrary).toHaveBeenCalledTimes(1);
+});
+
+// A switch turned while the first sync still fetches the covers (#9995).
+test.each([
+  ['ends', () => {}],
+  [
+    'fails',
+    () => {
+      throw new Error('503');
+    },
+  ],
+])('syncs once more when asked during a sync, after it %s', async (_, end) => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  useSettingsStore.setState({
+    settings: { bookorbit: { enabled: true, syncLibrary: true } } as SystemSettings,
+  });
+  let finish = () => {};
+  vi.mocked(syncBookOrbitLibrary).mockImplementationOnce(() =>
+    new Promise<void>((resolve) => (finish = resolve)).then(end),
+  );
+  renderHook(() => useBookOrbitLibrarySync());
+  await act(async () => useLibraryStore.setState({ libraryLoaded: true }));
+
+  await act(async () => {
+    await eventDispatcher.dispatch('sync-bookorbit-library', {});
+    await eventDispatcher.dispatch('sync-bookorbit-library', {});
+  });
+  expect(syncBookOrbitLibrary).toHaveBeenCalledTimes(1);
+
+  await act(async () => finish());
+  expect(syncBookOrbitLibrary).toHaveBeenCalledTimes(2);
 });

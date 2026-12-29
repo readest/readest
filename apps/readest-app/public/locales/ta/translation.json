@@ -2172,6 +2172,7 @@
   "All Servers": "அனைத்து சர்வர்களும்",
   "Last synced {{time}}": "கடைசியாக ஒத்திசைக்கப்பட்டது {{time}}",
   "Libraries to Sync": "ஒத்திசைக்க வேண்டிய நூலகங்கள்",
+  "Sync Audiobooks Without an Ebook": "மின்னூல் இல்லாத ஆடியோபுக்குகளை ஒத்திசைக்கவும்",
   "No book libraries found on this server.": "இந்த சர்வரில் புத்தக நூலகங்கள் எதுவும் கிடைக்கவில்லை.",
   "Sync Now": "இப்போது ஒத்திசைக்கவும்",
   "Remove Server": "சர்வரை நீக்கு",

@@ -2115,6 +2115,7 @@
   "All Servers": "ཞབས་ཞུ་བ་ཡོངས་རྫོགས",
   "Last synced {{time}}": "མཐའ་མའི་མཉམ་སྒྲིག་ {{time}}།",
   "Libraries to Sync": "མཉམ་སྒྲིག་བྱ་རྒྱུའི་དཔེ་མཛོད་ཁག",
+  "Sync Audiobooks Without an Ebook": "གློག་དེབ་མེད་པའི་སྒྲ་དེབ་མཉམ་འགྲིག",
   "No book libraries found on this server.": "ཞབས་ཞུ་བ་འདིར་དཔེ་ཆའི་དཔེ་མཛོད་མེད།",
   "Sync Now": "ད་ལྟ་མཉམ་སྦྲེལ།",
   "Remove Server": "ཞབས་ཞུ་བ་འདོར་བ།",
