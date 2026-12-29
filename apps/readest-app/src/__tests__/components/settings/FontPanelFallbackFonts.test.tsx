@@ -68,8 +68,8 @@ const rows = () =>
     .map((button) => button.getAttribute('aria-label')!.replace('Remove ', ''));
 const menu = () =>
   within(document.querySelector<HTMLElement>('[data-setting-id="settings.font.fallbackFonts"]')!);
-const add = (font: string) =>
-  act(async () => fireEvent.click(menu().getByRole('button', { name: font })));
+const option = (font: string) => menu().queryByLabelText(font, { selector: '[role="button"]' });
+const add = (font: string) => act(async () => fireEvent.click(option(font)!));
 const saved = () => h.saveViewSettings.mock.calls.map((call) => (call as unknown[]).slice(2));
 
 beforeEach(() => {
@@ -89,7 +89,7 @@ describe('Fallback Fonts', () => {
       ['fallbackFonts', ['Plane 3']],
       ['fallbackFonts', ['Plane 3', 'Plane 2']],
     ]);
-    expect(menu().queryByRole('button', { name: 'Plane 2' })).toBeNull();
+    expect(option('Plane 2')).toBeNull();
   });
 
   it('lays the book out again for the first one only', async () => {
