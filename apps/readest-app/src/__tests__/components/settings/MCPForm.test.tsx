@@ -183,6 +183,18 @@ describe('MCPForm', () => {
     ]);
   });
 
+  test.each([
+    // As fetch and fetchWithAuth reject.
+    [new TypeError('Failed to fetch'), 'Please check your connection and try again.'],
+    [new Error('Something went wrong'), 'An error occurred'],
+  ])('blames the connection only when it failed: %s', async (error, message) => {
+    h.fetchWithAuth.mockRejectedValueOnce(error);
+    render(<MCPForm onBack={() => {}} />);
+    await waitFor(() =>
+      expect(h.dispatch).toHaveBeenCalledWith('toast', { message, type: 'error' }),
+    );
+  });
+
   test('says when copying failed, as the key is shown only once', async () => {
     answer({ created_at: null });
     answer({ key: KEY, created_at: MADE });
