@@ -299,7 +299,7 @@ open class NativePaperTurnTest {
                         last = pose
                         // Well over 100 ms into the slide's 450.
                         if (pose > 0.15f && !touched) { touched = true; f.paper.command(f.args("complete")) { _, _ -> } }
-                        if (pose < 1f) choreographer.postFrameCallback(this)
+                        if (done.count > 0) choreographer.postFrameCallback(this)
                     }
                 })
                 f.paper.command(f.args("animate") { commit = true }) { _, message -> error.set(message); done.countDown() }
