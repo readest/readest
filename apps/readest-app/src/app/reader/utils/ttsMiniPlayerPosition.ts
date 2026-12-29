@@ -66,3 +66,17 @@ export const getTTSMiniPlayerClearance = (
   if (viewSettings.ttsPlayerStyle !== 'minimal') return 0;
   return getTTSMiniPlayerBottomOffset(viewSettings) + TTS_MINI_PLAYER_HEIGHT + safeAreaBottom;
 };
+
+/**
+ * Bottom offset (px), excluding the safe-area inset, of the row JumpReturn and
+ * WholePageButton share. It clears the footer or the 'minimal' card, and the
+ * 52px at the bottom that bring up the desktop footer bar.
+ */
+export const getFloatingRowOffset = (
+  viewSettings: ViewSettings | null | undefined,
+  ttsEnabled = false,
+): number => {
+  const footer = viewSettings && footerAtBottom(viewSettings) ? viewSettings.marginBottomPx : 0;
+  const player = viewSettings && ttsEnabled ? getTTSMiniPlayerClearance(viewSettings, 0) : 0;
+  return Math.max(footer, player) + 56;
+};

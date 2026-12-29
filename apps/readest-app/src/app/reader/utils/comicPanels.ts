@@ -132,6 +132,8 @@ export const bindComicPanels = (
     box = undefined;
     sheet.disabled = true;
     panelRenderers.delete(renderer);
+    // For usePanelShown.
+    renderer.dispatchEvent(new Event('panel-change'));
   };
 
   const layout = (isBack = false) => {
@@ -156,6 +158,7 @@ export const bindComicPanels = (
         sheet.disabled = false;
         panelRenderers.add(renderer);
         box = fitPanel(doc.defaultView!.frameElement!, panels[position]!);
+        renderer.dispatchEvent(new Event('panel-change'));
       }
     }
     // A retained turn moves a whole page, which may yet turn out to have panels.

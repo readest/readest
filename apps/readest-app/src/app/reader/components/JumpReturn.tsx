@@ -1,10 +1,11 @@
+import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { MdClose } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useReaderStore } from '@/store/readerStore';
 import type { Insets } from '@/types/misc';
-import { footerAtBottom } from '../utils/footerBand';
-import { getTTSMiniPlayerClearance } from '../utils/ttsMiniPlayerPosition';
+import { usePanelShown } from '../hooks/usePanelShown';
+import { getFloatingRowOffset } from '../utils/ttsMiniPlayerPosition';
 
 const RETURN_TIMEOUT_MS = 15_000;
 
@@ -27,6 +28,7 @@ export default function JumpReturn({
   // An open phone toolbar panel rises over the spot this control takes; the
   // progress panel has its own Go Back and Go Forward.
   const panelOpen = useReaderStore((s) => s.hoveredBookKey === bookKey && !!s.bottomBarTab);
+  const isPanelShown = usePanelShown(view?.renderer);
   const [jump, setJump] = useState<JumpReturnState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -59,9 +61,6 @@ export default function JumpReturn({
 
   if (!view || !jump || viewState?.drawingEnabled || panelOpen) return null;
 
-  const settings = viewState?.viewSettings;
-  const footer = settings && footerAtBottom(settings) ? settings.marginBottomPx : 0;
-  const player = settings && viewState?.ttsEnabled ? getTTSMiniPlayerClearance(settings, 0) : 0;
   // A chapter name says nothing when the jump stayed in that chapter.
   const chapter = jump.from === jump.to ? undefined : jump.forward ? jump.to : jump.from;
   const label = jump.forward ? _('Go Forward') : _('Go Back');
@@ -80,11 +79,17 @@ export default function JumpReturn({
     <div
       role='group'
       aria-label={_('Navigation History')}
-      className='clear-navigation-buttons pointer-events-none absolute z-20 in-data-under-toolbar:z-0 flex justify-center px-4'
+      className={clsx(
+        'clear-navigation-buttons pointer-events-none absolute z-20 in-data-under-toolbar:z-0 flex justify-center',
+        // Room for WholePageButton in the corner.
+        isPanelShown ? 'px-18' : 'px-4',
+      )}
       style={{
         left: gridInsets.left,
         right: gridInsets.right,
-        bottom: gridInsets.bottom / 4 + Math.max(footer, player) + 56,
+        bottom:
+          gridInsets.bottom / 4 +
+          getFloatingRowOffset(viewState?.viewSettings, viewState?.ttsEnabled),
       }}
     >
       <div className='bg-base-200 eink-bordered pointer-events-auto flex min-w-0 items-center rounded-full pe-2 shadow-lg'>

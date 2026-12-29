@@ -21,7 +21,7 @@ const { reader, view, progress, handwriting } = vi.hoisted(() => {
   const history = Object.assign(new EventTarget(), { canGoBack: true, canGoForward: false });
   const view = Object.assign(new EventTarget(), {
     history,
-    renderer: { page: 1, pages: 4, getContents: () => [] },
+    renderer: Object.assign(new EventTarget(), { page: 1, pages: 4, getContents: () => [] }),
     getSectionFractions: () => [],
   });
   return {
@@ -80,9 +80,11 @@ vi.mock('@/store/bookDataStore', () => {
 vi.mock('@/hooks/useMedianPageDurationSecs', () => ({ useMedianPageDurationSecs: () => null }));
 vi.mock('@/app/reader/hooks/useHandwriting', () => ({ useHandwriting: () => handwriting }));
 
+const { panelRenderers } = await import('@/app/reader/utils/pageOverflow');
 const { useVimFindStore } = await import('@/store/vimFindStore');
 const { useSettingsStore } = await import('@/store/settingsStore');
 const { default: JumpReturn } = await import('@/app/reader/components/JumpReturn');
+const { default: WholePageButton } = await import('@/app/reader/components/WholePageButton');
 const { default: VimCommandLine } = await import('@/app/reader/components/VimCommandLine');
 const { default: ContentNavBar } = await import('@/app/reader/components/sidebar/ContentNavBar');
 const { default: ProgressBar } = await import('@/app/reader/components/ProgressBar');
@@ -206,6 +208,10 @@ const controls: Record<string, [ReactNode, string]> = {
     'button',
   ],
   'the jump back button': [<JumpReturn key='c' bookKey='book' gridInsets={insets} />, 'button'],
+  'the whole page button': [
+    <WholePageButton key='c' bookKey='book' gridInsets={insets} />,
+    'button',
+  ],
   'the search line': [<VimCommandLine key='c' bookKey='book' gridInsets={insets} />, 'span'],
 };
 
@@ -247,6 +253,7 @@ const hit = ([control, selector]: [ReactNode, string], underToolbar: boolean) =>
 };
 
 beforeEach(async () => {
+  panelRenderers.add(view.renderer);
   await page.viewport(CELL.width, CELL.height);
   reader.getViewSettings = () => ({
     ...DEFAULT_BOOK_LAYOUT,

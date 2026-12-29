@@ -2,11 +2,14 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import JumpReturn from '@/app/reader/components/JumpReturn';
+import WholePageButton from '@/app/reader/components/WholePageButton';
+import { panelRenderers } from '@/app/reader/utils/pageOverflow';
 import '@/styles/globals.css';
 
 const h = vi.hoisted(() => ({
   view: Object.assign(new EventTarget(), {
     history: Object.assign(new EventTarget(), { canGoBack: true, canGoForward: false }),
+    renderer: new EventTarget(),
   }),
   labels: {} as Record<string, string>,
 }));
@@ -24,6 +27,7 @@ afterEach(() => {
   cleanup();
   delete document.documentElement.dataset['theme'];
   h.labels = {};
+  panelRenderers.delete(h.view.renderer);
 });
 
 const LONG = 'A Forest of Bamboo: The Trouble with Nietzsche and the Will to Power';
@@ -33,6 +37,7 @@ const renderAt = (dir: 'ltr' | 'rtl', from: string, width = 390) => {
   render(
     <div dir={dir} data-testid='reader' style={{ position: 'relative', width, height: 800 }}>
       <JumpReturn bookKey='book1' gridInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />
+      <WholePageButton bookKey='book1' gridInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />
     </div>,
   );
   act(() => {
@@ -55,6 +60,22 @@ describe('JumpReturn with a long chapter title', () => {
     expect(back.right).toBeLessThanOrEqual(reader.right);
     // The title is cut, not wrapped: the pill stays one row tall.
     expect(back.height).toBe(48);
+  });
+
+  // A comic opened at a panel shows both in the same row.
+  it.each(['ltr', 'rtl'] as const)('keeps clear of the whole page button (%s)', (dir) => {
+    panelRenderers.add(h.view.renderer);
+    const { reader, back, close } = renderAt(dir, LONG);
+    const whole = screen.getByRole('button', { name: 'Show Whole Page' }).getBoundingClientRect();
+    expect(whole.top).toBe(back.top);
+    expect(whole.height).toBe(back.height);
+    if (dir === 'ltr') {
+      expect(whole.right).toBe(reader.right - 16);
+      expect(whole.left - close.right).toBeGreaterThanOrEqual(8);
+    } else {
+      expect(whole.left).toBe(reader.left + 16);
+      expect(close.left - whole.right).toBeGreaterThanOrEqual(8);
+    }
   });
 
   // An Arabic UI over an English book, and the reverse.

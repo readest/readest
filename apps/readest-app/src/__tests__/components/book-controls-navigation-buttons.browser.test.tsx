@@ -15,7 +15,7 @@ import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
 
 const { reader, view } = vi.hoisted(() => {
   const history = Object.assign(new EventTarget(), { canGoBack: true, canGoForward: false });
-  const view = Object.assign(new EventTarget(), { history });
+  const view = Object.assign(new EventTarget(), { history, renderer: new EventTarget() });
   return {
     view,
     reader: {
@@ -41,8 +41,10 @@ vi.mock('@/store/bookDataStore', () => ({
   ...bookDataStoreHooks(() => ({ getConfig: () => null, getBookData: () => null })),
 }));
 
+const { panelRenderers } = await import('@/app/reader/utils/pageOverflow');
 const { useVimFindStore } = await import('@/store/vimFindStore');
 const { default: JumpReturn } = await import('@/app/reader/components/JumpReturn');
+const { default: WholePageButton } = await import('@/app/reader/components/WholePageButton');
 const { default: VimCommandLine } = await import('@/app/reader/components/VimCommandLine');
 const { default: ContentNavBar } = await import('@/app/reader/components/sidebar/ContentNavBar');
 
@@ -53,6 +55,7 @@ const long = 'A very long name that is cut off at the end of its line '.repeat(4
 // Each at the bottom of its book, as wide as its text lets it be.
 const controls: Record<string, ReactNode> = {
   'the jump back button': <JumpReturn bookKey='book' gridInsets={gridInsets} />,
+  'the whole page button': <WholePageButton bookKey='book' gridInsets={gridInsets} />,
   'the search line': <VimCommandLine bookKey='book' gridInsets={gridInsets} />,
   'the search results bar': (
     <ContentNavBar
@@ -108,6 +111,7 @@ const edges = (control: ReactNode) => {
 };
 
 beforeEach(async () => {
+  panelRenderers.add(view.renderer);
   await page.viewport(800, 380);
   reader.hoveredBookKey = 'other-book';
 });
