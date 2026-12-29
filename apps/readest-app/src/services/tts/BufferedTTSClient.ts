@@ -53,6 +53,9 @@ const TICKS_PER_SECOND = 10_000_000;
 // resets the count. A wholly-uncached run stops instead of racing to the end.
 const MAX_CONSECUTIVE_SKIPS = 3;
 
+// How often a sentence is asked for before it counts as unreachable.
+const MAX_TRIES = 3;
+
 // Windowed providers (SpeechProvider.prefetch) are told about upcoming marks so
 // they can synthesize several per request, minutes ahead: a GPU worker is
 // slower than playback for a long sentence, and unheard audio after a stop or
@@ -135,6 +138,8 @@ export class BufferedTTSClient implements TTSClient {
   // skipping to the end. A user-initiated restart builds a fresh client, so it
   // starts at 0 there too.
   #consecutiveSkips = 0;
+  // Sentences a preload is asking for now.
+  #preloading = new Set<string>();
   // Upcoming paragraphs' first sentences, decoded and time-stretched while the
   // current one plays, in reading order (see #prepareAhead).
   #preparedChunks = new Map<string, Promise<PreparedChunk>>();
@@ -175,7 +180,7 @@ export class BufferedTTSClient implements TTSClient {
     voiceId: string,
     signal: AbortSignal,
     options?: PrefetchOptions,
-    maxAttempts = 3,
+    maxAttempts = MAX_TRIES,
   ): Promise<{ data: ArrayBuffer; boundaries: TTSWordBoundary[] } | undefined> => {
     let lastError: unknown;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -456,6 +461,7 @@ export class BufferedTTSClient implements TTSClient {
     // from racing duplicate requests against the playback scheduler.
     const synthesize = async (index: number) => {
       const mark = marks[index]!;
+      this.#preloading.add(mark.text);
       try {
         const voiceId = await this.#voiceFor(mark.language, mark.voice);
         const audio = await this.#synthesizeWithRetry(mark.language, mark.text, voiceId, signal, {
@@ -468,6 +474,8 @@ export class BufferedTTSClient implements TTSClient {
         }
       } catch (err) {
         console.warn('Error preloading mark', index, err);
+      } finally {
+        this.#preloading.delete(mark.text);
       }
     };
     if (marks.length && !signal.aborted) {
@@ -516,7 +524,17 @@ export class BufferedTTSClient implements TTSClient {
         if (index === 0) this.#playingParagraphKey = this.#preparedKey(req, rate);
         let audio: { data: ArrayBuffer; boundaries: TTSWordBoundary[] } | undefined;
         try {
-          audio = await this.#synthesizeWithRetry(mark.language, mark.text, voiceId, signal);
+          // The cache joins this request with a preload's: the tries they share
+          // are the preload's, and playback still has its own.
+          const tries = this.#preloading.has(mark.text) ? 2 * MAX_TRIES : MAX_TRIES;
+          audio = await this.#synthesizeWithRetry(
+            mark.language,
+            mark.text,
+            voiceId,
+            signal,
+            undefined,
+            tries,
+          );
         } catch (error) {
           if (error instanceof SpeechSynthesisFatalError) {
             // Nothing later can succeed either (e.g. the daily quota is used up).

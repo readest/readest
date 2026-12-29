@@ -332,6 +332,28 @@ describe('BufferedTTSClient with a windowed provider', () => {
       finish.get('Second sentence.')!();
     });
 
+    test('a sentence its preload is still asking for gets all its tries from playback too', async () => {
+      const { CachingProvider } = await import('@/services/tts/providers/cache');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let asked = 0;
+      const synthesize = vi.fn(async ({ text }: { text: string }) => {
+        await new Promise((done) => setTimeout(done, 60));
+        if (text === 'Second sentence.' && ++asked <= 5) throw new Error('429 Too Many Requests');
+        return audio();
+      });
+      const store = { get: async () => null, put: async () => {} };
+      const client = await start(new CachingProvider(makeProvider({ synthesize }), store));
+      const { signal } = new AbortController();
+      const preload = speak(client, signal, true);
+      await vi.advanceTimersByTimeAsync(60);
+      await preload.done;
+      const { events } = speak(client, signal);
+      await vi.advanceTimersByTimeAsync(10_000);
+      vi.useRealTimers();
+      expect(events.map(({ message }) => message)).not.toContain('Chunk skipped: 1');
+      expect(asked).toBe(6);
+    });
+
     test('a cache around a provider without prefetch keeps preloads synthesizing', async () => {
       // Edge runs behind a CachingProvider on every platform.
       const { CachingProvider } = await import('@/services/tts/providers/cache');
