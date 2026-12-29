@@ -5,7 +5,7 @@ import { UsageStatsManager } from '@/utils/usage';
 // Per-account throttle for the sync API, in two tiers. See docs/sync-throttle.md.
 //
 // Burst: every sync route counts against one Cloudflare rate-limit binding
-// keyed by user id (requests per minute, set far above any real client). It
+// keyed by user id (requests per minute, for all the account's devices). It
 // stops request floods; the counter is per Cloudflare location, which is fine
 // for that.
 //

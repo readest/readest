@@ -9,8 +9,8 @@ throttles sync per account, in two tiers, and AI apps in one of their own.
 
 | Tier | Counts | Applies to | Limit | When exceeded |
 | --- | --- | --- | --- | --- |
-| Burst | requests | every `/api/sync*` route (sync, replicas, replica keys, vocabulary) | `SYNC_RATE_LIMITER` in `wrangler.toml`: 600 per 60 s | `429`, `Retry-After: 60` |
-| AI apps | requests | `/api/mcp` | `MCP_RATE_LIMITER` in `wrangler.toml`: 60 per 60 s | `429`, `Retry-After: 60` |
+| Burst | requests | every `/api/sync*` route (sync, replicas, replica keys, vocabulary) | `SYNC_RATE_LIMITER` in `wrangler.toml`: 120 per 60 s | `429`, `Retry-After: 60` |
+| AI apps | requests | `/api/mcp` | `MCP_RATE_LIMITER` in `wrangler.toml`: 30 per 60 s | `429`, `Retry-After: 60` |
 | Volume | bytes of `GET /api/sync` response bodies | pulls only | `SYNC_PULL_DAILY_BUDGET_MB` per UTC day | pulls answer `429` until UTC midnight, `Retry-After` set to match; pushes keep working |
 
 Every `429` also carries the wait as `retryAfter` (seconds) in its JSON body,
@@ -20,12 +20,19 @@ All are keyed by the authenticated user id, never by IP: many readers share
 an IP, and one account's script can run anywhere.
 
 **Burst** uses the Cloudflare rate-limit binding: no storage, no added latency,
-counted per Cloudflare location. Its limit sits far above what any real client
-sends, so it only stops floods.
+counted per Cloudflare location. All devices of an account share it. One device
+sends up to about 44 requests a minute while reading and 24 with the library
+open, by its timers. Two things can reach the limit:
+
+- A large metadata push from a Calibre plugin that sends one request per book
+  (0.12.26 and earlier). The refused books are marked failed; pushing again
+  goes on with them.
+- The first sync of a long reading history, 1,000 page events a request down and
+  500 up. The next sync goes on from there.
 
 **AI apps** use a second binding of the same kind, so an app that loops can't use
 up the account's sync requests. A question takes a few calls, and a call reads up
-to 50 highlights, so 60 a minute still reads 3,000.
+to 50 highlights, so 30 a minute still reads 1,500.
 
 **Volume** is what bounds egress. A pull whose body is at least 64 KB (UTF-8
 bytes) adds its size in KB to the account's `sync_pull_kb` row in `usage_stats_daily`, through
