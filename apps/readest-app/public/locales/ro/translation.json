@@ -2229,6 +2229,7 @@
   "All Servers": "Toate serverele",
   "Last synced {{time}}": "Ultima sincronizare {{time}}",
   "Libraries to Sync": "Biblioteci de sincronizat",
+  "Sync Audiobooks Without an Ebook": "Sincronizează cărțile audio fără carte electronică",
   "No book libraries found on this server.": "Nu s-au găsit biblioteci de cărți pe acest server.",
   "Sync Now": "Sincronizează acum",
   "Remove Server": "Elimină serverul",

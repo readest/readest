@@ -2172,6 +2172,7 @@
   "All Servers": "همه سرورها",
   "Last synced {{time}}": "آخرین همگام‌سازی {{time}}",
   "Libraries to Sync": "کتابخانه‌ها برای همگام‌سازی",
+  "Sync Audiobooks Without an Ebook": "همگام‌سازی کتاب‌های صوتی بدون کتاب الکترونیکی",
   "No book libraries found on this server.": "هیچ کتابخانهٔ کتابی در این سرور یافت نشد.",
   "Sync Now": "همگام‌سازی اکنون",
   "Remove Server": "حذف سرور",

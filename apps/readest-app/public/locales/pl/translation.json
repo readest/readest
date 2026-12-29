@@ -2286,6 +2286,7 @@
   "All Servers": "Wszystkie serwery",
   "Last synced {{time}}": "Ostatnia synchronizacja: {{time}}",
   "Libraries to Sync": "Biblioteki do synchronizacji",
+  "Sync Audiobooks Without an Ebook": "Synchronizuj audiobooki bez e-booka",
   "No book libraries found on this server.": "Nie znaleziono bibliotek książek na tym serwerze.",
   "Sync Now": "Synchronizuj teraz",
   "Remove Server": "Usuń serwer",

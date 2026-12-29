@@ -2286,6 +2286,7 @@
   "All Servers": "Vsi strežniki",
   "Last synced {{time}}": "Nazadnje sinhronizirano {{time}}",
   "Libraries to Sync": "Knjižnice za sinhronizacijo",
+  "Sync Audiobooks Without an Ebook": "Sinhroniziraj zvočne knjige brez e-knjige",
   "No book libraries found on this server.": "Na tem strežniku ni bilo najdenih knjižnic knjig.",
   "Sync Now": "Sinhroniziraj zdaj",
   "Remove Server": "Odstrani strežnik",

@@ -2172,6 +2172,7 @@
   "All Servers": "Alle servers",
   "Last synced {{time}}": "Laatst gesynchroniseerd: {{time}}",
   "Libraries to Sync": "Te synchroniseren bibliotheken",
+  "Sync Audiobooks Without an Ebook": "Luisterboeken zonder e-book synchroniseren",
   "No book libraries found on this server.": "Geen boekbibliotheken gevonden op deze server.",
   "Sync Now": "Nu synchroniseren",
   "Remove Server": "Server verwijderen",

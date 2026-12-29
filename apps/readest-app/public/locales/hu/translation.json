@@ -2172,6 +2172,7 @@
   "All Servers": "Összes szerver",
   "Last synced {{time}}": "Utolsó szinkronizálás: {{time}}",
   "Libraries to Sync": "Szinkronizálandó könyvtárak",
+  "Sync Audiobooks Without an Ebook": "E-könyv nélküli hangoskönyvek szinkronizálása",
   "No book libraries found on this server.": "Nem található könyvtár ezen a szerveren.",
   "Sync Now": "Szinkronizálás most",
   "Remove Server": "Szerver eltávolítása",

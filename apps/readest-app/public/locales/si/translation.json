@@ -2172,6 +2172,7 @@
   "All Servers": "සියලුම සේවාදායකයන්",
   "Last synced {{time}}": "අවසන් වරට සමමුහුර්ත කළේ {{time}}",
   "Libraries to Sync": "සමමුහුර්ත කළ යුතු පුස්තකාල",
+  "Sync Audiobooks Without an Ebook": "ඉ-පොතක් නොමැති ශ්‍රව්‍ය පොත් සමමුහුර්ත කරන්න",
   "No book libraries found on this server.": "මෙම සේවාදායකයේ පොත් පුස්තකාල හමු නොවීය.",
   "Sync Now": "දැන් සමමුහුර්ත කරන්න",
   "Remove Server": "සේවාදායකය ඉවත් කරන්න",

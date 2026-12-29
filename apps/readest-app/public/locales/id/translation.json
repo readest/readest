@@ -2115,6 +2115,7 @@
   "All Servers": "Semua Server",
   "Last synced {{time}}": "Terakhir disinkronkan {{time}}",
   "Libraries to Sync": "Perpustakaan untuk Disinkronkan",
+  "Sync Audiobooks Without an Ebook": "Sinkronkan Buku Audio Tanpa Ebook",
   "No book libraries found on this server.": "Tidak ditemukan perpustakaan buku di server ini.",
   "Sync Now": "Sinkronkan Sekarang",
   "Remove Server": "Hapus Server",

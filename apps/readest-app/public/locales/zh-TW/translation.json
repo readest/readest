@@ -2130,6 +2130,7 @@
   "All Servers": "所有伺服器",
   "Last synced {{time}}": "上次同步於 {{time}}",
   "Libraries to Sync": "要同步的書庫",
+  "Sync Audiobooks Without an Ebook": "同步沒有電子書的有聲書",
   "No book libraries found on this server.": "此伺服器上找不到書籍書庫。",
   "Sync Now": "立即同步",
   "Remove Server": "移除伺服器",

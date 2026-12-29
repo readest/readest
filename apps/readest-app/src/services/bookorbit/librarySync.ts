@@ -802,7 +802,9 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   const cardLists = await Promise.all(
     selectedLibraries.map((lib) => client.getLibraryBooks(lib.id)),
   );
-  const cards = cardLists.flat();
+  const cards = cardLists
+    .flat()
+    .filter((card) => bo.syncAudiobooks !== false || !isAudiobookOnly(card));
 
   // The listing has no file hashes. Reuse the hash each listed file was given
   // and read the catalog only for a file without one, so a new entry gets the

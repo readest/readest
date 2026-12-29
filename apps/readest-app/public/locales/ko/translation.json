@@ -2115,6 +2115,7 @@
   "All Servers": "모든 서버",
   "Last synced {{time}}": "마지막 동기화: {{time}}",
   "Libraries to Sync": "동기화할 라이브러리",
+  "Sync Audiobooks Without an Ebook": "전자책이 없는 오디오북 동기화",
   "No book libraries found on this server.": "이 서버에서 책 라이브러리를 찾을 수 없습니다.",
   "Sync Now": "지금 동기화",
   "Remove Server": "서버 삭제",

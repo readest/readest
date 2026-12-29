@@ -2172,6 +2172,7 @@
   "All Servers": "Όλοι οι διακομιστές",
   "Last synced {{time}}": "Τελευταίος συγχρονισμός {{time}}",
   "Libraries to Sync": "Βιβλιοθήκες προς συγχρονισμό",
+  "Sync Audiobooks Without an Ebook": "Συγχρονισμός ηχητικών βιβλίων χωρίς ηλεκτρονικό βιβλίο",
   "No book libraries found on this server.": "Δεν βρέθηκαν βιβλιοθήκες βιβλίων σε αυτόν τον διακομιστή.",
   "Sync Now": "Συγχρονισμός τώρα",
   "Remove Server": "Αφαίρεση διακομιστή",

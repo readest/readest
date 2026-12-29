@@ -176,6 +176,8 @@ export interface BookOrbitSettings {
   syncBookStates: boolean;
   syncLibrary?: boolean;
   libraryIds?: number[];
+  /** List the audiobooks that have no ebook (#9386). Unset means on. */
+  syncAudiobooks?: boolean;
   lastLibrarySyncAt?: number;
   customHeaders?: Record<string, string>;
   /**

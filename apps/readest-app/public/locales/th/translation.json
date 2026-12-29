@@ -2115,6 +2115,7 @@
   "All Servers": "เซิร์ฟเวอร์ทั้งหมด",
   "Last synced {{time}}": "ซิงค์ล่าสุดเมื่อ {{time}}",
   "Libraries to Sync": "คลังหนังสือที่จะซิงค์",
+  "Sync Audiobooks Without an Ebook": "ซิงค์หนังสือเสียงที่ไม่มีอีบุ๊ก",
   "No book libraries found on this server.": "ไม่พบคลังหนังสือบนเซิร์ฟเวอร์นี้",
   "Sync Now": "ซิงค์ตอนนี้",
   "Remove Server": "ลบเซิร์ฟเวอร์",
