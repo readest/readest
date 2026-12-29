@@ -1436,8 +1436,9 @@ export class TTSController extends EventTarget {
     }
 
     // Entering a section: drop any highlight left behind in the views that
-    // are still rendering the outgoing section.
+    // are still rendering the outgoing section, whose last words can still sound.
     this.#clearAllHighlights();
+    this.#resetSpeakWords();
     // What comes before this section is no longer ahead; the rest stays hidden.
     if (this.#attached) {
       clearAheadMask(this.view, this.supportsPassageHighlight ? sectionIndex : undefined);
@@ -2894,7 +2895,21 @@ export class TTSController extends EventTarget {
             resolve();
             return await this.forward(false, true);
           } else {
-            this.dispatchSpeakMark(marks[0], true);
+            const start = () => this.dispatchSpeakMark(marks[0], true);
+            const unheardMs = isAutoAdvance ? this.ttsClient.getUnheardMs?.() : 0;
+            if (unheardMs) {
+              // The speakers still play the previous utterance: only the place in
+              // the text moves on. The audio can mark its start before the timer.
+              this.#suppressMarkHighlight = true;
+              this.#getTts()?.setMark(marks[0]!.name);
+              this.#suppressMarkHighlight = false;
+              const last = this.#lastSetMark;
+              setTimeout(() => {
+                if (!signal.aborted && this.#lastSetMark === last) start();
+              }, unheardMs);
+            } else {
+              start();
+            }
           }
           await this.preloadSSML(ssml, signal);
         }
@@ -3039,6 +3054,11 @@ export class TTSController extends EventTarget {
     return (this.pauseAfterSentence || this.#loopB !== null) && !this.usesAudioTransport();
   }
 
+  // Whether playback stops at the end of the sentence now sounding.
+  stopsAfterSentence(): boolean {
+    return this.#stopsAfter(this.#getTts()?.getLastRange());
+  }
+
   // Whether playback must not simply read on past this sentence.
   #stopsAfter(range: Range | undefined): boolean {
     if (this.usesAudioTransport()) return false;
@@ -3058,6 +3078,9 @@ export class TTSController extends EventTarget {
   ) {
     const pause = this.pauseAfterSentence && !endedPaused;
     if (pause) {
+      const unheardMs = this.ttsClient.getUnheardMs?.();
+      if (unheardMs) await new Promise((resolve) => setTimeout(resolve, unheardMs));
+      if (signal.aborted) return;
       await this.stop();
       this.state = 'forward-paused';
       this.#syncAudioKeepAlive();
