@@ -109,8 +109,11 @@ export class CachingProvider implements SpeechProvider {
   // preloader routinely race the same sentence.
   readonly #inflight = new Map<string, Promise<SpeechSynthesisResult>>();
   readonly #recent = new Map<string, SpeechSynthesisResult>();
-  // The request behind each in-flight key, for #onImported.
-  readonly #inflightReqs = new Map<string, SpeechSynthesisRequest>();
+  // The request behind each in-flight key, for #onImported and joiners.
+  readonly #inflightReqs = new Map<
+    string,
+    { req: SpeechSynthesisRequest; options?: PrefetchOptions }
+  >();
   // Done once the provider knows of the sentences last due, and of the
   // paragraph last fetched ahead.
   #lastDue = Promise.resolve();
@@ -275,12 +278,19 @@ export class CachingProvider implements SpeechProvider {
     const key = this.#key(req);
     const pending = this.#inflight.get(key);
     if (pending) {
+      const first = this.#inflightReqs.get(key);
+      if (!options?.background && first?.options && this.#inner.expedite) {
+        // Its lookup may still be under way, before the provider has it.
+        first.options.background = false;
+        this.#inner.expedite(first.req);
+      }
       // Joiners get their own buffer: decodeAudioData detaches its input.
       return pending.then((result) => ({ ...result, audio: result.audio.slice(0) }));
     }
-    const promise = this.#getOrSynthesize(key, req, signal, options);
+    const own = options && { ...options };
+    const promise = this.#getOrSynthesize(key, req, signal, own);
     this.#inflight.set(key, promise);
-    this.#inflightReqs.set(key, req);
+    this.#inflightReqs.set(key, { req, options: own });
     try {
       return await promise;
     } finally {
@@ -328,7 +338,7 @@ export class CachingProvider implements SpeechProvider {
   // provider need not synthesize the ones still in flight.
   #onImported(keys: string[]): void {
     for (const key of keys) {
-      const req = this.#inflightReqs.get(key);
+      const req = this.#inflightReqs.get(key)?.req;
       if (!req) continue;
       void this.#store
         .get(key)

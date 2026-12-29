@@ -56,6 +56,9 @@ vi.mock('@/hooks/useAppRouter', () => ({ useAppRouter: () => h.router }));
 vi.mock('@/context/AuthContext', () => ({
   useAuth: () => ({ user: { user_metadata: { full_name: 'Alex' } } }),
 }));
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ appService: { isEink: false } }),
+}));
 
 const STRIPE_PRICES: GiftPrice[] = [
   { tier: 'plus', productId: 'price_gift_plus', price: 3999, currency: 'usd' },

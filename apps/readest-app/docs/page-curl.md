@@ -137,6 +137,9 @@ disables a second system force-dark pass.
 `CapturedPageTurn` coordinates native capture, overlay rendering, navigation,
 and cancellation for the fallback path. `PageTurnBuffer` caches up to three
 page images and invalidates them when layout or visible content changes.
+In the apps, a turn that uses this path has the current page captured ahead,
+while the reader is idle, so it can start at once. Without such a capture, the
+turn takes its own first.
 A native cover stays over the outgoing page during capture. It is an image view
 in the macOS web view, a click-through layered window on Windows, and an X11
 window inside the browser's on Linux. The last two copy the pixels already on

@@ -148,7 +148,7 @@ describe('MCP key check', () => {
   it('answers 429 for a throttled account', async () => {
     h.throttleSync.mockResolvedValue(Response.json({}, { status: 429 }));
     expect((await legacy('tools/list')).status).toBe(429);
-    expect(h.throttleSync).toHaveBeenCalledWith(USER, 'other');
+    expect(h.throttleSync).toHaveBeenCalledWith(USER, 'mcp');
   });
 });
 

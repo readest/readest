@@ -1072,6 +1072,22 @@ describe('useCapturedTurn scroll-lock gate', () => {
     expect(h.controller.prepareCapture).toHaveBeenCalledOnce();
   });
 
+  // Without a picture of the page taken ahead, every turn there starts late.
+  test('prepares the page while idle on Windows and Linux', async () => {
+    vi.useFakeTimers();
+    h.mobile = false;
+    const { unmount } = renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+      expect(h.controller.prepareCapture).toHaveBeenCalledExactlyOnceWith('curl');
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
   test('pauses idle preparation until Settings has closed and repainted', async () => {
     vi.useFakeTimers();
     h.settingsDialogOpen = true;

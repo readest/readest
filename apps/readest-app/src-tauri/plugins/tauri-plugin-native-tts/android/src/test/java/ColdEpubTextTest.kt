@@ -119,6 +119,19 @@ class ColdEpubTextTest {
         }
     }
 
+    /** Each paragraph used to index all of its siblings again (#10010). */
+    @Test(timeout = 10_000)
+    fun readsASectionWithTensOfThousandsOfParagraphsInSeconds() {
+        val epub = createEpub("First.</p>" + "<p>Next.</p>".repeat(40_000) + "<p>Last.")
+        try {
+            val last = ColdEpubText.read(epub, null).segments.last { it.sectionIndex == 0 }
+            assertEquals("Last.", last.text)
+            assertEquals("epubcfi(/6/2!/2/80006/1:0)", last.cfi)
+        } finally {
+            epub.delete()
+        }
+    }
+
     private fun createEpub(firstText: String = "First section text."): File {
         val file = File.createTempFile("cold-epub-", ".epub")
         ZipOutputStream(file.outputStream()).use { zip ->

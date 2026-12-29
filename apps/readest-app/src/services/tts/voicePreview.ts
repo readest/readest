@@ -4,6 +4,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import type { CustomTTSService } from '@/types/customTTS';
 import { getAccessToken } from '@/utils/access';
 import { NativeTTSClient } from './NativeTTSClient';
+import { NEUTTS_PROVIDER_ID, NeuTTSProvider } from './providers/neutts';
 import {
   CUSTOM_TTS_PROVIDER_ID,
   OpenAICompatibleSpeechProvider,
@@ -36,6 +37,7 @@ const PREVIEW_ENGINES = new Set([
   EDGE_TTS_ENGINE,
   READEST_TTS_ENGINE,
   CUSTOM_TTS_PROVIDER_ID,
+  NEUTTS_PROVIDER_ID,
   WEB_SPEECH_ENGINE,
   NATIVE_TTS_ENGINE,
 ]);
@@ -208,6 +210,14 @@ export const playVoicePreview = async (
   } else if (engine === CUSTOM_TTS_PROVIDER_ID) {
     const provider = new OpenAICompatibleSpeechProvider(customServices, async () => true);
     data = (await provider.synthesize({ lang, text, voice: voiceId, pitch: 1 }, signal)).audio;
+  } else if (engine === NEUTTS_PROVIDER_ID) {
+    const provider = new NeuTTSProvider();
+    try {
+      data = (await provider.synthesize({ lang, text, voice: voiceId, pitch: 1 }, signal)).audio;
+    } finally {
+      // Frees the model; a reading session opens it again when it goes on.
+      await provider.shutdown();
+    }
   } else {
     throw new Error(`No preview for ${engine}`);
   }

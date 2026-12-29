@@ -23,7 +23,7 @@ const {
   mockIsTauriAppPlatform: vi.fn(() => false),
   mockInvoke: vi.fn(),
   mockCheckForAppUpdates: vi.fn(),
-  mockEnv: { appService: { hasUpdater: true } as Record<string, unknown> },
+  mockEnv: { appService: { hasUpdater: true, isEink: false } as Record<string, unknown> },
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({
@@ -74,7 +74,7 @@ vi.mock('@/utils/event', () => ({
 }));
 
 vi.mock('next/image', () => ({
-  default: ({ alt }: { alt: string }) => <span>{alt}</span>,
+  default: ({ alt, src }: { alt: string; src: string }) => <span data-src={src}>{alt}</span>,
 }));
 
 vi.mock('@/components/SupportLinks', () => ({ default: () => null }));
@@ -315,5 +315,26 @@ describe('AboutWindow store rating link', () => {
     await openDialog();
 
     expect(screen.queryByRole('link', { name: /Rate Readest/ })).toBeNull();
+  });
+});
+
+describe('AboutWindow logo', () => {
+  afterEach(() => {
+    cleanup();
+    mockEnv.appService = { hasUpdater: true, isEink: false };
+  });
+
+  it('keeps the color icon on non-e-ink devices', async () => {
+    mockEnv.appService = { hasUpdater: true, isEink: false };
+    await openDialog();
+
+    expect(screen.getByText('App Logo').getAttribute('data-src')).toBe('/icon.png');
+  });
+
+  it('uses the e-ink monochrome icon on e-ink devices', async () => {
+    mockEnv.appService = { hasUpdater: true, isEink: true };
+    await openDialog();
+
+    expect(screen.getByText('App Logo').getAttribute('data-src')).toBe('/icon-eink.png');
   });
 });

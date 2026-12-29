@@ -1,6 +1,7 @@
 import type { AppService } from '@/types/system';
 import type { CustomTTSService } from '@/types/customTTS';
 import { EdgeSpeechProvider } from './providers/edge';
+import { NEUTTS_PROVIDER_ID, NeuTTSProvider } from './providers/neutts';
 import {
   CUSTOM_TTS_PROVIDER_ID,
   OpenAICompatibleSpeechProvider,
@@ -13,8 +14,8 @@ import { WebSpeechClient } from './WebSpeechClient';
 
 // Every voice this device can read with, for choosing a language's default
 // voice outside a reading session (Settings opened from the library). Groups
-// come in the reading picker's order: custom services, Readest Voice, Edge,
-// then the system voices.
+// come in the reading picker's order: custom services, on-device voices,
+// Readest Voice, Edge, then the system voices.
 
 export interface VoiceLibrary {
   // Primary language codes with at least one voice, multilingual ones aside.
@@ -34,6 +35,7 @@ export const loadVoiceLibrary = async ({
   const edge = new EdgeSpeechProvider();
   const readest = new ReadestVoiceProvider();
   const custom = new OpenAICompatibleSpeechProvider(customServices, async () => customAllowed);
+  const neutts = new NeuTTSProvider();
   const web = new WebSpeechClient();
   const native =
     appService?.isAndroidApp || appService?.isIOSApp || appService?.isLinuxApp
@@ -57,13 +59,20 @@ export const loadVoiceLibrary = async ({
   );
   return {
     languages: [...languages],
-    getVoices: async (lang) =>
-      [
+    getVoices: async (lang) => {
+      // Asked each time: they can be downloaded or deleted meanwhile. Edge has
+      // voices for all of their languages.
+      const neuttsVoices = appService?.isDesktopApp
+        ? await neutts.getAllVoices().catch(() => [] as TTSVoice[])
+        : [];
+      return [
         ...group(custom, CUSTOM_TTS_PROVIDER_ID, customVoices, lang, false),
+        ...group(neutts, NEUTTS_PROVIDER_ID, neuttsVoices, lang, false),
         ...group(readest, READEST_TTS_ENGINE, readestVoices, lang, false),
         ...group(edge, edge.id, edgeVoices, lang, false),
         ...(native?.initialized ? await native.getVoices(lang) : []),
         ...(await web.getVoices(lang)),
-      ].filter((voiceGroup) => voiceGroup.voices.length > 0),
+      ].filter((voiceGroup) => voiceGroup.voices.length > 0);
+    },
   };
 };

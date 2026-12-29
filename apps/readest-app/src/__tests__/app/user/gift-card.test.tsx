@@ -8,6 +8,12 @@ import GiftCard, {
 } from '@/app/user/components/gift/GiftCard';
 import type { GiftCardFace } from '@/types/gift';
 
+const h = vi.hoisted(() => ({ isEink: false }));
+
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ appService: { isEink: h.isEink } }),
+}));
+
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation:
     () =>
@@ -29,7 +35,10 @@ const sideOf = (text: string) =>
 const hidden = (name: 'front' | 'back') =>
   document.querySelector(`[data-face='${name}']`)?.getAttribute('aria-hidden') === 'true';
 
-afterEach(cleanup);
+afterEach(() => {
+  h.isEink = false;
+  cleanup();
+});
 
 describe('GiftCard', () => {
   it('the cover carries the plan and the year; the bookplate the names and message', () => {
@@ -56,6 +65,14 @@ describe('GiftCard', () => {
     expect(decodeURIComponent(icon?.getAttribute('src') ?? '')).toContain('/icon.png');
     // The cover's text already names it; the picture is decoration.
     expect(icon?.getAttribute('alt')).toBe('');
+  });
+
+  it('uses the e-ink icon on e-ink devices', () => {
+    h.isEink = true;
+    render(<GiftCard face={face()} year={2026} />);
+
+    const icon = card().querySelector("[data-face='front'] img") as HTMLImageElement | null;
+    expect(decodeURIComponent(icon?.getAttribute('src') ?? '')).toContain('/icon-eink.png');
   });
 
   it('omits To and the signature when the names are empty', () => {

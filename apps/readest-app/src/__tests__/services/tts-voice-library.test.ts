@@ -51,7 +51,13 @@ vi.mock('@/services/tts/WebSpeechClient', () => ({
   },
 }));
 
-import { loadVoiceLibrary } from '@/services/tts/voiceLibrary';
+const neutts = vi.hoisted(() => ({ installed: true }));
+vi.mock('@tauri-apps/api/core', () => ({
+  Channel: class {},
+  invoke: async () => ({ supported: true, installed: neutts.installed, size: 90 }),
+}));
+
+import { loadVoiceLibrary, type VoiceLibrary } from '@/services/tts/voiceLibrary';
 
 const load = (platform: Partial<AppService>) =>
   loadVoiceLibrary({
@@ -81,5 +87,20 @@ describe('loadVoiceLibrary', () => {
     expect(nativeClient.init).not.toHaveBeenCalled();
     expect(library.languages).toEqual([]);
     expect(await library.getVoices('de')).toEqual([]);
+  });
+
+  test('offers the on-device voices on desktop while they are downloaded', async () => {
+    const engines = async (library: VoiceLibrary) =>
+      (await library.getVoices('ko')).map((group) => group.engine);
+    neutts.installed = false;
+    const library = await load({ isDesktopApp: true });
+    expect(await engines(library)).toEqual([]);
+    // Without loading the other engines' voices again, which takes seconds.
+    neutts.installed = true;
+    expect(await engines(library)).toEqual(['neutts']);
+    neutts.installed = false;
+    expect(await engines(library)).toEqual([]);
+    neutts.installed = true;
+    expect(await engines(await load({ isAndroidApp: true }))).not.toContain('neutts');
   });
 });

@@ -22,6 +22,7 @@ import {
 } from './ttsDuration';
 import { CachingProvider, type SectionMark } from './providers/cache';
 import {
+  type PrefetchOptions,
   SpeechProvider,
   SpeechSynthesisFatalError,
   SpeechSynthesisPermanentError,
@@ -173,6 +174,7 @@ export class BufferedTTSClient implements TTSClient {
     text: string,
     voiceId: string,
     signal: AbortSignal,
+    options?: PrefetchOptions,
     maxAttempts = 3,
   ): Promise<{ data: ArrayBuffer; boundaries: TTSWordBoundary[] } | undefined> => {
     let lastError: unknown;
@@ -184,6 +186,7 @@ export class BufferedTTSClient implements TTSClient {
         const { audio, boundaries } = await this.provider.synthesize(
           { lang, text, voice: voiceId, pitch: this.#pitch },
           signal,
+          options,
         );
         return { data: audio, boundaries };
       } catch (err) {
@@ -458,7 +461,9 @@ export class BufferedTTSClient implements TTSClient {
       const voiceId = await this.#voiceFor(mark.language, mark.voice);
       this.#currentVoiceId = await this.getVoiceIdFromLang(mark.language);
       try {
-        const audio = await this.#synthesizeWithRetry(mark.language, mark.text, voiceId, signal);
+        const audio = await this.#synthesizeWithRetry(mark.language, mark.text, voiceId, signal, {
+          background: true,
+        });
         if (audio) this.#recordDurations(voiceId, mark.text, audio.boundaries);
         if (audio && i === 0 && !signal.aborted) {
           const req = { lang: mark.language, text: mark.text, voice: voiceId, pitch: this.#pitch };
@@ -480,6 +485,7 @@ export class BufferedTTSClient implements TTSClient {
               mark.text,
               voiceId,
               signal,
+              { background: true },
             );
             if (audio) this.#recordDurations(voiceId, mark.text, audio.boundaries);
           } catch (err) {

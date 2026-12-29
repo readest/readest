@@ -4,14 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlowConnector } from '@/services/sync/dataFlow/connectors';
 import { readFlowState, recordConnectionCheck, recordFlow } from '@/services/sync/dataFlow/log';
 
-const h = vi.hoisted(() => ({ connectors: [] as unknown[], ask: vi.fn() }));
+const h = vi.hoisted(() => ({ connectors: [] as unknown[], ask: vi.fn(), isEink: false }));
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string, o?: Record<string, unknown>) =>
     s.replace(/\{\{(\w+)\}\}/g, (_m, k) => String(o?.[k] ?? '')),
 }));
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ appService: { ask: h.ask } }),
+  useEnv: () => ({ appService: { ask: h.ask, isEink: h.isEink } }),
 }));
 vi.mock('@/components/settings/integrations/useFlowConnectors', async (importOriginal) => ({
   ...(await importOriginal<
@@ -50,6 +50,7 @@ const renderPage = async (onOpenSettings = vi.fn()) => {
 beforeEach(() => {
   localStorage.clear();
   h.connectors = [];
+  h.isEink = false;
 });
 
 afterEach(() => {
@@ -65,6 +66,24 @@ describe('DataFlowPage diagram', () => {
     expect(column('Sources').queryByText('Readwise')).toBeNull();
     expect(column('Destinations').getByText('KOReader')).toBeTruthy();
     expect(column('Destinations').getByText('Readwise')).toBeTruthy();
+  });
+
+  it('uses the larger e-ink icon on e-ink devices only', async () => {
+    h.connectors = [kosync()];
+    await renderPage();
+
+    const hubIcon = () => document.querySelector('img')!;
+    expect(decodeURIComponent(hubIcon().src)).toContain('/icon.png');
+    expect(hubIcon().classList.contains('h-6')).toBe(true);
+    expect(hubIcon().parentElement!.classList.contains('h-9')).toBe(true);
+
+    cleanup();
+    h.isEink = true;
+    await renderPage();
+
+    expect(decodeURIComponent(hubIcon().src)).toContain('/icon-eink.png');
+    expect(hubIcon().classList.contains('h-12')).toBe(true);
+    expect(hubIcon().parentElement!.classList.contains('h-12')).toBe(true);
   });
 
   it('shows entries received on the source side and sent on the sink side', async () => {

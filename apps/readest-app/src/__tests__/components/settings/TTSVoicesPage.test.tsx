@@ -35,6 +35,7 @@ vi.mock('@/services/tts/voicePreview', () => ({
 
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import TTSVoicesPage from '@/components/settings/TTSVoicesPage';
+import { useOnDeviceVoicesStore } from '@/store/onDeviceVoicesStore';
 
 const VOICES: Record<string, TTSVoicesGroup[]> = {
   en: [
@@ -130,6 +131,23 @@ describe('TTSVoicesPage', () => {
   });
 
   afterEach(cleanup);
+
+  it('lists the voices again once the on-device ones are downloaded or deleted', async () => {
+    const setInstalled = (installed: boolean) =>
+      act(() =>
+        useOnDeviceVoicesStore.setState({ status: { supported: true, installed, size: 90 } }),
+      );
+    setInstalled(false);
+    let voices = VOICES['fr']!;
+    renderPage({ library: { languages: ['en'], getVoices: async () => voices } });
+    await screen.findByText('Yvette');
+    voices = VOICES['en']!;
+    setInstalled(true);
+    expect(await screen.findByText('Oliver')).toBeTruthy();
+    voices = VOICES['fr']!;
+    setInstalled(false);
+    await waitFor(() => expect(screen.queryByText('Oliver')).toBeNull());
+  });
 
   it("picks a language's default voice without touching the other languages", async () => {
     const { onDefaultChange } = renderPage();

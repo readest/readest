@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } },
     );
   }
-  const throttled = await throttleSync(userId, 'other');
+  const throttled = await throttleSync(userId, 'mcp');
   if (throttled) return throttled;
 
   let body: unknown;

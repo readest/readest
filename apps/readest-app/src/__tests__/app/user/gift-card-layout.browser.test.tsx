@@ -11,6 +11,10 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, cleanup, screen } from '@testing-library/react';
 import { page } from 'vitest/browser';
 
+vi.mock('@/context/EnvContext', () => ({
+  useEnv: () => ({ appService: { isEink: false } }),
+}));
+
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation:
     () =>

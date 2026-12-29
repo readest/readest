@@ -93,4 +93,5 @@ The server keeps no session and never streams: each `POST` gets one JSON answer,
 and `GET` gets `405`. It speaks `2026-07-28`, where every request describes
 itself, and `2025-11-25` and `2025-06-18`, which start with `initialize`.
 
-Requests count toward the burst tier of the [sync throttle](sync-throttle.md).
+An account can make 30 requests a minute, counted apart from sync. See the
+[sync throttle](sync-throttle.md).

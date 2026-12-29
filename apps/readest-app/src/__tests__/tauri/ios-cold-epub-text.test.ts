@@ -296,6 +296,11 @@ describe.skipIf(!hasSwiftc)('ColdEpubText.swift', () => {
     ]);
   });
 
+  it('reads a large chapter that compresses very well', () => {
+    const texts = sectionText(createEpub('word '.repeat(100_000))).map((s) => s.text);
+    expect(texts.slice(1).join(' ')).toBe('word '.repeat(100_000).trim());
+  });
+
   it('refuses an entry that decodes to more than it declares', () => {
     const epub = declareSize(createEpub(), 'OEBPS/one a.xhtml', (actual) => actual - 10);
     expect(readError(epub)).toMatch(/Corrupt zip entry/);
@@ -346,6 +351,16 @@ describe.skipIf(!hasSwiftc)('ColdEpubText.swift', () => {
     for (const chunk of chunks) {
       expect(textAtCfi(sectionOne(body), chunk.cfi).startsWith(chunk.text)).toBe(true);
     }
+  });
+
+  // Each paragraph used to number all of its siblings again (#10010 on Android).
+  it('reads a section with 10,000 paragraphs in seconds', { timeout: 20_000 }, () => {
+    const epub = createEpub(`First.</p>${'<p>Next.</p>'.repeat(10_000)}<p>Last.`);
+    const run = spawnSync(binary, [epub], { encoding: 'utf-8', timeout: 10_000 });
+    expect(run.error, 'read within 10 s').toBeUndefined();
+    const { segments } = JSON.parse(run.stdout) as Speech;
+    const last = segments.filter((s) => s.sectionIndex === 0).at(-1);
+    expect(last).toEqual({ text: 'Last.', sectionIndex: 0, cfi: 'epubcfi(/6/2!/2/20006/1:0)' });
   });
 
   it('still reads a section that uses HTML entities', () => {

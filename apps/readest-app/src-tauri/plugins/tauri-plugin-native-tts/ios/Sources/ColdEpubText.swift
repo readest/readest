@@ -274,11 +274,6 @@ enum ColdEpubText {
   private enum Slot {
     case before, first, last, after, gap
     case node(XNode)
-
-    func contains(_ target: XNode) -> Bool {
-      if case .node(let node) = self { return node === target }
-      return false
-    }
   }
 
   private static func indexCfiChildren(_ node: XNode) -> [Slot] {
@@ -295,11 +290,21 @@ enum ColdEpubText {
     return [.before] + slots + [.after]
   }
 
+  // Paragraphs share ancestors, so a parent's children are numbered only once.
+  private static func cfiIndex(of node: XNode, in parent: XNode) -> Int? {
+    if node.cfiIndex == nil {
+      for (index, slot) in indexCfiChildren(parent).enumerated() {
+        if case .node(let child) = slot { child.cfiIndex = index }
+      }
+    }
+    return node.cfiIndex
+  }
+
   private static func localCfi(_ textNode: XNode, _ textOffset: Int) -> String {
     var node = textNode
     var steps: [Int] = []
     while let parent = node.parent, parent.kind == .element,
-      let index = indexCfiChildren(parent).firstIndex(where: { $0.contains(node) })
+      let index = cfiIndex(of: node, in: parent)
     {
       steps.append(index)
       node = parent
@@ -451,6 +456,8 @@ private final class XNode {
   let attributes: [String: String]
   var value = ""
   weak var parent: XNode?
+  // Set by ColdEpubText.cfiIndex once the document is parsed.
+  var cfiIndex: Int?
   var children: [XNode] = []
 
   init(kind: Kind, name: String = "", attributes: [String: String] = [:]) {
@@ -619,7 +626,15 @@ private struct ZipArchive {
         stream.pointee.dst_size = size + 1
         stream.pointee.src_ptr = input.bindMemory(to: UInt8.self).baseAddress!
         stream.pointee.src_size = raw.count
-        return compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+        // One call can stop before the end: it hands over a very compressible
+        // stream 64 KB at a time. Stop too when a call adds nothing.
+        var status: compression_status
+        var left: Int
+        repeat {
+          left = stream.pointee.dst_size
+          status = compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+        } while status == COMPRESSION_STATUS_OK && stream.pointee.dst_size < left
+        return status
       }
     }
     guard status == COMPRESSION_STATUS_END, stream.pointee.dst_size == 1 else { return nil }
