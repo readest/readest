@@ -34,6 +34,7 @@ const h = vi.hoisted(() => {
     saveConfigMock: vi.fn(
       async (_env: unknown, _bookKey: string, _config: { location: string }) => {},
     ),
+    flushLibraryMock: vi.fn(async () => {}),
   };
 });
 
@@ -51,7 +52,7 @@ vi.mock('@/store/bookDataStore', () => ({
     saveConfig: h.saveConfigMock,
   }),
   // Named export consumed by the hook for unmount-time best-effort flush.
-  flushPendingLibrarySave: vi.fn(async () => {}),
+  flushPendingLibrarySave: h.flushLibraryMock,
 }));
 
 vi.mock('@/store/readerStore', () => ({
@@ -112,6 +113,7 @@ const firePageHide = async () => {
 beforeEach(() => {
   vi.useFakeTimers();
   h.saveConfigMock.mockClear();
+  h.flushLibraryMock.mockClear();
   h.state.config = { location: 'cfi-loc', updatedAt: 1000 };
   h.state.progress = { location: 'cfi-loc' };
   h.state.previewMode = false;
@@ -231,6 +233,33 @@ describe('useProgressAutoSave', () => {
     await firePageHide();
 
     expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+  });
+
+  // The library waits minutes for its save (#9862), and a killed app gets no
+  // other chance to write the shelf's progress.
+  test.each([
+    ['is backgrounded', backgroundApp, 'resolve'],
+    ['is torn down', firePageHide, 'resolve'],
+    ['is backgrounded and the position fails to save', backgroundApp, 'reject'],
+  ] as const)('saves the library after the position when the app %s', async (_name, leave, end) => {
+    const { rerender } = renderHook(() => useProgressAutoSave('h1-view1'));
+    await flushDebouncedSave();
+    h.state.config = { location: 'cfi-loc-next', updatedAt: 1000 };
+    h.state.progress = { location: 'cfi-loc-next' };
+    rerender();
+    const position = Promise.withResolvers<void>();
+    h.saveConfigMock.mockReturnValueOnce(position.promise);
+
+    await leave();
+    expect(h.saveConfigMock).toHaveBeenCalledTimes(1);
+    expect(h.flushLibraryMock).not.toHaveBeenCalled();
+
+    await act(async () => {
+      if (end === 'reject') position.reject(new Error('disk full'));
+      else position.resolve();
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    });
+    expect(h.flushLibraryMock).toHaveBeenCalledTimes(1);
   });
 
   // #7041: the close-time cloud push asks for this save first, so the push
