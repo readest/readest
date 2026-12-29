@@ -135,9 +135,8 @@ describe('mdictProvider', () => {
     );
     // A word that belongs between the first two blocks is close to both.
     const last = before!.at(-1)!.keyText;
-    expect(await provider.headwordsNear?.(`${last}a`)).toEqual(
-      expect.arrayContaining([last, after![0]!.keyText]),
-    );
+    const near = (await provider.headwordsNear?.(`${last}a`))!;
+    expect(near.slice(near.lastIndexOf(last)).slice(0, 2)).toEqual([last, after![0]!.keyText]);
     expect(await provider.headwordsNear?.('look upon with')).toContain('look upon');
     expect(await provider.headwordsNear?.('')).toContain('abandon');
   });

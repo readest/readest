@@ -226,6 +226,16 @@ describe('starDictProvider', () => {
     expect((await reader.headwordsNear('ähnlick')).includes('ähnlich')).toBe(true);
   });
 
+  it.each([
+    ['its own order', stardictOrder],
+    ['an order without the case of any letter', withoutCase],
+  ])('gives the headwords around a word as they follow in %s', async (_name, order) => {
+    const words = ['Zebra', 'Äpfel', 'Öl', 'Übel', 'Übung', 'ähnlich', 'öffnen', 'übel', 'bär'];
+    const reader = await openWords(words, order);
+    const sorted = [...words].sort(order);
+    for (const word of words) expect(await reader.headwordsNear(word)).toEqual(sorted);
+  });
+
   it('starts with the exact spelling, where the index has every case together', async () => {
     const reader = await openWords(['ÜBEL', 'übel', 'Übel'], withoutCase);
     const words = (await reader.lookup('Übel')).map(({ word }) => word);

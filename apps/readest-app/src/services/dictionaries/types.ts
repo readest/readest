@@ -83,8 +83,9 @@ export interface DictionaryProvider {
   /** Look up a word; populate `ctx.container`; return outcome. */
   lookup(word: string, ctx: DictionaryLookupContext): Promise<DictionaryLookupOutcome>;
   /**
-   * Headwords around where `word` would be in the index, for suggestions when no
-   * dictionary has it (#9701). Only dictionaries with an index of their own have it.
+   * Headwords around where `word` is, or would be, in the index: for suggestions
+   * when no dictionary has it, and in their order for the entries before and after
+   * it (#9701). Only dictionaries with an index of their own have it.
    */
   headwordsNear?(word: string): Promise<string[]>;
   /** Release object URLs / caches. Called when the provider is removed or replaced. */

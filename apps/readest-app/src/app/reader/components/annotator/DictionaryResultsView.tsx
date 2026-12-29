@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   MdArrowBack,
+  MdChevronLeft,
   MdChevronRight,
   MdOutlinePushPin,
   MdSettings,
@@ -163,6 +164,8 @@ export interface DictionaryResultsState {
   /** Look another word up; Back returns from it. */
   search: (word: string) => void;
   visibleDefinitionProviders: DictionaryProvider[];
+  /** Look up the entry before (-1) or after (1) this one in a dictionary's index. */
+  stepEntry: (provider: DictionaryProvider, step: -1 | 1) => Promise<void>;
   /** The dictionaries that didn't have the word, while none is visible. */
   missedProviders: DictionaryProvider[];
   /** The closest headwords to a word that no dictionary has (#9701). */
@@ -623,6 +626,20 @@ export function useDictionaryResults({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nothingFound, definitionProviders, lookupWord]);
 
+  const stepEntry = async (provider: DictionaryProvider, step: -1 | 1) => {
+    const outcome = cards[provider.id]?.outcome;
+    // The word goes first: it can be a form that leads to another entry, and
+    // starting from that entry again would never get past the form.
+    for (const from of [lookupWord, outcome?.ok ? outcome.headword : undefined]) {
+      if (!from) continue;
+      const near = (await provider.headwordsNear?.(from)) ?? [];
+      if (!near.includes(from)) continue;
+      const next = near[step < 0 ? near.indexOf(from) - 1 : near.lastIndexOf(from) + 1];
+      if (next) pushWord(next);
+      return;
+    }
+  };
+
   const resolveWebSearchUrl = useCallback(
     (id: string): string | undefined => {
       if (id.startsWith('web:builtin:')) {
@@ -660,6 +677,7 @@ export function useDictionaryResults({
     isSearching,
     startSearch: xrayOnly ? undefined : startSearch,
     search: pushWord,
+    stepEntry,
     visibleDefinitionProviders,
     missedProviders,
     similarWords,
@@ -999,6 +1017,8 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   missedProviders,
   similarWords,
   search,
+  stepEntry,
+  canGoBack,
   webSearchProviders,
   webSearchFirst,
   cards,
@@ -1075,6 +1095,8 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                   toggleExpanded(p.id);
                 }}
                 onKeyDown={(e) => {
+                  // A button in the card gets its own keys.
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     toggleExpanded(p.id);
@@ -1105,8 +1127,14 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                       'line-clamp-4 max-h-40 overflow-hidden [-webkit-box-orient:vertical] [display:-webkit-box]',
                   )}
                 />
-                {!isLoading && (
-                  <div className='border-base-content/10 -me-4 mt-2 border-b pb-2'>
+                {/* Stays while the next entry loads, for the arrow to keep the focus. */}
+                {(!isLoading || (canGoBack && p.headwordsNear)) && (
+                  <div
+                    className={clsx(
+                      'border-base-content/10 -me-4 mt-2 border-b pb-2',
+                      p.headwordsNear && 'flex items-center',
+                    )}
+                  >
                     {p.id === BUILTIN_PROVIDER_IDS.context && aiServices.length > 1 ? (
                       <Select
                         ariaLabel={_('AI Service')}
@@ -1117,6 +1145,29 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                       />
                     ) : (
                       <span className='not-eink:opacity-60 text-xs'>{sourceLabel}</span>
+                    )}
+                    {p.headwordsNear && (
+                      <div className='-my-1 ms-auto me-2 flex shrink-0 gap-3'>
+                        {([-1, 1] as const).map((step) => (
+                          <button
+                            key={step}
+                            type='button'
+                            aria-label={step < 0 ? _('Previous') : _('Next')}
+                            title={step < 0 ? _('Previous') : _('Next')}
+                            onClick={() => void stepEntry(p, step)}
+                            className='touch-target btn btn-ghost btn-square text-base-content/60 hover:text-base-content not-eink:hover:bg-base-200/60 h-8 min-h-8 w-8'
+                          >
+                            {step < 0 ? (
+                              <MdChevronLeft size={20} className={clsx(mirror && '-scale-x-100')} />
+                            ) : (
+                              <MdChevronRight
+                                size={20}
+                                className={clsx(mirror && '-scale-x-100')}
+                              />
+                            )}
+                          </button>
+                        ))}
+                      </div>
                     )}
                   </div>
                 )}

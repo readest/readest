@@ -131,7 +131,13 @@ describe('bglProvider — real hist-geog-en-fr.bgl fixture', () => {
     const provider = createBglProvider({ dict: realDict, fs: makeRealFs() });
     const near = await provider.headwordsNear?.('agriculturer');
     expect(near).toEqual(expect.arrayContaining(['Agriculture', 'Airport']));
-    expect(near!.filter((word) => !/^a/i.test(word))).toEqual([]);
+  });
+
+  it('gives the headwords in alphabetical order, with the ones beside that letter', async () => {
+    const provider = createBglProvider({ dict: realDict, fs: makeRealFs() });
+    const near = (await provider.headwordsNear?.('Bay'))!;
+    expect(near).toEqual([...near].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1)));
+    expect(near.map((word) => word.charAt(0).toLowerCase()).join('')).toMatch(/^ab+c$/);
   });
 
   it('caches the reader — second lookup opens no extra files', async () => {
