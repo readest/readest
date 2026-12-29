@@ -25,6 +25,13 @@ export interface DictionaryPluginGeneration {
   createdAt: number;
 }
 
+/** Another build or removal of the dictionary is running, in this window or another. */
+export class DictionaryPluginBusyError extends Error {
+  constructor(dictionaryId: string) {
+    super(`Dictionary plugin operation is busy: ${dictionaryId}`);
+  }
+}
+
 interface ControlStoreOptions {
   now?: () => number;
   createId?: () => string;
@@ -111,7 +118,7 @@ export class DictionaryPluginControlStore {
         );
         const current = rows[0];
         if (current && numberValue(current, 'expires_at') > now) {
-          throw new Error(`Dictionary plugin operation is busy: ${dictionaryId}`);
+          throw new DictionaryPluginBusyError(dictionaryId);
         }
         const lease: DictionaryPluginLease = {
           dictionaryId,

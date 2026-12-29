@@ -6,10 +6,11 @@ import { getBundledPlugin, type BundledPluginDefinition } from '@/services/plugi
 import { createPluginHostCallHandler } from '@/services/plugins/hostCalls';
 import { createPluginRuntime } from '@/services/plugins/runtime';
 import type { ImportedDictionary } from '../types';
-import type {
-  DictionaryPluginControlStore,
-  DictionaryPluginGeneration,
-  DictionaryPluginLease,
+import {
+  DictionaryPluginBusyError,
+  type DictionaryPluginControlStore,
+  type DictionaryPluginGeneration,
+  type DictionaryPluginLease,
 } from './controlStore';
 import { getDictionaryPluginControlStore } from './controlService';
 import { computePluginDictionaryContentId, sha256File } from './integrity';
@@ -32,6 +33,23 @@ const createBuildId = (): string => {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);
   return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
+};
+
+const LEASE_POLL_MS = 500;
+
+/** Takes the lease for a build, after any build or removal that holds it. */
+const waitForLease = async (
+  controlStore: DictionaryPluginControlStore,
+  dictionaryId: string,
+): Promise<DictionaryPluginLease> => {
+  for (;;) {
+    try {
+      return await controlStore.acquireLease(dictionaryId, 'build');
+    } catch (error) {
+      if (!(error instanceof DictionaryPluginBusyError)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, LEASE_POLL_MS));
+    }
+  }
 };
 
 export const materializePluginDictionary = async (
@@ -89,6 +107,8 @@ export const materializePluginDictionary = async (
       throw new Error('Dictionary plugin source integrity check failed: content identity mismatch');
     }
 
+    lease = await waitForLease(controlStore, dict.id);
+    // The build it waited for may have made this index.
     const current = await controlStore.getActiveGeneration(dict.id);
     if (
       !options.force &&
@@ -99,7 +119,6 @@ export const materializePluginDictionary = async (
       return current;
     }
 
-    lease = await controlStore.acquireLease(dict.id, 'build');
     stopLeaseHeartbeat = controlStore.startLeaseHeartbeat(lease);
     buildId = (options.createBuildId ?? createBuildId)();
     databasePath = `dictionary-plugin-${dict.id}-${buildId}.sqlite3`;

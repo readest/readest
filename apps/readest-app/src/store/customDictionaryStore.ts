@@ -592,6 +592,7 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
           console.warn('Failed to open dictionary plugin control store', error);
         }
       }
+      const unbuilt: ImportedDictionary[] = [];
       const dictionaries = await Promise.all(
         persisted.map(async (dict) => {
           if (dict.deletedAt) return dict;
@@ -601,23 +602,12 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
           if (!pluginControlStore) return { ...dict, unavailable: true };
           const generation = await pluginControlStore.getActiveGeneration(dict.id);
           if (
-            generation?.pluginId === dict.plugin.pluginId &&
-            generation.indexVersion === dict.plugin.indexVersion
+            generation?.pluginId !== dict.plugin.pluginId ||
+            generation.indexVersion !== dict.plugin.indexVersion
           ) {
-            return dict;
+            unbuilt.push(dict);
           }
-          try {
-            const { materializePluginDictionary } = await import(
-              '@/services/dictionaries/plugins/materialize'
-            );
-            await materializePluginDictionary(appService, dict, {
-              controlStore: pluginControlStore,
-            });
-            return { ...dict, unavailable: undefined };
-          } catch (error) {
-            console.warn('Failed to materialize plugin dictionary', dict.id, error);
-            return { ...dict, unavailable: true };
-          }
+          return dict;
         }),
       );
 
@@ -718,6 +708,28 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
         xrayInline: persistedSettings.xrayInline,
       };
       set({ dictionaries, settings: settingsMerged });
+
+      // A build can take minutes: the other dictionaries don't wait for it, and
+      // a lookup in this one does.
+      await Promise.all(
+        unbuilt.map(async (dict) => {
+          try {
+            const { materializePluginDictionary } = await import(
+              '@/services/dictionaries/plugins/materialize'
+            );
+            await materializePluginDictionary(appService, dict, {
+              controlStore: pluginControlStore,
+            });
+          } catch (error) {
+            console.warn('Failed to materialize plugin dictionary', dict.id, error);
+            set((state) => ({
+              dictionaries: state.dictionaries.map((d) =>
+                d.id === dict.id ? { ...d, unavailable: true } : d,
+              ),
+            }));
+          }
+        }),
+      );
       return true;
     } catch (error) {
       console.error('Failed to load custom dictionaries settings:', error);
