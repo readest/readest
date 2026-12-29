@@ -66,7 +66,9 @@ function createMockOptions(
     showAbout: vi.fn(),
     toggleTelemetry: vi.fn(),
     isDesktop: false,
+    isMobile: false,
     isMobileApp: false,
+    hasEinkRefresh: false,
     ...overrides,
   };
 }

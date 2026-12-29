@@ -644,7 +644,6 @@ const controlPanelItems = [
     labelKey: _('Open Links in App'),
     keywords: ['link', 'url', 'web', 'browser', 'external', 'in-app', 'custom', 'tabs', 'safari'],
     section: 'Device',
-    mobileAppOnly: true,
   },
   {
     id: 'settings.control.autohideCursor',
@@ -893,12 +892,14 @@ export interface CommandRegistryOptions {
   showAbout: () => void;
   toggleTelemetry: () => void;
   isDesktop: boolean;
+  isMobile: boolean;
   isMobileApp: boolean;
+  hasEinkRefresh: boolean;
   // TODO: add reader-specific actions when reader is open (tts, bookmark, etc.)
 }
 
 export const buildCommandRegistry = (options: CommandRegistryOptions): CommandItem[] => {
-  const { _, openSettingsPanel, isDesktop, isMobileApp } = options;
+  const { _, openSettingsPanel, isDesktop, isMobile, isMobileApp, hasEinkRefresh } = options;
   const items: CommandItem[] = [];
 
   // helper to create settings item
@@ -934,9 +935,15 @@ export const buildCommandRegistry = (options: CommandRegistryOptions): CommandIt
     items.push(createSettingsItem(def, 'Theme'));
   }
 
-  // add control panel items
+  // add control panel items, without the rows ControlPanel doesn't show on this device
+  const deviceRows: Record<string, boolean> = {
+    'settings.control.autoFullRefresh': hasEinkRefresh,
+    'settings.control.alwaysShowStatusBar': isMobileApp,
+    'settings.control.openLinksInApp': isMobileApp,
+    'settings.control.autohideCursor': !isMobile,
+  };
   for (const def of controlPanelItems) {
-    if (def.mobileAppOnly && !isMobileApp) continue;
+    if (deviceRows[def.id] === false) continue;
     items.push(createSettingsItem(def, 'Control', 'Behavior'));
   }
 
