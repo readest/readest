@@ -38,7 +38,7 @@ type FontFamily = {
 };
 
 // The last pick for each font setting. A download goes on while this page is closed.
-const latestPicks: Record<string, { family: string; ownBook: string }> = {};
+const latestPicks: Record<string, string> = {};
 
 /**
  * Quiet outlined card matching the surrounding font family cards' visual weight
@@ -227,11 +227,10 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }
     // sync backend goes first (#7793): a font that came through one may not be
     // in Readest Cloud, while queuing a Readest Cloud download can't tell.
     const cloudFonts = getCloudFonts(family);
-    const ownBook = viewSettings.isGlobal === false ? bookKey : '';
-    const pick = { family: family.name, ownBook };
-    latestPicks[targetFont] = pick;
+    const selection = { family: family.name };
+    latestPicks[targetFont] = family.name;
     if (cloudFonts.length > 0) {
-      setFileDownloads((downloads) => [...downloads, pick]);
+      setFileDownloads((downloads) => [...downloads, selection]);
       const queued = await Promise.all(
         cloudFonts.map(
           async (font) =>
@@ -240,19 +239,18 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }
             // Listed before its backend's Sync Custom Fonts was turned off (#7965).
             (await runFileFontDownload(envConfig, font, true)),
         ),
-      ).finally(() => setFileDownloads((downloads) => downloads.filter((d) => d !== pick)));
+      ).finally(() => setFileDownloads((downloads) => downloads.filter((d) => d !== selection)));
       if (!queued.some(Boolean)) {
         eventDispatcher.dispatch('toast', { type: 'error', message: _('Download failed') });
         if (!family.fonts.some(isOnDevice)) return;
       }
+      const bookSettings = getViewSettings(bookKey);
+      // A book with settings of its own was closed: the font would go to all books instead.
+      if (!bookSettings && viewSettings.isGlobal === false) return;
       // A font chosen while this one downloaded stays, here or anywhere else (#9944).
       const { globalViewSettings } = useSettingsStore.getState().settings;
-      const current = (getViewSettings(bookKey) || globalViewSettings)[targetFont];
-      if (current !== currentFontFamily) return;
-      const latest = latestPicks[targetFont]!;
-      // Two books with settings of their own have a pick each.
-      const forOtherBook = ownBook && latest.ownBook && ownBook !== latest.ownBook;
-      if (latest.family !== family.name && !forOtherBook) return;
+      const current = (bookSettings || globalViewSettings)[targetFont];
+      if (family.name !== latestPicks[targetFont] || current !== currentFontFamily) return;
     }
     saveViewSettings(envConfig, bookKey, targetFont, family.name);
   };

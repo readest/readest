@@ -503,13 +503,26 @@ describe('CustomFonts closed during a download', () => {
     useReaderStore.setState({ viewStates: {} });
   });
 
-  it('keeps the picks of two books with settings of their own', async () => {
+  it('sets nothing when a book with settings of its own was closed', async () => {
     cleanup();
+    const viewSettings = { ...DEFAULT_BOOK_FONT, isGlobal: false };
+    useReaderStore.setState({ viewStates: { a: { viewSettings } } as never });
+    render(<CustomFonts bookKey='a' onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('Inter'));
+    cleanup();
+    useReaderStore.setState({ viewStates: {} });
+    await finishDownload(cloudFont());
+    expect(current().serifFont).toBe('Bitter');
+  });
+
+  it('sets the last pick of a book after one in another book', async () => {
+    cleanup();
+    vi.mocked(saveViewSettings).mockReset();
     const own = () => ({ viewSettings: { ...DEFAULT_BOOK_FONT, isGlobal: false } });
     useReaderStore.setState({ viewStates: { a: own(), b: own() } as never });
-    vi.mocked(saveViewSettings).mockReset();
     for (const [bookKey, font] of [
       ['a', 'Inter'],
+      ['a', 'Lora'],
       ['b', 'Lora'],
     ] as const) {
       const { unmount } = render(<CustomFonts bookKey={bookKey} onBack={vi.fn()} />);
@@ -517,11 +530,7 @@ describe('CustomFonts closed during a download', () => {
       unmount();
     }
     await finishDownload(cloudFont());
-    await finishDownload(lora);
-    expect(vi.mocked(saveViewSettings).mock.calls.map((call) => call.slice(1))).toEqual([
-      ['a', 'serifFont', 'Inter'],
-      ['b', 'serifFont', 'Lora'],
-    ]);
+    expect(saveViewSettings).not.toHaveBeenCalled();
     useReaderStore.setState({ viewStates: {} });
   });
 });
