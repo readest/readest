@@ -62,7 +62,11 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
   }, [userId]);
 
   const changeKey = async (method: 'POST' | 'DELETE') => {
-    if (await appService?.ask(_('Apps that use the current key will lose access.'))) {
+    const question =
+      method === 'POST'
+        ? _('Replace the key? Apps that use the current key will lose access.')
+        : _('Delete the key? Apps that use the current key will lose access.');
+    if (await appService?.ask(question)) {
       await requestKey(method);
     }
   };
