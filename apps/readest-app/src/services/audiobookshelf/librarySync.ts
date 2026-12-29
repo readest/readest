@@ -479,8 +479,13 @@ export const syncAbsServer = async (appService: AppService, server: ABSServer): 
   }
   const newLibrary = Array.from(merged.values());
 
-  useLibraryStore.getState().setLibrary(newLibrary);
-  await appService.saveLibraryBooks(newLibrary);
+  // This runs every few minutes, and most passes find nothing new.
+  const changed = upserts.length > 0 || covers.size > 0 || tombstoneHashes.length > 0;
+  if (changed) useLibraryStore.getState().setLibrary(newLibrary);
+  if (changed || appService.retryLibrarySave) {
+    appService.retryLibrarySave = false;
+    await appService.saveLibraryBooks(newLibrary);
+  }
 
   useABSServerStore.getState().updateServer(server.id, { lastSyncedAt: now });
   await useABSServerStore.getState().saveABSServers(toEnvConfig(appService));
