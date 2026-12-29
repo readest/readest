@@ -90,33 +90,41 @@ export const getReadingAreaRect = (
 
 // Which way to turn so a focus point that has left the visible reading page
 // stays in view: past the trailing (right/bottom) edge turns to the next page,
-// past the leading (left/top) edge turns back. Returns null while the point is on
-// the page.
+// past the leading (left/top) edge turns back. `rtl` swaps left and right, as in
+// cornerAt. Returns null while the point is on the page.
 // Used by the keyboard selection-adjust path: a Shift+Arrow extension that pushes
 // the caret into the next, off-screen column turns the page immediately (no
 // dwell), unlike the corner-dwell used for drags.
 export const turnForFocusBeyondPage = (
   point: Point,
   area: DOMRect | null,
+  rtl = false,
 ): 'next' | 'prev' | null => {
   if (!area || area.width <= 0 || area.height <= 0) return null;
-  if (point.x > area.right || point.y > area.bottom) return 'next';
-  if (point.x < area.left || point.y < area.top) return 'prev';
+  if (point.x > area.right) return rtl ? 'prev' : 'next';
+  if (point.x < area.left) return rtl ? 'next' : 'prev';
+  if (point.y > area.bottom) return 'next';
+  if (point.y < area.top) return 'prev';
   return null;
 };
 
 // The page to turn to so a keyboard-extended selection's focus stays visible, or
 // null. Reads the focus caret of the first content with a live selection and maps
-// it through turnForFocusBeyondPage against the reading area.
+// it through turnForFocusBeyondPage against the page shown, or against `area` in a
+// fixed-layout book.
 export const keyboardTurnDirection = (
   contents: { doc: Document }[],
   area: DOMRect | null,
+  rtl = false,
 ): 'next' | 'prev' | null => {
   for (const { doc } of contents) {
     const sel = doc.defaultView?.getSelection?.();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) continue;
     const pos = focusCaretWindowPos(doc, sel);
-    return pos ? turnForFocusBeyondPage(pos, area) : null;
+    // A single column in a wide window leaves room on both sides, where the pages
+    // before and after are hidden (#10068): only the paginator's page is on screen.
+    const page = doc.defaultView?.frameElement?.closest('#container');
+    return pos ? turnForFocusBeyondPage(pos, page?.getBoundingClientRect() ?? area, rtl) : null;
   }
   return null;
 };
