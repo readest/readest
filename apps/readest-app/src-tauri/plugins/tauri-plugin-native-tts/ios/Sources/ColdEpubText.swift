@@ -619,7 +619,15 @@ private struct ZipArchive {
         stream.pointee.dst_size = size + 1
         stream.pointee.src_ptr = input.bindMemory(to: UInt8.self).baseAddress!
         stream.pointee.src_size = raw.count
-        return compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+        // One call can stop before the end: it hands over a very compressible
+        // stream 64 KB at a time. Stop too when a call adds nothing.
+        var status: compression_status
+        var left: Int
+        repeat {
+          left = stream.pointee.dst_size
+          status = compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+        } while status == COMPRESSION_STATUS_OK && stream.pointee.dst_size < left
+        return status
       }
     }
     guard status == COMPRESSION_STATUS_END, stream.pointee.dst_size == 1 else { return nil }

@@ -296,6 +296,11 @@ describe.skipIf(!hasSwiftc)('ColdEpubText.swift', () => {
     ]);
   });
 
+  it('reads a large chapter that compresses very well', () => {
+    const texts = sectionText(createEpub('word '.repeat(100_000))).map((s) => s.text);
+    expect(texts.slice(1).join(' ')).toBe('word '.repeat(100_000).trim());
+  });
+
   it('refuses an entry that decodes to more than it declares', () => {
     const epub = declareSize(createEpub(), 'OEBPS/one a.xhtml', (actual) => actual - 10);
     expect(readError(epub)).toMatch(/Corrupt zip entry/);
