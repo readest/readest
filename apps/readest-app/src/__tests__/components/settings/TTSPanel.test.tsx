@@ -17,6 +17,12 @@ const state = vi.hoisted(() => ({
   token: null as string | null,
   user: null as { id: string } | null,
   push: vi.fn(),
+  isDesktop: false,
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  Channel: class {},
+  invoke: async () => ({ supported: true, installed: false, size: 90_000_000 }),
 }));
 
 vi.mock('@/context/AuthContext', () => ({
@@ -38,7 +44,7 @@ vi.mock('@/utils/misc', async (importOriginal) => ({
 }));
 
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {} }),
+  useEnv: () => ({ envConfig: {}, appService: { isDesktopApp: state.isDesktop } }),
 }));
 
 vi.mock('@/store/readerStore', () => ({
@@ -186,11 +192,21 @@ describe('TTSPanel sign-in round trip from the voice library', () => {
     localStorage.clear();
     state.uiLocale = 'en-US';
     state.user = null;
+    state.isDesktop = false;
     state.push.mockReset();
     vi.mocked(playVoicePreview).mockClear();
   });
 
   afterEach(cleanup);
+
+  it('offers the on-device voices where voices are chosen, and only there', async () => {
+    state.isDesktop = true;
+    await openVoiceLibrary();
+    expect(await screen.findByText('On-Device Voices')).toBeTruthy();
+    fireEvent.click(screen.getByText('TTS'));
+    await expectPanel();
+    expect(screen.queryByText('On-Device Voices')).toBeNull();
+  });
 
   it('lists the voices of a custom service that changed while the panel is open (#9881)', async () => {
     render(<TTSPanel bookKey='' onRegisterReset={vi.fn()} />);
