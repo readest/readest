@@ -62,6 +62,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
   const [query, setQuery] = useState('');
 
   const isDesktop = isTauriAppPlatform() && !appService?.isMobile;
+  const isMobileApp = !!appService?.isMobileApp;
 
   // action handlers
   const toggleTheme = useCallback(() => {
@@ -137,6 +138,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
             showAbout,
             toggleTelemetry,
             isDesktop,
+            isMobileApp,
           })
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,6 +155,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
       showAbout,
       toggleTelemetry,
       isDesktop,
+      isMobileApp,
     ],
   );
 

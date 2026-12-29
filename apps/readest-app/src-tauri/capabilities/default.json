@@ -158,6 +158,14 @@
       "identifier": "opener:allow-open-url",
       "allow": [
         {
+          "url": "http://*",
+          "app": "inAppBrowser"
+        },
+        {
+          "url": "https://*",
+          "app": "inAppBrowser"
+        },
+        {
           "url": "alipays:*"
         },
         {

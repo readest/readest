@@ -283,6 +283,7 @@ export const DEFAULT_SYSTEM_SETTINGS: Partial<SystemSettings> = {
   updateChannel: 'stable',
   screenWakeLock: false,
   ttsScreenWakeLock: false,
+  openLinksInApp: false,
   autohideCursor: true,
   screenBrightness: -1, // -1~100, -1 for system default
   autoScreenBrightness: true,

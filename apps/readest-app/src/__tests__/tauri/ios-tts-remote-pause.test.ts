@@ -15,6 +15,10 @@ const SOURCE = resolve(
   'src-tauri/plugins/tauri-plugin-native-tts/ios/Sources/NativeTTSPlugin.swift',
 );
 
+// The skips iOS has an icon with a number for. Any other is drawn as a bare
+// arrow with − or +, and 0 greys the button out.
+const IOS_NUMBERED_SKIPS = [5, 10, 15, 30, 45, 60, 75, 90];
+
 const slice = (swift: string, from: string, to: string) => {
   const start = swift.indexOf(from);
   const end = swift.indexOf(to, start);
@@ -90,7 +94,6 @@ final class Plugin {
   var playoutPlayer: Player?
   var playoutCurrentIndex = -1, playoutRate: Float = 1
   var mediaSessionActive = false
-  var skipBackwardSec = 15.0, skipForwardSec = 15.0
   func activeCommandCenter() -> MPRemoteCommandCenter { center }
   func startKeepAlive() {}
   func setKeepAlivePlaying(_: Bool) {}
@@ -107,10 +110,12 @@ final class Plugin {
   ) { command.handler = handler }
   func start() { activateRemoteCommands() }
 
+  ${slice(swift, 'private static let defaultSkipSec', '// Audio-session interruption + route-change')}
   ${slice(swift, 'private var audioSessionObservers', '// Silent in-process keep-alive.')}
   ${slice(swift, 'private func claimAudioSession()', '// Single surface (see activeInfoCenter)')}
 }
 
+typealias NativeTTSPlugin = Plugin
 let plugin = Plugin()
 plugin.start()
 func interruption(_ info: [String: UInt]) {
@@ -123,6 +128,10 @@ for step in CommandLine.arguments.dropFirst() {
   case "toggle": _ = plugin.center.togglePlayPauseCommand.handler!(MPRemoteCommandEvent())
   case "interrupt": interruption(["type": 1])
   case "interruption-over": interruption(["type": 0, "option": 1])
+  case "skip-seconds":
+    for command in [plugin.center.skipBackwardCommand, plugin.center.skipForwardCommand] {
+      plugin.events.append("\\(command.preferredIntervals[0])")
+    }
   default: fatalError("unknown step \\(step)")
   }
 }
@@ -141,7 +150,7 @@ const run = (...steps: string[]) => {
   return result.stdout.trim().split(' ').filter(Boolean);
 };
 
-describe.skipIf(!hasSwiftc)('a pause right after Read Aloud claims the audio session', () => {
+describe.skipIf(!hasSwiftc)('iOS media controls as Read Aloud claims the audio session', () => {
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'tts-remote-pause-'));
     const main = join(dir, 'main.swift');
@@ -183,5 +192,15 @@ describe.skipIf(!hasSwiftc)('a pause right after Read Aloud claims the audio ses
     expect(run('interrupt', 'interruption-over', 'pause').slice(-1)).toEqual([
       'media-session-pause',
     ]);
+  });
+
+  // The buttons step a sentence until an audiobook sends its own seconds (#9369).
+  it('shows no number of seconds on the skip buttons', () => {
+    const seconds = run('skip-seconds').map(Number);
+    expect(seconds).toHaveLength(2);
+    for (const sec of seconds) {
+      expect(sec).toBeGreaterThan(0);
+      expect(IOS_NUMBERED_SKIPS).not.toContain(sec);
+    }
   });
 });

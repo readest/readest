@@ -1,7 +1,7 @@
 __license__ = 'AGPL v3'
 __copyright__ = '2026, Bilingify LLC'
 
-"""Background push worker: one QThread, sequential per-book processing."""
+"""Background push worker: one QThread, one book at a time, rows sent in batches."""
 
 import io
 import os
@@ -10,6 +10,7 @@ import tempfile
 import time
 import traceback
 from collections import namedtuple
+from itertools import chain
 
 from qt.core import QThread, pyqtSignal
 
@@ -83,6 +84,21 @@ CHECK_SUMMARY = {
 
 # Every push outcome except a failure leaves the book present in the cloud.
 PUSHED_MARK = PLAN_MARKS['skip']
+
+# Rows of finished books go out together, in a request every
+# PUSH_INTERVAL_SECONDS or for every PUSH_BATCH books, the number the server
+# handles at once. A book that takes longer to upload is saved right away.
+PUSH_BATCH = 100
+PUSH_INTERVAL_SECONDS = 3
+
+# Every remaining book would fail the same way, so these end the run.
+STOP_ERRORS = (QuotaExceededError, RateLimitedError, AuthRequiredError)
+
+# How the server answers a request with a row it can't store, or one that is too
+# large. Such a request is halved until only the book at fault fails.
+SPLIT_STATUSES = (413, 500)
+
+_PendingPush = namedtuple('_PendingPush', 'book_id status records uuid replaced_hash')
 
 _BookPlan = namedtuple(
     '_BookPlan',
@@ -258,6 +274,14 @@ class _CloudWorker(QThread):
         return parts or empty
 
 
+def _stop_message(err):
+    if isinstance(err, QuotaExceededError):
+        return _('Readest storage quota exceeded — push stopped.')
+    if isinstance(err, AuthRequiredError):
+        return _('Session expired — please log in again.')
+    return str(err)
+
+
 class PushWorker(_CloudWorker):
     def run(self):
         error = self._load_cloud_state()
@@ -265,41 +289,108 @@ class PushWorker(_CloudWorker):
             self.done.emit(False, error)
             return
 
-        counts = {}
-        for index, book_id in enumerate(self.book_ids):
-            if self.canceled:
-                self.done.emit(False, _('Canceled.'))
-                return
-            try:
-                status, detail = self._push_one(book_id)
-            except QuotaExceededError as err:
-                self.book_status.emit(book_id, 'failed', str(err))
-                self.done.emit(False, _('Readest storage quota exceeded — push stopped.'))
-                return
-            except RateLimitedError as err:
-                # Every remaining book would hit the same limit: stop here.
-                self.book_status.emit(book_id, 'failed', str(err))
-                self.done.emit(False, str(err))
-                return
-            except AuthRequiredError as err:
-                self.book_status.emit(book_id, 'failed', str(err))
-                self.done.emit(False, _('Session expired — please log in again.'))
-                return
-            except Exception as err:
-                traceback.print_exc()
-                status, detail = 'failed', str(err)
-            counts[status] = counts.get(status, 0) + 1
-            if status != 'failed':
-                # Whatever the outcome, the book is now in the cloud, so keep
-                # any marks a previous status check left from going stale.
-                self.marks[book_id] = PUSHED_MARK
-            self.book_status.emit(book_id, status, detail)
-            self.progress.emit(index + 1, len(self.book_ids))
+        self.counts = {}
+        self.pending = []  # _PendingPush of the books whose rows are not sent yet
+        self.pending_keys = set()
+        self.last_sent = time.monotonic()
+        stop = None
+        try:
+            for book_id in self.book_ids:
+                if self.canceled:
+                    stop = _('Canceled.')
+                    break
+                self._push_book(book_id)
+                if (
+                    len(self.pending) >= PUSH_BATCH
+                    or time.monotonic() - self.last_sent >= PUSH_INTERVAL_SECONDS
+                ):
+                    self._send_pending()
+        except STOP_ERRORS as err:
+            stop = _stop_message(err)
+        try:
+            # Their files are uploaded, so save these rows however the run ended.
+            self._send_pending()
+        except STOP_ERRORS as err:
+            stop = stop or _stop_message(err)
 
+        if stop:
+            self.done.emit(False, stop)
+            return
         self.done.emit(
-            'failed' not in counts,
-            self._summary(counts, PUSH_SUMMARY, PUSH_ORDER, _('Nothing to push.')),
+            'failed' not in self.counts,
+            self._summary(self.counts, PUSH_SUMMARY, PUSH_ORDER, _('Nothing to push.')),
         )
+
+    def _report(self, book_id, status, detail=''):
+        self.counts[status] = self.counts.get(status, 0) + 1
+        if status != 'failed':
+            # Whatever the outcome, the book is now in the cloud, so keep
+            # any marks a previous status check left from going stale.
+            self.marks[book_id] = PUSHED_MARK
+        self.book_status.emit(book_id, status, detail)
+        self.progress.emit(sum(self.counts.values()), len(self.book_ids))
+
+    def _push_book(self, book_id):
+        try:
+            ctx, reason = self._plan_for(book_id)
+            if ctx and not self.pending_keys.isdisjoint(self._keys(ctx)):
+                # Another calibre entry of a book whose row is waiting. Plan it
+                # on the saved row; the server also refuses a request that
+                # holds the same book twice.
+                self._send_pending()
+                ctx, reason = self._plan_for(book_id)
+            if ctx is None:
+                self._report(book_id, 'failed', reason)
+            elif ctx.plan['action'] == 'skip':
+                self._report(book_id, 'skipped')
+            else:
+                push = self._prepare(book_id, ctx)
+                self.pending.append(push)
+                self.pending_keys.update(self._keys(ctx), (r['hash'] for r in push.records))
+        except STOP_ERRORS as err:
+            self._report(book_id, 'failed', str(err))
+            raise
+        except Exception as err:
+            traceback.print_exc()
+            self._report(book_id, 'failed', str(err))
+
+    @staticmethod
+    def _keys(ctx):
+        """What another calibre entry of the same book would share with this one."""
+        row_hash = ctx.server_row and ctx.server_row['book_hash']
+        return {key for key in (ctx.source_hash, ctx.uuid, row_hash) if key}
+
+    def _send_pending(self):
+        pending, self.pending, self.pending_keys = self.pending, [], set()
+        if pending:
+            self._send(pending)
+            self.last_sent = time.monotonic()
+
+    def _send(self, pending):
+        """Pushes the rows of these books in one request, then reports each book."""
+        batches = [pending]
+        while batches:
+            batch = batches.pop(0)
+            try:
+                self.client.push_books([record for push in batch for record in push.records])
+            except STOP_ERRORS as err:
+                for push in chain(batch, *batches):
+                    self._report(push.book_id, 'failed', str(err))
+                raise
+            except Exception as err:
+                if getattr(err, 'status', None) in SPLIT_STATUSES and len(batch) > 1:
+                    middle = len(batch) // 2
+                    batches[:0] = [batch[:middle], batch[middle:]]
+                    continue
+                traceback.print_exc()
+                for push in batch:
+                    self._report(push.book_id, 'failed', str(err))
+                continue
+            for push in batch:
+                if push.replaced_hash:
+                    self._delete_cloud_files(push.replaced_hash)
+                self._remember(push.records[0], push.uuid)
+                self._report(push.book_id, push.status)
 
     def _upload(self, file_name, fileobj, size, book_hash):
         upload = self.client.get_upload_url(file_name, size, book_hash)
@@ -338,33 +429,26 @@ class PushWorker(_CloudWorker):
         if self.cloud_hashes is not None:
             self.cloud_hashes.add(record['hash'])
 
-    def _push_one(self, book_id):
-        ctx, reason = self._plan_for(book_id)
-        if ctx is None:
-            return 'failed', reason
-
-        mi, fmt, path = ctx.mi, ctx.fmt, ctx.path
+    def _prepare(self, book_id, ctx):
+        """Uploads what the plan asks for. Returns the rows left to push."""
+        wire, server_row, now_ms, plan = ctx.wire, ctx.server_row, ctx.now_ms, ctx.plan
         cover_bytes, cover_hash = ctx.cover_bytes, ctx.cover_hash
-        now_ms, wire, uuid, server_row = ctx.now_ms, ctx.wire, ctx.uuid, ctx.server_row
-        plan = ctx.plan
-
-        if plan['action'] == 'skip':
-            return 'skipped', ''
+        pushed_cover = plan['upload_cover'] and cover_bytes
 
         if plan['action'] in ('new', 'replace'):
-            blob_path = _embed_metadata_copy(path, mi, fmt)
+            blob_path = _embed_metadata_copy(ctx.path, ctx.mi, ctx.fmt)
             try:
                 blob_hash = partial_md5(blob_path)
                 wire['hash'] = wire['bookHash'] = blob_hash
                 size = os.path.getsize(blob_path)
                 with open(blob_path, 'rb') as f:
-                    self._upload(book_file_name(blob_hash, fmt), f, size, blob_hash)
+                    self._upload(book_file_name(blob_hash, ctx.fmt), f, size, blob_hash)
             finally:
                 try:
                     os.unlink(blob_path)
                 except OSError:
                     pass
-            if plan['upload_cover'] and cover_bytes:
+            if pushed_cover:
                 self._upload_cover(blob_hash, cover_bytes)
             records = [
                 merge_for_push(
@@ -372,31 +456,25 @@ class PushWorker(_CloudWorker):
                     server_row,
                     now_ms,
                     uploaded_at_ms=now_ms,
-                    cover_hash=cover_hash if plan['upload_cover'] and cover_bytes else None,
+                    cover_hash=cover_hash if pushed_cover else None,
                 )
             ]
             replaced_hash = None
             if server_row is not None and server_row['book_hash'] != blob_hash:
                 replaced_hash = server_row['book_hash']
                 records.append(tombstone_record(server_row, now_ms))
-            self.client.push_books(records)
-            if replaced_hash:
-                self._delete_cloud_files(replaced_hash)
-            self._remember(records[0], uuid)
-            return ('replaced' if plan['action'] == 'replace' else 'uploaded'), ''
+            status = 'replaced' if plan['action'] == 'replace' else 'uploaded'
+            return _PendingPush(book_id, status, records, ctx.uuid, replaced_hash)
 
         # action == 'update': the cloud file is current, only the row (and
         # possibly the cover) changed. Keep the row's hash namespace.
         wire['hash'] = wire['bookHash'] = server_row['book_hash']
-        pushed_cover = plan['upload_cover'] and cover_bytes
         if pushed_cover:
             self._upload_cover(server_row['book_hash'], cover_bytes)
         record = merge_for_push(
             wire, server_row, now_ms, cover_hash=cover_hash if pushed_cover else None
         )
-        self.client.push_books([record])
-        self._remember(record, uuid)
-        return 'updated', ''
+        return _PendingPush(book_id, 'updated', [record], ctx.uuid, None)
 
 
 class StatusWorker(_CloudWorker):
