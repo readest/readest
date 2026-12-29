@@ -31,7 +31,6 @@ import {
   SettingsSwitchRow,
 } from './primitives';
 import CustomTTSServices from './CustomTTSServices';
-import OnDeviceVoicesRow from './OnDeviceVoicesRow';
 import TTSVoicesPage from './TTSVoicesPage';
 import TTSHighlightStyleEditor, { TTSHighlightStyle } from './theme/TTSHighlightStyleEditor';
 
@@ -159,8 +158,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   };
 
   // Every engine's voices, for the Voices page and to name the default here.
-  // Loaded again when a custom service was added, edited or removed (#9881),
-  // and when the on-device voices were downloaded or deleted.
+  // Loaded again when a custom service was added, edited or removed (#9881).
   useEffect(() => {
     let current = true;
     loadVoiceLibrary({
@@ -171,7 +169,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
     return () => {
       current = false;
     };
-  }, [appService, hasPremium, customServices, hasOnDeviceVoices]);
+  }, [appService, hasPremium, customServices]);
 
   const refreshDefaultVoiceName = async () => {
     const chosen = TTSUtils.getDefaultVoice(voiceLang);
@@ -186,7 +184,7 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
   useEffect(() => {
     void refreshDefaultVoiceName();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voiceLibrary, voiceLang]);
+  }, [voiceLibrary, voiceLang, hasOnDeviceVoices]);
 
   // Custom TTS services are premium: everyone else is routed to the plans page
   // (or sign-in) instead of the sub-page.
@@ -275,7 +273,6 @@ const TTSPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset }
           onClick={() => setShowVoices(true)}
           data-setting-id='settings.tts.voices'
         />
-        <OnDeviceVoicesRow />
         <NavigationRow
           title={_('Custom TTS Services')}
           status={_('Use your own OpenAI-compatible speech service')}

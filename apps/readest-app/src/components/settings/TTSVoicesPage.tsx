@@ -10,10 +10,12 @@ import type { TTSVoice, TTSVoicesGroup } from '@/services/tts/types';
 import { MULTILINGUAL_LANG } from '@/services/tts/types';
 import { TTSUtils } from '@/services/tts/TTSUtils';
 import type { VoiceLibrary } from '@/services/tts/voiceLibrary';
+import { useOnDeviceVoicesStore } from '@/store/onDeviceVoicesStore';
 import { getPagePreviewText, getSampleText } from '@/services/tts/voicePreviewText';
 import { navigateToLogin, navigateToProfile } from '@/utils/nav';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { BoxedList, SettingsRow, SettingsSelect } from './primitives';
+import OnDeviceVoicesRow from './OnDeviceVoicesRow';
 import SubPageHeader from './SubPageHeader';
 
 interface TTSVoicesPageProps {
@@ -53,6 +55,7 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
   const router = useAppRouter();
   const { user } = useAuth();
   const [lang, setLang] = useState(initialLang);
+  const hasOnDeviceVoices = useOnDeviceVoicesStore((s) => !!s.status?.installed);
   const [groups, setGroups] = useState<TTSVoicesGroup[] | null>(null);
   const [section, setSection] = useState(initialSection);
   const [query, setQuery] = useState('');
@@ -65,7 +68,7 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
     return () => {
       current = false;
     };
-  }, [library, lang]);
+  }, [library, lang, hasOnDeviceVoices]);
 
   // The section picked while this language has it, else every engine.
   const activeSection = groups?.some((group) => sectionKey(group) === section) ? section : '';
@@ -160,6 +163,7 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
             />
           )}
         </SettingsRow>
+        <OnDeviceVoicesRow />
       </BoxedList>
       <div className='flex flex-col gap-4'>
         <div className='eink-bordered bg-base-100 focus-within:ring-base-content/15 eink:focus-within:ring-base-content flex h-9 w-full items-center rounded-lg focus-within:ring-2'>

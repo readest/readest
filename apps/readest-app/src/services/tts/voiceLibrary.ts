@@ -41,11 +41,10 @@ export const loadVoiceLibrary = async ({
     appService?.isAndroidApp || appService?.isIOSApp || appService?.isLinuxApp
       ? getNativeClient()
       : null;
-  const [edgeVoices, readestVoices, customVoices, neuttsVoices] = await Promise.all([
+  const [edgeVoices, readestVoices, customVoices] = await Promise.all([
     edge.getAllVoices(),
     readest.getAllVoices().catch(() => [] as TTSVoice[]),
     custom.getAllVoices().catch(() => [] as TTSVoice[]),
-    appService?.isDesktopApp ? neutts.getAllVoices().catch(() => [] as TTSVoice[]) : [],
     web.init(),
     native && !native.initialized ? native.init().catch(() => false) : null,
   ]);
@@ -54,20 +53,26 @@ export const loadVoiceLibrary = async ({
     ...(native?.initialized ? await native.getAllVoices() : []),
   ];
   const languages = new Set(
-    [...customVoices, ...neuttsVoices, ...readestVoices, ...edgeVoices, ...systemVoices]
+    [...customVoices, ...readestVoices, ...edgeVoices, ...systemVoices]
       .map((voice) => voice.lang.split('-')[0]!.toLowerCase())
       .filter((lang) => lang && lang !== MULTILINGUAL_LANG),
   );
   return {
     languages: [...languages],
-    getVoices: async (lang) =>
-      [
+    getVoices: async (lang) => {
+      // Asked each time: they can be downloaded or deleted meanwhile. Edge has
+      // voices for all of their languages.
+      const neuttsVoices = appService?.isDesktopApp
+        ? await neutts.getAllVoices().catch(() => [] as TTSVoice[])
+        : [];
+      return [
         ...group(custom, CUSTOM_TTS_PROVIDER_ID, customVoices, lang, false),
         ...group(neutts, NEUTTS_PROVIDER_ID, neuttsVoices, lang, false),
         ...group(readest, READEST_TTS_ENGINE, readestVoices, lang, false),
         ...group(edge, edge.id, edgeVoices, lang, false),
         ...(native?.initialized ? await native.getVoices(lang) : []),
         ...(await web.getVoices(lang)),
-      ].filter((voiceGroup) => voiceGroup.voices.length > 0),
+      ].filter((voiceGroup) => voiceGroup.voices.length > 0);
+    },
   };
 };
