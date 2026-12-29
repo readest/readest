@@ -41,23 +41,29 @@ const mount = async (attributes: Record<string, string>) => {
       linear: 'yes',
     })),
   });
+  const ended = scrollEnd();
   await renderer.goTo({ index: 4 });
+  await ended;
   await pause(400);
 };
+
+/** A busy computer draws few steps, far apart, so silence doesn't mean the end. */
+const scrollEnd = () =>
+  new Promise((resolve) => renderer.addEventListener('scrollend', resolve, { once: true }));
 
 /** How far the strip has gone at each step it takes, until it stands still. */
 const steps = async (axis: 'scrollTop' | 'scrollLeft', turn: () => unknown) => {
   const at = () => Math.round(renderer[axis]);
   const start = at();
   const seen: number[] = [];
-  let last = performance.now();
   const note = () => {
-    last = performance.now();
     if (at() - start !== (seen.at(-1) ?? 0)) seen.push(at() - start);
   };
   renderer.addEventListener('scroll', note);
+  const ended = scrollEnd();
   turn();
-  while (!seen.length || performance.now() - last < 300) await pause(30);
+  await ended;
+  await pause(100); // for a second scroll, if there is one
   renderer.removeEventListener('scroll', note);
   return seen;
 };
@@ -82,7 +88,7 @@ describe('turning a scrolled fixed-layout book on e-ink', () => {
     ['horizontal scrolling', 'scrollLeft', { 'scroll-direction': 'horizontal' }],
   ] as const)('goes in one step where other screens scroll smoothly, in %s', async (_name, axis, attributes) => {
     const smooth = await turns(axis, attributes);
-    for (const seen of smooth) expect(seen.length).toBeGreaterThan(5);
+    for (const seen of smooth) expect(seen.length).toBeGreaterThan(1);
 
     const eink = await turns(axis, { ...attributes, eink: '' });
     expect(eink).toEqual(smooth.map((seen) => [seen.at(-1)]));

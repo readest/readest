@@ -343,6 +343,91 @@ describe('BookOrbit bookshelf sync', () => {
     expect(tombstoneHashes).toEqual([]);
   });
 
+  // A file the server replaced or rewrote, for a book the reader has read here (#9996).
+  describe('when the file of a book on the shelf changes on the server', () => {
+    const source = 'bookorbit:ebook:42:101';
+    const copy = (overrides: Partial<Book> = {}, metadata: Partial<BookMetadata> = {}) =>
+      makeBook({
+        hash: 'old-hash',
+        downloadedAt: 200,
+        ...overrides,
+        metadata: makeMeta({
+          bookOrbitSource: source,
+          bookOrbitFileHash: 'old-hash',
+          bookOrbitSeen: { status: 'reading', progress: 35 },
+          series: 'Sample Series',
+          seriesIndex: 2,
+          subject: ['Fiction', 'favorite'],
+          ...metadata,
+        }),
+        tags: ['favorite'],
+        progress: [35, 100],
+        readingStatus: 'reading',
+      });
+    const list = (id: number, fileHash: string, format = 'epub') => [
+      makeCard({ files: [{ id, format, role: 'primary', fileHash }] }),
+    ];
+    const sync = (library: Book[], cards = list(101, 'new-hash')) =>
+      reconcileBookOrbitBooks({ cards, library, now: 500 });
+    const rows = (books: Book[]) =>
+      books.map((b) => [b.hash, b.metadata?.bookOrbitSource, b.metadata?.bookOrbitUpdate]);
+
+    it.each([
+      ['in place', 101],
+      ['by another file', 102],
+    ])('keeps its one entry and offers the update, replaced %s', (_, fileId) => {
+      const { upserts, tombstoneHashes } = sync([copy()], list(fileId, 'new-hash'));
+      expect(rows(upserts)).toEqual([['old-hash', `bookorbit:ebook:42:${fileId}`, true]]);
+      expect(tombstoneHashes).toEqual([]);
+      // Nothing was read or changed by the reader: it stays where it is on the shelf.
+      expect(upserts[0]).toMatchObject({ updatedAt: 100, downloadedAt: 200 });
+      expect(sync(upserts, list(fileId, 'new-hash')).upserts).toEqual([]);
+    });
+
+    it('offers it for a book whose changed file an earlier sync already saw', () => {
+      const { upserts } = sync([copy({}, { bookOrbitFileHash: 'new-hash' })]);
+      expect(rows(upserts)).toEqual([['old-hash', source, true]]);
+    });
+
+    it('withdraws it when the server has the old file again', () => {
+      const [outdated] = sync([copy()]).upserts;
+      const { upserts } = sync([outdated!], list(101, 'old-hash'));
+      expect(rows(upserts)).toEqual([['old-hash', source, undefined]]);
+    });
+
+    it('keeps what was read in a book whose download was removed', () => {
+      const { upserts, tombstoneHashes } = sync([copy({ downloadedAt: null })]);
+      expect(rows(upserts)).toEqual([['old-hash', source, true]]);
+      expect(tombstoneHashes).toEqual([]);
+    });
+
+    it('offers nothing when the server first has a hash for the same file', () => {
+      const listed = copy({ hash: md5(source) }, { bookOrbitFileHash: undefined });
+      const { upserts } = sync([listed]);
+      expect(rows(upserts)).toEqual([[md5(source), source, undefined]]);
+      const changed = sync(upserts, list(101, 'newer-hash')).upserts;
+      expect(rows(changed)).toEqual([[md5(source), source, true]]);
+      expect(sync(changed, list(101, 'newer-hash')).upserts).toEqual([]);
+    });
+
+    it('links the entry that already has the new file, imported by hand', () => {
+      const { upserts } = sync([copy(), makeBook({ hash: 'new-hash', downloadedAt: 300 })]);
+      expect(rows(upserts)).toEqual([
+        ['new-hash', source, undefined],
+        ['old-hash', undefined, undefined],
+      ]);
+    });
+
+    // The import turns a TXT into an EPUB, which has another hash than the server's file.
+    it('lists a new TXT on its own', () => {
+      const { upserts } = sync([copy({ format: 'TXT' })], list(102, 'new-hash', 'txt'));
+      expect(rows(upserts)).toEqual([
+        ['new-hash', 'bookorbit:ebook:42:102', undefined],
+        ['old-hash', undefined, undefined],
+      ]);
+    });
+  });
+
   it('brings a removed entry back under the hash of its replaced file', () => {
     const removed = makeBook({
       hash: 'old-file-hash',
@@ -1018,6 +1103,73 @@ describe('BookOrbit bookshelf sync against the store', () => {
     ).toEqual(['file-hash', 'known-hash']);
   });
 
+  // The listing has no hash, only the size, for a file the server rewrote (#9996).
+  describe('with a listed file whose size changed', () => {
+    const listed = (sizeBytes: number) => [
+      makeCard({ files: [{ id: 101, format: 'epub', role: 'primary', sizeBytes }] }),
+    ];
+    const entry = (overrides: Partial<Book> = {}, size?: number) =>
+      makeBook({
+        hash: 'old-hash',
+        metadata: makeMeta({
+          bookOrbitSource: 'bookorbit:ebook:42:101',
+          bookOrbitFileHash: 'old-hash',
+          bookOrbitSeen: { size },
+        }),
+        ...overrides,
+      });
+    const sync = async (sizeBytes: number, library?: Book[]) => {
+      if (library) useLibraryStore.setState({ library, libraryLoaded: true });
+      server.cards = listed(sizeBytes);
+      server.getFileHashes.mockClear();
+      await syncBookOrbitLibrary(makeAppService());
+      return useLibraryStore.getState().library.filter((b) => !b.deletedAt);
+    };
+
+    beforeEach(() => {
+      enableSync();
+      const { settings } = useSettingsStore.getState();
+      useSettingsStore.setState({
+        settings: {
+          ...settings,
+          bookorbit: { ...settings.bookorbit, userkey: '', apiKey: 'bok_key' },
+        },
+      });
+      server.hashes = new Map([[101, 'new-hash']]);
+    });
+
+    it('asks for its hash once and offers the update', async () => {
+      const [book] = await sync(2000, [entry({ downloadedAt: 50 }, 1000)]);
+      expect(server.getFileHashes.mock.calls).toEqual([[[42]]]);
+      expect(book).toMatchObject({ hash: 'old-hash', metadata: { bookOrbitUpdate: true } });
+      await sync(2000);
+      expect(server.getFileHashes).not.toHaveBeenCalled();
+    });
+
+    it('asks again while the server has no hash for it', async () => {
+      server.hashes = new Map();
+      await sync(2000, [entry({ downloadedAt: 50 }, 1000)]);
+      server.hashes = new Map([[101, 'new-hash']]);
+      const [book] = await sync(2000);
+      expect(server.getFileHashes).toHaveBeenCalledTimes(1);
+      expect(book!.metadata?.bookOrbitUpdate).toBe(true);
+    });
+
+    it('lists the new file for an entry without a copy', async () => {
+      const books = await sync(2000, [entry({}, 1000)]);
+      expect(books.map((b) => b.hash)).toEqual(['new-hash']);
+    });
+
+    // Listed by a version that didn't keep the size.
+    it('checks a downloaded book once when its size was never seen, and no others', async () => {
+      await sync(2000, [entry()]);
+      expect(server.getFileHashes).not.toHaveBeenCalled();
+      const [book] = await sync(2000, [entry({ downloadedAt: 50 })]);
+      expect(server.getFileHashes).toHaveBeenCalledTimes(1);
+      expect(book!.metadata?.bookOrbitUpdate).toBe(true);
+    });
+  });
+
   it('keeps each entry under its file hash on a pass that does not read the catalog', async () => {
     enableSync();
     const stub = makeBook({
@@ -1480,7 +1632,7 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
     }
   });
 
-  it('migrates a valid BookOrbit audiobook pairing onto the replacement entry when an EPUB is replaced', async () => {
+  it('migrates a valid BookOrbit audiobook pairing onto a copy of the new file when an EPUB is replaced', async () => {
     const settings = useSettingsStore.getState().settings ?? ({} as SystemSettings);
     useSettingsStore.setState({
       settings: {
@@ -1498,7 +1650,8 @@ describe('BookOrbit bookshelf download auto-pairing', () => {
         bookOrbitHasAudiobook: true,
       }),
     });
-    useLibraryStore.setState({ library: [oldBook], libraryLoaded: true });
+    const newCopy = makeBook({ hash: 'new-epub-hash', downloadedAt: 300 });
+    useLibraryStore.setState({ library: [oldBook, newCopy], libraryLoaded: true });
 
     server.cards = [
       makeCard({

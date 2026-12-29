@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FoliateView } from '@/types/view';
 import { useTranslation } from '@/hooks/useTranslation';
-import { openExternalUrl } from '@/utils/open';
+import { openReadingLink } from '@/utils/open';
 import ModalPortal from '@/components/ModalPortal';
 import Alert from '@/components/Alert';
 
@@ -34,7 +34,7 @@ const ExternalLinkConfirm: React.FC<{ view: FoliateView | null }> = ({ view }) =
         onCancel={() => setHref(null)}
         onConfirm={() => {
           setHref(null);
-          openExternalUrl(href);
+          openReadingLink(href);
         }}
       />
     </ModalPortal>

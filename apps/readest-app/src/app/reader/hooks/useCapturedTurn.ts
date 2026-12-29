@@ -673,8 +673,6 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
             invalidatePagePixels();
             controller.invalidatePreparedCapture();
           }
-          const appService = getInitializedAppService();
-          if (!appService?.isMobileApp && !appService?.isMacOSApp) return;
           const currentSettings = getViewSettings(bookKey);
           const style = currentSettings
             ? getCapturedTurnStyle(currentSettings, isFixedLayout())

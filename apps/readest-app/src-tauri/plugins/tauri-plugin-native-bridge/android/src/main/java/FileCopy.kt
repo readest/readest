@@ -9,9 +9,11 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.channels.FileChannel
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -57,21 +59,31 @@ private fun isOnDeviceStorage(source: AssetFileDescriptor) =
 private suspend fun copyInChunks(source: AssetFileDescriptor, dst: File) = coroutineScope {
     val input = FileInputStream(source.fileDescriptor).channel
     val size = source.length
-    FileOutputStream(dst).close()
+    fun transfer(output: FileChannel, start: Long, end: Long) {
+        var at = start
+        while (at < end) {
+            val copied = input.transferTo(at, end - at, output)
+            if (copied <= 0) throw IOException("The file ended early")
+            at += copied
+        }
+    }
+
+    FileOutputStream(dst).use { output ->
+        if (size <= CHUNK_BYTES) {
+            ensureActive()
+            transfer(output.channel, 0, size)
+            return@coroutineScope
+        }
+    }
     val next = AtomicLong()
     repeat(COPIES_AT_ONCE) {
         launch(Dispatchers.IO) {
             RandomAccessFile(dst, "rw").channel.use { output ->
                 while (isActive) {
-                    var at = next.getAndAdd(CHUNK_BYTES)
-                    val end = minOf(at + CHUNK_BYTES, size)
-                    if (at >= end) break
+                    val at = next.getAndAdd(CHUNK_BYTES)
+                    if (at >= size) break
                     output.position(at)
-                    while (at < end) {
-                        val copied = input.transferTo(at, end - at, output)
-                        if (copied <= 0) throw IOException("The file ended early")
-                        at += copied
-                    }
+                    transfer(output, at, minOf(at + CHUNK_BYTES, size))
                 }
             }
         }

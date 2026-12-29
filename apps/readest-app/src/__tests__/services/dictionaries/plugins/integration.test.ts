@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { BlobWriter, TextReader, Uint8ArrayReader, ZipWriter } from '@zip.js/zip.js';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { NodeDatabaseService } from '@/services/database/nodeDatabaseService';
@@ -18,7 +18,10 @@ import {
 import type { PluginWorkerLike } from '@/services/plugins/runtime';
 import type { BundledPluginDefinition } from '@/services/plugins/catalog';
 import type { BaseDir } from '@/types/system';
-import { computePluginDictionaryContentId } from '@/services/dictionaries/plugins/integrity';
+import {
+  computePluginDictionaryContentId,
+  sha256File,
+} from '@/services/dictionaries/plugins/integrity';
 import { YOMITAN_PORTABLE_APPLICATION_ID } from '@/plugins/yomitan/importer';
 
 class LoopbackWorker implements PluginWorkerLike {
@@ -150,12 +153,100 @@ const createPortableDictionary = async (path: string): Promise<File> => {
   return new File([await readFile(path)], basename(path), { type: 'application/vnd.sqlite3' });
 };
 
+/** A dictionary whose file a sync has downloaded, without an index on this device. */
+const createSyncedDictionary = async (root: string) => {
+  const resolve = (path: string, base: BaseDir): string =>
+    base === 'None' ? path : join(root, path);
+  const host = {
+    openFile: async (path: string, base: BaseDir): Promise<File> => {
+      const fullPath = resolve(path, base);
+      return new File([await readFile(fullPath)], basename(fullPath));
+    },
+    openDatabase: async (_schema: string, path: string, base: BaseDir) =>
+      NodeDatabaseService.open(resolve(path, base)),
+    installDatabase: async (path: string, base: BaseDir, source: File): Promise<void> => {
+      await writeFile(resolve(path, base), new Uint8Array(await source.arrayBuffer()));
+    },
+    deleteDatabase: async (path: string, base: BaseDir): Promise<void> => {
+      await rm(resolve(path, base), { force: true });
+      await rm(`${resolve(path, base)}-wal`, { force: true });
+    },
+  };
+  const source = await createDictionary();
+  const sha256 = await sha256File(source);
+  const bundleDir = 'remote-bundle';
+  const sourcePath = join(root, bundleDir, source.name);
+  await mkdir(join(root, bundleDir), { recursive: true });
+  await writeFile(sourcePath, new Uint8Array(await source.arrayBuffer()));
+  const dictionaryId = computePluginDictionaryContentId('readest.yomitan', 'yomitan', [
+    { name: source.name, byteSize: source.size, sha256 },
+  ]);
+  const dict = {
+    id: dictionaryId,
+    contentId: dictionaryId,
+    kind: 'plugin' as const,
+    name: 'Reader Japanese',
+    bundleDir,
+    files: { pluginSource: source.name },
+    plugin: {
+      recordVersion: 1 as const,
+      pluginId: 'readest.yomitan',
+      formatId: 'yomitan',
+      sourceFormatVersion: 3,
+      indexVersion: 2,
+      source: { filename: source.name, byteSize: source.size, sha256 },
+    },
+    addedAt: Date.now(),
+    unavailable: true,
+  };
+  const controlDb = await NodeDatabaseService.open(join(root, 'remote-control.sqlite3'));
+  const controlStore = new DictionaryPluginControlStore(controlDb, {
+    deleteDatabase: (path) => host.deleteDatabase(path, 'Dictionaries'),
+  });
+  await controlStore.initialize();
+  const plugin: BundledPluginDefinition = {
+    manifest: yomitanPluginManifest,
+    createWorker: () => new LoopbackWorker(),
+  };
+  const build = (buildId: string, options: { force?: boolean } = {}) =>
+    materializePluginDictionary(host, dict, {
+      plugin,
+      controlStore,
+      createBuildId: () => buildId,
+      isWorkerSupported: () => true,
+      ...options,
+    });
+  /** Starts a build that stops once it holds the lease, until `finish` is called. */
+  const startSlowBuild = async (buildId: string) => {
+    const { openDatabase } = host;
+    let finish!: () => void;
+    const held = new Promise<void>((done) => {
+      finish = done;
+    });
+    let holdsLease!: () => void;
+    const leased = new Promise<void>((done) => {
+      holdsLease = done;
+    });
+    host.openDatabase = async (...args) => {
+      host.openDatabase = openDatabase;
+      holdsLease();
+      await held;
+      return openDatabase(...args);
+    };
+    const building = build(buildId);
+    await leased;
+    return { building, finish };
+  };
+  return { host, dict, sourcePath, controlDb, controlStore, plugin, build, startSlowBuild };
+};
+
 describe('bundled dictionary plugin integration', () => {
   let root: string | undefined;
 
   afterEach(async () => {
     if (root) await rm(root, { recursive: true, force: true });
     root = undefined;
+    vi.unstubAllGlobals();
   });
 
   test('routes legacy-only files without opening the plugin control database', async () => {
@@ -173,6 +264,7 @@ describe('bundled dictionary plugin integration', () => {
   });
 
   test('invalidates a missing healthy derived index without retrying the stale pointer', async () => {
+    vi.stubGlobal('Worker', LoopbackWorker);
     const source = new File(['x'], 'dictionary.zip');
     const dict = {
       id: 'dict-1',
@@ -210,11 +302,14 @@ describe('bundled dictionary plugin integration', () => {
           : undefined,
       ),
       discardFailedGeneration,
+      waitForLease: vi.fn(async () => ({})),
+      releaseLease: vi.fn(async () => undefined),
     } as unknown as DictionaryPluginControlStore;
     const openDatabase = vi.fn().mockRejectedValue(new Error('derived database missing'));
     const host = {
       openFile: vi.fn().mockResolvedValue(source),
       openDatabase,
+      installDatabase: vi.fn(async () => undefined),
       deleteDatabase: vi.fn(async () => undefined),
     };
     const plugin: BundledPluginDefinition = {
@@ -224,7 +319,7 @@ describe('bundled dictionary plugin integration', () => {
     const provider = createPluginDictionaryProvider({ dict, host, plugin, controlStore });
 
     await expect(provider.init!()).rejects.toThrow('derived database missing');
-    await expect(provider.init!()).rejects.toThrow(/not materialized/i);
+    await expect(provider.init!()).rejects.toThrow(/SHA-256 mismatch/);
     expect(discardFailedGeneration).toHaveBeenCalledWith(dict.id, 'build-1', 'healthy');
     expect(openDatabase).toHaveBeenCalledOnce();
     provider.dispose?.();
@@ -265,6 +360,7 @@ describe('bundled dictionary plugin integration', () => {
     const host = {
       openFile: vi.fn().mockResolvedValue(source),
       openDatabase: vi.fn().mockRejectedValue(new Error('database is busy')),
+      installDatabase: vi.fn(async () => undefined),
       deleteDatabase: vi.fn(async () => undefined),
     };
     const plugin: BundledPluginDefinition = {
@@ -447,82 +543,77 @@ describe('bundled dictionary plugin integration', () => {
 
   test('verifies a synced source before rebuilding its device-local index', async () => {
     root = await mkdtemp(join(tmpdir(), 'readest-yomitan-sync-'));
-    const resolve = (path: string, base: BaseDir): string =>
-      base === 'None' ? path : join(root!, path);
-    const host = {
-      openFile: async (path: string, base: BaseDir): Promise<File> => {
-        const fullPath = resolve(path, base);
-        return new File([await readFile(fullPath)], basename(fullPath));
-      },
-      openDatabase: async (_schema: string, path: string, base: BaseDir) =>
-        NodeDatabaseService.open(resolve(path, base)),
-      installDatabase: async (path: string, base: BaseDir, source: File): Promise<void> => {
-        await writeFile(resolve(path, base), new Uint8Array(await source.arrayBuffer()));
-      },
-      deleteDatabase: async (path: string, base: BaseDir): Promise<void> => {
-        await rm(resolve(path, base), { force: true });
-        await rm(`${resolve(path, base)}-wal`, { force: true });
-      },
-    };
-    const source = await createDictionary();
-    const sourceBytes = new Uint8Array(await source.arrayBuffer());
-    const { sha256File } = await import('@/services/dictionaries/plugins/integrity');
-    const sha256 = await sha256File(source);
-    const bundleDir = 'remote-bundle';
-    await mkdir(join(root, bundleDir), { recursive: true });
-    await writeFile(join(root, bundleDir, source.name), sourceBytes);
-    const dictionaryId = computePluginDictionaryContentId('readest.yomitan', 'yomitan', [
-      { name: source.name, byteSize: source.size, sha256 },
-    ]);
-    const dict = {
-      id: dictionaryId,
-      contentId: dictionaryId,
-      kind: 'plugin' as const,
-      name: 'Reader Japanese',
-      bundleDir,
-      files: { pluginSource: source.name },
-      plugin: {
-        recordVersion: 1 as const,
-        pluginId: 'readest.yomitan',
-        formatId: 'yomitan',
-        sourceFormatVersion: 3,
-        indexVersion: 2,
-        source: { filename: source.name, byteSize: source.size, sha256 },
-      },
-      addedAt: Date.now(),
-      unavailable: true,
-    };
-    const controlDb = await NodeDatabaseService.open(join(root, 'remote-control.sqlite3'));
-    const controlStore = new DictionaryPluginControlStore(controlDb, {
-      createId: () => 'remote-owner',
-      deleteDatabase: (path) => host.deleteDatabase(path, 'Dictionaries'),
+    const { dict, sourcePath, controlDb, controlStore, build } = await createSyncedDictionary(root);
+
+    await expect(build('remote-build')).resolves.toMatchObject({
+      state: 'healthy',
+      buildId: 'remote-build',
     });
-    await controlStore.initialize();
-    const plugin: BundledPluginDefinition = {
-      manifest: yomitanPluginManifest,
-      createWorker: () => new LoopbackWorker(),
-    };
 
-    await expect(
-      materializePluginDictionary(host, dict, {
-        plugin,
-        controlStore,
-        createBuildId: () => 'remote-build',
-        isWorkerSupported: () => true,
-      }),
-    ).resolves.toMatchObject({ state: 'healthy', buildId: 'remote-build' });
-
-    await writeFile(join(root, bundleDir, source.name), new Uint8Array([1, 2, 3]));
-    await expect(
-      materializePluginDictionary(host, dict, {
-        plugin,
-        controlStore,
-        createBuildId: () => 'corrupt-build',
-        isWorkerSupported: () => true,
-        force: true,
-      }),
-    ).rejects.toThrow(/integrity|size|sha-256/i);
+    await writeFile(sourcePath, new Uint8Array([1, 2, 3]));
+    await expect(build('corrupt-build', { force: true })).rejects.toThrow(
+      /integrity|size|sha-256/i,
+    );
     expect(await controlStore.getGeneration(dict.id, 'corrupt-build')).toBeUndefined();
+    await controlDb.close();
+  });
+
+  test('waits for a running build of the same index instead of failing (#10007)', async () => {
+    root = await mkdtemp(join(tmpdir(), 'readest-yomitan-overlap-'));
+    const { dict, controlDb, controlStore, build, startSlowBuild } =
+      await createSyncedDictionary(root);
+
+    const { building, finish } = await startSlowBuild('first-build');
+    const second = build('second-build');
+    setTimeout(finish, 50);
+
+    const results = await Promise.allSettled([building, second]);
+    expect(results.map((r) => (r.status === 'fulfilled' ? r.value.buildId : r.reason))).toEqual([
+      'first-build',
+      'first-build',
+    ]);
+    expect(await controlStore.getGeneration(dict.id, 'second-build')).toBeUndefined();
+    await controlDb.close();
+  });
+
+  test('deletes a dictionary once its build ends, and builds it no more (#10007)', async () => {
+    root = await mkdtemp(join(tmpdir(), 'readest-yomitan-delete-'));
+    const { dict, sourcePath, controlDb, controlStore, build, startSlowBuild } =
+      await createSyncedDictionary(root);
+
+    const { building, finish } = await startSlowBuild('first-build');
+    await rm(dirname(sourcePath), { recursive: true });
+    const removing = controlStore.removeDictionary(dict.id);
+    const waiting = build('second-build');
+    setTimeout(finish, 50);
+
+    const [, removed, second] = await Promise.allSettled([building, removing, waiting]);
+    expect(removed).toMatchObject({ status: 'fulfilled' });
+    expect(second).toMatchObject({ status: 'rejected' });
+    expect(await controlStore.getActiveGeneration(dict.id)).toBeUndefined();
+    const files = await readdir(root);
+    expect(files.filter((name) => name.startsWith('dictionary-plugin-'))).toEqual([]);
+    await controlDb.close();
+  });
+
+  test('looks a word up once the index being built is ready (#10007)', async () => {
+    root = await mkdtemp(join(tmpdir(), 'readest-yomitan-lookup-'));
+    vi.stubGlobal('Worker', LoopbackWorker);
+    const { dict, host, plugin, controlDb, controlStore, startSlowBuild } =
+      await createSyncedDictionary(root);
+
+    const { building, finish } = await startSlowBuild('first-build');
+    const provider = createPluginDictionaryProvider({ dict, host, plugin, controlStore });
+    const container = document.createElement('div');
+    const lookup = provider.lookup('読みました', {
+      signal: new AbortController().signal,
+      container,
+    });
+    setTimeout(finish, 50);
+
+    await expect(lookup).resolves.toMatchObject({ ok: true, headword: '読む' });
+    await building;
+    provider.dispose?.();
     await controlDb.close();
   });
 

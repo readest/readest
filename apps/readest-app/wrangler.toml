@@ -120,14 +120,20 @@ binding = "STATS_COMPACT_AE"
 dataset = "stats_compact"
 
 # Sync API throttle (src/libs/syncThrottle.ts, docs/sync-throttle.md). Burst
-# tier: requests per minute per account across every /api/sync* route, set far
-# above any real client; the count is kept per Cloudflare location.
+# tier: requests per minute per account across every /api/sync* route, for all
+# its devices together; the count is kept per Cloudflare location.
 [[ratelimits]]
 name = "SYNC_RATE_LIMITER"
 namespace_id = "1001"
-simple = { limit = 600, period = 60 }
+simple = { limit = 120, period = 60 }
 
-# Throttle metrics: one point per refused request (blobs ['burst'|'budget'])
+# The same for AI apps (/api/mcp), counted apart from sync.
+[[ratelimits]]
+name = "MCP_RATE_LIMITER"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
+
+# Throttle metrics: one point per refused request (blobs ['burst'|'budget'|'mcp'])
 # and per account that passes its daily pull budget (blobs ['over_budget'],
 # doubles [total_kb]); indexes [user_id].
 [[analytics_engine_datasets]]
