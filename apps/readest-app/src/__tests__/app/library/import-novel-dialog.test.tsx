@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ImportNovelDialog from '@/app/library/components/ImportNovelDialog';
 import type { NovelToc } from '@/services/novel/chapterList';
 import type { NovelBook, NovelDownloadOptions } from '@/services/novel/novelImport';
+import type { NovelPrefix } from '@/services/novel/novelUpdate';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string, options?: Record<string, string | number>) => {
@@ -154,7 +155,7 @@ describe('ImportNovelDialog', () => {
     await goToPreview();
 
     const titleInput = screen.getByRole('textbox', { name: 'Book title' }) as HTMLInputElement;
-    expect(titleInput.value).toBe('My Novel Chapters 1 - 6');
+    expect(titleInput.value).toBe('My Novel');
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Chapter 1' }));
     expect(titleInput.value).toBe('My Novel Chapters 2 - 6');
@@ -237,7 +238,7 @@ describe('ImportNovelDialog', () => {
     const checkboxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
     expect(checkboxes.every((checkbox) => checkbox.checked)).toBe(true);
     const titleInput = screen.getByRole('textbox', { name: 'Book title' }) as HTMLInputElement;
-    expect(titleInput.value).toBe('My Novel Chapters 1 - 6');
+    expect(titleInput.value).toBe('My Novel');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Chapter 1' }));
     expect(titleInput.value).toBe('My Novel Chapters 2 - 6');
   });
@@ -248,7 +249,7 @@ describe('ImportNovelDialog', () => {
     fireEvent.click(screen.getByText('Import'));
     await waitFor(() => expect(onImport).toHaveBeenCalledWith(book.file));
     expect(downloadNovelMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'My Novel Chapters 1 - 6' }),
+      expect.objectContaining({ title: 'My Novel' }),
       'https://n.example.org/toc',
       expect.objectContaining({ identityKey: 'https://n.example.org/toc' }),
     );
@@ -281,6 +282,76 @@ describe('ImportNovelDialog', () => {
     fireEvent.click(screen.getByText('Import'));
     await screen.findByText('No chapters could be downloaded.');
     expect(onImport).not.toHaveBeenCalled();
+  });
+});
+
+describe('a novel that is already in the library', () => {
+  const saved = (count: number) => {
+    const copy = { title: 'My name for it', chapters: toc.chapters.slice(0, count), hash: 'old' };
+    const onClose = vi.fn();
+    const onImport = vi.fn(async (): Promise<boolean> => true);
+    const prefix = () => copy as unknown as NovelPrefix;
+    render(
+      <ImportNovelDialog
+        isOpen
+        onClose={onClose}
+        onImport={onImport}
+        readPrevious={async (_url, _chapters, use) => use(prefix(), copy.hash)}
+      />,
+    );
+    return { copy, onClose, onImport };
+  };
+  const fetchChapters = async (title: string) => {
+    fireEvent.change(screen.getByPlaceholderText('https://example.com/novel'), {
+      target: { value: 'https://n.example.org/toc' },
+    });
+    fireEvent.click(screen.getByText('Fetch Chapters'));
+    await screen.findByText(title);
+  };
+
+  it('offers only the new chapters and adds them to the saved book', async () => {
+    const { copy, onClose, onImport } = saved(4);
+    await fetchChapters('My name for it');
+    expect(screen.getByText('4 of 6 chapters saved')).toBeTruthy();
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      '5Chapter 5',
+      '6Chapter 6',
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Chapters (2)' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(downloadNovelMock).toHaveBeenCalledWith(
+      toc,
+      'https://n.example.org/toc',
+      expect.objectContaining({ previous: copy }),
+    );
+    expect(onImport).toHaveBeenCalledWith(
+      book.file,
+      expect.objectContaining({ hash: 'old', count: 4 }),
+    );
+  });
+
+  it('adds nothing when the saved book has changed or cannot be replaced', async () => {
+    const { copy, onClose, onImport } = saved(4);
+    await fetchChapters('My name for it');
+    onImport.mockResolvedValue(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Chapters (2)' }));
+    await screen.findByText('Could not import the book.');
+
+    downloadNovelMock.mockClear();
+    copy.hash = 'new';
+    fireEvent.click(screen.getByRole('button', { name: 'Add Chapters (2)' }));
+    await screen.findByText('The book has changed. Fetch the chapters again.');
+    expect(downloadNovelMock).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('says when there are no new chapters', async () => {
+    saved(6);
+    await fetchChapters('My Novel');
+    expect(screen.getByText('No new chapters')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'New Chapters' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Import' })).toBeTruthy();
   });
 });
 

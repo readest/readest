@@ -244,6 +244,11 @@ export async function ingestFile(
     }
   }
 
+  if (!opts.transient && isLoggedIn) queueBookUpload(book, settings, opts.forceUpload);
+  return book;
+}
+
+export function queueBookUpload(book: Book, settings: SystemSettings, forceUpload = false) {
   // Sent books force the upload so they reach the user's other devices even
   // when book sync is off; normal library imports honor the Manage Sync
   // "book" toggle, which defaults on — upload unless the user turns it off.
@@ -260,14 +265,10 @@ export async function ingestFile(
   // (including Sent books, which reach other devices via each enabled backend
   // whose syncBooks toggle is on).
   if (
-    !opts.transient &&
-    isLoggedIn &&
     !book.uploadedAt &&
-    (opts.forceUpload || settings.syncCategories?.book !== false) &&
+    (forceUpload || settings.syncCategories?.book !== false) &&
     isReadestCloudStorageActive(settings)
   ) {
     transferManager.queueUpload(book);
   }
-
-  return book;
 }
