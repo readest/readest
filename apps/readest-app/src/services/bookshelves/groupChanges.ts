@@ -3,6 +3,7 @@ import type { BookshelfDefinition, BookshelfState } from '@/types/bookshelf';
 import type { EnvConfigType } from '@/services/environment';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { recordGroupRename } from '@/services/watchedFolderGroups';
 import { pickFresherGroup } from '@/utils/book';
 import { saveBookshelfDraft } from './persistence';
 import { readBookshelves } from './state';
@@ -20,6 +21,8 @@ interface GroupChange {
   before: OrderSnapshot[];
   after: OrderSnapshot[];
   books: Membership[];
+  /** The group this renames, if any, for the watched folders filling it. */
+  renamed?: { from: string; to: string };
   rollback: boolean;
 }
 export class BookshelfGroupRecoveryError extends Error {
@@ -259,6 +262,8 @@ export const recoverBookshelfGroupChanges = (env: EnvConfigType, books: Book[]) 
             library,
           );
         localStorage.removeItem(key);
+        if (!change.rollback && change.renamed)
+          await recordGroupRename(env, change.renamed.from, change.renamed.to);
       }
     } catch (error) {
       // Earlier writes must remain visible even if a later move needs retry.
@@ -274,6 +279,7 @@ export const saveBookshelfGroupChanges = (
   base: BookshelfDefinition[],
   draft: BookshelfDefinition[],
   changed: Book[],
+  renamed?: GroupChange['renamed'],
 ) =>
   serialize(async () => {
     // Settings can take time to save. Merge only membership into the live books,
@@ -307,6 +313,7 @@ export const saveBookshelfGroupChanges = (
         groupName,
         groupUpdatedAt,
       })),
+      renamed,
       rollback: false,
     };
     localStorage.setItem(key, JSON.stringify(change));
@@ -342,5 +349,6 @@ export const saveBookshelfGroupChanges = (
           { skipSave: true },
         );
       if (committed) localStorage.removeItem(key);
+      if (committed && renamed) await recordGroupRename(env, renamed.from, renamed.to);
     }
   });
