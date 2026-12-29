@@ -56,11 +56,12 @@ const makeCard = (overrides: Partial<BookOrbitBookCard> = {}): BookOrbitBookCard
 
 const hash = md5('bookorbit://7');
 const app = {
-  exists: async () => false,
+  exists: vi.fn(async () => false),
   createDir: async () => {},
-  writeFile: async () => {},
+  writeFile: vi.fn(async () => {}),
   generateCoverImageUrl: async () => 'blob:cover',
   loadLibraryBooks: async () => [],
+  loadBookConfig: async () => ({}),
   saveLibraryBooks: vi.fn(async () => {}),
   saveSettings: async () => {},
 } as unknown as AppService;
@@ -212,9 +213,46 @@ describe.each([
     expect(covered.coverImageUrl).toBe('blob:cover');
     expect(app.saveLibraryBooks).toHaveBeenLastCalledWith([covered]);
 
-    // Once there, it is left alone, also when the reader removed it.
     expect(await sync(card)).toBe(covered);
     expect(server.fetchCover).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not fetched again after the reader removed it', async () => {
+    await sync(card);
+    // As Book Details does; the file is gone, which is what `exists` says here.
+    change({ coverImageUrl: '_blank' });
+    expect((await sync(card)).coverImageUrl).toBe('_blank');
+    expect(server.fetchCover).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives way to one the reader chose while it was fetched', async () => {
+    server.fetchCover.mockImplementationOnce(failing);
+    await sync(card);
+    server.fetchCover.mockImplementationOnce(async () => {
+      change({ coverHash: 'mine', coverImageUrl: 'blob:mine' });
+      vi.mocked(app.exists).mockResolvedValueOnce(true);
+      return new Response(new Uint8Array([1]));
+    });
+    expect(await sync(card)).toMatchObject({ coverHash: 'mine', coverImageUrl: 'blob:mine' });
+    expect(app.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('gives way to one the reader chose while the next one was fetched', async () => {
+    server.cards = [makeCard(card)];
+    await syncBookOrbitLibrary(app);
+    const first = shelf()[0]!;
+    change({ coverHash: undefined, coverDownloadedAt: undefined });
+    server.cards.push(makeCard({ id: 8, title: 'Another Audiobook', hasCover: true }));
+    server.fetchCover.mockImplementation(async (bookId) => {
+      if (bookId === 8) change({ coverHash: 'mine', coverImageUrl: 'blob:mine' });
+      return new Response(new Uint8Array([1]));
+    });
+    await syncBookOrbitLibrary(app);
+    expect(server.fetchCover.mock.calls).toEqual([[7], [7], [8]]);
+    expect(shelf().find((book) => book.hash === first.hash)).toMatchObject({
+      coverHash: 'mine',
+      coverImageUrl: 'blob:mine',
+    });
   });
 
   it('is asked for once per sync, also when the listing changed', async () => {
@@ -244,4 +282,12 @@ describe.each([
     await sync(card);
     expect(server.fetchCover).toHaveBeenCalledTimes(1);
   });
+});
+
+it('asks once for the cover of an ebook whose file was replaced in BookOrbit', async () => {
+  server.fetchCover.mockImplementationOnce(async () => new Response(null, { status: 503 }));
+  await sync({ files: [ebook], hasCover: true });
+  await sync({ files: [{ ...ebook, id: 102, fileHash: 'new-hash' }], hasCover: true });
+  expect(shelf().map((book) => book.hash)).toEqual(['new-hash']);
+  expect(server.fetchCover).toHaveBeenCalledTimes(2);
 });
