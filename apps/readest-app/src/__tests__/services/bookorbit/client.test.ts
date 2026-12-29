@@ -56,6 +56,42 @@ const authHeader = (call: unknown[]): string | undefined =>
   (call[1] as { headers?: Record<string, string> })?.headers?.['Authorization'];
 
 describe('BookOrbitClient', () => {
+  it('sets the reading status of a book', async () => {
+    fetchMock.mockResolvedValueOnce(json({ status: 'unread' }));
+    const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+
+    expect(await client.setReadStatus(9, 'unread')).toEqual({ status: 'unread' });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect([init.method, url]).toEqual(['PATCH', 'http://localhost:13380/api/v1/books/9/status']);
+    expect(JSON.parse(init.body as string)).toEqual({ status: 'unread' });
+  });
+
+  it('reads the file hashes of the books it is asked for', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      const id = Number(url.split('/').pop());
+      return json({ id, files: [{ id: id * 10, fileHash: `hash-${id}` }, { id: id * 10 + 1 }] });
+    });
+    const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+
+    expect(await client.getFileHashes([4, 5])).toEqual(
+      new Map([
+        [40, 'hash-4'],
+        [50, 'hash-5'],
+      ]),
+    );
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      'http://localhost:13380/api/v1/books/4',
+      'http://localhost:13380/api/v1/books/5',
+    ]);
+  });
+
+  // An entry made without its hash would not match the reader's own copy of the file.
+  it('fails when a book cannot be read', async () => {
+    fetchMock.mockResolvedValue(json({}, 500));
+    const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });
+    await expect(client.getFileHashes([4])).rejects.toThrow('500');
+  });
+
   it('fetches a manifest with the stored token', async () => {
     fetchMock.mockResolvedValueOnce(json(manifest));
     const client = new BookOrbitClient(server, { onTokensUpdated: vi.fn() });

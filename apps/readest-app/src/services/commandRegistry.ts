@@ -634,6 +634,12 @@ const controlPanelItems = [
     section: 'Device',
   },
   {
+    id: 'settings.control.ttsScreenWakeLock',
+    labelKey: _('Keep Screen Awake During Read Aloud'),
+    keywords: ['screen', 'wake', 'lock', 'awake', 'sleep', 'display', 'tts', 'read', 'aloud'],
+    section: 'Device',
+  },
+  {
     id: 'settings.control.autohideCursor',
     labelKey: _('Auto-hide Cursor'),
     keywords: ['cursor', 'mouse', 'pointer', 'hide', 'autohide', 'idle'],

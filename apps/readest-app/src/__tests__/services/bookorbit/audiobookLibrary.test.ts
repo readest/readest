@@ -9,7 +9,7 @@ import {
 } from '@/services/bookorbit/librarySync';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { md5 } from '@/utils/md5';
+import { md5, partialMD5 } from '@/utils/md5';
 
 const server = vi.hoisted(() => ({
   cards: [] as BookOrbitBookCard[],
@@ -59,7 +59,6 @@ const app = {
   exists: async () => false,
   createDir: async () => {},
   writeFile: async () => {},
-  computeCoverHash: async () => 'cover-hash',
   generateCoverImageUrl: async () => 'blob:cover',
   loadLibraryBooks: async () => [],
   saveLibraryBooks: vi.fn(async () => {}),
@@ -96,7 +95,7 @@ describe('BookOrbit audiobooks on the bookshelf', () => {
       author: 'Alice Author',
       tags: ['favorite'],
       duration: 3600,
-      coverHash: 'cover-hash',
+      coverHash: await partialMD5(new File([new Uint8Array([1])], 'cover.png')),
       metadata: { series: 'Sample Series', seriesIndex: 2 },
     });
     expect(server.fetchCover.mock.calls).toEqual([[7]]);

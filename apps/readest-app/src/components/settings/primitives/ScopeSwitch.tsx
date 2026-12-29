@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import React from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { ThemeScope } from '@/styles/themes';
+import { getRadioTabIndex, handleRadioGroupKeyDown } from '@/utils/radioGroup';
 
 interface ScopeSwitchProps {
   /** Names the pair for screen readers, e.g. 'Background Image' or 'Theme'. */
@@ -25,6 +26,7 @@ const ScopeSwitch: React.FC<ScopeSwitchProps> = ({ label, scope, onScopeChange }
     <div
       role='radiogroup'
       aria-label={label}
+      onKeyDownCapture={handleRadioGroupKeyDown}
       className='bg-base-200 eink-bordered inline-flex items-center rounded-full p-0.5'
     >
       {(
@@ -40,6 +42,7 @@ const ScopeSwitch: React.FC<ScopeSwitchProps> = ({ label, scope, onScopeChange }
             type='button'
             role='radio'
             aria-checked={active}
+            tabIndex={getRadioTabIndex(active)}
             onClick={() => onScopeChange(segScope)}
             className={clsx(
               // em-based like SectionTitle, not rem-based text-sm — the

@@ -102,6 +102,7 @@ export const customTranslatorAdapter: ReplicaAdapter<CustomTranslator> = {
   },
 
   encryptedFields: ['apiKey', 'customHeaders'] as const,
+  secretsAddress: 'baseUrl',
 };
 
 export const translationPromptAdapter: ReplicaAdapter<TranslationPrompt> = {

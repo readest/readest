@@ -10,6 +10,7 @@ import {
   CUSTOM_TRANSLATOR_KIND,
   TRANSLATION_PROMPT_KIND,
 } from '@/services/sync/adapters/customTranslator';
+import { secretsOriginOf } from '@/services/sync/secretsAddress';
 import {
   DEFAULT_PROMPT_ID,
   DEFAULT_TRANSLATION_PROMPT,
@@ -103,6 +104,7 @@ export const useCustomTranslatorStore = create<CustomTranslatorState>((set, get)
       id,
       translator.reincarnation,
       clearedHeaderFields(old, translator),
+      old,
     );
   },
 
@@ -141,13 +143,14 @@ export const useCustomTranslatorStore = create<CustomTranslatorState>((set, get)
   applyRemoteTranslator: (remote) => {
     const old = get().translators.find((t) => t.id === remote.id);
     // A row pushed while the publisher's CryptoSession was locked carries no
-    // apiKey or headers; keep the local ones instead of wiping them. Headers can
-    // be secrets, so not for another address.
+    // apiKey or headers; keep the local ones instead of wiping them, unless the
+    // address is now another server's.
+    const kept =
+      old && secretsOriginOf(old.baseUrl) === secretsOriginOf(remote.baseUrl) ? old : undefined;
     const translator: CustomTranslator = {
       ...remote,
-      apiKey: remote.apiKey ?? old?.apiKey,
-      customHeaders:
-        remote.customHeaders ?? (old?.baseUrl === remote.baseUrl ? old?.customHeaders : undefined),
+      apiKey: remote.apiKey ?? kept?.apiKey,
+      customHeaders: remote.customHeaders ?? kept?.customHeaders,
       lastSeenCipher: remote.lastSeenCipher ?? old?.lastSeenCipher,
       deletedAt: undefined,
     };

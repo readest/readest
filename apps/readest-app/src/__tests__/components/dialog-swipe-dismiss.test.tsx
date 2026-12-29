@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { createPortal } from 'react-dom';
 import { act, cleanup, render, screen } from '@testing-library/react';
 
 vi.mock('@/hooks/useTranslation', () => ({
@@ -86,6 +87,26 @@ describe('Dialog swipe-to-dismiss', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(impactFeedback).toHaveBeenCalledExactlyOnceWith('light');
+  });
+
+  it('leaves the sheet alone when the swipe starts on a layer opened from it', () => {
+    const onClose = vi.fn();
+    const onCloseLayer = vi.fn();
+    render(
+      <Dialog isOpen title='Reading Statistics' onClose={onClose}>
+        {createPortal(
+          <Dialog isOpen title='Share Reading Card' onClose={onCloseLayer}>
+            <p data-testid='card'>card</p>
+          </Dialog>,
+          document.body,
+        )}
+      </Dialog>,
+    );
+
+    swipeDown(screen.getByTestId('card'));
+
+    expect(onCloseLayer).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('still dismisses on a downward swipe from the drag handle', () => {

@@ -11,6 +11,7 @@ import { TTSUtils } from '@/services/tts/TTSUtils';
 import { canPreviewEngine } from '@/services/tts/voicePreview';
 import { getLanguageName } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
+import { getRadioTabIndex, handleRadioGroupKeyDown } from '@/utils/radioGroup';
 
 type GenderFilter = 'all' | 'female' | 'male';
 
@@ -233,6 +234,7 @@ const VoiceList: React.FC<VoiceListProps> = ({
         <div
           role='radiogroup'
           aria-label={_('Gender')}
+          onKeyDownCapture={handleRadioGroupKeyDown}
           className='bg-base-200 eink-bordered inline-flex items-center self-start rounded-full p-0.5'
         >
           {(['all', 'female', 'male'] as const).map((value) => (
@@ -241,6 +243,7 @@ const VoiceList: React.FC<VoiceListProps> = ({
               type='button'
               role='radio'
               aria-checked={effectiveGender === value}
+              tabIndex={getRadioTabIndex(effectiveGender === value)}
               onClick={() => setGender(value)}
               className={clsx(
                 'flex h-9 items-center justify-center rounded-full px-4 text-[0.85em] font-medium transition-colors',
