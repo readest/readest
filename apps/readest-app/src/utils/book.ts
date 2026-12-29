@@ -85,7 +85,7 @@ export const getLocalBookFilename = (book: Book) => {
 export const getCoverFilename = (book: Pick<Book, 'hash'>) => {
   return `${book.hash}/cover.png`;
 };
-export const getConfigFilename = (book: Book) => {
+export const getConfigFilename = (book: Pick<Book, 'hash'>) => {
   return `${book.hash}/config.json`;
 };
 export const getBookNavFilename = (book: Book) => {
