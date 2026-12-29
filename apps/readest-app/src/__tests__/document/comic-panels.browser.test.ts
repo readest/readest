@@ -147,6 +147,38 @@ describe('finding the panels of a page', () => {
       [760, 780],
     ],
   ];
+  const banner = box(40, 40, 760, 330);
+  const leftStack = [box(40, 350, 390, 552), box(40, 568, 390, 832), box(40, 848, 390, 1160)];
+  const rightStack = [box(410, 350, 760, 782), box(410, 798, 760, 1160)];
+  // Under a slanted gutter, the white between two figures is no gutter.
+  const wide: Point[] = [
+    [40, 40],
+    [40, 540],
+    [760, 630],
+    [760, 40],
+  ];
+  const figures = (ctx: Context) => {
+    ctx.fillStyle = 'white';
+    ctx.fillRect(30, 30, 740, 510);
+    ctx.beginPath();
+    for (const [x, y] of [
+      [30, 530],
+      [30, 545],
+      [770, 638],
+      [770, 530],
+    ] as Point[])
+      ctx.lineTo(x, y);
+    ctx.fill();
+    ctx.fillStyle = '#333';
+    for (const [left, right] of [
+      [40, 375],
+      [425, 760],
+    ] as Point[]) {
+      ctx.beginPath();
+      for (const [x, y] of box(left, 40, right, 540)) ctx.lineTo(x, y > 40 ? y + (x - 40) / 8 : y);
+      ctx.fill();
+    }
+  };
   const balloonAndFigure = (ctx: Context) => {
     ctx.fillStyle = 'black';
     ctx.fillRect(550, 500, 80, 200);
@@ -163,6 +195,146 @@ describe('finding the panels of a page', () => {
       'a yellowed scan, darker toward the spine',
       'ltr',
       { panels: grid(3, 4), paper: ['#e8d3ac', '#b0966f', '#a68c66'] },
+    ],
+    [
+      'staggered columns, right to left',
+      'rtl',
+      {
+        panels: [
+          box(458, 40, 760, 852),
+          box(458, 868, 760, 1160),
+          box(40, 40, 410, 240),
+          box(40, 258, 410, 480),
+          box(40, 508, 410, 800),
+          box(40, 816, 410, 950),
+          box(40, 966, 410, 1160),
+        ],
+      },
+    ],
+    [
+      'staggered columns under a panel across the page, right to left',
+      'rtl',
+      { panels: [banner, ...rightStack, ...leftStack] },
+    ],
+    [
+      'staggered columns under a panel across the page, left to right',
+      'ltr',
+      { panels: [banner, ...leftStack, ...rightStack] },
+    ],
+    [
+      'a slanted row across two columns',
+      'rtl',
+      {
+        panels: [
+          [
+            [410, 40],
+            [410, 693],
+            [760, 742],
+            [760, 40],
+          ],
+          box(40, 40, 390, 330),
+          [
+            [40, 350],
+            [40, 640],
+            [390, 690],
+            [390, 350],
+          ],
+          [
+            [410, 713],
+            [410, 1160],
+            [760, 1160],
+            [760, 762],
+          ],
+          [
+            [40, 660],
+            [40, 1160],
+            [390, 1160],
+            [390, 710],
+          ],
+        ],
+      },
+    ],
+    [
+      'staggered columns with a sloping line through their gutters, under a panel',
+      'rtl',
+      {
+        panels: [
+          box(40, 40, 760, 280),
+          box(545, 311, 760, 947),
+          box(545, 978, 760, 1160),
+          box(40, 311, 527, 571),
+          box(40, 602, 527, 791),
+          box(40, 822, 527, 1160),
+        ],
+      },
+    ],
+    [
+      'three staggered columns',
+      'rtl',
+      {
+        panels: [
+          box(530, 40, 760, 588),
+          box(530, 612, 760, 1160),
+          box(290, 40, 510, 640),
+          box(290, 664, 510, 1160),
+          box(40, 40, 270, 588),
+          box(40, 612, 270, 1160),
+        ],
+      },
+    ],
+    [
+      'a wide drawing without a border over two panels',
+      'rtl',
+      {
+        panels: [
+          wide,
+          [
+            [410, 606],
+            [410, 1160],
+            [760, 1160],
+            [760, 650],
+          ],
+          [
+            [40, 560],
+            [40, 1160],
+            [390, 1160],
+            [390, 604],
+          ],
+        ],
+        draw: figures,
+      },
+    ],
+    [
+      'a row that bends between its panels',
+      'rtl',
+      {
+        panels: [
+          [
+            [232, 40],
+            [300, 594],
+            [760, 676],
+            [760, 40],
+          ],
+          [
+            [40, 40],
+            [40, 638],
+            [284, 594],
+            [216, 40],
+          ],
+          [
+            [302, 610],
+            [368, 1160],
+            [760, 1160],
+            [760, 692],
+          ],
+          [
+            [40, 654],
+            [40, 1160],
+            [352, 1160],
+            [286, 610],
+          ],
+        ],
+      },
     ],
     ['slanted gutters, right to left', 'rtl', { panels: slanted }],
     ['a balloon and a figure across a gutter', 'ltr', { panels: twoRows, draw: balloonAndFigure }],

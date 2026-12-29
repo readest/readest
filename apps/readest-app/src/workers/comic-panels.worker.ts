@@ -87,29 +87,35 @@ const readTones = ({ data, width: w, height: h }: ImageData) => {
 };
 
 /** Rows from the top down, then the columns of each in the reading direction, and so on. */
-const inOrder = (panels: Panel[], rtl: boolean): Panel[] | undefined => {
-  if (panels.length < 2) return panels;
+const inOrder = (regions: Region[], rtl: boolean, slack: number): Region[] | undefined => {
+  if (regions.length < 2) return regions;
   for (const rows of [true, false]) {
-    // The middle of an edge: two panels along a slanted gutter overlap as boxes.
-    const edgeOf = (p: Panel, a: number, b: number) =>
-      rows
-        ? p.top + ((p.corners[a]![1] + p.corners[b]![1]) / 2) * p.height
-        : p.left + ((p.corners[a]![0] + p.corners[b]![0]) / 2) * p.width;
-    const start = (p: Panel) => (rows ? edgeOf(p, 0, 3) : edgeOf(p, 0, 1));
-    const end = (p: Panel) => (rows ? edgeOf(p, 1, 2) : edgeOf(p, 2, 3));
-    const sorted = [...panels].sort((a, b) => start(a) + end(a) - start(b) - end(b));
-    const groups: Panel[][] = [[]];
-    sorted.forEach((panel, i) => {
-      groups.at(-1)!.push(panel);
+    const [low, high, from, to] = rows ? ([0, 1, 2, 3] as const) : ([2, 3, 0, 1] as const);
+    const center = (r: Region) => {
+      const middle = (r[from].at + r[to].at) / 2;
+      return on(r[low], middle) + on(r[high], middle);
+    };
+    // Lines are compared where two regions are nearest: a gutter that slants or
+    // bends meets itself there, those of staggered panels don't.
+    const isPast = (a: Region, b: Region) => {
+      const start = Math.max(...[a, b].map((r) => on(r[from], a[high].at)));
+      const end = Math.min(...[a, b].map((r) => on(r[to], a[high].at)));
+      const nearest = (start + end) / 2;
+      return on(a[high], nearest) <= on(b[low], nearest) + slack;
+    };
+    const sorted = [...regions].sort((a, b) => center(a) - center(b));
+    const groups: Region[][] = [[]];
+    sorted.forEach((region, i) => {
+      groups.at(-1)!.push(region);
       const rest = sorted.slice(i + 1);
-      const edge = Math.max(...sorted.slice(0, i + 1).map(end));
-      if (rest.length && edge <= Math.min(...rest.map(start)) + 0.05) groups.push([]);
+      if (rest.length && sorted.slice(0, i + 1).every((a) => rest.every((b) => isPast(a, b))))
+        groups.push([]);
     });
     if (groups.length < 2) continue;
     // Two four-panel strips side by side are read one after the other.
     if (rows && rtl && groups.length === 4 && groups.every((row) => row.length === 2)) return;
     if (!rows && rtl) groups.reverse();
-    const parts = groups.map((group) => inOrder(group, rtl));
+    const parts = groups.map((group) => inOrder(group, rtl, slack));
     return parts.some((part) => !part) ? undefined : parts.flatMap((part) => part!);
   }
   return;
@@ -209,7 +215,7 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
     const length = ([first, last]: readonly [number, number]) => last - first;
     const [x0, x1] = ends(columns, length(ends(rows, 0)) * share);
     const [y0, y1] = ends(rows, length(ends(columns, 0)) * share);
-    return { x0, x1, y0, y1 };
+    return { x0, x1, y0, y1, columns, rows };
   };
 
   const toPanel = (region: Region): Panel => {
@@ -231,26 +237,65 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
     return { left: x0 / w, top: y0 / h, width: (x1 - x0) / w, height: (y1 - y0) / h, corners };
   };
 
-  /** Bring the straight edges of a region in to what is drawn there. */
-  const trim = (region: Region): Region | undefined => {
-    const { x0, x1, y0, y1 } = bounds(region, INK, 0.04);
+  /** The straight edges of a region, brought in to what is drawn there. */
+  const trim = (region: Region) => {
+    const drawn = bounds(region, INK, 0.04);
+    const { x0, x1, y0, y1 } = drawn;
     if (x1 <= x0 || y1 <= y0) return;
     const [top, bottom, left, right] = region;
-    return [
+    const edges: Region = [
       top.slope ? top : flat(Math.max(top.at, y0)),
       bottom.slope ? bottom : flat(Math.min(bottom.at, y1)),
       left.slope ? left : flat(Math.max(left.at, x0)),
       right.slope ? right : flat(Math.min(right.at, x1)),
     ];
+    return { ...drawn, edges };
+  };
+
+  /**
+   * Two staggered stacks can look like rows divided by one sloping gutter. Take
+   * them apart first where a strip of paper runs all the way down between them.
+   */
+  const splitStacks = (
+    [top, bottom, left, right]: Region,
+    { x0, x1, y0, y1, columns, rows }: ReturnType<typeof bounds>,
+  ): Region[] | undefined => {
+    if (rows.subarray(y0, y1).includes(0)) return;
+    const margin = Math.ceil(w * MIN_WIDTH);
+    const strips: Line[] = [];
+    for (let x = x0 + margin; x < x1 - margin; x++) {
+      if (columns[x - 1] || columns[x] || columns[x + 1]) continue;
+      strips.push(flat(x));
+      x += margin;
+    }
+    if (!strips.length) return;
+    const stacks = [...strips, right].map((end, i) =>
+      split([top, bottom, strips[i - 1] ?? left, end]),
+    );
+    const dividers = strips.filter((strip, i) => {
+      const before = stacks[i]?.filter((r) => r[3] === strip).slice(1);
+      const after = stacks[i + 1]?.filter((r) => r[2] === strip).slice(1);
+      // A row still meets at the strip.
+      const meets = ([a]: Region) =>
+        after!.some(([b]) => Math.abs(on(a, strip.at) - on(b, strip.at)) <= reach);
+      return before?.length && after?.length && !before.some(meets);
+    });
+    if (!dividers.length) return;
+    const parts = [...dividers, right].map((end, i) =>
+      split([top, bottom, dividers[i - 1] ?? left, end]),
+    );
+    return parts.some((part) => !part) ? undefined : parts.flatMap((part) => part!);
   };
 
   /** Cut a region along its gutters until none is left. Nothing if one is in doubt. */
   const split = (region: Region): Region[] | undefined => {
     const drawn = trim(region);
     if (!drawn) return [];
+    const stacks = splitStacks(region, drawn);
+    if (stacks) return stacks;
     const [top, bottom, left, right] = region;
     for (const rows of [true, false]) {
-      const gutter = findGutter(drawn, rows);
+      const gutter = findGutter(drawn.edges, rows);
       if (!gutter) continue;
       if (gutter.score < 1) return;
       const first = split(rows ? [top, gutter, left, right] : [top, bottom, left, gutter]);
@@ -261,9 +306,10 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
   };
 
   const page = trim([flat(0), flat(h), flat(0), flat(w)]);
-  const panels = (page && split(page)?.map(toPanel)) ?? [];
+  const regions = (page && split(page.edges)) ?? [];
+  const panels = inOrder(regions, rtl, h * 0.02)?.map(toPanel) ?? [];
   const area = panels.reduce((sum, { width, height }) => sum + width * height, 0);
-  return (panels.length > 1 && area >= 0.5 && inOrder(panels, rtl)) || [];
+  return panels.length > 1 && area >= 0.5 ? panels : [];
 };
 
 type Request = { image: ImageData; rtl: boolean; port: MessagePort };
