@@ -13,6 +13,7 @@ from wire import (  # noqa: E402
     build_metadata,
     build_wire_book,
     calibre_columns,
+    carry_config,
     cloud_book_hashes,
     cover_file_name,
     index_rows_by_uuid,
@@ -227,6 +228,37 @@ class IsoToMsTest(unittest.TestCase):
 
     def test_none(self):
         self.assertIsNone(iso_to_ms(None))
+
+
+class CarryConfigTest(unittest.TestCase):
+    def test_gives_the_position_to_the_new_file(self):
+        # A book_configs row, whose lists and objects are stored as JSON text.
+        row = {
+            'user_id': 'u',
+            'book_hash': 'old-hash',
+            'meta_hash': 'old-meta',
+            'location': 'epubcfi(/6/8!/4/2/6)',
+            'xpointer': '/body/DocFragment[4]/body/p[3]/text().0',
+            'progress': '[12, 40]',
+            'rsvp_position': None,
+            'search_config': '{}',
+            'view_settings': '{"proofreadRules": [{"id": "r1"}]}',
+            'tts_packs': '{"packs": []}',
+            'updated_at': '2026-01-02T00:00:00.000Z',
+        }
+        self.assertEqual(
+            carry_config(row, wire_for(file_hash='b' * 32)),
+            {
+                'bookHash': 'b' * 32,
+                'metaHash': wire_for()['metaHash'],
+                'location': 'epubcfi(/6/8!/4/2/6)',
+                'xpointer': '/body/DocFragment[4]/body/p[3]/text().0',
+                'progress': [12, 40],
+                'searchConfig': {},
+                'viewSettings': {'proofreadRules': [{'id': 'r1'}]},
+                'updatedAt': 1767312000000,
+            },
+        )
 
 
 class PlanPushTest(unittest.TestCase):

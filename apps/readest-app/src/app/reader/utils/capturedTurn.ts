@@ -16,9 +16,9 @@ import { measurePageTurn, type PageTurnMeasurement } from './pageTurnDiagnostics
  *   navigate instantly under it → animate/scrub the turn → dispose.
  *
  * Two overlay renderers share the pipeline: the WebGL mesh curl, and the
- * flat slide. Mobile Tauri keeps both here so the decoded outgoing page can
- * be prepared before a gesture; web and desktop builds can use browser View
- * Transitions for the slide.
+ * flat slide. Web and desktop builds can use browser View Transitions for the
+ * slide. Mobile Tauri draws both natively (`NativePageTurn`), and comes here
+ * only for vertical text and for three or more columns.
  *
  * A backward curl returns the previous sheet around the same book spine.
  * It captures that sheet underneath the outgoing cover before reversing the
@@ -502,12 +502,14 @@ export class CapturedPageTurn {
    * Finger-tracked turn: captures, navigates instantly under the overlay,
    * then applies the latest `moveDrag` sample (including samples buffered
    * during capture). Resolves false when the turn could not start (no host
-   * element/rect).
+   * element/rect). `_origin` is how far the finger had gone when it took the
+   * page, in page widths, for a native scene that follows the finger itself.
    */
   async beginDrag(
     forward: boolean,
     rtl: boolean,
     style: CapturedTurnStyle = 'curl',
+    _origin = 0,
   ): Promise<boolean> {
     // A finger that lands while a programmatic capture is running belongs to
     // that navigation epoch. Do not queue a fresh captured turn behind it;

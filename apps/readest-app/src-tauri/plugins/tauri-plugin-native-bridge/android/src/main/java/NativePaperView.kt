@@ -20,6 +20,7 @@ import android.view.View
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 /** A native GL scene in a separate window: Activity PixelCopy never sees it. */
 internal class NativePaperView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener, PaperSurface {
@@ -72,6 +73,9 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     private val flipFrame = FloatArray(PageFlipModel.FRAME_SIZE)
     private val flipDraw = FloatArray(PageFlipModel.FRAME_SIZE)
     @Volatile private var flipMode = false
+    private var edgeProgram = 0
+    private val edgeWidth = (PageSlide.SHADOW_DP * resources.displayMetrics.density).roundToInt()
+    private var sliding = false
     /** Each page's paper colour, shown on the back of a flipped sheet. */
     private val paperColors = java.util.concurrent.ConcurrentHashMap<String, Int>()
     /** Page Flip needs GLSL ES 3.00; without it the scene curls. */
@@ -148,12 +152,13 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
 
     /** Select the resident source and destination textures and draw the initial pose. */
     override fun scene(from: String, to: String, forwards: Boolean, mirrored: Boolean,
-              p: Float, y: Float, spreadColumns: Int, done: (Exception?) -> Unit) {
+              p: Float, y: Float, spreadColumns: Int, slide: Boolean, done: (Exception?) -> Unit) {
         report(done) {
             check(textures.containsKey(from) && textures.containsKey(to)) { "Native page textures are not ready" }
             // Used last, so [upload] drops the page farther from the reader than these two.
             for (key in arrayOf(from, to)) textures[key] = textures.remove(key)!!
             current = from; destination = to; forward = forwards; rtl = mirrored; columns = spreadColumns
+            sliding = slide
             progress = p; grabY = y
             render()
         }
@@ -291,6 +296,22 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
         GL.glUseProgram(program)
     }
 
+    /** Draw the leaving page and its edge's shadow over the page beneath, moved by the viewport. */
+    private fun drawSlide() {
+        val left = forward != rtl
+        // Whole pixels, so the moving text stays as sharp as the page.
+        val shift = (pixelsWide * progress).roundToInt()
+        drawPage(destination, 0f, 0.5f)
+        GL.glViewport(if (left) pixelsWide - shift else shift - edgeWidth, 0, edgeWidth, pixelsHigh)
+        GL.glUseProgram(edgeProgram)
+        GL.glUniform1f(GL.glGetUniformLocation(edgeProgram, "uAlpha"), PageSlide.shadowAlpha(pixelsWide - shift, edgeWidth))
+        GL.glUniform1f(GL.glGetUniformLocation(edgeProgram, "uMirror"), if (left) 0f else 1f)
+        drawQuad(edgeProgram)
+        GL.glUseProgram(program)
+        GL.glViewport(if (left) -shift else shift, 0, pixelsWide, pixelsHigh)
+        drawPage(current, 0f, 0.5f)
+    }
+
     private fun drawQuad(target: Int) {
         val position = GL.glGetAttribLocation(target, "aQuad")
         GL.glEnableVertexAttribArray(position)
@@ -326,11 +347,14 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
         val base = if (forward) destination else current
         val sheet = if (forward) current else destination
         val pose = if (forward) progress else 1f - progress
-        drawPage(base, 0f, 0.5f)
-        if (flipMode && flipProgram != 0 && columns < 2) drawFlip(sheet)
-        // A backward spread turn is the previous spread's forward turn, reversed.
-        else if (columns >= 2) drawPage(sheet, pose, grabY, columns, base)
-        else drawPage(sheet, pose, grabY)
+        if (sliding) drawSlide()
+        else {
+            drawPage(base, 0f, 0.5f)
+            if (flipMode && flipProgram != 0 && columns < 2) drawFlip(sheet)
+            // A backward spread turn is the previous spread's forward turn, reversed.
+            else if (columns >= 2) drawPage(sheet, pose, grabY, columns, base)
+            else drawPage(sheet, pose, grabY)
+        }
         check(EGLExt.eglPresentationTimeANDROID(display, eglSurface, stamp)) { "Cannot timestamp native paper frame" }
         check(EGL14.eglSwapBuffers(display, eglSurface)) { "Native paper frame could not be presented" }
     }
@@ -386,6 +410,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
             shadeAttribute = GL.glGetAttribLocation(program, "aShade")
             GL.glEnableVertexAttribArray(posAttribute); GL.glEnableVertexAttribArray(surfaceAttribute)
             GL.glEnableVertexAttribArray(shadeAttribute)
+            edgeProgram = link(EDGE_VERTEX, EDGE_FRAGMENT)
             if (es3) try {
                 shadowProgram = link(QUAD_VERTEX, SHADOW_FRAGMENT)
                 flipProgram = link(QUAD_VERTEX, FLIP_FRAGMENT)
@@ -509,6 +534,16 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
               float spineShadow = exp(-abs(bookX) * 44.0) * min(0.07, uShadow.z * 0.32);
               color = vec4(0.0, 0.0, 0.0, clamp(castShadow + spineShadow, 0.0, 0.42));
             }
+        """
+        /** Slide's shadow, darkest where the quad meets the page: at its left, or its right if mirrored. */
+        private const val EDGE_VERTEX = """
+            attribute vec2 aQuad; uniform float uMirror; varying mediump float vNear;
+            void main() { vNear=mix(0.5-aQuad.x*0.5,0.5+aQuad.x*0.5,uMirror); gl_Position=vec4(aQuad,0.0,1.0); }
+        """
+        private const val EDGE_FRAGMENT = """
+            precision mediump float;
+            uniform float uAlpha; varying mediump float vNear;
+            void main() { gl_FragColor=vec4(0.0,0.0,0.0,uAlpha*vNear); }
         """
         private const val VERTEX = """
             attribute vec2 aPos; attribute vec3 aSurface; attribute float aShade;

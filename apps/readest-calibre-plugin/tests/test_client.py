@@ -227,6 +227,27 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(len(books), 1200)
         self.assertEqual(len(transport.requests), 2)
 
+    def test_pull_config(self):
+        transport = FakeTransport()
+        client = make_client(transport, tokens=valid_tokens())
+        transport.queue(200, {'configs': [{'book_hash': 'h1', 'location': 'cfi'}]})
+        transport.queue(200, {'configs': []})
+        self.assertEqual(client.pull_config('h1')['location'], 'cfi')
+        self.assertIsNone(client.pull_config('h2'))
+        self.assertEqual(
+            transport.requests[0]['url'], API_BASE + '/sync?type=configs&since=0&book=h1'
+        )
+
+    def test_push_configs(self):
+        transport = FakeTransport()
+        client = make_client(transport, tokens=valid_tokens())
+        transport.queue(200, {'configs': []})
+        client.push_configs([{'bookHash': 'h1'}])
+        self.assertEqual(
+            json.loads(transport.requests[0]['body']),
+            {'books': [], 'notes': [], 'configs': [{'bookHash': 'h1'}]},
+        )
+
     def test_push_books(self):
         transport = FakeTransport()
         transport.queue(200, {'books': [{'book_hash': 'h1'}]})

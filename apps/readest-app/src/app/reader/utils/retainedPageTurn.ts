@@ -49,10 +49,13 @@ export class RetainedPageTurn extends NativePageTurn {
     forward: boolean,
     rtl: boolean,
     style: CapturedTurnStyle = 'curl',
+    origin = 0,
   ): Promise<boolean> {
     if (!this.supports(style)) {
       if (this.push) void this.endDrag(false);
-      return this.queue.then(() => super.beginDrag(forward, rtl, style));
+      const begin = () => super.beginDrag(forward, rtl, style, origin);
+      // The turn exists at once, for a tap that ends it in the same breath.
+      return this.pushes.size ? this.queue.then(begin) : begin();
     }
     if (this.push) void this.endDrag(false);
     const session: PushSession = { forward, progress: 0, ready: false, raf: 0 };
@@ -102,7 +105,11 @@ export class RetainedPageTurn extends NativePageTurn {
 
   override endDrag(commit: boolean, velocity = 0): Promise<void> {
     const session = this.push;
-    if (!session) return super.endDrag(commit, velocity);
+    if (!session) {
+      const end = () => super.endDrag(commit, velocity);
+      // Behind a turn that itself waits for a push to settle.
+      return this.pushes.size ? this.queue.then(end) : end();
+    }
     this.push = null;
     cancelAnimationFrame(session.raf);
     const ended = this.queue

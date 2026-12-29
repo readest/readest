@@ -377,6 +377,32 @@ def tombstone_record(row, now_ms):
     }
 
 
+def carry_config(row, record):
+    """Wire config that gives a replaced book's reading position to its new file.
+
+    Readest looks a position up by the file's hash, and leaves out the ones of
+    deleted books, as the replaced one is from now on (readest#10037). If the
+    new file already has a position, the server keeps the one read last.
+    """
+    config = {
+        'bookHash': record['bookHash'],
+        'metaHash': record['metaHash'],
+        'location': row.get('location'),
+        'xpointer': row.get('xpointer'),
+        'updatedAt': iso_to_ms(row.get('updated_at')),
+    }
+    # Read Aloud recordings (tts_packs) stay with the old file's folder.
+    for key, column in (
+        ('progress', 'progress'),
+        ('rsvpPosition', 'rsvp_position'),
+        ('searchConfig', 'search_config'),
+        ('viewSettings', 'view_settings'),
+    ):
+        if row.get(column):
+            config[key] = json.loads(row[column])
+    return config
+
+
 def merge_for_push(wire, server_row, now_ms, uploaded_at_ms=None, cover_hash=None):
     """Final record for POST /sync.
 
