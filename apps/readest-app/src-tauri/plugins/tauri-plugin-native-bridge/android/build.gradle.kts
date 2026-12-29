@@ -8,7 +8,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        minSdk = 21
+        minSdk = 23 // androidx.window needs it; the app itself is at 26.
         targetSdk = 36 // Keep the instrumented test APK aligned with the app.
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -12,8 +12,7 @@ import type { CoverScreenStatusResponse } from '@/utils/coverScreenBridge';
  * is open (Android, when enabled in settings). Mounted on the reader page only:
  * leaving the reader, closing the book or turning the setting off stops it.
  * Native restarts the session itself after a fold/unfold or a trip to the
- * background; the visibility listener only re-sends the book in case native
- * state was lost.
+ * background.
  */
 export function useCoverScreen() {
   const { appService } = useEnv();
@@ -32,18 +31,8 @@ export function useCoverScreen() {
   bookRef.current = book;
 
   useEffect(() => {
-    if (!active || !appService) return;
-    const show = () => {
-      if (bookRef.current) {
-        void showBookOnCoverScreen(appService, bookRef.current, dim ?? 0, fit ?? 'fit');
-      }
-    };
-    show();
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') show();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    if (!active || !appService || !bookRef.current) return;
+    void showBookOnCoverScreen(appService, bookRef.current, dim ?? 0, fit ?? 'fit');
   }, [active, appService, book?.hash, book?.title, book?.author, dim, fit]);
 
   // Separate from the effect above so switching books updates the cover in

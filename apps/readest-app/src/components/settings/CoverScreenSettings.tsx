@@ -39,7 +39,7 @@ const CoverScreenSettings: React.FC = () => {
         description={
           status && !supported
             ? _('Not available on this device')
-            : _('On foldables, show the book cover on the outer screen')
+            : _('Show the book cover on the outer screen')
         }
         checked={enabled}
         disabled={!supported}

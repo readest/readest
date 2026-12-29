@@ -81,7 +81,7 @@
   "Keep Screen Awake": "เปิดหน้าจอค้าง",
   "Cover Screen": "หน้าจอด้านนอก",
   "Not available on this device": "ไม่พร้อมใช้งานบนอุปกรณ์นี้",
-  "On foldables, show the book cover on the outer screen": "บนมือถือพับได้ แสดงปกหนังสือบนหน้าจอด้านนอก",
+  "Show the book cover on the outer screen": "แสดงปกหนังสือบนหน้าจอด้านนอก",
   "Cover Screen Fit": "การปรับขนาดหน้าจอด้านนอก",
   "Cover Screen Dimming": "การหรี่หน้าจอด้านนอก",
   "Keep Screen Awake During Read Aloud": "เปิดหน้าจอค้างขณะอ่านออกเสียง",

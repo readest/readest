@@ -68,6 +68,7 @@ function createMockOptions(
     isDesktop: false,
     isMobile: false,
     isMobileApp: false,
+    isAndroidApp: false,
     hasEinkRefresh: false,
     ...overrides,
   };

@@ -1439,7 +1439,7 @@
   "Keep Screen Awake": "ეკრანის ჩართული დატოვება",
   "Cover Screen": "გარე ეკრანი",
   "Not available on this device": "ამ მოწყობილობაზე მიუწვდომელია",
-  "On foldables, show the book cover on the outer screen": "დასაკეცებზე წიგნის ყდის ჩვენება გარე ეკრანზე",
+  "Show the book cover on the outer screen": "წიგნის ყდის ჩვენება გარე ეკრანზე",
   "Cover Screen Fit": "გარე ეკრანზე მორგება",
   "Cover Screen Dimming": "გარე ეკრანის დაბნელება",
   "Keep Screen Awake During Read Aloud": "ეკრანი ჩართულია ხმამაღლა კითხვისას",

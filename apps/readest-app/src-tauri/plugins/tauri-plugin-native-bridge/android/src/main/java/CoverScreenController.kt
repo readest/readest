@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -54,9 +55,9 @@ class SetCoverScreenBookRequestArgs {
  *
  * A session starts only when JS asked for one ([start]), a book is set and the
  * rear area reports AVAILABLE. Folding or leaving the app ends it; it comes back
- * when the area becomes available again, never straight after the system ended
- * it while the area stayed available, so a session the system keeps ending
- * can't loop.
+ * when the area becomes available again. After the system itself ended one, the
+ * area must first have been away, so a session the system keeps ending can't
+ * loop.
  *
  * Watches the activity's lifecycle itself: Tauri declares Plugin.onResume but
  * never calls it.
@@ -94,6 +95,8 @@ internal class CoverScreenController(
     private var resumed = true
     private var starting = false
     private var session: WindowAreaSessionPresenter? = null
+    private var closing = false
+    private var endedBySystem = false
     private var rearArea: WindowAreaInfo? = null
     // The settled status of presenting on the rear area; null until the first
     // emission settles, and again while the app is paused.
@@ -147,7 +150,7 @@ internal class CoverScreenController(
 
     fun stop() {
         wanted = false
-        session?.close()
+        closeSession()
     }
 
     fun close() {
@@ -167,6 +170,12 @@ internal class CoverScreenController(
         collectJob = null
         // A resume then counts as the area becoming available again.
         presentStatus = null
+        endedBySystem = false
+        closeSession()
+    }
+
+    private fun closeSession() {
+        closing = session != null
         session?.close()
     }
 
@@ -191,14 +200,15 @@ internal class CoverScreenController(
     private fun applyAreas(infos: List<WindowAreaInfo>) {
         val area = infos.firstOrNull { it.type == WindowAreaInfo.Type.TYPE_REAR_FACING }
         val status = area?.getCapability(WindowAreaCapability.Operation.OPERATION_PRESENT_ON_AREA)?.status
-        val previous = presentStatus
         rearArea = area
         presentStatus = status
         firstStatus.complete(Unit)
         report()
-        val available = WindowAreaCapability.Status.WINDOW_AREA_STATUS_AVAILABLE
-        val active = WindowAreaCapability.Status.WINDOW_AREA_STATUS_ACTIVE
-        if (status == available && previous != available && previous != active) maybeStart()
+        when (status) {
+            WindowAreaCapability.Status.WINDOW_AREA_STATUS_AVAILABLE -> if (!endedBySystem) maybeStart()
+            WindowAreaCapability.Status.WINDOW_AREA_STATUS_ACTIVE -> {}
+            else -> endedBySystem = false
+        }
     }
 
     private fun maybeStart() {
@@ -214,6 +224,7 @@ internal class CoverScreenController(
         override fun onSessionStarted(session: WindowAreaSessionPresenter) {
             starting = false
             if (!wanted || !resumed) {
+                closing = true
                 session.close()
                 return
             }
@@ -227,6 +238,8 @@ internal class CoverScreenController(
             if (t != null) Log.w(TAG, "cover screen session ended", t)
             starting = false
             session = null
+            endedBySystem = !closing
+            closing = false
             renderJob?.cancel()
             content = null
             imageView = null
@@ -273,11 +286,7 @@ internal class CoverScreenController(
         renderJob = scope.launch {
             val bitmap = withContext(Dispatchers.IO) {
                 try {
-                    if (book.crop) {
-                        decodeCropped(book.coverPath, bounds.width(), bounds.height())
-                    } else {
-                        decodeFitted(book.coverPath, bounds.width(), bounds.height())
-                    }
+                    decodeCover(book.coverPath, max(bounds.width(), bounds.height()), book.crop)
                 } catch (e: Exception) {
                     Log.w(TAG, "cover screen decode failed", e)
                     null
@@ -296,21 +305,21 @@ internal class CoverScreenController(
         }
     }
 
-    // Scales the cover to fit the screen whole. decodeCoverCroppedAndScaled crops
-    // to the target's aspect, so asking for the cover's own aspect crops nothing.
-    private fun decodeFitted(path: String, maxW: Int, maxH: Int): Bitmap? {
+    // The whole cover even when cropping, large enough for the screen either way
+    // up: the outer screen can rotate, and the ImageView then fits or crops it
+    // anew. decodeCoverCroppedAndScaled crops to the target's aspect, so asking
+    // for the cover's own aspect crops nothing.
+    private fun decodeCover(path: String, screenEdge: Int, crop: Boolean): Bitmap? {
         if (path.isEmpty()) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth < 2 || bounds.outHeight < 2) return null
-        val scale = min(maxW.toFloat() / bounds.outWidth, maxH.toFloat() / bounds.outHeight)
+        val coverEdge = if (crop) min(bounds.outWidth, bounds.outHeight) else max(bounds.outWidth, bounds.outHeight)
+        val scale = min(1f, screenEdge.toFloat() / coverEdge)
         val w = (bounds.outWidth * scale).roundToInt().coerceAtLeast(2)
         val h = (bounds.outHeight * scale).roundToInt().coerceAtLeast(2)
         return WidgetImageUtils.decodeCoverCroppedAndScaled(path, w, h)
     }
-
-    private fun decodeCropped(path: String, w: Int, h: Int): Bitmap? =
-        if (path.isEmpty()) null else WidgetImageUtils.decodeCoverCroppedAndScaled(path, w, h)
 
     private fun currentStatus(): String = when {
         session != null -> STATUS_ACTIVE

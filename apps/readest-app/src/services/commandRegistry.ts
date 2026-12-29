@@ -658,19 +658,7 @@ const controlPanelItems = [
   {
     id: 'settings.control.coverScreen',
     labelKey: _('Cover Screen'),
-    keywords: ['cover', 'outer', 'screen', 'fold', 'foldable', 'display'],
-    section: 'Device',
-  },
-  {
-    id: 'settings.control.coverScreenFit',
-    labelKey: _('Cover Screen Fit'),
-    keywords: ['cover', 'outer', 'screen', 'fold', 'fit', 'crop', 'fill'],
-    section: 'Device',
-  },
-  {
-    id: 'settings.control.coverScreenDim',
-    labelKey: _('Cover Screen Dimming'),
-    keywords: ['cover', 'outer', 'screen', 'fold', 'dim', 'brightness'],
+    keywords: ['cover', 'outer', 'screen', 'fold', 'foldable', 'flip', 'fit', 'crop', 'dim'],
     section: 'Device',
   },
   {
@@ -922,12 +910,14 @@ export interface CommandRegistryOptions {
   isDesktop: boolean;
   isMobile: boolean;
   isMobileApp: boolean;
+  isAndroidApp: boolean;
   hasEinkRefresh: boolean;
   // TODO: add reader-specific actions when reader is open (tts, bookmark, etc.)
 }
 
 export const buildCommandRegistry = (options: CommandRegistryOptions): CommandItem[] => {
-  const { _, openSettingsPanel, isDesktop, isMobile, isMobileApp, hasEinkRefresh } = options;
+  const { _, openSettingsPanel, isDesktop, isMobile, isMobileApp, isAndroidApp, hasEinkRefresh } =
+    options;
   const items: CommandItem[] = [];
 
   // helper to create settings item
@@ -967,6 +957,7 @@ export const buildCommandRegistry = (options: CommandRegistryOptions): CommandIt
   const deviceRows: Record<string, boolean> = {
     'settings.control.autoFullRefresh': hasEinkRefresh,
     'settings.control.alwaysShowStatusBar': isMobileApp,
+    'settings.control.coverScreen': isAndroidApp,
     'settings.control.openLinksInApp': isMobileApp,
     'settings.control.autohideCursor': !isMobile,
   };

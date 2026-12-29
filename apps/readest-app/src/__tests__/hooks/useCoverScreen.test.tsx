@@ -138,17 +138,6 @@ describe('useCoverScreen', () => {
     focus(null);
     expect(hideCoverScreen).toHaveBeenCalledTimes(2);
   });
-
-  it('starts again when the app comes back to the foreground', () => {
-    renderHook(() => useCoverScreen());
-    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-    act(() => {
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-
-    expect(shownBooks()).toEqual(['h1', 'h1']);
-    visibility.mockRestore();
-  });
 });
 
 describe('useCoverScreenStatus', () => {

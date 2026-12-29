@@ -86,6 +86,24 @@ describe('showBookOnCoverScreen', () => {
 });
 
 describe('hideCoverScreen', () => {
+  beforeEach(() => void vi.mocked(stopCoverScreen).mockReset().mockResolvedValue(undefined));
+
+  it('is not undone by a show that was still on its way', async () => {
+    let bookSent = () => {};
+    vi.mocked(setCoverScreenBook)
+      .mockReset()
+      .mockReturnValueOnce(new Promise<void>((resolve) => (bookSent = resolve)));
+    vi.mocked(startCoverScreen).mockReset();
+
+    const showing = showBookOnCoverScreen(appService, mk({ hash: 'left-early' }), 0, 'fit');
+    await vi.waitFor(() => expect(setCoverScreenBook).toHaveBeenCalledOnce());
+    await hideCoverScreen();
+    bookSent();
+    await showing;
+
+    expect(startCoverScreen).not.toHaveBeenCalled();
+  });
+
   it('stops the session and swallows a bridge failure', async () => {
     vi.mocked(stopCoverScreen).mockRejectedValueOnce(new Error('unsupported'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -65,6 +65,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
   const isDesktop = isTauriAppPlatform() && !appService?.isMobile;
   const isMobile = !!appService?.isMobile;
   const isMobileApp = !!appService?.isMobileApp;
+  const isAndroidApp = !!appService?.isAndroidApp;
   const hasEinkRefresh = useEinkRefreshSupported(isOpen);
 
   // action handlers
@@ -143,6 +144,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
             isDesktop,
             isMobile,
             isMobileApp,
+            isAndroidApp,
             hasEinkRefresh,
           })
         : [],
@@ -162,6 +164,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
       isDesktop,
       isMobile,
       isMobileApp,
+      isAndroidApp,
       hasEinkRefresh,
     ],
   );
