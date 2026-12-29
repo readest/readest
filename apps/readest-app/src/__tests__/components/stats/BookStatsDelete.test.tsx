@@ -239,7 +239,12 @@ describe('Statistics by Book', () => {
 describe('Book Details: Reading Statistics', () => {
   it('shows the book’s reading time and pages', async () => {
     fakeDb([entry('a', 'Dune', 12_000), entry('b', 'Other', 60)]);
-    render(<BookStatsSection book={{ hash: 'a', title: 'Dune', author: 'Author' }} />);
+    render(
+      <BookStatsSection
+        book={{ hash: 'a', title: 'Dune', author: 'Author' }}
+        gridColumns='grid-cols-2'
+      />,
+    );
     expect(await screen.findByText('3h 20m')).toBeTruthy();
     expect(screen.getByText('12')).toBeTruthy();
   });

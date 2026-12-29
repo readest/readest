@@ -305,7 +305,12 @@ describe('A book’s statistics page', () => {
 describe('Book Details: Reading Statistics', () => {
   const renderSection = async (hash: string) => {
     const show = await renderDialog();
-    render(<BookStatsSection book={{ hash, title: 'Dune', author: 'Frank Herbert' }} />);
+    render(
+      <BookStatsSection
+        book={{ hash, title: 'Dune', author: 'Frank Herbert' }}
+        gridColumns='grid-cols-2'
+      />,
+    );
     return show;
   };
 
