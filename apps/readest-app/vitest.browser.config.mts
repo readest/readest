@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
 import { loadEnvFile } from './vitest.env.mts';
+import { SharedFilesSequencer } from './vitest.browser.shards.mts';
 
 // Load .env and .env.web so browser tests have the same env as the web app.
 const env = { ...loadEnvFile('.env'), ...loadEnvFile('.env.web') };
@@ -70,6 +71,8 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.browser.test.ts', 'src/**/*.browser.test.tsx'],
+    setupFiles: ['./vitest.browser.setup.ts'],
+    sequence: { sequencer: SharedFilesSequencer },
     onConsoleLog(log, type) {
       if (type === 'stdout') return false;
       // Chromium reports the benign "ResizeObserver loop ..." notice as an
