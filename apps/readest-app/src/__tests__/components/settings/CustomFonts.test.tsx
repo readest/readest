@@ -408,19 +408,19 @@ describe('CustomFonts for CJK text', () => {
 
 // Issue #9944: a download goes on while Custom Fonts is closed.
 describe('CustomFonts closed during a download', () => {
-  const finish: Record<string, () => void> = {};
+  const finish: Record<string, (ok: boolean) => void> = {};
   const lora = cloudFont({ id: 'lora', contentId: 'hash-lora', name: 'Lora', family: 'Lora' });
   const current = () => useSettingsStore.getState().settings.globalViewSettings;
   const openCustomFonts = () => fireEvent.click(screen.getByText('Manage Fonts'));
   const back = () => fireEvent.click(screen.getByText('Font'));
-  const finishDownload = (font: CustomFont) => act(async () => finish[font.contentId!]!());
+  const finishDownload = (font: CustomFont) => act(async () => finish[font.contentId!]!(true));
 
   beforeEach(async () => {
     const { saveViewSettings: save } =
       await vi.importActual<typeof import('@/helpers/settings')>('@/helpers/settings');
     vi.mocked(saveViewSettings).mockImplementation(save);
     vi.mocked(runFileFontDownload).mockImplementation(
-      (_env, font) => new Promise((resolve) => (finish[font.contentId!] = () => resolve(true))),
+      (_env, font) => new Promise((resolve) => (finish[font.contentId!] = resolve)),
     );
     env.envConfig = { getAppService: async () => ({ saveSettings: vi.fn() }) };
     localStorage.setItem('i18nextLng', 'zh-CN');
@@ -467,6 +467,40 @@ describe('CustomFonts closed during a download', () => {
     await finishDownload(cloudFont());
     await finishDownload(lora);
     expect(current().serifFont).toBe('Lora');
+  });
+
+  it('sets a font picked twice, of which one download failed', async () => {
+    openCustomFonts();
+    fireEvent.click(screen.getByText('Inter'));
+    const finishFirst = finish[cloudFont().contentId!]!;
+    back();
+    openCustomFonts();
+    fireEvent.click(screen.getByText('Inter'));
+    await act(async () => finishFirst(true));
+    vi.mocked(queueReplicaBinaryDownload).mockResolvedValueOnce(null);
+    // Its backend, and once more for one with Sync Custom Fonts off.
+    await act(async () => finish[cloudFont().contentId!]!(false));
+    await act(async () => finish[cloudFont().contentId!]!(false));
+    expect(current().serifFont).toBe('Inter');
+  });
+
+  it('sets the last pick when the book went from its own settings to those of all books', async () => {
+    cleanup();
+    vi.mocked(saveViewSettings).mockReset();
+    for (const [isGlobal, font] of [
+      [false, 'Inter'],
+      [true, 'Lora'],
+    ] as const) {
+      const viewSettings = { ...DEFAULT_BOOK_FONT, isGlobal };
+      useReaderStore.setState({ viewStates: { a: { viewSettings } } as never });
+      const { unmount } = render(<CustomFonts bookKey='a' onBack={vi.fn()} />);
+      fireEvent.click(screen.getByText(font));
+      unmount();
+    }
+    await finishDownload(cloudFont());
+    await finishDownload(lora);
+    expect(vi.mocked(saveViewSettings).mock.calls.map((call) => call[3])).toEqual(['Lora']);
+    useReaderStore.setState({ viewStates: {} });
   });
 
   it('keeps the picks of two books with settings of their own', async () => {

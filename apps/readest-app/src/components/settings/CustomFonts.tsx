@@ -38,7 +38,7 @@ type FontFamily = {
 };
 
 // The last pick for each font setting. A download goes on while this page is closed.
-const latestPicks: Record<string, { family: string }> = {};
+const latestPicks: Record<string, { family: string; ownBook: string }> = {};
 
 /**
  * Quiet outlined card matching the surrounding font family cards' visual weight
@@ -227,10 +227,9 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }
     // sync backend goes first (#7793): a font that came through one may not be
     // in Readest Cloud, while queuing a Readest Cloud download can't tell.
     const cloudFonts = getCloudFonts(family);
-    const pick = { family: family.name };
-    // Books with settings of their own have picks of their own.
-    const pickKey = `${viewSettings.isGlobal === false ? bookKey : ''}/${targetFont}`;
-    latestPicks[pickKey] = pick;
+    const ownBook = viewSettings.isGlobal === false ? bookKey : '';
+    const pick = { family: family.name, ownBook };
+    latestPicks[targetFont] = pick;
     if (cloudFonts.length > 0) {
       setFileDownloads((downloads) => [...downloads, pick]);
       const queued = await Promise.all(
@@ -249,7 +248,11 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }
       // A font chosen while this one downloaded stays, here or anywhere else (#9944).
       const { globalViewSettings } = useSettingsStore.getState().settings;
       const current = (getViewSettings(bookKey) || globalViewSettings)[targetFont];
-      if (pick !== latestPicks[pickKey] || current !== currentFontFamily) return;
+      if (current !== currentFontFamily) return;
+      const latest = latestPicks[targetFont]!;
+      // Two books with settings of their own have a pick each.
+      const forOtherBook = ownBook && latest.ownBook && ownBook !== latest.ownBook;
+      if (latest.family !== family.name && !forOtherBook) return;
     }
     saveViewSettings(envConfig, bookKey, targetFont, family.name);
   };
