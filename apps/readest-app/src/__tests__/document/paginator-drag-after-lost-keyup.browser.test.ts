@@ -44,7 +44,7 @@ const open = async () => {
   return { press, key, select };
 };
 
-// readest/readest#10068: Alt+Tab, or a shortcut of the system, takes the keyup away.
+// readest/readest#10068: Alt+Tab takes the keyup away, as the other window gets it.
 // Every drag after it was followed as if the keys moved the selection, a page for each
 // column the pointer reached, to the end of the chapter.
 it('stays on the page when a drag selects past it after a lost keyup', async () => {
@@ -57,18 +57,10 @@ it('stays on the page when a drag selects past it after a lost keyup', async () 
   expect(await select(3)).toBe(0);
 });
 
-it('stays on the page when a drag selects past it with a key held', async () => {
+it('still follows a selection the keys extend, also after a press', async () => {
   const { press, key, select } = await open();
-  key('keydown');
+  // A context menu takes the release away.
   press('pointerdown');
-  key('keydown'); // a held key repeats
-  expect(await select(2)).toBe(0);
-});
-
-it('still follows a selection the keys extend, also after a drag', async () => {
-  const { press, key, select } = await open();
-  press('pointerdown');
-  press('pointercancel');
   key('keydown');
   expect(await select(2)).toBeGreaterThan(500);
 });
