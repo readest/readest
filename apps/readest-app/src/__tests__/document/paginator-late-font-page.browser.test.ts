@@ -116,9 +116,11 @@ it('goes to the page of its place when a late font moves it there', async () => 
 it('stays on a page turned to since', async () => {
   const place = await savedPlace();
   await open(rangeAt(place));
+  const reopenedAt = paginator.containerPosition;
   await paginator.next();
   await frames(6);
   const position = paginator.containerPosition;
+  expect(position).toBe(reopenedAt + 500);
 
   await fontComesIn();
   expect(paginator.containerPosition).toBe(position);
