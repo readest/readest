@@ -81,7 +81,8 @@ export default function JumpReturn({
       role='group'
       aria-label={_('Navigation History')}
       className={clsx(
-        'clear-navigation-buttons pointer-events-none absolute z-20 in-data-under-toolbar:z-0 flex justify-center',
+        // It moves with the Read Aloud player (see getFloatingRowOffset).
+        'clear-navigation-buttons pointer-events-none absolute z-20 in-data-under-toolbar:z-0 flex justify-center transition-[bottom] duration-300',
         // Room for WholePageButton in the corner.
         isPanelShown ? 'px-18' : 'px-4',
       )}

@@ -5,7 +5,7 @@
  *
  * Needs real stacking and hit testing, so it runs as a browser test.
  */
-import type { ReactNode } from 'react';
+import { cloneElement, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { page } from 'vitest/browser';
@@ -112,7 +112,7 @@ const speedReading = Object.assign(new EventTarget(), {
 }) as unknown as RSVPController;
 
 // What takes taps at the bottom of a book, and one place in it.
-const controls: Record<string, [ReactNode, string]> = {
+const controls: Record<string, [ReactElement, string]> = {
   'the page number': [
     <ProgressBar
       key='c'
@@ -216,7 +216,7 @@ const controls: Record<string, [ReactNode, string]> = {
 };
 
 /** What a tap on the control hits. */
-const hit = ([control, selector]: [ReactNode, string], underToolbar: boolean) => {
+const hit = ([control, selector]: [ReactElement, string], underToolbar: boolean) => {
   useVimFindStore.setState({ bookKey: 'book', typing: false, term: 'word' });
   const { container } = render(
     <div style={{ position: 'fixed', left: 0, top: 0, ...CELL }}>
@@ -284,18 +284,35 @@ describe("a book's own toolbar with Read Aloud on", () => {
   it.each(['the jump back button', 'the whole page button'])('keeps %s off the player', (name) => {
     reader.hoveredBookKey = 'book';
     reader.viewStates = { book: { ttsEnabled: true, viewSettings: reader.getViewSettings() } };
-    const { container } = render(
+    // Elements of its own each time, or React would keep what it has.
+    const cell = () => (
       <div className='relative' style={CELL}>
-        <div data-testid='player'>{controls['the Read Aloud player']![0]}</div>
-        <div data-testid='control'>{controls[name]![0]}</div>
-      </div>,
+        <div data-testid='player'>{cloneElement(controls['the Read Aloud player']![0])}</div>
+        <div data-testid='control'>{cloneElement(controls[name]![0])}</div>
+      </div>
     );
+    const { container, rerender } = render(cell());
     act(() => {
       view.dispatchEvent(new CustomEvent('reader-jump', { detail: { from: 'One', to: 'Two' } }));
     });
-    for (const animation of container.getAnimations({ subtree: true })) animation.finish();
+    const animations = () => container.getAnimations({ subtree: true });
+    for (const animation of animations()) animation.finish();
     const edges = (id: string) =>
       container.querySelector(`[data-testid=${id}] > div > *`)!.getBoundingClientRect();
-    expect(edges('control').bottom).toBeLessThanOrEqual(edges('player').top);
+    const gap = () => edges('player').top - edges('control').bottom;
+    expect(gap()).toBeGreaterThanOrEqual(0);
+
+    // The toolbar goes, and the player slides down.
+    const raised = edges('player').top;
+    reader.hoveredBookKey = null;
+    rerender(cell());
+    for (const time of [1, 100, 200]) {
+      for (const animation of animations()) {
+        animation.pause();
+        animation.currentTime = time;
+      }
+      expect(gap(), `${time} ms`).toBeGreaterThanOrEqual(0);
+    }
+    expect(edges('player').top, 'the player moved').toBeGreaterThan(raised);
   });
 });
