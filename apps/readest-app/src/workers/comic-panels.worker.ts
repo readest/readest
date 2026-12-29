@@ -213,7 +213,10 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
   const bounds = ([top, bottom, left, right]: Region, cell: number, share: number) => {
     const columns = new Uint32Array(w);
     const rows = new Uint32Array(h);
-    for (let y = 0; y < h; y++) {
+    // A slanted edge reaches its highest or lowest point at one end.
+    const first = Math.max(0, Math.ceil(Math.min(top.at, on(top, w - 1))));
+    const last = Math.min(h, Math.max(bottom.at, on(bottom, w - 1)));
+    for (let y = first; y < last; y++) {
       const end = Math.min(w, on(right, y));
       for (let x = Math.max(0, Math.ceil(on(left, y))); x < end; x++) {
         if (cells[y * w + x]! > cell || y < on(top, x) || y >= on(bottom, x)) continue;
