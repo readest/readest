@@ -9,7 +9,7 @@ import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
-import { isCJKEnv } from '@/utils/misc';
+import { getUserLang, isCJKEnv } from '@/utils/misc';
 import { applyViewportUnits, getStyles } from '@/utils/style';
 import { getDirection } from '@/libs/document';
 import { getMaxInlineSize } from '@/utils/config';
@@ -93,6 +93,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   );
   const [progressStyle, setProgressStyle] = useState(viewSettings.progressStyle);
   const [referencePageCount, setReferencePageCount] = useState(viewSettings.referencePageCount);
+  const [chineseNumerals, setChineseNumerals] = useState(viewSettings.chineseNumerals);
   const [headerFooterFontSize, setHeaderFooterFontSize] = useState(
     viewSettings.headerFooterFontSize,
   );
@@ -151,6 +152,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
       showRemainingTime: setShowRemainingTime,
       showRemainingPages: setShowRemainingPages,
       showProgressInfo: setShowProgressInfo,
+      chineseNumerals: setChineseNumerals,
       showStickyProgressBar: setShowStickyProgressBar,
       solidScrolledFooter: setSolidScrolledFooter,
       showCurrentTime: setShowCurrentTime,
@@ -479,6 +481,11 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
     saveViewSettings(envConfig, bookKey, 'referencePageCount', referencePageCount, true, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [referencePageCount]);
+
+  useEffect(() => {
+    saveViewSettings(envConfig, bookKey, 'chineseNumerals', chineseNumerals, false, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chineseNumerals]);
 
   useEffect(() => {
     saveViewSettings(
@@ -858,6 +865,14 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
             min={0}
             max={10000}
             data-setting-id='settings.layout.referencePageCount'
+          />
+        )}
+        {isVertical && getUserLang() === 'zh' && (
+          <SettingsSwitchRow
+            label={_('Chinese Numerals')}
+            checked={chineseNumerals}
+            disabled={!showFooter}
+            onChange={() => setChineseNumerals(!chineseNumerals)}
           />
         )}
         <SettingsSwitchRow
