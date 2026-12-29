@@ -85,6 +85,18 @@ describe('loadCustomDictionaries while a plugin index is being built (#10007)', 
     await vi.waitFor(() => expect(usable()).toEqual(['collins', 'oxford']));
   });
 
+  it('keeps a dictionary imported again when the build of the old copy fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await useCustomDictionaryStore.getState().loadCustomDictionaries(env);
+    await vi.waitFor(() => expect(materialize).toHaveBeenCalled());
+
+    const again = dict('yomitan', { kind: 'plugin', bundleDir: 'imported-again' });
+    useCustomDictionaryStore.getState().replaceDictionaries(['yomitan'], again);
+    fail(new Error('File not found'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(usable()).toEqual(['collins', 'yomitan']);
+  });
+
   it('has a dictionary available again once the build of a second load succeeds', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const load = () => useCustomDictionaryStore.getState().loadCustomDictionaries(env);

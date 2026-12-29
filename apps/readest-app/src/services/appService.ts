@@ -417,9 +417,12 @@ export abstract class BaseAppService implements AppService {
     evictProvider(dict.id);
     // The source goes first: a build waiting for its turn can't make the index
     // again without it, and removing the index waits for the build that runs.
-    await DictSvc.deleteDictionary(this.fs, dict);
-    const controlStore = await getDictionaryPluginControlStore(this);
-    await controlStore.removeDictionary(dict.id);
+    try {
+      await DictSvc.deleteDictionary(this.fs, dict);
+    } finally {
+      const controlStore = await getDictionaryPluginControlStore(this);
+      await controlStore.removeDictionary(dict.id);
+    }
   }
 
   async importBook(

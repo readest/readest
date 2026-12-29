@@ -714,7 +714,10 @@ export const useCustomDictionaryStore = create<DictionaryStoreState>((set, get) 
         const setUnavailable = (unavailable?: true) =>
           set((state) => ({
             dictionaries: state.dictionaries.map((d) =>
-              d.id === dict.id && d.unavailable !== unavailable ? { ...d, unavailable } : d,
+              // Not the ID: the dictionary may have been imported again meanwhile.
+              d.bundleDir === dict.bundleDir && d.unavailable !== unavailable
+                ? { ...d, unavailable }
+                : d,
             ),
           }));
         void import('@/services/dictionaries/plugins/materialize')

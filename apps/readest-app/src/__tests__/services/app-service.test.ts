@@ -607,14 +607,26 @@ describe('BaseAppService', () => {
         addedAt: 1,
       } as ImportedDictionary;
 
-      vi.mocked(DictSvc.deleteDictionary).mockClear();
+      let sourceDeleted!: () => void;
+      vi.mocked(DictSvc.deleteDictionary).mockReturnValueOnce(
+        new Promise((resolve) => (sourceDeleted = resolve)),
+      );
       const deleting = service.deleteDictionary(dict);
-      await vi.waitFor(() => expect(removeDictionary).toHaveBeenCalledWith(dict.id));
-
+      await vi.waitFor(() => expect(DictSvc.deleteDictionary).toHaveBeenCalledWith(mockFs, dict));
       expect(evictProvider).toHaveBeenCalledWith(dict.id);
-      expect(DictSvc.deleteDictionary).toHaveBeenCalledWith(mockFs, dict);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(removeDictionary).not.toHaveBeenCalled();
+
+      sourceDeleted();
+      await vi.waitFor(() => expect(removeDictionary).toHaveBeenCalledWith(dict.id));
       buildEnded();
       await deleting;
+
+      // The index goes even when the source can't be deleted.
+      removeDictionary.mockClear().mockResolvedValue(undefined);
+      vi.mocked(DictSvc.deleteDictionary).mockRejectedValueOnce(new Error('The file is in use'));
+      await expect(service.deleteDictionary(dict)).rejects.toThrow('The file is in use');
+      expect(removeDictionary).toHaveBeenCalledWith(dict.id);
     });
   });
 
