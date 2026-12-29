@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { createHash } from 'crypto';
+import { readFileSync } from 'fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -395,6 +396,35 @@ describe('tools', () => {
         },
       ],
     });
+  });
+
+  // What users are told in Settings (MCPForm.tsx) and docs/mcp.md. A new field
+  // goes on both lists before it is returned.
+  it('returns the data it says it does, and nothing else', async () => {
+    const book =
+      'book_id title author format group status progress_percent highlight_count added_at updated_at link';
+    const details =
+      'note_count bookmark_count notebook subtitle publisher published language identifier subject series seriesIndex description';
+    const highlight = 'book_id book_title book_author text note color page created_at link';
+    const metadata = Object.fromEntries(
+      `${details} coverImageUrl isbn contributor rights`.split(' ').map((field) => [field, 'x']),
+    );
+    const extra = { user_id: USER, meta_hash: 'x', xpointer0: 'x', style: 'x' };
+    const fields = async (name: string, row: object, args?: object) => {
+      h.rpc.mockResolvedValue({ data: { total: 1, items: [{ ...row, ...extra }] }, error: null });
+      const result = (await callTool(name, args)).json();
+      return Object.keys((result.books ?? result.highlights ?? [result])[0]).sort();
+    };
+    const sorted = (...lists: string[]) => lists.join(' ').split(' ').sort();
+
+    expect(await fields('list_books', { ...bookRow, metadata })).toEqual(sorted(book));
+    expect(
+      await fields('get_book', { ...bookRow, metadata, notebook: 'x' }, { book_id: BOOK }),
+    ).toEqual(sorted(book, details));
+    expect(await fields('list_highlights', highlightRow)).toEqual(sorted(highlight));
+
+    const doc = readFileSync('docs/mcp.md', 'utf8');
+    for (const field of sorted(book, details, highlight)) expect(doc).toContain(`\`${field}\``);
   });
 
   it.each([

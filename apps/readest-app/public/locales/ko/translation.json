@@ -3304,7 +3304,17 @@
   "Copy the key now. It won't be shown again.": "지금 키를 복사하세요. 다시 표시되지 않습니다.",
   "Created on {{date}}": "{{date}}에 생성됨",
   "Create Key": "키 만들기",
-  "AI apps cannot change your library or read the text of your books": "AI 앱은 서재를 변경하거나 책의 본문을 읽을 수 없습니다",
+  "AI apps cannot change anything in your library": "AI 앱은 서재의 어떤 것도 변경할 수 없습니다",
+  "AI apps can read": "AI 앱이 읽을 수 있는 항목",
+  "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "책: 제목, 저자, 형식, 파일 지문, 그룹, 독서 상태, 진행률, 추가한 날짜와 마지막으로 읽거나 변경한 날짜",
+  "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "책 상세 정보: 부제, 출판사, 출간일, 언어, 식별자, 주제, 시리즈, 설명",
+  "Highlights and text copied to the notebook: the passage, your note, color, page, position and date": "하이라이트와 노트에 복사한 텍스트: 구절, 내 메모, 색상, 페이지, 위치, 날짜",
+  "The notebook of each book, and how many highlights, notes and bookmarks it has": "각 책의 노트북과 하이라이트, 메모, 북마크 수",
+  "AI apps cannot read": "AI 앱이 읽을 수 없는 항목",
+  "Book files, covers and any other text of your books": "책 파일, 표지, 책의 다른 모든 본문",
+  "Bookmarks, drawings, form entries and deleted items": "북마크, 그림, 양식 입력 내용, 삭제한 항목",
+  "Reading statistics, vocabulary and settings": "독서 통계, 단어장, 설정",
+  "Your email address, plan and connected services": "이메일 주소, 요금제, 연결된 서비스",
   "Only what you sync to Readest Cloud is included": "Readest Cloud에 동기화한 항목만 포함됩니다",
   "What an AI app reads is sent to its provider. Keep the key private.": "AI 앱이 읽은 내용은 해당 제공업체로 전송됩니다. 키를 공개하지 마세요."
 }

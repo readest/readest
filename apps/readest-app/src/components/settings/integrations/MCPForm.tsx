@@ -188,8 +188,35 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
           </div>
         )}
 
+        {/* Every field the server returns: see docs/mcp.md. */}
+        <Tips title={_('AI apps can read')}>
+          <li>
+            {_(
+              'Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed',
+            )}
+          </li>
+          <li>
+            {_(
+              'Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description',
+            )}
+          </li>
+          <li>
+            {_(
+              'Highlights and text copied to the notebook: the passage, your note, color, page, position and date',
+            )}
+          </li>
+          <li>
+            {_('The notebook of each book, and how many highlights, notes and bookmarks it has')}
+          </li>
+        </Tips>
+        <Tips title={_('AI apps cannot read')}>
+          <li>{_('Book files, covers and any other text of your books')}</li>
+          <li>{_('Bookmarks, drawings, form entries and deleted items')}</li>
+          <li>{_('Reading statistics, vocabulary and settings')}</li>
+          <li>{_('Your email address, plan and connected services')}</li>
+        </Tips>
         <Tips>
-          <li>{_('AI apps cannot change your library or read the text of your books')}</li>
+          <li>{_('AI apps cannot change anything in your library')}</li>
           <li>{_('Only what you sync to Readest Cloud is included')}</li>
           <li>{_('What an AI app reads is sent to its provider. Keep the key private.')}</li>
         </Tips>

@@ -49,6 +49,34 @@ An app that can only sign in with OAuth can't connect yet.
 The queries run in Postgres and return one JSON value, since PostgREST cuts a
 result off at 1000 rows without saying so.
 
+## What an AI app can read
+
+Everything the tools return. The MCP Server page in Settings lists the same for
+users, before they make a key. `mcp-route.test.ts` fails when a tool returns a
+field that is not here; add it to both lists first.
+
+| Data | Fields | Tools |
+| --- | --- | --- |
+| Book | `title`, `author`, `format`, `group` | `list_books`, `get_book` |
+| The book's ID, a fingerprint (partial MD5) of its file, which tells the same file apart from other editions | `book_id` | all |
+| Reading | `status`, `progress_percent`, `added_at`, `updated_at` (changes when the book is read or edited) | `list_books`, `get_book` |
+| Counts | `highlight_count`; `note_count` and `bookmark_count` in `get_book` | `list_books`, `get_book` |
+| Metadata | `subtitle`, `publisher`, `published`, `language`, `identifier` (such as an ISBN), `subject`, `series`, `seriesIndex`, `description` | `get_book` |
+| The user's notebook for the book, in full | `notebook` | `get_book` |
+| Highlights, and text saved with Copy to Notebook | `text`, `note`, `color`, `page`, `created_at`, `book_title`, `book_author` | `list_highlights` |
+| A web link to the book or highlight. A highlight's link has its ID and position in the book | `link` | all |
+
+It can't read anything else Readest Cloud stores:
+
+- book files, covers, and the text of a book that was not highlighted or copied
+- bookmarks (only how many there are), drawings, entries in PDF forms
+- deleted books, highlights and notes
+- reading statistics, vocabulary, settings, dictionaries, fonts, bookshelves
+- the account's email, plan and payments, and catalogs and other services it is
+  connected to
+
+An app that was cut off keeps what it already read, and so does its provider.
+
 ## The key
 
 - One per account. A new key replaces the old one, which stops working at once.

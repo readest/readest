@@ -3304,7 +3304,17 @@
   "Copy the key now. It won't be shown again.": "Hãy sao chép khóa ngay. Khóa sẽ không hiển thị lại.",
   "Created on {{date}}": "Đã tạo vào {{date}}",
   "Create Key": "Tạo khóa",
-  "AI apps cannot change your library or read the text of your books": "Ứng dụng AI không thể thay đổi thư viện hoặc đọc nội dung sách của bạn",
+  "AI apps cannot change anything in your library": "Ứng dụng AI không thể thay đổi bất cứ điều gì trong thư viện của bạn",
+  "AI apps can read": "Ứng dụng AI có thể đọc",
+  "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "Sách: tên sách, tác giả, định dạng, dấu vân tay của tệp, nhóm, trạng thái đọc, tiến độ, ngày thêm và ngày đọc hoặc thay đổi gần nhất",
+  "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "Chi tiết sách: phụ đề, nhà xuất bản, ngày xuất bản, ngôn ngữ, định danh, chủ đề, bộ sách và mô tả",
+  "Highlights and text copied to the notebook: the passage, your note, color, page, position and date": "Đánh dấu và văn bản đã sao chép vào sổ ghi chép: đoạn trích, ghi chú của bạn, màu, trang, vị trí và ngày",
+  "The notebook of each book, and how many highlights, notes and bookmarks it has": "Sổ ghi chép của từng cuốn sách, cùng số đánh dấu, ghi chú và dấu trang",
+  "AI apps cannot read": "Ứng dụng AI không thể đọc",
+  "Book files, covers and any other text of your books": "Tệp sách, bìa và mọi nội dung khác trong sách của bạn",
+  "Bookmarks, drawings, form entries and deleted items": "Dấu trang, hình vẽ, dữ liệu biểu mẫu và các mục đã xóa",
+  "Reading statistics, vocabulary and settings": "Thống kê đọc, từ vựng và cài đặt",
+  "Your email address, plan and connected services": "Địa chỉ email, gói và các dịch vụ đã kết nối của bạn",
   "Only what you sync to Readest Cloud is included": "Chỉ bao gồm những gì bạn đồng bộ với Readest Cloud",
   "What an AI app reads is sent to its provider. Keep the key private.": "Nội dung ứng dụng AI đọc được gửi đến nhà cung cấp của ứng dụng đó. Hãy giữ bí mật khóa."
 }

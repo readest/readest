@@ -3306,7 +3306,17 @@
   "Copy the key now. It won't be shown again.": "今すぐキーをコピーしてください。再表示されません。",
   "Created on {{date}}": "{{date}}に作成",
   "Create Key": "キーを作成",
-  "AI apps cannot change your library or read the text of your books": "AIアプリはライブラリの変更や本の本文の読み取りはできません",
+  "AI apps cannot change anything in your library": "AIアプリはライブラリの内容を変更できません",
+  "AI apps can read": "AIアプリが読み取れるもの",
+  "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "本：タイトル、著者、形式、ファイルのフィンガープリント、グループ、読書状況、進捗、追加日、最後に読んだ日または変更日",
+  "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "本の詳細：サブタイトル、出版社、出版日、言語、識別子、主題、シリーズ、説明",
+  "Highlights and text copied to the notebook: the passage, your note, color, page, position and date": "ハイライトとノートにコピーしたテキスト：該当箇所、メモ、色、ページ、位置、日付",
+  "The notebook of each book, and how many highlights, notes and bookmarks it has": "各本のノートと、ハイライト、メモ、しおりの数",
+  "AI apps cannot read": "AIアプリが読み取れないもの",
+  "Book files, covers and any other text of your books": "本のファイル、表紙、本のその他の本文",
+  "Bookmarks, drawings, form entries and deleted items": "しおり、手書き、フォームの入力内容、削除した項目",
+  "Reading statistics, vocabulary and settings": "読書統計、単語帳、設定",
+  "Your email address, plan and connected services": "メールアドレス、プラン、連携しているサービス",
   "Only what you sync to Readest Cloud is included": "Readest Cloudに同期したものだけが対象です",
   "What an AI app reads is sent to its provider. Keep the key private.": "AIアプリが読み取った内容は提供元に送信されます。キーは他人に知らせないでください。"
 }

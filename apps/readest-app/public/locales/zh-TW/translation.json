@@ -3304,7 +3304,17 @@
   "Copy the key now. It won't be shown again.": "請立即複製金鑰，它不會再次顯示。",
   "Created on {{date}}": "建立於 {{date}}",
   "Create Key": "建立金鑰",
-  "AI apps cannot change your library or read the text of your books": "AI 應用程式無法變更您的書庫，也無法讀取書籍內文",
+  "AI apps cannot change anything in your library": "AI 應用程式無法變更您書庫中的任何內容",
+  "AI apps can read": "AI 應用程式可以讀取",
+  "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "書籍：書名、作者、格式、檔案指紋、分組、閱讀狀態、進度、加入日期，以及最近閱讀或變更的日期",
+  "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "書籍詳細資訊：副標題、出版社、出版日期、語言、識別碼、主題、系列和簡介",
+  "Highlights and text copied to the notebook: the passage, your note, color, page, position and date": "劃線和複製到筆記本的文字：原文片段、您的筆記、顏色、頁碼、位置和日期",
+  "The notebook of each book, and how many highlights, notes and bookmarks it has": "每本書的筆記本，以及劃線、筆記和書籤的數量",
+  "AI apps cannot read": "AI 應用程式無法讀取",
+  "Book files, covers and any other text of your books": "書籍檔案、封面和書中的其他任何文字",
+  "Bookmarks, drawings, form entries and deleted items": "書籤、手繪、表單填寫內容和已刪除的內容",
+  "Reading statistics, vocabulary and settings": "閱讀統計、生字簿和設定",
+  "Your email address, plan and connected services": "您的電子郵件地址、方案和已連結的服務",
   "Only what you sync to Readest Cloud is included": "僅包含同步到 Readest 雲端的內容",
   "What an AI app reads is sent to its provider. Keep the key private.": "AI 應用程式讀取的內容會傳送給其服務供應商。請妥善保管金鑰。"
 }

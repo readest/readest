@@ -3472,7 +3472,17 @@
   "Copy the key now. It won't be shown again.": "Copia la clave ahora. No se volverá a mostrar.",
   "Created on {{date}}": "Creada el {{date}}",
   "Create Key": "Crear clave",
-  "AI apps cannot change your library or read the text of your books": "Las aplicaciones de IA no pueden cambiar tu biblioteca ni leer el texto de tus libros",
+  "AI apps cannot change anything in your library": "Las aplicaciones de IA no pueden cambiar nada en tu biblioteca",
+  "AI apps can read": "Las aplicaciones de IA pueden leer",
+  "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "Libros: título, autor, formato, huella del archivo, grupo, estado de lectura, progreso y las fechas en que se añadieron y se leyeron o cambiaron por última vez",
+  "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "Detalles del libro: subtítulo, editorial, fecha de publicación, idioma, identificador, temas, serie y descripción",
+  "Highlights and text copied to the notebook: the passage, your note, color, page, position and date": "Resaltados y texto copiado al cuaderno: el pasaje, tu nota, color, página, posición y fecha",
+  "The notebook of each book, and how many highlights, notes and bookmarks it has": "El cuaderno de cada libro y cuántos resaltados, notas y marcadores tiene",
+  "AI apps cannot read": "Las aplicaciones de IA no pueden leer",
+  "Book files, covers and any other text of your books": "Archivos de libros, portadas y cualquier otro texto de tus libros",
+  "Bookmarks, drawings, form entries and deleted items": "Marcadores, dibujos, datos de formularios y elementos eliminados",
+  "Reading statistics, vocabulary and settings": "Estadísticas de lectura, vocabulario y ajustes",
+  "Your email address, plan and connected services": "Tu correo electrónico, tu plan y los servicios conectados",
   "Only what you sync to Readest Cloud is included": "Solo se incluye lo que sincronizas con Readest Cloud",
   "What an AI app reads is sent to its provider. Keep the key private.": "Lo que lee una aplicación de IA se envía a su proveedor. Mantén la clave en privado."
 }

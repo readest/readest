@@ -161,6 +161,19 @@ describe('MCPForm', () => {
     expect(button('Copy API Key')).toBeNull();
   });
 
+  test('says what AI apps can and cannot read, before there is a key or a sign-in', () => {
+    h.user = null;
+    render(<MCPForm onBack={() => {}} />);
+    const listAfter = (title: string) =>
+      screen.getByText(title).parentElement!.querySelector('ul')!.textContent;
+    expect(listAfter('AI apps can read')).toMatch(
+      /^Books: .*Book details: .*Highlights .*The notebook .*$/,
+    );
+    expect(listAfter('AI apps cannot read')).toMatch(
+      /^Book files.*Bookmarks, .*Reading statistics, .*Your email address, .*$/,
+    );
+  });
+
   test('signed out, asks to sign in and requests nothing', () => {
     h.user = null;
     render(<MCPForm onBack={() => {}} />);

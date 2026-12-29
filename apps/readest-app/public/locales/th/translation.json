@@ -3304,7 +3304,17 @@
   "Copy the key now. It won't be shown again.": "คัดลอกคีย์ตอนนี้ คีย์จะไม่แสดงอีก",
   "Created on {{date}}": "สร้างเมื่อ {{date}}",
   "Create Key": "สร้างคีย์",
-  "AI apps cannot change your library or read the text of your books": "แอป AI ไม่สามารถเปลี่ยนคลังหนังสือหรืออ่านเนื้อหาในหนังสือของคุณ",
+  "AI apps cannot change anything in your library": "แอป AI ไม่สามารถเปลี่ยนแปลงสิ่งใดในคลังหนังสือของคุณ",
+  "AI apps can read": "แอป AI อ่านได้",
+  "Books: title, author, format, file fingerprint, group, reading status, progress, and the dates added and last read or changed": "หนังสือ: ชื่อเรื่อง ผู้เขียน รูปแบบ ลายนิ้วมือไฟล์ กลุ่ม สถานะการอ่าน ความคืบหน้า วันที่เพิ่ม และวันที่อ่านหรือเปลี่ยนแปลงล่าสุด",
+  "Book details: subtitle, publisher, publication date, language, identifier, subjects, series and description": "รายละเอียดหนังสือ: ชื่อรอง สำนักพิมพ์ วันที่ตีพิมพ์ ภาษา ตัวระบุ หัวข้อ ชุด และคำอธิบาย",
+  "Highlights and text copied to the notebook: the passage, your note, color, page, position and date": "ไฮไลต์และข้อความที่คัดลอกไปยังสมุดบันทึก: ข้อความ บันทึกของคุณ สี หน้า ตำแหน่ง และวันที่",
+  "The notebook of each book, and how many highlights, notes and bookmarks it has": "สมุดบันทึกของหนังสือแต่ละเล่ม และจำนวนไฮไลต์ บันทึก และบุ๊กมาร์ก",
+  "AI apps cannot read": "แอป AI อ่านไม่ได้",
+  "Book files, covers and any other text of your books": "ไฟล์หนังสือ ปก และข้อความอื่นใดในหนังสือของคุณ",
+  "Bookmarks, drawings, form entries and deleted items": "บุ๊กมาร์ก ภาพวาด ข้อมูลที่กรอกในแบบฟอร์ม และรายการที่ลบแล้ว",
+  "Reading statistics, vocabulary and settings": "สถิติการอ่าน คำศัพท์ และการตั้งค่า",
+  "Your email address, plan and connected services": "ที่อยู่อีเมล แพ็กเกจ และบริการที่เชื่อมต่อของคุณ",
   "Only what you sync to Readest Cloud is included": "รวมเฉพาะสิ่งที่คุณซิงค์กับ Readest Cloud",
   "What an AI app reads is sent to its provider. Keep the key private.": "สิ่งที่แอป AI อ่านจะถูกส่งไปยังผู้ให้บริการของแอป โปรดเก็บคีย์เป็นความลับ"
 }
