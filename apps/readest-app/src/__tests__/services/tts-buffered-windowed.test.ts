@@ -311,6 +311,24 @@ describe('BufferedTTSClient with a windowed provider', () => {
       expect(provider.synthesize).toHaveBeenCalled();
     });
 
+    test('a preload is ready with its first sentence, while the second is still being made', async () => {
+      const asked: string[] = [];
+      let finishSecond = () => {};
+      const synthesize = vi.fn(async ({ text }: { text: string }) => {
+        asked.push(text);
+        if (text === 'Second sentence.') await new Promise<void>((done) => (finishSecond = done));
+        return audio();
+      });
+      const client = await start(makeProvider({ synthesize }));
+      let ready = false;
+      const { done } = speak(client, new AbortController().signal, true);
+      void done.then(() => (ready = true));
+      await vi.waitFor(() => expect(asked).toEqual(['First sentence.', 'Second sentence.']));
+      await flush();
+      expect(ready).toBe(true);
+      finishSecond();
+    });
+
     test('a cache around a provider without prefetch keeps preloads synthesizing', async () => {
       // Edge runs behind a CachingProvider on every platform.
       const { CachingProvider } = await import('@/services/tts/providers/cache');

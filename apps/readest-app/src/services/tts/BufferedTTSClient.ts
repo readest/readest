@@ -451,49 +451,32 @@ export class BufferedTTSClient implements TTSClient {
       yield { code: 'end', message: 'Preload finished' } as TTSMessageEvent;
       return;
     }
-    // Fetch the first couple of marks immediately and the rest in the
-    // background; the provider's in-flight dedup keeps this from racing
-    // duplicate requests against the playback scheduler.
-    const maxImmediate = 2;
-    for (let i = 0; i < Math.min(maxImmediate, marks.length); i++) {
-      if (signal.aborted) break;
-      const mark = marks[i]!;
-      const voiceId = await this.#voiceFor(mark.language, mark.voice);
-      this.#currentVoiceId = await this.getVoiceIdFromLang(mark.language);
+    // The first sentence is worth waiting for, since playback starts with it. The
+    // rest follow in the background; the provider's in-flight dedup keeps this
+    // from racing duplicate requests against the playback scheduler.
+    const synthesize = async (index: number) => {
+      const mark = marks[index]!;
       try {
+        const voiceId = await this.#voiceFor(mark.language, mark.voice);
         const audio = await this.#synthesizeWithRetry(mark.language, mark.text, voiceId, signal, {
           background: true,
         });
         if (audio) this.#recordDurations(voiceId, mark.text, audio.boundaries);
-        if (audio && i === 0 && !signal.aborted) {
+        if (audio && index === 0 && !signal.aborted) {
           const req = { lang: mark.language, text: mark.text, voice: voiceId, pitch: this.#pitch };
           this.#prepareAhead(req, audio.data);
         }
       } catch (err) {
-        console.warn('Error preloading mark', i, err);
+        console.warn('Error preloading mark', index, err);
       }
+    };
+    if (marks.length && !signal.aborted) {
+      this.#currentVoiceId = await this.getVoiceIdFromLang(marks[0]!.language);
+      await synthesize(0);
     }
-    if (marks.length > maxImmediate) {
-      (async () => {
-        for (let i = maxImmediate; i < marks.length; i++) {
-          const mark = marks[i]!;
-          try {
-            if (signal.aborted) break;
-            const voiceId = await this.#voiceFor(mark.language, mark.voice);
-            const audio = await this.#synthesizeWithRetry(
-              mark.language,
-              mark.text,
-              voiceId,
-              signal,
-              { background: true },
-            );
-            if (audio) this.#recordDurations(voiceId, mark.text, audio.boundaries);
-          } catch (err) {
-            console.warn('Error preloading mark (bg)', i, err);
-          }
-        }
-      })();
-    }
+    void (async () => {
+      for (let i = 1; i < marks.length && !signal.aborted; i++) await synthesize(i);
+    })();
 
     yield {
       code: 'end',
