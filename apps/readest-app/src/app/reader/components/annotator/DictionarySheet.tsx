@@ -57,6 +57,9 @@ const DictionarySheet: React.FC<DictionarySheetProps> = ({
           currentWord={state.currentWord}
           canGoBack={state.canGoBack}
           goBack={state.goBack}
+          isSearching={state.isSearching}
+          onStartSearch={state.startSearch}
+          onSearch={state.search}
           onManage={onManage}
           onPin={onPin && handlePin}
           onSpeak={state.speakWord}
@@ -69,6 +72,8 @@ const DictionarySheet: React.FC<DictionarySheetProps> = ({
       // definitions be selected and copied, as in DictionaryPopup (#7731).
       contentClassName='px-0! mt-0! select-text'
       onClose={onDismiss}
+      // Escape and Android Back close the search field first.
+      onBack={state.isSearching ? state.goBack : undefined}
     >
       <DictionaryResultsBody {...state} />
     </Dialog>
