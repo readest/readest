@@ -135,9 +135,13 @@ describe('mdictProvider', () => {
     );
     // A word that belongs between the first two blocks is close to both.
     const last = before!.at(-1)!.keyText;
-    expect(await provider.headwordsNear?.(`${last}a`)).toEqual(
-      expect.arrayContaining([last, after![0]!.keyText]),
-    );
+    // Chrome 92 to 96 and Safari 15.2 don't have it.
+    vi.spyOn(Array.prototype, 'findLastIndex').mockImplementation(() => {
+      throw new TypeError('findLastIndex is not a function');
+    });
+    const near = (await provider.headwordsNear?.(`${last}a`))!;
+    vi.restoreAllMocks();
+    expect(near.slice(near.lastIndexOf(last)).slice(0, 2)).toEqual([last, after![0]!.keyText]);
     expect(await provider.headwordsNear?.('look upon with')).toContain('look upon');
     expect(await provider.headwordsNear?.('')).toContain('abandon');
   });
