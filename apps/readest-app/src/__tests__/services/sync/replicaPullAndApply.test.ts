@@ -545,6 +545,51 @@ describe('replicaPullAndApply credentials category gate (opds adapter)', () => {
     expect(cryptoMocks.decryptField).toHaveBeenCalledTimes(2);
   });
 
+  test('keeps a password changed here since the synced one was seen', async () => {
+    setCredentialsCategory(true);
+    cryptoMocks.isUnlocked.mockReturnValue(true);
+    cryptoMocks.decryptField.mockResolvedValue('old');
+    const lastSeenCipher = { username: 'CIPHERTEXT', password: 'CIPHERTEXT' };
+    const deps = makeOpdsDeps();
+    vi.mocked(deps.findByContentId).mockReturnValue({
+      id: 'local',
+      name: 'Project Gutenberg',
+      url: 'https://example.com/opds',
+      password: 'changed while locked',
+      lastSeenCipher,
+    });
+    vi.mocked(deps.pull).mockResolvedValue([opdsRow()]);
+
+    await replicaPullAndApply(deps);
+
+    const applied = vi.mocked(deps.applyRemote).mock.calls[0]![0];
+    // The store keeps its own value for a field that isn't there.
+    expect(applied.password).toBeUndefined();
+    // This device has no username, so the synced one is still wanted.
+    expect(applied.username).toBe('old');
+    expect(applied.lastSeenCipher).toEqual(lastSeenCipher);
+  });
+
+  test('takes a password changed on another device', async () => {
+    setCredentialsCategory(true);
+    cryptoMocks.isUnlocked.mockReturnValue(true);
+    cryptoMocks.decryptField.mockResolvedValue('from the other device');
+    const deps = makeOpdsDeps();
+    vi.mocked(deps.findByContentId).mockReturnValue({
+      id: 'local',
+      name: 'Project Gutenberg',
+      url: 'https://example.com/opds',
+      password: 'mine',
+      lastSeenCipher: { password: 'EARLIER' },
+    });
+    vi.mocked(deps.pull).mockResolvedValue([opdsRow()]);
+
+    await replicaPullAndApply(deps);
+
+    const applied = vi.mocked(deps.applyRemote).mock.calls[0]![0];
+    expect(applied.password).toBe('from the other device');
+  });
+
   test('re-prompts and recovers when the session holds the wrong passphrase', async () => {
     setCredentialsCategory(true);
     // The stranded-device state (issue #5068): the session reports unlocked

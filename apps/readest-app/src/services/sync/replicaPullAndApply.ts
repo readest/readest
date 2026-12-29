@@ -142,8 +142,9 @@ const applyRow = async <T extends ReplicaLocalRecord>(
   // plaintext. The prompt-decision heuristic compares the row's
   // incoming ciphers against the local record's last-seen-cipher
   // fingerprint:
-  //   * fingerprint matches → we already have the plaintext for this
-  //     exact ciphertext; skip the prompt + decrypt entirely
+  //   * fingerprint matches → we already had the plaintext for this
+  //     exact ciphertext; skip the prompt, and the decrypt too while
+  //     the local record has a value of its own
   //   * fingerprint differs (or local has no fingerprint yet) AND
   //     session is locked → prompt the gate so we can decrypt the new
   //     value (covers fresh device + password rotation on Device A)
@@ -183,6 +184,12 @@ const applyRow = async <T extends ReplicaLocalRecord>(
     !cryptoSession.isUnlocked() &&
     Object.keys(beforeDecrypt).length > 0 &&
     cipherTextsChanged(beforeDecrypt, localLastSeen);
+  // A cipher seen before brings nothing new, and the local value may be newer:
+  // one changed while the session was locked was never pushed.
+  const localFields = local ? deps.adapter.pack(local) : {};
+  for (const [field, cipherText] of Object.entries(beforeDecrypt)) {
+    if (localFields[field] && localLastSeen?.[field] === cipherText) delete row.fields_jsonb[field];
+  }
   const hooks: DecryptRowHooks = {};
   if (needsPrompt) {
     hooks.onLocked = (verifyWith) => ensurePassphraseUnlocked({ verifyWith, auto: true });
