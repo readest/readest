@@ -25,7 +25,13 @@ interface AnnotationNoteEditorProps {
   isVertical?: boolean;
   className?: string;
   style?: React.CSSProperties;
-  onSave: (note: string, attachments?: NoteImageAttachment[]) => void;
+  onSave: (
+    note: string,
+    attachments?: NoteImageAttachment[],
+  ) => Promise<boolean | void> | boolean | void;
+  /** Called synchronously when a save starts, before pending imports land,
+   * so the host can hold off dismiss-cleanup until onSave arrives. */
+  onSaveStart?: () => void;
   onCancel: () => void;
 }
 
@@ -49,6 +55,7 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
   className,
   style,
   onSave,
+  onSaveStart,
   onCancel,
 }) => {
   const _ = useTranslation();
@@ -56,9 +63,21 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
   const { selectFiles } = useFileSelector(appService, _);
   const [draftText, setDraftText] = useState(() => stripNoteImageRefs(value));
   const [draftAttachments, setDraftAttachments] = useState<NoteImageAttachment[]>(attachments);
-  const [attachmentsTouched, setAttachmentsTouched] = useState(false);
   const editorRef = useRef<TextEditorRef>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  // Refs mirror the draft so async completions (image imports, a save that
+  // waited for them, a press inside the book document) always act on the
+  // latest draft instead of the render they were created in.
+  const draftTextRef = useRef(draftText);
+  const draftAttachmentsRef = useRef(draftAttachments);
+  const attachmentsTouchedRef = useRef(false);
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
+  const pendingImportsRef = useRef<Set<Promise<void>>>(new Set());
+  const savingRef = useRef(false);
+  const cancelledRef = useRef(false);
   // Baseline for blur auto-save: what was last stored (initially the note
   // as opened). Auto-save only fires when the draft differs from it.
   const baselineRef = useRef({
@@ -67,36 +86,97 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
   });
   const imageSrcs = useNoteImageSrcs(draftAttachments);
 
-  const save = () => {
-    baselineRef.current = {
-      text: draftText,
-      attachmentIds: draftAttachments.map((attachment) => attachment.id).join(','),
-    };
-    // Keep the no-image call shape (`onSave(text)`) so existing callers and
-    // tests are unaffected. With images (existing or touched), the stored
-    // text gets its reference lines back and the attachments ride along.
-    if (attachmentsTouched || draftAttachments.length > 0) {
-      onSave(appendNoteImageRefs(draftText, draftAttachments), draftAttachments);
-    } else onSave(draftText);
+  const updateDraftText = (text: string) => {
+    draftTextRef.current = text;
+    setDraftText(text);
+  };
+
+  const updateDraftAttachments = (next: NoteImageAttachment[]) => {
+    draftAttachmentsRef.current = next;
+    setDraftAttachments(next);
+    attachmentsTouchedRef.current = true;
+  };
+
+  const save = async (): Promise<boolean> => {
+    if (savingRef.current || cancelledRef.current) return false;
+    savingRef.current = true;
+    onSaveStart?.();
+    try {
+      // An accepted import is part of the draft: wait for it instead of
+      // saving the attachment list from before it landed.
+      if (pendingImportsRef.current.size > 0) {
+        await Promise.allSettled([...pendingImportsRef.current]);
+      }
+      if (cancelledRef.current) return false;
+      const text = draftTextRef.current;
+      const currentAttachments = draftAttachmentsRef.current;
+      // Keep the no-image call shape (`onSave(text)`) so existing callers
+      // and tests are unaffected. With images (existing or touched), the
+      // stored text gets its reference lines back and the attachments ride
+      // along.
+      const result =
+        attachmentsTouchedRef.current || currentAttachments.length > 0
+          ? await onSaveRef.current(
+              appendNoteImageRefs(text, currentAttachments),
+              currentAttachments,
+            )
+          : await onSaveRef.current(text);
+      // Only a successful save advances the baseline: after a failure the
+      // draft still differs from what is stored, so a later outside press
+      // retries instead of dismissing it as unchanged.
+      if (result === false) return false;
+      baselineRef.current = {
+        text,
+        attachmentIds: currentAttachments.map((attachment) => attachment.id).join(','),
+      };
+      return true;
+    } finally {
+      savingRef.current = false;
+    }
   };
 
   // Clicking elsewhere auto-saves a changed draft; focus moving inside the
   // editor (Save / Cancel / Add Image / thumbnail remove) must not, so
   // Cancel still discards and Save never double-fires. An empty draft over
-  // an empty baseline saves nothing.
-  const autoSaveIfChanged = () => {
+  // an empty baseline saves nothing — but removing the last image from an
+  // image-only note is a change, even though the text stays empty.
+  const autoSaveIfChanged = async () => {
+    if (savingRef.current || cancelledRef.current) return;
+    if (pendingImportsRef.current.size > 0) {
+      await Promise.allSettled([...pendingImportsRef.current]);
+    }
+    if (cancelledRef.current) return;
     const baseline = baselineRef.current;
+    const text = draftTextRef.current;
+    const currentAttachments = draftAttachmentsRef.current;
     const changed =
-      draftText !== baseline.text ||
-      draftAttachments.map((attachment) => attachment.id).join(',') !== baseline.attachmentIds;
+      text !== baseline.text ||
+      currentAttachments.map((attachment) => attachment.id).join(',') !== baseline.attachmentIds;
     if (!changed) return;
-    if (!draftText.trim() && draftAttachments.length === 0 && !baseline.text.trim()) return;
-    save();
+    if (
+      !text.trim() &&
+      currentAttachments.length === 0 &&
+      !baseline.text.trim() &&
+      !baseline.attachmentIds
+    ) {
+      return;
+    }
+    await save();
   };
 
   const handleBlur = (event: React.FocusEvent<HTMLTextAreaElement>) => {
     if (event.relatedTarget && containerRef.current?.contains(event.relatedTarget)) return;
-    autoSaveIfChanged();
+    void autoSaveIfChanged();
+  };
+
+  const handleCancel = () => {
+    // A save already started (it may be waiting on an import) finishes;
+    // cancelling it here would strand the host's save-pending guard.
+    if (savingRef.current) return;
+    // Pending imports are discarded, not waited for: their files stay on
+    // disk unreferenced (see Annotator's save path for why they are kept).
+    cancelledRef.current = true;
+    onCancelRef.current();
   };
 
   // Blur alone is not enough: after the native image picker returns, focus
@@ -106,47 +186,79 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
   // itself; it lands before the dismiss click, and saving first makes
   // that dismiss a no-op in the host. Presses inside the editor (Cancel
   // included) are left alone, so Cancel still discards.
+  //
+  // A press on the book page never reaches this document (the page is an
+  // iframe); it arrives as `iframe-single-click` instead. This editor
+  // mounted after the text selector's dismiss handler, and dispatchSync
+  // runs the newest listener first, so auto-saving here (without
+  // consuming the click) still happens before that dismiss.
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && containerRef.current?.contains(event.target)) return;
-      autoSaveIfChanged();
+      void autoSaveIfChanged();
+    };
+    const handleBookPagePress = () => {
+      void autoSaveIfChanged();
+      return false;
     };
     document.addEventListener('pointerdown', handlePointerDown);
-    return () => document.removeEventListener('pointerdown', handlePointerDown);
-    // autoSaveIfChanged reads the current draft; rebind when it changes.
+    eventDispatcher.onSync('iframe-single-click', handleBookPagePress);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      eventDispatcher.offSync('iframe-single-click', handleBookPagePress);
+    };
+    // autoSaveIfChanged reads the draft through refs; bind once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftText, draftAttachments]);
+  }, []);
 
-  const addImageFiles = async (files: (File | string)[]) => {
-    if (!appService || files.length === 0) return;
-    if (draftAttachments.length >= NOTE_IMAGE_MAX_COUNT) {
-      eventDispatcher.dispatch('toast', {
-        type: 'error',
-        message: _('At most {{count}} images per note', { count: NOTE_IMAGE_MAX_COUNT }),
-      });
-      return;
-    }
-    const remaining = NOTE_IMAGE_MAX_COUNT - draftAttachments.length;
-    if (files.length > remaining) {
-      eventDispatcher.dispatch('toast', {
-        type: 'error',
-        message: _('At most {{count}} images per note', { count: NOTE_IMAGE_MAX_COUNT }),
-      });
-    }
-    const imported: NoteImageAttachment[] = [];
-    for (const file of files.slice(0, remaining)) {
-      try {
-        imported.push(await importNoteImage(appService, file));
-      } catch {
+  const addImageFiles = (files: (File | string)[]): Promise<void> => {
+    if (!appService || files.length === 0) return Promise.resolve();
+    const task = (async () => {
+      if (draftAttachmentsRef.current.length >= NOTE_IMAGE_MAX_COUNT) {
         eventDispatcher.dispatch('toast', {
           type: 'error',
-          message: _('Failed to add image. Please try again.'),
+          message: _('At most {{count}} images per note', { count: NOTE_IMAGE_MAX_COUNT }),
+        });
+        return;
+      }
+      const remaining = NOTE_IMAGE_MAX_COUNT - draftAttachmentsRef.current.length;
+      if (files.length > remaining) {
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: _('At most {{count}} images per note', { count: NOTE_IMAGE_MAX_COUNT }),
         });
       }
-    }
-    if (imported.length === 0) return;
-    setDraftAttachments([...draftAttachments, ...imported]);
-    setAttachmentsTouched(true);
+      const imported: NoteImageAttachment[] = [];
+      for (const file of files.slice(0, remaining)) {
+        try {
+          imported.push(await importNoteImage(appService, file));
+        } catch {
+          eventDispatcher.dispatch('toast', {
+            type: 'error',
+            message: _('Failed to add image. Please try again.'),
+          });
+        }
+      }
+      if (imported.length === 0 || cancelledRef.current) return;
+      // Merge into the current draft, not the one from before the imports:
+      // a removal or another import that landed meanwhile must survive.
+      // The limit is rechecked here, against the current count.
+      const current = draftAttachmentsRef.current;
+      const room = Math.max(0, NOTE_IMAGE_MAX_COUNT - current.length);
+      const accepted = imported
+        .filter((attachment) => !current.some((other) => other.id === attachment.id))
+        .slice(0, room);
+      if (accepted.length < imported.length) {
+        eventDispatcher.dispatch('toast', {
+          type: 'error',
+          message: _('At most {{count}} images per note', { count: NOTE_IMAGE_MAX_COUNT }),
+        });
+      }
+      if (accepted.length > 0) updateDraftAttachments([...current, ...accepted]);
+    })();
+    pendingImportsRef.current.add(task);
+    void task.finally(() => pendingImportsRef.current.delete(task));
+    return task;
   };
 
   const handleInsertImage = async () => {
@@ -168,8 +280,9 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
   };
 
   const handleRemoveAttachment = (id: string) => {
-    setDraftAttachments(draftAttachments.filter((attachment) => attachment.id !== id));
-    setAttachmentsTouched(true);
+    updateDraftAttachments(
+      draftAttachmentsRef.current.filter((attachment) => attachment.id !== id),
+    );
   };
 
   return (
@@ -191,9 +304,9 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
         <TextEditor
           ref={editorRef}
           value={draftText}
-          onChange={setDraftText}
-          onSave={save}
-          onEscape={onCancel}
+          onChange={updateDraftText}
+          onSave={() => void save()}
+          onEscape={handleCancel}
           onPaste={handlePaste}
           onBlur={handleBlur}
           className={clsx(
@@ -206,7 +319,7 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
           autoFocus
         />
         {draftAttachments.length > 0 && (
-          <div className='flex shrink-0 items-center gap-2 overflow-x-auto' dir='ltr'>
+          <div className='flex shrink-0 items-center gap-2 overflow-x-auto'>
             {draftAttachments.map((attachment) => (
               <div key={attachment.id} className='relative shrink-0'>
                 {imageSrcs[attachment.id] ? (
@@ -223,7 +336,7 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
                 <button
                   onClick={() => handleRemoveAttachment(attachment.id)}
                   aria-label={_('Remove image')}
-                  className='absolute top-0 right-0 rounded-full bg-base-100 p-0.5 text-base-content/70'
+                  className='absolute top-0 end-0 flex h-8 w-8 items-center justify-center rounded-full bg-base-100 text-base-content/70'
                 >
                   <MdClose size={12} />
                 </button>
@@ -238,12 +351,12 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
           <TextButton
             onClick={handleInsertImage}
             disabled={!appService || draftAttachments.length >= NOTE_IMAGE_MAX_COUNT}
-            className='mr-auto'
+            className='me-auto min-h-8 min-w-8'
           >
             {_('Add Image')}
           </TextButton>
-          <TextButton onClick={onCancel}>{_('Cancel')}</TextButton>
-          <TextButton onClick={save}>{_('Save')}</TextButton>
+          <TextButton onClick={handleCancel}>{_('Cancel')}</TextButton>
+          <TextButton onClick={() => void save()}>{_('Save')}</TextButton>
         </div>
       </div>
     </div>

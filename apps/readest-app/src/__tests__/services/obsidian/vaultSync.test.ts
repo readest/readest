@@ -43,6 +43,9 @@ const memoryAppService = () => {
       files.set(key(path, base), text);
     },
     readDirectory: async () => [],
+    stats: async (path: string, base: string) => ({
+      size: files.get(key(path, base))?.length ?? 0,
+    }),
     createDir: async () => {},
     copyFile: async (src: string, srcBase: string, dst: string, dstBase: string) => {
       copies.push(`${srcBase}:${src} -> ${dstBase}:${dst}`);
@@ -89,10 +92,10 @@ describe('syncBookToVault', () => {
 
     expect(await syncBookToVault(appService, FOLDER, book, undefined, [withImage])).toBe(1);
     const vaultNote = appService.files.get(`None:${FOLDER}/Dune.md`)!;
-    expect(vaultNote).toContain('![[readest-abc123-chart.jpg]]');
+    expect(vaultNote).toContain('![[readest-abc123.jpg]]');
     expect(vaultNote).not.toContain('attachment:');
     expect(appService.copies).toEqual([
-      `Images:note-images/abc123/chart.jpg -> None:${FOLDER}/readest-images/readest-abc123-chart.jpg`,
+      `Images:note-images/abc123/chart.jpg -> None:${FOLDER}/readest-images/readest-abc123.jpg`,
     ]);
 
     // Repeat sync: no rewrite, no duplicate copy.
@@ -117,9 +120,37 @@ describe('syncBookToVault', () => {
     });
     await syncBookToVault(appService, FOLDER, book, undefined, [withImage]);
     const vaultNote = appService.files.get(`None:${FOLDER}/Dune.md`)!;
-    expect(vaultNote).toContain('[图片]');
+    expect(vaultNote).toContain('[Image]');
     expect(vaultNote).not.toContain('attachment:');
     expect(appService.copies).toHaveLength(0);
+  });
+
+  it('replaces an incomplete image copy and uses a wikilink-safe name', async () => {
+    const appService = memoryAppService();
+    appService.files.set('Images:note-images/abc123/chart#1.jpg', 'jpeg-bytes');
+    // A partial file left by a failed copy.
+    appService.files.set(`None:${FOLDER}/readest-images/readest-abc123.jpg`, 'jpe');
+    const withImage = highlight('a1', {
+      note: 'see ![](attachment:img1)',
+      attachments: [
+        {
+          id: 'img1',
+          contentId: 'abc123',
+          filename: 'chart#1.jpg',
+          mimeType: 'image/jpeg',
+          byteSize: 10,
+          createdAt: 0,
+        },
+      ],
+    });
+    await syncBookToVault(appService, FOLDER, book, undefined, [withImage]);
+    const vaultNote = appService.files.get(`None:${FOLDER}/Dune.md`)!;
+    expect(vaultNote).toContain('![[readest-abc123.jpg]]');
+    expect(vaultNote).not.toContain('chart#');
+    expect(appService.files.get(`None:${FOLDER}/readest-images/readest-abc123.jpg`)).toBe(
+      'jpeg-bytes',
+    );
+    expect(appService.copies).toHaveLength(1);
   });
 
   it('reports nothing for a book with no highlights', async () => {
@@ -142,5 +173,8 @@ describe('toVaultHighlights', () => {
     const [vaultHighlight] = toVaultHighlights('h1', [note], () => null);
     expect(vaultHighlight!.createdAt).toBe(createdAt);
     expect(vaultHighlight!.url).toMatch(/^readest:\/\/book\/h1\/annotation\/n1\?cfi=/);
+    expect(vaultHighlight!.legacyUrl).toMatch(
+      /^https:\/\/web\.readest\.com\/o\/book\/h1\/annotation\/n1\?cfi=/,
+    );
   });
 });

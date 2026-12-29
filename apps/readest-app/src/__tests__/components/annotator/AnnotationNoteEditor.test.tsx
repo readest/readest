@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { eventDispatcher } from '@/utils/event';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (value: string) => value,
@@ -295,5 +296,151 @@ describe('AnnotationNoteEditor', () => {
 
     expect(onSave).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a pending import before saving', async () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'image.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    let finishImport!: (value: typeof attachment) => void;
+    mockImportNoteImage.mockClear();
+    mockImportNoteImage.mockReturnValue(
+      new Promise((resolve) => {
+        finishImport = resolve;
+      }),
+    );
+    const onSave = vi.fn();
+    render(<AnnotationNoteEditor value='thought' onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { files: [new File(['x'], 'image.png', { type: 'image/png' })], items: [] },
+    });
+    fireEvent.click(screen.getByText('Save'));
+    expect(onSave).not.toHaveBeenCalled();
+    finishImport(attachment);
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith('thought\n![](attachment:img-1)', [attachment]),
+    );
+  });
+
+  it('merges overlapping imports and keeps a removal made meanwhile', async () => {
+    const existing = {
+      id: 'img-old',
+      contentId: 'content-old',
+      filename: 'old.png',
+      mimeType: 'image/png',
+      byteSize: 1,
+      createdAt: 1,
+    };
+    const first = { ...existing, id: 'img-1', contentId: 'content-1' };
+    const second = { ...existing, id: 'img-2', contentId: 'content-2' };
+    const finishers: ((value: typeof first) => void)[] = [];
+    mockImportNoteImage.mockClear();
+    mockImportNoteImage.mockImplementation(() => new Promise((resolve) => finishers.push(resolve)));
+    const onSave = vi.fn();
+    render(
+      <AnnotationNoteEditor
+        value={'thought\n![](attachment:img-old)'}
+        attachments={[existing]}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />,
+    );
+    const paste = () =>
+      fireEvent.paste(screen.getByRole('textbox'), {
+        clipboardData: {
+          files: [new File(['x'], 'image.png', { type: 'image/png' })],
+          items: [],
+        },
+      });
+    paste();
+    paste();
+    fireEvent.click(screen.getByLabelText('Remove image'));
+    finishers[1]!(second);
+    finishers[0]!(first);
+    await waitFor(() => expect(screen.getAllByLabelText('Remove image')).toHaveLength(2));
+    fireEvent.click(screen.getByText('Save'));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith('thought\n![](attachment:img-2)\n![](attachment:img-1)', [
+        second,
+        first,
+      ]),
+    );
+  });
+
+  it('retries a failed save on the next outside press', async () => {
+    const onSave = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<AnnotationNoteEditor value='earlier' onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited' } });
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(onSave).toHaveBeenLastCalledWith('edited');
+  });
+
+  it('auto-saves removing the last image from an image-only note', async () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'image.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    const onSave = vi.fn();
+    render(
+      <AnnotationNoteEditor
+        value='![](attachment:img-1)'
+        attachments={[attachment]}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText('Remove image'));
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('', []));
+  });
+
+  it('auto-saves on a press inside the book document', async () => {
+    const onSave = vi.fn();
+    render(<AnnotationNoteEditor value='earlier' onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited' } });
+    eventDispatcher.dispatchSync('iframe-single-click');
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('edited'));
+  });
+
+  it('discards a pending import on Cancel', async () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'image.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    let finishImport!: (value: typeof attachment) => void;
+    mockImportNoteImage.mockClear();
+    mockImportNoteImage.mockReturnValue(
+      new Promise((resolve) => {
+        finishImport = resolve;
+      }),
+    );
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+    render(<AnnotationNoteEditor value='thought' onSave={onSave} onCancel={onCancel} />);
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { files: [new File(['x'], 'image.png', { type: 'image/png' })], items: [] },
+    });
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    finishImport(attachment);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByLabelText('Remove image')).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });

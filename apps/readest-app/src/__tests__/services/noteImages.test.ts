@@ -5,7 +5,6 @@ import {
   NOTE_IMAGE_MAX_COUNT,
   appendNoteImageRefs,
   buildMarkdownExportWithImages,
-  deleteNoteImage,
   importNoteImage,
   noteImageRelativePath,
   resolveNoteImageSrc,
@@ -14,7 +13,6 @@ import {
 } from '@/services/noteImages';
 import { partialMD5 } from '@/utils/md5';
 import { computeTextureContentId } from '@/services/imageService';
-import { BookNote } from '@/types/book';
 
 // A 1x1 transparent PNG (magic bytes carry image/png + 1x1 dimensions).
 const PNG_1X1_BASE64 =
@@ -101,60 +99,43 @@ describe('importNoteImage', () => {
     await expect(importNoteImage(store, text)).rejects.toThrow(/not an image/i);
   });
 
+  it('rejects corrupt content that only claims to be an image', async () => {
+    const store = makeStore();
+    const fake = new File(['not really a png'], 'fake.png', { type: 'image/png' });
+    await expect(importNoteImage(store, fake)).rejects.toThrow(/not an image/i);
+    const truncated = new File([pngBytes().subarray(0, 8)], 'cut.png', { type: 'image/png' });
+    await expect(importNoteImage(store, truncated)).rejects.toThrow(/limits/i);
+    expect(store.writes).toBe(0);
+  });
+
+  it('rejects images that still exceed the limits after compression', async () => {
+    const store = makeStore();
+    const gif = (width: number, height: number, total: number) => {
+      const bytes = new Uint8Array(total);
+      bytes.set([
+        0x47,
+        0x49,
+        0x46,
+        0x38,
+        0x39,
+        0x61,
+        width & 0xff,
+        width >> 8,
+        height & 0xff,
+        height >> 8,
+      ]);
+      return new File([bytes], 'anim.gif', { type: 'image/gif' });
+    };
+    // GIFs pass through compression untouched, so both limits must bite here.
+    await expect(importNoteImage(store, gif(2000, 10, 100))).rejects.toThrow(/limits/i);
+    await expect(importNoteImage(store, gif(10, 10, 2 * 1024 * 1024 + 1))).rejects.toThrow(
+      /limits/i,
+    );
+    expect(store.writes).toBe(0);
+  });
+
   it('caps the number of images per note at 5', () => {
     expect(NOTE_IMAGE_MAX_COUNT).toBe(5);
-  });
-});
-
-describe('deleteNoteImage', () => {
-  const makeNote = (contentId: string, id = 'note-1'): BookNote => ({
-    id,
-    type: 'annotation',
-    cfi: 'cfi',
-    note: '',
-    createdAt: 1000,
-    updatedAt: 1000,
-    attachments: [
-      {
-        id: 'img-1',
-        contentId,
-        filename: 'photo.png',
-        mimeType: 'image/png',
-        byteSize: 10,
-        createdAt: 1000,
-      },
-    ],
-  });
-
-  it('removes the file once no live note references its contentId', async () => {
-    const store = makeStore();
-    const attachment = makeNote('abc').attachments![0]!;
-    store.files.set(noteImageRelativePath(attachment), new ArrayBuffer(10));
-
-    await deleteNoteImage(store, attachment, []);
-
-    expect(store.files.has(noteImageRelativePath(attachment))).toBe(false);
-  });
-
-  it('keeps the file while another live note still references it', async () => {
-    const store = makeStore();
-    const attachment = makeNote('abc').attachments![0]!;
-    store.files.set(noteImageRelativePath(attachment), new ArrayBuffer(10));
-
-    await deleteNoteImage(store, attachment, [makeNote('abc', 'note-2')]);
-
-    expect(store.files.has(noteImageRelativePath(attachment))).toBe(true);
-  });
-
-  it('does not count tombstoned notes as references', async () => {
-    const store = makeStore();
-    const attachment = makeNote('abc').attachments![0]!;
-    store.files.set(noteImageRelativePath(attachment), new ArrayBuffer(10));
-    const tombstoned = { ...makeNote('abc', 'note-2'), deletedAt: 2000 };
-
-    await deleteNoteImage(store, attachment, [tombstoned]);
-
-    expect(store.files.has(noteImageRelativePath(attachment))).toBe(false);
   });
 });
 
@@ -248,7 +229,7 @@ describe('buildMarkdownExportWithImages', () => {
 
     expect(result.markdown).toBe(
       'note one\n![](attachments/aaaaaaaa-photo.png)\n' +
-        'note two\n![](attachments/cccccccc-photo.png)\n[图片]',
+        'note two\n![](attachments/cccccccc-photo.png)\n[Image]',
     );
     expect(result.zip).not.toBeNull();
     const entries = unzipSync(result.zip!);
@@ -302,6 +283,6 @@ describe('buildMarkdownExportWithImages', () => {
       'Book.md',
     );
 
-    expect(result).toEqual({ markdown: 'note\n[图片]', zip: null });
+    expect(result).toEqual({ markdown: 'note\n[Image]', zip: null });
   });
 });

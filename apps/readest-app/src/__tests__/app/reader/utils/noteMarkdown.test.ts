@@ -64,7 +64,7 @@ describe('parseNoteMarkdown', () => {
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     const html = parseNoteMarkdown(`![diagram](${dataUrl})\n\n<img src="${dataUrl}" alt="raw">`);
     expect(html).not.toContain('data:image/png');
-    expect(html).toContain('[图片：diagram]');
+    expect(html).toContain('[Image: diagram]');
   });
 
   it('resolves attachment: references from the given image map', () => {
@@ -79,6 +79,20 @@ describe('parseNoteMarkdown', () => {
     const html = parseNoteMarkdown('see this ![photo](attachment:img-1) here', {});
     expect(html).not.toContain('<img');
     expect(html).not.toContain('attachment:');
-    expect(html).toContain('[图片：photo]');
+    expect(html).toContain('[Image: photo]');
+  });
+
+  it('leaves image syntax in code and escaped image syntax literal', () => {
+    const html = parseNoteMarkdown(
+      '`![photo](attachment:img-1)`\n\n```\n![photo](attachment:img-1)\n```\n\n\\![photo](attachment:img-1)',
+      { 'img-1': 'blob:https://example.com/photo' },
+    );
+    expect(html).not.toContain('<img');
+    expect(html).toContain('![photo](attachment:img-1)');
+  });
+
+  it('keeps unmatched image openers verbatim', () => {
+    const note = `${'![unclosed '.repeat(50)}end`;
+    expect(parseNoteMarkdown(note)).toContain('![unclosed');
   });
 });

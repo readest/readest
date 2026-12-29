@@ -57,29 +57,138 @@ const stripDataImageSrcs = (html: string): string =>
 // The editor only writes `![](attachment:<id>)` references (see
 // services/noteImages.ts), but a note arriving from sync or import could
 // still carry a `data:` image, so those refs are replaced with placeholder
-// text here instead of being rendered.
-const replaceDataImageRefs = (note: string): string =>
-  note.replace(/!\[([^\]]*)\]\(\s*data:[^)]*\)/gi, (_match, alt: string) =>
-    alt ? `[图片：${alt}]` : '[图片]',
-  );
+// text here instead of being rendered. `attachment:` is not a URL scheme
+// DOMPurify knows either: references resolve to real display URLs before
+// parsing, and unavailable images show the placeholder.
+//
+// Only actual image tokens are rewritten, in one left-to-right pass:
+// image syntax inside code spans/blocks or escaped with a backslash is
+// literal text the user wrote, and unmatched openers are left verbatim
+// without rescanning the rest of the note for each one.
+export type NoteImagePlaceholder = (alt: string) => string;
 
-// `attachment:` is not a URL scheme DOMPurify knows: it strips the `src`
-// and leaves a broken `<img>`. Resolve references to real display URLs
-// before parsing, and show placeholder text for images that are not
-// available (not downloaded yet, or deleted on another device).
-const resolveAttachmentRefs = (note: string, imageSrcs?: Record<string, string>): string =>
-  note.replace(
-    /!\[([^\]]*)\]\(\s*attachment:([^)\s]+)\s*\)/g,
-    (_match, alt: string, id: string) => {
-      const src = imageSrcs?.[id];
-      if (src) return `![${alt}](${src})`;
-      return alt ? `[图片：${alt}]` : '[图片]';
-    },
-  );
+const defaultPlaceholder: NoteImagePlaceholder = (alt) => (alt ? `[Image: ${alt}]` : '[Image]');
 
-export const parseNoteMarkdown = (note: string, imageSrcs?: Record<string, string>) =>
+const replaceImageRefs = (
+  text: string,
+  imageSrcs: Record<string, string> | undefined,
+  placeholder: NoteImagePlaceholder,
+): string => {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf('![', i);
+    if (open === -1) break;
+    const altEnd = text.slice(open + 2, open + 502).indexOf(']');
+    if (altEnd === -1) {
+      // No closing bracket within a sane alt length: not an image token.
+      // If there is no ']' at all, no later opener can match either.
+      if (!text.includes(']', open)) break;
+      out += text.slice(i, open + 2);
+      i = open + 2;
+      continue;
+    }
+    const close = open + 2 + altEnd;
+    const alt = text.slice(open + 2, close);
+    let j = close + 1;
+    let backslashes = 0;
+    while (open - 1 - backslashes >= 0 && text[open - 1 - backslashes] === '\\') backslashes++;
+    if (text[j] !== '(' || backslashes % 2 === 1) {
+      out += text.slice(i, open + 2);
+      i = open + 2;
+      continue;
+    }
+    j++;
+    while (j < text.length && /\s/.test(text[j]!)) j++;
+    if (text.startsWith('attachment:', j)) {
+      const idMatch = /^[^\s)]+/.exec(text.slice(j + 'attachment:'.length, j + 512));
+      let k = j + 'attachment:'.length + (idMatch?.[0].length ?? 0);
+      while (k < text.length && /\s/.test(text[k]!)) k++;
+      if (!idMatch || text[k] !== ')') {
+        out += text.slice(i, open + 2);
+        i = open + 2;
+        continue;
+      }
+      const src = imageSrcs?.[idMatch[0]];
+      out += text.slice(i, open) + (src ? `![${alt}](${src})` : placeholder(alt));
+      i = k + 1;
+    } else if (text.slice(j, j + 5).toLowerCase() === 'data:') {
+      const end = text.indexOf(')', j);
+      if (end === -1) break;
+      out += text.slice(i, open) + placeholder(alt);
+      i = end + 1;
+    } else {
+      out += text.slice(i, open + 2);
+      i = open + 2;
+    }
+  }
+  return out + text.slice(i);
+};
+
+// Apply `replaceImageRefs` outside fenced code blocks and inline code
+// spans, where image syntax is literal.
+const replaceOutsideCode = (
+  note: string,
+  imageSrcs: Record<string, string> | undefined,
+  placeholder: NoteImagePlaceholder,
+): string => {
+  const lines = note.split('\n');
+  const out: string[] = [];
+  let fence: string | null = null;
+  let chunk: string[] = [];
+  const flush = () => {
+    if (chunk.length === 0) return;
+    out.push(replaceOutsideInlineCode(chunk.join('\n'), imageSrcs, placeholder));
+    chunk = [];
+  };
+  for (const line of lines) {
+    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      out.push(line);
+      if (fenceMatch && fenceMatch[1]![0] === fence[0] && fenceMatch[1]!.length >= fence.length) {
+        fence = null;
+      }
+    } else if (fenceMatch) {
+      flush();
+      fence = fenceMatch[1]!;
+      out.push(line);
+    } else {
+      chunk.push(line);
+    }
+  }
+  flush();
+  return out.join('\n');
+};
+
+const replaceOutsideInlineCode = (
+  text: string,
+  imageSrcs: Record<string, string> | undefined,
+  placeholder: NoteImagePlaceholder,
+): string => {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const tick = text.indexOf('`', i);
+    if (tick === -1) break;
+    let runEnd = tick;
+    while (text[runEnd] === '`') runEnd++;
+    const run = text.slice(tick, runEnd);
+    const close = text.indexOf(run, runEnd);
+    if (close === -1) break;
+    out += replaceImageRefs(text.slice(i, tick), imageSrcs, placeholder);
+    out += text.slice(tick, close + run.length);
+    i = close + run.length;
+  }
+  return out + replaceImageRefs(text.slice(i), imageSrcs, placeholder);
+};
+
+export const parseNoteMarkdown = (
+  note: string,
+  imageSrcs?: Record<string, string>,
+  placeholder: NoteImagePlaceholder = defaultPlaceholder,
+) =>
   sanitizeNoteHtml(
-    noteMarkdown.parse(resolveAttachmentRefs(replaceDataImageRefs(note), imageSrcs), {
+    noteMarkdown.parse(replaceOutsideCode(note, imageSrcs, placeholder), {
       async: false,
     }),
   );

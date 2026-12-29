@@ -1,7 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { computeTextureContentId } from '@/services/imageService';
 import { NoteImageAttachment } from '@/types/book';
-import { BookNote } from '@/types/book';
 import { BaseDir } from '@/types/system';
 import { compressNoteImage, getImageMimeType, getImageSize } from '@/utils/image';
 import { partialMD5 } from '@/utils/md5';
@@ -26,8 +25,6 @@ export const NOTE_IMAGES_DIR = 'note-images';
 export interface NoteImageStore {
   createDir(path: string, base: BaseDir, recursive?: boolean): Promise<void>;
   writeFile(path: string, base: BaseDir, content: string | ArrayBuffer | File): Promise<void>;
-  deleteFile(path: string, base: BaseDir): Promise<void>;
-  deleteDir(path: string, base: BaseDir, recursive?: boolean): Promise<void>;
   exists(path: string, base: BaseDir): Promise<boolean>;
   openFile(path: string, base: BaseDir, filename?: string): Promise<File>;
   resolveFilePath(path: string, base: BaseDir): Promise<string>;
@@ -65,7 +62,15 @@ export async function importNoteImage(
     source = file;
   }
   const bytes = new Uint8Array(await source.arrayBuffer());
-  const mimeType = getImageMimeType(bytes) || source.type;
+  const sniffedMime = getImageMimeType(bytes);
+  // Only SVG has no magic bytes to sniff; for every other format the
+  // declared type is not evidence — a corrupt or renamed file must not be
+  // stored as an image just because it claims to be one.
+  const isSvg =
+    !sniffedMime &&
+    (source.type === 'image/svg+xml' || source.name?.toLowerCase().endsWith('.svg')) &&
+    /<svg[\s>]/i.test(new TextDecoder().decode(bytes.subarray(0, 4096)));
+  const mimeType = sniffedMime || (isSvg ? 'image/svg+xml' : null);
   // Pasted screenshots may arrive with no name or no extension; give the
   // stored file one so exports render in other tools (Obsidian).
   const rawFilename = getFilename(source.name || (typeof file === 'string' ? file : 'image'));
@@ -87,6 +92,16 @@ export async function importNoteImage(
   const finalBytes = new Uint8Array(finalBuffer);
   const finalMime = getImageMimeType(finalBytes) || mimeType;
   const size = getImageSize(finalBytes);
+  // Compression is best-effort (GIF/BMP/SVG pass through, a failed decode
+  // returns the original), so the approved limits are enforced on the
+  // result: an image that still exceeds them is rejected, not stored.
+  if (
+    finalBytes.length > NOTE_IMAGE_MAX_BYTES ||
+    (size && Math.max(size.width, size.height) > NOTE_IMAGE_MAX_EDGE) ||
+    (!isSvg && (!size || size.width <= 0 || size.height <= 0))
+  ) {
+    throw new Error(`Image exceeds the note image limits: ${filename}`);
+  }
   const storedFile = new File([finalBytes], filename, { type: finalMime });
   const contentId = computeTextureContentId(
     await partialMD5(storedFile),
@@ -111,30 +126,6 @@ export async function importNoteImage(
     alt: filename,
     createdAt: now,
   };
-}
-
-/**
- * Remove an attachment's file once no live (`!deletedAt`) note still
- * references its `contentId`. Other notes sharing the same content keep the
- * file. Best-effort: a failed delete must not block saving the note.
- */
-export async function deleteNoteImage(
-  store: NoteImageStore,
-  attachment: NoteImageAttachment,
-  booknotes: readonly BookNote[],
-): Promise<void> {
-  const stillReferenced = booknotes.some(
-    (note) =>
-      !note.deletedAt &&
-      note.attachments?.some((other) => other.contentId === attachment.contentId),
-  );
-  if (stillReferenced) return;
-  try {
-    await store.deleteFile(noteImageRelativePath(attachment), 'Images');
-    await store.deleteDir(`${NOTE_IMAGES_DIR}/${attachment.contentId}`, 'Images', true);
-  } catch (error) {
-    console.warn('Failed to delete note image file', attachment.contentId, error);
-  }
 }
 
 /**
@@ -218,13 +209,16 @@ const noteImageExportRef = (attachment: NoteImageAttachment): string =>
  * files are zipped alongside the markdown. Returns `zip: null` with the
  * markdown untouched when nothing is referenced, so plain exports keep
  * the single-file path. A reference whose attachment or file is missing
- * degrades to a `[图片]` placeholder instead of a broken link.
+ * degrades to a placeholder instead of a broken link.
  */
 export async function buildMarkdownExportWithImages(
   store: Pick<NoteImageStore, 'openFile'>,
   markdown: string,
   attachments: readonly NoteImageAttachment[],
   markdownFilename: string,
+  // Shown where a referenced image cannot be exported; the caller passes
+  // it translated, since it is baked into the exported file.
+  placeholder: string = '[Image]',
 ): Promise<{ markdown: string; zip: Uint8Array | null }> {
   const byId = new Map(attachments.map((attachment) => [attachment.id, attachment]));
   const referenced = new Map<string, NoteImageAttachment>();
@@ -255,7 +249,7 @@ export async function buildMarkdownExportWithImages(
 
   const replaced = markdown.replace(NOTE_IMAGE_REF_PATTERN, (_match, id: string) => {
     const attachment = byId.get(id);
-    if (!attachment || !exportedIds.has(id)) return '[图片]';
+    if (!attachment || !exportedIds.has(id)) return placeholder;
     return noteImageExportRef(attachment);
   });
   if (files.size === 0) return { markdown: replaced, zip: null };

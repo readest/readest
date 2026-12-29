@@ -238,6 +238,74 @@ describe('parseAnnotationExport', () => {
     expect(parsed).toEqual(payload);
   });
 
+  it('round-trips note image attachment metadata through export and import', async () => {
+    const attachments = [
+      {
+        id: 'img-1',
+        contentId: 'abc123',
+        filename: 'chart 1.png',
+        mimeType: 'image/png',
+        byteSize: 1234,
+        width: 800,
+        height: 600,
+        alt: 'chart 1.png',
+        createdAt: 3000,
+      },
+    ];
+    const payload = buildAnnotationExport({
+      book: { title: 'Book', author: 'Author' },
+      groups: [
+        makeGroup([
+          makeNote({
+            cfi: cfiFor(0, CHAPTER_ONE, 'quick brown fox'),
+            text: 'quick brown fox',
+            note: 'see ![](attachment:img-1)',
+            attachments,
+          }),
+        ]),
+      ],
+      exportedAt: 7000,
+    });
+    const parsed = parseAnnotationExport(stringifyAnnotationExport(payload));
+    expect(parsed?.annotations[0]?.attachments).toEqual(attachments);
+    const result = await convertAnnotationExportToBookNotes(parsed!, makeBookDoc());
+    expect(result.notes[0]?.attachments).toEqual(attachments);
+  });
+
+  it('drops attachment metadata that would point outside the image store', () => {
+    const parsed = parseAnnotationExport(
+      JSON.stringify(
+        makePayload([
+          makeEntry({
+            attachments: [
+              {
+                id: 'img-1',
+                contentId: '../../etc',
+                filename: 'passwd',
+                mimeType: 'image/png',
+                byteSize: 1,
+                createdAt: 1,
+              },
+              {
+                id: 'img-2',
+                contentId: 'abc123',
+                filename: 'ok.png',
+                mimeType: 'image/png',
+                byteSize: 1,
+                createdAt: 1,
+                remoteUrl: 'javascript:alert(1)',
+              },
+            ],
+          }),
+        ]),
+      ),
+    );
+    expect(parsed?.annotations[0]?.attachments).toEqual([
+      expect.objectContaining({ id: 'img-2', filename: 'ok.png' }),
+    ]);
+    expect(parsed?.annotations[0]?.attachments?.[0]).not.toHaveProperty('remoteUrl');
+  });
+
   it('rejects malformed JSON and foreign formats', () => {
     expect(parseAnnotationExport('not json at all')).toBeNull();
     expect(parseAnnotationExport('[]')).toBeNull();

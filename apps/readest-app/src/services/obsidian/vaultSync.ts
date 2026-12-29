@@ -1,7 +1,7 @@
 import * as CFI from 'foliate-js/epubcfi.js';
 import type { Book, BookNote, NoteImageAttachment } from '@/types/book';
 import type { AppService } from '@/types/system';
-import { buildAnnotationAppUrl } from '@/utils/deeplink';
+import { buildAnnotationAppUrl, buildAnnotationWebUrl } from '@/utils/deeplink';
 import { noteImageRelativePath } from '@/services/noteImages';
 import { makeSafeFilename } from '@/utils/misc';
 import { getCoverFilename } from '@/utils/book';
@@ -91,12 +91,22 @@ export const toVaultHighlights = (
       color: note.color ?? 'yellow',
       chapter: chapterForNote(note),
       url: buildAnnotationAppUrl({ bookHash, noteId: note.id, cfi: note.cfi }),
+      legacyUrl: buildAnnotationWebUrl({ bookHash, noteId: note.id, cfi: note.cfi }),
       attachments: note.attachments,
       createdAt: note.createdAt,
       deleted: !!note.deletedAt || !note.text,
     }));
 
 const NOTE_IMAGE_REF_PATTERN = /!\[[^\]]*\]\(\s*attachment:([^)\s]+)\s*\)/g;
+
+const IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/bmp': 'bmp',
+  'image/svg+xml': 'svg',
+};
 
 /**
  * Copy a highlight's note images into the vault and rewrite their
@@ -109,6 +119,7 @@ const stageNoteImages = async (
   appService: AppService,
   folder: string,
   highlight: VaultHighlightWithImages,
+  placeholder: string,
 ): Promise<VaultHighlight> => {
   if (!highlight.note.includes('attachment:')) return highlight;
   const byId = new Map((highlight.attachments ?? []).map((a) => [a.id, a]));
@@ -121,10 +132,18 @@ const stageNoteImages = async (
       staged.set(id, null);
       continue;
     }
-    const name = `readest-${attachment.contentId}-${attachment.filename.replace(/[\\/]/g, '_')}`;
+    // Wikilink-safe name from the content id and a validated extension: a
+    // preserved filename like `chart#1.png` would read as a heading link.
+    const extension = IMAGE_EXTENSIONS[attachment.mimeType] ?? 'img';
+    const name = `readest-${attachment.contentId.replace(/[^A-Za-z0-9_-]/g, '-')}.${extension}`;
     const dest = `${folder}/${IMAGES_DIR}/${name}`;
     try {
-      if (!(await appService.exists(dest, 'None'))) {
+      // An existing copy counts only when complete: a failed copy can
+      // leave a partial file behind, which must be replaced, not embedded.
+      const complete =
+        (await appService.exists(dest, 'None')) &&
+        (await appService.stats(dest, 'None').catch(() => null))?.size === attachment.byteSize;
+      if (!complete) {
         const source = noteImageRelativePath(attachment);
         if (!(await appService.exists(source, 'Images'))) throw new Error('missing image');
         await appService.createDir(`${folder}/${IMAGES_DIR}`, 'None');
@@ -138,7 +157,7 @@ const stageNoteImages = async (
   }
   const note = highlight.note.replace(NOTE_IMAGE_REF_PATTERN, (_match, id: string) => {
     const name = staged.get(id);
-    return name ? `![[${name}]]` : '[图片]';
+    return name ? `![[${name}]]` : placeholder;
   });
   return { ...highlight, note };
 };
@@ -153,6 +172,9 @@ export const syncBookToVault = async (
   book: Book,
   progress: [number, number] | undefined,
   highlights: VaultHighlightWithImages[],
+  // Shown where a referenced image cannot be copied; the caller passes it
+  // translated, since it is baked into the vault note.
+  placeholder: string = '[Image]',
 ): Promise<number> => {
   const state = await readState(appService, book.hash);
   if (!state.file && !highlights.some((h) => !h.deleted)) return 0;
@@ -181,7 +203,9 @@ export const syncBookToVault = async (
   const staged: VaultHighlight[] = [];
   for (const highlight of highlights) {
     staged.push(
-      highlight.deleted ? highlight : await stageNoteImages(appService, folder, highlight),
+      highlight.deleted
+        ? highlight
+        : await stageNoteImages(appService, folder, highlight, placeholder),
     );
   }
   const { text, written, changed } = mergeVaultNote(existing, vaultBook, staged, state.written);

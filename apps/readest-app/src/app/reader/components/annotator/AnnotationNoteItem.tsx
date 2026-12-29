@@ -55,8 +55,13 @@ const AnnotationNoteItem: React.FC<AnnotationNoteItemProps> = ({
   // reposition and parsing long notes is not free.
   const imageSrcs = useNoteImageSrcs(note.attachments);
   const noteHtml = useMemo(
-    () => (note.note || note.attachments?.length ? parseNoteMarkdown(note.note, imageSrcs) : ''),
-    [note.note, note.attachments, imageSrcs],
+    () =>
+      note.note || note.attachments?.length
+        ? parseNoteMarkdown(note.note, imageSrcs, (alt) =>
+            alt ? _('[Image: {{alt}}]', { alt }) : _('[Image]'),
+          )
+        : '',
+    [note.note, note.attachments, imageSrcs, _],
   );
   // A note with images but no text still has content to show.
   const hasNoteContent = !!note.note || (note.attachments?.length ?? 0) > 0;

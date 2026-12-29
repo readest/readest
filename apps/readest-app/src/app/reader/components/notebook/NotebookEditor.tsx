@@ -36,8 +36,13 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
   const [preview, setPreview] = useState(false);
   const content = session?.content ?? '';
   const previewHtml = useMemo(
-    () => (preview ? parseNoteMarkdown(content) : ''),
-    [preview, content],
+    () =>
+      preview
+        ? parseNoteMarkdown(content, undefined, (alt) =>
+            alt ? _('[Image: {{alt}}]', { alt }) : _('[Image]'),
+          )
+        : '',
+    [preview, content, _],
   );
   // Text replaced from outside the editor (a sync from another device,
   // Recover draft, Discard) has to reach it, or the next keystroke saves the

@@ -58,7 +58,7 @@ import { useXRayNames } from '../../hooks/useXRayNames';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
 import KOSyncConflictResolver from '../KOSyncResolver';
 import { getPdfCfiRange } from '@/utils/pdfText';
-import { buildMarkdownExportWithImages, deleteNoteImage } from '@/services/noteImages';
+import { buildMarkdownExportWithImages } from '@/services/noteImages';
 import { placeToolbar, Point, Position, Rect, TextSelection } from '@/utils/sel';
 import {
   getPopupPosition,
@@ -2249,11 +2249,18 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // cleanup hangs off the target going away rather than off any one dismiss
   // path (the pre-#5928 Notebook did the same).
   const pendingNotePlaceholdersRef = useRef<string[]>([]);
+  // A save the editor started may still be waiting on an image import when
+  // a dismiss clears the target; until onSave lands, the placeholder must
+  // not be cleaned up and Cancel must not discard the draft.
+  const noteSavePendingRef = useRef(false);
+  const noteEditorTargetRef = useRef(noteEditorTarget);
   useEffect(() => {
     if (noteEditorTarget) {
       pendingNotePlaceholdersRef.current = noteEditorTarget.placeholderIds;
+      noteEditorTargetRef.current = noteEditorTarget;
       return;
     }
+    if (noteSavePendingRef.current) return;
     const placeholderIds = pendingNotePlaceholdersRef.current;
     pendingNotePlaceholdersRef.current = [];
     removeNotePlaceholders(placeholderIds);
@@ -2264,41 +2271,47 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // popup lands; that dismiss must not cancel (and clean up the new-note
   // placeholder) while the save is in flight — the save dismisses itself.
   const savingNoteRef = useRef(false);
-  const handleSaveNote = async (note: string, attachments?: NoteImageAttachment[]) => {
-    if (!noteEditorTarget || savingNoteRef.current) return;
+  const handleSaveNote = async (
+    note: string,
+    attachments?: NoteImageAttachment[],
+  ): Promise<boolean> => {
+    // The target may already be cleared by the dismiss that triggered this
+    // auto-save (it waited on an image import); the ref still names the
+    // note the draft belongs to.
+    const target = noteEditorTarget ?? noteEditorTargetRef.current;
+    if (!target || savingNoteRef.current) return false;
     savingNoteRef.current = true;
+    noteSavePendingRef.current = true;
     try {
-      await saveNote(note, attachments);
+      return await saveNote(target, note, attachments);
     } finally {
       savingNoteRef.current = false;
+      noteSavePendingRef.current = false;
     }
   };
 
-  const saveNote = async (note: string, attachments?: NoteImageAttachment[]) => {
-    if (!noteEditorTarget) return;
-    const previousAttachments =
-      config.booknotes?.find((annotation) => annotation.id === noteEditorTarget.annotationId)
-        ?.attachments ?? [];
-    if (!(await saveBooknoteNoteText(noteEditorTarget.annotationId, note, attachments))) return;
-    // Files of images removed in this edit are orphaned: drop them once no
-    // live note references them. The save itself must not fail on this.
-    if (attachments !== undefined && appService) {
-      const kept = new Set(attachments.map((attachment) => attachment.contentId));
-      const updatedBooknotes = getConfig(bookKey)?.booknotes ?? [];
-      for (const removed of previousAttachments.filter(
-        (attachment) => !kept.has(attachment.contentId),
-      )) {
-        void deleteNoteImage(appService, removed, updatedBooknotes);
-      }
-    }
+  const saveNote = async (
+    target: NonNullable<typeof noteEditorTarget>,
+    note: string,
+    attachments?: NoteImageAttachment[],
+  ): Promise<boolean> => {
+    if (!(await saveBooknoteNoteText(target.annotationId, note, attachments))) return false;
+    // Image files of removed attachments are deliberately kept: storage is
+    // shared across books (the same image imported into two books is one
+    // file), and this save only sees the current book's notes, so deleting
+    // here could remove another book's image. Orphaned files stay until a
+    // library-wide reference check exists.
     // The placeholder carries a note now — a real annotation, not a leftover.
     pendingNotePlaceholdersRef.current = [];
+    noteEditorTargetRef.current = null;
     setNoteEditorTarget(null);
     handleDismissPopupAndSelection();
+    return true;
   };
 
   const handleCancelNote = () => {
-    if (!noteEditorTarget || savingNoteRef.current) return;
+    if (!noteEditorTarget || savingNoteRef.current || noteSavePendingRef.current) return;
+    noteEditorTargetRef.current = null;
     setNoteEditorTarget(null);
     handleDismissPopupAndSelection();
   };
@@ -3028,6 +3041,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         content,
         attachments,
         `${safeTitle}.md`,
+        _('[Image]'),
       );
       exportContent = prepared.markdown;
       zip = prepared.zip;
@@ -3355,6 +3369,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           value={editedNoteText}
           attachments={editedNoteAttachments}
           onSave={handleSaveNote}
+          onSaveStart={() => {
+            noteSavePendingRef.current = true;
+          }}
           onCancel={handleCancelNote}
         />
       )}
@@ -3381,6 +3398,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
                     value: editedNoteText,
                     attachments: editedNoteAttachments,
                     onSave: handleSaveNote,
+                    onSaveStart: () => {
+                      noteSavePendingRef.current = true;
+                    },
                     onCancel: handleCancelNote,
                   }
                 : null

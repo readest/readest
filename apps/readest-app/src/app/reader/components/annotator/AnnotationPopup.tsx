@@ -12,7 +12,11 @@ import HighlightOptions from './HighlightOptions';
 export interface AnnotationNoteEditorTarget {
   value: string;
   attachments?: NoteImageAttachment[];
-  onSave: (note: string, attachments?: NoteImageAttachment[]) => void;
+  onSave: (
+    note: string,
+    attachments?: NoteImageAttachment[],
+  ) => Promise<boolean | void> | boolean | void;
+  onSaveStart?: () => void;
   onCancel: () => void;
 }
 
@@ -226,6 +230,7 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
                     }
               }
               onSave={noteEditor.onSave}
+              onSaveStart={noteEditor.onSaveStart}
               onCancel={noteEditor.onCancel}
             />
           ) : notes.length > 0 ? (

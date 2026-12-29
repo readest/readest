@@ -121,8 +121,13 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
   // item.note and bust the cache automatically.
   const imageSrcs = useNoteImageSrcs(item.attachments);
   const noteHtml = useMemo(
-    () => (note || item.attachments?.length ? parseNoteMarkdown(note, imageSrcs) : ''),
-    [note, item.attachments, imageSrcs],
+    () =>
+      note || item.attachments?.length
+        ? parseNoteMarkdown(note, imageSrcs, (alt) =>
+            alt ? _('[Image: {{alt}}]', { alt }) : _('[Image]'),
+          )
+        : '',
+    [note, item.attachments, imageSrcs, _],
   );
   // A note with images but no text still has content to show.
   const hasNoteContent = !!note || (item.attachments?.length ?? 0) > 0;
