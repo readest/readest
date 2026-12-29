@@ -20,7 +20,11 @@ import { DEFAULT_STATS_TRACKING_CONFIG, type ReadingSpeedSample } from '@/types/
 import { SyncClient } from '@/libs/sync';
 import { BookOrbitClient } from '@/services/bookorbit/BookOrbitClient';
 import { pushStatsToBookOrbit } from '@/services/bookorbit/statsPush';
-import { GrimmoryClient, grimmoryAccountKey } from '@/services/grimmory/GrimmoryClient';
+import {
+  GrimmoryClient,
+  grimmoryAccountKey,
+  grimmoryConnection,
+} from '@/services/grimmory/GrimmoryClient';
 import { GrimmorySyncStore } from '@/services/grimmory/GrimmorySyncStore';
 import { pushStatsToGrimmory } from '@/services/grimmory/statsPush';
 import { pushStats, pullStats } from '@/services/statistics/statsSync';
@@ -130,21 +134,13 @@ export default function ReadingStatsTracker({ bookKey }: { bookKey: string }) {
   const grimmoryStatsPush = (db: StatisticsDb, closing: boolean) => {
     const { settings } = useSettingsStore.getState();
     const grimmory = settings.grimmory;
-    if (
-      !appService ||
-      !grimmory.enabled ||
-      !grimmory.syncStats ||
-      !grimmory.serverUrl ||
-      !grimmory.username ||
-      !grimmory.password
-    ) {
-      return undefined;
-    }
+    const connection = grimmoryConnection(grimmory);
+    if (!appService || !grimmory.enabled || !grimmory.syncStats || !connection) return undefined;
     return pushStatsToGrimmory({
       db,
-      client: new GrimmoryClient(grimmory),
+      client: new GrimmoryClient(connection),
       store: new GrimmorySyncStore(appService),
-      account: grimmoryAccountKey(grimmory),
+      account: grimmoryAccountKey(connection),
       now: nowSec(),
       readingHash: closing ? undefined : bookMd5,
     });

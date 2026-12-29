@@ -27,4 +27,10 @@ describe('isPassEnabled', () => {
     expect(isPassEnabled({ ...connected, syncProgress: true })).toBe(false);
     expect(isPassEnabled({ ...connected, syncStats: true, password: '' })).toBe(false);
   });
+
+  test('runs for an account signed in to with OIDC, which has no password', () => {
+    const oidc = { serverUrl: 'https://grimmory.example', username: 'reader' };
+    const signedIn = { ...connected, serverUrl: '', username: '', password: '', oidc };
+    expect(isPassEnabled({ ...signedIn, syncNotes: true })).toBe(true);
+  });
 });

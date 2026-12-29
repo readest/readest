@@ -623,9 +623,9 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
       const tapX = touch.clientX;
 
       if (tapX < screenWidth * 0.25) {
-        controller.skipBackward(15);
+        controller.prevWord();
       } else if (tapX > screenWidth * 0.75) {
-        controller.skipForward(15);
+        controller.nextWord();
       } else {
         transportToggleRef.current();
       }

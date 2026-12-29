@@ -331,7 +331,7 @@ const Notebook: React.FC = () => {
             <AIAssistant key={activeConversationId ?? 'new'} bookKey={sideBarBookKey} />
           </div>
         ) : notebookActiveTab === 'dictionary' ? (
-          <DictionaryView dir={panelDir} />
+          <DictionaryView bookKey={sideBarBookKey} dir={panelDir} />
         ) : notebookActiveTab === 'xray' ? (
           <XRayView key={sideBarBookKey} bookKey={sideBarBookKey} />
         ) : (
