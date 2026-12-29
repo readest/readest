@@ -58,8 +58,12 @@ export const bindComicPanels = (
   const worker = new Worker(new URL('../../../workers/comic-panels.worker.ts', import.meta.url), {
     type: 'module',
   });
+  let activeDoc: Document | undefined;
+  let disposed = false;
+  const inactive = () => disposed || !renderer.isConnected;
   // A page the worker breaks on stays whole.
-  const failed = new Promise<Panel[]>((resolve) => (worker.onerror = () => resolve([])));
+  const stopped = new AbortController();
+  worker.onerror = () => stopped.abort();
   const found = new Map<number, Panel[]>();
   const reading = new Map<number, Promise<void>>();
   let page = -1;
@@ -85,26 +89,41 @@ export const bindComicPanels = (
 
   const findPanels = async (image: HTMLImageElement, index: number) => {
     const pixels = await sample(image);
-    const answer = new Promise<Panel[]>((resolve) => {
+    if (inactive()) return;
+    let panels: Panel[] = [];
+    if (!stopped.signal.aborted) {
       const { port1, port2 } = new MessageChannel();
-      port1.onmessage = ({ data }) => resolve(data);
       const request = { image: pixels, rtl: view.book.dir === 'rtl', port: port2 };
-      worker.postMessage(request, [pixels.data.buffer, port2]);
-    });
-    found.set(index, await Promise.race([answer, failed]));
+      try {
+        worker.postMessage(request, [pixels.data.buffer, port2]);
+        panels = await new Promise<Panel[]>((resolve) => {
+          if (stopped.signal.aborted) return resolve([]);
+          const fail = () => resolve([]);
+          stopped.signal.addEventListener('abort', fail, { once: true });
+          port1.onmessage = ({ data }) => {
+            stopped.signal.removeEventListener('abort', fail);
+            resolve(data);
+          };
+        });
+      } finally {
+        port1.close();
+      }
+    }
+    if (inactive()) return;
+    found.set(index, panels);
     if (index === renderer.primaryIndex) layout();
   };
   // Pages load before the turn to them, so most have their panels by then.
   const readPage = (doc: Document, index: number) => {
     const image = doc.images[0];
     if (renderer.scrolled || found.has(index) || reading.has(index) || !image?.naturalWidth) return;
-    if (image.naturalWidth >= image.naturalHeight) {
+    if (stopped.signal.aborted || image.naturalWidth >= image.naturalHeight) {
       found.set(index, []);
       return;
     }
     // A page unloaded meanwhile is read when it is next on screen.
-    const retry = () => void reading.delete(index);
-    reading.set(index, findPanels(image, index).catch(retry));
+    const done = () => void reading.delete(index);
+    reading.set(index, findPanels(image, index).then(done, done));
   };
 
   /** Scale and move the page so that the panel fills the view, and hide the rest of it. */
@@ -128,6 +147,8 @@ export const bindComicPanels = (
   };
 
   const showWholePage = () => {
+    if (activeDoc) pages.delete(activeDoc);
+    activeDoc = undefined;
     for (const name of ['clip-path', 'scale', 'translate']) box?.style.removeProperty(name);
     box = undefined;
     sheet.disabled = true;
@@ -153,6 +174,7 @@ export const bindComicPanels = (
     const panels = (isShown && found.get(index)) || [];
     if (panels.length) {
       position = Math.min(position, panels.length - 1);
+      activeDoc = doc;
       pages.set(doc, { open, close });
       if (!isWhole) {
         sheet.disabled = false;
@@ -220,16 +242,19 @@ export const bindComicPanels = (
   let turns = Promise.resolve();
   const turn = (delta: 1 | -1, args: Parameters<typeof next>) => {
     const result = turns.then(async () => {
+      if (inactive()) return;
       const from = renderer.primaryIndex;
       const pending = page === from && isWhole ? undefined : reading.get(from);
-      if (pending && !found.has(from)) {
+      if (pending && !found.has(from) && !stopped.signal.aborted) {
         let timer = 0;
         const wait = new Promise<void>((resolve) => {
+          stopped.signal.onabort = () => resolve();
           timer = window.setTimeout(resolve, MAX_WAIT);
         });
         await Promise.race([pending, wait]);
+        stopped.signal.onabort = null;
         clearTimeout(timer);
-        if (renderer.primaryIndex !== from) return;
+        if (inactive() || renderer.primaryIndex !== from) return;
         // The wait ended on a panel. It has yet to be read.
         if (box && found.get(page)![position + delta]) return;
       }
@@ -279,6 +304,8 @@ export const bindComicPanels = (
     changed.disconnect();
     renderer.removeEventListener('load', onLoad);
     renderer.removeEventListener('relocate', onRelocate);
+    disposed = true;
+    stopped.abort();
     worker.terminate();
     showWholePage();
     status.remove();
