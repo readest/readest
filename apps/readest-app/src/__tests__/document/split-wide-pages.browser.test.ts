@@ -117,7 +117,7 @@ describe('Panel View', () => {
     'rtl',
     'ltr',
   ])('turns within one page and reopens at the same panel (%s)', async (dir) => {
-    // Four pages of the sample comic, printed two across with white gutters.
+    // The first two panels share a bottom edge but start at different heights.
     const sample = unzipSync(new Uint8Array(await (await makeComic()).arrayBuffer()));
     const sheet = new OffscreenCanvas(1184, 1524);
     const ctx = sheet.getContext('2d')!;
@@ -125,12 +125,13 @@ describe('Panel View', () => {
     ctx.fillRect(0, 0, sheet.width, sheet.height);
     for (let i = 0; i < 4; i++) {
       const x = (i % 2) * 600;
-      const y = Math.floor(i / 2) * 770;
+      const inset = i === 0 ? 120 : 0;
+      const y = Math.floor(i / 2) * 770 + inset;
       const image = await createImageBitmap(new Blob([new Uint8Array(sample['01.png']!)]));
-      ctx.drawImage(image, x, y);
+      ctx.drawImage(image, x, y, 584, 754 - inset);
       image.close();
       ctx.lineWidth = 4;
-      ctx.strokeRect(x + 2, y + 2, 580, 750);
+      ctx.strokeRect(x + 2, y + 2, 580, 750 - inset);
     }
     const first = new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer());
     const file = new File(

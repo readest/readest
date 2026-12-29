@@ -102,7 +102,7 @@ function divided(
       }
       run = 0;
     }
-    if (bounded + longest - dark * 0.25 >= length * 0.75) return true;
+    if (bounded + longest - dark * 0.5 >= length * 0.75) return true;
   }
   return false;
 }
@@ -116,8 +116,10 @@ function bands(boxes: Crop[], horizontal: boolean, extent: number) {
   let edge = 0;
   for (const b of [...boxes].sort((a, b) => start(a) - start(b))) {
     const gap = (start(b) - edge) / extent;
-    if (groups.length === 0 || gap > 0) {
-      if (groups.length && (gap < (horizontal ? 0.003 : 0.002) || gap > 0.06)) return [];
+    // Slanted frames can overlap slightly across columns. A row break
+    // still needs a clear horizontal gutter.
+    if (groups.length === 0 || (horizontal ? gap > 0 : gap >= -0.04)) {
+      if (groups.length && ((horizontal && gap < 0.003) || gap > 0.06)) return [];
       groups.push([]);
     }
     groups.at(-1)!.push(b);
@@ -136,7 +138,7 @@ function readRows(image: ImageData, rtl: boolean): Crop[] {
   const bottom = (row: Crop[]) => Math.max(...row.map((b) => b.top + b.height));
   if (top(rows[0]!) > h * 0.18 || bottom(rows.at(-1)!) < h * 0.82) return [];
   if (
-    boxes.some((b) => b.width < w * 0.12 || b.height < h * 0.1 || b.height > h * 0.62) ||
+    boxes.some((b) => b.width < w * 0.12 || b.height < h * 0.1 || b.height > h * 0.75) ||
     boxes.reduce((area, b) => area + b.width * b.height, 0) < w * h * 0.5
   )
     return [];
@@ -151,7 +153,7 @@ function readRows(image: ImageData, rtl: boolean): Crop[] {
       return [];
     if (rtl) columns.reverse();
     for (const column of columns) {
-      if (top(column) - top(row) > h * 0.04 || bottom(row) - bottom(column) > h * 0.04) return [];
+      if (top(column) - top(row) > h * 0.1 || bottom(row) - bottom(column) > h * 0.04) return [];
       if (column.length > 1) {
         const stack = bands(column, true, h);
         if (stack.length !== column.length) return [];
