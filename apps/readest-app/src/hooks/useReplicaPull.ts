@@ -65,7 +65,6 @@ import type { ABSServer } from '@/types/audiobookshelf';
 import type { CustomTranslator, TranslationPrompt } from '@/types/translation';
 import type { CustomTTSService } from '@/types/customTTS';
 import type { Hlc, ReplicaRow } from '@/types/replica';
-import type { SystemSettings } from '@/types/settings';
 
 export type ReplicaKind =
   | 'dictionary'
@@ -348,11 +347,11 @@ const settingsPullConfig = (envConfig: EnvConfigType): ReplicaPullConfig<Setting
   //   * fingerprint differs (rotation / fresh device / new device A
   //     just set credentials) → prompt fires for the user to enter
   //     the passphrase
-  // The empty patch is fine: applyRow re-applies metadata-only kinds
-  // unconditionally for the actual data.
+  // The patch tells applyRow which logins this device has, so that one
+  // changed here isn't replaced by a cipher it has already seen.
   findByContentId: () => ({
     name: 'singleton' as const,
-    patch: {} as Partial<SystemSettings>,
+    patch: useSettingsStore.getState().settings ?? {},
     lastSeenCipher: getStoredLastSeenCipher(),
   }),
   applyRemote: (record) => applyRemoteSettings(envConfig, record),

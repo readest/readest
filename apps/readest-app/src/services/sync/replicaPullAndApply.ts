@@ -12,7 +12,7 @@ import {
   type DecryptRowHooks,
 } from './replicaCryptoMiddleware';
 import { ensurePassphraseUnlocked, rememberVerificationSample } from './passphraseGate';
-import { dropSecretsOfOtherAddress } from './secretsAddress';
+import { dropSecretsOfOtherAddress, secretsOriginOf } from './secretsAddress';
 import { isCredentialsSyncEnabled } from './syncCategories';
 import { cryptoSession } from '@/libs/crypto/session';
 
@@ -142,8 +142,8 @@ const applyRow = async <T extends ReplicaLocalRecord>(
   // plaintext. The prompt-decision heuristic compares the row's
   // incoming ciphers against the local record's last-seen-cipher
   // fingerprint:
-  //   * fingerprint matches → we already have the plaintext for this
-  //     exact ciphertext; skip the prompt + decrypt entirely
+  //   * fingerprint matches → we already had the plaintext for this
+  //     exact ciphertext; skip the prompt, and keep the local value
   //   * fingerprint differs (or local has no fingerprint yet) AND
   //     session is locked → prompt the gate so we can decrypt the new
   //     value (covers fresh device + password rotation on Device A)
@@ -198,6 +198,21 @@ const applyRow = async <T extends ReplicaLocalRecord>(
   const decryptResult = await decryptRowFields(row.fields_jsonb, encryptedFields, undefined, hooks);
   if (decryptResult.saltNotFound.length > 0 && deps.onSaltNotFound) {
     deps.onSaltNotFound(decryptResult.saltNotFound);
+  }
+
+  // A cipher seen before brings nothing new, and the local value may be newer:
+  // one changed while the session was locked was never pushed. It is still
+  // decrypted above, to notice an orphan or a wrong passphrase.
+  // A value for another address than the row's isn't kept by the store either.
+  const localFields = local ? deps.adapter.pack(local) : {};
+  const address = deps.adapter.secretsAddress;
+  const isSameAddress =
+    !address ||
+    secretsOriginOf(localFields[address]) === secretsOriginOf(row.fields_jsonb[address]?.v);
+  for (const [field, cipherText] of Object.entries(beforeDecrypt)) {
+    if (isSameAddress && localFields[field] && localLastSeen?.[field] === cipherText) {
+      delete row.fields_jsonb[field];
+    }
   }
 
   // Build the lastSeenCipher fingerprint to attach to the unpacked

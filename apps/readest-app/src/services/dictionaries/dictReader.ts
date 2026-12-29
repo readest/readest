@@ -31,7 +31,7 @@
  * reads ~one line plus one chunk from the dict body.
  */
 import { LRU, loadDictBody, type DictBody } from './dictZip';
-import { cmpAsciiCI, findMatches, uniqueArticles } from './findMatches';
+import { cmpAsciiCI, findMatches, keysAround, uniqueArticles } from './findMatches';
 
 const decoder = new TextDecoder('utf-8');
 
@@ -232,6 +232,10 @@ export class DictReader {
       size: this.entries[i * 2 + 1]!,
     }));
     return uniqueArticles(entries, (e) => `${e.offset}:${e.size}`);
+  }
+
+  headwordsNear(word: string): Promise<string[]> {
+    return keysAround(word, this.words.length, (i) => this.words[i]!);
   }
 
   /** Decode one entry's body to UTF-8 text, with LRU caching by index. */
