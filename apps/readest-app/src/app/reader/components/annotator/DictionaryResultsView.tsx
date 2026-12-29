@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   MdArrowBack,
   MdChevronRight,
@@ -31,6 +31,7 @@ import {
 import { xrayProvider } from '@/services/dictionaries/providers/xrayProvider';
 import { useXRayStore } from '@/services/xray/xrayService';
 import Select from '@/components/Select';
+import { closestWords } from '@/services/dictionaries/closestWords';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getDirFromUILanguage } from '@/utils/rtl';
@@ -49,7 +50,7 @@ import type {
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import type { Insets } from '@/types/misc';
 import type { VocabularyOccurrence, VocabularyState } from '@/services/vocabulary/types';
-import { entryId, normalizeWordKey } from '@/services/vocabulary/entry';
+import { EDGE_PUNCT, entryId, normalizeWordKey } from '@/services/vocabulary/entry';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 
 const XRayStatus = dynamic(() => import('./XRayStatus'), { ssr: false });
@@ -163,6 +164,9 @@ export interface DictionaryResultsState {
   visibleDefinitionProviders: DictionaryProvider[];
   /** The dictionaries that didn't have the word, while none is visible. */
   missedProviders: DictionaryProvider[];
+  /** The closest headwords to a word that no dictionary has (#9701). */
+  similarWords: string[];
+  lookUpSimilar: (word: string) => void;
   webSearchProviders: DictionaryProvider[];
   /** Whether the web-search section renders above the dictionaries one (#5083). */
   webSearchFirst: boolean;
@@ -604,6 +608,27 @@ export function useDictionaryResults({
 
   const missedProviders = visibleDefinitionProviders.length > 0 ? [] : definitionProviders;
 
+  const [similarWords, setSimilarWords] = useState<string[]>([]);
+  const nothingFound = missedProviders.length > 0;
+  useEffect(() => {
+    setSimilarWords([]);
+    // The punctuation of a selection would lead to another part of the index.
+    const wanted = lookupWord.replace(EDGE_PUNCT, '');
+    if (!nothingFound || !wanted) return;
+    let stale = false;
+    const searched = definitionProviders.filter((p) => cards[p.id]?.state === 'empty');
+    void Promise.allSettled(searched.map((p) => p.headwordsNear?.(wanted))).then((results) => {
+      if (stale) return;
+      const near = results.flatMap((r) => (r.status === 'fulfilled' ? (r.value ?? []) : []));
+      setSimilarWords(closestWords(wanted, near));
+    });
+    return () => {
+      stale = true;
+    };
+    // Every card has settled once nothing was found, so `cards` needs no watching.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nothingFound, definitionProviders, lookupWord]);
+
   const resolveWebSearchUrl = useCallback(
     (id: string): string | undefined => {
       if (id.startsWith('web:builtin:')) {
@@ -643,6 +668,8 @@ export function useDictionaryResults({
     search,
     visibleDefinitionProviders,
     missedProviders,
+    similarWords,
+    lookUpSimilar: pushWord,
     webSearchProviders,
     webSearchFirst,
     cards,
@@ -977,6 +1004,8 @@ interface DictionaryResultsBodyProps extends DictionaryResultsState {
 export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   visibleDefinitionProviders,
   missedProviders,
+  similarWords,
+  lookUpSimilar,
   webSearchProviders,
   webSearchFirst,
   cards,
@@ -999,6 +1028,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   const mirror = (dir ?? getDirFromUILanguage()) === 'rtl';
   const safeAreaInsets = useThemeStore((s) => s.safeAreaInsets);
   const aiServices = getAIServices();
+  const similarWordsId = useId();
 
   // `first:pt-2` keeps the leading section's tighter top padding whichever of
   // the two comes first.
@@ -1118,6 +1148,27 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
             dictionaries: failedProviders.map((p) => _(p.label)).join(', '),
           })}
         </p>
+      )}
+      {similarWords.length > 0 && (
+        <>
+          <h4 id={similarWordsId} className='mt-4 mb-2'>
+            {_('Similar words')}
+          </h4>
+          <ul aria-labelledby={similarWordsId} className='flex flex-wrap gap-2'>
+            {similarWords.map((word) => (
+              <li key={word}>
+                <button
+                  type='button'
+                  dir='auto'
+                  onClick={() => lookUpSimilar(word)}
+                  className='eink-bordered border-base-content/20 not-eink:hover:bg-base-200/60 focus-visible:ring-base-content/15 min-h-8 rounded-full border px-3 focus-visible:outline-hidden focus-visible:ring-2'
+                >
+                  {word}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );

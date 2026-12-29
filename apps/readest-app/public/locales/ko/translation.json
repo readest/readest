@@ -3324,5 +3324,6 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "각 요청에 JSON 객체를 추가합니다. 필드를 null로 설정하면 전송되지 않습니다.",
   "Extra request fields must be a JSON object": "추가 요청 필드는 JSON 객체여야 합니다",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} 자리에는 책 한 권을 번역하는 동안 바뀌지 않는 ID가 들어갑니다",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 자리에는 선택한 음성의 ID가 들어갑니다"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 자리에는 선택한 음성의 ID가 들어갑니다",
+  "Similar words": "비슷한 단어"
 }

@@ -127,6 +127,11 @@ describe('bglProvider — real hist-geog-en-fr.bgl fixture', () => {
     if (!outcome.ok) expect(outcome.reason).toBe('empty');
   });
 
+  it('gives the headwords near a missing word', async () => {
+    const provider = createBglProvider({ dict: realDict, fs: makeRealFs() });
+    expect(await provider.headwordsNear!('Agriculturer')).toContain('Agriculture');
+  });
+
   it('caches the reader — second lookup opens no extra files', async () => {
     const realFs = makeRealFs();
     let opens = 0;

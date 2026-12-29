@@ -3579,5 +3579,6 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Додайте об’єкт JSON до кожного запиту. Щоб пропустити поле, задайте йому null.",
   "Extra request fields must be a JSON object": "Додаткові поля запиту мають бути об’єктом JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} замінюється ідентифікатором, який не змінюється, поки ви перекладаєте книгу",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} замінюється ідентифікатором вибраного голосу"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} замінюється ідентифікатором вибраного голосу",
+  "Similar words": "Схожі слова"
 }

@@ -506,6 +506,10 @@ export class BglReader {
     });
   }
 
+  get headwords(): string[] {
+    return this.entries.map(({ headword }) => headword);
+  }
+
   private resolveMetadata(rawInfo: Map<number, Uint8Array>, defaultCharset: string): void {
     const langOf = (code: number | undefined) => (code === undefined ? undefined : LANGUAGES[code]);
     const charsetOf = (v: Uint8Array | undefined) =>

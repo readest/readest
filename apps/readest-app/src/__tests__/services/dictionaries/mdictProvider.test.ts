@@ -126,6 +126,22 @@ describe('mdictProvider', () => {
     if (!outcome.ok) expect(outcome.reason).toBe('empty');
   });
 
+  it('gives the headwords near a missing word, across the blocks of the file', async () => {
+    const provider = createMdictProvider({ dict: buildDict(false), fs: makeFs() });
+    const { MDX } = await import('js-mdict');
+    const mdx = await MDX.create(await readMdxFile(), { lazy: true });
+    const [before, after] = await Promise.all(
+      [0, 1].map((index) => mdx.lookupPartialKeyBlockListByKeyInfoId(index)),
+    );
+    // A word that belongs between the first two blocks is close to both.
+    const last = before!.at(-1)!.keyText;
+    expect(await provider.headwordsNear!(`${last}a`)).toEqual(
+      expect.arrayContaining([last, after![0]!.keyText]),
+    );
+    expect(await provider.headwordsNear!('look upon with')).toContain('look upon');
+    expect((await provider.headwordsNear!('')).length).toBeGreaterThan(0);
+  });
+
   it('shares the parsed instance across consecutive lookups', async () => {
     const fs = makeFs();
     let opens = 0;

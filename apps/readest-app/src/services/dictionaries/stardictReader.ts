@@ -54,7 +54,7 @@
  *                     + LRU chunk cache (≤ ~1 MB after warmup).
  */
 import { LRU, loadDictBody, type DictBody } from './dictZip';
-import { findMatches, uniqueArticles } from './findMatches';
+import { findMatches, keysAround, uniqueArticles } from './findMatches';
 
 export interface StarDictEntry {
   word: string;
@@ -306,8 +306,13 @@ export class StarDictReader {
    * entry's worth of bytes (~16) from the .idx Blob.
    */
   async lookup(word: string): Promise<StarDictEntry[]> {
-    const wordAt = async (i: number) => (await this.decodeIdxEntry(i)).word;
-    return this.decodeIdxEntries(await findMatches(word, this.idxCount, wordAt));
+    return this.decodeIdxEntries(await findMatches(word, this.idxCount, this.wordAt));
+  }
+
+  private wordAt = async (i: number) => (await this.decodeIdxEntry(i)).word;
+
+  headwordsNear(word: string): Promise<string[]> {
+    return keysAround(word, this.idxCount, this.wordAt);
   }
 
   private async ensureSynBuilt(): Promise<void> {
