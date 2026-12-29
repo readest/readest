@@ -656,6 +656,12 @@ const controlPanelItems = [
     section: 'Device',
   },
   {
+    id: 'settings.control.coverScreen',
+    labelKey: _('Cover Screen'),
+    keywords: ['cover', 'outer', 'screen', 'fold', 'foldable', 'flip', 'fit', 'crop', 'dim'],
+    section: 'Device',
+  },
+  {
     id: 'settings.control.autohideCursor',
     labelKey: _('Auto-hide Cursor'),
     keywords: ['cursor', 'mouse', 'pointer', 'hide', 'autohide', 'idle'],
@@ -904,12 +910,14 @@ export interface CommandRegistryOptions {
   isDesktop: boolean;
   isMobile: boolean;
   isMobileApp: boolean;
+  isAndroidApp: boolean;
   hasEinkRefresh: boolean;
   // TODO: add reader-specific actions when reader is open (tts, bookmark, etc.)
 }
 
 export const buildCommandRegistry = (options: CommandRegistryOptions): CommandItem[] => {
-  const { _, openSettingsPanel, isDesktop, isMobile, isMobileApp, hasEinkRefresh } = options;
+  const { _, openSettingsPanel, isDesktop, isMobile, isMobileApp, isAndroidApp, hasEinkRefresh } =
+    options;
   const items: CommandItem[] = [];
 
   // helper to create settings item
@@ -949,6 +957,7 @@ export const buildCommandRegistry = (options: CommandRegistryOptions): CommandIt
   const deviceRows: Record<string, boolean> = {
     'settings.control.autoFullRefresh': hasEinkRefresh,
     'settings.control.alwaysShowStatusBar': isMobileApp,
+    'settings.control.coverScreen': isAndroidApp,
     'settings.control.openLinksInApp': isMobileApp,
     'settings.control.autohideCursor': !isMobile,
   };

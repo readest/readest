@@ -8,7 +8,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        minSdk = 21
+        minSdk = 23 // androidx.window needs it; the app itself is at 26.
         targetSdk = 36 // Keep the instrumented test APK aligned with the app.
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -85,6 +85,8 @@ dependencies {
     // in production and the API is stable.
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("androidx.media:media:1.7.1")
+    // Galaxy Z Fold cover screen: WindowAreaController (rear display presentation).
+    implementation("androidx.window:window:1.5.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")

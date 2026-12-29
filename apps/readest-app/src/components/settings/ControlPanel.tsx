@@ -35,6 +35,7 @@ import { canShareText } from '@/utils/share';
 import { useEinkRefreshSupported } from '@/hooks/useEinkRefreshSupported';
 import { optInTelemetry, optOutTelemetry } from '@/utils/telemetry';
 import KeyboardShortcutsSettings from './KeyboardShortcutsSettings';
+import CoverScreenSettings from './CoverScreenSettings';
 
 // Mirrors `TraySettings` in src-tauri/src/windows/tray.rs.
 type TraySettings = {
@@ -943,6 +944,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           onChange={() => setTtsScreenWakeLock(!ttsScreenWakeLock)}
           data-setting-id='settings.control.ttsScreenWakeLock'
         />
+        <CoverScreenSettings />
         {appService?.isMobileApp && (
           <SettingsSwitchRow
             label={_('Open Links in App')}
