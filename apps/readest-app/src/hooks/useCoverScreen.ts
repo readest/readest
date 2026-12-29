@@ -26,14 +26,24 @@ export function useCoverScreen() {
   );
   const active = !!appService?.isAndroidApp && !!enabled && !!book;
 
-  // The book object is replaced as progress saves; only what the cover shows matters.
+  // The book object is replaced as progress saves; only what the cover shows
+  // matters. An edited cover keeps its path, so metadataUpdatedAt tells of it.
   const bookRef = useRef(book);
   bookRef.current = book;
 
   useEffect(() => {
     if (!active || !appService || !bookRef.current) return;
     void showBookOnCoverScreen(appService, bookRef.current, dim ?? 0, fit ?? 'fit');
-  }, [active, appService, book?.hash, book?.title, book?.author, dim, fit]);
+  }, [
+    active,
+    appService,
+    book?.hash,
+    book?.title,
+    book?.author,
+    book?.metadataUpdatedAt,
+    dim,
+    fit,
+  ]);
 
   // Separate from the effect above so switching books updates the cover in
   // place instead of ending and restarting the session.

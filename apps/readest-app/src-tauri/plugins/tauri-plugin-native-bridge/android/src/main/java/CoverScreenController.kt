@@ -102,7 +102,7 @@ internal class CoverScreenController(
     // emission settles, and again while the app is paused.
     private var presentStatus: WindowAreaCapability.Status? = null
     private var reported: String? = null
-    private val firstStatus = CompletableDeferred<Unit>()
+    private var firstStatus = CompletableDeferred<Unit>()
 
     private var collectJob: Job? = null
     private var renderJob: Job? = null
@@ -131,7 +131,7 @@ internal class CoverScreenController(
         startCollecting()
     }
 
-    /** Waits briefly for the first settled status so a supported device isn't reported as unsupported. */
+    /** Waits briefly for a settled status, so a supported device isn't reported as unsupported. */
     suspend fun status(): Pair<Boolean, String> {
         if (controller != null) withTimeoutOrNull(STATUS_WAIT_MS) { firstStatus.await() }
         val status = currentStatus()
@@ -170,6 +170,8 @@ internal class CoverScreenController(
         collectJob = null
         // A resume then counts as the area becoming available again.
         presentStatus = null
+        firstStatus = CompletableDeferred()
+        reported = null
         endedBySystem = false
         closeSession()
     }

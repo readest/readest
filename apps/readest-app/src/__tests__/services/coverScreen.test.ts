@@ -20,7 +20,6 @@ const appService = {
 } as unknown as AppService;
 
 describe('showBookOnCoverScreen', () => {
-  // A fresh hash per test, so the module's last-published book never carries over.
   let n = 0;
   let hash = '';
   beforeEach(() => {
@@ -50,20 +49,20 @@ describe('showBookOnCoverScreen', () => {
     );
   });
 
-  it('does not resend an unchanged book, but still makes sure the session runs', async () => {
-    await showBookOnCoverScreen(appService, mk({ hash }), 0, 'fit');
-    await showBookOnCoverScreen(appService, mk({ hash }), 0, 'fit');
+  it('ends on the last book when the focus goes away and back at once', async () => {
+    await showBookOnCoverScreen(appService, mk({ hash, title: 'A' }), 0, 'fit');
+    let bSent = () => {};
+    vi.mocked(setCoverScreenBook).mockReturnValueOnce(
+      new Promise<void>((resolve) => (bSent = resolve)),
+    );
+    const showingB = showBookOnCoverScreen(appService, mk({ title: 'B' }), 0, 'fit');
+    await vi.waitFor(() => expect(setCoverScreenBook).toHaveBeenCalledTimes(2));
+    await showBookOnCoverScreen(appService, mk({ hash, title: 'A' }), 0, 'fit');
+    bSent();
+    await showingB;
 
-    expect(setCoverScreenBook).toHaveBeenCalledOnce();
-    expect(startCoverScreen).toHaveBeenCalledTimes(2);
-  });
-
-  it('resends when the book or the dim level changes', async () => {
-    await showBookOnCoverScreen(appService, mk({ hash }), 0, 'fit');
-    await showBookOnCoverScreen(appService, mk({ hash }), 50, 'fit');
-    await showBookOnCoverScreen(appService, mk({ hash: `${hash}-other` }), 50, 'fit');
-
-    expect(setCoverScreenBook).toHaveBeenCalledTimes(3);
+    const sent = vi.mocked(setCoverScreenBook).mock.calls.map(([request]) => request.title);
+    expect(sent).toEqual(['A', 'B', 'A']);
   });
 
   it('asks native to crop when the cover should fill the screen', async () => {
@@ -72,7 +71,7 @@ describe('showBookOnCoverScreen', () => {
     expect(setCoverScreenBook).toHaveBeenCalledWith(expect.objectContaining({ crop: true }));
   });
 
-  it('resends after a failed update instead of caching it', async () => {
+  it('does not start the session after a failed update, and recovers on the next', async () => {
     vi.mocked(setCoverScreenBook).mockRejectedValueOnce(new Error('bridge not ready'));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 

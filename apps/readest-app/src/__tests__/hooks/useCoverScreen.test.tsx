@@ -120,6 +120,14 @@ describe('useCoverScreen', () => {
     expect(shownBooks()).toEqual(['h1']);
   });
 
+  it('re-sends the book when its cover is edited in the reader (Book Details)', () => {
+    renderHook(() => useCoverScreen());
+    openBooks(mk('h1', { metadataUpdatedAt: 5 }), mk('h2'));
+
+    expect(shownBooks()).toEqual(['h1', 'h1']);
+    expect(hideCoverScreen).not.toHaveBeenCalled();
+  });
+
   it('re-sends the book when the fit changes', () => {
     renderHook(() => useCoverScreen());
     setEnabled(true, 0, 'crop');

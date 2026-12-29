@@ -83,6 +83,15 @@ class CoverScreenControllerTest {
     }
 
     @Test
+    fun itIsStillAvailableRightAfterTheAppComesBack() {
+        instrumentation.runOnMainSync {
+            instrumentation.callActivityOnPause(activity)
+            instrumentation.callActivityOnResume(activity)
+        }
+        assertEquals("available", status())
+    }
+
+    @Test
     fun aCroppedCoverStillSpansTheScreenAfterItRotates() {
         show(crop = true)
         val field = CoverScreenController::class.java.getDeclaredField("imageView")
