@@ -51,22 +51,32 @@ fn page_sizes(
         let Ok(name) = entry.name().map(|name| name.into_owned()) else {
             continue;
         };
-        if let Some(size) = read_image_size(entry) {
+        let probe_png = entry.size() > HEAD_STEP
+            && name
+                .as_bytes()
+                .last_chunk::<4>()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case(b".png"));
+        if let Some(size) = read_image_size(entry, probe_png) {
             sizes.insert(name, size);
         }
     }
     Ok(sizes)
 }
 
-fn read_image_size(reader: impl Read) -> Option<[usize; 2]> {
+fn read_image_size(reader: impl Read, probe_png: bool) -> Option<[usize; 2]> {
     let mut reader = reader.take(HEAD_LIMIT);
     let mut head = Vec::new();
+    // PNG dimensions end at byte 24. Keep the normal probe for mislabeled images.
+    if probe_png {
+        reader.by_ref().take(24).read_to_end(&mut head).ok()?;
+        if head.starts_with(b"\x89PNG\r\n\x1a\n") {
+            let size = imagesize::blob_size(&head).ok()?;
+            return Some([size.width, size.height]);
+        }
+    }
     loop {
-        let read = reader
-            .by_ref()
-            .take(HEAD_STEP)
-            .read_to_end(&mut head)
-            .ok()?;
+        let step = HEAD_STEP - head.len() as u64 % HEAD_STEP;
+        let read = reader.by_ref().take(step).read_to_end(&mut head).ok()?;
         match imagesize::blob_size(&head) {
             Ok(size) => return Some([size.width, size.height]),
             // The header runs past what has been read: read on, if there is more.
