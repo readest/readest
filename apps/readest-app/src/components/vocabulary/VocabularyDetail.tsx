@@ -35,10 +35,13 @@ const Highlighted: React.FC<{ sentence: string; word: string }> = ({ sentence, w
   );
 };
 
-const HintEditor: React.FC<{ entry: VocabularyEntry; onDone: () => void }> = ({
-  entry,
-  onDone,
-}) => {
+type DictionariesLoad = React.RefObject<Promise<boolean> | null>;
+
+const HintEditor: React.FC<{
+  entry: VocabularyEntry;
+  dictionariesLoad: DictionariesLoad;
+  onDone: () => void;
+}> = ({ entry, dictionariesLoad, onDone }) => {
   const _ = useTranslation();
   const { appService } = useEnv();
   const [value, setValue] = useState(entry.hint ?? '');
@@ -63,6 +66,8 @@ const HintEditor: React.FC<{ entry: VocabularyEntry; onDone: () => void }> = ({
     try {
       let hint = '';
       if (source === 'dictionary') {
+        // A second load would leave out a plugin dictionary the first is rebuilding.
+        await dictionariesLoad.current;
         const { settings, dictionaries } = useCustomDictionaryStore.getState();
         const providers = getEnabledProviders({
           settings,
@@ -142,11 +147,17 @@ const HintEditor: React.FC<{ entry: VocabularyEntry; onDone: () => void }> = ({
 
 interface VocabularyDetailProps {
   entry: VocabularyEntry;
+  dictionariesLoad: DictionariesLoad;
   onBack: () => void;
   onOpenBook?: () => void;
 }
 
-const VocabularyDetail: React.FC<VocabularyDetailProps> = ({ entry, onBack, onOpenBook }) => {
+const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
+  entry,
+  dictionariesLoad,
+  onBack,
+  onOpenBook,
+}) => {
   const _ = useTranslation();
   const router = useRouter();
   const library = useLibraryStore((s) => s.library);
@@ -206,7 +217,11 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({ entry, onBack, onOp
 
       <div className='mt-2'>
         {editing ? (
-          <HintEditor entry={entry} onDone={() => setEditing(false)} />
+          <HintEditor
+            entry={entry}
+            dictionariesLoad={dictionariesLoad}
+            onDone={() => setEditing(false)}
+          />
         ) : (
           <div className='flex items-center gap-2'>
             <span className={clsx('text-sm', !entry.hint && 'not-eink:opacity-60')}>

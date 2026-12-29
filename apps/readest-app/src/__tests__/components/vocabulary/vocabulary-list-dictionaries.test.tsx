@@ -4,7 +4,7 @@
  * dictionary settings have loaded the imported dictionaries yet.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { DictionaryProvider } from '@/services/dictionaries/types';
 import type { SystemSettings } from '@/types/settings';
@@ -14,7 +14,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 
 const env = vi.hoisted(() => {
-  const appService = { exists: async () => true, isAndroidApp: false };
+  const appService = { exists: vi.fn(async () => true), isAndroidApp: false };
   return { appService, envConfig: { getAppService: async () => appService } };
 });
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => env }));
@@ -129,10 +129,12 @@ describe('the vocabulary list opened from the library', () => {
     );
   });
 
-  it('fills a hint from an imported dictionary', async () => {
+  it('fills a hint from an imported dictionary that is still loading', async () => {
+    env.appService.exists.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(true), 50)),
+    );
     openWord();
     fireEvent.click(screen.getByRole('button', { name: 'Edit Hint' }));
-    await act(() => new Promise((resolve) => setTimeout(resolve)));
     fireEvent.click(screen.getByRole('button', { name: 'From Dictionary' }));
     await screen.findByRole('button', { name: 'From Dictionary' });
     expect((screen.getByRole('textbox', { name: 'Hint' }) as HTMLInputElement).value).toBe(

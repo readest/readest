@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { MdArrowDropDown, MdSearch, MdSort } from 'react-icons/md';
 import { IoMdCloseCircle } from 'react-icons/io';
@@ -128,8 +128,11 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   const profiles = anki.available ? (ankiProfiles?.profiles ?? []) : [];
 
   // Opened from the library, no book has loaded the dictionaries yet.
+  const dictionariesLoad = useRef<Promise<boolean>>(null);
   useEffect(() => {
-    void useCustomDictionaryStore.getState().loadCustomDictionaries(envConfig);
+    dictionariesLoad.current = useCustomDictionaryStore
+      .getState()
+      .loadCustomDictionaries(envConfig);
   }, [envConfig]);
 
   const all = useMemo(() => Object.values(entries), [entries]);
@@ -542,6 +545,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
               {detail ? (
                 <VocabularyDetail
                   entry={detail}
+                  dictionariesLoad={dictionariesLoad}
                   onBack={() => setSelectedId(null)}
                   onOpenBook={onOpenBook}
                 />
