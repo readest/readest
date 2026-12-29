@@ -443,7 +443,8 @@ describe('CustomFonts closed during a download', () => {
 
   it.each([
     ['serifFont', 'Literata'],
-    ['defaultCJKFont', 'FangSong'],
+    // Offered on every system, unlike FangSong, so the test runs on a Mac too.
+    ['defaultCJKFont', 'LXGW WenKai TC'],
   ] as const)('keeps a %s chosen in the Font panel meanwhile', async (key, font) => {
     openCustomFonts();
     if (key === 'defaultCJKFont') fireEvent.click(screen.getByRole('radio', { name: 'CJK Font' }));
