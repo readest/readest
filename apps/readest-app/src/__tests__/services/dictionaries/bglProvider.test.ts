@@ -135,7 +135,12 @@ describe('bglProvider — real hist-geog-en-fr.bgl fixture', () => {
 
   it('gives the headwords in alphabetical order, with the ones beside that letter', async () => {
     const provider = createBglProvider({ dict: realDict, fs: makeRealFs() });
+    // Chrome 92 to 96 and Safari 15.2 don't have it.
+    vi.spyOn(Array.prototype, 'findLastIndex').mockImplementation(() => {
+      throw new TypeError('findLastIndex is not a function');
+    });
     const near = (await provider.headwordsNear?.('Bay'))!;
+    vi.restoreAllMocks();
     expect(near).toEqual([...near].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1)));
     expect(near.map((word) => word.charAt(0).toLowerCase()).join('')).toMatch(/^ab+c$/);
   });

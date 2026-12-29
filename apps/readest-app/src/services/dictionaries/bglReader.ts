@@ -516,8 +516,9 @@ export class BglReader {
     const startsAlike = (headword: string) => headword.charAt(0).toLowerCase() === initial;
     const first = this.sortedHeadwords.findIndex(startsAlike);
     if (first < 0) return [];
-    const last = this.sortedHeadwords.findLastIndex(startsAlike);
-    return this.sortedHeadwords.slice(Math.max(0, first - 1), last + 2);
+    let end = first;
+    while (startsAlike(this.sortedHeadwords[end] ?? '')) end++;
+    return this.sortedHeadwords.slice(Math.max(0, first - 1), end + 1);
   }
 
   private resolveMetadata(rawInfo: Map<number, Uint8Array>, defaultCharset: string): void {

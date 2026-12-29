@@ -20,9 +20,13 @@ import {
 const index = ['disk', 'dispersal', 'disperse', 'disperse', 'dispersed', 'dispersion', 'display'];
 const redirects: Record<string, string> = { dispersed: 'disperse', dispersing: 'disperse' };
 
-const dictionary = (label: string, words?: string[]): DictionaryProvider => ({
+const dictionary = (
+  label: string,
+  words?: string[],
+  kind: DictionaryProvider['kind'] = 'mdict',
+): DictionaryProvider => ({
   id: `test:${label}`,
-  kind: 'mdict',
+  kind,
   label,
   lookup: async (word, { container }) => {
     const headword = redirects[word] ?? word;
@@ -71,6 +75,36 @@ it('starts from the entry shown when the word itself is not in the index', async
   render(<Results word='dispersing' />);
   await screen.findByText('Petit: disperse');
   await press('Previous', 'dispersal');
+});
+
+it('takes the spellings that are shown together as one entry', async () => {
+  const words = ['police', 'Polish', 'polish', 'polite'];
+  h.providers = [dictionary('Petit', words, 'stardict')];
+  render(<Results word='Polish' />);
+  await screen.findByText('Petit: Polish');
+  await press('Next', 'polite');
+  await press('Previous', 'polish');
+  await press('Previous', 'police');
+  cleanup();
+
+  // MDict shows each on its own.
+  h.providers = [dictionary('Petit', words)];
+  render(<Results word='Polish' />);
+  await screen.findByText('Petit: Polish');
+  await press('Next', 'polish');
+});
+
+it('does not move once Back was pressed first', async () => {
+  let answer!: (words: string[]) => void;
+  render(<Results word='disk' />);
+  await screen.findByText('Petit: disk');
+  await press('Next', 'dispersal');
+  h.providers[0]!.headwordsNear = () => new Promise((resolve) => (answer = resolve));
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await press('Back', 'disk');
+  answer(index);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(title()).toBe('disk');
 });
 
 it('stays at the last entry', async () => {

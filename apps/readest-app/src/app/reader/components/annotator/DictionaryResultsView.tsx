@@ -33,6 +33,7 @@ import { xrayProvider } from '@/services/dictionaries/providers/xrayProvider';
 import { useXRayStore } from '@/services/xray/xrayService';
 import Select from '@/components/Select';
 import { closestWords } from '@/services/dictionaries/closestWords';
+import { cmpAsciiCI } from '@/services/dictionaries/findMatches';
 import { buildLookupCandidates } from '@/services/dictionaries/lookupCandidates';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getDirFromUILanguage } from '@/utils/rtl';
@@ -626,16 +627,25 @@ export function useDictionaryResults({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nothingFound, definitionProviders, lookupWord]);
 
+  const latestWord = useRef(lookupWord);
+  useEffect(() => {
+    latestWord.current = lookupWord;
+  }, [lookupWord]);
   const stepEntry = async (provider: DictionaryProvider, step: -1 | 1) => {
     const outcome = cards[provider.id]?.outcome;
+    // MDict shows the spellings of a word apart, the others show them together.
+    const isSameEntry = (a: string, b: string) =>
+      a === b || (provider.kind !== 'mdict' && cmpAsciiCI(a, b) === 0);
     // The word goes first: it can be a form that leads to another entry, and
     // starting from that entry again would never get past the form.
     for (const from of [lookupWord, outcome?.ok ? outcome.headword : undefined]) {
       if (!from) continue;
       const near = (await provider.headwordsNear?.(from)) ?? [];
       if (!near.includes(from)) continue;
-      const next = near[step < 0 ? near.indexOf(from) - 1 : near.lastIndexOf(from) + 1];
-      if (next) pushWord(next);
+      let i = step < 0 ? near.indexOf(from) : near.lastIndexOf(from);
+      while (near[i] !== undefined && isSameEntry(near[i]!, from)) i += step;
+      // The reader may have gone to another word meanwhile.
+      if (near[i] && latestWord.current === lookupWord) pushWord(near[i]!);
       return;
     }
   };
