@@ -146,6 +146,7 @@ describe('A book’s statistics page', () => {
     expect(screen.getByText('1.5 min/page')).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();
     expect(screen.getByText('Days Read')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Share Reading Card' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe(`6m in ${year}`);
 
     // back to the list, onto the row the page was opened from

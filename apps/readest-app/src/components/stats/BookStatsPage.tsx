@@ -1,8 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { MdCallMerge, MdOutlineDelete } from 'react-icons/md';
+import { MdCallMerge, MdOutlineDelete, MdShare } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { StatisticsDb } from '@/services/statistics/statisticsDb';
-import { getDailySeconds } from '@/services/statistics/readingStats';
+import {
+  getDailySeconds,
+  getReadingCard,
+  type ReadingCard,
+} from '@/services/statistics/readingStats';
 import { BoxedList, SettingsRow } from '@/components/settings/primitives';
 import SubPageHeader from '@/components/settings/SubPageHeader';
 import type { BookStats, StatBook } from '@/types/statistics';
@@ -14,6 +18,8 @@ import BookStatsDeleteAlert from './BookStatsDeleteAlert';
 import BookStatsMergeDialog from './BookStatsMergeDialog';
 import ReadingHeatmap from './ReadingHeatmap';
 import { toStatBook } from './bookStatsEntries';
+
+const ReadingCardDialog = React.lazy(() => import('./ReadingCardDialog'));
 
 interface BookStatsPageProps {
   db: StatisticsDb;
@@ -28,6 +34,7 @@ interface BookStatsPageProps {
 
 interface BookFigures {
   stats: BookStats | null;
+  card: ReadingCard | null;
   daily: Map<string, number>;
   /** Seconds per page read, a page read twice counted twice. */
   pace: number | null;
@@ -48,6 +55,7 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
   // the other entries, while those to merge into this book are picked
   const [others, setOthers] = useState<BookStats[] | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const load = useCallback(async () => {
     const [[stats], events] = await Promise.all([
@@ -57,6 +65,7 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
     const read = events.filter((e) => e.duration > 0);
     setFigures({
       stats: stats ?? null,
+      card: getReadingCard(read),
       daily: getDailySeconds(
         read.map((e) => ({ quarter: Math.floor(e.startTime / 900), seconds: e.duration })),
       ),
@@ -153,6 +162,14 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
           </BoxedList>
         )}
         <BoxedList>
+          {figures.card && stats?.md5 === book.bookMd5 && (
+            <button type='button' className={ACTION_ROW} onClick={() => setSharing(true)}>
+              <span className={ACTION_ICON}>
+                <MdShare className='h-5 w-5' />
+              </span>
+              {_('Share Reading Card')}
+            </button>
+          )}
           <button
             type='button'
             className={ACTION_ROW}
@@ -181,6 +198,17 @@ const BookStatsPage: React.FC<BookStatsPageProps> = ({ db, book, reloadKey, onBa
           )}
         </BoxedList>
       </div>
+      {sharing && figures.card && stats?.md5 === book.bookMd5 && (
+        <React.Suspense fallback={null}>
+          <ReadingCardDialog
+            key={target.bookMd5}
+            card={figures.card}
+            book={target}
+            daily={daily}
+            onClose={() => setSharing(false)}
+          />
+        </React.Suspense>
+      )}
       {others && (
         <BookStatsMergeDialog
           db={db}
