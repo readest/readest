@@ -1,5 +1,5 @@
 import * as CFI from 'foliate-js/epubcfi.js';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { TTSController } from '@/services/tts/TTSController';
 import { TTSClient, TTSMessageEvent } from '@/services/tts/TTSClient';
 import { parseSSMLMarks } from '@/utils/ssml';
@@ -342,5 +342,79 @@ describe('reopening before the text moved to is marked reads on from it (#9298)'
     await controller.forward(false, true);
     await vi.waitFor(() => expect(spoken).toHaveLength(2));
     expect(spoken).toEqual(['Four.', 'Five.']);
+  });
+});
+
+describe('while the speakers still play the end of the last utterance', () => {
+  const UNHEARD_MS = 300;
+  const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+  const readOn = async (html: string) => {
+    const { controller, tts } = await startOn(html);
+    vi.useFakeTimers();
+    controller.ttsClient.getUnheardMs = () => UNHEARD_MS;
+    controller.state = 'playing';
+    const marked: string[] = [];
+    controller.addEventListener('tts-speak-mark', (e) => {
+      marked.push((e as CustomEvent<{ text: string }>).detail.text.trim());
+    });
+    return { controller, tts, marked };
+  };
+
+  afterEach(() => vi.useRealTimers());
+
+  test('the highlight waits for it, and the next paragraph does not', async () => {
+    const { controller, tts, marked } = await readOn('<p>One. Two.</p><p>Three. Four.</p>');
+    const spoken: string[] = [];
+    vi.mocked(controller.ttsClient.speak).mockImplementation(
+      async function* (ssml, signal, preload) {
+        if (preload) return;
+        spoken.push(parseSSMLMarks(ssml).plainText);
+        await new Promise((resolve) => signal.addEventListener('abort', resolve));
+      },
+    );
+    void controller.forward(false, true);
+    await wait(UNHEARD_MS - 10);
+    expect(spoken).toEqual(['Three. Four.']);
+    expect(marked).toEqual([]);
+    // Or the next sentence would be looked for from none, and be a paragraph on.
+    expect(tts.getLastRange()?.toString().trim()).toBe('Three.');
+    await wait(10);
+    expect(marked).toEqual(['Three.']);
+    await controller.stop();
+  });
+
+  test('its words are not looked for in the next section', async () => {
+    const { controller } = await readOn('<p>One. Two.</p>');
+    const { sections } = controller.view.book;
+    sections!.push({
+      ...sections![0]!,
+      createDocument: makeView('<p>Three.</p>').book.sections![0]!.createDocument,
+    });
+    const words = vi.fn();
+    controller.addEventListener('tts-highlight-word', words);
+    controller.prepareSpeakWords(['Two.']);
+    controller.dispatchSpeakWord(0);
+    expect(words).toHaveBeenCalledTimes(1);
+    void controller.forward(false, true);
+    await wait();
+    controller.dispatchSpeakWord(0);
+    expect(words).toHaveBeenCalledTimes(1);
+    await controller.stop();
+  });
+
+  test('sentence by sentence parks on the next one only then', async () => {
+    const { controller, tts } = await readOn('<p>One. Two. Three.</p>');
+    controller.pauseAfterSentence = true;
+    vi.mocked(controller.ttsClient.speak).mockImplementation(
+      async function* (_ssml, _signal, preload) {
+        if (!preload) yield { code: 'end' };
+      },
+    );
+    void controller.speak((tts as unknown as { resume(): string }).resume());
+    await wait(UNHEARD_MS - 10);
+    expect(tts.getLastRange()?.toString().trim()).toBe('Two.');
+    await wait(10);
+    expect(tts.getLastRange()?.toString().trim()).toBe('Three.');
+    expect(controller.state).toBe('forward-paused');
   });
 });
