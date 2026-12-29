@@ -115,8 +115,11 @@ describe('BookOrbitForm with an API key alone (#9384)', () => {
     connectedAs({ username: '', apiKey: 'bok_key' });
     render(<BookOrbitForm onBack={vi.fn()} />);
 
-    expect(screen.getByText('Libraries to Sync')).toBeTruthy();
-    for (const label of ['Auto Sync', 'Sync Strategy', 'Sync Reading Progress', 'Device Name']) {
+    // Library sync sends and takes the reading status, as the strategy says (#9385).
+    for (const label of ['Libraries to Sync', 'Sync Reading Status', 'Sync Strategy']) {
+      expect(screen.queryByText(label), label).toBeTruthy();
+    }
+    for (const label of ['Auto Sync', 'Sync Reading Progress', 'Device Name']) {
       expect(screen.queryByText(label), label).toBeNull();
     }
     expect(screen.getByText(/need a username and password/)).toBeTruthy();

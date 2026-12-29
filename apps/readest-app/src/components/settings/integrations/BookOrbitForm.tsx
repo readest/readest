@@ -490,30 +490,32 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
               onChange={handleToggleEnabled}
             />
             <NavigationRow title={_('Credentials')} onClick={handleEditCredentials} />
-            {hasLogin && (
-              <>
-                {/* Off = manual sync (#6029): progress is only pushed from the
+            {/* Off = manual sync (#6029): progress is only pushed from the
                 book menu's "Push Progress" or the reader's Sync row, so the
                 server's reading log isn't filled with debounce-sized
                 updates. Pulls stay automatic. */}
-                <SettingsSwitchRow
-                  label={_('Auto Sync')}
-                  checked={settings.bookorbit.autoSync !== false}
-                  onChange={handleToggleAutoSync}
-                />
-                <SettingsRow label={_('Sync Strategy')}>
-                  <SettingsSelect
-                    value={settings.bookorbit.strategy}
-                    onChange={handleStrategyChange}
-                    ariaLabel={_('Sync Strategy')}
-                    options={[
-                      { value: 'prompt', label: _('Ask on conflict') },
-                      { value: 'silent', label: _('Always use latest') },
-                      { value: 'send', label: _('Send only') },
-                      { value: 'receive', label: _('Receive only') },
-                    ]}
-                  />
-                </SettingsRow>
+            {hasLogin && (
+              <SettingsSwitchRow
+                label={_('Auto Sync')}
+                checked={settings.bookorbit.autoSync !== false}
+                onChange={handleToggleAutoSync}
+              />
+            )}
+            <SettingsRow label={_('Sync Strategy')}>
+              <SettingsSelect
+                value={settings.bookorbit.strategy}
+                onChange={handleStrategyChange}
+                ariaLabel={_('Sync Strategy')}
+                options={[
+                  { value: 'prompt', label: _('Ask on conflict') },
+                  { value: 'silent', label: _('Always use latest') },
+                  { value: 'send', label: _('Send only') },
+                  { value: 'receive', label: _('Receive only') },
+                ]}
+              />
+            </SettingsRow>
+            {hasLogin && (
+              <>
                 <SettingsSwitchRow
                   label={_('Sync Reading Progress')}
                   checked={settings.bookorbit.syncProgress}
@@ -529,13 +531,13 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
                   checked={settings.bookorbit.syncStats}
                   onChange={handleToggleField('syncStats')}
                 />
-                <SettingsSwitchRow
-                  label={_('Sync Reading Status')}
-                  checked={settings.bookorbit.syncBookStates}
-                  onChange={handleToggleField('syncBookStates')}
-                />
               </>
             )}
+            <SettingsSwitchRow
+              label={_('Sync Reading Status')}
+              checked={settings.bookorbit.syncBookStates}
+              onChange={handleToggleField('syncBookStates')}
+            />
             {hasRestAuth && (
               <SettingsSwitchRow
                 label={_('Libraries to Sync')}
