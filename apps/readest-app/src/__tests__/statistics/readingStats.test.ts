@@ -173,6 +173,13 @@ describe('reading cards', () => {
     ]);
     expect(overlap?.session).toMatchObject({ seconds: 600, showPace: false });
     expect(overlap?.progress).toBe(12 / 69);
+    const midnight = getReadingCard([
+      { ...read('2020-10-18T23:59:00', 12), duration: 120 },
+      read('2020-10-19T00:00:00', 13),
+    ]);
+    expect(midnight?.session.seconds).toBe(120);
+    expect(midnight?.week.seconds).toBe(60);
+    expect(midnight?.days[0]?.seconds).toBe(60);
     expect(getReadingCard([])).toBeNull();
   });
 });

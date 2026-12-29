@@ -173,7 +173,14 @@ export const getReadingBars = (
 /** One book's visits in time order. Keep only the totals once the page has loaded. */
 export const getReadingCard = (events: PageStatEvent[]) => {
   const limit = Date.now() / 1000;
-  const last = events.findLast((e) => e.duration > 0 && e.startTime < limit);
+  let last: PageStatEvent | undefined;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+    if (event.duration > 0 && event.startTime < limit) {
+      last = event;
+      break;
+    }
+  }
   if (!last) return null;
   const date = new Date(last.startTime * 1000);
   const monday = new Date(
@@ -189,6 +196,7 @@ export const getReadingCard = (events: PageStatEvent[]) => {
   let weekPace = true,
     sessionPace = true;
   let latest = last;
+  let weekEnd = 0;
   let end = 0;
   for (const event of events) {
     if (event.startTime > last.startTime) break;
@@ -210,8 +218,13 @@ export const getReadingCard = (events: PageStatEvent[]) => {
     if (event.startTime < monday.getTime() / 1000) continue;
     week.add(event.page);
     weekPace &&= singlePage;
-    seconds += elapsed;
-    days[(new Date(event.startTime * 1000).getDay() + 6) % 7]!.seconds += elapsed;
+    const weekElapsed = Math.max(
+      0,
+      event.startTime + event.duration - Math.max(weekEnd, event.startTime),
+    );
+    weekEnd = Math.max(weekEnd, event.startTime + event.duration);
+    seconds += weekElapsed;
+    days[(new Date(event.startTime * 1000).getDay() + 6) % 7]!.seconds += weekElapsed;
   }
   return {
     date,

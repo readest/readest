@@ -57,7 +57,7 @@ vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn() }));
 vi.setConfig({ testTimeout: 15_000 });
 configure({ asyncUtilTimeout: 5_000 });
 
-const year = new Date().getFullYear();
+const year = 2024;
 const at = (day: number, hour: number) => Math.floor(new Date(year, 0, day, hour).getTime() / 1000);
 // Dune: three pages on 2 January (page 2 read twice, once on 3 January).
 const DUNE_EVENTS: PageStatEvent[] = [

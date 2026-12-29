@@ -61,7 +61,8 @@ export default function ReadingCardDialog({ book, card, daily, onClose }: Props)
   }, [appService, book.bookMd5]);
 
   useEffect(() => {
-    if (!canvas.current) return;
+    // Keep the preview unchanged if the worker needs to fall back to toBlob.
+    if (busy || !canvas.current) return;
     setDescription(
       drawReadingCard(
         canvas.current,
@@ -81,7 +82,7 @@ export default function ReadingCardDialog({ book, card, daily, onClose }: Props)
         _,
       ),
     );
-  }, [book, card, streak, period, layout, shape, palette, quote, cover, photo, _]);
+  }, [busy, book, card, streak, period, layout, shape, palette, quote, cover, photo, _]);
 
   const output = shape === 'sticker' ? 'png' : format;
   const save = async (button: HTMLButtonElement, share = false) => {
@@ -128,7 +129,10 @@ export default function ReadingCardDialog({ book, card, daily, onClose }: Props)
       boxClassName='sm:w-[90%]! sm:h-auto sm:max-h-[90dvh]! sm:max-w-4xl! [&_.dialog-header_button]:min-h-11 [&_.dialog-header_button]:min-w-11'
       contentClassName='sm:px-6! pb-3'
     >
-      <div className='flex flex-col gap-4 md:flex-row md:items-start md:gap-6'>
+      <fieldset
+        disabled={busy}
+        className='flex min-w-0 flex-col gap-4 md:flex-row md:items-start md:gap-6'
+      >
         <div className='flex min-w-0 flex-col items-center gap-3 md:sticky md:top-0 md:flex-1'>
           <SegmentedControl<'session' | 'week'>
             className={control}
@@ -280,7 +284,7 @@ export default function ReadingCardDialog({ book, card, daily, onClose }: Props)
             )}
           </div>
         </div>
-      </div>
+      </fieldset>
     </Dialog>
   );
 }

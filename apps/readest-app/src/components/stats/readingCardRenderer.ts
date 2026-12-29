@@ -61,7 +61,8 @@ export function drawReadingCard(
   ) => {
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.roundRect(x, y, width, height, radius);
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, width, height, radius);
+    else ctx.rect(x, y, width, height);
     ctx.fill();
   };
   const text = (
