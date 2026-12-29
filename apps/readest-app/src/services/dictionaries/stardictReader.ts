@@ -63,11 +63,15 @@ export interface StarDictEntry {
 }
 
 const decoder = new TextDecoder('utf-8');
+const encoder = new TextEncoder();
 
-/** The order of the format, `stardict_strcmp`: only A to Z are sorted without case. */
+/** The order of the format, `stardict_strcmp`: A to Z without case, then UTF-8 bytes. */
 const compareEntries = (a: string, b: string): number => {
-  const [x, y] = [a, b].map((word) => word.replace(/[A-Z]/g, (letter) => letter.toLowerCase()));
-  return x! < y! ? -1 : x! > y! ? 1 : 0;
+  const [x, y] = [a, b].map((word) =>
+    encoder.encode(word.replace(/[A-Z]/g, (letter) => letter.toLowerCase())),
+  );
+  const i = x!.findIndex((byte, at) => byte !== y![at]);
+  return i < 0 ? x!.length - y!.length : x![i]! - (y![i] ?? -1);
 };
 
 /** Some tools sort without the case of any letter instead, so both orders are searched. */
@@ -76,8 +80,14 @@ const findEntries = async (
   count: number,
   keyAt: (i: number) => Promise<string>,
 ): Promise<number[]> => {
-  const found = await findMatches(word, count, keyAt, compareEntries);
-  return [...new Set([...found, ...(await findMatches(word, count, keyAt))])];
+  const found = new Set([
+    ...(await findMatches(word, count, keyAt, compareEntries)),
+    ...(await findMatches(word, count, keyAt)),
+  ]);
+  const exact: number[] = [];
+  const others: number[] = [];
+  for (const i of found) ((await keyAt(i)) === word ? exact : others).push(i);
+  return [...exact, ...others];
 };
 
 /** Parse the key=value `.ifo` text into a record. */

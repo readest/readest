@@ -137,6 +137,23 @@ function buildBundle(
   return { ifo, idx, dictDz, syn };
 }
 
+/** Opens a bundle of `words`, each with a synonym that ends in "s". */
+async function openWords(words: string[], order: Order) {
+  const { ifo, idx, dictDz, syn } = buildBundle(
+    words.map((word) => ({ word, text: word })),
+    words.map((word) => ({ word: `${word}s`, idxIndex: 0 })),
+    order,
+  );
+  const reader = new StarDictReader();
+  await reader.load({
+    ifo: new Blob([ifo as BlobPart]),
+    idx: new Blob([idx as BlobPart]),
+    dict: new Blob([dictDz as BlobPart]),
+    syn: new Blob([syn as BlobPart]),
+  });
+  return reader;
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -191,18 +208,7 @@ describe('starDictProvider', () => {
     ['an order without the case of any letter', withoutCase],
   ])('finds every word of an index in %s', async (_name, order) => {
     const words = ['Zebra', 'Äpfel', 'Öl', 'Übel', 'Übung', 'ähnlich', 'öffnen', 'übel', 'bär'];
-    const { ifo, idx, dictDz, syn } = buildBundle(
-      words.map((word) => ({ word, text: word })),
-      words.map((word) => ({ word: `${word}s`, idxIndex: 0 })),
-      order,
-    );
-    const reader = new StarDictReader();
-    await reader.load({
-      ifo: new Blob([ifo as BlobPart]),
-      idx: new Blob([idx as BlobPart]),
-      dict: new Blob([dictDz as BlobPart]),
-      syn: new Blob([syn as BlobPart]),
-    });
+    const reader = await openWords(words, order);
     const missed: string[] = [];
     for (const word of words) {
       if ((await reader.lookup(word))[0]?.word !== word) missed.push(word);
@@ -216,32 +222,19 @@ describe('starDictProvider', () => {
     ['an order without the case of any letter', withoutCase],
   ])('gives the headwords near a missing word of an index in %s', async (_name, order) => {
     const many = Array.from({ length: 2000 }, (_, i) => `Übung ${i}`);
-    const { ifo, idx, dictDz } = buildBundle(
-      ['ähnlich', ...many].map((word) => ({ word, text: word })),
-      [],
-      order,
-    );
-    const reader = new StarDictReader();
-    await reader.load({
-      ifo: new Blob([ifo as BlobPart]),
-      idx: new Blob([idx as BlobPart]),
-      dict: new Blob([dictDz as BlobPart]),
-    });
+    const reader = await openWords(['ähnlich', ...many], order);
     expect((await reader.headwordsNear('ähnlick')).includes('ähnlich')).toBe(true);
   });
 
-  it('keeps the entry whose Ü is a capital, where the index has the two together', async () => {
-    const { ifo, idx, dictDz } = buildBundle([
-      { word: 'Übel', text: 'noun' },
-      { word: 'übel', text: 'adjective' },
-    ]);
-    const reader = new StarDictReader();
-    await reader.load({
-      ifo: new Blob([ifo as BlobPart]),
-      idx: new Blob([idx as BlobPart]),
-      dict: new Blob([dictDz as BlobPart]),
-    });
-    expect((await reader.lookup('übel')).map(({ word }) => word)).toEqual(['übel', 'Übel']);
+  it('starts with the exact spelling, where the index has every case together', async () => {
+    const reader = await openWords(['ÜBEL', 'übel', 'Übel'], withoutCase);
+    const words = (await reader.lookup('Übel')).map(({ word }) => word);
+    expect(words).toEqual(['Übel', 'ÜBEL', 'übel']);
+  });
+
+  it('finds a rare character, which the format sorts after the full-width ones', async () => {
+    const reader = await openWords(['丈', 'Ａ', '𠮷'], stardictOrder);
+    expect((await reader.lookup('𠮷')).map(({ word }) => word)).toEqual(['𠮷']);
   });
 
   it('initializes lazily and looks up a headword', async () => {
