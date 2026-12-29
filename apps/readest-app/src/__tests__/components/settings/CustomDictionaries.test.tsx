@@ -35,6 +35,7 @@ const platform = vi.hoisted(() => ({
 }));
 const mocks = vi.hoisted(() => ({
   importDictionaries: vi.fn(),
+  deleteDictionary: vi.fn(),
   selectFiles: vi.fn(),
   getAppService: vi.fn(),
   getLookupApps: vi.fn(),
@@ -58,6 +59,7 @@ vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({
     appService: {
       importDictionaries: mocks.importDictionaries,
+      deleteDictionary: mocks.deleteDictionary,
       isIOSApp: platform.ios,
       isAndroidApp: platform.android,
     },
@@ -210,6 +212,26 @@ describe('CustomDictionaries — system dictionary fullscreen', () => {
     expect((screen.getByRole('checkbox', { name: 'Fullscreen' }) as HTMLInputElement).checked).toBe(
       true,
     );
+  });
+
+  it('takes a dictionary off the list before its files are gone (#10007)', async () => {
+    seedSettings({ ...enabledSystemSettings, providerOrder: ['yomitan'] });
+    const save = vi.fn().mockResolvedValue(undefined);
+    useCustomDictionaryStore.setState({
+      dictionaries: [
+        { id: 'yomitan', kind: 'plugin', name: 'Jitendex', bundleDir: 'y', files: {}, addedAt: 1 },
+      ],
+      saveCustomDictionaries: save,
+    });
+    // Its index is being built: the files go once that ends.
+    mocks.deleteDictionary.mockReturnValue(new Promise(() => {}));
+    render(<CustomDictionaries onBack={() => {}} />);
+    fireEvent.click(await screen.findByTitle('Delete Dictionary'));
+    fireEvent.click(await screen.findByTitle('Delete'));
+
+    await waitFor(() => expect(screen.queryByText('Jitendex')).toBeNull());
+    expect(save).toHaveBeenCalledOnce();
+    expect(mocks.deleteDictionary).toHaveBeenCalledOnce();
   });
 
   it('prevents saving unhydrated dictionaries while the initial load is pending', async () => {
