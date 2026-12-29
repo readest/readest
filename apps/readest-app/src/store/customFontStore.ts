@@ -15,6 +15,7 @@ import {
   createCustomFont,
   createFontFamily,
   getFontFormat,
+  getFontId,
   getMimeType,
   getNamedFonts,
   mountCustomFont,
@@ -180,6 +181,13 @@ export const useCustomFontStore = create<FontStoreState>((set, get) => ({
   setFonts: (fonts) => set({ fonts }),
   addFont: (path, options) => {
     const font = createCustomFont(path, options);
+    // The id comes from the name, which the weights of a family can share: in
+    // Chinese a font goes by its family name alone (#7913).
+    const isOtherFace = ({ weight = font.weight, style = font.style }: CustomFont) =>
+      weight !== font.weight || style !== font.style;
+    if (get().fonts.some((f) => f.id === font.id && isOtherFace(f))) {
+      font.id = getFontId(`${font.name} ${font.weight} ${font.style}`);
+    }
     // A font pulled from another device sits under a random id: match it by its
     // contentId, so importing the file fills the placeholder in (#9441).
     const sameId = get().fonts.find((f) => f.id === font.id);
