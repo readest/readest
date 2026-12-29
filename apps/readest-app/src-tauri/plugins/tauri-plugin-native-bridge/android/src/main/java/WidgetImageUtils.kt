@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
@@ -59,6 +60,16 @@ internal object WidgetImageUtils {
         }
         val cropX = (srcW - cropW) / 2
         val cropY = (srcH - cropH) / 2
+        // When enlarging, filtering a subregion can pull pixels from outside
+        // the crop. Keep a separate cropped bitmap for that case.
+        if (cropW > targetW && cropH > targetH) {
+            val scale = Matrix().apply {
+                setScale(targetW.toFloat() / cropW, targetH.toFloat() / cropH)
+            }
+            val scaled = Bitmap.createBitmap(bitmap, cropX, cropY, cropW, cropH, scale, true)
+            if (scaled !== bitmap) bitmap.recycle()
+            return scaled
+        }
         val cropped = Bitmap.createBitmap(bitmap, cropX, cropY, cropW, cropH)
         // createBitmap returns the SAME instance when the crop covers the whole
         // (immutable) source — i.e. covers already at exactly the target aspect.

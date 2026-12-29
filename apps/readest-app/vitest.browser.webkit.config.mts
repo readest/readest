@@ -42,6 +42,8 @@ export default defineConfig({
       'src/__tests__/document/paginator-scrolled-strip-position.browser.test.ts',
       // WebKit can scroll for focus after the next frame (#8972)
       'src/__tests__/document/paginator-focus.browser.test.ts',
+      // WebKit doesn't send `loadingdone` when a font comes in
+      'src/__tests__/document/paginator-late-font-page.browser.test.ts',
     ],
     browser: { ...base.test?.browser, instances: [{ browser: 'webkit' }] },
   },

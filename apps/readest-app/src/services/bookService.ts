@@ -664,6 +664,7 @@ export async function importBook(
     lookupIndex,
     retired,
     booknotes,
+    replaces,
     osPlatform,
   } = options;
   // In-place is only meaningful for formats the reader can parse natively.
@@ -891,9 +892,11 @@ export async function importBook(
     if (!transient && metaHash) {
       if (!existingBook) {
         const metaKey = `${metaHash}:${format}`;
-        let firstMatch = lookupIndex
-          ? (lookupIndex.byMetaKey.get(metaKey) ?? []).find((b) => !b.deletedAt)
-          : books.find((b) => b.metaHash === metaHash && b.format === format && !b.deletedAt);
+        let firstMatch =
+          replaces ??
+          (lookupIndex
+            ? (lookupIndex.byMetaKey.get(metaKey) ?? []).find((b) => !b.deletedAt)
+            : books.find((b) => b.metaHash === metaHash && b.format === format && !b.deletedAt));
         // The metaHash of a calibre-built file moves with every export, so a
         // re-downloaded update of a book already in the library misses above
         // (issue #5959). Retry on the hash that leaves those throwaway
@@ -952,8 +955,8 @@ export async function importBook(
     };
     setSeriesFromFile(book, originalFilename);
     const comicPages = fileobj && folderPages.get(fileobj);
-    if (comicPages && existingBook) {
-      // Reconnecting changes the pages, not what Book Details says.
+    if ((comicPages || replaces) && existingBook) {
+      // This changes the pages, not what Book Details says.
       const { title, sourceTitle, author, primaryLanguage, metadata } = existingBook;
       Object.assign(book, { title, sourceTitle, author, primaryLanguage, metadata });
     } else if (metaHashMatch && existingBook?.metadata?.original) {
@@ -987,7 +990,7 @@ export async function importBook(
         // both status merges (the file-sync strict >, the cloud pull's
         // pickFresherReadingStatus) would then hand the win back to finished
         // on the next sync.
-        if (existingBook.readingStatus === 'finished') {
+        if (existingBook.readingStatus === 'finished' && !replaces) {
           existingBook.readingStatus = 'unread';
           existingBook.readingStatusUpdatedAt = Math.max(
             (existingBook.readingStatusUpdatedAt ?? 0) + 1,
@@ -1022,7 +1025,7 @@ export async function importBook(
       existingBook.metadata = book.metadata;
       existingBook.pageCount = book.pageCount;
       if (book.duration) existingBook.duration = book.duration;
-      existingBook.metadataUpdatedAt = existingBook.updatedAt;
+      if (!replaces) existingBook.metadataUpdatedAt = existingBook.updatedAt;
       existingBook.downloadedAt = Date.now();
     }
     // The native parsers read no Media Overlays, so their imports can't tell.

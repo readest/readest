@@ -34,6 +34,8 @@ export type AheadMaskDrawOptions = {
   getBoxes?: () => BoxesNear;
   // The sides where the next line (block) and the next glyph (inline) follow.
   grow?: { block: Side; inline: Side };
+  // Another cover starts where the range ends.
+  meetsNext?: boolean;
   opacity?: number;
   extraRects?: AheadMaskRect[];
   getExtraRects?: () => AheadMaskRect[];
@@ -70,15 +72,19 @@ export const drawAheadMask = (
   opts: AheadMaskDrawOptions = {},
 ): SVGElement => {
   const { color = '#ffffff', colorAt, getBoxes, opacity = 1 } = opts;
-  const { extraRects, getExtraRects, skipRangeRects, grow } = opts;
+  const { extraRects, getExtraRects, skipRangeRects, grow, meetsNext } = opts;
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('fill', color);
   g.setAttribute('fill-opacity', String(opacity));
   // Soft edges would let a cover show around the box painted over it.
   if (getBoxes) g.setAttribute('shape-rendering', 'crispEdges');
+  // Custom Reader UI CSS can dim the unread text instead of hiding it:
+  // `:root { --overlayer-ahead-mask-opacity: 0.6 }` (#9994).
+  g.style.opacity = 'var(--overlayer-ahead-mask-opacity, 1)';
   g.style.pointerEvents = 'none';
   const extra = getExtraRects ? getExtraRects() : extraRects;
   const all = skipRangeRects ? (extra ?? []) : extra?.length ? [...rects, ...extra] : rects;
+  const end = meetsNext ? rects[rects.length - 1] : null;
   const vertical = grow?.block === 'left' || grow?.block === 'right';
   const boxesNear = getBoxes?.();
   const parts = new Map<ColoredBox, string>();
@@ -90,7 +96,8 @@ export const drawAheadMask = (
     const pad = { top: 1, right: 1, bottom: 1, left: 1 };
     if (grow) {
       pad[grow.block] = Math.min(line * 0.3, 8);
-      pad[grow.inline] = Math.min(line * 0.5, 12);
+      // Short of the next letter where covers meet, or it is dimmed twice.
+      pad[grow.inline] = r === end ? line * 0.15 : Math.min(line * 0.5, 12);
     }
     const p = r.page;
     const x = Math.floor(p ? Math.max(r.left - pad.left, p.left) : r.left - pad.left);
@@ -553,6 +560,7 @@ const applyMask = (
     getExtraRects,
     skipRangeRects,
     grow,
+    meetsNext: key === AHEAD_MASK_HEAD_KEY,
   });
   return true;
 };

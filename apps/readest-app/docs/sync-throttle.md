@@ -9,7 +9,7 @@ throttles per account, in two tiers.
 
 | Tier | Counts | Applies to | Limit | When exceeded |
 | --- | --- | --- | --- | --- |
-| Burst | requests | every `/api/sync*` route (sync, replicas, replica keys, vocabulary) | `SYNC_RATE_LIMITER` in `wrangler.toml`: 600 per 60 s | `429`, `Retry-After: 60` |
+| Burst | requests | every `/api/sync*` route (sync, replicas, replica keys, vocabulary) and `/api/mcp` | `SYNC_RATE_LIMITER` in `wrangler.toml`: 600 per 60 s | `429`, `Retry-After: 60` |
 | Volume | bytes of `GET /api/sync` response bodies | pulls only | `SYNC_PULL_DAILY_BUDGET_MB` per UTC day | pulls answer `429` until UTC midnight, `Retry-After` set to match; pushes keep working |
 
 Every `429` also carries the wait as `retryAfter` (seconds) in its JSON body,

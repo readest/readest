@@ -126,6 +126,32 @@ describe('BookOrbitForm with an API key alone (#9384)', () => {
   });
 });
 
+describe('BookOrbitForm audiobooks without an ebook (#9995)', () => {
+  const label = 'Sync Audiobooks Without an Ebook';
+
+  test('is on until it is turned off, which the next sync follows at once', async () => {
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    connectedAs({ apiKey: 'bok_key', syncLibrary: true });
+    render(<BookOrbitForm onBack={vi.fn()} />);
+    const toggle = screen.getByRole<HTMLInputElement>('checkbox', { name: label });
+    expect(toggle.checked).toBe(true);
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(dispatch).toHaveBeenCalledWith('sync-bookorbit-library', {}));
+    expect(saved().syncAudiobooks).toBe(false);
+    expect(toggle.checked).toBe(false);
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(saved().syncAudiobooks).toBe(true));
+  });
+
+  test('is shown only while the library is synced', () => {
+    connectedAs({ apiKey: 'bok_key', syncLibrary: false });
+    render(<BookOrbitForm onBack={vi.fn()} />);
+    expect(screen.queryByText(label)).toBeNull();
+  });
+});
+
 describe('BookOrbitForm test connection (#9384)', () => {
   test('checks what was entered without saving it', async () => {
     const toast = vi.spyOn(eventDispatcher, 'dispatch');
