@@ -492,6 +492,23 @@ describe('SqliteTTSCacheStore pack compaction', () => {
     expect(rows[0]!.pack_id).toBeNull();
   });
 
+  test('a sentence stored again while its vanished pack is detached keeps its new audio', async () => {
+    await cacheSection(3, ['m1'], ['k1']);
+    await store.compact();
+    await db.execute('DELETE FROM packs', []);
+    const originalSelect = db.select.bind(db);
+    const select = vi.spyOn(db, 'select').mockImplementationOnce(async (query, params) => {
+      const rows = await originalSelect(query, params);
+      await store.put('k1', sentence(9));
+      return rows as never;
+    });
+    expect(await store.get('k1')).toBeNull();
+    select.mockRestore();
+
+    const got = await store.get('k1');
+    expect(got && new Uint8Array(got.audio)[0]).toBe(9);
+  });
+
   test('a transfer candidate with malformed sidecar offsets is skipped, not committed as NULL', async () => {
     // Pinned section 1 owns k1+k2 in packA; section 2 packs k1 (shared) + k3,
     // adopting k1's row into packB. packA's sidecar is corrupted so k1's entry
