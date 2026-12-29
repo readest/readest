@@ -157,6 +157,7 @@ describe('AuthPanel: sign in with a QR code', () => {
     // The app's translations can load meanwhile, so count the sign-in requests only.
     const asks = () => fetch.mock.calls.filter(([url]) => url.includes('/auth/device/')).length;
     const asked = asks();
+    expect(asked).toBeGreaterThan(0);
     await new Promise((r) => setTimeout(r, 30));
     expect(asks()).toBe(asked);
     expect(setSession).not.toHaveBeenCalled();
