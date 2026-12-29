@@ -217,12 +217,18 @@ export const bindComicPanels = (
   const turn = (delta: 1 | -1, args: Parameters<typeof next>) => {
     const result = turns.then(async () => {
       const from = renderer.primaryIndex;
-      const wasWhole = !box;
-      const wait = new Promise((resolve) => setTimeout(resolve, MAX_WAIT));
-      await Promise.race([reading.get(from), wait]);
-      if (renderer.primaryIndex !== from) return;
-      // The wait ended on a panel. It has yet to be read.
-      if (wasWhole && box && found.get(page)![position + delta]) return;
+      const pending = page === from && isWhole ? undefined : reading.get(from);
+      if (pending && !found.has(from)) {
+        let timer = 0;
+        const wait = new Promise<void>((resolve) => {
+          timer = window.setTimeout(resolve, MAX_WAIT);
+        });
+        await Promise.race([pending, wait]);
+        clearTimeout(timer);
+        if (renderer.primaryIndex !== from) return;
+        // The wait ended on a panel. It has yet to be read.
+        if (box && found.get(page)![position + delta]) return;
+      }
       if (box && found.get(page)![position + delta]) {
         position += delta;
         relocate();
