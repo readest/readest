@@ -1328,7 +1328,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // Must precede init(): it decides whether this session plays the book's
         // own narration or a synthesized voice.
         ttsController.useNarration = viewSettings.ttsUseNarration ?? true;
-        await ttsController.init();
+        await ttsController.init(bookData.book.primaryLanguage);
         // Turned off while the engines initialized: never touch the view a
         // newer session may own.
         if (startGenerationRef.current !== generation) {
@@ -1371,7 +1371,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // The sentence a PDF starts on can be in another script than its page.
         // Its page is split into sentences in this language, so set it first.
         const pdfLang = isPDF && !speakSelection ? parseSSMLLang('', primaryLang) : '';
-        if (pdfLang) ttsController.setLang(pdfLang);
+        if (pdfLang) await ttsController.setLang(pdfLang);
+        if (startGenerationRef.current !== generation) {
+          void ttsController.shutdown();
+          return;
+        }
         const narrateSelection = speakSelection && ttsController.narrationActive;
         const ssml =
           speakSelection && !narrateSelection
@@ -1386,7 +1390,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           if (!pausedStartRef.current) emitPlaybackState('playing');
           setTtsLang(lang);
 
-          if (!pdfLang) ttsController.setLang(lang);
+          if (!pdfLang) await ttsController.setLang(lang);
+          if (startGenerationRef.current !== generation) {
+            void ttsController.shutdown();
+            return;
+          }
           ttsController.setRate(viewSettings.ttsRate);
           ttsController.setSentenceGap(viewSettings.ttsSentenceGap ?? DEFAULT_SENTENCE_GAP_SEC);
           ttsController.setParagraphGap(viewSettings.ttsParagraphGap ?? DEFAULT_PARAGRAPH_GAP_SEC);

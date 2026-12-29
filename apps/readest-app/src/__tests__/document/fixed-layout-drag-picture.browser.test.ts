@@ -5,7 +5,7 @@
  */
 
 /// <reference types="@vitest/browser-playwright" />
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
 
 import 'foliate-js/fixed-layout.js';
@@ -30,6 +30,18 @@ afterEach(() => {
   renderer?.remove();
   renderer = null;
 });
+
+// A strip that scrolls, or is on its way to a page, takes no press. That can last
+// longer on a busy machine.
+const takesPresses = (minTop = 0) =>
+  vi.waitFor(
+    () => {
+      expect(renderer!.scrollTop).toBeGreaterThanOrEqual(minTop);
+      const page = renderer!.shadowRoot!.querySelector('iframe')!;
+      expect(getComputedStyle(page).pointerEvents).toBe('auto');
+    },
+    { timeout: 4000 },
+  );
 
 const mount = async (attributes: Record<string, string>, extra = '') => {
   renderer = document.createElement('foliate-fxl') as Renderer;
@@ -59,6 +71,7 @@ const mount = async (attributes: Record<string, string>, extra = '') => {
   doc.addEventListener('click', (e) => clicks.push(e));
   renderer.scrollTo(100, 200);
   await new Promise((resolve) => setTimeout(resolve, 300));
+  await takesPresses();
   return { doc, clicks };
 };
 
@@ -208,8 +221,9 @@ describe('dragging a zoomed picture with the mouse', () => {
   it('settles on a page of Fit Page once let go, not while it is held', async () => {
     await mount({ flow: 'scrolled', 'scroll-zoom': 'fit-page' });
     const rest = () => new Promise((resolve) => setTimeout(resolve, 700));
+    // The page rests a little below the start of the strip
     renderer!.scrollTo(0, 0);
-    await rest();
+    await takesPresses(1);
     const [, start] = position();
     await mouse('mouseMoved', 180, 300, 0);
     await mouse('mousePressed', 180, 300);

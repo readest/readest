@@ -679,21 +679,27 @@ open class NativePaperTurnTest {
             f.color("lime"); f.capture("green"); f.color("red")
             f.command("start") { key = "red"; destination = "green"; progress = 0f }
             val frames = java.util.concurrent.atomic.AtomicInteger()
-            val moved = java.util.concurrent.atomic.AtomicInteger()
+            val still = java.util.concurrent.atomic.AtomicInteger()
             val done = CountDownLatch(1)
             val error = AtomicReference<String>()
             instrumentation.runOnMainSync {
                 val progress = NativePaperTurn::class.java.getDeclaredField("progress").apply { isAccessible = true }
+                val drawnBefore = NativePaperView::class.java.getDeclaredField("drawnBefore").apply { isAccessible = true }
+                val view = f.glView()
                 val choreographer = android.view.Choreographer.getInstance()
                 choreographer.postFrameCallback(object : android.view.Choreographer.FrameCallback {
                     var last = 0f
+                    var behind = false
                     override fun doFrame(now: Long) {
-                        // Count the frames until the sheet lands, and those on which it moved.
+                        // Count the frames until the sheet lands, and those on which it
+                        // stood still. A slow GPU may hold it: the pose before the last
+                        // was not on screen yet.
                         val pose = progress.getFloat(f.paper)
                         if (pose >= 1f || done.count == 0L) return
                         frames.incrementAndGet()
-                        if (pose != last) moved.incrementAndGet()
+                        if (pose == last && !behind) still.incrementAndGet()
                         last = pose
+                        behind = view.surfaceTexture!!.timestamp < drawnBefore.getLong(view)
                         choreographer.postFrameCallback(this)
                     }
                 })
@@ -702,7 +708,7 @@ open class NativePaperTurnTest {
             assertTrue(done.await(4, TimeUnit.SECONDS)); assertNull(error.get())
             // Waiting for each pose to be on screen before drawing the next
             // left the sheet still on a quarter of the frames or more.
-            assertTrue("moved on ${moved.get()} of ${frames.get()} frames", frames.get() - moved.get() <= 3)
+            assertTrue("stood still on ${still.get()} of ${frames.get()} frames with the screen caught up", still.get() <= 3)
             f.color("lime"); f.command("finish")
         }
     }
