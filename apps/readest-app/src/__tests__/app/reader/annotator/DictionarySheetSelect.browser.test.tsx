@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 import type { DictionaryProvider } from '@/services/dictionaries/types';
@@ -167,6 +167,21 @@ describe('DictionarySheet — looking up text in an entry (#9701)', () => {
 
     await waitFor(() => expect(screen.getByTestId('dict-title').textContent).toBe(words));
     await waitFor(() => expect(lookUpButton()).toBeNull());
+  });
+
+  it('looks up what is selected at the tap, just above the button too', async () => {
+    const { text } = await openSheet(answer);
+    await dragOver(text, 'In this passage');
+    await waitFor(() => expect(lookUpButton()).toBeTruthy());
+
+    const start = text.data.indexOf('start');
+    document.getSelection()!.setBaseAndExtent(text, start, text, start + 'start'.length);
+    const { left, width, top } = lookUpButton()!.getBoundingClientRect();
+    const target = document.elementFromPoint(left + width / 2, top - 5);
+    expect(target).toBe(lookUpButton());
+    fireEvent.click(target!);
+
+    await waitFor(() => expect(screen.getByTestId('dict-title').textContent).toBe('start'));
   });
 
   // Chrome's bar for the selected word is 79px tall, over the page.

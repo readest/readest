@@ -1266,9 +1266,9 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
             type='button'
             onClick={() => {
               setSelected('');
-              search(selected);
+              search(selectedWords(bodyRef.current) || selected);
             }}
-            className='btn btn-contrast btn-sm pointer-events-auto rounded-full px-4'
+            className='touch-target btn btn-contrast btn-sm pointer-events-auto rounded-full px-4'
           >
             {_('Look up')}
           </button>
