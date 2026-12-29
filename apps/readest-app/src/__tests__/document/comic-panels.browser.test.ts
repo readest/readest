@@ -162,6 +162,54 @@ describe('finding the panels of a page', () => {
       'ltr',
       { panels: grid(3, 4), paper: ['#e8d3ac', '#b0966f', '#a68c66'] },
     ],
+    [
+      'staggered columns, right to left',
+      'rtl',
+      {
+        panels: [
+          box(458, 40, 760, 852),
+          box(458, 868, 760, 1160),
+          box(40, 40, 410, 240),
+          box(40, 258, 410, 480),
+          box(40, 508, 410, 800),
+          box(40, 816, 410, 950),
+          box(40, 966, 410, 1160),
+        ],
+      },
+    ],
+    [
+      'a slanted row across two columns',
+      'rtl',
+      {
+        panels: [
+          [
+            [410, 40],
+            [410, 693],
+            [760, 742],
+            [760, 40],
+          ],
+          box(40, 40, 390, 330),
+          [
+            [40, 350],
+            [40, 640],
+            [390, 690],
+            [390, 350],
+          ],
+          [
+            [410, 713],
+            [410, 1160],
+            [760, 1160],
+            [760, 762],
+          ],
+          [
+            [40, 660],
+            [40, 1160],
+            [390, 1160],
+            [390, 710],
+          ],
+        ],
+      },
+    ],
     ['slanted gutters, right to left', 'rtl', { panels: slanted }],
     ['a balloon and a figure across a gutter', 'ltr', { panels: twoRows, draw: balloonAndFigure }],
   ])('turns through %s', async (_name, dir, sheet) => {

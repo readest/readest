@@ -209,7 +209,7 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
     const length = ([first, last]: readonly [number, number]) => last - first;
     const [x0, x1] = ends(columns, length(ends(rows, 0)) * share);
     const [y0, y1] = ends(rows, length(ends(columns, 0)) * share);
-    return { x0, x1, y0, y1 };
+    return { x0, x1, y0, y1, columns, rows };
   };
 
   const toPanel = (region: Region): Panel => {
@@ -260,10 +260,38 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
     return [region];
   };
 
-  const page = trim([flat(0), flat(h), flat(0), flat(w)]);
-  const panels = (page && split(page)?.map(toPanel)) ?? [];
+  const { x0, x1, y0, y1, columns, rows } = bounds([flat(0), flat(h), flat(0), flat(w)], INK, 0.04);
+  if (x1 <= x0 || y1 <= y0) return [];
+  const page: Region = [flat(y0), flat(y1), flat(x0), flat(x1)];
+
+  // Two staggered stacks can look like rows divided by one sloping gutter.
+  // Only separate them where a strip of paper runs all the way down the page.
+  const staggeredColumns = () => {
+    if (rows.subarray(y0, y1).includes(0)) return;
+    const margin = Math.ceil(w * MIN_WIDTH);
+    for (let x = x0 + margin; x < x1 - margin; x++) {
+      if (columns[x - 1] || columns[x] || columns[x + 1]) continue;
+      const [top, bottom, left, right] = page;
+      const divider = flat(x);
+      const first = split([top, bottom, left, divider]);
+      if (!first || first.length < 2 || first.some((r) => r[3] !== divider)) return;
+      const second = split([top, bottom, divider, right]);
+      if (!second || second.length < 2 || second.some((r) => r[2] !== divider)) return;
+      // Matching stacks may be a grid or two four-panel strips.
+      if (first.length === second.length) return;
+      // A slanted row still meets at the divider.
+      for (const [a] of first.slice(1)) {
+        if (second.slice(1).some(([b]) => Math.abs(on(a, x) - on(b, x)) <= reach)) return;
+      }
+      return rtl ? [...second, ...first] : [...first, ...second];
+    }
+    return;
+  };
+  const stacks = staggeredColumns();
+  const panels = (stacks ?? split(page))?.map(toPanel) ?? [];
   const area = panels.reduce((sum, { width, height }) => sum + width * height, 0);
-  return (panels.length > 1 && area >= 0.5 && inOrder(panels, rtl)) || [];
+  if (panels.length < 2 || area < 0.5) return [];
+  return stacks ? panels : (inOrder(panels, rtl) ?? []);
 };
 
 type Request = { image: ImageData; rtl: boolean; port: MessagePort };
