@@ -186,14 +186,14 @@ describe.each([
 
 describe('the Notebook Dictionary tab', () => {
   it('says how to fill it before the first lookup', () => {
-    render(<DictionaryView dir='ltr' />);
+    render(<DictionaryView bookKey='b1' dir='ltr' />);
     expect(screen.queryByTestId('dict-title')).toBeNull();
     expect(screen.getByText('Look up a word to see its definitions here.')).toBeTruthy();
   });
 
   it('shows the latest lookup, starting each one fresh', async () => {
     useDictionaryDockStore.getState().setLookup({ word: 'serendipity', lang: 'en' });
-    render(<DictionaryView dir='ltr' />);
+    render(<DictionaryView bookKey='b1' dir='ltr' />);
     expect(title()).toBe('serendipity');
 
     act(() => {
@@ -217,7 +217,7 @@ describe('the Notebook Dictionary tab', () => {
     ['ltr', false],
   ] as const)('mirrors its Back arrow with the panel’s %s dir', (dir, mirrored) => {
     useDictionaryDockStore.getState().setLookup({ word: 'serendipity', lang: 'en' });
-    render(<DictionaryView dir={dir} />);
+    render(<DictionaryView bookKey='b1' dir={dir} />);
     act(() => {
       fireEvent.click(screen.getByText('see also: luck (from serendipity)'));
     });
@@ -228,12 +228,12 @@ describe('the Notebook Dictionary tab', () => {
 
   it('has no Pin to Notebook button of its own', () => {
     useDictionaryDockStore.getState().setLookup({ word: 'serendipity', lang: 'en' });
-    render(<DictionaryView dir='ltr' />);
+    render(<DictionaryView bookKey='b1' dir='ltr' />);
     expect(screen.queryByRole('button', { name: 'Pin to Notebook' })).toBeNull();
   });
 
   it('takes the lookups while it is on screen', () => {
-    const { unmount } = render(<DictionaryView dir='ltr' />);
+    const { unmount } = render(<DictionaryView bookKey='b1' dir='ltr' />);
     expect(useDictionaryDockStore.getState().isDocked).toBe(true);
     unmount();
     expect(useDictionaryDockStore.getState().isDocked).toBe(false);
@@ -243,7 +243,7 @@ describe('the Notebook Dictionary tab', () => {
   // in the Notebook it must not fold the card and lose the place (#7788).
   it('keeps an open card open when it is tapped', async () => {
     useDictionaryDockStore.getState().setLookup({ word: 'serendipity', lang: 'en' });
-    render(<DictionaryView dir='ltr' />);
+    render(<DictionaryView bookKey='b1' dir='ltr' />);
     const card = screen.getByTestId('dict-card');
     await waitFor(() => expect(card.getAttribute('aria-expanded')).toBe('true'));
 
@@ -255,7 +255,7 @@ describe('the Notebook Dictionary tab', () => {
   it('still unfolds a folded card when it is tapped', async () => {
     providers.list = [plain(1), plain(2), plain(3), plain(4)];
     useDictionaryDockStore.getState().setLookup({ word: 'serendipity', lang: 'en' });
-    render(<DictionaryView dir='ltr' />);
+    render(<DictionaryView bookKey='b1' dir='ltr' />);
     await screen.findByText('plain 4: serendipity');
     const card = screen.getAllByTestId('dict-card')[0]!;
     await waitFor(() => expect(card.getAttribute('aria-expanded')).toBe('false'));
@@ -280,14 +280,14 @@ describe('the Notebook Dictionary tab', () => {
       lookUp('serendipity');
       const { unmount } = render(
         <StrictMode>
-          <DictionaryView dir='ltr' />
+          <DictionaryView bookKey='b1' dir='ltr' />
         </StrictMode>,
       );
       await screen.findByText('serendipity: the answer so far');
       const asked = ai.asked.length;
 
       unmount();
-      render(<DictionaryView dir='ltr' />);
+      render(<DictionaryView bookKey='b1' dir='ltr' />);
 
       expect(screen.getByText(empty)).toBeTruthy();
       expect(ai.asked).toHaveLength(asked);
@@ -295,13 +295,13 @@ describe('the Notebook Dictionary tab', () => {
 
     it('is kept once it has finished', async () => {
       lookUp('serendipity');
-      const { unmount } = render(<DictionaryView dir='ltr' />);
+      const { unmount } = render(<DictionaryView bookKey='b1' dir='ltr' />);
       await screen.findByText('serendipity: the answer so far');
       act(() => ai.finish());
       await screen.findByText('serendipity: the whole answer');
 
       unmount();
-      render(<DictionaryView dir='ltr' />);
+      render(<DictionaryView bookKey='b1' dir='ltr' />);
 
       expect(title()).toBe('serendipity');
       expect(screen.queryByText(empty)).toBeNull();
@@ -309,7 +309,7 @@ describe('the Notebook Dictionary tab', () => {
 
     it('is dropped when the tab closes while another AI is answering', async () => {
       lookUp('serendipity');
-      const { unmount } = render(<DictionaryView dir='ltr' />);
+      const { unmount } = render(<DictionaryView bookKey='b1' dir='ltr' />);
       await screen.findByText('serendipity: the answer so far');
       act(() => ai.finish());
 
@@ -319,7 +319,7 @@ describe('the Notebook Dictionary tab', () => {
       await waitFor(() => expect(ai.asked).toHaveLength(2));
       await screen.findByText('serendipity: the answer so far');
       unmount();
-      render(<DictionaryView dir='ltr' />);
+      render(<DictionaryView bookKey='b1' dir='ltr' />);
 
       expect(screen.getByText(empty)).toBeTruthy();
       expect(ai.asked).toHaveLength(2);
@@ -327,7 +327,7 @@ describe('the Notebook Dictionary tab', () => {
 
     it('cut off by a new lookup leaves the new lookup on screen', async () => {
       lookUp('serendipity');
-      render(<DictionaryView dir='ltr' />);
+      render(<DictionaryView bookKey='b1' dir='ltr' />);
       await screen.findByText('serendipity: the answer so far');
 
       lookUp('luck');
@@ -341,7 +341,7 @@ describe('the Notebook Dictionary tab', () => {
   // The gear sits in the Notebook header instead (NotebookHeaderSettings.test.tsx).
   it('has no Manage Dictionaries gear of its own', () => {
     useDictionaryDockStore.getState().setLookup({ word: 'serendipity', lang: 'en' });
-    render(<DictionaryView dir='ltr' />);
+    render(<DictionaryView bookKey='b1' dir='ltr' />);
     expect(screen.queryByRole('button', { name: 'Manage Dictionaries' })).toBeNull();
   });
 });

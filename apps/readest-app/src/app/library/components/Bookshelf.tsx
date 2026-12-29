@@ -1200,7 +1200,15 @@ const Bookshelf: React.FC<BookshelfProps> = ({
             };
           });
           parentAfterMove.current = { groupId, parent: moved.parent };
-          await saveBookshelfGroupChanges(envConfig, base, draft, moved.books);
+          await saveBookshelfGroupChanges(
+            envConfig,
+            base,
+            draft,
+            moved.books,
+            moved.oldGroupName && moved.newGroupName
+              ? { from: moved.oldGroupName, to: moved.newGroupName }
+              : undefined,
+          );
           return;
         }
         const grouped =

@@ -425,6 +425,10 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       // fixed layouts, which name their pages but cannot preview them.
       (view.renderer.columnCount ?? 1) <= 2 &&
       !!view.renderer.getPageTurnKey;
+    const coverRegion: NonNullable<CapturedTurnHost['coverRegion']> = async (rect) => {
+      const { token } = await coverWebviewRegion(rect);
+      return () => uncoverWebviewRegion({ token });
+    };
     const pageBuffer = new PageTurnBuffer({
       renderer: view.renderer,
       capture: async (rect) => {
@@ -435,10 +439,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
           release();
         }
       },
-      cover: async (rect) => {
-        const { token } = await coverWebviewRegion(rect);
-        return () => uncoverWebviewRegion({ token });
-      },
+      cover: coverRegion,
       allowed: () => !isPreparedSurfaceBlockedByOverlay(),
     });
     const turnHost: CapturedTurnHost = {
@@ -474,18 +475,10 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       getColumnCount: () =>
         getViewSettings(bookKey)?.vertical ? 1 : (view.renderer.columnCount ?? 1),
       // The leaf's back shows the incoming column, captured under the overlay
-      // behind a native cover on iOS, Android and macOS. The same cover
-      // protects the full previous-page capture for a backward turn, which
-      // otherwise shows that page before the sheet arrives.
-      coverRegion:
-        getInitializedAppService()?.isIOSApp ||
-        getInitializedAppService()?.isAndroidApp ||
-        getInitializedAppService()?.isMacOSApp
-          ? async (rect) => {
-              const { token } = await coverWebviewRegion(rect);
-              return () => uncoverWebviewRegion({ token });
-            }
-          : undefined,
+      // behind a native cover. The same cover protects the full previous-page
+      // capture for a backward turn, which otherwise shows that page before
+      // the sheet arrives.
+      coverRegion,
       preparePixelCapture: async () => {
         const transientVisible =
           document.querySelector(CAPTURE_INVALIDATING_OVERLAY_SELECTOR) !== null;

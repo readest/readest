@@ -1,5 +1,33 @@
 // Wire types of the Grimmory REST API (v3.5.0) that the integration uses.
 
+export interface GrimmoryOidcProvider {
+  clientId: string;
+  issuerUri: string;
+  /** Space-delimited; blank when the admin set none. */
+  scopes?: string | null;
+}
+
+export interface GrimmoryPublicSettings {
+  oidcEnabled: boolean;
+  oidcProviderDetails?: GrimmoryOidcProvider | null;
+}
+
+/** Body of POST /api/v1/auth/oidc/callback. */
+export interface GrimmoryOidcCallback {
+  code: string;
+  codeVerifier: string;
+  redirectUri: string;
+  nonce: string;
+  state: string;
+}
+
+export interface GrimmoryTokens {
+  accessToken: string;
+  refreshToken: string;
+  /** Lifetime of the access token, in seconds. */
+  expires: number;
+}
+
 /** Grimmory's file type names, e.g. EPUB, PDF, CBX, FB2, MOBI, AZW3. */
 export type GrimmoryBookType = string;
 

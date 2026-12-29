@@ -108,6 +108,25 @@ describe('demo books and the cloud book channel (issue #5049)', () => {
     expect([...pushed]).toEqual(['mine-1']);
   });
 
+  // Another device drops a BookOrbit audiobook it pulls, and lists it by its own sync.
+  it('never pushes an audiobook the BookOrbit library sync listed (#9386)', async () => {
+    const audiobook = { format: 'BOOKORBIT', filePath: 'bookorbit://7' } as const;
+    const metadata = { bookOrbitSource: audiobook.filePath } as Book['metadata'];
+    useLibraryStore
+      .getState()
+      .setLibrary([
+        makeBook({ hash: 'audio-1', ...audiobook, metadata }),
+        makeBook({ hash: 'audio-2', ...audiobook, metadata, syncedAt: 5 }),
+        makeBook({ hash: 'mine-1' }),
+      ]);
+
+    const { result } = renderHook(() => useBooksSync());
+    await result.current.pushLibrary();
+
+    const pushed = syncState.syncBooks.mock.calls.flatMap((call) => (call[0] ?? []) as Book[]);
+    expect([...new Set(pushed.map((book) => book.hash))]).toEqual(['mine-1']);
+  });
+
   it('keeps a deleted demo book deleted when a stale cloud row is pulled back', async () => {
     // Local: the user deleted the demo book. Cloud: the row this device pushed
     // before the delete — same updatedAt, no tombstone. The user's own book

@@ -141,9 +141,14 @@ export const useProgressAutoSave = (bookKey: string) => {
   // the reader doesn't reopen a few pages back (issue #5859). `pagehide`
   // covers webview teardown / reload. In-memory config is already current here:
   // FoliateViewer commits the relocate synchronously once the page is hidden.
+  // The library's own save can be minutes away, so it goes out here too.
   useEffect(() => {
     const flush = () => {
-      void persistProgressRef.current();
+      persistProgressRef
+        .current()
+        .catch((err) => console.warn('Failed to save the position on hide:', err))
+        .then(flushPendingLibrarySave)
+        .catch((err) => console.warn('Failed to save the library on hide:', err));
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') flush();

@@ -441,6 +441,58 @@ describe('bookDataStore', () => {
       expect(saveLibraryBooks).toHaveBeenCalledOnce();
     });
 
+    // A save writes the whole library twice. At one every 30 s, an hour of
+    // reading with 2,900 books wrote about 1 GB (#9862).
+    test('writes the library a few times an hour while pages are turned', async () => {
+      vi.useFakeTimers();
+      try {
+        const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+        const saveLibraryBooks = vi.fn().mockResolvedValue(undefined);
+        const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+        useLibraryStore.getState().setLibrary([makeLibraryBook({ hash: 'h1' })]);
+        const data = makeBookData('h1');
+        useBookDataStore.setState({ booksData: { h1: data } });
+
+        for (let turn = 0; turn < 360; turn++) {
+          await useBookDataStore
+            .getState()
+            .saveConfig(envConfig, 'h1', data.config!, FAKE_SETTINGS);
+          await vi.advanceTimersByTimeAsync(10_000);
+        }
+
+        expect(saveBookConfig).toHaveBeenCalledTimes(360);
+        expect(saveLibraryBooks.mock.calls.length).toBeGreaterThan(0);
+        expect(saveLibraryBooks.mock.calls.length).toBeLessThanOrEqual(12);
+      } finally {
+        await flushPendingLibrarySave();
+        vi.useRealTimers();
+      }
+    });
+
+    test('tries a failed library save again', async () => {
+      vi.useFakeTimers();
+      try {
+        const saveBookConfig = vi.fn().mockResolvedValue(undefined);
+        const saveLibraryBooks = vi.fn().mockRejectedValueOnce(new Error('disk full'));
+        const envConfig = makeEnvConfig({ saveBookConfig, saveLibraryBooks });
+        useLibraryStore.getState().setLibrary([makeLibraryBook({ hash: 'h1' })]);
+        const data = makeBookData('h1');
+        useBookDataStore.setState({ booksData: { h1: data } });
+
+        await useBookDataStore.getState().saveConfig(envConfig, 'h1', data.config!, FAKE_SETTINGS);
+        await expect(flushPendingLibrarySave()).rejects.toThrow('disk full');
+        await flushPendingLibrarySave();
+
+        expect(saveLibraryBooks).toHaveBeenCalledTimes(2);
+        expect([...saveLibraryBooks.mock.calls[1]![1].reading.hashes]).toEqual(['h1']);
+        // Saved now, so nothing is left to try.
+        await flushPendingLibrarySave();
+        expect(saveLibraryBooks).toHaveBeenCalledTimes(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     // Deleted in another window or tab while it was open here: going to the
     // library from this reader would show it again, and save it back.
     test('lets go of a book the library save finds deleted', async () => {
