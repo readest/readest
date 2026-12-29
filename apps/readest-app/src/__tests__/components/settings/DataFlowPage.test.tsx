@@ -68,22 +68,22 @@ describe('DataFlowPage diagram', () => {
     expect(column('Destinations').getByText('Readwise')).toBeTruthy();
   });
 
-  it('uses the color icon by default and the e-ink icon on e-ink devices', async () => {
+  it('uses the larger e-ink icon on e-ink devices only', async () => {
     h.connectors = [kosync()];
     await renderPage();
 
-    const hubIcon = () => document.querySelector('img') as HTMLImageElement | null;
-    const colorIcon = hubIcon();
-    expect(decodeURIComponent(colorIcon?.getAttribute('src') ?? '')).toContain('/icon.png');
-    expect(colorIcon?.className).not.toContain('max-w-none');
+    const hubIcon = () => document.querySelector('img')!;
+    expect(decodeURIComponent(hubIcon().src)).toContain('/icon.png');
+    expect(hubIcon().classList.contains('h-6')).toBe(true);
+    expect(hubIcon().parentElement!.classList.contains('h-9')).toBe(true);
 
     cleanup();
     h.isEink = true;
     await renderPage();
 
-    const einkIcon = hubIcon();
-    expect(decodeURIComponent(einkIcon?.getAttribute('src') ?? '')).toContain('/icon-eink.png');
-    expect(einkIcon?.className).toContain('max-w-none');
+    expect(decodeURIComponent(hubIcon().src)).toContain('/icon-eink.png');
+    expect(hubIcon().classList.contains('h-12')).toBe(true);
+    expect(hubIcon().parentElement!.classList.contains('h-12')).toBe(true);
   });
 
   it('shows entries received on the source side and sent on the sink side', async () => {

@@ -108,7 +108,7 @@ const FlowLines: React.FC<{
   sinks: FlowConnector[];
   state: FlowState;
 }> = ({ sources, sinks, state }) => {
-  const { appService } = useEnv();
+  const isEink = useEnv().appService?.isEink;
   const rows = Math.max(sources.length, sinks.length);
   const height = rows * NODE_HEIGHT + (rows - 1) * NODE_GAP;
   const hub = height / 2;
@@ -141,15 +141,18 @@ const FlowLines: React.FC<{
         {sinks.map((connector, index) => line(connector, LINES_WIDTH, index))}
       </svg>
       <div
-        className='eink-bordered border-base-200 bg-base-100 absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center overflow-hidden rounded-full border rtl:translate-x-1/2'
+        className={clsx(
+          'eink-bordered border-base-200 bg-base-100 absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border rtl:translate-x-1/2',
+          isEink ? 'h-12 w-12' : 'h-9 w-9',
+        )}
         style={{ top: hub, insetInlineStart: middle }}
       >
         <Image
-          src={getAppIconSrc(appService?.isEink)}
+          src={getAppIconSrc(isEink)}
           alt=''
-          width={48}
-          height={48}
-          className={clsx('h-12 w-12', appService?.isEink && 'max-w-none')}
+          width={24}
+          height={24}
+          className={isEink ? 'h-12 w-12 max-w-none' : 'h-6 w-6'}
         />
       </div>
     </div>
