@@ -410,6 +410,41 @@ describe('Settings > Behavior > Device > Keep Screen Awake During Read Aloud', (
   });
 });
 
+// #9518
+describe('Settings > Behavior > Device > Open Links in App', () => {
+  const linksSwitch = () =>
+    document.querySelector<HTMLInputElement>(
+      '[data-setting-id="settings.control.openLinksInApp"] input',
+    );
+
+  beforeEach(() => {
+    sysSettings['openLinksInApp'] = false;
+  });
+
+  afterEach(() => {
+    delete sysSettings['openLinksInApp'];
+  });
+
+  it('is off by default', () => {
+    expect(DEFAULT_SYSTEM_SETTINGS.openLinksInApp).toBe(false);
+  });
+
+  it('is offered only in the mobile apps', () => {
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    expect(linksSwitch()).toBeNull();
+  });
+
+  it('saves the choice', () => {
+    platform.isMobileApp = true;
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    expect(linksSwitch()!.checked).toBe(false);
+
+    fireEvent.click(linksSwitch()!);
+
+    expect(saveSysSettings).toHaveBeenCalledWith({}, 'openLinksInApp', true);
+  });
+});
+
 const hideButtonsSwitch = () =>
   screen
     .getByText('Hide Bookshelf Buttons')
