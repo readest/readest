@@ -67,7 +67,7 @@ const OnDeviceVoicesRow: React.FC = () => {
           <button
             type='button'
             onClick={cancelDownload}
-            className='btn btn-ghost btn-sm eink-bordered eink:me-0 -me-[calc(0.75rem+1px)]'
+            className='btn btn-ghost btn-sm touch-target eink-bordered eink:me-0 -me-[calc(0.75rem+1px)]'
           >
             {_('Cancel')}
           </button>
@@ -84,7 +84,11 @@ const OnDeviceVoicesRow: React.FC = () => {
           <RiDeleteBin7Line className='h-4 w-4' />
         </button>
       ) : (
-        <button type='button' onClick={handleDownload} className='btn btn-contrast btn-sm shrink-0'>
+        <button
+          type='button'
+          onClick={handleDownload}
+          className='btn btn-contrast btn-sm touch-target shrink-0'
+        >
           {_('Download')}
         </button>
       )}
