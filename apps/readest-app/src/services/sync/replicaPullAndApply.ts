@@ -151,6 +151,13 @@ const applyRow = async <T extends ReplicaLocalRecord>(
   // Cancel / failure leaves the field absent; the store's applyRemote
   // merge preserves any local plaintext copy.
   const encryptedFields = deps.adapter.encryptedFields;
+  const localLastSeen = local?.lastSeenCipher && { ...local.lastSeenCipher };
+  if (encryptedFields && deps.adapter.secretsAddress) {
+    const { secretsAddress } = deps.adapter;
+    const dropped = dropSecretsOfOtherAddress(row.fields_jsonb, encryptedFields, secretsAddress);
+    // The store drops its copy too, so ask again if the address comes back.
+    for (const field of dropped) delete localLastSeen?.[field];
+  }
   // Credentials meta-toggle (default OFF): when the user hasn't opted
   // in, every cipher payload in this row's encrypted slots gets stripped
   // before we even capture the cipher fingerprint. The decrypt loop
@@ -163,11 +170,7 @@ const applyRow = async <T extends ReplicaLocalRecord>(
       delete row.fields_jsonb[field];
     }
   }
-  if (encryptedFields && deps.adapter.secretsAddress) {
-    dropSecretsOfOtherAddress(row.fields_jsonb, encryptedFields, deps.adapter.secretsAddress);
-  }
   const beforeDecrypt = captureCipherTexts(row.fields_jsonb, encryptedFields);
-  const localLastSeen = local?.lastSeenCipher;
 
   // Hand the gate a cipher envelope from this row so an entered passphrase
   // can be verified before it's accepted — and so the Settings → Enter

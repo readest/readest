@@ -27,6 +27,7 @@ import { HlcGenerator, mergeReplica } from '@/libs/crdt';
 import { validateRow } from '@/libs/replicaSchemas';
 import { customTranslatorAdapter } from '@/services/sync/adapters/customTranslator';
 import { customTTSAdapter } from '@/services/sync/adapters/customTTS';
+import { ensurePassphraseUnlocked } from '@/services/sync/passphraseGate';
 import { replicaPullAndApply, type ReplicaLocalRecord } from '@/services/sync/replicaPullAndApply';
 import {
   clearReplicaAdapters,
@@ -37,7 +38,7 @@ import { getReplicaSync } from '@/services/sync/replicaSync';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useCustomTTSStore } from '@/store/customTTSStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import type { ReplicaRow } from '@/types/replica';
+import type { FieldEnvelope, ReplicaRow } from '@/types/replica';
 import type { SystemSettings } from '@/types/settings';
 
 const HOME = 'https://home.example/v1';
@@ -234,6 +235,22 @@ describe.each([
     expect(first.has()).toEqual({ baseUrl: HOME, ...SECRETS });
   });
 
+  it('asks for the passphrase again when the address comes back', async () => {
+    const first = device('first', 'synced');
+    const second = device('second', 'locked');
+    await first.add(SECRETS);
+    await first.pull();
+    await second.pull();
+    await second.edit({ baseUrl: OTHER });
+    await first.pull();
+    await second.edit({ baseUrl: HOME });
+    vi.mocked(ensurePassphraseUnlocked).mockImplementationOnce(async () => {
+      session.unlocked = true;
+    });
+    await first.pull('locked');
+    expect(first.has()).toEqual({ baseUrl: HOME, ...SECRETS });
+  });
+
   it('leaves new headers alone that replace cleared ones at another address', async () => {
     const second = device('second', 'locked');
     await device('first', 'synced').add(SECRETS);
@@ -245,11 +262,12 @@ describe.each([
   });
 
   /** The server's row as a version without this check leaves it. */
-  const asOlderVersion = () => {
+  const asOlderVersion = (stamp?: FieldEnvelope) => {
     for (const { v } of Object.values(server!.fields_jsonb)) {
       if (v && typeof v === 'object') delete (v as { o?: string }).o;
     }
-    delete server!.fields_jsonb['originChanged'];
+    if (stamp) server!.fields_jsonb['originChanged'] = stamp;
+    else delete server!.fields_jsonb['originChanged'];
   };
 
   it('protects those an older version sent', async () => {
@@ -270,11 +288,15 @@ describe.each([
 
   it('takes those an older version sent with its new address', async () => {
     const first = device('first', 'synced');
+    const second = device('second', 'off');
     const older = device('older', 'synced');
     await first.add(SECRETS);
+    await second.pull();
+    await second.edit({ baseUrl: 'https://between.example/v1' });
+    const stamp = server!.fields_jsonb['originChanged'];
     await older.pull();
     await older.edit({ baseUrl: OTHER, ...NEW_SECRETS });
-    asOlderVersion();
+    asOlderVersion(stamp);
     await first.pull();
     expect(first.has()).toEqual({ baseUrl: OTHER, ...NEW_SECRETS });
   });

@@ -18,24 +18,24 @@ export const secretsOriginOf = (address: unknown): string => {
 
 /**
  * Removes the secrets of a pulled row that were entered for another address
- * than the one it has now. A secret names its origin; one without, cleared or
- * from an older version, belongs to the address until that last changed.
+ * than the one it has now, and returns their names. A secret names its origin;
+ * one without, cleared or from an older version, belongs to the address until
+ * that last changed.
  */
 export const dropSecretsOfOtherAddress = (
   fields: FieldsObject,
   secrets: readonly string[],
   addressField: string,
-): void => {
+): string[] => {
   const origin = secretsOriginOf(fields[addressField]?.v);
   const changedAt = fields[ORIGIN_CHANGED]?.t;
-  for (const name of secrets) {
+  const dropped = secrets.filter((name) => {
     const secret = fields[name];
-    if (!secret) continue;
+    if (!secret) return false;
     const enteredFor = isCipherEnvelope(secret.v) ? secret.v.o : undefined;
-    const isOther =
-      enteredFor === undefined
-        ? !!changedAt && hlcCompare(secret.t, changedAt) < 0
-        : enteredFor !== origin;
-    if (isOther) delete fields[name];
-  }
+    if (enteredFor !== undefined) return enteredFor !== origin;
+    return !!changedAt && hlcCompare(secret.t, changedAt) < 0;
+  });
+  for (const name of dropped) delete fields[name];
+  return dropped;
 };
