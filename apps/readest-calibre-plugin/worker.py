@@ -10,6 +10,7 @@ import tempfile
 import time
 import traceback
 from collections import namedtuple
+from itertools import chain
 
 from qt.core import QThread, pyqtSignal
 
@@ -17,7 +18,6 @@ from calibre_plugins.readest.api import (
     AuthRequiredError,
     QuotaExceededError,
     RateLimitedError,
-    ReadestAPIError,
     partial_md5,
     partial_md5_bytes,
 )
@@ -93,6 +93,10 @@ PUSH_INTERVAL_SECONDS = 3
 
 # Every remaining book would fail the same way, so these end the run.
 STOP_ERRORS = (QuotaExceededError, RateLimitedError, AuthRequiredError)
+
+# How the server answers a request with a row it can't store, or one that is too
+# large. Such a request is halved until only the book at fault fails.
+SPLIT_STATUSES = (413, 500)
 
 _PendingPush = namedtuple('_PendingPush', 'book_id status records uuid replaced_hash')
 
@@ -364,28 +368,29 @@ class PushWorker(_CloudWorker):
 
     def _send(self, pending):
         """Pushes the rows of these books in one request, then reports each book."""
-        try:
-            self.client.push_books([record for push in pending for record in push.records])
-        except Exception as err:
-            stop = isinstance(err, STOP_ERRORS)
-            if isinstance(err, ReadestAPIError) and not stop and len(pending) > 1:
-                # One row the server can't store fails the whole request.
-                # Halve it until only that book fails.
-                middle = len(pending) // 2
-                self._send(pending[:middle])
-                self._send(pending[middle:])
-                return
-            traceback.print_exc()
-            for push in pending:
-                self._report(push.book_id, 'failed', str(err))
-            if stop:
+        batches = [pending]
+        while batches:
+            batch = batches.pop(0)
+            try:
+                self.client.push_books([record for push in batch for record in push.records])
+            except STOP_ERRORS as err:
+                for push in chain(batch, *batches):
+                    self._report(push.book_id, 'failed', str(err))
                 raise
-            return
-        for push in pending:
-            if push.replaced_hash:
-                self._delete_cloud_files(push.replaced_hash)
-            self._remember(push.records[0], push.uuid)
-            self._report(push.book_id, push.status)
+            except Exception as err:
+                if getattr(err, 'status', None) in SPLIT_STATUSES and len(batch) > 1:
+                    middle = len(batch) // 2
+                    batches[:0] = [batch[:middle], batch[middle:]]
+                    continue
+                traceback.print_exc()
+                for push in batch:
+                    self._report(push.book_id, 'failed', str(err))
+                continue
+            for push in batch:
+                if push.replaced_hash:
+                    self._delete_cloud_files(push.replaced_hash)
+                self._remember(push.records[0], push.uuid)
+                self._report(push.book_id, push.status)
 
     def _upload(self, file_name, fileobj, size, book_hash):
         upload = self.client.get_upload_url(file_name, size, book_hash)

@@ -214,6 +214,34 @@ class PushWorkerTest(unittest.TestCase):
         self.assertEqual(len(cloud.pushes), 1)
         self.assertEqual(self.done, [(False, '5 failed')])
 
+    def test_does_not_split_a_push_when_the_server_is_down(self):
+        books, rows = self.pushed(100)
+        for status in (502, 503, 504):
+            cloud = FakeCloud(rows)
+            cloud.push_error = api.ReadestAPIError('Gateway Timeout', status)
+            self.run_worker(books, cloud)
+            self.assertEqual(len(cloud.pushes), 1)
+            self.assertEqual(self.done, [(False, '100 failed')])
+
+    def test_reports_every_book_when_throttled_while_splitting(self):
+        books, rows = self.pushed(8)
+        cloud = FakeCloud(rows)
+        errors = [
+            api.ReadestAPIError('unsupported Unicode escape sequence', 500),
+            api.RateLimitedError('Try again after 12:00.', 429, 60),
+        ]
+
+        def push(records):
+            cloud.pushes.append(records)
+            raise errors.pop(0)
+
+        cloud.push_books = push
+        self.run_worker(books, cloud)
+        self.assertEqual(len(cloud.pushes), 2)
+        self.assertEqual(sorted(self.reports), list(range(1, 9)))
+        self.assertEqual(set(self.statuses.values()), {'failed'})
+        self.assertEqual(self.done, [(False, 'Try again after 12:00.')])
+
     def test_stops_when_throttled(self):
         books, rows = self.pushed(150)
         cloud = FakeCloud(rows)
