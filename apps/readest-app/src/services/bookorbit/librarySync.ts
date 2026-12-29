@@ -1175,10 +1175,12 @@ export const updateBookOrbitEbook = async (
   const { createdAt: _createdAt, ...imported } = Object.fromEntries(
     Object.entries(row).filter(([key, value]) => value !== before[key as keyof Book]),
   ) as Partial<Book>;
+  const hasNewCover = (current: Book) => current.coverUpdatedAt !== before.coverUpdatedAt;
   // What the import didn't set comes from the shelf: it can have been read or edited since.
   const takeShelved = (current: Book) => {
     const { bookOrbitUpdate: _update, ...metadata } = current.metadata!;
     rows[0] = { ...current, ...imported, metadata };
+    if (hasNewCover(current)) rows[0].coverHash = current.coverHash;
   };
   const dropImported = async () => {
     if (hash === oldHash || getLibrary().some((row) => row.hash === hash && !row.deletedAt)) return;
@@ -1209,15 +1211,24 @@ export const updateBookOrbitEbook = async (
   }
   takeShelved(afterSave);
   await updateBooks(envConfig, rows, { skipSave: afterSave === beforeSave });
+  const updated = rows[0]!;
+  const { settings } = useSettingsStore.getState();
+  // Brings in what a reader still open on the old file has saved since the import.
+  const config = await appService.loadBookConfig(updated, settings);
+  if (retireAfterSave.length) {
+    await appService.saveBookConfig(updated, config, settings);
+    if (hasNewCover(afterSave)) {
+      const [from, to] = [getCoverFilename(before), getCoverFilename(updated)];
+      await appService.copyFile(from, 'Books', to, 'Books').catch(console.warn);
+    }
+  }
   for (const directory of retireAfterSave) {
     await appService.deleteDir(directory, 'Books', true).catch(console.warn);
   }
-  const updated = rows[0]!;
   recordFlow({ ...LIBRARY_PULL, bookTitle: updated.title });
 
   // One unpaired by hand stays so, as on a library sync.
-  const { settings } = useSettingsStore.getState();
-  if (!downloadedAt || (await appService.loadBookConfig(updated, settings)).audiobook) {
+  if (!downloadedAt || config.audiobook) {
     await pairDownloadedEbook(appService, client, updated, parsed.bookId);
   }
   return updated;

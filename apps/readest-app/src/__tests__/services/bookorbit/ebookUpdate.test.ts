@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Book, BookConfig, PairedAudiobook } from '@/types/book';
+import type { Book, BookConfig, BookNote, PairedAudiobook } from '@/types/book';
 import type { BookMetadata } from '@/libs/document';
 import type { SystemSettings } from '@/types/settings';
 import { NodeAppService } from '@/services/nodeAppService';
@@ -214,11 +214,15 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
     'saveLibraryBooks',
   ] as const)('changed on the shelf during %s', (step) => {
     /** Runs `change` on the shelf's row while the update waits for this step. */
-    const updateWhile = async (change: Partial<Book>) => {
+    const updateWhile = async (
+      change: Partial<Book>,
+      write: (book: Book) => Promise<void> = async () => {},
+    ) => {
       const book = await shelve();
       const run = service[step].bind(service) as (...args: unknown[]) => Promise<never>;
       vi.spyOn(service, step).mockImplementationOnce(async (...args: unknown[]) => {
         const result = await run(...args);
+        await write(book);
         const { library, setLibrary } = useLibraryStore.getState();
         setLibrary(library.map((row) => (row.hash === oldHash ? { ...row, ...change } : row)));
         return result;
@@ -249,6 +253,29 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
       expect(await saved()).toMatchObject([{ hash: newHash, title: 'My Title' }]);
       const { file } = await service.loadBookContent(updated!);
       expect(partialMD5FromBytes(await file.arrayBuffer())).toBe(newHash);
+    });
+
+    it('keeps what a reader still open on it saves', async () => {
+      const updated = await updateWhile({}, async (book) => {
+        const config = await service.loadBookConfig(book, settings);
+        const note = { type: 'annotation', cfi: 'epubcfi(/6/2!/4/4)', note: 'Later' } as BookNote;
+        config.booknotes!.push({ ...note, id: 'n2', createdAt: 2, updatedAt: 2 });
+        await service.saveBookConfig(book, { ...config, updatedAt: Date.now() }, settings);
+      });
+      expect(await service.exists(oldHash, 'Books')).toBe(false);
+      const config = await service.loadBookConfig(updated!, settings);
+      expect(config.booknotes?.map(({ note }) => note)).toEqual(['A note', 'Later']);
+      expect(config.location).toBe('epubcfi(/6/2!/4/2/1:3)');
+    });
+
+    it('keeps a cover chosen for it', async () => {
+      const cover = strToU8('chosen');
+      const coverHash = partialMD5FromBytes(cover.slice().buffer);
+      const updated = await updateWhile({ coverHash, coverUpdatedAt: 500 }, (book) =>
+        service.writeFile(getCoverFilename(book), 'Books', cover.slice().buffer),
+      );
+      expect(updated).toMatchObject({ hash: newHash, coverHash, coverUpdatedAt: 500 });
+      expect(await service.readFile(getCoverFilename(updated!), 'Books', 'text')).toBe('chosen');
     });
 
     it('stays deleted', async () => {
