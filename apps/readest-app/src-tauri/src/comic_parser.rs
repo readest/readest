@@ -147,13 +147,23 @@ mod tests {
         assert_eq!(sizes["0000_cover.jpeg"], [1448, 2200]);
         assert!(file.read.get() < data.len());
 
-        let mut zip = open_zip(Cursor::new(data.as_slice())).unwrap();
-        let mut page = zip.by_name("0_0.png").unwrap().take(HEAD_LIMIT);
-        assert_eq!(read_image_size(&mut page, true), Some(sizes["0_0.png"]));
-        assert_eq!(HEAD_LIMIT - page.limit(), 24);
-
         let prefixed = [b"prefix".as_slice(), &data].concat();
         assert_eq!(page_sizes(Cursor::new(prefixed)).unwrap(), sizes);
+    }
+
+    #[test]
+    fn measures_a_large_png_from_its_first_bytes() {
+        let mut page = png(1200, 1829);
+        page.resize(4 * HEAD_STEP as usize, 0);
+        let zip = archive(&[("01.PNG", page, CompressionMethod::Stored)]);
+        let file = CountedFile {
+            data: Cursor::new(zip.get_ref()),
+            read: Default::default(),
+        };
+        let sizes = page_sizes(file.clone()).unwrap();
+        assert_eq!(sizes["01.PNG"], [1200, 1829]);
+        let read = file.read.get() as u64;
+        assert!(read < HEAD_STEP, "read {read} bytes to measure one PNG");
     }
 
     #[test]
@@ -166,6 +176,12 @@ mod tests {
                 jpeg(2200, 1673, 40_000),
                 CompressionMethod::Deflated,
             ),
+            // A JPEG named as a PNG.
+            (
+                "03.png",
+                jpeg(1500, 2100, 40_000),
+                CompressionMethod::Deflated,
+            ),
             (
                 "ComicInfo.xml",
                 b"<ComicInfo/>".to_vec(),
@@ -173,9 +189,10 @@ mod tests {
             ),
         ]);
         let sizes = page_sizes(zip).unwrap();
-        assert_eq!(sizes.len(), 2);
+        assert_eq!(sizes.len(), 3);
         assert_eq!(sizes["01.png"], [1200, 1829]);
         assert_eq!(sizes["02.jpg"], [2200, 1673]);
+        assert_eq!(sizes["03.png"], [1500, 2100]);
     }
 
     #[test]
