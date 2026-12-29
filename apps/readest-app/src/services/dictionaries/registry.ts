@@ -120,12 +120,13 @@ const getOrCreate = (
   }
   if (dict.kind === 'plugin') {
     const pluginHost = fs as DictionaryFileOpener &
-      Partial<Pick<AppService, 'openDatabase' | 'deleteDatabase'>>;
-    if (!pluginHost.openDatabase || !pluginHost.deleteDatabase) return undefined;
+      Partial<Pick<AppService, 'openDatabase' | 'installDatabase' | 'deleteDatabase'>>;
+    if (!pluginHost.openDatabase || !pluginHost.installDatabase || !pluginHost.deleteDatabase)
+      return undefined;
     const provider = createPluginDictionaryProvider({
       dict,
       host: pluginHost as DictionaryFileOpener &
-        Pick<AppService, 'openDatabase' | 'deleteDatabase'>,
+        Pick<AppService, 'openDatabase' | 'installDatabase' | 'deleteDatabase'>,
     });
     instanceCache.set(id, provider);
     return provider;
