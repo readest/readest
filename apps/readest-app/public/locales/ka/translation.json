@@ -3409,5 +3409,6 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "დაამატეთ JSON ობიექტი თითოეულ მოთხოვნას. ველის გამოსატოვებლად მიანიჭეთ მას null.",
   "Extra request fields must be a JSON object": "მოთხოვნის დამატებითი ველები უნდა იყოს JSON ობიექტი",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} იცვლება ID-ით, რომელიც უცვლელი რჩება წიგნის თარგმნისას",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} იცვლება არჩეული ხმის ID-ით"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} იცვლება არჩეული ხმის ID-ით",
+  "Sign-in cancelled": "შესვლა გაუქმდა"
 }
