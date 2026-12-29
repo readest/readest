@@ -323,6 +323,21 @@ describe('turning through panels', () => {
       return { r: await openSheets([...sheets, wholeSheet]), read };
     };
 
+    it('reopens at the last panel after turning back and closing before detection finishes', async () => {
+      const { r, read } = await openUnread();
+      await r.goTo({ index: 1 });
+      await r.prev();
+      expect(r.primaryIndex).toBe(0);
+      unbind!();
+      view!.close();
+      view!.remove();
+      read();
+
+      const reopened = await openSheets([...sheets, wholeSheet]);
+      await expectNoWholePage(reopened);
+      expectPanel(reopened, twoRows[1]!, 'last panel');
+    });
+
     it('shows its first panel before the next turn', async () => {
       const { r, read } = await openUnread();
       expect(r.beginPageTurn, 'a swipe would move the page').toBeUndefined();
