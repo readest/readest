@@ -13,16 +13,17 @@ const PROBE_RETRY_DELAY_MS = 400;
  * Whether this Android device exposes a deep e-ink full-refresh mechanism we
  * can drive. Shared by the 'Auto Full Refresh' row and the 'Refresh Page' slot
  * so the two surfaces can never drift apart; the underlying probe is memoized,
- * so mounting both still queries the native side only once.
+ * so mounting both still queries the native side only once. A caller that stays
+ * mounted passes `enabled` to ask only when it needs the answer.
  */
-export function useEinkRefreshSupported(): boolean {
+export function useEinkRefreshSupported(enabled = true): boolean {
   const { appService } = useEnv();
   // Seed from a probe another surface already settled, so re-opening settings
   // doesn't flicker the row from hidden to visible on a later tick.
   const [supported, setSupported] = useState(getCachedEinkRefreshSupported() ?? false);
 
   useEffect(() => {
-    if (!appService?.isAndroidApp) return;
+    if (!enabled || !appService?.isAndroidApp) return;
     const settled = getCachedEinkRefreshSupported();
     if (settled !== null) {
       setSupported(settled);
@@ -54,7 +55,7 @@ export function useEinkRefreshSupported(): boolean {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [appService]);
+  }, [appService, enabled]);
 
   return supported;
 }

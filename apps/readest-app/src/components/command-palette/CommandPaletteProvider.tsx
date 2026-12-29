@@ -65,7 +65,7 @@ export const CommandPaletteProvider: React.FC<CommandPaletteProviderProps> = ({ 
   const isDesktop = isTauriAppPlatform() && !appService?.isMobile;
   const isMobile = !!appService?.isMobile;
   const isMobileApp = !!appService?.isMobileApp;
-  const hasEinkRefresh = useEinkRefreshSupported();
+  const hasEinkRefresh = useEinkRefreshSupported(isOpen);
 
   // action handlers
   const toggleTheme = useCallback(() => {

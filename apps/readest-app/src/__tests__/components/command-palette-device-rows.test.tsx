@@ -5,13 +5,17 @@ import { act, cleanup, render } from '@testing-library/react';
 const device = vi.hoisted(() => ({
   appService: {} as { isMobile: boolean; isMobileApp: boolean },
   einkRefresh: false,
+  asked: [] as boolean[],
 }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig: {}, appService: device.appService }),
 }));
 vi.mock('@/hooks/useEinkRefreshSupported', () => ({
-  useEinkRefreshSupported: () => device.einkRefresh,
+  useEinkRefreshSupported: (enabled = true) => {
+    device.asked.push(enabled);
+    return enabled && device.einkRefresh;
+  },
 }));
 vi.mock('@/hooks/useShortcuts', () => ({ default: () => {} }));
 
@@ -51,11 +55,13 @@ describe('settings search', () => {
   ])('finds only the rows that %s has', (_name, isMobile, isMobileApp, einkRefresh, shown) => {
     device.appService = { isMobile, isMobileApp };
     device.einkRefresh = einkRefresh;
+    device.asked = [];
     render(
       <CommandPaletteProvider>
         <Probe />
       </CommandPaletteProvider>,
     );
+    expect(device.asked).not.toContain(true);
     act(() => palette.open());
     const found = Object.entries(DEVICE_ROWS).filter(([label, id]) => {
       act(() => palette.setQuery(label));
