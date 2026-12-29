@@ -1852,6 +1852,8 @@
   "Slide": "Nasunięcie",
   "Page Curl": "Zawijanie strony",
   "Animation Style": "Styl animacji",
+  "Two-Sided Page Curl": "Dwustronne zawijanie strony",
+  "One page at a time, as in an open book": "Po jednej stronie, jak w otwartej książce",
   "Appearance": "Wygląd",
   "Sets the text size of dictionary results, independent of the reading view.": "Ustawia rozmiar tekstu wyników słownika, niezależnie od widoku czytania.",
   "Authentication failed. Reconnect in Settings.": "Uwierzytelnianie nie powiodło się. Połącz ponownie w Ustawieniach.",

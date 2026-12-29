@@ -1852,6 +1852,8 @@
   "Slide": "Скольжение",
   "Page Curl": "Загиб страницы",
   "Animation Style": "Стиль анимации",
+  "Two-Sided Page Curl": "Двусторонний загиб страницы",
+  "One page at a time, as in an open book": "По одной странице, как в раскрытой книге",
   "Appearance": "Внешний вид",
   "Sets the text size of dictionary results, independent of the reading view.": "Задаёт размер текста результатов словаря независимо от области чтения.",
   "Authentication failed. Reconnect in Settings.": "Ошибка аутентификации. Переподключитесь в настройках.",

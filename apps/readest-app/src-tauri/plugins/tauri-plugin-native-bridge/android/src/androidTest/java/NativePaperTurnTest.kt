@@ -117,9 +117,10 @@ open class NativePaperTurnTest {
             assertNull("Native $op: ${error.get()}", error.get())
             return result.get()
         }
-        fun capture(key: String, columns: Int = 1): JSObject =
-            command("capture") { this.key = key; requestId = ++request; this.columns = columns }.also {
-                assertEquals("Surface for a $columns-column capture", runtimeShader && columns < 2, nativeView().usesRuntimeShader)
+        fun capture(key: String, columns: Int = 1, twoSided: Boolean = false): JSObject =
+            command("capture") { this.key = key; requestId = ++request; this.columns = columns; this.twoSided = twoSided }.also {
+                assertEquals("Surface for a $columns-column capture, twoSided=$twoSided",
+                    runtimeShader && columns < 2 && !twoSided, nativeView().usesRuntimeShader)
             }
         fun color(color: String) {
             val done = CountDownLatch(1)
@@ -212,6 +213,97 @@ open class NativePaperTurnTest {
             f.awaitNativeColor(Color.BLUE, w / 8, h / 2)
             f.awaitNativeColor(Color.YELLOW, w * 7 / 8, h / 2)
             f.command("finish")
+        }
+    }
+
+    /** Capture four pages for two-sided turns, each darker on its right half so that a mirrored one shows. */
+    private fun twoSidedPages(f: Harness) {
+        for ((key, color) in listOf("red" to "255,0,0", "lime" to "0,255,0", "blue" to "0,0,255", "yellow" to "255,255,0")) {
+            f.color("linear-gradient(90deg,rgb($color) 50%,rgb(${color.replace("255", "128")}) 50%)")
+            f.capture(key, twoSided = true)
+            if (key == "red") f.command("cover") { this.key = key }
+        }
+    }
+    private fun dark(color: Int) = Color.rgb(Color.red(color) * 128 / 255, Color.green(color) * 128 / 255, Color.blue(color) * 128 / 255)
+    private fun Harness.awaitPage(color: Int) { awaitNativeColor(color, 4); awaitNativeColor(dark(color), w - 4) }
+
+    @Test fun aTwoSidedLeafUncoversTheFacingPageAndLandsOnTheOneOnItsBack() {
+        Harness().use { f ->
+            twoSidedPages(f)
+            var turn = 0
+            for (onward in listOf(true, false)) for (mirrored in listOf(false, true)) {
+                fun start(at: Float) = f.command("start") {
+                    key = "red"; destination = "lime"; facing = "blue"; spread = "leaf"; twoSided = true
+                    forward = onward; rtl = mirrored; progress = at; turnId = ++turn
+                }
+                start(0f)
+                f.awaitPage(Color.RED)
+                f.command("animate") { commit = false; turnId = turn }; f.command("finish") { turnId = turn }
+                start(0.6f)
+                // The leaf has lifted off the page it uncovers, from the outer edge or the spine.
+                val lifted = if (onward != mirrored) w - 4 else 4
+                f.awaitNativeColor(if (lifted == 4) Color.BLUE else dark(Color.BLUE), lifted)
+                f.command("animate") { commit = true; turnId = turn }
+                f.awaitPage(Color.GREEN)
+                f.command("finish") { turnId = turn }
+            }
+        }
+    }
+
+    @Test fun aTwoSidedLeafUncoversPaperWhereNoPageFacesItsBack() {
+        Harness().use { f ->
+            twoSidedPages(f)
+            f.awaitPage(Color.RED)
+            // The paper of the page it leaves, read near a corner.
+            val paper = f.nativePixel(2, 2)
+            f.command("start") { key = "red"; destination = "lime"; spread = "leaf"; twoSided = true; progress = 0.6f }
+            f.awaitNativeColor(paper, w - 4)
+            f.command("animate") { commit = true }
+            f.awaitPage(Color.GREEN)
+            f.command("finish")
+        }
+    }
+
+    @Test fun aTwoSidedTurnStopsOnThePageItLandsOnOrPansToIt() {
+        Harness().use { f ->
+            twoSidedPages(f)
+            var turn = 0
+            for (kind in listOf("stop", "pan")) for (onward in listOf(true, false)) for (mirrored in listOf(false, true)) {
+                f.command("start") {
+                    key = "red"; destination = "lime"; spread = kind; twoSided = true
+                    forward = onward; rtl = mirrored; progress = 0.5f; turnId = ++turn
+                }
+                if (kind == "pan") {
+                    // Side by side: the page it leaves is on the right going back, or on in a mirrored book.
+                    val onRight = onward == mirrored
+                    f.awaitNativeColor(if (onRight) Color.RED else Color.GREEN, w / 2 + 4)
+                    f.awaitNativeColor(dark(if (onRight) Color.GREEN else Color.RED), w / 2 - 4)
+                }
+                f.command("animate") { commit = true; turnId = turn }
+                f.awaitPage(Color.GREEN)
+                f.command("finish") { turnId = turn }
+            }
+        }
+    }
+
+    @Test fun keepsFourPagesForATwoSidedTurnAndThreeOtherwise() {
+        Harness().use { f ->
+            fun pages(result: JSObject) = result.getJSONArray("keys").let { keys ->
+                (0 until keys.length()).map { keys.getString(it) }.toSet()
+            }
+            for (page in listOf("1", "2", "3")) f.capture(page, twoSided = true)
+            assertEquals(setOf("1", "2", "3", "0"), pages(f.capture("0", twoSided = true)))
+            fun turn(from: String, to: String, configure: NativePaperArgs.() -> Unit) {
+                f.command("start") { key = from; destination = to; twoSided = true; released = true; configure() }
+                f.command("animate") { commit = true }
+                f.command("finish"); f.command("cover") { key = to }
+            }
+            // The leaf's four pages are the ones the turns after it need, and the pan needs a new one.
+            turn("1", "2") { spread = "leaf"; facing = "3" }
+            turn("2", "3") { spread = "pan" }
+            assertEquals(setOf("1", "2", "3", "4"), pages(f.capture("4", twoSided = true)))
+            for (page in listOf("5", "6", "7")) f.capture(page)
+            assertEquals(3, pages(f.capture("8")).size)
         }
     }
 

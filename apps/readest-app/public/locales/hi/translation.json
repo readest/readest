@@ -1780,6 +1780,8 @@
   "Slide": "स्लाइड",
   "Page Curl": "पेज कर्ल",
   "Animation Style": "एनीमेशन शैली",
+  "Two-Sided Page Curl": "दो-तरफ़ा पेज कर्ल",
+  "One page at a time, as in an open book": "एक बार में एक पृष्ठ, जैसे खुली किताब में",
   "Appearance": "दिखावट",
   "Sets the text size of dictionary results, independent of the reading view.": "पठन दृश्य से स्वतंत्र रूप से शब्दकोश परिणामों के टेक्स्ट का आकार सेट करता है।",
   "Authentication failed. Reconnect in Settings.": "प्रमाणीकरण विफल रहा। सेटिंग्स में फिर से कनेक्ट करें।",

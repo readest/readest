@@ -1780,6 +1780,8 @@
   "Slide": "لغزش",
   "Page Curl": "پیچش صفحه",
   "Animation Style": "سبک انیمیشن",
+  "Two-Sided Page Curl": "پیچش صفحهٔ دورو",
+  "One page at a time, as in an open book": "هر بار یک صفحه، مانند یک کتاب باز",
   "Appearance": "ظاهر",
   "Sets the text size of dictionary results, independent of the reading view.": "اندازه متن نتایج فرهنگ لغت را مستقل از نمای مطالعه تنظیم می‌کند.",
   "Authentication failed. Reconnect in Settings.": "احراز هویت ناموفق بود. در تنظیمات دوباره متصل شوید.",

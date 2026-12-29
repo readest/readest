@@ -1744,6 +1744,8 @@
   "Slide": "슬라이드",
   "Page Curl": "책장 넘김",
   "Animation Style": "애니메이션 스타일",
+  "Two-Sided Page Curl": "양면 책장 넘김",
+  "One page at a time, as in an open book": "펼친 책처럼 한 번에 한 페이지씩 표시",
   "Appearance": "모양",
   "Sets the text size of dictionary results, independent of the reading view.": "읽기 화면과 별개로 사전 결과의 텍스트 크기를 설정합니다.",
   "Authentication failed. Reconnect in Settings.": "인증에 실패했습니다. 설정에서 다시 연결하세요.",

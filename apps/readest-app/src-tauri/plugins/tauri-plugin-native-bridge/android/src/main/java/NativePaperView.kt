@@ -76,6 +76,10 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     private var edgeProgram = 0
     private val edgeWidth = (PageSlide.SHADOW_DP * resources.displayMetrics.density).roundToInt()
     private var sliding = false
+    private var spread: PageSpread? = null
+    private var facing: String? = null
+    /** How many pages to keep. The two-sided curl shows three at once. */
+    @Volatile var capacity = 3
     /** Each page's paper colour, shown on the back of a flipped sheet. */
     private val paperColors = java.util.concurrent.ConcurrentHashMap<String, Int>()
     /** Page Flip needs GLSL ES 3.00; without it the scene curls. */
@@ -102,7 +106,7 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
         }
     }
 
-    /** Upload a valid keyed bitmap, recycle its pixels, and retain at most three textures. */
+    /** Upload a valid keyed bitmap, recycle its pixels, and retain at most [capacity] textures. */
     override fun upload(key: String, bitmap: Bitmap, valid: () -> Boolean, done: (Boolean, List<String>, Exception?) -> Unit) {
         if (dead) { bitmap.recycle(); done(false, emptyList(), IllegalStateException("Paper surface disposed")); return }
         bitmaps.add(bitmap)
@@ -130,8 +134,8 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
                         textures.remove(key)?.let { GL.glDeleteTextures(1, intArrayOf(it), 0) }
                         textures[key] = provisional
                         provisional = 0
-                        while (textures.size > 3) {
-                            val oldest = textures.keys.firstOrNull { it != current && it != destination } ?: break
+                        while (textures.size > capacity) {
+                            val oldest = textures.keys.firstOrNull { it != current && it != destination && it != facing } ?: break
                             val old = textures.remove(oldest)!!
                             GL.glDeleteTextures(1, intArrayOf(old), 0)
                         }
@@ -162,6 +166,10 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
             progress = p; grabY = y
             render()
         }
+    }
+
+    override fun setSpread(kind: PageSpread?, facing: String?) {
+        execute { spread = kind; this.facing = facing }
     }
 
     /** Hand over the latest [PageFlipModel.frame], or null to curl this scene. */
@@ -223,9 +231,9 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     /** Evict obsolete textures, optionally preserving both sheets of the active scene. */
     override fun clear(preserveScene: Boolean) {
         execute {
-            val removed = textures.filterKeys { !preserveScene || (it != current && it != destination) }
+            val removed = textures.filterKeys { !preserveScene || (it != current && it != destination && it != facing) }
             for ((key, id) in removed) { GL.glDeleteTextures(1, intArrayOf(id), 0); textures.remove(key) }
-            if (!preserveScene) { current = null; destination = null; render() }
+            if (!preserveScene) { current = null; destination = null; facing = null; render() }
         }
     }
 
@@ -238,11 +246,12 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
     }
 
     /** Render one textured sheet using the reusable mesh and explicit paper-side shading.
-     * A spread sheet turns only its outer column; [back] is the spread its leaf lands on. */
-    private fun drawPage(key: String?, p: Float, y: Float, spreadColumns: Int = 1, back: String? = null) {
+     * A spread sheet turns only its outer column; [back] is the spread its leaf lands on.
+     * [leafOnly] draws that leaf alone, [key] and [back] being its two pages. */
+    private fun drawPage(key: String?, p: Float, y: Float, spreadColumns: Int = 1, back: String? = null, leafOnly: Boolean = false) {
         val texture = textures[key] ?: return
         val backTexture = back?.let { textures[it] }
-        val count = mesh.build(pixelsWide, pixelsHigh, p, y, rtl, spreadColumns)
+        val count = mesh.build(if (leafOnly) pixelsWide * 2 else pixelsWide, pixelsHigh, p, y, rtl, spreadColumns, leafOnly)
         if (count == 0) return
         buffer.position(0); buffer.put(mesh.vertices, 0, mesh.count); buffer.position(0)
         // A flat physical-pixel sheet must not blend adjacent text pixels.
@@ -312,6 +321,38 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
         drawPage(current, 0f, 0.5f)
     }
 
+    /**
+     * Draw a two-sided turn, as the browser's `renderSpread` does: the surface is a window
+     * on a spread twice as wide, and the viewport places the pages and the leaf on it.
+     */
+    private fun drawSpread(kind: PageSpread) {
+        val pose = kind.pose(forward, progress, grabY, pixelsWide, pixelsHigh)
+        val shift = (pixelsWide * (if (rtl) 1 - pose.camera else pose.camera)).roundToInt()
+        fun page(second: Boolean, key: String?) {
+            val left = (if (second == rtl) 0 else pixelsWide) - shift
+            if (textures.containsKey(key)) {
+                GL.glViewport(left, 0, pixelsWide, pixelsHigh)
+                drawPage(key, 0f, 0.5f)
+            } else {
+                val paper = paperColors[current] ?: android.graphics.Color.WHITE
+                GL.glEnable(GL.GL_SCISSOR_TEST)
+                GL.glScissor(left, 0, pixelsWide, pixelsHigh)
+                GL.glClearColor(android.graphics.Color.red(paper) / 255f, android.graphics.Color.green(paper) / 255f,
+                    android.graphics.Color.blue(paper) / 255f, 1f)
+                GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+                GL.glDisable(GL.GL_SCISSOR_TEST)
+            }
+        }
+        when (kind) {
+            PageSpread.PAN -> { page(!forward, current); page(forward, destination); return }
+            PageSpread.LEAF -> { page(false, facing.takeIf { !forward }); page(true, facing.takeIf { forward }) }
+            PageSpread.STOP -> { page(false, if (forward) current else destination); page(true, null) }
+        }
+        GL.glViewport(-shift, 0, pixelsWide * 2, pixelsHigh)
+        GL.glUniform2f(pageUniform, pixelsWide * 2f, pixelsHigh.toFloat())
+        drawPage(if (forward) current else destination, pose.leaf, pose.grabY, 2, if (forward) destination else current, true)
+    }
+
     private fun drawQuad(target: Int) {
         val position = GL.glGetAttribLocation(target, "aQuad")
         GL.glEnableVertexAttribArray(position)
@@ -347,7 +388,9 @@ internal class NativePaperView(context: Context) : TextureView(context), Texture
         val base = if (forward) destination else current
         val sheet = if (forward) current else destination
         val pose = if (forward) progress else 1f - progress
-        if (sliding) drawSlide()
+        val spread = spread
+        if (spread != null) drawSpread(spread)
+        else if (sliding) drawSlide()
         else {
             drawPage(base, 0f, 0.5f)
             if (flipMode && flipProgram != 0 && columns < 2) drawFlip(sheet)

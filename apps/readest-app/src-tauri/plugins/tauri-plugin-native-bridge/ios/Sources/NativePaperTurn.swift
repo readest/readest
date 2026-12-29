@@ -28,6 +28,11 @@ struct NativePaperArgs: Decodable {
   let flip: Bool?
   let slide: Bool?
   let origin: Double?
+  /// The two-sided Page Curl is on.
+  let twoSided: Bool?
+  /// A `PageSpread` of this turn, if it is one, and the page it uncovers.
+  let spread: String?
+  let facing: String?
 }
 
 private struct PaperError: LocalizedError {
@@ -172,6 +177,7 @@ final class NativePaperTurn {
   // The page leaves from under it, without a jump.
   private var sliding = false
   private var slideOrigin = 0.0
+  private var spread: PageSpread?
   private var pending: [Pending] = []
   private var captures: [Int: Pending] = [:]
   private var latestCapture: [String: Int] = [:]
@@ -307,6 +313,7 @@ final class NativePaperTurn {
       container.insertSubview(sheet, aboveSubview: webView)
     }
     view = sheet
+    sheet.capacity = args.twoSided == true ? 4 : 3
     sheet.place(webView.convert(rect, to: container))
     regionY = rect.minY
     width = rect.width
@@ -358,6 +365,7 @@ final class NativePaperTurn {
         grabY = 0.5
         flipping = false
         sliding = false
+        spread = nil
         view.setFlip(nil)
         try view.scene(current, current, true, false, 0, 0.5, 1)
         view.alpha = 1
@@ -385,7 +393,9 @@ final class NativePaperTurn {
         trackNativeTouch = finger && !released
         let bufferedRelease = released && distance > 0
         // A spread turns as a curl.
-        sliding = args.slide ?? false
+        spread = args.spread.flatMap(PageSpread.init)
+        // A pan follows the finger and settles like a slide.
+        sliding = args.slide ?? false || spread == .pan
         slideOrigin = args.origin ?? 0
         flipping = (args.flip ?? false) && !sliding && (args.columns ?? 1) < 2
         if flipping {
@@ -404,7 +414,8 @@ final class NativePaperTurn {
         }
         if flipping { pushFlip() } else { view.setFlip(nil) }
         try view.scene(
-          current, destination, forward, rtl, progress, grabY, columns, slide: sliding)
+          current, destination, forward, rtl, progress, grabY, columns, slide: sliding,
+          spread: spread, facing: args.facing)
         active = true
         dragging = !bufferedRelease
         view.alpha = 1
@@ -573,7 +584,8 @@ final class NativePaperTurn {
   }
 
   private func pose(_ distance: Double, _ y: Double) -> (progress: Float, grabY: Float) {
-    poses.following(Double(width), Double(height), distance, y, draggedRow, forward, columns)
+    spread?.following(poses, Double(width), Double(height), distance, y, draggedRow, forward)
+      ?? poses.following(Double(width), Double(height), distance, y, draggedRow, forward, columns)
   }
 
   /// Hand the sheet's current frame to the view, noting whether any of it is on the page.
@@ -604,6 +616,9 @@ final class NativePaperTurn {
     }
   }
 
+  /// How long a tapped two-sided leaf takes to turn and pan.
+  private static let leafMilliseconds = 450.0
+
   /// Settle the released sheet on the display link.
   private func animate(_ args: NativePaperArgs, _ p: Pending) {
     guard active else { return p.resolve(["cancelled": true]) }
@@ -615,11 +630,14 @@ final class NativePaperTurn {
     let span = abs(animationTarget - from)
     let velocity = abs(args.velocity ?? 0)
     let boost = PageSlide.boost((args.velocity ?? 0) * (animationTarget < from ? -1 : 1))
+    // A two-sided leaf crosses the view and then pans to the page it landed.
+    let crossing = spread == .leaf
+    let whole = crossing ? Self.leafMilliseconds : 240
+    let distance = Double(span) * Double(width) * (crossing ? 2 : 1)
     let duration =
       sliding
       ? PageSlide.duration(Double(span), boost)
-      : max(
-        100, min(240, velocity > 0.3 ? Double(span) * Double(width) / velocity : 240 * Double(span)))
+      : max(100, min(whole, velocity > 0.3 ? distance / velocity : whole * Double(span)))
     if span < 0.001 { return completeAnimation() }
     // A dragged sheet leaves at the finger's speed and gathers pace; a tapped one turns evenly.
     var start = 1.0
@@ -643,7 +661,10 @@ final class NativePaperTurn {
       // A following gesture accelerates the tail, keeping the 100 ms minimum.
       let settle = self.completeRequested && !self.sliding ? min(duration, 100) : duration
       let t = min(elapsed / settle, 1)
-      let eased = self.sliding ? PageSlide.ease(t, boost) : t * (start + (1 - start) * t)
+      let eased =
+        self.sliding
+        ? PageSlide.ease(t, boost)
+        : crossing ? PageSpread.ease(t, start) : t * (start + (1 - start) * t)
       self.progress = from + (self.animationTarget - from) * Float(eased)
       if t < 1 { self.draw() } else { self.completeAnimation() }
     }
@@ -763,6 +784,10 @@ final class NativePaperView: UIView {
   private var progress: Float = 0
   private var grabY: Float = 0.5
   private var sliding = false
+  private var spread: PageSpread?
+  private var facing: String?
+  /// How many pages to keep. The two-sided curl shows three at once.
+  var capacity = 3
   /// The latest `PageFlipModel.frame`, or nil to curl this scene.
   private var flipFrame: [Float]?
 
@@ -848,7 +873,7 @@ final class NativePaperView: UIView {
     depth = gpu.device.makeTexture(descriptor: descriptor)
   }
 
-  /// Upload a snapshot and retain at most three pages, keeping the active scene.
+  /// Upload a snapshot and retain at most `capacity` pages, keeping the active scene.
   /// WebKit snapshots can use pixel formats MTKTextureLoader cannot decode, so
   /// the page is redrawn as 8-bit BGRA first; bitmap row 0 is the page's top.
   func upload(_ key: String, _ image: CGImage) throws {
@@ -872,8 +897,8 @@ final class NativePaperView: UIView {
     textures[key] = texture
     keys.removeAll { $0 == key }
     keys.append(key)
-    while keys.count > 3,
-      let oldest = keys.first(where: { $0 != current && $0 != destination })
+    while keys.count > capacity,
+      let oldest = keys.first(where: { $0 != current && $0 != destination && $0 != facing })
     {
       keys.removeAll { $0 == oldest }
       textures.removeValue(forKey: oldest)
@@ -881,10 +906,10 @@ final class NativePaperView: UIView {
   }
 
   /// Select the resident source and destination pages and draw the initial pose, as a
-  /// `slide` or else on paper.
+  /// `slide` or else on paper. A two-sided turn, `spread`, uncovers `facing`, or blank paper.
   func scene(
     _ from: String, _ to: String, _ forwards: Bool, _ mirrored: Bool, _ p: Float, _ y: Float,
-    _ spreadColumns: Int, slide: Bool = false
+    _ spreadColumns: Int, slide: Bool = false, spread: PageSpread? = nil, facing: String? = nil
   ) throws {
     guard textures[from] != nil, textures[to] != nil else {
       throw PaperError("Native page textures are not ready")
@@ -900,6 +925,8 @@ final class NativePaperView: UIView {
     rtl = mirrored
     columns = spreadColumns
     sliding = slide
+    self.spread = spread
+    self.facing = facing
     try draw(p, y)
   }
 
@@ -917,13 +944,15 @@ final class NativePaperView: UIView {
 
   /// Evict obsolete pages, optionally preserving both pages of the active scene.
   func clear(preserveScene: Bool) {
-    for key in keys where !preserveScene || (key != current && key != destination) {
+    for key in keys
+    where !preserveScene || (key != current && key != destination && key != facing) {
       textures.removeValue(forKey: key)
     }
     keys.removeAll { textures[$0] == nil }
     guard !preserveScene else { return }
     current = nil
     destination = nil
+    facing = nil
     try? render()
   }
 
@@ -958,7 +987,9 @@ final class NativePaperView: UIView {
     let base = forward ? destination : current
     let sheet = forward ? current : destination
     let pose = forward ? progress : 1 - progress
-    if sliding {
+    if let spread {
+      try drawSpread(encoder, spread)
+    } else if sliding {
       try drawSlide(encoder)
     } else {
       try drawPage(encoder, base, 0, 0.5)
@@ -978,14 +1009,17 @@ final class NativePaperView: UIView {
   }
 
   /// Render one textured sheet. A spread sheet turns only its outer column;
-  /// `back` is the spread its leaf lands on.
+  /// `back` is the spread its leaf lands on. `leafOnly` draws that leaf alone, `key` and
+  /// `back` being its two pages. `blank` draws only the page's paper.
   private func drawPage(
     _ encoder: MTLRenderCommandEncoder, _ key: String?, _ p: Float, _ y: Float,
-    _ spreadColumns: Int = 1, back: String? = nil
+    _ spreadColumns: Int = 1, back: String? = nil, leafOnly: Bool = false, blank: Bool = false
   ) throws {
     guard let key, let texture = textures[key] else { return }
     let backTexture = back.flatMap { textures[$0] }
-    guard mesh.build(pixelsWide, pixelsHigh, p, y, rtl, spreadColumns) > 0 else { return }
+    let wide = leafOnly ? pixelsWide * 2 : pixelsWide
+    guard mesh.build(wide, pixelsHigh, p, y, rtl, spreadColumns, leafOnly: leafOnly, blank: blank) > 0
+    else { return }
     guard
       let vertices = mesh.vertices.withUnsafeBytes({
         gpu.device.makeBuffer(bytes: $0.baseAddress!, length: mesh.count * 4)
@@ -1024,6 +1058,43 @@ final class NativePaperView: UIView {
         originX: Double(left ? -shift : shift), originY: 0, width: Double(pixelsWide),
         height: Double(pixelsHigh), znear: 0, zfar: 1))
     try drawPage(encoder, current, 0, 0.5)
+  }
+
+  /// Draw a two-sided turn, as the browser's `renderSpread` does: the sheet is a window on a
+  /// spread twice as wide, and the viewport places the pages and the leaf on it.
+  private func drawSpread(_ encoder: MTLRenderCommandEncoder, _ kind: PageSpread) throws {
+    let pose = kind.pose(forward, progress, grabY, Double(pixelsWide), Double(pixelsHigh))
+    let shift = Int((Float(pixelsWide) * (rtl ? 1 - pose.camera : pose.camera)).rounded())
+    let view = { (left: Int, wide: Int) in
+      encoder.setViewport(
+        MTLViewport(
+          originX: Double(left), originY: 0, width: Double(wide), height: Double(self.pixelsHigh),
+          znear: 0, zfar: 1))
+    }
+    let page = { (second: Bool, key: String?) in
+      view((second == self.rtl ? 0 : self.pixelsWide) - shift, self.pixelsWide)
+      let shown = key.flatMap { self.textures[$0] == nil ? nil : $0 }
+      try self.drawPage(encoder, shown ?? self.current, 0, 0.5, blank: shown == nil)
+    }
+    switch kind {
+    case .pan:
+      try page(!forward, current)
+      try page(forward, destination)
+      return
+    case .leaf:
+      try page(false, forward ? nil : facing)
+      try page(true, forward ? facing : nil)
+    case .stop:
+      try page(false, forward ? current : destination)
+      try page(true, nil)
+    }
+    view(-shift, pixelsWide * 2)
+    var spread = SIMD2<Float>(Float(pixelsWide * 2), Float(pixelsHigh))
+    encoder.setVertexBytes(&spread, length: MemoryLayout<SIMD2<Float>>.size, index: 1)
+    encoder.setFragmentBytes(&spread, length: MemoryLayout<SIMD2<Float>>.size, index: 1)
+    try drawPage(
+      encoder, forward ? current : destination, pose.leaf, pose.grabY, 2,
+      back: forward ? destination : current, leafOnly: true)
   }
 
   /// Draw the flipped sheet's cast shadow, then the sheet, over the flat page beneath.

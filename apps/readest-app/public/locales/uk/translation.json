@@ -1852,6 +1852,8 @@
   "Slide": "Ковзання",
   "Page Curl": "Загин сторінки",
   "Animation Style": "Стиль анімації",
+  "Two-Sided Page Curl": "Двосторонній загин сторінки",
+  "One page at a time, as in an open book": "По одній сторінці, як у розгорнутій книзі",
   "Appearance": "Зовнішній вигляд",
   "Sets the text size of dictionary results, independent of the reading view.": "Визначає розмір тексту результатів словника незалежно від області читання.",
   "Authentication failed. Reconnect in Settings.": "Помилка автентифікації. Повторно під'єднайтеся в налаштуваннях.",

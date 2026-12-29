@@ -1744,6 +1744,8 @@
   "Slide": "Trượt",
   "Page Curl": "Lật giấy",
   "Animation Style": "Kiểu hiệu ứng động",
+  "Two-Sided Page Curl": "Lật giấy hai mặt",
+  "One page at a time, as in an open book": "Mỗi lần một trang, như trong một cuốn sách đang mở",
   "Appearance": "Giao diện",
   "Sets the text size of dictionary results, independent of the reading view.": "Đặt cỡ chữ của kết quả từ điển, không phụ thuộc vào chế độ xem đọc.",
   "Authentication failed. Reconnect in Settings.": "Xác thực thất bại. Kết nối lại trong Cài đặt.",

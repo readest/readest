@@ -1780,6 +1780,8 @@
   "Slide": "Glid",
   "Page Curl": "Bläddring",
   "Animation Style": "Animationsstil",
+  "Two-Sided Page Curl": "Dubbelsidig bläddring",
+  "One page at a time, as in an open book": "En sida i taget, som i en uppslagen bok",
   "Appearance": "Utseende",
   "Sets the text size of dictionary results, independent of the reading view.": "Ställer in textstorleken för ordboksresultat, oberoende av läsvyn.",
   "Authentication failed. Reconnect in Settings.": "Autentiseringen misslyckades. Anslut igen i Inställningar.",

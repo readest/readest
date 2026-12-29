@@ -42,6 +42,8 @@ class NativePaperArgs {
     var columns = 1
     var flip = false
     var slide = false; var origin = 0f
+    /** The two-sided Page Curl is on; a [PageSpread] of this turn, if it is one, and the page it uncovers. */
+    var twoSided = false; var spread = ""; var facing = ""
     var allowActive = false
     var keepCover = false
 }
@@ -108,6 +110,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
     // Slide: how far the finger had gone, in page widths, when it took the page.
     // The page leaves from under it, without a jump.
     private var sliding = false
+    private var spread: PageSpread? = null
     private var slideOrigin = 0f
     private val pending = LinkedHashSet<Pending>()
     private val captures = ConcurrentHashMap<Int, Pending>()
@@ -171,9 +174,9 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
 
     /** Create or resize the native cover, refusing a competing owner during an active turn. */
     private fun ensureRegion(args: NativePaperArgs, keep: Pending): Boolean {
-        // A column count change follows a relayout, which invalidated every page,
+        // A column count or two-sided change invalidated every page,
         // so the new surface type starts from an empty bank.
-        if (owner != args.owner || view?.let { it.usesRuntimeShader != wantsRuntime(args.columns) } == true) {
+        if (owner != args.owner || view?.let { it.usesRuntimeShader != wantsRuntime(args) } == true) {
             // A competing idle capture must not tear down the active reader.
             if (active) return false
             pending.toList().filter { it !== keep }.forEach { it.resolve(JSObject().put("ready", false).put("cancelled", true)) }
@@ -190,7 +193,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         val left = screen[0] + x
         val top = screen[1] + y
         if (view == null) {
-            val canvas = createSurface(args.columns).apply {
+            val canvas = createSurface(args).apply {
                 host.alpha = 0.004f
                 onFailure = { failAll("Native paper GL: ${it.message}") }
             }
@@ -206,17 +209,19 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                 showAtLocation(webView, Gravity.TOP or Gravity.LEFT, left, top)
             }
         } else popup?.update(left, top, w, h)
+        (view as? NativePaperView)?.capacity = if (args.twoSided) 4 else 3
         width = w; height = h; regionY = y
         return true
     }
 
     /** API 33+ draws single-column turns with RuntimeShader in the popup's own
-     * frames; spreads and older devices draw with GL on a TextureView. */
+     * frames; spreads, two-sided curls and older devices draw with GL on a TextureView. */
     @ChecksSdkIntAtLeast(api = 33)
-    private fun wantsRuntime(columns: Int) = columns < 2 && Build.VERSION.SDK_INT >= 33 && !runtimeUnavailable
+    private fun wantsRuntime(args: NativePaperArgs) =
+        args.columns < 2 && !args.twoSided && Build.VERSION.SDK_INT >= 33 && !runtimeUnavailable
 
-    private fun createSurface(columns: Int): PaperSurface {
-        if (wantsRuntime(columns)) {
+    private fun createSurface(args: NativePaperArgs): PaperSurface {
+        if (wantsRuntime(args)) {
             val runtime = NativePaperRuntimeView(activity)
             if (runtime.isUsable) return runtime
             runtime.dispose(); runtimeUnavailable = true
@@ -266,7 +271,8 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     turnId = args.turnId
                     dragging = false
                     current = args.key; destination = current; forward = true; progress = 0f; grabY = 0.5f
-                    flipping = false; sliding = false; view?.setFlip(null)
+                    flipping = false; sliding = false; spread = null
+                    view?.setFlip(null); view?.setSpread(null, null)
                     view!!.scene(current, current, true, false, 0f, 0.5f, 1) { error ->
                         if (!p.live) return@scene
                         if (error != null) failAll(error.message ?: "Native cover failed")
@@ -290,8 +296,10 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     trackNativeTouch = finger && !args.released
                     bufferedRelease = args.released && args.progress > 0f
                     // A spread turns as a curl.
+                    spread = PageSpread.of(args.spread)
                     flipping = args.flip && !args.slide && args.columns < 2 && view?.supportsFlip == true
-                    sliding = args.slide
+                    // A pan follows the finger and settles like a slide.
+                    sliding = args.slide || spread == PageSpread.PAN
                     slideOrigin = args.origin
                     if (flipping) { if (args.released) flip.reset() else flip.beginDrag(!forward, seconds()) }
                     // A tap starts from the flat sheet.
@@ -299,6 +307,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                     else if (trackNativeTouch) updateFinger()
                     else drag(if (bufferedRelease) args.progress.coerceAtMost(0.5f) else args.progress, args.grabY, args.row)
                     if (flipping) pushFlip() else view?.setFlip(null)
+                    view?.setSpread(spread, args.facing)
                     view!!.scene(current, destination, forward, rtl, progress, grabY, args.columns, sliding) { error ->
                         if (!p.live) return@scene
                         if (error != null) failAll(error.message ?: "Native pages not ready")
@@ -467,7 +476,8 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         else poseAt(distance, y).let { progress = it.first; grabY = it.second }
     }
     private fun poseAt(distance: Float, y: Float) =
-        poses.following(width, height, distance, y, draggedRow, forward, columns)
+        spread?.following(poses, width, height, distance, y, draggedRow, forward)
+            ?: poses.following(width, height, distance, y, draggedRow, forward, columns)
     private fun seconds() = System.nanoTime() / 1e9
     /** Hand the sheet's current frame to the view, noting whether any of it is on the page. */
     private fun pushFlip() {
@@ -496,8 +506,11 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
         val from = progress
         val span = abs(animationTarget - from)
         val boost = PageSlide.boost(args.velocity * sign(animationTarget - from))
-        val duration = if (sliding) PageSlide.duration(span, boost) else maxOf(100f, minOf(240f, if (abs(args.velocity) > 0.3f)
-            span * width / (abs(args.velocity) * webView.resources.displayMetrics.density) else 240f * span))
+        // A two-sided leaf crosses the view and then pans to the page it landed.
+        val crossing = spread == PageSpread.LEAF
+        val whole = if (crossing) LEAF_MS else 240f
+        val duration = if (sliding) PageSlide.duration(span, boost) else maxOf(100f, minOf(whole, if (abs(args.velocity) > 0.3f)
+            span * width * (if (crossing) 2 else 1) / (abs(args.velocity) * webView.resources.displayMetrics.density) else whole * span))
         if (span < 0.001f) { completeAnimation(); return }
         // A dragged sheet leaves at the finger's speed and gathers pace; a tapped one turns evenly.
         val start = if (sliding || dragged == 0f) 1f else {
@@ -524,7 +537,11 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
                 // minimum even when completion arrived before animate.
                 val settleDuration = if (completeRequested && !sliding) minOf(duration, 100f) else duration
                 val t = (elapsed / settleDuration).coerceAtMost(1f)
-                progress = from + (animationTarget - from) * if (sliding) PageSlide.ease(t, boost) else t * (start + (1 - start) * t)
+                progress = from + (animationTarget - from) * when {
+                    sliding -> PageSlide.ease(t, boost)
+                    crossing -> PageSpread.ease(t, start)
+                    else -> t * (start + (1 - start) * t)
+                }
                 if (t >= 1f) completeAnimation()
                 else { view?.draw(progress, grabY); choreographer.postFrameCallback(this) }
             }
@@ -601,5 +618,7 @@ internal class NativePaperTurn(private val activity: Activity, private val webVi
     private companion object {
         /** One 60 Hz frame, over which a released sheet's first speed is measured. */
         const val FRAME_MS = 1000f / 60
+        /** How long a tapped two-sided leaf takes to turn and pan. */
+        const val LEAF_MS = 450f
     }
 }

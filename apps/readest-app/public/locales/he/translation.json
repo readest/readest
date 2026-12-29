@@ -1816,6 +1816,8 @@
   "Slide": "החלקה",
   "Page Curl": "קיפול דף",
   "Animation Style": "סגנון אנימציה",
+  "Two-Sided Page Curl": "קיפול דף דו־צדדי",
+  "One page at a time, as in an open book": "עמוד אחד בכל פעם, כמו בספר פתוח",
   "Appearance": "מראה",
   "Sets the text size of dictionary results, independent of the reading view.": "קובע את גודל הטקסט של תוצאות המילון, ללא תלות בתצוגת הקריאה.",
   "Authentication failed. Reconnect in Settings.": "האימות נכשל. התחבר מחדש בהגדרות.",

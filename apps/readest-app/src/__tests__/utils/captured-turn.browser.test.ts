@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import {
   CapturedPageTurn,
   CapturedTurnHost,
@@ -2313,4 +2313,167 @@ describe('CapturedPageTurn two-column curl (browser)', () => {
   });
 
   const waitForTurnIdle = () => new Promise<void>((resolve) => setTimeout(resolve, 150));
+});
+
+// The two-sided curl in one-page mode (readest#10040): the page the leaf turns
+// to and the one facing it are captured behind a native cover before it moves,
+// and the live view turns once the leaf has landed.
+describe('CapturedPageTurn two-sided curl (browser)', () => {
+  let host: HTMLDivElement;
+  let controller: CapturedPageTurn | null;
+  let log: string[];
+  let setSpread: MockInstance<PageCurlRenderer['setSpread']>;
+  const RECT = { x: 10, y: 20, width: W, height: H };
+
+  const makeController = (
+    spread: ReturnType<NonNullable<CapturedTurnHost['getSpreadTurn']>>,
+    overrides: Partial<CapturedTurnHost> = {},
+    duration = 40,
+  ) => {
+    let shown = 'current';
+    controller = new CapturedPageTurn(
+      {
+        getHostElement: () => host,
+        getContentRect: () => new DOMRect(10, 20, W, H),
+        capture: async (rect) => {
+          expect(rect).toEqual(RECT);
+          const hidden = host.querySelector<HTMLElement>('div[aria-hidden="true"]');
+          log.push(`capture ${shown}${hidden?.style.visibility === 'hidden' ? ' exposed' : ''}`);
+          return makePngBuffer();
+        },
+        navigate: async (forward) => {
+          log.push(`navigate ${forward ? 'on' : 'back'}`);
+        },
+        coverRegion: async () => {
+          log.push('cover');
+          return async () => {
+            log.push('uncover');
+          };
+        },
+        getSpreadTurn: () => spread,
+        previewPage: async (forward, capture, pages) => {
+          shown = `${forward ? '+' : '-'}${pages}`;
+          try {
+            return await capture();
+          } finally {
+            shown = 'current';
+          }
+        },
+        ...overrides,
+      },
+      { duration },
+    );
+    return controller;
+  };
+
+  beforeEach(() => {
+    log = [];
+    controller = null;
+    setSpread = vi.spyOn(PageCurlRenderer.prototype, 'setSpread');
+    host = document.createElement('div');
+    Object.assign(host.style, { position: 'absolute', width: '400px', height: '300px' });
+    document.body.appendChild(host);
+  });
+
+  afterEach(() => {
+    controller?.dispose();
+    setSpread.mockRestore();
+    host.remove();
+  });
+
+  it.each([
+    [true, '+', 'on'],
+    [false, '-', 'back'],
+  ])('captures both pages under a cover and turns the view last (forward: %s)', async (forward, sign, to) => {
+    await makeController({ kind: 'leaf', facing: 'x' }).turn(forward, false, 'curl');
+    expect(log).toEqual([
+      'capture current',
+      'cover',
+      `capture ${sign}1 exposed`,
+      `capture ${sign}2 exposed`,
+      'uncover',
+      `navigate ${to}`,
+    ]);
+    expect(setSpread).toHaveBeenCalledExactlyOnceWith(
+      'leaf',
+      forward,
+      expect.any(ImageBitmap),
+      expect.any(ImageBitmap),
+    );
+    expect(host.querySelector('canvas')).toBeNull();
+  });
+
+  it('pans within a spread, from a surface prepared for the way the reader goes', async () => {
+    const attach = vi.spyOn(PagePushRenderer.prototype, 'attach');
+    try {
+      const turn = makeController({ kind: 'pan', facing: null });
+      expect(await turn.prepareCapture('curl')).toBe(true);
+      expect(await turn.turn(true, false, 'curl')).toBe(true);
+      expect(attach).toHaveBeenCalledOnce();
+      expect(log).toEqual(['capture current', 'navigate on']);
+      expect(setSpread).not.toHaveBeenCalled();
+    } finally {
+      attach.mockRestore();
+    }
+  });
+
+  it('captures one page where the other side is blank', async () => {
+    await makeController({ kind: 'stop', facing: null }).turn(true, false, 'curl');
+    expect(log).toEqual([
+      'capture current',
+      'cover',
+      'capture +1 exposed',
+      'uncover',
+      'navigate on',
+    ]);
+    expect(setSpread.mock.calls[0]![3]).toBeNull();
+  });
+
+  it('leaves the view alone when a drag is let go', async () => {
+    const turn = makeController({ kind: 'leaf', facing: 'x' });
+    expect(await turn.beginDrag(true, false, 'curl')).toBe(true);
+    turn.moveDrag(0.3, 0.5);
+    await turn.endDrag(false);
+    expect(log.filter((entry) => entry.startsWith('navigate'))).toEqual([]);
+    expect(host.querySelector('canvas')).toBeNull();
+  });
+
+  it('does not move the leaf before its pages are there', async () => {
+    const render = vi.spyOn(PageCurlRenderer.prototype, 'render');
+    try {
+      const turn = makeController({ kind: 'leaf', facing: 'x' });
+      const beginning = turn.beginDrag(true, false, 'curl');
+      setSpread.mockImplementationOnce(() => {
+        expect(render.mock.calls.every(([progress]) => progress === 0)).toBe(true);
+      });
+      turn.moveDrag(0.3, 0.5);
+      await vi.waitFor(() => expect(log).toContain('capture +1 exposed'));
+      turn.moveDrag(0.4, 0.5);
+      await beginning;
+      expect(setSpread).toHaveBeenCalledOnce();
+      expect(render.mock.calls.at(-1)![0]).toBeGreaterThan(0);
+    } finally {
+      render.mockRestore();
+    }
+  });
+
+  it('curls one-sided when the next page cannot be previewed', async () => {
+    const turn = makeController({ kind: 'leaf', facing: 'x' }, { previewPage: async () => null });
+    expect(await turn.turn(true, false, 'curl')).toBe(true);
+    expect(setSpread).not.toHaveBeenCalled();
+    expect(log).toEqual(['capture current', 'cover', 'uncover', 'navigate on']);
+  });
+
+  it('curls one-sided where the host cannot tell the page or cover it', async () => {
+    expect(await makeController(null).turn(true, false, 'curl')).toBe(true);
+    expect(
+      await makeController({ kind: 'leaf', facing: 'x' }, { coverRegion: undefined }).turn(
+        true,
+        false,
+        'curl',
+      ),
+    ).toBe(true);
+    expect(setSpread).not.toHaveBeenCalled();
+    expect(log).toEqual(['capture current', 'navigate on', 'capture current', 'navigate on']);
+  });
 });

@@ -1759,6 +1759,8 @@
   "Slide": "覆盖",
   "Page Curl": "仿真",
   "Animation Style": "动画样式",
+  "Two-Sided Page Curl": "双面仿真翻页",
+  "One page at a time, as in an open book": "每次显示一页，如同翻开的书",
   "Appearance": "外观",
   "Sets the text size of dictionary results, independent of the reading view.": "设置词典结果的文字大小，与阅读界面相互独立。",
   "Authentication failed. Reconnect in Settings.": "认证失败。请在设置中重新连接。",

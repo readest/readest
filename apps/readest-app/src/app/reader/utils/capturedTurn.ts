@@ -1,6 +1,7 @@
 import { CurlGrab, PageCurlRenderer } from '@/utils/pageCurl';
 import { PagePushRenderer } from '@/utils/pagePush';
 import { PageSlideRenderer, type PageSlideSettleOptions } from '@/utils/pageSlide';
+import type { SpreadTurn } from '@/utils/pageSpread';
 import { measurePageTurn, type PageTurnMeasurement } from './pageTurnDiagnostics';
 
 /**
@@ -87,6 +88,19 @@ export interface CapturedTurnHost {
    * leaf, and lands it on the inner column (readest#6106).
    */
   getColumnCount?: () => number;
+  /** Page Curl turns single pages as the two sides of a leaf (see pageSpread.ts). */
+  isTwoSided?: () => boolean;
+  /**
+   * The two-sided turn to the next or previous page, or null for the one-sided
+   * curl (see pageSpread.ts). It needs `coverRegion` and `previewPage`.
+   */
+  getSpreadTurn?: (forward: boolean) => SpreadTurn | null;
+  /** Show the page `pages` turns away while `capture` runs; null if it cannot be shown. */
+  previewPage?: <T>(
+    forward: boolean,
+    capture: () => Promise<T>,
+    pages: number,
+  ) => Promise<T | null>;
   /** Page Flip is the chosen style: a single page lifts over the spine instead of curling. */
   isPageFlip?: () => boolean;
   /**
@@ -125,6 +139,7 @@ interface TurnRenderer {
   advance?(seconds: number, rtl: boolean): boolean;
   /** The incoming inner column shown on the back of a two-column leaf. */
   setIncoming?(source: TexImageSource | null): void;
+  setSpread?: PageCurlRenderer['setSpread'];
   setReturning?(source: TexImageSource): void;
   prepareAdjacent?(previous: TexImageSource | null, next: TexImageSource | null): void;
   selectAdjacent?(forward: boolean): boolean;
@@ -196,7 +211,10 @@ interface ActiveTurn {
   forward: boolean;
   /** Renderer-space mirror flag (spine side of the turn), not book direction. */
   rendererRtl: boolean;
-  waitingForReturning: boolean;
+  /** The renderer still lacks a page this turn shows, so the sheet lies flat. */
+  waitingForPages: boolean;
+  /** Turns a leaf with a page on each side, and then pans to the one it landed. */
+  twoSided: boolean;
   /** Resident sheets can animate without changing the live EPUB until commit. */
   deferredNavigation: boolean;
   /** Page columns in the captured bitmap (2 = one leaf hinged at the spine). */
@@ -236,6 +254,8 @@ const RELEASE_SETTLE_CONFIG = {
   { minSpeed: number; maxSpeed: number; maxPlaybackRate: number }
 >;
 const MIN_BOOSTED_SETTLE_MS = 90;
+// A two-sided leaf crosses the view and then pans to the page it landed.
+const TWO_SIDED_STRETCH = 1.4;
 // easeOutCubic starts with a normalized slope of 3. Limit its blend so a
 // maximum flick starts near the settle's average speed instead of shooting
 // forward at three times that already-boosted rate.
@@ -307,6 +327,7 @@ export class CapturedPageTurn {
   #captureEpoch = 0;
   /** Invalidates only speculative/touch warm-up work, never an active cold turn. */
   #preparedEpoch = 0;
+  #lastForward = true;
 
   constructor(host: CapturedTurnHost, options: { duration?: number } = {}) {
     this.#host = host;
@@ -364,6 +385,8 @@ export class CapturedPageTurn {
         preparedSurfaceOwner.#closePreparedSurface();
       }
     }
+    // The reader most likely goes on the way they went last.
+    style = this.#drawnStyle(style, this.#lastForward);
     try {
       const surface = await this.#ensurePreparedSurface(
         target.hostElement,
@@ -592,7 +615,7 @@ export class CapturedPageTurn {
     // WebView can deliver several forwarded touch samples between paints.
     // Buffer the latest pose and submit one mesh per display frame instead
     // of making the GPU draw every intermediate, already obsolete position.
-    if (active.waitingForReturning || active.dragRaf) return;
+    if (active.waitingForPages || active.dragRaf) return;
     active.dragRaf = requestAnimationFrame(() => {
       active.dragRaf = 0;
       if (this.#active === active) this.#applyDragSession(active, session);
@@ -730,6 +753,8 @@ export class CapturedPageTurn {
     dragSession: DragSession | null = null,
   ): Promise<ActiveTurn | null> {
     if (this.#disposed) return null;
+    this.#lastForward = forward;
+    style = this.#drawnStyle(style, forward);
     let target = this.#readCaptureTarget();
     if (!target) {
       this.releasePreparedCapture();
@@ -875,7 +900,8 @@ export class CapturedPageTurn {
       // Book direction fixes the spine of a returning sheet: it reverses the
       // deformation, rather than mirroring the book.
       rendererRtl: forward || returns ? rtl : !rtl,
-      waitingForReturning: returns,
+      waitingForPages: returns,
+      twoSided: false,
       deferredNavigation: false,
       columns: style === 'curl' && (this.#host.getColumnCount?.() ?? 1) >= 2 ? 2 : 1,
       incoming: null,
@@ -896,7 +922,7 @@ export class CapturedPageTurn {
       renderer.setColumns?.(active.columns);
       renderer.setFlip?.(this.#pageFlip(style));
       const adjacentReady = style === 'curl' && renderer.selectAdjacent?.(forward) === true;
-      if (adjacentReady) active.waitingForReturning = false;
+      if (adjacentReady) active.waitingForPages = false;
       active.deferredNavigation = adjacentReady;
       if (style === 'curl')
         active.measurement = measurePageTurn(
@@ -939,9 +965,12 @@ export class CapturedPageTurn {
         if (dragSession) this.#applyDragSession(active, dragSession);
         return active;
       }
+      const spread = style === 'curl' ? this.#host.getSpreadTurn?.(forward) : null;
+      if (spread && (await this.#captureSpread(active, captureRect, spread))) return active;
+      if (this.#disposed || this.#active !== active) return null;
       await this.#host.navigate(forward);
       if (this.#disposed || this.#active !== active) return null;
-      if (active.waitingForReturning) {
+      if (active.waitingForPages) {
         try {
           await this.#captureReturning(active, captureRect);
         } catch (error) {
@@ -970,6 +999,12 @@ export class CapturedPageTurn {
     }
   }
 
+  /** The style that draws a turn: the two-sided curl pans across a spread, which is a push. */
+  #drawnStyle(style: CapturedTurnStyle, forward: boolean) {
+    const pans = style === 'curl' && this.#host.getSpreadTurn?.(forward)?.kind === 'pan';
+    return pans ? 'push' : style;
+  }
+
   /** Whether this turn should flip its page rather than curl it. */
   #pageFlip(style: CapturedTurnStyle) {
     return style === 'curl' && this.#host.isPageFlip?.() === true;
@@ -986,47 +1021,110 @@ export class CapturedPageTurn {
     active.renderer.render(progress, this.#grab(active), active.rendererRtl);
   }
 
-  /** Capture the previous sheet under the cover for backward navigation. */
-  async #captureReturning(active: ActiveTurn, rect: CaptureRect) {
+  /**
+   * Run `shoot`, which captures the live view, behind a native cover and with
+   * the overlay out of the way. `paint` waits until the overlay has gone or is
+   * back on screen.
+   */
+  async #underCover<T>(
+    active: ActiveTurn,
+    rect: CaptureRect,
+    shoot: () => Promise<T>,
+    paint = waitForPaint,
+  ) {
     const uncover = await this.#host.coverRegion!(rect);
-    let image: ArrayBuffer | ImageBitmap | null = null;
-    const check = () => {
-      if (this.#active !== active || this.#host.isCaptureAllowed?.() === false) {
-        throw new Error('Previous page capture was invalidated');
-      }
-    };
     try {
-      check();
+      this.#checkPages(active);
       active.overlay.style.visibility = 'hidden';
-      await waitForPaint();
+      await paint();
       const restorePixels = await this.#host.preparePixelCapture?.();
       try {
-        check();
-        image = await this.#host.capture(rect);
+        this.#checkPages(active);
+        return await shoot();
       } finally {
         await restorePixels?.();
       }
-      check();
-      const bitmap = await decodeCapture(image);
-      image = null;
-      try {
-        check();
-        active.renderer.setReturning?.(bitmap);
-        active.waitingForReturning = false;
-        // Only now does the renderer know the sheet comes back.
-        if (active.dragSession) this.#follow(active, active.dragSession);
-        this.#draw(active);
-      } finally {
-        bitmap.close();
-      }
     } finally {
-      discardCapture(image);
       active.overlay.style.visibility = '';
-      await waitForPaint();
+      await paint();
       await uncover();
     }
-    if (this.#active === active && active.waitingForReturning) {
-      throw new Error('Previous page capture was invalidated');
+  }
+
+  /** Throw if a page being captured for this turn may no longer be shown. */
+  #checkPages(active: ActiveTurn) {
+    if (this.#active !== active || this.#host.isCaptureAllowed?.() === false) {
+      throw new Error('Page capture was invalidated');
+    }
+  }
+
+  /** Pose and draw the sheet now that its renderer has every page. */
+  #showPages(active: ActiveTurn) {
+    active.waitingForPages = false;
+    // Only now does the renderer know how the sheet moves.
+    if (active.dragSession) this.#follow(active, active.dragSession);
+    this.#draw(active);
+  }
+
+  /** Capture the previous sheet under the cover for backward navigation. */
+  async #captureReturning(active: ActiveTurn, rect: CaptureRect) {
+    const bitmap = await decodeCapture(
+      await this.#underCover(active, rect, () => this.#host.capture(rect)),
+    );
+    try {
+      this.#checkPages(active);
+      active.renderer.setReturning?.(bitmap);
+      this.#showPages(active);
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  /**
+   * Capture the page a two-sided turn goes to and the one facing it. The live
+   * view stays where it is until the leaf has landed. Resolves false when
+   * the page cannot be previewed, which leaves the turn to the one-sided curl.
+   */
+  async #captureSpread(active: ActiveTurn, rect: CaptureRect, { kind, facing }: SpreadTurn) {
+    const { coverRegion, previewPage } = this.#host;
+    if (kind === 'pan' || !coverRegion || !previewPage || !active.renderer.setSpread) return false;
+    const { waitingForPages, forward } = active;
+    active.waitingForPages = true;
+    const bitmaps: Promise<ImageBitmap>[] = [];
+    const shoot = async (pages: number) => {
+      const image = await previewPage(forward, () => this.#host.capture(rect), pages);
+      if (image) bitmaps.push(decodeCapture(image));
+      return !!image;
+    };
+    try {
+      // A preview waits until its page has painted, and then the one in view,
+      // which the overlay shows too: the overlay needs no paints of its own.
+      const noPaint = async () => {};
+      await this.#underCover(
+        active,
+        rect,
+        async () => {
+          if ((await shoot(1)) && facing) await shoot(2);
+        },
+        noPaint,
+      );
+      const [destination, faced = null] = await Promise.all(bitmaps);
+      if (!destination) {
+        active.waitingForPages = waitingForPages;
+        return false;
+      }
+      this.#checkPages(active);
+      active.renderer.setSpread(kind, forward, destination, faced);
+      active.twoSided = kind === 'leaf';
+      active.deferredNavigation = true;
+      this.#showPages(active);
+      return true;
+    } finally {
+      for (const bitmap of bitmaps)
+        void bitmap.then(
+          (image) => image.close(),
+          () => {},
+        );
     }
   }
 
@@ -1098,7 +1196,7 @@ export class CapturedPageTurn {
     cancelAnimationFrame(active.dragRaf);
     active.dragRaf = 0;
     this.#follow(active, session);
-    if (!active.waitingForReturning) {
+    if (!active.waitingForPages) {
       this.#draw(active);
     }
   }
@@ -1498,7 +1596,8 @@ export class CapturedPageTurn {
         ? Math.max(0, Math.min(1, (Math.abs(releaseVelocity) - minSpeed) / speedRange))
         : 0;
       const playbackRate = 1 + (maxPlaybackRate - 1) * releaseBoost;
-      const baseDuration = Math.max(1, this.#duration * Math.abs(span));
+      const whole = this.#duration * (active.twoSided ? TWO_SIDED_STRETCH : 1);
+      const baseDuration = Math.max(1, whole * Math.abs(span));
       const duration =
         releaseBoost > 0
           ? Math.max(Math.min(MIN_BOOSTED_SETTLE_MS, baseDuration), baseDuration / playbackRate)

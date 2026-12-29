@@ -604,6 +604,7 @@ export const DEFAULT_VIEW_CONFIG: ViewConfig = {
 
   animated: false,
   pageTurnStyle: 'push',
+  twoSidedPageCurl: false,
   isEink: false,
   isColorEink: false,
   einkAutoRefreshInterval: 0,

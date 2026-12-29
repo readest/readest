@@ -1816,6 +1816,8 @@
   "Slide": "Glisare",
   "Page Curl": "Răsfoire de pagină",
   "Animation Style": "Stil de animație",
+  "Two-Sided Page Curl": "Răsfoire de pagină față-verso",
+  "One page at a time, as in an open book": "Câte o pagină, ca într-o carte deschisă",
   "Appearance": "Aspect",
   "Sets the text size of dictionary results, independent of the reading view.": "Setează dimensiunea textului rezultatelor din dicționar, independent de vizualizarea de lectură.",
   "Authentication failed. Reconnect in Settings.": "Autentificarea a eșuat. Reconectează-te în Setări.",

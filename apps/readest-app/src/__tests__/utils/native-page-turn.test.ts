@@ -7,6 +7,7 @@ import {
 } from '@/app/reader/utils/nativePageTurn';
 import type { CapturedTurnHost } from '@/app/reader/utils/capturedTurn';
 import type { Renderer } from '@/types/view';
+import { getSpreadTurn } from '@/utils/pageSpread';
 
 const fixture = (columns?: number, flip?: () => boolean) => {
   let page = 1;
@@ -167,6 +168,129 @@ describe('Android native page-turn pipeline', () => {
         f.controller.dispose();
       }
     }
+  });
+
+  describe('the two-sided curl', () => {
+    // A chapter of `pages` pages, which pair up from its first one.
+    const chapter = (start: number, pages: number) => {
+      const f = fixture(1);
+      let page = start;
+      const { renderer } = f;
+      renderer.getPageTurnKey = (delta = 0) => {
+        const at = page + delta;
+        return at < 0 ? null : at < pages ? `1:${at}` : `2:${at - pages}`;
+      };
+      const previews: number[] = [];
+      renderer.previewPage = async (forward, read, _signal, distance = 1) => {
+        const original = page;
+        page += forward ? distance : -distance;
+        previews.push(page - original);
+        try {
+          return { key: renderer.getPageTurnKey!()!, value: await read() };
+        } finally {
+          page = original;
+        }
+      };
+      f.navigate.mockImplementation(async (forward) => {
+        page += forward ? 1 : -1;
+      });
+      let twoSided = true;
+      const host = (f.controller as unknown as { host: CapturedTurnHost }).host;
+      host.isTwoSided = () => twoSided;
+      host.getSpreadTurn = (forward) => (twoSided ? getSpreadTurn(renderer, forward) : null);
+      const captured = () =>
+        f.call.mock.calls.filter(([args]) => args.op === 'capture').map(([args]) => args.key);
+      const started = () => f.call.mock.calls.filter(([args]) => args.op === 'start').at(-1)?.[0];
+      return { ...f, previews, captured, started, turnOff: () => (twoSided = false) };
+    };
+
+    it('names each turn and the page its leaf uncovers', async () => {
+      for (const [start, forward, expected] of [
+        [0, true, { spread: 'pan' }],
+        [1, false, { spread: 'pan' }],
+        [1, true, { spread: 'leaf', facing: '1:3' }],
+        [2, false, { spread: 'leaf', facing: '1:0' }],
+        // The chapter's last page faces blank paper.
+        [3, true, { spread: 'leaf' }],
+        [4, true, { spread: 'stop' }],
+        [5, false, { spread: 'stop' }],
+      ] as const) {
+        const f = chapter(start, 5);
+        try {
+          expect(await f.controller.turn(forward, false)).toBe(true);
+          const { spread, facing } = f.started()!;
+          expect({ spread, facing }, `from page ${start}`).toEqual(expected);
+          expect(f.navigate.mock.calls).toEqual([[forward]]);
+        } finally {
+          f.controller.dispose();
+        }
+      }
+    });
+
+    it('warms the facing page too, so that the leaf starts without a capture', async () => {
+      const f = chapter(1, 6);
+      try {
+        expect(await f.controller.prepareCapture('curl')).toBe(true);
+        expect(f.captured()).toEqual(['1:1', '1:2', '1:3', '1:0']);
+        expect(f.previews).toEqual([1, 2, -1]);
+        f.call.mockClear();
+        expect(await f.controller.turn(true, false)).toBe(true);
+        expect(f.captured()).toEqual([]);
+        expect(f.started()).toMatchObject({ spread: 'leaf', facing: '1:3' });
+      } finally {
+        f.controller.dispose();
+      }
+    });
+
+    it('lets a turn that interrupts the warm-up have its facing page', async () => {
+      const f = chapter(1, 6);
+      const reply = f.call.getMockImplementation()!;
+      let release: (() => void) | undefined;
+      f.call.mockImplementation(async (args) => {
+        const result = await reply(args);
+        if (args.op === 'capture' && args.key === '1:2')
+          await new Promise<void>((resolve) => (release = resolve));
+        return result;
+      });
+      try {
+        void f.controller.prepareCapture('curl');
+        await vi.waitFor(() => expect(release).toBeDefined());
+        const turned = f.controller.turn(true, false);
+        release!();
+        expect(await turned).toBe(true);
+        expect(f.captured()).toEqual(['1:1', '1:2', '1:3']);
+        expect(f.started()).toMatchObject({ spread: 'leaf', facing: '1:3' });
+        expect(f.events.filter((op) => op === 'cover')).toHaveLength(1);
+      } finally {
+        f.controller.dispose();
+      }
+    });
+
+    it('tells every capture that three pages will show at once', async () => {
+      const f = chapter(1, 6);
+      try {
+        await f.controller.prepareCapture('curl');
+        for (const [args] of f.call.mock.calls.filter(([args]) => args.op === 'capture'))
+          expect(args).toMatchObject({ twoSided: true });
+      } finally {
+        f.controller.dispose();
+      }
+    });
+
+    // Android draws it on another surface, which starts without the pages.
+    it('takes the pages again once it is switched off', async () => {
+      const f = chapter(1, 6);
+      try {
+        await f.controller.prepareCapture('curl');
+        f.turnOff();
+        f.call.mockClear();
+        expect(await f.controller.turn(true, false)).toBe(true);
+        expect(f.captured()).toEqual(['1:1', '1:2']);
+        expect(f.started()?.spread).toBeUndefined();
+      } finally {
+        f.controller.dispose();
+      }
+    });
   });
 
   // The finger has moved on by the time native hears of the drag, so native

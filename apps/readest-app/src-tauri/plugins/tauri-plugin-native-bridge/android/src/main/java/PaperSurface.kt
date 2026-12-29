@@ -5,7 +5,7 @@ import android.view.View
 
 /**
  * The surface [NativePaperTurn] draws a turn on: the EGL [NativePaperView] on any
- * API level and for two-column spreads, or the API 33+ [NativePaperRuntimeView]
+ * API level, for two-column spreads and for the two-sided Page Curl, or the API 33+ [NativePaperRuntimeView]
  * for single-column Curl, Page Flip and Slide.
  */
 internal interface PaperSurface {
@@ -22,6 +22,8 @@ internal interface PaperSurface {
     /** Show the turn from one resident page to another, as a [slide] or else on paper. */
     fun scene(from: String, to: String, forwards: Boolean, mirrored: Boolean,
               p: Float, y: Float, spreadColumns: Int, slide: Boolean = false, done: (Exception?) -> Unit)
+    /** Make the next [scene] a two-sided turn that uncovers [facing], or blank paper; null for the other turns. */
+    fun setSpread(kind: PageSpread?, facing: String?) {}
     fun setFlip(frame: FloatArray?)
     fun draw(p: Float, y: Float)
     fun drawPresented(p: Float, y: Float, done: (Exception?) -> Unit)

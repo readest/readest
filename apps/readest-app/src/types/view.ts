@@ -45,6 +45,7 @@ export interface Renderer extends HTMLElement {
     forward: boolean,
     capture: () => Promise<T>,
     signal?: AbortSignal,
+    pages?: number, // how many pages away, 1 by default
   ) => Promise<{ key: string; value: T } | null>;
   // Sub-pixel remainder of the scroll position, rendered as a transform on the
   // scrollport because scroll offsets themselves quantize to whole CSS pixels.

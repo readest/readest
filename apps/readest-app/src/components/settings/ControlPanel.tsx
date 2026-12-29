@@ -93,6 +93,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const [showKeyboardShortcuts, setShowKeyboardShortcuts] = useState(false);
   const [animated, setAnimated] = useState(viewSettings.animated);
   const [pageTurnStyle, setPageTurnStyle] = useState(viewSettings.pageTurnStyle || 'push');
+  const [twoSidedPageCurl, setTwoSidedPageCurl] = useState(viewSettings.twoSidedPageCurl);
   const [isEink, setIsEink] = useState(viewSettings.isEink);
   const [isColorEink, setIsColorEink] = useState(viewSettings.isColorEink);
   const [einkAutoRefreshInterval, setEinkAutoRefreshInterval] = useState(
@@ -255,6 +256,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
       swapClickArea: setSwapClickArea,
       animated: setAnimated,
       pageTurnStyle: setPageTurnStyle,
+      twoSidedPageCurl: setTwoSidedPageCurl,
       isEink: setIsEink,
       einkAutoRefreshInterval: setEinkAutoRefreshInterval,
       allowScript: setAllowScript,
@@ -420,6 +422,11 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     applyTurnAttributes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageTurnStyle]);
+
+  useEffect(() => {
+    saveViewSettings(envConfig, bookKey, 'twoSidedPageCurl', twoSidedPageCurl, false, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [twoSidedPageCurl]);
 
   useEffect(() => {
     const saveEink = async () => {
@@ -836,6 +843,16 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
             disabled={!animated || isEink}
           />
         </SettingsRow>
+        {isTauriAppPlatform() && pageTurnStyle === 'curl' && !bookData?.isFixedLayout && (
+          <SettingsSwitchRow
+            label={_('Two-Sided Page Curl')}
+            description={_('One page at a time, as in an open book')}
+            checked={twoSidedPageCurl}
+            onChange={() => setTwoSidedPageCurl(!twoSidedPageCurl)}
+            disabled={!animated || isEink}
+            data-setting-id='settings.control.twoSidedPageCurl'
+          />
+        )}
       </BoxedList>
 
       <BoxedList title={_('Device')} data-setting-id='settings.control.device'>

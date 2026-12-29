@@ -21,6 +21,8 @@ internal class NativePaperMesh {
     private var fold = 0.0
     private var step = 0.0
     private var rtl = false
+    /** The leaf is drawn without the rest of its spread, from a texture of its own. */
+    private var alone = false
     private val angle = PI / 65
     private val sinHalf = sin(angle / 2)
     private val cosines = DoubleArray(65) { cos(it * angle) }
@@ -69,7 +71,8 @@ internal class NativePaperMesh {
             py -= (s - bentX) * ny
             shade = max(0.0, 0.25 - abs(0.25 - min(64.0, s / step) / 128))
         }
-        vertices[count++] = ((if (rtl) width - sourceX else sourceX) / width).toFloat()
+        val across = if (alone) x / leaf else sourceX / width
+        vertices[count++] = (if (rtl) 1 - across else across).toFloat()
         vertices[count++] = (y / height).toFloat()
         vertices[count++] = (if (rtl) width - px else px).toFloat()
         vertices[count++] = py.toFloat()
@@ -169,9 +172,10 @@ internal class NativePaperMesh {
         return shown
     }
 
-    /** Build the current fold into reusable vertex storage and return the vertex count. */
-    fun build(w: Int, h: Int, progress: Float, grabY: Float, mirrored: Boolean, columns: Int = 1): Int {
-        width = w.toDouble(); height = h.toDouble(); rtl = mirrored; count = 0
+    /** Build the current fold into reusable vertex storage and return the vertex count.
+     * [leafOnly] leaves out the inner column of a spread. */
+    fun build(w: Int, h: Int, progress: Float, grabY: Float, mirrored: Boolean, columns: Int = 1, leafOnly: Boolean = false): Int {
+        width = w.toDouble(); height = h.toDouble(); rtl = mirrored; count = 0; alone = leafOnly
         val p = progress.coerceIn(0f, 1f).toDouble()
         val spread = columns >= 2
         if (!spread && p >= 1) return 0
@@ -180,7 +184,7 @@ internal class NativePaperMesh {
         rect[2] = leaf; rect[3] = 0.0
         rect[4] = leaf; rect[5] = height
         rect[6] = 0.0; rect[7] = height
-        if (spread) {
+        if (spread && !leafOnly) {
             inner[0] = -origin; inner[1] = 0.0
             inner[2] = 0.0; inner[3] = 0.0
             inner[4] = 0.0; inner[5] = height

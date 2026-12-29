@@ -1924,6 +1924,8 @@
   "Slide": "انزلاق",
   "Page Curl": "طي الصفحة",
   "Animation Style": "نمط الرسوم المتحركة",
+  "Two-Sided Page Curl": "طي الصفحة على الوجهين",
+  "One page at a time, as in an open book": "صفحة واحدة في كل مرة، كما في كتاب مفتوح",
   "Appearance": "المظهر",
   "Sets the text size of dictionary results, independent of the reading view.": "يحدد حجم نص نتائج القاموس بشكل مستقل عن عرض القراءة.",
   "Authentication failed. Reconnect in Settings.": "فشلت المصادقة. أعد الاتصال من الإعدادات.",

@@ -497,6 +497,8 @@ export interface ViewConfig {
 
   animated: boolean;
   pageTurnStyle: PageTurnStyle;
+  /** Page Curl turns single pages as the two sides of a leaf (see pageSpread.ts). */
+  twoSidedPageCurl: boolean;
   isEink: boolean;
   isColorEink: boolean;
   /**

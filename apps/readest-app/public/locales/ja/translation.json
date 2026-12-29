@@ -1746,6 +1746,8 @@
   "Slide": "スライド",
   "Page Curl": "ページカール",
   "Animation Style": "アニメーション形式",
+  "Two-Sided Page Curl": "両面ページカール",
+  "One page at a time, as in an open book": "開いた本のように、1ページずつ表示します",
   "Appearance": "外観",
   "Sets the text size of dictionary results, independent of the reading view.": "辞書の検索結果の文字サイズを、読書画面とは独立して設定します。",
   "Authentication failed. Reconnect in Settings.": "認証に失敗しました。設定で再接続してください。",

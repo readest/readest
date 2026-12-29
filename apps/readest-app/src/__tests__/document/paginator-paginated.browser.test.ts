@@ -225,6 +225,24 @@ describe('Paginator multi-view architecture (browser)', () => {
       expect(events).toEqual([]);
     });
 
+    // The two-sided Page Curl shows the page after next under the leaf (#10040).
+    it('previews the page after next without relocating', async () => {
+      await setupAt(book.sections!.findIndex((s) => s.linear !== 'no'));
+      await paginator.next();
+      await waitForPreviewReady(paginator, true);
+      await vi.waitUntil(() => paginator.getPageTurnKey!(2) !== null, { timeout: 10000 });
+      const position = paginator.containerPosition;
+      const expected = paginator.getPageTurnKey!(2);
+      const result = await paginator.previewPage!(
+        true,
+        async () => Math.round((paginator.containerPosition - position) / paginator.size),
+        undefined,
+        2,
+      );
+      expect(result).toEqual({ key: expected, value: 2 });
+      expect(paginator.containerPosition).toBe(position);
+    });
+
     it('restores a failed preview before allowing the next navigation', async () => {
       await setupAt(book.sections!.findIndex((s) => s.linear !== 'no'));
       await paginator.next();

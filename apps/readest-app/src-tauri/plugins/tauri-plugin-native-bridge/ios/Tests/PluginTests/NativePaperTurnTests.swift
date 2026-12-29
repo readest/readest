@@ -57,6 +57,31 @@ final class NativePaperTurnTests: XCTestCase {
     paper.reset()
   }
 
+  /// A two-sided leaf follows the finger across the page, and a pan moves with it like a slide.
+  @MainActor
+  func testATwoSidedTurnMovesAsFarAsTheFinger() async throws {
+    let paper = try await capturedTurn()
+    let turn: [String: Any] = [
+      "key": "a", "destination": "b", "forward": true, "columns": 1, "twoSided": true,
+    ]
+    for kind in [PageSpread.leaf, .stop] {
+      let expected = kind.following(NativePaperMesh(), 390, 844, 0.3, 0.4, 0.7, true)
+      let start: [String: Any] = [
+        "spread": kind.rawValue, "progress": 0.3, "grabY": 0.4, "row": 0.7,
+      ]
+      try await send(paper, "start", turn.merging(start) { $1 })
+      XCTAssertEqual(pose(paper), [expected.progress, expected.grabY], kind.rawValue)
+      try await send(paper, "animate", ["commit": true, "velocity": 1])
+      XCTAssertEqual(pose(paper).first, 1, "\(kind.rawValue) settled")
+      try await send(paper, "finish", [:])
+    }
+    try await send(paper, "start", turn.merging(["spread": "pan", "progress": 0.3]) { $1 })
+    XCTAssertEqual(pose(paper).first, 0.3, "pan")
+    try await send(paper, "animate", ["commit": false])
+    XCTAssertEqual(pose(paper).first, 0, "pan settled")
+    paper.reset()
+  }
+
   /// A slide goes as far as the finger, with no paper to bend.
   @MainActor
   func testASlideMovesAsFarAsTheFinger() async throws {

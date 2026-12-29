@@ -1,4 +1,5 @@
 import type { Renderer } from '@/types/view';
+import type { SpreadTurnKind } from '@/utils/pageSpread';
 import { CapturedPageTurn, type CapturedTurnHost, type CapturedTurnStyle } from './capturedTurn';
 
 export interface NativePaperCommand {
@@ -37,6 +38,11 @@ export interface NativePaperCommand {
   columns?: number;
   flip?: boolean;
   slide?: boolean;
+  /** The two-sided curl is on, which shows three pages at once. */
+  twoSided?: boolean;
+  /** This turn is a two-sided one, which uncovers the page `facing` its destination. */
+  spread?: SpreadTurnKind;
+  facing?: string;
   /** How far the finger had gone when it took the page, in page widths. */
   origin?: number;
   keepCover?: boolean;
@@ -85,6 +91,8 @@ export class NativePageTurn extends CapturedPageTurn {
   /** 0 while the page on screen is captured, which leaves the viewport alone. */
   #warmingDelta: number | null = null;
   #warmingStopAfterKey: string | null = null;
+  /** The facing page to warm for a turn on or back, named before a preview moves the view. */
+  #warmingFacing: { on: string | null; back: string | null } = { on: null, back: null };
   #warmingHandoffToTurnId: number | null = null;
   #abort: AbortController | null = null;
   #lookaheadAbort: AbortController | null = null;
@@ -99,6 +107,7 @@ export class NativePageTurn extends CapturedPageTurn {
   #touchRetained = false;
   #coverHeld = false;
   #lastForward = true;
+  #twoSided = false;
 
   constructor(
     private host: CapturedTurnHost,
@@ -138,6 +147,10 @@ export class NativePageTurn extends CapturedPageTurn {
     const key = renderer.getPageTurnKey?.(delta) ?? null;
     return key && renderer.scaleFactor !== undefined ? `${key}@${renderer.scaleFactor}` : key;
   }
+  /** The two-sided turn this one is, or null for the one-sided styles. */
+  #spread(style: CapturedTurnStyle, forward: boolean) {
+    return style === 'curl' ? (this.host.getSpreadTurn?.(forward) ?? null) : null;
+  }
   /** Reject capture after disposal or while the host blocks interaction. */
   #allowed() {
     return !this.#dead && this.host.isCaptureAllowed?.() !== false;
@@ -151,10 +164,15 @@ export class NativePageTurn extends CapturedPageTurn {
       this.native.renderer.removeAttribute('data-native-paper-commit');
     }
   }
-  /** Invalidate the previous reader's native page identities before taking ownership. */
+  /** Invalidate the previous reader's native page identities before taking ownership, and this
+   * reader's own once it turns pages on the other surface, which starts without them. */
   #claim() {
     if (nativeOwner && nativeOwner !== this) nativeOwner.invalidateNativePages();
     nativeOwner = this;
+    const twoSided = this.host.isTwoSided?.() ?? false;
+    if (this.#twoSided === twoSided) return;
+    this.#twoSided = twoSided;
+    this.invalidateNativePages();
   }
   /** Hide the turning cell's WebView once the native sheet covers it at `start`. */
   #freezeWebView() {
@@ -203,6 +221,7 @@ export class NativePageTurn extends CapturedPageTurn {
         key,
         requestId,
         columns,
+        ...(this.#twoSided ? { twoSided: true } : {}),
         ...rect,
         ...(allowActive ? { allowActive: true } : {}),
       });
@@ -223,7 +242,8 @@ export class NativePageTurn extends CapturedPageTurn {
       )
         return false;
       this.#keys.add(key);
-      while (this.#keys.size > 3) this.#keys.delete(this.#keys.values().next().value!);
+      const bank = this.#twoSided ? 4 : 3;
+      while (this.#keys.size > bank) this.#keys.delete(this.#keys.values().next().value!);
       return true;
     } finally {
       signal?.removeEventListener('abort', cancel);
@@ -259,7 +279,17 @@ export class NativePageTurn extends CapturedPageTurn {
     if (!rect || !key || !this.#allowed()) return Promise.resolve(false);
     const currentOnly = this.#touchRetained;
     const primary = this.#lastForward ? 1 : -1;
-    const deltas = !currentOnly && this.native.renderer.previewPage ? [primary, -primary] : [];
+    const facing = {
+      on: this.#spread(style, true)?.facing ?? null,
+      back: this.#spread(style, false)?.facing ?? null,
+    };
+    // A page facing a neighbour is two pages away.
+    const deltas =
+      !currentOnly && this.native.renderer.previewPage
+        ? [primary, -primary].flatMap((delta) =>
+            (delta > 0 ? facing.on : facing.back) ? [delta, 2 * delta] : [delta],
+          )
+        : [];
     const missingAdjacent = deltas.some((delta) => {
       const adjacent = this.#key(delta);
       return !!adjacent && !this.#keys.has(adjacent);
@@ -267,6 +297,7 @@ export class NativePageTurn extends CapturedPageTurn {
     if (this.#keys.has(key) && !missingAdjacent) return Promise.resolve(true);
     const abort = new AbortController();
     this.#abort = abort;
+    this.#warmingFacing = facing;
     const run = (async () => {
       this.#warmingDelta = 0;
       if (!(await this.#capture(key, rect, abort.signal))) return false;
@@ -294,6 +325,7 @@ export class NativePageTurn extends CapturedPageTurn {
               delta > 0,
               () => this.#capture(adjacent, rect, abort.signal),
               abort.signal,
+              Math.abs(delta),
             );
           } finally {
             this.#warmingKey = null;
@@ -428,8 +460,9 @@ export class NativePageTurn extends CapturedPageTurn {
     if (this.#warming) {
       const wantedDelta = forward ? 1 : -1;
       this.#warmingHandoffToTurnId = session.id;
-      if (this.#warmingKey && this.#warmingDelta === wantedDelta) {
-        this.#warmingStopAfterKey = this.#warmingKey;
+      if (this.#warmingKey && Math.sign(this.#warmingDelta ?? 0) === wantedDelta) {
+        const facing = forward ? this.#warmingFacing.on : this.#warmingFacing.back;
+        this.#warmingStopAfterKey = facing && !this.#keys.has(facing) ? facing : this.#warmingKey;
       } else if (this.#warmingDelta !== 0) {
         this.#stopWarm();
       }
@@ -455,7 +488,13 @@ export class NativePageTurn extends CapturedPageTurn {
       try {
         await this.host.onBeforeCapture?.(style);
         let destination = this.#key(forward ? 1 : -1);
-        const resident = !!destination && this.#keys.has(key) && this.#keys.has(destination);
+        const spread = this.#spread(style, forward);
+        const facing = spread?.facing ?? null;
+        const resident =
+          !!destination &&
+          this.#keys.has(key) &&
+          this.#keys.has(destination) &&
+          (!facing || this.#keys.has(facing));
         if (!(await this.#capture(key, rect))) return false;
         if (!resident) {
           if (!this.#coverHeld) {
@@ -484,6 +523,14 @@ export class NativePageTurn extends CapturedPageTurn {
           }
           await this.#capture(destination, rect);
         }
+        if (facing && !this.#keys.has(facing)) {
+          await this.native.renderer.previewPage?.(
+            forward,
+            () => this.#capture(facing, rect),
+            undefined,
+            scene.navigated ? 1 : 2,
+          );
+        }
         if (!destination || !this.#keys.has(destination) || !this.#allowed()) return false;
         const startProgress = session.progress;
         const startGrabY = session.grabY;
@@ -505,6 +552,8 @@ export class NativePageTurn extends CapturedPageTurn {
           flip: this.host.isPageFlip?.() ?? false,
           slide: style === 'slide',
           origin,
+          ...(spread ? { spread: spread.kind } : {}),
+          ...(facing && this.#keys.has(facing) ? { facing } : {}),
         });
         if (result.ready === false) throw new Error('Native paper scene was not started');
         if (this.#dead || this.#scene !== scene || !this.#allowed()) return false;

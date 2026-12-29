@@ -1852,6 +1852,8 @@
   "Slide": "Drsenje",
   "Page Curl": "Zvijanje strani",
   "Animation Style": "Slog animacije",
+  "Two-Sided Page Curl": "Dvostransko zvijanje strani",
+  "One page at a time, as in an open book": "Po ena stran naenkrat, kot v odprti knjigi",
   "Appearance": "Videz",
   "Sets the text size of dictionary results, independent of the reading view.": "Nastavi velikost besedila rezultatov slovarja, neodvisno od pogleda branja.",
   "Authentication failed. Reconnect in Settings.": "Preverjanje pristnosti ni uspelo. Znova se povežite v Nastavitvah.",

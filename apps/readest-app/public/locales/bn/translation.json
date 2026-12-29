@@ -1780,6 +1780,8 @@
   "Slide": "স্লাইড",
   "Page Curl": "পেজ কার্ল",
   "Animation Style": "অ্যানিমেশন শৈলী",
+  "Two-Sided Page Curl": "দুই-পিঠের পেজ কার্ল",
+  "One page at a time, as in an open book": "খোলা বইয়ের মতো, একবারে একটি পৃষ্ঠা",
   "Appearance": "চেহারা",
   "Sets the text size of dictionary results, independent of the reading view.": "পড়ার ভিউ থেকে স্বাধীনভাবে অভিধানের ফলাফলের টেক্সটের আকার নির্ধারণ করে।",
   "Authentication failed. Reconnect in Settings.": "প্রমাণীকরণ ব্যর্থ হয়েছে। সেটিংসে পুনরায় সংযোগ করুন।",

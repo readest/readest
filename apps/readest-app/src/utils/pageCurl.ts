@@ -1,5 +1,6 @@
 import { buildPageCurlMesh, curlFollowing } from './pageCurlMesh';
 import { PageFlipLayer } from './pageFlip';
+import { type SpreadTurnKind, spreadFollowing, spreadPose } from './pageSpread';
 
 /** Captured paper rendered as 64 hinged strips, with perspective and a translucent back. */
 const VERTEX_SHADER = `
@@ -84,6 +85,8 @@ export class PageCurlRenderer {
   private returning = false;
   private hasIncoming = false;
   private columns = 1;
+  /** The two-sided turn this sheet makes, if it makes one (see pageSpread.ts). */
+  private spread: { kind: 'leaf' | 'stop'; forward: boolean } | null = null;
   private destinationTex: WebGLTexture | null = null;
   private adjacentPrevious = false;
   private adjacentNext = false;
@@ -233,6 +236,7 @@ export class PageCurlRenderer {
     if (!gl) return;
     this.returning = false;
     this.hasIncoming = false;
+    this.spread = null;
     this.destination = false;
     this.adjacentPrevious = false;
     this.adjacentNext = false;
@@ -344,13 +348,30 @@ export class PageCurlRenderer {
   }
 
   /**
+   * Turn the captured page as a leaf with `destination` printed on its back,
+   * uncovering the page `facing` that one: null for blank paper.
+   */
+  setSpread(
+    kind: Exclude<SpreadTurnKind, 'pan'>,
+    forward: boolean,
+    destination: TexImageSource,
+    facing: TexImageSource | null,
+  ) {
+    this.setReturning(destination);
+    this.setIncoming(facing);
+    this.spread = { kind, forward };
+  }
+
+  /**
    * The pose whose page edge has moved as far as a finger: `distance` in page
    * widths, from `row` down the page (0 to 1). A flipped sheet is posed by the
    * distance itself.
    */
   follow(distance: number, grabY: number, row: number) {
     if (this.flipping) return { progress: distance, grabY };
-    const { width, height, columns } = this;
+    const { width, height, columns, spread } = this;
+    if (spread)
+      return spreadFollowing(spread.kind, width, height, distance, grabY, row, spread.forward);
     return curlFollowing(width, height, distance, grabY, row, !this.returning, columns);
   }
 
@@ -367,6 +388,7 @@ export class PageCurlRenderer {
       this.flip.pose(progress, this.returning);
       return this.renderFlip(rtl);
     }
+    if (this.spread) return this.renderSpread(this.spread, progress, grab.y, rtl);
     const { width: w, height: h } = this;
     const leaf = this.columns === 2;
     const mesh = buildPageCurlMesh(
@@ -411,6 +433,58 @@ export class PageCurlRenderer {
       if (leaf) draw(buildPageCurlMesh(w, h, 0, 0.5, rtl, 2).subarray(0, 36), 1);
     }
     draw(mesh, this.returning ? 1 : 0);
+  }
+
+  /**
+   * Draw a two-sided turn. The canvas is a window on a spread twice as wide:
+   * the viewport places the flat pages and the leaf on it, and moves with the
+   * camera.
+   */
+  private renderSpread(
+    { kind, forward }: NonNullable<typeof this.spread>,
+    progress: number,
+    grabY: number,
+    rtl: boolean,
+  ) {
+    const gl = this.gl;
+    const canvas = this.canvas;
+    if (!gl || !canvas) return;
+    const { width: w, height: h } = this;
+    const { width: wide, height: high } = canvas;
+    const pose = spreadPose(kind, forward, progress, grabY, w, h);
+    const shift = Math.round(wide * (rtl ? 1 - pose.camera : pose.camera));
+    // Texture units: the captured page, the one it turns to, the one facing that.
+    const [current, destination] = [0, 1];
+    const facing = this.hasIncoming ? 2 : null;
+
+    canvas.style.opacity = '';
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.frontFace(rtl ? gl.CCW : gl.CW);
+    gl.uniform1f(this.uniforms['uHasIncoming']!, 0);
+    const drawPage = (second: boolean, texture: number | null) => {
+      gl.viewport((second === rtl ? 0 : wide) - shift, 0, wide, high);
+      const flat = buildPageCurlMesh(w, h, 0, 0.5, rtl, 1);
+      // Blank paper is the colour in the corner of the captured page.
+      if (texture === null) for (let i = 0; i < flat.length; i += 6) flat.set([2 / w, 2 / h], i);
+      this.drawMesh(flat, texture ?? current);
+    };
+    if (kind === 'stop') drawPage(false, forward ? current : destination);
+    else drawPage(false, forward ? null : facing);
+    drawPage(true, forward && kind === 'leaf' ? facing : null);
+
+    const mesh = buildPageCurlMesh(w * 2, h, pose.leaf, pose.grabY, rtl, 2, false);
+    // From its place on the spread to its place on the leaf's own page.
+    for (let i = 0; i < mesh.length; i += 6) mesh[i] = mesh[i]! * 2 - (rtl ? 0 : 1);
+    gl.viewport(-shift, 0, wide * 2, high);
+    gl.uniform2f(this.uniforms['uPage']!, w * 2, h);
+    gl.uniform1f(this.uniforms['uHasIncoming']!, 1);
+    gl.uniform1i(this.uniforms['uIncoming']!, forward ? destination : current);
+    gl.uniform2f(this.uniforms['uIncomingMap']!, 1, -1);
+    this.drawMesh(mesh, forward ? current : destination);
+
+    gl.uniform2f(this.uniforms['uPage']!, w, h);
+    gl.viewport(0, 0, wide, high);
   }
 
   private drawMesh(vertices: Float32Array, texture: number) {

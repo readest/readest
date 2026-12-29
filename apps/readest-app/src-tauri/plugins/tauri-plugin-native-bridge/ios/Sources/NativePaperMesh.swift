@@ -20,6 +20,8 @@ final class NativePaperMesh {
   private var fold = 0.0
   private var step = 0.0
   private var rtl = false
+  /// The leaf is drawn without the rest of its spread, from a texture of its own.
+  private var alone = false
   private let angle = Double.pi / 65
   private let cosines: [Double]
   private let sines: [Double]
@@ -89,7 +91,8 @@ final class NativePaperMesh {
       py -= (s - bentX) * ny
       shade = max(0, 0.25 - abs(0.25 - min(64, s / step) / 128))
     }
-    vertices[count] = Float((rtl ? width - sourceX : sourceX) / width)
+    let across = alone ? x / leaf : sourceX / width
+    vertices[count] = Float(rtl ? 1 - across : across)
     vertices[count + 1] = Float(y / height)
     vertices[count + 2] = Float(rtl ? width - px : px)
     vertices[count + 3] = Float(py)
@@ -213,14 +216,18 @@ final class NativePaperMesh {
   }
 
   /// Build the current fold into reusable vertex storage and return the vertex count.
+  /// `leafOnly` leaves out the inner column of a spread. `blank` samples only the paper's
+  /// colour, near a corner of the page.
   @discardableResult
   func build(
-    _ w: Int, _ h: Int, _ progress: Float, _ grabY: Float, _ mirrored: Bool, _ columns: Int = 1
+    _ w: Int, _ h: Int, _ progress: Float, _ grabY: Float, _ mirrored: Bool, _ columns: Int = 1,
+    leafOnly: Bool = false, blank: Bool = false
   ) -> Int {
     width = Double(w)
     height = Double(h)
     rtl = mirrored
     count = 0
+    alone = leafOnly
     let p = Double(min(max(progress, 0), 1))
     let spread = columns >= 2
     if !spread && p >= 1 { return 0 }
@@ -229,7 +236,7 @@ final class NativePaperMesh {
     rect[2] = leaf; rect[3] = 0
     rect[4] = leaf; rect[5] = height
     rect[6] = 0; rect[7] = height
-    if spread {
+    if spread && !leafOnly {
       inner[0] = -origin; inner[1] = 0
       inner[2] = 0; inner[3] = 0
       inner[4] = 0; inner[5] = height
@@ -238,6 +245,12 @@ final class NativePaperMesh {
     }
     if p <= 0 {
       emit(rect, 4, false)
+      if blank {
+        for i in stride(from: 0, to: count, by: 6) {
+          vertices[i] = Float(2.5 / width)
+          vertices[i + 1] = Float(2.5 / height)
+        }
+      }
       return count / 6
     }
     if step < 1e-6 {

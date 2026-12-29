@@ -28,4 +28,18 @@ final class NativePaperViewTests: XCTestCase {
     try view.upload("4", page())
     XCTAssertEqual(Set(view.keys), ["4", "5", "6"], "back")
   }
+
+  /// A two-sided leaf shows the page it leaves, the one on its back and the one it uncovers.
+  @MainActor
+  func testKeepsTheFacingPageOfATwoSidedTurn() throws {
+    let view = try NativePaperView(scale: 1)
+    view.capacity = 4
+    for key in ["1", "2", "3", "0"] { try view.upload(key, page()) }
+    XCTAssertEqual(Set(view.keys), ["0", "1", "2", "3"])
+    try view.scene("1", "2", true, false, 0, 0.5, 1, spread: .leaf, facing: "3")
+    for key in ["8", "9"] { try view.upload(key, page()) }
+    XCTAssertEqual(Set(view.keys), ["1", "2", "3", "9"])
+    view.clear(preserveScene: true)
+    XCTAssertEqual(Set(view.keys), ["1", "2", "3"])
+  }
 }

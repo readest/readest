@@ -1744,6 +1744,8 @@
   "Slide": "สไลด์",
   "Page Curl": "ม้วนกระดาษ",
   "Animation Style": "รูปแบบภาพเคลื่อนไหว",
+  "Two-Sided Page Curl": "ม้วนกระดาษสองด้าน",
+  "One page at a time, as in an open book": "ทีละหน้า เหมือนหนังสือที่เปิดอยู่",
   "Appearance": "รูปลักษณ์",
   "Sets the text size of dictionary results, independent of the reading view.": "กำหนดขนาดตัวอักษรของผลลัพธ์พจนานุกรม โดยไม่ขึ้นกับมุมมองการอ่าน",
   "Authentication failed. Reconnect in Settings.": "การยืนยันตัวตนล้มเหลว เชื่อมต่อใหม่ในการตั้งค่า",

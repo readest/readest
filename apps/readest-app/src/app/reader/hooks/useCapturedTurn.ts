@@ -44,6 +44,7 @@ import {
   subscribeReaderOverlays,
 } from '../utils/readerOverlay';
 import { eventDispatcher } from '@/utils/event';
+import { getSpreadTurn } from '@/utils/pageSpread';
 import type { NativeTouchEventType } from '@/types/system';
 
 // Once the native snapshot fails (older webview, capture bug), stop trying
@@ -111,6 +112,18 @@ export const getCapturedTurnStyle = (
   return null;
 };
 
+/** Whether Page Curl turns these pages as the two sides of a leaf (see pageSpread.ts). */
+export const isTwoSidedCurl = (
+  viewSettings: ViewSettings,
+  isFixedLayout: boolean,
+  columnCount = 1,
+) =>
+  viewSettings.pageTurnStyle === 'curl' &&
+  viewSettings.twoSidedPageCurl &&
+  !viewSettings.vertical &&
+  !isFixedLayout &&
+  columnCount === 1;
+
 /**
  * Single source of truth for the page-turn renderer attributes. When a
  * captured turn is active the paginator must stay out of the way: no
@@ -172,7 +185,7 @@ interface DragState {
   height: number;
   /** The width a release must cross half of to turn (see getPagesWidth). */
   releaseWidth: number;
-  /** Finger distance already consumed when a Slide gesture was claimed. */
+  /** Finger distance already consumed when a Slide or a pan was claimed; 0 for a curl. */
   visualOriginDistance: number;
   progress: number;
   grabY: number;
@@ -433,6 +446,12 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       // fixed layouts, which name their pages but cannot preview them.
       (view.renderer.columnCount ?? 1) <= 2 &&
       !!view.renderer.getPageTurnKey;
+    const isTwoSided = () => {
+      const viewSettings = getViewSettings(bookKey);
+      return (
+        !!viewSettings && isTwoSidedCurl(viewSettings, isFixedLayout(), view.renderer.columnCount)
+      );
+    };
     const coverRegion: NonNullable<CapturedTurnHost['coverRegion']> = async (rect) => {
       const { token } = await coverWebviewRegion(rect);
       return () => uncoverWebviewRegion({ token });
@@ -526,6 +545,14 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
         const shouldRestore = restoreToolbarOnCancelRef.current;
         restoreToolbarOnCancelRef.current = false;
         if (shouldRestore) await syncToolbarVisibility(true);
+      },
+      isTwoSided,
+      getSpreadTurn: (forward) => (isTwoSided() ? getSpreadTurn(view.renderer, forward) : null),
+      previewPage: async (forward, capture, pages) => {
+        // The paginator shows no other page until it has settled on this one.
+        await navigationPending;
+        const preview = view.renderer.previewPage?.(forward, capture, undefined, pages);
+        return (await preview)?.value ?? null;
       },
       isPageFlip: () => getViewSettings(bookKey)?.pageTurnStyle === 'flip',
       navigate: async (forward: boolean) => {
@@ -720,13 +747,14 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
     cancelPreparedCaptureScheduleRef.current = cancelPreparedCaptureSchedule;
 
     // Whether a section can show on a captured page. Those are at most two pages
-    // from the one in view, which a preview scrolls away from.
+    // from the one in view, or three with a two-sided curl, which a preview
+    // scrolls away from.
     const isInReach = (section: Element | null | undefined) => {
       const cell = document.getElementById(`gridcell-${bookKey}`)?.getBoundingClientRect();
       if (!section || !cell || isFixedLayout()) return true;
       const { left, right } = section.getBoundingClientRect();
       const { size, previewShift = 0 } = view.renderer;
-      const reach = size * 2 - 1;
+      const reach = size * (isTwoSided() ? 3 : 2) - 1;
       return !(
         left + previewShift >= cell.right + reach || right + previewShift <= cell.left - reach
       );
@@ -1371,7 +1399,12 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
             lastDomSampleAt: performance.now(),
             nativeStart: nativeTouchStartRef.current,
           };
-          if (style !== 'curl') {
+          // A two-sided curl pans across a spread, and the page then moves like a slide.
+          const { renderer } = currentView;
+          const pans =
+            isTwoSidedCurl(viewSettings, isFixedLayout(), renderer.columnCount) &&
+            getSpreadTurn(renderer, forward)?.kind === 'pan';
+          if (style !== 'curl' || pans) {
             startedState.visualOriginDistance = Math.max(
               0,
               dragDistance(startedState, detail.deltaX, viewSettings.rtl),
@@ -1448,8 +1481,7 @@ const dragProgress = (state: DragState, deltaX: number, rtl: boolean) => {
   // first-frame jump by the distance consumed during gesture recognition.
   // Release intent is calculated separately from the full touchstart-relative
   // distance.
-  const visualDistance = state.style !== 'curl' ? signed - state.visualOriginDistance : signed;
-  return Math.max(0, Math.min(1, visualDistance / state.width));
+  return Math.max(0, Math.min(1, (signed - state.visualOriginDistance) / state.width));
 };
 
 const createTurnGestureIntent = (

@@ -1784,6 +1784,8 @@
   "Slide": "Kaydırma",
   "Page Curl": "Sayfa Kıvırma",
   "Animation Style": "Animasyon Stili",
+  "Two-Sided Page Curl": "Çift Taraflı Sayfa Kıvırma",
+  "One page at a time, as in an open book": "Açık bir kitaptaki gibi, her seferinde bir sayfa",
   "Appearance": "Görünüm",
   "Sets the text size of dictionary results, independent of the reading view.": "Sözlük sonuçlarının metin boyutunu okuma görünümünden bağımsız olarak ayarlar.",
   "Authentication failed. Reconnect in Settings.": "Kimlik doğrulama başarısız oldu. Ayarlar'dan yeniden bağlanın.",

@@ -1738,6 +1738,8 @@
   "Slide": "བཤུད་པ།",
   "Page Curl": "ཤོག་ལྷེ་སྒྲིལ་བ།",
   "Animation Style": "འགུལ་རིས་ཀྱི་རྣམ་པ།",
+  "Two-Sided Page Curl": "ངོས་གཉིས་ཅན་གྱི་ཤོག་ལྷེ་སྒྲིལ་བ།",
+  "One page at a time, as in an open book": "དཔེ་ཆ་ཁ་ཕྱེ་བ་ལྟར་ཐེངས་རེར་ཤོག་ངོས་གཅིག",
   "Appearance": "ཕྱི་རྣམ།",
   "Sets the text size of dictionary results, independent of the reading view.": "ཚིག་མཛོད་ཀྱི་འབྲས་བུའི་ཡི་གེའི་ཆེ་ཆུང་སྒྲིག་པ་དང་། ཀློག་པའི་ངོས་དང་འབྲེལ་བ་མེད།",
   "Authentication failed. Reconnect in Settings.": "ངོ་སྤྲོད་མ་ཐུབ། སྒྲིག་སྟངས་ནང་ནས་ཡང་བསྐྱར་འབྲེལ་མཐུད་གནང་།",

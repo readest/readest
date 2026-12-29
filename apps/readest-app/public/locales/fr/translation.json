@@ -1816,6 +1816,8 @@
   "Slide": "Glissement",
   "Page Curl": "Courbure de page",
   "Animation Style": "Style d'animation",
+  "Two-Sided Page Curl": "Courbure de page recto verso",
+  "One page at a time, as in an open book": "Une page à la fois, comme dans un livre ouvert",
   "Appearance": "Apparence",
   "Sets the text size of dictionary results, independent of the reading view.": "Définit la taille du texte des résultats du dictionnaire, indépendamment de la vue de lecture.",
   "Authentication failed. Reconnect in Settings.": "Échec de l'authentification. Reconnectez-vous dans les Réglages.",

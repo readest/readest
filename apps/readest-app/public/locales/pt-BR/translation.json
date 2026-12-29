@@ -1816,6 +1816,8 @@
   "Slide": "Deslizar",
   "Page Curl": "Curvatura de página",
   "Animation Style": "Estilo de animação",
+  "Two-Sided Page Curl": "Curvatura de página frente e verso",
+  "One page at a time, as in an open book": "Uma página por vez, como em um livro aberto",
   "Appearance": "Aparência",
   "Sets the text size of dictionary results, independent of the reading view.": "Define o tamanho do texto dos resultados do dicionário, independente da visualização de leitura.",
   "Authentication failed. Reconnect in Settings.": "A autenticação falhou. Reconecte em Configurações.",

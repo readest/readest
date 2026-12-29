@@ -4,6 +4,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import type { FoliateView, Renderer } from '@/types/view';
 import type { ViewSettings } from '@/types/book';
 import type { TouchDetail } from '@/app/reader/hooks/useTouchInterceptor';
+import type { CapturedTurnHost } from '@/app/reader/utils/capturedTurn';
 
 // The captured page-turn (slide/curl) swipe is handled by an app-side touch
 // interceptor because `no-swipe` disables the paginator's own swipe. Push mode
@@ -269,6 +270,7 @@ beforeEach(() => {
   h.settingsDialogOpen = false;
   h.settingsListeners.clear();
   h.viewSettings.pageTurnStyle = 'curl';
+  h.viewSettings.twoSidedPageCurl = false;
   h.viewSettings.vertical = false;
   h.isFixedLayout = false;
   h.format = 'EPUB';
@@ -1587,6 +1589,47 @@ describe('useCapturedTurn scroll-lock gate', () => {
 
     expect(consumed).toBe(true);
     expect(h.controller.beginDrag).toHaveBeenCalledWith(true, false, 'curl', 0);
+  });
+
+  // readest#10040: pages 0 and 1 are the two of a spread.
+  describe('with the two-sided page curl on', () => {
+    type SpreadHost = Pick<CapturedTurnHost, 'isTwoSided' | 'getSpreadTurn'>;
+    const openAt = (page: number, twoSided = true) => {
+      h.viewSettings.twoSidedPageCurl = twoSided;
+      h.renderer.getPageTurnKey = (delta = 0) => `1:${page + delta}`;
+      const cell = document.createElement('div');
+      cell.id = 'gridcell-book-1';
+      vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 500));
+      document.body.appendChild(cell);
+      renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
+      return h.controllerHost as unknown as SpreadHost;
+    };
+    const drag = () => {
+      dispatchTouchInterceptors('book-1', detail('start', 0, 0, 0, 285));
+      dispatchTouchInterceptors('book-1', detail('move', -6, 0, 16, 285));
+    };
+
+    test('pans from where the finger took the page', () => {
+      expect(openAt(0).getSpreadTurn!(true)).toEqual({ kind: 'pan', facing: null });
+      drag();
+      expect(h.controller.beginDrag).toHaveBeenCalledWith(true, false, 'curl', 0.02);
+      expect(h.controller.moveDrag).toHaveBeenLastCalledWith(0, 0.5, expect.any(Number));
+    });
+
+    test("lets a leaf's edge catch up with the finger, as a curl does", () => {
+      expect(openAt(1).getSpreadTurn!(true)).toEqual({ kind: 'leaf', facing: '1:3' });
+      drag();
+      expect(h.controller.beginDrag).toHaveBeenCalledWith(true, false, 'curl', 0);
+      expect(h.controller.moveDrag).toHaveBeenLastCalledWith(0.02, 0.5, expect.any(Number));
+    });
+
+    test('turns the pages one-sided once it is off', () => {
+      const host = openAt(0, false);
+      expect(host.isTwoSided!()).toBe(false);
+      expect(host.getSpreadTurn!(true)).toBeNull();
+      drag();
+      expect(h.controller.beginDrag).toHaveBeenCalledWith(true, false, 'curl', 0);
+    });
   });
 
   test('an edge claim at a boundary cannot reverse into a second turn', () => {

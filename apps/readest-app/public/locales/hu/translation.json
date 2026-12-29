@@ -1780,6 +1780,8 @@
   "Slide": "Csúsztatás",
   "Page Curl": "Lapozás",
   "Animation Style": "Animáció stílusa",
+  "Two-Sided Page Curl": "Kétoldalas lapozás",
+  "One page at a time, as in an open book": "Egyszerre egy oldal, mint egy nyitott könyvben",
   "Appearance": "Megjelenés",
   "Sets the text size of dictionary results, independent of the reading view.": "A szótári találatok szövegméretét állítja be, az olvasási nézettől függetlenül.",
   "Authentication failed. Reconnect in Settings.": "A hitelesítés sikertelen. Csatlakozzon újra a Beállításokban.",

@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { applyPageTurnAttributes, getCapturedTurnStyle } from '@/app/reader/hooks/useCapturedTurn';
+import {
+  applyPageTurnAttributes,
+  getCapturedTurnStyle,
+  isTwoSidedCurl,
+} from '@/app/reader/hooks/useCapturedTurn';
 import { useReaderStore } from '@/store/readerStore';
 import type { FoliateView } from '@/types/view';
 import type { ViewSettings } from '@/types/book';
@@ -48,6 +52,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   delete (document as unknown as VTDocument).startViewTransition;
+});
+
+// readest#10040
+describe('isTwoSidedCurl', () => {
+  const twoSided = (changes: Partial<ViewSettings> = {}) => ({
+    ...settings('curl'),
+    twoSidedPageCurl: true,
+    ...changes,
+  });
+
+  it('turns single pages as the two sides of a leaf once it is switched on', () => {
+    expect(isTwoSidedCurl(twoSided(), false, 1)).toBe(true);
+    expect(isTwoSidedCurl(twoSided({ twoSidedPageCurl: false }), false, 1)).toBe(false);
+  });
+
+  it('leaves the other styles and layouts as they are', () => {
+    for (const pageTurnStyle of ['push', 'slide', 'flip'] as const)
+      expect(isTwoSidedCurl(twoSided({ pageTurnStyle }), false, 1), pageTurnStyle).toBe(false);
+    expect(isTwoSidedCurl(twoSided(), false, 2), 'two columns').toBe(false);
+    expect(isTwoSidedCurl(twoSided(), true, 1), 'fixed layout').toBe(false);
+    expect(isTwoSidedCurl(twoSided({ vertical: true }), false, 1), 'vertical').toBe(false);
+  });
 });
 
 describe('getCapturedTurnStyle', () => {

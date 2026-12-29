@@ -1780,6 +1780,8 @@
   "Slide": "Gleiten",
   "Page Curl": "Umblättern",
   "Animation Style": "Animationsstil",
+  "Two-Sided Page Curl": "Beidseitiges Umblättern",
+  "One page at a time, as in an open book": "Eine Seite nach der anderen, wie in einem aufgeschlagenen Buch",
   "Appearance": "Erscheinungsbild",
   "Sets the text size of dictionary results, independent of the reading view.": "Legt die Textgröße der Wörterbuchergebnisse fest, unabhängig von der Leseansicht.",
   "Authentication failed. Reconnect in Settings.": "Authentifizierung fehlgeschlagen. In den Einstellungen erneut verbinden.",
