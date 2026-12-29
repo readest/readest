@@ -135,11 +135,11 @@ describe('mdictProvider', () => {
     );
     // A word that belongs between the first two blocks is close to both.
     const last = before!.at(-1)!.keyText;
-    expect(await provider.headwordsNear!(`${last}a`)).toEqual(
+    expect(await provider.headwordsNear?.(`${last}a`)).toEqual(
       expect.arrayContaining([last, after![0]!.keyText]),
     );
-    expect(await provider.headwordsNear!('look upon with')).toContain('look upon');
-    expect((await provider.headwordsNear!('')).length).toBeGreaterThan(0);
+    expect(await provider.headwordsNear?.('look upon with')).toContain('look upon');
+    expect(await provider.headwordsNear?.('')).toContain('abandon');
   });
 
   it('shares the parsed instance across consecutive lookups', async () => {

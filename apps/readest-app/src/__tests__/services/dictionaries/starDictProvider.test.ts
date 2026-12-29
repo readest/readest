@@ -410,7 +410,7 @@ describe('starDictProvider — real cmudict fixture', () => {
 
   it('gives the headwords near a missing word', async () => {
     const provider = createStarDictProvider({ dict: realDict, fs: makeRealFs() });
-    const near = await provider.headwordsNear!('dispersively');
+    const near = await provider.headwordsNear?.('dispersively');
     expect(near).toEqual(expect.arrayContaining(['disperse', 'dispersion']));
   });
 

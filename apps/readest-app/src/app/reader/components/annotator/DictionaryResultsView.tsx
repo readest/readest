@@ -160,13 +160,13 @@ export interface DictionaryResultsState {
   isSearching: boolean;
   /** Open the search field; unset where the X-Ray alone is asked. */
   startSearch?: () => void;
+  /** Look another word up; Back returns from it. */
   search: (word: string) => void;
   visibleDefinitionProviders: DictionaryProvider[];
   /** The dictionaries that didn't have the word, while none is visible. */
   missedProviders: DictionaryProvider[];
   /** The closest headwords to a word that no dictionary has (#9701). */
   similarWords: string[];
-  lookUpSimilar: (word: string) => void;
   webSearchProviders: DictionaryProvider[];
   /** Whether the web-search section renders above the dictionaries one (#5083). */
   webSearchFirst: boolean;
@@ -319,7 +319,11 @@ export function useDictionaryResults({
     [],
   );
 
+  // A word typed in the search field, reached through a link in an entry or
+  // chosen from the similar ones: Back returns from it, and it goes without the
+  // passage and isn't saved.
   const pushWord = useCallback((next: string) => {
+    setIsSearching(false);
     const trimmed = next.trim();
     if (!trimmed) return;
     setHistoryStack((prev) => {
@@ -327,16 +331,6 @@ export function useDictionaryResults({
       return [...prev, trimmed];
     });
   }, []);
-
-  // A typed word is like one reached through a link: Back returns from it, and
-  // it goes without the passage and isn't saved.
-  const search = useCallback(
-    (next: string) => {
-      setIsSearching(false);
-      pushWord(next);
-    },
-    [pushWord],
-  );
   const startSearch = useCallback(() => setIsSearching(true), []);
 
   const goBack = useCallback(() => {
@@ -665,11 +659,10 @@ export function useDictionaryResults({
     goBack,
     isSearching,
     startSearch: xrayOnly ? undefined : startSearch,
-    search,
+    search: pushWord,
     visibleDefinitionProviders,
     missedProviders,
     similarWords,
-    lookUpSimilar: pushWord,
     webSearchProviders,
     webSearchFirst,
     cards,
@@ -1005,7 +998,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   visibleDefinitionProviders,
   missedProviders,
   similarWords,
-  lookUpSimilar,
+  search,
   webSearchProviders,
   webSearchFirst,
   cards,
@@ -1160,7 +1153,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
                 <button
                   type='button'
                   dir='auto'
-                  onClick={() => lookUpSimilar(word)}
+                  onClick={() => search(word)}
                   className='eink-bordered border-base-content/20 not-eink:hover:bg-base-200/60 focus-visible:ring-base-content/15 min-h-8 rounded-full border px-3 focus-visible:outline-hidden focus-visible:ring-2'
                 >
                   {word}

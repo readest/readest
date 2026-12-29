@@ -93,8 +93,8 @@ export const createBglProvider = ({
         };
       }
     },
-    async headwordsNear() {
-      return (await initOnce()).headwords;
+    async headwordsNear(word) {
+      return (await initOnce()).headwordsNear(word);
     },
   };
 };

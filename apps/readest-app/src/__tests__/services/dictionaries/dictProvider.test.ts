@@ -347,7 +347,7 @@ describe('dictProvider — real freedict-eng-nld fixture', () => {
 
   it('gives the headwords near a missing word', async () => {
     const provider = createDictProvider({ dict: realDict, fs: makeRealFs() });
-    expect(await provider.headwordsNear!('happyness')).toContain('happiness');
+    expect(await provider.headwordsNear?.('happyness')).toContain('happiness');
   });
 
   // -------------------------------------------------------------------------
