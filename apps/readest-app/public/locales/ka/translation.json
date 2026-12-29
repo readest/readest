@@ -262,6 +262,7 @@
   "Stop reading aloud": "ხმამაღლა კითხვის შეწყვეტა",
   "{{minutes}}m left": "დარჩა {{minutes}}წთ",
   "{{hours}}h left": "დარჩა {{hours}}სთ",
+  "Finish": "დასრულება",
   "Finished": "დასრულებული",
   "On hold": "შეჩერებული",
   "Unread": "წაუკითხავი",
@@ -3410,5 +3411,5 @@
   "Extra request fields must be a JSON object": "მოთხოვნის დამატებითი ველები უნდა იყოს JSON ობიექტი",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} იცვლება ID-ით, რომელიც უცვლელი რჩება წიგნის თარგმნისას",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} იცვლება არჩეული ხმის ID-ით",
-  "Finish": "დასრულება"
+  "Sign-in cancelled": "შესვლა გაუქმდა"
 }

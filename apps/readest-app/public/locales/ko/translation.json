@@ -933,6 +933,7 @@
   "Mark as Finished": "완료로 표시",
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} 완료로 표시",
   "{{count}} books marked as finished_other": "책 {{count}}권을 완료로 표시함",
+  "Finish": "완독",
   "Finished": "완료",
   "Unread": "읽지 않음",
   "Clear Status": "상태 지우기",
@@ -3325,5 +3326,5 @@
   "Extra request fields must be a JSON object": "추가 요청 필드는 JSON 객체여야 합니다",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} 자리에는 책 한 권을 번역하는 동안 바뀌지 않는 ID가 들어갑니다",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 자리에는 선택한 음성의 ID가 들어갑니다",
-  "Finish": "완독"
+  "Sign-in cancelled": "로그인이 취소되었습니다"
 }

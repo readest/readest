@@ -946,6 +946,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "علامت‌گذاری ⁦#{{first}}⁩–⁦#{{last}}⁩ به‌عنوان تمام‌شده",
   "{{count}} books marked as finished_one": "{{count}} کتاب به‌عنوان تمام‌شده علامت‌گذاری شد",
   "{{count}} books marked as finished_other": "{{count}} کتاب به‌عنوان تمام‌شده علامت‌گذاری شد",
+  "Finish": "تمام کردن",
   "Finished": "تمام‌شده",
   "Unread": "خوانده‌نشده",
   "Clear Status": "پاک کردن وضعیت",
@@ -3410,5 +3411,5 @@
   "Extra request fields must be a JSON object": "فیلدهای اضافی درخواست باید یک شیء JSON باشند",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} با شناسه‌ای جایگزین می‌شود که هنگام ترجمهٔ یک کتاب ثابت می‌ماند",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} با شناسهٔ صدای انتخاب‌شده جایگزین می‌شود",
-  "Finish": "تمام کردن"
+  "Sign-in cancelled": "ورود لغو شد"
 }

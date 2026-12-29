@@ -132,6 +132,7 @@
   "This will move all your app data to the new location. Make sure the destination has enough free space.": "Bu barcha ilova maʼlumotlaringizni yangi joyga koʻchiradi. Manzilda yetarlicha boʻsh joy borligiga ishonch hosil qiling.",
   "Restart App": "Ilovani qayta ishga tushirish",
   "Start Migration": "Koʻchirishni boshlash",
+  "Finish": "Tugatish",
   "Finished": "Tugatilgan",
   "Unread": "Oʻqilmagan",
   "Open": "Ochish",
@@ -3410,5 +3411,5 @@
   "Extra request fields must be a JSON object": "Qoʻshimcha soʻrov maydonlari JSON obyekt boʻlishi kerak",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} oʻrniga kitob tarjima qilinayotganda oʻzgarmaydigan ID qoʻyiladi",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} oʻrniga tanlangan ovozning ID raqami qoʻyiladi",
-  "Finish": "Tugatish"
+  "Sign-in cancelled": "Kirish bekor qilindi"
 }

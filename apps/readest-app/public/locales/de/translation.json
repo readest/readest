@@ -946,6 +946,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} als beendet markieren",
   "{{count}} books marked as finished_one": "{{count}} Buch als beendet markiert",
   "{{count}} books marked as finished_other": "{{count}} Bücher als beendet markiert",
+  "Finish": "Abschließen",
   "Finished": "Beendet",
   "Unread": "Ungelesen",
   "Clear Status": "Status löschen",
@@ -3410,5 +3411,5 @@
   "Extra request fields must be a JSON object": "Zusätzliche Anfragefelder müssen ein JSON-Objekt sein",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} wird durch eine ID ersetzt, die gleich bleibt, solange Sie ein Buch übersetzen",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} wird durch die ID der ausgewählten Stimme ersetzt",
-  "Finish": "Abschließen"
+  "Sign-in cancelled": "Anmeldung abgebrochen"
 }

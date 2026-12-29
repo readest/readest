@@ -127,6 +127,7 @@
   "Close": "Zapri",
   "Restart App": "Ponovni zagon aplikacije",
   "Start Migration": "Začni migracijo",
+  "Finish": "Dokončaj",
   "Finished": "Dokončano",
   "Unread": "Neprebrano",
   "Open": "Odpri",
@@ -3580,5 +3581,5 @@
   "Extra request fields must be a JSON object": "Dodatna polja zahteve morajo biti objekt JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} se nadomesti z ID-jem, ki ostane enak, dokler prevajate knjigo",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} se nadomesti z ID-jem izbranega glasu",
-  "Finish": "Dokončaj"
+  "Sign-in cancelled": "Prijava preklicana"
 }

@@ -946,6 +946,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} අවසන් වූ ලෙස සලකුණු කරන්න",
   "{{count}} books marked as finished_one": "පොත් {{count}}ක් අවසන් වූ ලෙස සලකුණු කරන ලදී",
   "{{count}} books marked as finished_other": "පොත් {{count}}ක් අවසන් වූ ලෙස සලකුණු කරන ලදී",
+  "Finish": "අවසන් කරන්න",
   "Finished": "අවසන්",
   "Unread": "නොකියවූ",
   "Clear Status": "තත්ත්වය හිස් කරන්න",
@@ -3410,5 +3411,5 @@
   "Extra request fields must be a JSON object": "අමතර ඉල්ලීම් ක්ෂේත්‍ර JSON වස්තුවක් විය යුතුය",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} වෙනුවට, පොතක් පරිවර්තනය කරන අතරතුර නොවෙනස්ව පවතින ID එකක් යෙදේ",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} වෙනුවට තෝරාගත් හඬේ ID එක යෙදේ",
-  "Finish": "අවසන් කරන්න"
+  "Sign-in cancelled": "පුරනය වීම අවලංගු විය"
 }
