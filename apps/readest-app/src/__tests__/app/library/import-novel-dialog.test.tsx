@@ -155,7 +155,7 @@ describe('ImportNovelDialog', () => {
     await goToPreview();
 
     const titleInput = screen.getByRole('textbox', { name: 'Book title' }) as HTMLInputElement;
-    expect(titleInput.value).toBe('My Novel Chapters 1 - 6');
+    expect(titleInput.value).toBe('My Novel');
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Chapter 1' }));
     expect(titleInput.value).toBe('My Novel Chapters 2 - 6');
@@ -238,7 +238,7 @@ describe('ImportNovelDialog', () => {
     const checkboxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
     expect(checkboxes.every((checkbox) => checkbox.checked)).toBe(true);
     const titleInput = screen.getByRole('textbox', { name: 'Book title' }) as HTMLInputElement;
-    expect(titleInput.value).toBe('My Novel Chapters 1 - 6');
+    expect(titleInput.value).toBe('My Novel');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Chapter 1' }));
     expect(titleInput.value).toBe('My Novel Chapters 2 - 6');
   });
@@ -249,7 +249,7 @@ describe('ImportNovelDialog', () => {
     fireEvent.click(screen.getByText('Import'));
     await waitFor(() => expect(onImport).toHaveBeenCalledWith(book.file));
     expect(downloadNovelMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'My Novel Chapters 1 - 6' }),
+      expect.objectContaining({ title: 'My Novel' }),
       'https://n.example.org/toc',
       expect.objectContaining({ identityKey: 'https://n.example.org/toc' }),
     );

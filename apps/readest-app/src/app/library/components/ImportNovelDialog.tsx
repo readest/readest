@@ -97,7 +97,8 @@ const ImportNovelDialog: React.FC<ImportNovelDialogProps> = ({
   };
 
   const suggestedBookTitle = (novel: NovelToc, selected: Set<number>): string => {
-    if (selected.size === 0) return novel.title;
+    // A range in the title of a whole novel would be wrong once chapters are added.
+    if (selected.size === 0 || selected.size === novel.chapters.length) return novel.title;
 
     const indexes = [...selected].sort((a, b) => a - b);
     const first = indexes[0]! + 1;
