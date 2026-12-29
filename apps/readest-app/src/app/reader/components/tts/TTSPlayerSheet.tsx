@@ -58,6 +58,7 @@ import {
   SettingsRow,
   SettingsSelect,
 } from '@/components/settings/primitives';
+import { Toggle } from '@/components/primitives/toggle';
 import SubPageHeader from '@/components/settings/SubPageHeader';
 import VoiceList, { getVoiceLanguageName } from '@/components/tts/VoiceList';
 import { TTSUtils } from '@/services/tts/TTSUtils';
@@ -227,6 +228,7 @@ const TTSPlayerSheet = ({
   const { getViewSettings, setViewSettings } = useReaderStore();
   const progress = useBookProgress(bookKey);
   const viewSettings = getViewSettings(bookKey);
+  const hideTextAhead = viewSettings?.ttsHideTextAhead ?? false;
 
   // Offline audio (pre-downloading Read Aloud audio per chapter) is a premium
   // feature: any paid plan can use it; free / signed-out users see the row with
@@ -1142,6 +1144,25 @@ const TTSPlayerSheet = ({
               </button>
             )}
           </div>
+          {onHighlight && (
+            <label className='not-eink:bg-base-200 eink-bordered flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5'>
+              <SettingLabel>{_('Hide Text Ahead of Highlight')}</SettingLabel>
+              <Toggle
+                className='shrink-0'
+                checked={hideTextAhead}
+                onChange={() =>
+                  saveViewSettings(
+                    envConfig,
+                    bookKey,
+                    'ttsHideTextAhead',
+                    !hideTextAhead,
+                    false,
+                    false,
+                  )
+                }
+              />
+            </label>
+          )}
           {!isNarrating && downloads.supported && downloads.chapters.length > 0 && (
             <button
               type='button'
