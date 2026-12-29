@@ -404,6 +404,19 @@ describe('the X-Ray of an open book', () => {
     expect(earlier!.entities.map(({ name }) => name)).toEqual(['Anna']);
   });
 
+  it('keeps an X-Ray already shown to its page when another pane reads on', async () => {
+    const app = on(await device());
+    await replaceXRay(app, BOOK, 1000, [
+      { position: 0, endCfi: page(0), data: data('Anna') },
+      { position: 1, endCfi: page(1), data: data('Boris') },
+    ]);
+    const earlier = await getXRay(app, BOOK, page(0));
+    const later = await getXRay(app, BOOK, page(1));
+    expect(later!.entities.map(({ name }) => name)).toEqual(['Anna', 'Boris']);
+    expect(earlier!.entities.map(({ name }) => name)).toEqual(['Anna']);
+    expect(earlier!.find('Boris')).toBeUndefined();
+  });
+
   it('refreshes the open book after another window saves its X-Ray', async () => {
     const app = on(await device());
     h.location = page(1);

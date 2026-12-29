@@ -2,6 +2,7 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslation } from '@/hooks/useTranslation';
 import { ViewSettings } from '@/types/book';
+import { getRadioTabIndex, handleRadioGroupKeyDown } from '@/utils/radioGroup';
 import { BoxedList, SettingsRow, SettingsSelect, SettingsSwitchRow } from '../primitives';
 import ColorInput from './ColorInput';
 
@@ -63,6 +64,7 @@ const DialogueHighlightSettings: React.FC<DialogueHighlightSettingsProps> = ({
           <div
             role='radiogroup'
             aria-label={_('Background Style')}
+            onKeyDownCapture={handleRadioGroupKeyDown}
             className='bg-base-200 eink-bordered inline-flex shrink-0 items-center rounded-full p-0.5'
           >
             {(
@@ -78,6 +80,7 @@ const DialogueHighlightSettings: React.FC<DialogueHighlightSettingsProps> = ({
                   type='button'
                   role='radio'
                   aria-checked={active}
+                  tabIndex={getRadioTabIndex(active)}
                   onClick={() => onCustomBackgroundToggle(value)}
                   className={clsx(
                     'flex h-9 items-center justify-center rounded-full px-3 text-[0.85em] font-medium transition-colors',

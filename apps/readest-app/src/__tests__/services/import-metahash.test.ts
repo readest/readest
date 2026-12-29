@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Book } from '@/types/book';
+import { Book, BookConfig, BookNote } from '@/types/book';
+import type { SystemSettings } from '@/types/settings';
 import type { BookMetadata } from '@/libs/document';
 import {
   formatAuthors,
@@ -1339,6 +1340,223 @@ describe('importBook metaHash aggregation', () => {
     expect(
       fs.writeFile.mock.invocationCallOrder[fs.writeFile.mock.calls.indexOf(configWrite!)],
     ).toBeLessThan(fs.removeDir.mock.invocationCallOrder[0]!);
+  });
+});
+
+// Its reader is another window or tab, which goes on saving to the folder of
+// the version it opened.
+describe('a book replaced by a newer version while a reader has it open', () => {
+  const files = new Map<string, string>();
+  const settings = { globalViewSettings: {} } as SystemSettings;
+  const metaHash = getMetadataHash(TEST_METADATA);
+  let service: TestAppService;
+
+  const bookmark = (id: string, updatedAt: number, more: Partial<BookNote> = {}): BookNote => ({
+    id,
+    type: 'bookmark',
+    cfi: `epubcfi(/6/8!/4/${updatedAt})`,
+    note: '',
+    createdAt: updatedAt,
+    updatedAt,
+    ...more,
+  });
+  const drawing = bookmark('ink', 60, {
+    type: 'ink',
+    ink: [{ id: 's', color: '#000', width: 0.004, points: [[0.1, 0.2]] }],
+  });
+  const at = (page: number, updatedAt: number, booknotes: BookNote[]): BookConfig => ({
+    progress: [page, 100],
+    location: `epubcfi(/6/8!/4/${page})`,
+    updatedAt,
+    booknotes,
+  });
+  const read = (hash: string, config: BookConfig) =>
+    service.saveBookConfig(makeBook({ hash }), config, settings);
+  const load = (hash: string) => service.loadBookConfig(makeBook({ hash }), settings);
+  const importVersion = (hash: string, books: Book[]) => {
+    mockPartialMD5.mockResolvedValue(hash);
+    return service.importBook(new File([hash], 'test.epub'), books);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupMockBookDoc();
+    files.clear();
+    service = new TestAppService();
+    const fs = service.getFs();
+    fs.exists.mockImplementation(async (path: string) =>
+      [...files.keys()].some((name) => name === path || name.startsWith(`${path}/`)),
+    );
+    fs.readFile.mockImplementation(async (path: string) => {
+      if (!files.has(path)) throw new Error(`no ${path}`);
+      return files.get(path);
+    });
+    fs.writeFile.mockImplementation(async (path: string, _base: string, content: string) => {
+      files.set(path, content);
+    });
+    fs.removeDir.mockImplementation(async (path: string) => {
+      for (const name of files.keys()) if (name.startsWith(`${path}/`)) files.delete(name);
+    });
+  });
+
+  it('keeps what is read, marked and drawn there afterwards', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await read('v1', at(4, 40, [bookmark('before', 40)]));
+    await importVersion('v2', books);
+    await read('v1', at(16, 60, [bookmark('before', 40), bookmark('after', 60), drawing]));
+
+    const config = await load('v2');
+    expect(config.booknotes?.map(({ id }) => id)).toEqual(['before', 'after', 'ink']);
+    expect(config.booknotes?.at(-1)?.ink).toEqual(drawing.ink);
+    expect(config).toMatchObject(at(16, 60, config.booknotes!));
+    // New to this version, though older than its last sync may be.
+    expect(config.lastSyncedAtNotes).toBe(0);
+  });
+
+  it('keeps it when it had saved nothing before, and over a further version', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await importVersion('v2', books);
+    await importVersion('v3', books);
+    await read('v1', at(2, 20, [bookmark('after', 20)]));
+
+    expect((await load('v3')).booknotes?.map(({ id }) => id)).toEqual(['after']);
+  });
+
+  it.each([
+    [16, 10],
+    [10, 16],
+  ])('opens at the furthest page read since, whichever version it was in: %i and %i', async (v1, v2) => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await read('v1', at(4, 40, []));
+    await importVersion('v2', books);
+    await importVersion('v3', books);
+    await read('v1', at(v1, v1 === 16 ? 60 : 70, []));
+    await read('v2', at(v2, v2 === 16 ? 60 : 70, []));
+
+    expect((await load('v3')).progress?.[0]).toBe(16);
+  });
+
+  // On desktop a window goes on taking a folder it has seen for there, so its
+  // next save fails in the one the import removed.
+  it('has the folder of the replaced version made again to save to it', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await read('v1', at(4, 40, []));
+    await importVersion('v2', books);
+    const fs = service.getFs();
+    const write = fs.writeFile.getMockImplementation()!;
+    fs.writeFile.mockImplementation(async (path, base, content, options) => {
+      if (!options?.remakeDir) throw new Error('No such file or directory');
+      return write(path, base, content, options);
+    });
+    await read('v1', at(16, 60, [bookmark('after', 60), drawing]));
+
+    expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['after', 'ink']);
+  });
+
+  it('keeps a drawing saved while the import was removing its folder', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await read('v1', at(4, 40, []));
+    const fs = service.getFs();
+    const write = fs.writeFile.getMockImplementation()!;
+    fs.writeFile.mockImplementation(async (path, base, content, options) => {
+      if (path === 'v2/config.json') await read('v1', at(4, 60, [drawing]));
+      return write(path, base, content, options);
+    });
+    await importVersion('v2', books);
+    fs.writeFile.mockImplementation(write);
+    expect(files.has('v1/ink.json')).toBe(false);
+    await read('v1', at(5, 70, [drawing]));
+
+    expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['ink']);
+  });
+
+  it('opens where it was read on, when it had only drawings before', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await read('v1', at(4, 40, [drawing]));
+    files.delete('v1/config.json');
+    await importVersion('v2', books);
+    await read('v1', at(16, 60, [drawing]));
+
+    expect((await load('v2')).progress?.[0]).toBe(16);
+  });
+
+  // The drawings are written first, so a crash can leave them on their own.
+  it('keeps drawings saved there without a config', async () => {
+    await importVersion('v2', [makeBook({ hash: 'v1', metaHash })]);
+    await read('v1', at(16, 60, [drawing]));
+    files.delete('v1/config.json');
+
+    expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['ink']);
+  });
+
+  it('keeps it when an exact copy is imported and neither had saved anything', async () => {
+    await importVersion('v2', [
+      makeBook({ hash: 'v2', metaHash }),
+      makeBook({ hash: 'v1', metaHash }),
+    ]);
+    await read('v1', at(2, 20, [bookmark('after', 20)]));
+
+    expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['after']);
+  });
+
+  it('keeps it when the config taken over is that of another copy', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await importVersion('v2', books);
+    books.push(makeBook({ hash: 'copy', metaHash }));
+    await read('copy', at(30, 50, []));
+    await importVersion('v3', books);
+    await read('v1', at(2, 20, [bookmark('after', 20)]));
+
+    expect((await load('v3')).booknotes?.map(({ id }) => id)).toEqual(['after']);
+  });
+
+  it('leaves what changed since in the newer version as it is', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await importVersion('v2', books);
+    await read('v1', at(16, 60, [bookmark('a', 40), bookmark('b', 60)]));
+    const removed = bookmark('a', 40, { updatedAt: 70, deletedAt: 70 });
+    await read('v2', { ...(await load('v2')), ...at(3, 80, [removed, bookmark('b', 60)]) });
+    const { lastSyncedAtNotes: _reset, ...stored } = await load('v2');
+    await read('v2', { ...stored, updatedAt: 80, lastSyncedAtNotes: 90 });
+
+    const config = await load('v2');
+    expect(config).toMatchObject({ progress: [3, 100], updatedAt: 80, lastSyncedAtNotes: 90 });
+    expect(config.booknotes?.map(({ id, deletedAt }) => [id, deletedAt])).toEqual([
+      ['a', 70],
+      ['b', undefined],
+    ]);
+  });
+
+  it('opens when what is left there is damaged', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const books = [makeBook({ hash: 'v1', metaHash })];
+    await read('v1', at(4, 40, [bookmark('before', 40)]));
+    await importVersion('v2', books);
+    files.set('v1/config.json', '{"booknotes":[');
+
+    expect((await load('v2')).booknotes?.map(({ id }) => id)).toEqual(['before']);
+    warn.mockRestore();
+  });
+
+  it('does not bring back the notes of a book deleted before the import', async () => {
+    const books = [makeBook({ hash: 'v1', metaHash, deletedAt: 50 })];
+    await read('v1', at(16, 60, [bookmark('deleted', 60)]));
+    await importVersion('v2', books);
+
+    expect((await load('v2')).booknotes ?? []).toEqual([]);
+  });
+
+  // The reader saves nothing more to a purged book, which is one without progress.
+  it('is not taken for a purged one when its row had no progress yet', async () => {
+    const [cloudRow, duplicate] = ['v1', 'v1-copy'].map((hash) =>
+      makeBook({ hash, metaHash, progress: null }),
+    );
+    const books = [cloudRow!, duplicate!];
+    await importVersion('v2', books);
+
+    const retired = books.filter((book) => book.deletedAt);
+    expect(retired.map(({ hash }) => hash).sort()).toEqual(['v1', 'v1-copy']);
+    expect(retired.filter(({ progress }) => progress === null)).toEqual([]);
   });
 });
 

@@ -28,7 +28,10 @@ export interface Renderer extends HTMLElement {
   page: number; // section page index (0-based)
   pages: number; // section page count
   atStart: boolean;
+  // Nothing comes after this. The page after the last one (`end-page`) counts.
   atEnd: boolean;
+  // The last page of the book is on screen, or the page after it.
+  atLastPage: boolean;
   containerPosition: number;
   getPageTurnKey?: (delta?: number) => string | null;
   /** Retained fixed-layout views: prepare, scrub and settle without snapshots. */

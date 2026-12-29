@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { findCustomTranslator, useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { publishReplicaUpsert } from '@/services/sync/replicaPublish';
 import type { CustomTranslator } from '@/types/translation';
 import type { SystemSettings } from '@/types/settings';
 
@@ -38,6 +39,46 @@ describe('customTranslatorStore replica apply', () => {
     const [t] = useCustomTranslatorStore.getState().translators;
     expect(t!.name).toBe('Remote name');
     expect(t!.apiKey).toBe('sk-local');
+  });
+
+  it('applyRemoteTranslator keeps the local headers when the remote row has none', () => {
+    const customHeaders = { 'X-Tenant': 'books' };
+    const headers = () => useCustomTranslatorStore.getState().translators[0]!.customHeaders;
+    useCustomTranslatorStore.setState({ translators: [remote({ customHeaders })] });
+    useCustomTranslatorStore.getState().applyRemoteTranslator(remote());
+    expect(headers()).toEqual(customHeaders);
+    useCustomTranslatorStore.getState().applyRemoteTranslator(remote({ customHeaders: {} }));
+    expect(headers()).toEqual({});
+  });
+
+  it('applyRemoteTranslator does not send the local secrets to another address', () => {
+    const secrets = { apiKey: 'sk-local', customHeaders: { 'X-Token': 't' } };
+    useCustomTranslatorStore.setState({ translators: [remote(secrets)] });
+    const { applyRemoteTranslator } = useCustomTranslatorStore.getState();
+    applyRemoteTranslator(remote({ baseUrl: 'https://other.example/v1' }));
+    const [translator] = useCustomTranslatorStore.getState().translators;
+    expect(translator!.apiKey).toBeUndefined();
+    expect(translator!.customHeaders).toBeUndefined();
+  });
+
+  it('sends cleared headers whatever the session lock says, but only as they are cleared', () => {
+    const cleared = () => vi.mocked(publishReplicaUpsert).mock.lastCall![4];
+    useCustomTranslatorStore.setState({
+      translators: [remote({ customHeaders: { 'X-Token': 't' } })],
+    });
+    const { updateTranslator } = useCustomTranslatorStore.getState();
+    updateTranslator('t-1', { customHeaders: {} });
+    expect(cleared()).toEqual(['customHeaders']);
+    updateTranslator('t-1', { name: 'Renamed' });
+    expect(cleared()).toEqual([]);
+  });
+
+  it('says what an edit changed, so the sync can tell where its secrets went before', () => {
+    const translator = remote({});
+    useCustomTranslatorStore.setState({ translators: [translator] });
+    const { updateTranslator } = useCustomTranslatorStore.getState();
+    updateTranslator('t-1', { baseUrl: 'https://other.example/v1' });
+    expect(vi.mocked(publishReplicaUpsert).mock.lastCall![5]).toEqual(translator);
   });
 
   it('applyRemoteTranslator accepts a decrypted remote apiKey', () => {

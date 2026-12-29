@@ -1,10 +1,12 @@
 import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
+import { useEnv } from '@/context/EnvContext';
 import { useThemeStore } from '@/store/themeStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookViewState } from '@/app/reader/hooks/useBookViewState';
 import { useTranslation } from '@/hooks/useTranslation';
+import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import { useTTSControl } from '@/app/reader/hooks/useTTSControl';
 import { useSpeakerSync } from '@/app/reader/hooks/useSpeakerSync';
 import { useTTSDownloads } from '@/app/reader/hooks/useTTSDownloads';
@@ -22,9 +24,12 @@ interface TTSControlProps {
 
 const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const _ = useTranslation();
+  const { appService } = useEnv();
   const { safeAreaInsets } = useThemeStore();
   const getViewSettings = useReaderStore((s) => s.getViewSettings);
   const settings = useSettingsStore((s) => s.settings);
+  // The value, not the settings object: a save changes that object in place.
+  const keepScreenAwake = useSettingsStore((s) => s.settings.ttsScreenWakeLock);
   useBookViewState(bookKey);
 
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);
@@ -36,6 +41,7 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
     bookKey,
     onRequestHidePanel: () => setShowPlayerSheet(false),
   });
+  useScreenWakeLock(keepScreenAwake && tts.isPlaying, appService?.hasWindow, appService?.isIOSApp);
 
   const downloads = useTTSDownloads(
     bookKey,

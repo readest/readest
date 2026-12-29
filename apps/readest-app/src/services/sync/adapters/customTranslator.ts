@@ -5,6 +5,7 @@ import type {
   CustomTranslatorType,
   TranslationPrompt,
 } from '@/types/translation';
+import { deserializeCustomHeaders, serializeCustomHeaders } from '@/utils/customHeaders';
 import { defaultComputeId, unwrap } from './helpers';
 
 export const CUSTOM_TRANSLATOR_KIND = 'custom_translator';
@@ -39,6 +40,12 @@ const toTranslator = (id: string, get: (key: string) => unknown): CustomTranslat
   if (model !== undefined) translator.model = model;
   if (temperature !== undefined) translator.temperature = temperature;
   if (get('thinking') === 'off') translator.thinking = 'off';
+  const customHeaders = str(get('customHeaders'));
+  const extraBody = str(get('extraBody'));
+  if (customHeaders !== undefined) {
+    translator.customHeaders = deserializeCustomHeaders(customHeaders);
+  }
+  if (extraBody !== undefined) translator.extraBody = extraBody;
   if (get('disabled') === true) translator.disabled = true;
   return translator;
 };
@@ -73,9 +80,12 @@ export const customTranslatorAdapter: ReplicaAdapter<CustomTranslator> = {
     // and a key left out keeps its old value there.
     fields['temperature'] = t.temperature ?? null;
     fields['thinking'] = t.thinking ?? 'default';
+    fields['extraBody'] = t.extraBody ?? null;
     fields['disabled'] = t.disabled ?? false;
-    // Plaintext here; replicaCryptoMiddleware encrypts (or drops) it.
+    // Plaintext here; replicaCryptoMiddleware encrypts (or drops) them. It takes
+    // strings; cleared headers are sent as ''.
     if (t.apiKey !== undefined) fields['apiKey'] = t.apiKey;
+    if (t.customHeaders) fields['customHeaders'] = serializeCustomHeaders(t.customHeaders) ?? '';
     return fields;
   },
 
@@ -91,7 +101,8 @@ export const customTranslatorAdapter: ReplicaAdapter<CustomTranslator> = {
     return translator;
   },
 
-  encryptedFields: ['apiKey'] as const,
+  encryptedFields: ['apiKey', 'customHeaders'] as const,
+  secretsAddress: 'baseUrl',
 };
 
 export const translationPromptAdapter: ReplicaAdapter<TranslationPrompt> = {

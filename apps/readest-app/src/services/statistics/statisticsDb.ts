@@ -9,6 +9,7 @@ import type {
   ReadingSpeedSample,
   StatBook,
 } from '@/types/statistics';
+import { eventDispatcher } from '@/utils/event';
 import type { BookQuarterHourDuration } from './readingStats';
 import type { BookReadingSpeed, ReadingSpeedQuarter } from './readingSpeedStats';
 
@@ -508,6 +509,7 @@ export class StatisticsDb {
       await this.insertEvents(events.map((e) => ({ ...e, idBook: id, bookMd5: book.bookMd5 })));
       await this.recomputeBookTotals(id);
     });
+    void eventDispatcher.dispatch('book-stats-changed');
   }
 
   async mergeBook(source: string, target: StatBook): Promise<void> {

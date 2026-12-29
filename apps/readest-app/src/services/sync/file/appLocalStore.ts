@@ -111,6 +111,8 @@ export const createAppLocalStore = ({
     return appService.resolveFilePath(getLocalBookFilename(book), 'Books');
   },
 
+  hasBookCover: (book) => appService.exists(getCoverFilename(book), 'Books'),
+
   loadBookCover: async (book) => {
     const fp = getCoverFilename(book);
     if (!(await appService.exists(fp, 'Books'))) return null;

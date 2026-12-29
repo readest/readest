@@ -201,6 +201,26 @@ describe('importBook BookDoc lifecycle', () => {
     expect(openedFile.close).toHaveBeenCalledBefore(openedFile.discardTemporaryCopy);
   });
 
+  it('releases the Android preview copy and reopens the original URI for reading', async () => {
+    service.osPlatform = 'android';
+    mockTryNativeParsePdf.mockResolvedValue({ partialMd5: 'alice', bookDoc: setupMockBookDoc() });
+    const uri = 'content://com.example.documents/document/42';
+    const pdf = readFileSync(new URL('../fixtures/data/sample-alice.pdf', import.meta.url));
+    const preview = Object.assign(new File([pdf], 'Alice.pdf'), {
+      close: vi.fn(),
+      discardTemporaryCopy: vi.fn().mockResolvedValue(undefined),
+    });
+    const reader = new File([pdf], 'Alice.pdf');
+    const fs = service.getFs();
+    fs.openFile.mockResolvedValueOnce(preview).mockResolvedValueOnce(reader);
+
+    const book = await service.importBook(uri, [], { transient: true });
+    expect(preview.close).toHaveBeenCalledBefore(preview.discardTemporaryCopy);
+    expect(preview.discardTemporaryCopy).toHaveBeenCalledOnce();
+    expect((await service.loadBookContent(book!)).file).toBe(reader);
+    expect(fs.openFile).toHaveBeenLastCalledWith(uri, 'None', undefined, undefined);
+  });
+
   it('destroys the loaded BookDoc when the import fails after opening', async () => {
     setupMockBookDoc();
     service.getFs().createDir.mockRejectedValue(new Error('disk full'));

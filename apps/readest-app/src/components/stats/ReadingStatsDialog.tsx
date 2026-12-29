@@ -254,6 +254,7 @@ const ReadingStatsContent: React.FC<ReadingStatsContentProps> = ({ page, onPage 
           key={page.book.bookMd5}
           db={stats.db}
           book={page.book}
+          allDaily={daily}
           reloadKey={stats}
           onBack={() => onPage('books')}
           onChange={reload}

@@ -50,7 +50,8 @@ import { isContentURI, isValidURL, makeSafeFilename } from '@/utils/misc';
 import { deserializeConfig, serializeConfig, serializeRawConfig } from '@/utils/serializer';
 import { hasUnreadInk, storeInk, withStoredInk } from '@/services/handwriting/inkFile';
 import { mergeInkNotes } from '@/services/handwriting/inkMerge';
-import { ClosableFile, readAndClose } from '@/utils/file';
+import { configChanged, mergeNotes } from '@/services/sync/file/merge';
+import { ClosableFile, readAndClose, releasePickedFile } from '@/utils/file';
 import { TxtToEpubConverter } from '@/utils/txt';
 import { svg2png } from '@/utils/svg';
 import { normalizeMetadataIsbn } from '@/utils/isbn';
@@ -538,6 +539,7 @@ export async function mergeBooks(
       }
     }
     base.booknotes = [...noteMap.values()];
+    base.replacedHashes = configs.flatMap(({ config }) => config.replacedHashes ?? []);
 
     const audiobookEntry = base.audiobook
       ? baseEntry
@@ -973,7 +975,9 @@ export async function importBook(
       // is live again.
       const retiredHash = existingBook.hash;
       if (retiredHash && retiredHash !== hash) {
-        retiredTombstone = { ...existingBook, hash: retiredHash };
+        // Null progress stands for a purge, after which a reader saves nothing more.
+        const progress = existingBook.progress ?? undefined;
+        retiredTombstone = { ...existingBook, hash: retiredHash, progress };
         // Finished is the one status that asserts about the retired file's
         // content ("read to the end of those bytes"), and the reader's
         // automatic status never demotes, so park the row unread the same way
@@ -1125,9 +1129,19 @@ export async function importBook(
       }
       config.bookHash = hash;
       config.metaHash = metaHash;
+      // Without one, as when it had only drawings, loading it would say now.
+      config.updatedAt ??= 0;
       // The notes now belong to a new hash: push them all again, or peers that
       // match by the new hash/metaHash never receive the older ones.
       config.lastSyncedAtNotes = 0;
+      // What a reader still open on a version this replaces saves from now on:
+      // see withReplacedVersions. A web novel is replaced with every chapter,
+      // so the list keeps only the last ones.
+      const replaced = (mergeResult?.duplicates ?? []).map(getDir);
+      if (oldBookDir) replaced.push(oldBookDir);
+      config.replacedHashes = [...new Set([...(config.replacedHashes ?? []), ...replaced])]
+        .filter((dir) => dir !== hash)
+        .slice(-20);
       if (config.audiobook && audiobookSourceHash) {
         config.audiobook = await migratePairedAudiobook(
           fs,
@@ -1194,16 +1208,19 @@ export async function importBook(
           { hash: oldBookDir },
           JSON.parse(configData ?? '{}') as Partial<BookConfig>,
         );
-        if (configData || oldConfig.booknotes) {
-          const config = await prepareConfig(JSON.stringify(oldConfig), oldBookDir);
-          await fs.writeFile(getConfigFilename(book), 'Books', serializeRawConfig(config));
-        } else {
-          await saveBookConfigFn(book, INIT_BOOK_CONFIG);
-        }
+        const config = await prepareConfig(
+          JSON.stringify(configData || oldConfig.booknotes ? oldConfig : INIT_BOOK_CONFIG),
+          oldBookDir,
+        );
+        await fs.writeFile(getConfigFilename(book), 'Books', serializeRawConfig(config));
       }
-    } else if (bestConfigData) {
-      // Exact hash match with duplicates removed — adopt the best config
-      const config = await prepareConfig(bestConfigData, mergeResult?.audiobookSourceHash);
+    } else if (mergeResult) {
+      // Exact hash match with duplicates removed — adopt the best config, or a
+      // new one that lists them when none has one.
+      const config = await prepareConfig(
+        bestConfigData ?? JSON.stringify(INIT_BOOK_CONFIG),
+        mergeResult.audiobookSourceHash,
+      );
       await fs.writeFile(getConfigFilename(book), 'Books', serializeRawConfig(config));
     }
 
@@ -1233,6 +1250,7 @@ export async function importBook(
     for (const duplicate of mergeResult?.duplicates ?? []) {
       // Stamp updatedAt too, or the retirement loses row-level LWW at peers.
       duplicate.deletedAt = duplicate.updatedAt = Date.now();
+      duplicate.progress ??= undefined;
       retired?.push(duplicate);
       cleanupDirectories.add(getDir(duplicate));
     }
@@ -1243,6 +1261,10 @@ export async function importBook(
     for (const directory of cleanupDirectories) {
       // Drawings nothing could be made of didn't come along: this is the only copy.
       if (hasUnreadInk(fs, { hash: directory })) continue;
+      if (options.retireAfterSave) {
+        options.retireAfterSave.push(directory);
+        continue;
+      }
       try {
         if (await fs.exists(directory, 'Books')) {
           await fs.removeDir(directory, 'Books', true);
@@ -1330,7 +1352,7 @@ export async function importBook(
     }
     // A picked book can still read its cover after the library copy. Only
     // release a temporary copy we opened for this import.
-    if (typeof file === 'string' && saveBook && !transient && !inPlace) {
+    if (typeof file === 'string' && saveBook && !inPlace && (!transient || isContentURI(file))) {
       await pickedCopy?.discardTemporaryCopy?.().catch(console.warn);
     }
     // As a new task, so the caller first gets to set the book's folder and tags.
@@ -1352,12 +1374,11 @@ export async function getBookFileSize(fs: FileSystem, book: Book): Promise<numbe
     return null;
   }
   const file = await fs.openFile(source.path, source.base);
-  const size = file.size;
-  const f = file as ClosableFile;
-  if (f && f.close) {
-    await f.close();
+  try {
+    return file.size;
+  } finally {
+    await releasePickedFile(file);
   }
-  return size;
 }
 
 async function openBookFileContent(
@@ -1409,7 +1430,7 @@ export async function resolveNativeBookFilePath(
  * be read throws: taken for none, the next save would replace the book's notes
  * and position.
  */
-async function readBookConfig(fs: FileSystem, book: Book): Promise<string | null> {
+async function readBookConfig(fs: FileSystem, book: Pick<Book, 'hash'>): Promise<string | null> {
   const path = getConfigFilename(book);
   try {
     return (await fs.readFile(path, 'Books', 'text')) as string;
@@ -1417,6 +1438,38 @@ async function readBookConfig(fs: FileSystem, book: Book): Promise<string | null
     if (await fs.exists(path, 'Books')) throw error;
     return null;
   }
+}
+
+/**
+ * `config` with what was saved for the versions of the book it replaced after
+ * it did: a reader open in another window or tab goes on saving to the folder
+ * of the version it opened. The folder stays, for that reader may still be
+ * open, so all of this may have been brought in before.
+ */
+async function withReplacedVersions(fs: FileSystem, config: BookConfig): Promise<BookConfig> {
+  // All at once: most have no folder, which takes three calls each to find.
+  const saved = await Promise.allSettled(
+    (config.replacedHashes ?? []).map(async (hash) => {
+      const str = (await readBookConfig(fs, { hash })) ?? '{}';
+      return withStoredInk(fs, { hash }, JSON.parse(str) as BookConfig);
+    }),
+  );
+  const { updatedAt: readAt } = config;
+  for (const result of saved) {
+    if (result.status === 'rejected') {
+      console.warn('Failed to read what a replaced version of a book left:', result.reason);
+      continue;
+    }
+    const { booknotes = [], progress, location, xpointer, positionTime, updatedAt } = result.value;
+    const known = config;
+    config = { ...config, booknotes: mergeNotes(config.booknotes ?? [], booknotes) };
+    // Older than the last sync maybe, but new to this version: push them all.
+    if (configChanged(known, config)) config.lastSyncedAtNotes = 0;
+    if (updatedAt > readAt && (progress?.[0] ?? 0) > (config.progress?.[0] ?? 0)) {
+      config = { ...config, progress, location, xpointer, positionTime, updatedAt };
+    }
+  }
+  return config;
 }
 
 export async function loadBookConfig(
@@ -1435,7 +1488,7 @@ export async function loadBookConfig(
   } catch {
     config = deserializeConfig('{}', globalViewSettings, DEFAULT_BOOK_SEARCH_CONFIG);
   }
-  return withStoredInk(fs, book, config);
+  return withReplacedVersions(fs, await withStoredInk(fs, book, config));
 }
 
 export async function saveBookConfig(
@@ -1457,7 +1510,10 @@ export async function saveBookConfig(
   }
   // Rewritten on every page turn: written in place, a power cut could empty it
   // and lose the book's notes and bookmarks (#8714).
-  await fs.writeFile(getConfigFilename(book), 'Books', serializedConfig, { atomic: true });
+  await fs.writeFile(getConfigFilename(book), 'Books', serializedConfig, {
+    atomic: true,
+    remakeDir: true,
+  });
 }
 
 export async function loadBookNav(fs: FileSystem, book: Book): Promise<BookNav | null> {

@@ -42,8 +42,10 @@ afterEach(() => {
   incoming.mockReset();
 });
 
-test('the answer to an AniList sign-in is neither logged nor opened, a book link is', async () => {
+test('the answer to a sign-in is neither logged nor opened, a book link is', async () => {
   renderHook(() => useAppUrlIngress());
+  await act(async () => h.open!(['readest://grimmory-auth?code=secret&state=s']));
+  await act(async () => h.open!(['Readest://grimmory-auth/?code=secret&state=s']));
   await act(async () => h.open!(['readest://anilist-auth#access_token=secret&state=s']));
   // Windows can relaunch the app with the scheme in another case.
   await act(async () => h.open!(['Readest://anilist-auth/#access_token=secret&state=s']));

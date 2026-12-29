@@ -29,6 +29,19 @@ export const hasCustomHeaders = (headers?: CustomHeaders | null): boolean => {
   return Object.keys(normalizeCustomHeaders(headers)).length > 0;
 };
 
+/** `headers` with the custom ones over them. Names that differ only in case are one header. */
+export const withCustomHeaders = (
+  headers: CustomHeaders,
+  customHeaders?: CustomHeaders | null,
+): CustomHeaders => {
+  const custom = normalizeCustomHeaders(customHeaders);
+  const merged = new Map<string, [string, string]>();
+  for (const entry of [...Object.entries(headers), ...Object.entries(custom)]) {
+    merged.set(entry[0].toLowerCase(), entry);
+  }
+  return Object.fromEntries(merged.values());
+};
+
 export const parseCustomHeadersInput = (
   input: string,
 ): { headers: CustomHeaders; error?: string } => {
@@ -100,3 +113,12 @@ export const deserializeCustomHeaders = (value?: string | null): CustomHeaders =
     return {};
   }
 };
+
+/** The encrypted fields an edit clears, for `publishReplicaUpsert`. */
+export const clearedHeaderFields = (
+  old: { customHeaders?: CustomHeaders },
+  edited: { customHeaders?: CustomHeaders },
+): string[] =>
+  hasCustomHeaders(old.customHeaders) && !hasCustomHeaders(edited.customHeaders)
+    ? ['customHeaders']
+    : [];

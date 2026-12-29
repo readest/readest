@@ -25,6 +25,7 @@ import { useBrightnessGesture } from '../hooks/useBrightnessGesture';
 import { registerBookmarkPullDoc } from '../utils/bookmarkPullGesture';
 import { claimScrolledBook } from '../utils/scrolledSwipe';
 import { captureImageRenderStyle, type ImageRenderStyle } from '../utils/imageRenderStyle';
+import BookEndPage from './BookEndPage';
 import BrightnessOverlay from './BrightnessOverlay';
 import { usePagination, viewPagination } from '../hooks/usePagination';
 import { useFoliateEvents } from '../hooks/useFoliateEvents';
@@ -216,8 +217,8 @@ const PositionFollowers: React.FC<{
 };
 
 // Foliate rounds a location down, so the book's last page reads total / total.
-const pageInfoAt = ({ current, next, total }: PageInfo, atEnd: boolean): PageInfo => ({
-  current: atEnd && total > 0 ? total - 1 : current,
+const pageInfoAt = ({ current, next, total }: PageInfo, atLastPage: boolean): PageInfo => ({
+  current: atLastPage && total > 0 ? total - 1 : current,
   next,
   total,
 });
@@ -478,8 +479,8 @@ const FoliateViewer: React.FC<{
         void processOcrDocument(current.doc, current.index);
       }
     }
-    const atEnd = viewRef.current?.renderer.atEnd || false;
-    const pageInfo = pageInfoAt(detail.location, atEnd);
+    const atLastPage = viewRef.current?.renderer.atLastPage || false;
+    const pageInfo = pageInfoAt(detail.location, atLastPage);
     setProgress(
       bookKey,
       detail.cfi,
@@ -490,7 +491,6 @@ const FoliateViewer: React.FC<{
       detail.time,
       detail.range,
       detail.fraction,
-      atEnd,
     );
     // Only the primary view keeps its pan, as only it keeps its location.
     const panX = getViewState(bookKey)?.isPrimary
@@ -2081,7 +2081,13 @@ const FoliateViewer: React.FC<{
         }}
         {...mouseHandlers}
         {...touchHandlers}
-      />
+      >
+        <BookEndPage
+          bookKey={bookKey}
+          view={viewRef.current}
+          hasTexture={(viewSettings?.backgroundTextureId ?? 'none') !== 'none'}
+        />
+      </div>
       {autoscrollAnchor && <AutoscrollIndicator anchor={autoscrollAnchor} />}
       {/* The copy of the page being read during a page wipe (revealPageWipe):
           over the page, under its header, footer and the controls. Kept

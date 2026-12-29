@@ -515,7 +515,7 @@ export const useParagraphMode = ({ bookKey, viewRef }: UseParagraphModeProps) =>
     try {
       await view.renderer.nextSection?.();
       const newSectionReady =
-        (getPrimaryContent()?.doc !== oldDoc || !view.renderer.atEnd) &&
+        (getPrimaryContent()?.doc !== oldDoc || !view.renderer.atLastPage) &&
         (await waitForNewSection(oldDoc));
 
       if (!newSectionReady) {

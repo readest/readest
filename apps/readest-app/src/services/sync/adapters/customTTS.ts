@@ -1,6 +1,7 @@
 import type { ReplicaAdapter } from '@/services/sync/replicaRegistry';
 import type { ReplicaRow } from '@/types/replica';
 import type { CustomTTSService } from '@/types/customTTS';
+import { deserializeCustomHeaders, serializeCustomHeaders } from '@/utils/customHeaders';
 import { defaultComputeId, unwrap } from './helpers';
 
 export const CUSTOM_TTS_KIND = 'custom_tts';
@@ -27,6 +28,10 @@ const toService = (id: string, get: (key: string) => unknown): CustomTTSService 
   if (apiKey !== undefined) service.apiKey = apiKey;
   if (instructions !== undefined) service.instructions = instructions;
   if (voices !== undefined) service.voices = voices;
+  const customHeaders = str(get('customHeaders'));
+  const extraBody = str(get('extraBody'));
+  if (customHeaders !== undefined) service.customHeaders = deserializeCustomHeaders(customHeaders);
+  if (extraBody !== undefined) service.extraBody = extraBody;
   const responseFormat = get('responseFormat');
   if (responseFormat === 'mp3' || responseFormat === 'wav' || responseFormat === 'none') {
     service.responseFormat = responseFormat;
@@ -52,9 +57,12 @@ export const customTTSAdapter: ReplicaAdapter<CustomTTSService> = {
     fields['instructions'] = s.instructions ?? null;
     fields['responseFormat'] = s.responseFormat ?? null;
     fields['voices'] = s.voices ?? null;
+    fields['extraBody'] = s.extraBody ?? null;
     fields['disabled'] = s.disabled ?? false;
-    // Plaintext here; replicaCryptoMiddleware encrypts (or drops) it.
+    // Plaintext here; replicaCryptoMiddleware encrypts (or drops) them. It takes
+    // strings; cleared headers are sent as ''.
     if (s.apiKey !== undefined) fields['apiKey'] = s.apiKey;
+    if (s.customHeaders) fields['customHeaders'] = serializeCustomHeaders(s.customHeaders) ?? '';
     return fields;
   },
 
@@ -70,5 +78,6 @@ export const customTTSAdapter: ReplicaAdapter<CustomTTSService> = {
     return service;
   },
 
-  encryptedFields: ['apiKey'] as const,
+  encryptedFields: ['apiKey', 'customHeaders'] as const,
+  secretsAddress: 'baseUrl',
 };

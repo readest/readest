@@ -691,7 +691,11 @@ describe('library bookshelf integration', () => {
     const originalSave = useSettingsStore.getState().saveSettings;
     useLibraryStore.setState({ updateBooks: vi.fn(async () => {}) });
     useSettingsStore.setState({
-      settings: { ...DEFAULT_SYSTEM_SETTINGS, libraryGroupBy: 'group' },
+      settings: {
+        ...DEFAULT_SYSTEM_SETTINGS,
+        libraryGroupBy: 'group',
+        autoImportFolders: ['/books/Fiction'],
+      },
       saveSettings: vi.fn(async () => {}),
     });
     try {
@@ -730,6 +734,10 @@ describe('library bookshelf integration', () => {
       expect(orders?.['group:History']).toEqual(['b:1', 'b:0']);
       expect(orders?.['group:Fiction/History'] ?? []).toEqual([]);
       expect(orders?.['group:Fiction']).toEqual([`g:${md5Fingerprint('History')}`]);
+      // A new book in the watched subfolder follows the group it was moved to (#9547).
+      expect(useSettingsStore.getState().settings.autoImportFolderGroups).toEqual({
+        '/books/Fiction': { 'Fiction/History': 'History' },
+      });
     } finally {
       useLibraryStore.setState({ updateBooks: originalUpdate });
       useSettingsStore.setState({ saveSettings: originalSave });

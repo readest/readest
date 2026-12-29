@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { MdAdd, MdDelete, MdOutlineCloudDownload, MdOutlineFolder } from 'react-icons/md';
 import { IoMdCloseCircleOutline } from 'react-icons/io';
 import { useEnv } from '@/context/EnvContext';
@@ -21,18 +21,24 @@ import { runFileFontDownload } from '@/services/sync/file/runLibrarySync';
 import { eventDispatcher } from '@/utils/event';
 import { getFilename } from '@/utils/path';
 import { requestStoragePermission } from '@/utils/permission';
+import SegmentedControl from '@/components/SegmentedControl';
 import { BoxedList, Tips } from './primitives';
 import { useSettingsSubPageBack } from './settingsSubPageBack';
 
 interface CustomFontsProps {
   bookKey: string;
   onBack: () => void;
+  /** Whether the Font panel offers a CJK font, which can then be chosen here too. */
+  hasCJKFont?: boolean;
 }
 
 type FontFamily = {
   name: string;
   fonts: CustomFont[];
 };
+
+// The last pick for each font setting. A download goes on while this page is closed.
+const latestPicks: Record<string, string> = {};
 
 /**
  * Quiet outlined card matching the surrounding font family cards' visual weight
@@ -71,7 +77,7 @@ const AddCard: React.FC<{ icon: React.ElementType; label: string; onClick: () =>
   </button>
 );
 
-const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
+const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack, hasCJKFont }) => {
   const _ = useTranslation();
   const { appService, envConfig } = useEnv();
   // Escape and Android Back take the breadcrumb's way out, back to the Font
@@ -96,18 +102,16 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
   const [importingFont, setImportingFont] = useState<true | { family: string } | null>(null);
   // A file sync backend downloads in place, outside the transfer queue: the
   // spinner belongs to the pick that started the download.
-  const [fileDownload, setFileDownload] = useState<{ family: string; selection: number } | null>(
-    null,
-  );
-  const latestSelection = useRef(0);
+  const [fileDownloads, setFileDownloads] = useState<{ family: string }[]>([]);
 
   const { selectFiles } = useFileSelector(appService, _);
 
-  const currentDefaultFont =
-    viewSettings.defaultFont.toLowerCase() === 'serif' ? 'serif' : 'sans-serif';
-
-  const currentFontFamily =
-    currentDefaultFont === 'serif' ? viewSettings.serifFont : viewSettings.sansSerifFont;
+  const mainFont =
+    viewSettings.defaultFont.toLowerCase() === 'serif' ? 'serifFont' : 'sansSerifFont';
+  const [isCJKChosen, setIsCJKChosen] = useState(false);
+  // The setting that a tapped family goes to.
+  const targetFont = isCJKChosen ? 'defaultCJKFont' : mainFont;
+  const currentFontFamily = viewSettings[targetFont];
 
   const handleImportFont = () => {
     selectFiles({ type: 'fonts', multiple: true }).then(async (result) => {
@@ -214,7 +218,7 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
     );
 
   const isFamilyDownloading = (family: FontFamily) =>
-    fileDownload?.family === family.name ||
+    fileDownloads.some((download) => download.family === family.name) ||
     family.fonts.some((f) => f.contentId && getReplicaTransfer('font', f.contentId, 'download'));
 
   const handleSelectFamily = async (family: FontFamily) => {
@@ -223,9 +227,11 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
     // sync backend goes first (#7793): a font that came through one may not be
     // in Readest Cloud, while queuing a Readest Cloud download can't tell.
     const cloudFonts = getCloudFonts(family);
-    const selection = ++latestSelection.current;
+    const selection = { family: family.name };
+    const pick = `${bookKey}/${family.name}`;
+    latestPicks[targetFont] = pick;
     if (cloudFonts.length > 0) {
-      setFileDownload({ family: family.name, selection });
+      setFileDownloads((downloads) => [...downloads, selection]);
       const queued = await Promise.all(
         cloudFonts.map(
           async (font) =>
@@ -234,19 +240,20 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
             // Listed before its backend's Sync Custom Fonts was turned off (#7965).
             (await runFileFontDownload(envConfig, font, true)),
         ),
-      ).finally(() => setFileDownload((shown) => (shown?.selection === selection ? null : shown)));
+      ).finally(() => setFileDownloads((downloads) => downloads.filter((d) => d !== selection)));
       if (!queued.some(Boolean)) {
         eventDispatcher.dispatch('toast', { type: 'error', message: _('Download failed') });
         if (!family.fonts.some(isOnDevice)) return;
       }
-      // A family picked while this one downloaded keeps the selection.
-      if (selection !== latestSelection.current) return;
+      const bookSettings = getViewSettings(bookKey);
+      // A book with settings of its own was closed: the font would go to all books instead.
+      if (!bookSettings && viewSettings.isGlobal === false) return;
+      // A font chosen while this one downloaded stays, here or anywhere else (#9944).
+      const { globalViewSettings } = useSettingsStore.getState().settings;
+      const current = (bookSettings || globalViewSettings)[targetFont];
+      if (pick !== latestPicks[targetFont] || current !== currentFontFamily) return;
     }
-    if (currentDefaultFont === 'serif') {
-      saveViewSettings(envConfig, bookKey, 'serifFont', family.name);
-    } else {
-      saveViewSettings(envConfig, bookKey, 'sansSerifFont', family.name);
-    }
+    saveViewSettings(envConfig, bookKey, targetFont, family.name);
   };
 
   const toggleDeleteMode = () => {
@@ -314,6 +321,24 @@ const CustomFonts: React.FC<CustomFontsProps> = ({ bookKey, onBack }) => {
           </button>
         )}
       </div>
+
+      {hasCJKFont && availableFonts.length > 0 && (
+        <SegmentedControl
+          fullWidth
+          // Its track has the panel's own color.
+          className='border-base-300 mb-4 border'
+          ariaLabel={_('Preferred Font')}
+          options={[
+            {
+              value: mainFont,
+              label: mainFont === 'serifFont' ? _('Serif Font') : _('Sans-Serif Font'),
+            },
+            { value: 'defaultCJKFont', label: _('CJK Font') },
+          ]}
+          value={targetFont}
+          onChange={(font) => setIsCJKChosen(font === 'defaultCJKFont')}
+        />
+      )}
 
       <div className='grid grid-cols-2 gap-4'>
         <AddCard icon={MdAdd} label={_('Import Font')} onClick={handleImportFont} />

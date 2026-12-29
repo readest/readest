@@ -198,7 +198,10 @@ const GroupingModal: React.FC<GroupingModalProps> = ({
           });
         savingRef.current = true;
         try {
-          await saveBookshelfGroupChanges(envConfig, base, draft, changed);
+          await saveBookshelfGroupChanges(envConfig, base, draft, changed, {
+            from: oldGroupName,
+            to: groupName,
+          });
         } catch {
           eventDispatcher.dispatch('toast', {
             type: 'error',

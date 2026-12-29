@@ -9,6 +9,9 @@
 /* The built-in Readest themes, compiled from themes.ts (see daisyui-themes.ts). */
 @plugin './daisyui-themes.ts';
 
+/* A low screen, such as a phone on its side. */
+@custom-variant short (@media (max-height: 34rem));
+
 @custom-variant eink (html[data-eink='true'] &);
 @custom-variant not-eink (html:not([data-eink='true']) &);
 /* An Android e-ink launch, while native loading dots show behind the page: see

@@ -418,6 +418,135 @@ describe('WebAppService', () => {
       expect(book.toc?.map((item) => item.label)).toEqual(['Alice I', 'Alice II', 'Alice III']);
     });
 
+    it.each([
+      'cover',
+      'library',
+    ])('appends only new novel chapters and protects the original on %s failure', async (failure) => {
+      const { downloadNovel } = await import('@/services/novel/novelImport');
+      const { findNovel, saveNovelUpdate, withNovelPrefix } = await import(
+        '@/services/novel/novelUpdate'
+      );
+      const text = await (await getBookFile('sample-alice.txt')).text();
+      const parts = text.split(/^Chapter \d+.*$/m).slice(1, 5);
+      const url = 'https://novels.example.org/alice';
+      const chapters = parts.map((_, i) => ({ title: 'Chapter ' + (i + 1), url: url + '/' + i }));
+      const fetchPage = vi.fn(async (href: string) => {
+        const part = parts[Number(href.split('/').at(-1))]!;
+        return {
+          html: '<div id="content"><p>' + part.split(/\n\s*\n/).join('</p><p>') + '</p></div>',
+          finalUrl: href,
+        };
+      });
+      const toc = {
+        title: 'Alice  in Wonderland',
+        author: 'Lewis Carroll',
+        chapters,
+        coverUrl: null,
+        weak: { title: false, author: false },
+      };
+      const original = await downloadNovel({ ...toc, chapters: chapters.slice(0, 3) }, url, {
+        fetchPage,
+      });
+      const book = (await service.importBook(original.file, []))!;
+      expect(findNovel([book], url)).toBe(book);
+      const { book: doc } = await new DocumentLoader(original.file).open();
+      const section = doc.sections[0]!;
+      const paragraph = (await section.createDocument()).querySelectorAll('p')[1]!;
+      const range = paragraph.ownerDocument.createRange();
+      range.selectNodeContents(paragraph);
+      const passage = range.toString();
+      const cfi = CFI.joinIndir(section.cfi!, CFI.fromRange(range));
+      await doc.destroy?.();
+      const settings = await service.loadSettings();
+      const mark = { cfi, createdAt: 1000, updatedAt: 1000, note: '' };
+      await service.saveBookConfig(
+        book,
+        {
+          updatedAt: 1000,
+          location: cfi,
+          booknotes: [
+            { ...mark, id: 'mark', type: 'bookmark' },
+            { ...mark, id: 'highlight', type: 'annotation', text: passage, note: 'Alice' },
+          ],
+        },
+        settings,
+      );
+      fetchPage.mockClear();
+      const append = (list: typeof chapters) =>
+        withNovelPrefix(service, book, url, list, (previous) =>
+          downloadNovel({ ...toc, title: 'A longer volume', chapters: list }, url, {
+            fetchPage,
+            previous,
+          }),
+        );
+      await expect(
+        append([chapters[1]!, chapters[0]!, ...chapters.slice(2)]),
+      ).resolves.toBeUndefined();
+      expect(fetchPage).not.toHaveBeenCalled();
+      const files = unzipSync(new Uint8Array(await original.file.arrayBuffer()));
+      files['toc.ncx'] = strToU8(strFromU8(files['toc.ncx']!).replace('Chapter 1', 'Edited label'));
+      const edited = new File([zipSync(files)], original.file.name);
+      await expect(
+        withNovelPrefix(
+          { loadBookContent: async () => ({ book, file: edited }) },
+          book,
+          url,
+          chapters,
+          async () => true,
+        ),
+      ).resolves.toBeUndefined();
+      const result = await append(chapters);
+      expect(fetchPage.mock.calls.map(([url]) => url)).toEqual([chapters[3]!.url]);
+      const library = [book];
+      await service.saveLibraryBooks(library);
+      const update = { hash: book.hash, url, title: book.title, count: 3 };
+      const save = () => saveNovelUpdate(service, () => library, result!.file, update);
+      if (failure === 'library') {
+        const write = service.fs.writeFile.bind(service.fs);
+        const failSave = vi.spyOn(service.fs, 'writeFile').mockImplementation(async (...args) => {
+          if (args[0] === 'library.json') throw new Error('disk full');
+          return write(...args);
+        });
+        await expect(save()).rejects.toThrow('disk full');
+        expect((await service.loadLibraryBooks())[0]?.hash).toBe(update.hash);
+        expect(await service.exists(getLocalBookFilename(book), 'Books')).toBe(true);
+        failSave.mockRestore();
+      } else {
+        vi.spyOn(service, 'generateCoverImageUrl').mockRejectedValueOnce(new Error('cover failed'));
+        await expect(save()).rejects.toThrow('cover failed');
+        expect(book.hash).toBe(update.hash);
+        expect(await service.exists(getLocalBookFilename(book), 'Books')).toBe(true);
+      }
+      const editedConfig = await service.loadBookConfig(book, settings);
+      editedConfig.booknotes!.find((note) => note.id === 'highlight')!.note = 'Later note';
+      await service.saveBookConfig(book, editedConfig, settings);
+      const updated = (await save())![0]!;
+      expect(
+        (await service.loadLibraryBooks()).filter((b) => !b.deletedAt).map((b) => b.hash),
+      ).toEqual([updated.hash]);
+      expect(await service.exists(getLocalBookFilename(book), 'Books')).toBe(false);
+      const config = await service.loadBookConfig(updated, settings);
+      expect(config.location).toBe(cfi);
+      expect(config.booknotes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: 'bookmark', cfi }),
+          expect.objectContaining({ type: 'annotation', cfi, note: 'Later note' }),
+        ]),
+      );
+      const { book: reopened } = await new DocumentLoader(
+        (await service.loadBookContent(updated)).file,
+      ).open();
+      expect(reopened.sections).toHaveLength(4);
+      expect((await reopened.sections[3]!.createDocument()).body.textContent).toContain(
+        'It was the White Rabbit, trotting slowly back again',
+      );
+      const { index, anchor } = reopened.resolveCFI!(config.location!)!;
+      expect((anchor!(await reopened.sections[index]!.createDocument()) as Range).toString()).toBe(
+        passage,
+      );
+      await reopened.destroy?.();
+    });
+
     it('keeps the bookmarks, highlights, drawings and form answers of merged EPUBs', async () => {
       const settings = await service.loadSettings();
       const alice = await getBookFile('sample-alice.epub');

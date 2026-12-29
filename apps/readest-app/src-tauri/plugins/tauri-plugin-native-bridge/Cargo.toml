@@ -22,7 +22,7 @@ schemars = "0.8"
 # The Linux CEF runtime (`pnpm tauri`): screenshots go through the CEF
 # browser's DevTools protocol. Outside that build the root Cargo.toml
 # resolves `tauri-runtime-cef` to an empty stub that is never compiled.
-cef = ["dep:tauri-runtime-cef"]
+cef = ["dep:tauri-runtime-cef", "dep:x11-dl"]
 
 [dev-dependencies]
 base64 = "0.22"
@@ -65,6 +65,13 @@ windows-native-keyring-store = "1"
 # WebView2 DevTools protocol calls; kept on the versions wry uses.
 webview2-com = "0.38"
 windows-core = "0.61"
+# The window that covers the page while a page turn captures another one.
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The versions font-enumeration uses.
@@ -75,3 +82,5 @@ yeslogic-fontconfig-sys = "6"
 # `sync-secret-service` feature on keyring v3.
 dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust", "vendored"] }
 tauri-runtime-cef = { version = "0.1", optional = true }
+# The X11 window that covers the page while a page turn captures another one.
+x11-dl = { version = "2.21", optional = true }

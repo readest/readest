@@ -13,7 +13,8 @@ export interface XRayBatch {
 
 let opening: Promise<DatabaseService> | null = null;
 // The book being read, with its first `count` batches merged. Page turns only
-// compare CFIs; one that admits another batch adds that one.
+// compare CFIs; one that admits another batch merges them anew, as another pane
+// may still show what was merged before.
 type BookXRay = { bookHash: string; batches: XRayBatch[]; count: number; merged: XRay };
 let cached: BookXRay | null = null;
 const loading = new Map<string, Promise<BookXRay>>();
@@ -59,8 +60,7 @@ const readBook = async (appService: AppService, bookHash: string) => {
 const load = async (appService: AppService, bookHash: string): Promise<BookXRay> => {
   if (cached?.bookHash === bookHash) return cached;
   const pending = loading.get(bookHash);
-  // Merged apart from the first reader's, which may be at another page.
-  if (pending) return pending.then((book) => ({ ...book, count: 0, merged: new XRay() }));
+  if (pending) return pending;
   const read: Promise<BookXRay> = readBook(appService, bookHash)
     .then((book) => {
       // A save in another window may have invalidated this read before it returned.
@@ -147,14 +147,9 @@ export const getXRay = async (
     if (CFI.compare(book.batches[middle]!.endCfi, location) <= 0) count = middle + 1;
     else end = middle;
   }
-  if (count < book.count) {
+  if (count !== book.count) {
     book.merged = new XRay();
-    book.count = 0;
-  }
-  if (count > book.count) {
-    const added = Object.assign(new XRay(), book.merged);
-    for (const { data } of book.batches.slice(book.count, count)) added.add(data);
-    book.merged = added;
+    for (const { data } of book.batches.slice(0, count)) book.merged.add(data);
     book.count = count;
   }
   return count ? book.merged : null;

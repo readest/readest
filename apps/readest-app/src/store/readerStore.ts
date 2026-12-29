@@ -141,7 +141,6 @@ interface ReaderStore {
     timeinfo: TimeInfo,
     range: Range,
     fraction: number,
-    atEnd?: boolean,
   ) => void;
   getProgress: (key: string) => BookProgress | null;
   setView: (key: string, view: FoliateView | null) => void;
@@ -661,7 +660,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     timeinfo: TimeInfo,
     range: Range,
     fraction: number,
-    atEnd?: boolean,
   ) => {
     const id = key.split('-')[0]!;
     const bookData = useBookDataStore.getState().booksData[id];
@@ -670,7 +668,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
 
     const pageInfo = bookData.isFixedLayout ? section : pageinfo;
     const progress: [number, number] = [pageInfo.current + 1, pageInfo.total];
-    const progressPercentage = Math.round((progress[0] / progress[1]) * 100);
 
     // Lightweight library update — O(1) lookup, no array copy, no refreshGroups
     const { getBookByHash, updateBookProgress } = useLibraryStore.getState();
@@ -679,15 +676,6 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       let newReadingStatus = existingBook.readingStatus;
       if (existingBook.readingStatus === 'unread') {
         newReadingStatus = undefined;
-      }
-      // A two-page spread is at its left page, so the last one can end a page
-      // short. Pages still being laid out can look like the end from anywhere.
-      const onLastSpread = !!atEnd && progress[0] >= progress[1] - 1;
-      if (
-        (progressPercentage >= 100 || onLastSpread) &&
-        existingBook.readingStatus !== 'finished'
-      ) {
-        newReadingStatus = 'finished';
       }
       // foliate repeats a page turn's relocate once its scroll settles: an unchanged entry
       // stays, so library subscribers don't re-render

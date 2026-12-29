@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 /**
  * Synced custom fonts download on demand (issue #6654): a font pulled from
@@ -25,6 +25,11 @@ vi.mock('@/helpers/settings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/helpers/settings')>()),
   saveViewSettings: vi.fn(),
 }));
+// They come from the web.
+vi.mock('@/styles/fonts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/styles/fonts')>()),
+  mountAdditionalFonts: vi.fn(),
+}));
 vi.mock('@/services/sync/replicaBinaryUpload', () => ({
   queueReplicaBinaryUpload: vi.fn(),
   queueReplicaBinaryDownload: vi.fn(async () => 'transfer-1'),
@@ -39,13 +44,16 @@ vi.mock('@/services/sync/replicaPublish', () => ({
 }));
 
 import CustomFonts from '@/components/settings/CustomFonts';
+import FontPanel from '@/components/settings/FontPanel';
 import DialogMenu from '@/components/settings/DialogMenu';
 import { useCustomFontStore } from '@/store/customFontStore';
+import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTransferStore } from '@/store/transferStore';
 import { saveViewSettings } from '@/helpers/settings';
 import { queueReplicaBinaryDownload } from '@/services/sync/replicaBinaryUpload';
 import { runFileFontDownload } from '@/services/sync/file/runLibrarySync';
+import { DEFAULT_BOOK_FONT } from '@/services/constants';
 import { eventDispatcher } from '@/utils/event';
 import type { CustomFont } from '@/styles/fonts';
 import type { SystemSettings } from '@/types/settings';
@@ -74,6 +82,8 @@ afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
   vi.clearAllMocks();
+  vi.mocked(saveViewSettings).mockReset();
+  localStorage.clear();
   env.appService = {};
   env.envConfig = {};
 });
@@ -299,6 +309,230 @@ describe('CustomFonts download on demand', () => {
     fireEvent.click(screen.getByText('Inter'));
     expect(queueReplicaBinaryDownload).not.toHaveBeenCalled();
     expect(saveViewSettings).toHaveBeenCalledWith({}, '', 'sansSerifFont', 'Inter');
+  });
+});
+
+// Issue #9745: a Chinese font picked here became the Serif or Sans-Serif font
+// too, and drew the English text.
+describe('CustomFonts for CJK text', () => {
+  const inter = cloudFont({ unavailable: undefined });
+  // Not a name that the CJK Font menu knows as a CJK font.
+  const plane2 = { ...inter, id: 'plane-2', name: 'Plane 2', family: 'Plane 2' };
+  const saved = () => vi.mocked(saveViewSettings).mock.calls.map(([, , key, font]) => [key, font]);
+
+  it('sets the CJK font only once that is chosen', () => {
+    useCustomFontStore.setState({ fonts: [inter, plane2] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} hasCJKFont />);
+
+    fireEvent.click(screen.getByText('Inter'));
+    fireEvent.click(screen.getByRole('radio', { name: 'CJK Font' }));
+    fireEvent.click(screen.getByText('Plane 2'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Sans-Serif Font' }));
+    fireEvent.click(screen.getByText('Inter'));
+
+    expect(saved()).toEqual([
+      ['sansSerifFont', 'Inter'],
+      ['defaultCJKFont', 'Plane 2'],
+      ['sansSerifFont', 'Inter'],
+    ]);
+  });
+
+  it('is not offered where the Font panel has no CJK font', () => {
+    useCustomFontStore.setState({ fonts: [inter] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} />);
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+  });
+
+  it('keeps a pick that is still downloading when the CJK font is picked meanwhile', async () => {
+    let finishDownload: (done: boolean) => void = () => {};
+    vi.mocked(runFileFontDownload).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishDownload = resolve;
+      }),
+    );
+    useCustomFontStore.setState({ fonts: [cloudFont(), plane2] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} hasCJKFont />);
+
+    fireEvent.click(screen.getByText('Inter'));
+    fireEvent.click(screen.getByRole('radio', { name: 'CJK Font' }));
+    fireEvent.click(screen.getByText('Plane 2'));
+    finishDownload(true);
+
+    await waitFor(() =>
+      expect(saved()).toEqual([
+        ['defaultCJKFont', 'Plane 2'],
+        ['sansSerifFont', 'Inter'],
+      ]),
+    );
+  });
+
+  it('shows progress for a font of each while both are downloading', async () => {
+    vi.mocked(runFileFontDownload)
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockReturnValueOnce(new Promise(() => {}));
+    const cloudPlane2 = { ...plane2, contentId: 'hash-plane-2', unavailable: true };
+    useCustomFontStore.setState({ fonts: [cloudFont(), cloudPlane2] });
+    render(<CustomFonts bookKey='' onBack={vi.fn()} hasCJKFont />);
+
+    fireEvent.click(screen.getByText('Inter'));
+    fireEvent.click(screen.getByRole('radio', { name: 'CJK Font' }));
+    fireEvent.click(screen.getByText('Plane 2'));
+
+    expect(screen.getAllByRole('status', { name: 'Downloading…' })).toHaveLength(2);
+  });
+
+  it('shows the pick in the Font panel, whatever the font is called', async () => {
+    const { saveViewSettings: save } =
+      await vi.importActual<typeof import('@/helpers/settings')>('@/helpers/settings');
+    vi.mocked(saveViewSettings).mockImplementation(save);
+    env.envConfig = { getAppService: async () => ({ saveSettings: vi.fn() }) };
+    localStorage.setItem('i18nextLng', 'zh-CN');
+    useSettingsStore.setState({
+      settings: { globalViewSettings: { ...DEFAULT_BOOK_FONT } } as unknown as SystemSettings,
+      fontPanelView: 'main-fonts',
+    });
+    useCustomFontStore.setState({ fonts: [plane2] });
+    render(<FontPanel bookKey='' onRegisterReset={vi.fn()} />);
+    const shown = (id: string) =>
+      document.querySelector(`[data-setting-id="settings.font.${id}"] button`)?.textContent;
+
+    fireEvent.click(screen.getByText('Manage Fonts'));
+    fireEvent.click(screen.getByRole('radio', { name: 'CJK Font' }));
+    fireEvent.click(screen.getByText('Plane 2'));
+    fireEvent.click(screen.getByText('Font'));
+
+    expect(shown('cjkFont')).toBe('Plane 2');
+    expect(shown('serifFont')).toBe(DEFAULT_BOOK_FONT.serifFont);
+  });
+});
+
+// Issue #9944: a download goes on while Custom Fonts is closed.
+describe('CustomFonts closed during a download', () => {
+  const finish: Record<string, (ok: boolean) => void> = {};
+  const lora = cloudFont({ id: 'lora', contentId: 'hash-lora', name: 'Lora', family: 'Lora' });
+  const current = () => useSettingsStore.getState().settings.globalViewSettings;
+  const openCustomFonts = () => fireEvent.click(screen.getByText('Manage Fonts'));
+  const back = () => fireEvent.click(screen.getByText('Font'));
+  const finishDownload = (font: CustomFont) => act(async () => finish[font.contentId!]!(true));
+
+  beforeEach(async () => {
+    const { saveViewSettings: save } =
+      await vi.importActual<typeof import('@/helpers/settings')>('@/helpers/settings');
+    vi.mocked(saveViewSettings).mockImplementation(save);
+    vi.mocked(runFileFontDownload).mockImplementation(
+      (_env, font) => new Promise((resolve) => (finish[font.contentId!] = resolve)),
+    );
+    env.envConfig = { getAppService: async () => ({ saveSettings: vi.fn() }) };
+    localStorage.setItem('i18nextLng', 'zh-CN');
+    useSettingsStore.setState({
+      settings: { globalViewSettings: { ...DEFAULT_BOOK_FONT } } as unknown as SystemSettings,
+      fontPanelView: 'main-fonts',
+    });
+    useCustomFontStore.setState({ fonts: [cloudFont(), lora] });
+    render(<FontPanel bookKey='' onRegisterReset={vi.fn()} />);
+  });
+  afterEach(() => vi.mocked(runFileFontDownload).mockReset().mockResolvedValue(false));
+
+  it('sets the font once it is here', async () => {
+    openCustomFonts();
+    fireEvent.click(screen.getByText('Inter'));
+    back();
+    await finishDownload(cloudFont());
+    expect(current().serifFont).toBe('Inter');
+  });
+
+  it.each([
+    ['serifFont', 'Literata'],
+    // Offered on every system, unlike FangSong, so the test runs on a Mac too.
+    ['defaultCJKFont', 'LXGW WenKai TC'],
+  ] as const)('keeps a %s chosen in the Font panel meanwhile', async (key, font) => {
+    openCustomFonts();
+    if (key === 'defaultCJKFont') fireEvent.click(screen.getByRole('radio', { name: 'CJK Font' }));
+    fireEvent.click(screen.getByText('Inter'));
+    back();
+    const id = key === 'serifFont' ? 'serifFont' : 'cjkFont';
+    const row = document.querySelector<HTMLElement>(`[data-setting-id="settings.font.${id}"]`)!;
+    fireEvent.click(within(row).getByLabelText(font));
+    expect(current()[key]).toBe(font);
+
+    await finishDownload(cloudFont());
+    expect(current()[key]).toBe(font);
+  });
+
+  it('sets the last of two fonts picked before and after it was closed', async () => {
+    openCustomFonts();
+    fireEvent.click(screen.getByText('Inter'));
+    back();
+    openCustomFonts();
+    fireEvent.click(screen.getByText('Lora'));
+    await finishDownload(cloudFont());
+    await finishDownload(lora);
+    expect(current().serifFont).toBe('Lora');
+  });
+
+  it('sets a font picked twice, of which one download failed', async () => {
+    openCustomFonts();
+    fireEvent.click(screen.getByText('Inter'));
+    const finishFirst = finish[cloudFont().contentId!]!;
+    back();
+    openCustomFonts();
+    fireEvent.click(screen.getByText('Inter'));
+    await act(async () => finishFirst(true));
+    vi.mocked(queueReplicaBinaryDownload).mockResolvedValueOnce(null);
+    // Its backend, and once more for one with Sync Custom Fonts off.
+    await act(async () => finish[cloudFont().contentId!]!(false));
+    await act(async () => finish[cloudFont().contentId!]!(false));
+    expect(current().serifFont).toBe('Inter');
+  });
+
+  it('sets the last pick when the book went from its own settings to those of all books', async () => {
+    cleanup();
+    vi.mocked(saveViewSettings).mockReset();
+    for (const [isGlobal, font] of [
+      [false, 'Inter'],
+      [true, 'Lora'],
+    ] as const) {
+      const viewSettings = { ...DEFAULT_BOOK_FONT, isGlobal };
+      useReaderStore.setState({ viewStates: { a: { viewSettings } } as never });
+      const { unmount } = render(<CustomFonts bookKey='a' onBack={vi.fn()} />);
+      fireEvent.click(screen.getByText(font));
+      unmount();
+    }
+    await finishDownload(cloudFont());
+    await finishDownload(lora);
+    expect(vi.mocked(saveViewSettings).mock.calls.map((call) => call[3])).toEqual(['Lora']);
+    useReaderStore.setState({ viewStates: {} });
+  });
+
+  it('sets nothing when a book with settings of its own was closed', async () => {
+    cleanup();
+    const viewSettings = { ...DEFAULT_BOOK_FONT, isGlobal: false };
+    useReaderStore.setState({ viewStates: { a: { viewSettings } } as never });
+    render(<CustomFonts bookKey='a' onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText('Inter'));
+    cleanup();
+    useReaderStore.setState({ viewStates: {} });
+    await finishDownload(cloudFont());
+    expect(current().serifFont).toBe('Bitter');
+  });
+
+  it.each(['Lora', 'Inter'])('drops an older pick after %s in another book', async (other) => {
+    cleanup();
+    vi.mocked(saveViewSettings).mockReset();
+    const own = () => ({ viewSettings: { ...DEFAULT_BOOK_FONT, isGlobal: false } });
+    useReaderStore.setState({ viewStates: { a: own(), b: own() } as never });
+    const pick = (bookKey: string, font: string) => {
+      const { unmount } = render(<CustomFonts bookKey={bookKey} onBack={vi.fn()} />);
+      fireEvent.click(screen.getByText(font));
+      unmount();
+    };
+    pick('a', 'Inter');
+    const finishFirst = finish[cloudFont().contentId!]!;
+    pick('a', 'Lora');
+    pick('b', other);
+    await act(async () => finishFirst(true));
+    expect(vi.mocked(saveViewSettings).mock.calls.map((call) => call[3])).toEqual([]);
+    useReaderStore.setState({ viewStates: {} });
   });
 });
 
