@@ -53,6 +53,9 @@ const TICKS_PER_SECOND = 10_000_000;
 // resets the count. A wholly-uncached run stops instead of racing to the end.
 const MAX_CONSECUTIVE_SKIPS = 3;
 
+// How often a sentence is asked for before it counts as unreachable.
+const MAX_TRIES = 3;
+
 // Windowed providers (SpeechProvider.prefetch) are told about upcoming marks so
 // they can synthesize several per request, minutes ahead: a GPU worker is
 // slower than playback for a long sentence, and unheard audio after a stop or
@@ -139,6 +142,8 @@ export class BufferedTTSClient implements TTSClient {
   // skipping to the end. A user-initiated restart builds a fresh client, so it
   // starts at 0 there too.
   #consecutiveSkips = 0;
+  // Sentences a preload is asking for now.
+  #preloading = new Set<TTSMark>();
   // Upcoming paragraphs' first sentences, decoded and time-stretched while the
   // current one plays, in reading order (see #prepareAhead).
   #preparedChunks = new Map<string, Promise<PreparedChunk>>();
@@ -179,7 +184,7 @@ export class BufferedTTSClient implements TTSClient {
     voiceId: string,
     signal: AbortSignal,
     options?: PrefetchOptions,
-    maxAttempts = 3,
+    maxAttempts = MAX_TRIES,
   ): Promise<{ data: ArrayBuffer; boundaries: TTSWordBoundary[] } | undefined> => {
     let lastError: unknown;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -478,49 +483,35 @@ export class BufferedTTSClient implements TTSClient {
       yield { code: 'end', message: 'Preload finished' } as TTSMessageEvent;
       return;
     }
-    // Fetch the first couple of marks immediately and the rest in the
-    // background; the provider's in-flight dedup keeps this from racing
-    // duplicate requests against the playback scheduler.
-    const maxImmediate = 2;
-    for (let i = 0; i < Math.min(maxImmediate, marks.length); i++) {
-      if (signal.aborted) break;
-      const mark = marks[i]!;
-      const voiceId = await this.#voiceFor(mark.language, mark.voice);
-      this.#currentVoiceId = await this.getVoiceIdFromLang(mark.language);
+    // The first sentence is worth waiting for, since playback starts with it. The
+    // rest follow in the background; the provider's in-flight dedup keeps this
+    // from racing duplicate requests against the playback scheduler.
+    const synthesize = async (index: number) => {
+      const mark = marks[index]!;
+      this.#preloading.add(mark);
       try {
+        const voiceId = await this.#voiceFor(mark.language, mark.voice);
         const audio = await this.#synthesizeWithRetry(mark.language, mark.text, voiceId, signal, {
           background: true,
         });
         if (audio) this.#recordDurations(voiceId, mark.text, audio.boundaries);
-        if (audio && i === 0 && !signal.aborted) {
+        if (audio && index === 0 && !signal.aborted) {
           const req = { lang: mark.language, text: mark.text, voice: voiceId, pitch: this.#pitch };
           this.#prepareAhead(req, audio.data);
         }
       } catch (err) {
-        console.warn('Error preloading mark', i, err);
+        console.warn('Error preloading mark', index, err);
+      } finally {
+        this.#preloading.delete(mark);
       }
+    };
+    if (marks.length && !signal.aborted) {
+      this.#currentVoiceId = await this.getVoiceIdFromLang(marks[0]!.language);
+      await synthesize(0);
     }
-    if (marks.length > maxImmediate) {
-      (async () => {
-        for (let i = maxImmediate; i < marks.length; i++) {
-          const mark = marks[i]!;
-          try {
-            if (signal.aborted) break;
-            const voiceId = await this.#voiceFor(mark.language, mark.voice);
-            const audio = await this.#synthesizeWithRetry(
-              mark.language,
-              mark.text,
-              voiceId,
-              signal,
-              { background: true },
-            );
-            if (audio) this.#recordDurations(voiceId, mark.text, audio.boundaries);
-          } catch (err) {
-            console.warn('Error preloading mark (bg)', i, err);
-          }
-        }
-      })();
-    }
+    void (async () => {
+      for (let i = 1; i < marks.length && !signal.aborted; i++) await synthesize(i);
+    })();
 
     yield {
       code: 'end',
@@ -560,7 +551,18 @@ export class BufferedTTSClient implements TTSClient {
         if (index === 0) this.#playingParagraphKey = this.#preparedKey(req, rate);
         let audio: { data: ArrayBuffer; boundaries: TTSWordBoundary[] } | undefined;
         try {
-          audio = await this.#synthesizeWithRetry(mark.language, mark.text, voiceId, signal);
+          // The cache joins this request with a preload's: the tries they share
+          // are the preload's, and playback still has its own.
+          const shared = [...this.#preloading].some(({ text }) => text === mark.text);
+          const tries = shared ? 2 * MAX_TRIES : MAX_TRIES;
+          audio = await this.#synthesizeWithRetry(
+            mark.language,
+            mark.text,
+            voiceId,
+            signal,
+            undefined,
+            tries,
+          );
         } catch (error) {
           if (error instanceof SpeechSynthesisFatalError) {
             // Nothing later can succeed either (e.g. the daily quota is used up).
