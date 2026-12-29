@@ -644,6 +644,7 @@ const controlPanelItems = [
     labelKey: _('Open Links in App'),
     keywords: ['link', 'url', 'web', 'browser', 'external', 'in-app', 'custom', 'tabs', 'safari'],
     section: 'Device',
+    mobileAppOnly: true,
   },
   {
     id: 'settings.control.autohideCursor',
@@ -886,11 +887,12 @@ export interface CommandRegistryOptions {
   showAbout: () => void;
   toggleTelemetry: () => void;
   isDesktop: boolean;
+  isMobileApp: boolean;
   // TODO: add reader-specific actions when reader is open (tts, bookmark, etc.)
 }
 
 export const buildCommandRegistry = (options: CommandRegistryOptions): CommandItem[] => {
-  const { _, openSettingsPanel, isDesktop } = options;
+  const { _, openSettingsPanel, isDesktop, isMobileApp } = options;
   const items: CommandItem[] = [];
 
   // helper to create settings item
@@ -928,6 +930,7 @@ export const buildCommandRegistry = (options: CommandRegistryOptions): CommandIt
 
   // add control panel items
   for (const def of controlPanelItems) {
+    if (def.mobileAppOnly && !isMobileApp) continue;
     items.push(createSettingsItem(def, 'Control', 'Behavior'));
   }
 
