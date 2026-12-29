@@ -139,7 +139,7 @@ export class BufferedTTSClient implements TTSClient {
   // starts at 0 there too.
   #consecutiveSkips = 0;
   // Sentences a preload is asking for now.
-  #preloading = new Set<string>();
+  #preloading = new Set<TTSMark>();
   // Upcoming paragraphs' first sentences, decoded and time-stretched while the
   // current one plays, in reading order (see #prepareAhead).
   #preparedChunks = new Map<string, Promise<PreparedChunk>>();
@@ -461,7 +461,7 @@ export class BufferedTTSClient implements TTSClient {
     // from racing duplicate requests against the playback scheduler.
     const synthesize = async (index: number) => {
       const mark = marks[index]!;
-      this.#preloading.add(mark.text);
+      this.#preloading.add(mark);
       try {
         const voiceId = await this.#voiceFor(mark.language, mark.voice);
         const audio = await this.#synthesizeWithRetry(mark.language, mark.text, voiceId, signal, {
@@ -475,7 +475,7 @@ export class BufferedTTSClient implements TTSClient {
       } catch (err) {
         console.warn('Error preloading mark', index, err);
       } finally {
-        this.#preloading.delete(mark.text);
+        this.#preloading.delete(mark);
       }
     };
     if (marks.length && !signal.aborted) {
@@ -526,7 +526,8 @@ export class BufferedTTSClient implements TTSClient {
         try {
           // The cache joins this request with a preload's: the tries they share
           // are the preload's, and playback still has its own.
-          const tries = this.#preloading.has(mark.text) ? 2 * MAX_TRIES : MAX_TRIES;
+          const shared = [...this.#preloading].some(({ text }) => text === mark.text);
+          const tries = shared ? 2 * MAX_TRIES : MAX_TRIES;
           audio = await this.#synthesizeWithRetry(
             mark.language,
             mark.text,

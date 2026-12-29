@@ -354,6 +354,39 @@ describe('BufferedTTSClient with a windowed provider', () => {
       expect(asked).toBe(6);
     });
 
+    test('it keeps them when the same words were preloaded for another voice', async () => {
+      const { CachingProvider } = await import('@/services/tts/providers/cache');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      let asked = 0;
+      const synthesize = vi.fn(async ({ text, lang }: { text: string; lang: string }) => {
+        await new Promise((done) => setTimeout(done, 60));
+        if (text === 'Oui.' && lang === 'en' && ++asked <= 5) throw new Error('429');
+        return audio();
+      });
+      const store = { get: async () => null, put: async () => {} };
+      const client = await start(new CachingProvider(makeProvider({ synthesize }), store));
+      const { signal } = new AbortController();
+      const paragraph = (lang: string) => {
+        parsedMarks = [
+          { name: '0', text: `In ${lang}.`, language: 'en' },
+          { name: '1', text: 'Oui.', language: lang },
+        ];
+      };
+      for (const lang of ['en', 'fr']) {
+        paragraph(lang);
+        const preload = speak(client, signal, true);
+        await vi.advanceTimersByTimeAsync(60);
+        await preload.done;
+      }
+      // The French one is made; playback gets there during the second English try.
+      await vi.advanceTimersByTimeAsync(150);
+      paragraph('en');
+      const { events } = speak(client, signal);
+      await vi.advanceTimersByTimeAsync(10_000);
+      vi.useRealTimers();
+      expect(events.map(({ message }) => message)).not.toContain('Chunk skipped: 1');
+    });
+
     test('a cache around a provider without prefetch keeps preloads synthesizing', async () => {
       // Edge runs behind a CachingProvider on every platform.
       const { CachingProvider } = await import('@/services/tts/providers/cache');
