@@ -118,6 +118,23 @@ interface PlayerSession {
   waiters: Array<(ready: boolean) => void>;
 }
 
+// Where a session's sound is, without the audio itself.
+interface SessionTimes extends Pick<PlayerSession, 'generation' | 'pausedAt' | 'heardAt'> {
+  chunks: Pick<ScheduledChunk, 'index' | 'startTime' | 'duration' | 'timing'>[];
+}
+
+const timesOf = ({ generation, pausedAt, heardAt, chunks }: PlayerSession): SessionTimes => ({
+  generation,
+  pausedAt,
+  heardAt,
+  chunks: chunks.map(({ index, startTime, duration, timing }) => ({
+    index,
+    startTime,
+    duration,
+    timing,
+  })),
+});
+
 // Small offset so start() never lands in the past between the read of
 // currentTime and the schedule call.
 const SCHEDULE_SAFETY_SEC = 0.03;
@@ -279,6 +296,8 @@ export class WebAudioPlayer implements TTSAudioPlayer {
   #ctx: TTSAudioContext | null = null;
   #generation = 0;
   #session: PlayerSession | null = null;
+  // The last session that played to its end: the speakers may still play that.
+  #finished: SessionTimes | null = null;
   #userPaused = false;
   // Audio-clock time the last naturally-ended session stopped sounding, or 0
   // when there is nothing to hand over (first session, or one that was aborted
@@ -390,6 +409,8 @@ export class WebAudioPlayer implements TTSAudioPlayer {
     const session = this.#session;
     if (!session) return;
     this.#session = null;
+    // One without audio leaves the speakers with the session before it.
+    if (session.chunks.length) this.#finished = session.endedEmitted ? timesOf(session) : null;
     // A session cut short (stop, seek, skip to another sentence) has no end to
     // hand over: its scheduled tail never sounds, so the next session must
     // start from the live clock. The handover between two paragraphs aborts
@@ -448,16 +469,22 @@ export class WebAudioPlayer implements TTSAudioPlayer {
     return this.#userPaused;
   }
 
+  // How far the speakers trail the audio clock, and so this player's events.
+  getOutputDelaySec(): number {
+    return this.#ctx?.outputLatency ?? 0;
+  }
+
   getPlaybackPosition(generation: number): { chunkIndex: number; mediaTimeSec: number } | null {
-    const session = this.#session;
+    const sessions: (SessionTimes | null)[] = [this.#session, this.#finished];
+    const session = sessions.find((s) => s?.generation === generation);
     const ctx = this.#ctx;
-    if (!session || session.generation !== generation || !ctx) return null;
+    if (!session || !ctx) return null;
     const first = session.chunks[0];
     if (!first) return null;
     // What the speakers play now: the clock runs ahead of them by the output
     // latency, which would light each word before it is heard.
     // Never back: outputLatency reads too low for a moment on Play.
-    const heardNow = (session.pausedAt ?? ctx.currentTime) - (ctx.outputLatency ?? 0);
+    const heardNow = (session.pausedAt ?? ctx.currentTime) - this.getOutputDelaySec();
     const t = Math.max(session.heardAt, heardNow);
     session.heardAt = t;
     let active = first;
@@ -476,6 +503,7 @@ export class WebAudioPlayer implements TTSAudioPlayer {
 
   async shutdown(): Promise<void> {
     this.abortSession();
+    this.#finished = null;
     if (this.#ctx && !this.#usesSharedContext) {
       // Test-injected contexts are owned by this player; the shared context
       // stays alive for the whole page (see module comment).

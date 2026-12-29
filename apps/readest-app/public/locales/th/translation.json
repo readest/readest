@@ -1681,6 +1681,8 @@
   "CEFR level": "ระดับ CEFR",
   "Trim White Margins": "ตัดขอบสีขาว",
   "Split Wide Pages": "แบ่งหน้ากว้าง",
+  "Panel View": "มุมมองทีละช่อง",
+  "Panel {{n}} of {{total}}": "ช่องที่ {{n}} จาก {{total}}",
   "Webtoon Mode": "โหมดเว็บตูน",
   "Image saved successfully": "บันทึกรูปภาพสำเร็จแล้ว",
   "Failed to save the image": "ไม่สามารถบันทึกรูปภาพได้",

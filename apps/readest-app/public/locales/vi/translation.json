@@ -1681,6 +1681,8 @@
   "CEFR level": "Cấp độ CEFR",
   "Trim White Margins": "Cắt lề trắng",
   "Split Wide Pages": "Chia trang rộng",
+  "Panel View": "Xem theo khung truyện",
+  "Panel {{n}} of {{total}}": "Khung {{n}} trên {{total}}",
   "Webtoon Mode": "Chế độ webtoon",
   "Image saved successfully": "Đã lưu hình ảnh thành công",
   "Failed to save the image": "Không thể lưu hình ảnh",

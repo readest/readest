@@ -99,6 +99,9 @@ vi.mock('@/store/readerStore', async () => {
   };
 });
 
+const mockClosePanel = vi.hoisted(() => vi.fn((_doc: Document) => true));
+vi.mock('@/app/reader/utils/comicPanels', () => ({ closePanel: mockClosePanel }));
+
 vi.mock('@/store/sidebarStore', () => ({
   useSidebarStore: Object.assign(
     storeHook(() => ({
@@ -821,6 +824,20 @@ describe('translated text shortcuts', () => {
 
 describe('useBookShortcuts subscriptions', () => {
   afterEach(cleanup);
+
+  it('goes back from a comic panel to its page on Escape, unless a menu is open', () => {
+    Object.assign(mockView.renderer, { getContents: () => [{ index: 0, doc: document }] });
+    render(<Harness />);
+    const menu = document.createElement('button');
+    menu.setAttribute('aria-haspopup', 'menu');
+    menu.setAttribute('aria-expanded', 'true');
+    document.body.append(menu);
+    expect(shortcutState.actions?.['onEscape']?.()).toBe(false);
+    expect(mockClosePanel).not.toHaveBeenCalled();
+    menu.remove();
+    expect(shortcutState.actions?.['onEscape']?.()).toBe(true);
+    expect(mockClosePanel).toHaveBeenCalledWith(document);
+  });
 
   // The reader calls this hook; every page turn writes the book's progress into the book data
   it('a book-data change does not re-render the component using it', () => {

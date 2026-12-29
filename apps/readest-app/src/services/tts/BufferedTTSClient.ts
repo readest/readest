@@ -117,6 +117,10 @@ export class BufferedTTSClient implements TTSClient {
   #pitch = 1.0;
   #sentenceGapSec = DEFAULT_SENTENCE_GAP_SEC;
   #paragraphGapSec = DEFAULT_PARAGRAPH_GAP_SEC;
+  // The last utterance that played to its end, and when the speakers reach that
+  // end (performance.now()).
+  #ended: { generation: number; chunkMeta: ChunkMeta[] } | null = null;
+  #heardUntil = 0;
 
   // iOS plays natively (app-process AVPlayer): audio in the app's own audio
   // session makes Now Playing, pause-slot retention, AirPods routing, and the
@@ -285,13 +289,36 @@ export class BufferedTTSClient implements TTSClient {
     this.#activeQueue = queue;
     this.#chunkMeta = chunkMeta;
 
+    // Sentences the speakers have not reached yet.
+    const waiting: number[] = [];
+    const startUpTo = (index: number) => {
+      while (waiting.length && waiting[0]! <= index) {
+        queue.push({ kind: 'chunk-start', index: waiting.shift()! });
+      }
+    };
+
     // startSession before ensureContext: starting a session declares playback
     // intent, clearing any lingering user-pause so the context may resume.
     const generation = this.#player.startSession(
       (event: WebAudioPlayerEvent) => {
         if (event.type === 'chunk-start') {
-          queue.push({ kind: 'chunk-start', index: event.chunkIndex });
-        } else if (event.type === 'session-end') {
+          const index = event.chunkIndex;
+          waiting.push(index);
+          // The speakers still play the sentence before it. Playback that stops
+          // there must do so before this one sounds.
+          let delay = index === 0 ? this.getUnheardMs() : this.#outputDelayMs();
+          if (index > 0 && delay > 0 && this.controller?.stopsAfterSentence()) delay = 0;
+          if (delay > 0) setTimeout(() => startUpTo(index), Math.ceil(delay));
+          else startUpTo(index);
+          return;
+        }
+        // Not later: the next paragraph is scheduled from here.
+        startUpTo(Infinity);
+        if (event.type === 'session-end') {
+          if (chunkMeta.length) {
+            this.#ended = { generation, chunkMeta };
+            this.#heardUntil = performance.now() + this.#outputDelayMs();
+          }
           queue.push({ kind: 'session-end' });
         } else {
           queue.push({ kind: 'error', message: event.message });
@@ -366,7 +393,7 @@ export class BufferedTTSClient implements TTSClient {
       // The controller aborts the signal after every successful paragraph; a
       // lingering listener would push a stale 'Aborted' into a dead queue.
       if (abortHandler) signal.removeEventListener('abort', abortHandler);
-      this.#stopWordTracking();
+      if (!this.getUnheardMs()) this.#stopWordTracking();
       if (this.#activeGeneration === generation) {
         this.#isPlaying = false;
         this.#activeGeneration = null;
@@ -718,6 +745,10 @@ export class BufferedTTSClient implements TTSClient {
     if (!meta.boundaries.length) return;
     let lastIndex = -1;
     const tick = () => {
+      if (this.#activeGeneration !== generation && !this.getUnheardMs()) {
+        this.#wordTrackingRafId = null;
+        return;
+      }
       const pos = this.#player.getPlaybackPosition(generation);
       // Guard the one-frame window around a transition where this tick still
       // holds the previous chunk's boundaries.
@@ -757,6 +788,7 @@ export class BufferedTTSClient implements TTSClient {
   async stop(handover = false) {
     // A handover (the next paragraph starting) keeps what was prepared for it.
     if (!handover) {
+      this.#heardUntil = 0;
       this.#preparedChunks.clear();
       this.#playingParagraphKey = null;
     }
@@ -764,7 +796,7 @@ export class BufferedTTSClient implements TTSClient {
   }
 
   protected async stopInternal() {
-    this.#stopWordTracking();
+    if (!this.getUnheardMs()) this.#stopWordTracking();
     this.#isPlaying = false;
     if (this.#activeGeneration !== null) {
       this.#activeGeneration = null;
@@ -776,12 +808,27 @@ export class BufferedTTSClient implements TTSClient {
     }
   }
 
+  // Nobody watches a hidden page, and its timers can be late.
+  #outputDelayMs(): number {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return 0;
+    // The native player's events come with the sound.
+    if (this.#player instanceof NativeAudioPlayer) return 0;
+    return this.#player.getOutputDelaySec() * 1000;
+  }
+
+  getUnheardMs(): number {
+    return Math.max(0, this.#heardUntil - performance.now());
+  }
+
   getChunkPosition(): number | null {
-    const generation = this.#activeGeneration;
+    const { generation, chunkMeta } =
+      this.getUnheardMs() && this.#ended
+        ? this.#ended
+        : { generation: this.#activeGeneration, chunkMeta: this.#chunkMeta };
     if (generation === null) return null;
     const pos = this.#player.getPlaybackPosition(generation);
     if (!pos) return null;
-    const meta = this.#chunkMeta[pos.chunkIndex];
+    const meta = chunkMeta[pos.chunkIndex];
     if (!meta) return null;
     // Trim-relative and clamped: the section timeline sums TRIMMED durations,
     // while the player reports untrimmed media time (kept that way for word
@@ -792,8 +839,8 @@ export class BufferedTTSClient implements TTSClient {
     );
     // The position is in the sentence, which can play in several parts.
     let before = 0;
-    for (let i = pos.chunkIndex - 1; this.#chunkMeta[i]?.mark.name === meta.mark.name; i--) {
-      before += this.#chunkMeta[i]!.trimmedDurationSec;
+    for (let i = pos.chunkIndex - 1; chunkMeta[i]?.mark.name === meta.mark.name; i--) {
+      before += chunkMeta[i]!.trimmedDurationSec;
     }
     return before + within;
   }

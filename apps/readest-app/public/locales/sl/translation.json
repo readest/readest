@@ -1786,6 +1786,8 @@
   "CEFR level": "Raven CEFR",
   "Trim White Margins": "Obreži bele robove",
   "Split Wide Pages": "Razdeli široke strani",
+  "Panel View": "Pogled po sličicah",
+  "Panel {{n}} of {{total}}": "Sličica {{n}} od {{total}}",
   "Webtoon Mode": "Tryb webtoon",
   "Image saved successfully": "Slika je bila uspešno shranjena",
   "Failed to save the image": "Slike ni bilo mogoče shraniti",

@@ -77,6 +77,7 @@ interface MockController {
   dispatchSpeakMark: ReturnType<typeof vi.fn>;
   prepareSpeakWords: ReturnType<typeof vi.fn>;
   dispatchSpeakWord: ReturnType<typeof vi.fn>;
+  stopsAfterSentence?: ReturnType<typeof vi.fn>;
 }
 
 type EdgeClientClass = typeof import('@/services/tts/EdgeTTSClient').EdgeTTSClient;
@@ -323,6 +324,179 @@ describe('EdgeTTSClient Web Audio playback', () => {
 
     await ctx().advanceTo(5);
     await done;
+  });
+
+  // Android's speakers can trail the audio clock by 0.3 s.
+  describe('while the speakers trail the audio clock', () => {
+    const LATENCY = 0.3;
+    const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+    const lastMark = () => controller.dispatchSpeakMark.mock.lastCall?.[0].name;
+    const start = async (client: InstanceType<EdgeClientClass>) => {
+      const spoken = collectSpeak(client, new AbortController().signal);
+      await wait();
+      ctx().outputLatency = LATENCY;
+      return spoken;
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      controller.stopsAfterSentence = vi.fn(() => false);
+    });
+
+    test('the highlight moves on once the sentence has been heard', async () => {
+      const client = await startClient();
+      await start(client);
+      const [first, second] = ctx().sources;
+      await ctx().advanceTo(first!.endTime);
+      await wait(LATENCY * 1000 - 10);
+      expect(lastMark()).toBe('0');
+      await wait(10);
+      expect(lastMark()).toBe('1');
+      expect(second!.startedAt! - first!.endTime).toBeCloseTo(0.15, 5);
+    });
+
+    test('playback that stops after the sentence hears of its end at once', async () => {
+      controller.stopsAfterSentence!.mockReturnValue(true);
+      const { events } = await start(await startClient());
+      await ctx().advanceTo(ctx().sources[0]!.endTime);
+      await wait();
+      expect(events.at(-1)).toMatchObject({ code: 'boundary', mark: '1' });
+    });
+
+    test('the last words of a paragraph light while the next one is scheduled', async () => {
+      createAudioDataBehavior = async () => ({
+        ...audioOf(1),
+        boundaries: [
+          { offset: 0, duration: 7_000_000, text: 'by' },
+          { offset: 8_000_000, duration: 2_000_000, text: 'her' },
+        ],
+      });
+      parsedMarks = [{ name: 'a', text: 'by her', language: 'en' }];
+      const client = await startClient();
+      const { done } = await start(client);
+      const end = ctx().sources[0]!.endTime;
+      await ctx().advanceTo(end);
+      runRaf();
+      await done;
+      expect(controller.dispatchSpeakWord).toHaveBeenLastCalledWith(0);
+      expect(client.getUnheardMs()).toBeCloseTo(LATENCY * 1000, 0);
+      expect(client.getChunkPosition()).toBeCloseTo(1 - LATENCY, 5);
+
+      parsedMarks = [{ name: 'b', text: 'by her', language: 'en' }];
+      await client.stop(true);
+      await start(client);
+      expect(ctx().sources[1]!.startedAt! - end).toBeCloseTo(0.3, 5);
+      expect(lastMark()).toBe('a');
+      ctx().currentTime = end + 0.2;
+      runRaf();
+      expect(controller.dispatchSpeakWord).toHaveBeenLastCalledWith(1);
+      expect(client.getChunkPosition()).toBeCloseTo(1 - LATENCY + 0.2, 5);
+      await wait(LATENCY * 1000);
+      expect(lastMark()).toBe('b');
+    });
+
+    test('a sentence shorter than the delay is still marked before the paragraph ends', async () => {
+      createAudioDataBehavior = async (text) => audioOf(text.startsWith('Second') ? 0.1 : 1);
+      const { events, done } = await start(await startClient());
+      await ctx().advanceTo(ctx().sources[1]!.endTime);
+      await done;
+      expect(events.map((e) => e.mark ?? e.code)).toEqual(['0', '1', 'end']);
+    });
+
+    test('a sentence shorter than the delay is marked no sooner than the others', async () => {
+      parsedMarks = ['One.', 'Yes.', 'Three.'].map((text, i) => ({
+        name: String(i),
+        text,
+        language: 'en',
+      }));
+      createAudioDataBehavior = async (text) => audioOf(text === 'Yes.' ? 0.1 : 1);
+      await start(await startClient());
+      const [one, yes] = ctx().sources;
+      await ctx().advanceTo(one!.endTime);
+      // The clock is at the end of "Yes." while the speakers still play "One.".
+      await wait(250);
+      await ctx().advanceTo(yes!.endTime);
+      await wait();
+      expect(lastMark()).toBe('0');
+      await wait(50);
+      expect(lastMark()).toBe('1');
+      await wait(249);
+      expect(lastMark()).toBe('1');
+      await wait(1);
+      expect(lastMark()).toBe('2');
+    });
+
+    test('the place in a short paragraph is its own, not the last one', async () => {
+      parsedMarks = [{ name: 'a', text: 'Long.', language: 'en' }];
+      createAudioDataBehavior = async (text) => audioOf(text === 'Yes.' ? 0.1 : 1);
+      const client = await startClient();
+      const first = await start(client);
+      ctx().outputLatency = 0.5;
+      await ctx().advanceTo(ctx().sources[0]!.endTime);
+      await first.done;
+      expect(client.getChunkPosition()).toBeCloseTo(0.5, 5);
+
+      parsedMarks = [{ name: 'b', text: 'Yes.', language: 'en' }];
+      await client.stop(true);
+      const second = collectSpeak(client, new AbortController().signal);
+      await wait(400);
+      await ctx().advanceTo(ctx().sources[1]!.endTime);
+      await second.done;
+      expect(client.getChunkPosition()).toBeLessThanOrEqual(0.1);
+    });
+
+    test('a paragraph without audio does not end the last words of the one before', async () => {
+      createAudioDataBehavior = async (text) => {
+        if (text === 'Silent.') throw new Error('No audio data received.');
+        return {
+          ...audioOf(1),
+          boundaries: [
+            { offset: 0, duration: 7_000_000, text: 'by' },
+            { offset: 8_000_000, duration: 2_000_000, text: 'her' },
+          ],
+        };
+      };
+      parsedMarks = [{ name: 'a', text: 'by her', language: 'en' }];
+      const client = await startClient();
+      const first = await start(client);
+      const end = ctx().sources[0]!.endTime;
+      await ctx().advanceTo(end);
+      await first.done;
+
+      parsedMarks = [{ name: 'b', text: 'Silent.', language: 'en' }];
+      await client.stop(true);
+      await (await start(client)).done;
+      ctx().currentTime = end + 0.2;
+      runRaf();
+      expect(controller.dispatchSpeakWord).toHaveBeenLastCalledWith(1);
+    });
+
+    test('a paragraph without audio leaves nothing to be heard', async () => {
+      const client = await startClient();
+      const first = await start(client);
+      await ctx().advanceTo(ctx().sources[1]!.endTime);
+      await first.done;
+      await wait(LATENCY * 1000);
+      expect(client.getUnheardMs()).toBe(0);
+
+      createAudioDataBehavior = async () => {
+        throw new Error('No audio data received.');
+      };
+      parsedMarks = [{ name: 'c', text: 'Silent.', language: 'en' }];
+      await client.stop(true);
+      await (await start(client)).done;
+      expect(client.getUnheardMs()).toBe(0);
+    });
+
+    test('Stop ends the word highlight at once', async () => {
+      const client = await startClient();
+      const { done } = await start(client);
+      await ctx().advanceTo(ctx().sources[1]!.endTime);
+      await done;
+      await client.stop();
+      expect(client.getUnheardMs()).toBe(0);
+      expect(rafCallbacks.size).toBe(0);
+    });
   });
 
   test('tells the controller whether the audio of a sentence has words', async () => {

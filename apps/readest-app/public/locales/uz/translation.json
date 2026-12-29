@@ -1716,6 +1716,8 @@
   "CEFR level": "CEFR darajasi",
   "Trim White Margins": "Oq chetlarni qirqish",
   "Split Wide Pages": "Keng sahifalarni boʻlish",
+  "Panel View": "Kadrlar boʻyicha koʻrish",
+  "Panel {{n}} of {{total}}": "{{total}} kadrdan {{n}}-kadr",
   "Webtoon Mode": "Webtoon rejimi",
   "Image saved successfully": "Rasm muvaffaqiyatli saqlandi",
   "Failed to save the image": "Rasmni saqlab bo'lmadi",

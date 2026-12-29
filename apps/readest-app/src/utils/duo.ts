@@ -90,7 +90,8 @@ export const getRendererLayout = (
   const own: RendererLayout = {
     maxColumnCount: viewSettings.maxColumnCount,
     maxInlineSize: getMaxInlineSize(viewSettings),
-    spreadMode: viewSettings.spreadMode,
+    // Panel View reads one page at a time.
+    spreadMode: viewSettings.panelView ? 'none' : viewSettings.spreadMode,
     columnGapPx: viewSettings.columnGapPx,
   };
   // Scrolled flow is a single column and never a two-page spread.
@@ -100,7 +101,7 @@ export const getRendererLayout = (
   const gutter = bookMode ? getDuoSpineGutter(fold) : 0;
   return {
     ...columns,
-    spreadMode: bookMode ? 'auto' : 'none',
+    spreadMode: bookMode && !viewSettings.panelView ? 'auto' : 'none',
     // Keep a margin's worth of space either side of the crease.
     columnGapPx: gutter > 0 ? Math.max(own.columnGapPx, gutter + 32) : own.columnGapPx,
   };

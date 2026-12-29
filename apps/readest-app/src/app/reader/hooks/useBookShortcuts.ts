@@ -33,7 +33,8 @@ import useShortcuts from '@/hooks/useShortcuts';
 import { loadShortcuts } from '@/helpers/shortcuts';
 import { matchesShortcut } from '@/utils/shortcutKeys';
 import useBooksManager from './useBooksManager';
-import { hasReaderControlsOverlay } from '../utils/readerOverlay';
+import { closePanel } from '../utils/comicPanels';
+import { hasReaderControlsOverlay, hasReaderOverlay } from '../utils/readerOverlay';
 import { isTurnTaken } from '../utils/readerTurn';
 import { getReadingRulerMoveDirection, isReadingRulerMoveKey } from '../utils/readingRuler';
 
@@ -207,6 +208,12 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     useVimFindStore.getState().closeFind();
     getView(sideBarBookKey)?.deselect();
     return true;
+  };
+
+  const showWholeComicPage = () => {
+    if (hasReaderOverlay()) return false;
+    const pages = getView(sideBarBookKey)?.renderer.getContents() ?? [];
+    return pages.some(({ doc }) => closePanel(doc));
   };
 
   const goLeft = () => {
@@ -660,7 +667,7 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
       onVimNextMatch: () => stepVimMatch(1),
       onVimPrevMatch: () => stepVimMatch(-1),
       onVimExtendSelection: extendVimSelection,
-      onEscape: exitVimFind,
+      onEscape: () => exitVimFind() || showWholeComicPage(),
       onSwitchSideBar: switchSideBar,
       onToggleSideBar: toggleSideBar,
       onOpenTableOfContents: openTableOfContents,
