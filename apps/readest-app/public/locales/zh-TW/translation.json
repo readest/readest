@@ -259,6 +259,8 @@
   "Read": "閱讀",
   "#{{number}} isn't in your library": "書庫中沒有 #{{number}}",
   "#{{first}}–#{{last}} aren't in your library": "書庫中沒有 #{{first}}–#{{last}}",
+  "Translator: {{translator}}": "譯者：{{translator}}",
+  "Publisher: {{publisher}}": "出版商：{{publisher}}",
   "In the cloud": "在雲端",
   "Previous Section": "上一章",
   "Next Page": "下一頁",

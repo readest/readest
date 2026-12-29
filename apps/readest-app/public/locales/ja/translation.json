@@ -260,6 +260,8 @@
   "Read": "読む",
   "#{{number}} isn't in your library": "#{{number}}はライブラリにありません",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}〜#{{last}}はライブラリにありません",
+  "Translator: {{translator}}": "訳者：{{translator}}",
+  "Publisher: {{publisher}}": "出版社：{{publisher}}",
   "In the cloud": "クラウド内",
   "Previous Section": "前のセクション",
   "Next Page": "次のページ",

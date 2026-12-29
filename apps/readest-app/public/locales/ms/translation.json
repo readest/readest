@@ -199,6 +199,8 @@
   "Read": "Baca",
   "#{{number}} isn't in your library": "#{{number}} tiada dalam pustaka anda",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} tiada dalam pustaka anda",
+  "Translator: {{translator}}": "Penterjemah: {{translator}}",
+  "Publisher: {{publisher}}": "Penerbit: {{publisher}}",
   "In the cloud": "Dalam awan",
   "Previous Page": "Halaman Sebelumnya",
   "Next Page": "Halaman Seterusnya",

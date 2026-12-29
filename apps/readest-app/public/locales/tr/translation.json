@@ -263,6 +263,8 @@
   "Read": "Oku",
   "#{{number}} isn't in your library": "#{{number}} kitaplığınızda yok",
   "#{{first}}–#{{last}} aren't in your library": "#{{first}}–#{{last}} kitaplığınızda yok",
+  "Translator: {{translator}}": "Çevirmen: {{translator}}",
+  "Publisher: {{publisher}}": "Yayıncı: {{publisher}}",
   "In the cloud": "Bulutta",
   "Previous Section": "Önceki Bölüm",
   "Next Page": "Sonraki Sayfa",

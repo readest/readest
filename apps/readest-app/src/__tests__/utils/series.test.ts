@@ -1,8 +1,8 @@
-// @vitest-environment node
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 
 import type { Book, BookFormat } from '@/types/book';
-import { missingBetween, nextInSeries, seriesProgress } from '@/utils/series';
+import { missingBetween, nextInSeries, otherEdition, seriesProgress } from '@/utils/series';
 
 let clock = 0;
 const book = (seriesIndex: number | undefined, overrides: Partial<Book> = {}): Book => ({
@@ -259,6 +259,47 @@ describe('nextInSeries', () => {
     const first = book(1, by('Ann'));
     expect(nextInSeries(first, [first, book(2, by('Bob')), book(2, by('Ann'))])?.title).toBe('Ann');
     expect(nextInSeries(first, [first, book(2, by('Bob'))])?.title).toBe('Bob');
+  });
+
+  it('knows a translator by name when the file gives more than that', () => {
+    const by = (name: string) => ({
+      title: name,
+      metadata: {
+        title: '',
+        author: '',
+        language: 'en',
+        translator: { name, sortAs: name } as unknown as string,
+      },
+    });
+    const first = book(1, by('Ann'));
+    const [ann, bob] = [book(2, by('Ann')), book(2, by('Bob'))];
+    expect(nextInSeries(first, [first, ann, bob])?.title).toBe('Ann');
+    expect(nextInSeries(first, [first, bob, ann])?.title).toBe('Ann');
+  });
+});
+
+describe('otherEdition', () => {
+  const by = (translator?: unknown, publisher?: string) =>
+    book(1, {
+      metadata: { title: '', author: '', language: 'en', translator, publisher } as never,
+    });
+
+  it('names the translator when that is another one', () => {
+    expect(otherEdition(by('Ann', 'Quay'), by('Bob', 'Pier'))).toEqual({ translator: 'Bob' });
+    expect(otherEdition(by({ name: 'Ann' }), by([{ name: 'Bob' }, { name: 'Cid' }]))).toEqual({
+      translator: 'Bob, Cid',
+    });
+  });
+
+  it('names the publisher when only that is another one', () => {
+    expect(otherEdition(by('Ann', 'Quay'), by('Ann', 'Pier'))).toEqual({ publisher: 'Pier' });
+    expect(otherEdition(by('Ann', 'Quay'), by(undefined, 'Pier'))).toEqual({ publisher: 'Pier' });
+  });
+
+  it('says nothing for the same edition, or when one of them is not known', () => {
+    expect(otherEdition(by('Ann', 'Quay'), by({ name: 'Ann' }, 'Quay'))).toEqual({});
+    expect(otherEdition(by('Ann', 'Quay'), by())).toEqual({});
+    expect(otherEdition(by(), by('Bob', 'Pier'))).toEqual({});
   });
 });
 
