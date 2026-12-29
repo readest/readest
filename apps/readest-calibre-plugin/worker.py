@@ -27,6 +27,7 @@ from calibre_plugins.readest.wire import (
     book_file_name,
     build_wire_book,
     calibre_columns,
+    carry_config,
     cloud_book_hashes,
     cover_file_name,
     index_rows_by_uuid,
@@ -98,7 +99,7 @@ STOP_ERRORS = (QuotaExceededError, RateLimitedError, AuthRequiredError)
 # large. Such a request is halved until only the book at fault fails.
 SPLIT_STATUSES = (413, 500)
 
-_PendingPush = namedtuple('_PendingPush', 'book_id status records uuid replaced_hash')
+_PendingPush = namedtuple('_PendingPush', 'book_id status records uuid replaced_hash config')
 
 _BookPlan = namedtuple(
     '_BookPlan',
@@ -372,7 +373,10 @@ class PushWorker(_CloudWorker):
         while batches:
             batch = batches.pop(0)
             try:
-                self.client.push_books([record for push in batch for record in push.records])
+                self.client.push_books(
+                    [record for push in batch for record in push.records],
+                    [push.config for push in batch if push.config],
+                )
             except STOP_ERRORS as err:
                 for push in chain(batch, *batches):
                     self._report(push.book_id, 'failed', str(err))
@@ -440,6 +444,13 @@ class PushWorker(_CloudWorker):
             try:
                 blob_hash = partial_md5(blob_path)
                 wire['hash'] = wire['bookHash'] = blob_hash
+                replaced_hash = config = None
+                if server_row is not None and server_row['book_hash'] != blob_hash:
+                    replaced_hash = server_row['book_hash']
+                    # Before the upload: a book that fails here is left as it is.
+                    if server_row.get('progress'):
+                        row = self.client.pull_config(replaced_hash)
+                        config = row and carry_config(row, wire)
                 size = os.path.getsize(blob_path)
                 with open(blob_path, 'rb') as f:
                     self._upload(book_file_name(blob_hash, ctx.fmt), f, size, blob_hash)
@@ -459,12 +470,10 @@ class PushWorker(_CloudWorker):
                     cover_hash=cover_hash if pushed_cover else None,
                 )
             ]
-            replaced_hash = None
-            if server_row is not None and server_row['book_hash'] != blob_hash:
-                replaced_hash = server_row['book_hash']
+            if replaced_hash:
                 records.append(tombstone_record(server_row, now_ms))
             status = 'replaced' if plan['action'] == 'replace' else 'uploaded'
-            return _PendingPush(book_id, status, records, ctx.uuid, replaced_hash)
+            return _PendingPush(book_id, status, records, ctx.uuid, replaced_hash, config)
 
         # action == 'update': the cloud file is current, only the row (and
         # possibly the cover) changed. Keep the row's hash namespace.
@@ -474,7 +483,7 @@ class PushWorker(_CloudWorker):
         record = merge_for_push(
             wire, server_row, now_ms, cover_hash=cover_hash if pushed_cover else None
         )
-        return _PendingPush(book_id, 'updated', [record], ctx.uuid, None)
+        return _PendingPush(book_id, 'updated', [record], ctx.uuid, None, None)
 
 
 class StatusWorker(_CloudWorker):

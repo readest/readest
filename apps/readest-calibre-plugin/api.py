@@ -369,8 +369,18 @@ class ReadestClient:
             cursor = max_ms
         return list(by_key.values())
 
-    def push_books(self, records):
-        return self._api('POST', '/sync', body={'books': records, 'notes': [], 'configs': []})
+    def pull_config(self, book_hash):
+        """The row with a book's reading position, or None."""
+        result = self._api(
+            'GET', '/sync?type=configs&since=0&book=' + urllib.parse.quote(book_hash)
+        )
+        rows = (result or {}).get('configs') or []
+        return rows[0] if rows else None
+
+    def push_books(self, records, configs=()):
+        return self._api(
+            'POST', '/sync', body={'books': records, 'notes': [], 'configs': list(configs)}
+        )
 
     def get_upload_url(self, file_name, file_size, book_hash):
         return self._api(
