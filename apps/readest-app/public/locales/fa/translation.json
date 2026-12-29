@@ -946,6 +946,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "علامت‌گذاری ⁦#{{first}}⁩–⁦#{{last}}⁩ به‌عنوان تمام‌شده",
   "{{count}} books marked as finished_one": "{{count}} کتاب به‌عنوان تمام‌شده علامت‌گذاری شد",
   "{{count}} books marked as finished_other": "{{count}} کتاب به‌عنوان تمام‌شده علامت‌گذاری شد",
+  "Finish": "تمام کردن",
   "Finished": "تمام‌شده",
   "Unread": "خوانده‌نشده",
   "Clear Status": "پاک کردن وضعیت",

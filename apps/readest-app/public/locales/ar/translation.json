@@ -994,6 +994,7 @@
   "{{count}} books marked as finished_few": "تم تحديد {{count}} كتب كمنتهية",
   "{{count}} books marked as finished_many": "تم تحديد {{count}} كتابًا كمنتهية",
   "{{count}} books marked as finished_other": "تم تحديد {{count}} كتاب كمنتهية",
+  "Finish": "إنهاء",
   "Finished": "منتهى",
   "Unread": "غير مقروء",
   "Clear Status": "مسح الحالة",

@@ -933,6 +933,7 @@
   "Mark as Finished": "ทำเครื่องหมายว่าอ่านจบแล้ว",
   "Mark #{{first}}–#{{last}} as Finished": "ทำเครื่องหมาย #{{first}}–#{{last}} ว่าอ่านจบแล้ว",
   "{{count}} books marked as finished_other": "ทำเครื่องหมายว่าอ่านจบแล้ว {{count}} เล่ม",
+  "Finish": "ทำเครื่องหมายว่าอ่านจบแล้ว",
   "Finished": "อ่านจบแล้ว",
   "Unread": "ยังไม่ได้อ่าน",
   "Clear Status": "ล้างสถานะ",

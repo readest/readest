@@ -946,6 +946,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} als beendet markieren",
   "{{count}} books marked as finished_one": "{{count}} Buch als beendet markiert",
   "{{count}} books marked as finished_other": "{{count}} Bücher als beendet markiert",
+  "Finish": "Abschließen",
   "Finished": "Beendet",
   "Unread": "Ungelesen",
   "Clear Status": "Status löschen",

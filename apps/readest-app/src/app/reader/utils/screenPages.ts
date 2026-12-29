@@ -38,7 +38,10 @@ export const getScreenPageInfo = (
   sections: CalibratedSectionSource[],
   progress: BookProgress | null | undefined,
   // The page on screen: the renderer's, or the page a native turn previews.
-  screen: { page: number; atEnd?: boolean } | undefined = view?.renderer,
+  screen: { page: number; atEnd?: boolean } | undefined = view?.renderer && {
+    page: view.renderer.page,
+    atEnd: view.renderer.atLastPage,
+  },
 ): PageInfo => {
   const spine = progress?.section?.current ?? 0;
   const sectionFractions = view?.getSectionFractions() ?? [];

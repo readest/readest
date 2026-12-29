@@ -934,6 +934,7 @@
   "Mark as Finished": "标记为已读",
   "Mark #{{first}}–#{{last}} as Finished": "将 #{{first}}–#{{last}} 标记为已读",
   "{{count}} books marked as finished_other": "已将 {{count}} 本书标记为已读",
+  "Finish": "标记读完",
   "Finished": "已读",
   "Unread": "未读",
   "Clear Status": "清除状态",

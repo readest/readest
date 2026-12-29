@@ -946,6 +946,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} को समाप्त के रूप में चिह्नित करें",
   "{{count}} books marked as finished_one": "{{count}} पुस्तक समाप्त के रूप में चिह्नित की गई",
   "{{count}} books marked as finished_other": "{{count}} पुस्तकें समाप्त के रूप में चिह्नित की गईं",
+  "Finish": "समाप्त करें",
   "Finished": "समाप्त",
   "Unread": "अपठित",
   "Clear Status": "स्थिति साफ़ करें",

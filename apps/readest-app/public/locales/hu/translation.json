@@ -130,6 +130,7 @@
   "This will move all your app data to the new location. Make sure the destination has enough free space.": "Ez az összes alkalmazásadatot az új helyre helyezi át. Győződjön meg róla, hogy a célhelyen elegendő szabad hely áll rendelkezésre.",
   "Restart App": "Alkalmazás újraindítása",
   "Start Migration": "Áttelepítés indítása",
+  "Finish": "Befejezés",
   "Finished": "Befejezett",
   "Unread": "Olvasatlan",
   "Open": "Megnyitás",

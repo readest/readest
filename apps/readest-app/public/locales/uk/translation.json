@@ -970,6 +970,7 @@
   "{{count}} books marked as finished_few": "{{count}} книги позначено як завершені",
   "{{count}} books marked as finished_many": "{{count}} книг позначено як завершені",
   "{{count}} books marked as finished_other": "{{count}} книг позначено як завершені",
+  "Finish": "Завершити",
   "Finished": "Завершено",
   "Unread": "Непрочитане",
   "Clear Status": "Очистити статус",

@@ -933,6 +933,7 @@
   "Mark as Finished": "ཚར་བར་རྟགས་རྒྱག",
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} ཚར་བར་རྟགས་རྒྱག",
   "{{count}} books marked as finished_other": "དེབ་ {{count}} ཚར་བར་རྟགས་བརྒྱབ་ཟིན།",
+  "Finish": "ཚར་བར་རྟགས་རྒྱག",
   "Finished": "ཚར་སོང་།",
   "Unread": "མ་ཀློག་པ།",
   "Clear Status": "གནས་སྟངས་གཙང་མ།",

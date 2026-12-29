@@ -119,7 +119,7 @@ function createMockView(docs: Document[], initialPrimaryIndex: number) {
   const renderer = {
     primaryIndex: initialPrimaryIndex,
     atStart: false,
-    atEnd: false,
+    atLastPage: false,
     getContents: vi.fn(() => contents),
     nextSection: vi.fn(async () => {
       renderer.primaryIndex = Math.min(renderer.primaryIndex + 1, contents.length - 1);
@@ -309,7 +309,7 @@ describe('paragraph mode', () => {
     const doc = createDoc('<p>First</p><p>Last</p>');
     const { view, renderer } = createMockView([doc], 0);
     renderer.atStart = true;
-    renderer.atEnd = true;
+    renderer.atLastPage = true;
     render(<HookHarness view={{ current: view }} />);
     await waitFor(() => expect(hookApi?.paragraphState.currentRange).toBeTruthy());
     if (direction === 'next') {

@@ -946,6 +946,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} markeren als voltooid",
   "{{count}} books marked as finished_one": "{{count}} boek gemarkeerd als voltooid",
   "{{count}} books marked as finished_other": "{{count}} boeken gemarkeerd als voltooid",
+  "Finish": "Voltooien",
   "Finished": "Voltooid",
   "Unread": "Ongelezen",
   "Clear Status": "Status wissen",

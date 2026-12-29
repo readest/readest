@@ -946,6 +946,7 @@
   "Mark #{{first}}–#{{last}} as Finished": "#{{first}}–#{{last}} পড়া শেষ হিসেবে চিহ্নিত করুন",
   "{{count}} books marked as finished_one": "{{count}}টি বই পড়া শেষ হিসেবে চিহ্নিত হয়েছে",
   "{{count}} books marked as finished_other": "{{count}}টি বই পড়া শেষ হিসেবে চিহ্নিত হয়েছে",
+  "Finish": "শেষ করুন",
   "Finished": "শেষ হয়েছে",
   "Unread": "অপঠিত",
   "Clear Status": "স্থিতি মুছুন",
