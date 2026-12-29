@@ -624,6 +624,23 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
                 }}
               />
             )}
+          {bookData.book?.format === 'CBZ' && !isScrolledMode && (
+            <MenuItem
+              label={_('Panel View')}
+              buttonClass='min-h-11'
+              toggled={!!viewSettings.panelView}
+              onClick={() =>
+                saveViewSettings(
+                  envConfig,
+                  bookKey,
+                  'panelView',
+                  !viewSettings.panelView,
+                  true,
+                  false,
+                )
+              }
+            />
+          )}
           <MenuItem label={_('Webtoon Mode')} toggled={webtoonMode} onClick={toggleWebtoonMode} />
           {(bookData.book?.format === 'CBZ' || bookData.book?.format === 'PDF') && (
             <MenuItem

@@ -1749,6 +1749,8 @@
   "CEFR level": "רמת CEFR",
   "Trim White Margins": "חיתוך שוליים לבנים",
   "Split Wide Pages": "פיצול עמודים רחבים",
+  "Panel View": "תצוגת מסגרות",
+  "Panel {{n}} of {{count}}": "מסגרת {{n}} מתוך {{count}}",
   "Webtoon Mode": "מצב ובטון",
   "Image saved successfully": "התמונה נשמרה בהצלחה",
   "Failed to save the image": "שמירת התמונה נכשלה",

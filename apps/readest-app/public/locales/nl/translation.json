@@ -1714,6 +1714,8 @@
   "CEFR level": "CEFR-niveau",
   "Trim White Margins": "Witte marges bijsnijden",
   "Split Wide Pages": "Brede pagina's splitsen",
+  "Panel View": "Paneelweergave",
+  "Panel {{n}} of {{count}}": "Paneel {{n}} van {{count}}",
   "Webtoon Mode": "Webtoon-modus",
   "Image saved successfully": "Afbeelding succesvol opgeslagen",
   "Failed to save the image": "Kan de afbeelding niet opslaan",

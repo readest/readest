@@ -1714,6 +1714,8 @@
   "CEFR level": "CEFR-Niveau",
   "Trim White Margins": "Weiße Ränder abschneiden",
   "Split Wide Pages": "Breite Seiten teilen",
+  "Panel View": "Panelansicht",
+  "Panel {{n}} of {{count}}": "Panel {{n}} von {{count}}",
   "Webtoon Mode": "Webtoon-Modus",
   "Image saved successfully": "Bild erfolgreich gespeichert",
   "Failed to save the image": "Bild konnte nicht gespeichert werden",

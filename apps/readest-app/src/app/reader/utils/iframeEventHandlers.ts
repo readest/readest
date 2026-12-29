@@ -4,6 +4,7 @@ import type { ImageViewerGesture, ViewSettings } from '@/types/book';
 import { findGlossWord } from '@/app/reader/utils/wordlensRuby';
 import { xrayNameAt } from '@/app/reader/utils/xrayNames';
 import { TURN_GESTURE_LEFT_INSET_ATTRIBUTE } from './brightnessGesture';
+import { panelTap } from './comicPanels';
 import { getReadingSurfaceModal, hasReaderModal } from './readerOverlay';
 import { getEventTime, hasScrollRoomY } from './wheelGesture';
 import { toParentViewportPoint } from './annotatorUtil';
@@ -696,6 +697,7 @@ export const handleClick = (
     // page-turn / toolbar gesture.
     const comicPage = isComicBook ? detectMediaTarget(event.target as HTMLElement | null) : null;
     if (comicPage?.elementType === 'image') {
+      if (panelTap(event, true)) return;
       window.postMessage({ type: 'iframe-open-media', bookKey, ...comicPage }, '*');
       return;
     }
@@ -828,7 +830,7 @@ export const handleClick = (
       return;
     }
 
-    if (dismissedSelection) return;
+    if (dismissedSelection || (isComicBook && panelTap(event, false))) return;
     window.postMessage(
       {
         type: 'iframe-single-click',

@@ -1679,6 +1679,8 @@
   "CEFR level": "Level CEFR",
   "Trim White Margins": "Pangkas margin putih",
   "Split Wide Pages": "Bagi halaman lebar",
+  "Panel View": "Tampilan panel",
+  "Panel {{n}} of {{count}}": "Panel {{n}} dari {{count}}",
   "Webtoon Mode": "Mode webtoon",
   "Image saved successfully": "Gambar berhasil disimpan",
   "Failed to save the image": "Gagal menyimpan gambar",

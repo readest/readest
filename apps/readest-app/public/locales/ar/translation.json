@@ -1854,6 +1854,8 @@
   "CEFR level": "مستوى CEFR",
   "Trim White Margins": "قص الهوامش البيضاء",
   "Split Wide Pages": "تقسيم الصفحات العريضة",
+  "Panel View": "عرض إطار واحد",
+  "Panel {{n}} of {{count}}": "الإطار {{n}} من {{count}}",
   "Webtoon Mode": "وضع الويبتون",
   "Image saved successfully": "تم حفظ الصورة بنجاح",
   "Failed to save the image": "فشل حفظ الصورة",

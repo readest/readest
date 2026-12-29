@@ -1714,6 +1714,8 @@
   "CEFR level": "سطح CEFR",
   "Trim White Margins": "برش حاشیه‌های سفید",
   "Split Wide Pages": "تقسیم صفحه‌های پهن",
+  "Panel View": "نمای قاب‌ها",
+  "Panel {{n}} of {{count}}": "قاب {{n}} از {{count}}",
   "Webtoon Mode": "حالت وب‌تون",
   "Image saved successfully": "تصویر با موفقیت ذخیره شد",
   "Failed to save the image": "ذخیره تصویر ناموفق بود",

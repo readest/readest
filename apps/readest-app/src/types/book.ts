@@ -313,6 +313,7 @@ export interface BookLayout {
   trimComicMargins: boolean;
   /* Comics only: show a wide page one half at a time (#9233). */
   splitWidePages: boolean;
+  panelView?: boolean;
   /* Fixed-layout only: freeze the horizontal pan offset of a zoomed page so it
      can't drift sideways out of alignment while scrolling (#5976). */
   lockHorizontalPan: boolean;

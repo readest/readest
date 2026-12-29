@@ -1681,6 +1681,8 @@
   "CEFR level": "CEFRレベル",
   "Trim White Margins": "白い余白をカット",
   "Split Wide Pages": "横長ページを分割",
+  "Panel View": "コマ表示",
+  "Panel {{n}} of {{count}}": "全{{count}}コマ中{{n}}コマ目",
   "Webtoon Mode": "Webtoonモード",
   "Image saved successfully": "画像を保存しました",
   "Failed to save the image": "画像を保存できませんでした",

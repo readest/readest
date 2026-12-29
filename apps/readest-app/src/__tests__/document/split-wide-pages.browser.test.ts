@@ -1,6 +1,7 @@
 import { unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cdp } from 'vitest/browser';
+import { bindComicPanels } from '@/app/reader/utils/comicPanels';
 import { isRendered } from '@/app/reader/utils/followRange';
 import { type Crop, originalPageRect, originalPageRects } from '@/app/reader/utils/pageMargins';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
@@ -110,6 +111,65 @@ const atTop = (r: FoliateView['renderer']) => {
   const y = r.getBoundingClientRect().top + 1 - frame.top;
   return `${r.primaryIndex + 1} ${y < frame.height / 2 - 1 ? 'left' : 'right'}`;
 };
+
+describe('Panel View', () => {
+  it.each([
+    'rtl',
+    'ltr',
+  ])('turns within one page and reopens at the same panel (%s)', async (dir) => {
+    // Four pages of the sample comic, printed two across with white gutters.
+    const sample = unzipSync(new Uint8Array(await (await makeComic()).arrayBuffer()));
+    const sheet = new OffscreenCanvas(1184, 1524);
+    const ctx = sheet.getContext('2d')!;
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, sheet.width, sheet.height);
+    for (let i = 0; i < 4; i++) {
+      const x = (i % 2) * 600;
+      const y = Math.floor(i / 2) * 770;
+      const image = await createImageBitmap(new Blob([new Uint8Array(sample['01.png']!)]));
+      ctx.drawImage(image, x, y);
+      image.close();
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x + 2, y + 2, 580, 750);
+    }
+    const first = new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer());
+    const file = new File(
+      [new Uint8Array(zipSync({ '01.png': first, '02.png': sample['02.png']! }))],
+      'panels.cbz',
+    );
+    const r = await openBook(file, dir);
+    const start = () => bindComicPanels(view!, HASH, (key) => key, true);
+    let stop = start();
+    try {
+      await r.goTo({ index: 0 });
+      const side = () => {
+        const frame = shownPage(r).defaultView!.frameElement!.getBoundingClientRect();
+        const mid = frame.left + frame.width / 2;
+        const center = r.getBoundingClientRect().left + r.clientWidth / 2;
+        return Math.abs(mid - center) < 5 ? 'whole' : mid < center ? 'right' : 'left';
+      };
+      const firstSide = dir === 'rtl' ? 'right' : 'left';
+      const secondSide = dir === 'rtl' ? 'left' : 'right';
+      await expect.poll(side).toBe(firstSide);
+      await r.next();
+      expect(r.primaryIndex).toBe(0);
+      expect(side()).toBe(secondSide);
+      stop();
+      stop = start();
+      await expect.poll(side).toBe(secondSide);
+      await r.prev();
+      expect(side()).toBe(firstSide);
+      shownPage(r).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(side()).toBe('whole');
+      await r.next();
+      expect(shown(r)).toBe('2 ' + firstSide);
+      await r.prev();
+      await expect.poll(side).toBe(secondSide);
+    } finally {
+      stop();
+    }
+  });
+});
 
 describe('Split Wide Pages (#9233)', () => {
   it.each([
