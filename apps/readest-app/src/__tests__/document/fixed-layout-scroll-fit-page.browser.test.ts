@@ -171,13 +171,19 @@ describe('Fit Page in vertical scrolling', () => {
   // Chromium adds what it scrolled meanwhile to where the strip was put.
   it('turns one page when the browser stalls on the way', async () => {
     await mount();
-    renderer.scrollTo = (({ top }: ScrollToOptions) => {
-      const distance = top! - renderer.scrollTop;
-      renderer.scrollTop += 10;
-      setTimeout(() => (renderer.scrollTop += distance - 10), 400);
-    }) as typeof renderer.scrollTo;
+    const added = new Promise<void>((resolve) => {
+      renderer.scrollTo = (({ top }: ScrollToOptions) => {
+        const distance = top! - renderer.scrollTop;
+        renderer.scrollTop += 10;
+        setTimeout(() => {
+          renderer.scrollTop += distance - 10;
+          resolve();
+        }, 400);
+      }) as typeof renderer.scrollTo;
+    });
     renderer.next(HEIGHT);
-    await pause(1500);
+    await added;
+    await settle();
     expect(shown()).toEqual(wholePage(1));
   });
 
