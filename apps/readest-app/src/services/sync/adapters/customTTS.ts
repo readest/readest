@@ -2,7 +2,7 @@ import type { ReplicaAdapter } from '@/services/sync/replicaRegistry';
 import type { ReplicaRow } from '@/types/replica';
 import type { CustomTTSService } from '@/types/customTTS';
 import { deserializeCustomHeaders, serializeCustomHeaders } from '@/utils/customHeaders';
-import { defaultComputeId, unwrap } from './helpers';
+import { defaultComputeId, readSecret, secretsOriginOf, unwrap } from './helpers';
 
 export const CUSTOM_TTS_KIND = 'custom_tts';
 
@@ -22,13 +22,13 @@ const toService = (id: string, get: (key: string) => unknown): CustomTTSService 
     addedAt: num(get('addedAt')) ?? Date.now(),
     updatedAt: num(get('updatedAt')) ?? Date.now(),
   };
-  const apiKey = str(get('apiKey'));
+  const apiKey = str(readSecret(get, 'apiKey', baseUrl));
   const instructions = str(get('instructions'));
   const voices = str(get('voices'));
   if (apiKey !== undefined) service.apiKey = apiKey;
   if (instructions !== undefined) service.instructions = instructions;
   if (voices !== undefined) service.voices = voices;
-  const customHeaders = str(get('customHeaders'));
+  const customHeaders = str(readSecret(get, 'customHeaders', baseUrl));
   const extraBody = str(get('extraBody'));
   if (customHeaders !== undefined) service.customHeaders = deserializeCustomHeaders(customHeaders);
   if (extraBody !== undefined) service.extraBody = extraBody;
@@ -79,4 +79,5 @@ export const customTTSAdapter: ReplicaAdapter<CustomTTSService> = {
   },
 
   encryptedFields: ['apiKey', 'customHeaders'] as const,
+  secretsOrigin: (s) => secretsOriginOf(s.baseUrl),
 };

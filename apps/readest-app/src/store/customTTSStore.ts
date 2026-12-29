@@ -6,6 +6,7 @@ import { useSettingsStore } from './settingsStore';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
 import { CUSTOM_TTS_KIND } from '@/services/sync/adapters/customTTS';
+import { secretsOriginOf } from '@/services/sync/adapters/helpers';
 
 type ServiceInput = Omit<CustomTTSService, 'id' | 'addedAt' | 'updatedAt'>;
 
@@ -67,6 +68,7 @@ export const useCustomTTSStore = create<CustomTTSState>((set, get) => ({
       id,
       service.reincarnation,
       clearedHeaderFields(old, service),
+      old,
     );
   },
 
@@ -78,13 +80,14 @@ export const useCustomTTSStore = create<CustomTTSState>((set, get) => ({
   applyRemoteService: (remote) => {
     const old = get().services.find((s) => s.id === remote.id);
     // A row pushed while the publisher's CryptoSession was locked carries no
-    // apiKey or headers; keep the local ones instead of wiping them. Headers can
-    // be secrets, so not for another address.
+    // apiKey or headers; keep the local ones instead of wiping them, unless the
+    // address is now another server's.
+    const kept =
+      old && secretsOriginOf(old.baseUrl) === secretsOriginOf(remote.baseUrl) ? old : undefined;
     const service: CustomTTSService = {
       ...remote,
-      apiKey: remote.apiKey ?? old?.apiKey,
-      customHeaders:
-        remote.customHeaders ?? (old?.baseUrl === remote.baseUrl ? old?.customHeaders : undefined),
+      apiKey: remote.apiKey ?? kept?.apiKey,
+      customHeaders: remote.customHeaders ?? kept?.customHeaders,
       lastSeenCipher: remote.lastSeenCipher ?? old?.lastSeenCipher,
       deletedAt: undefined,
     };

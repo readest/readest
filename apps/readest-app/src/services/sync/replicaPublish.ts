@@ -16,6 +16,9 @@ import type { FieldsObject, Hlc, ReplicaRow } from '@/types/replica';
  * the credentials toggle or the session lock say: an empty value carries
  * no secret, and it is how an explicit Forget clears the cloud copy (#7799).
  *
+ * `previous` is the record before an edit. When its secrets went to another
+ * address, those this device can't send are marked as belonging to that one.
+ *
  * No-op when:
  *   - replica sync is not initialized (e.g., user signed out)
  *   - the kind has no registered adapter
@@ -27,6 +30,7 @@ export const publishReplicaUpsert = async <T>(
   contentId: string,
   reincarnation?: string,
   clearedFields: readonly string[] = [],
+  previous?: T,
 ): Promise<void> => {
   if (!isSyncCategoryEnabled(kind)) return;
   const ctx = getReplicaSync();
@@ -56,6 +60,14 @@ export const publishReplicaUpsert = async <T>(
   // those fields are dropped from the push (sync without creds).
   await encryptPackedFields(packed, adapter.encryptedFields);
   for (const field of clearedFields) packed[field] = '';
+  if (adapter.secretsOrigin) {
+    const origin = adapter.secretsOrigin(record);
+    const previousOrigin = previous ? adapter.secretsOrigin(previous) : origin;
+    for (const field of adapter.encryptedFields ?? []) {
+      if (field in packed) packed[`${field}Origin`] = origin;
+      else if (previousOrigin !== origin) packed[`${field}Origin`] = previousOrigin;
+    }
+  }
   let fields: FieldsObject = {};
   let maxFieldHlc: Hlc | null = null;
   for (const [key, value] of Object.entries(packed)) {

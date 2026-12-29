@@ -51,6 +51,12 @@ export interface ReplicaAdapter<T = unknown> {
    * unpacked record so local plaintext copies are preserved.
    */
   encryptedFields?: readonly string[];
+  /**
+   * Who the encrypted fields are sent to, for records whose address can change.
+   * Each then ships with `<field>Origin`: fields merge one by one, so a secret
+   * this device can't send stays on the server next to a new address.
+   */
+  secretsOrigin?(replica: T): string;
 }
 
 const registry = new Map<string, ReplicaAdapter<unknown>>();
