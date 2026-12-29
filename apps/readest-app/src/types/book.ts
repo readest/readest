@@ -605,6 +605,8 @@ export interface AnnotatorConfig {
   // lookup closes (#6213). Off: closing it returns straight to reading (#6454).
   keepSelectionAfterLookup: boolean;
   annotationToolbarItems: AnnotationToolbarItem[];
+  /** The tools behind the toolbar's More button, which shows only with one here. */
+  annotationToolbarMoreItems: AnnotationToolType[];
   copyToNotebook: boolean;
   // Copy puts the book, chapter and page after the passage (#7926).
   copyWithCitation: boolean;

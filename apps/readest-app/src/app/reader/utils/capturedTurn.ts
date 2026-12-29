@@ -23,7 +23,7 @@ import { measurePageTurn, type PageTurnMeasurement } from './pageTurnDiagnostics
  * A backward curl returns the previous sheet around the same book spine.
  * It captures that sheet underneath the outgoing cover before reversing the
  * deformation. Slide and push mirror the outgoing page's motion, as does the
- * curl where the host can't cover the page for that capture.
+ * curl of a host without `coverRegion`.
  *
  * The controller only orchestrates DOM + rendering; the host callbacks
  * supply the platform pieces (native capture, instant navigation,
@@ -201,7 +201,11 @@ interface ActiveTurn {
   deferredNavigation: boolean;
   /** Page columns in the captured bitmap (2 = one leaf hinged at the spine). */
   columns: number;
-  /** In-flight capture of the incoming column for the leaf's back, if any. */
+  /**
+   * In-flight capture of the incoming column for the leaf's back, if any. The
+   * native cover lies over that column until it settles, so a leaf that plays
+   * out sooner would be cut at the spine. It never rejects.
+   */
   incoming: Promise<void> | null;
   progress: number;
   grabY: number;
@@ -220,9 +224,6 @@ const waitForPaint = () =>
   new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
   });
-// A programmatic two-column turn gives the incoming column this long to
-// arrive before the leaf's back would show; a slow capture must not stall it.
-const INCOMING_WAIT_MS = 120;
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 const RELEASE_SETTLE_CONFIG = {
   // Keep a visible momentum lift without compressing a half-page tail into
@@ -478,12 +479,7 @@ export class CapturedPageTurn {
           return false;
         }
         try {
-          if (active.incoming) {
-            await Promise.race([
-              active.incoming,
-              new Promise<void>((resolve) => setTimeout(resolve, INCOMING_WAIT_MS)),
-            ]);
-          }
+          await active.incoming;
           await this.#playTo(active, 1);
           await this.#commitDeferredNavigation(active);
           return true;
@@ -640,6 +636,7 @@ export class CapturedPageTurn {
       try {
         this.#applyDragSession(active, session);
         if (commit) {
+          await active.incoming;
           await this.#playTo(active, 1, releaseVelocity);
           await this.#commitDeferredNavigation(active);
         } else {
@@ -662,6 +659,8 @@ export class CapturedPageTurn {
         }
       } finally {
         if (this.#active === active) this.#disposeActive();
+        // A cancelled leaf can still have its cover up, over the next turn.
+        await active.incoming;
         this.#busyDragSessions.delete(session);
       }
     });
@@ -1036,8 +1035,8 @@ export class CapturedPageTurn {
    * that column behind the old page, so the host first freezes the region's
    * on-screen pixels natively, the overlay is clipped to the leaf side to
    * expose the live column to the platform snapshot, and both are restored
-   * in order before the native cover comes down. The turn keeps animating
-   * throughout; the texture is swapped in as soon as it arrives.
+   * in order before the native cover comes down. The leaf keeps following a
+   * finger throughout, but only plays out once this is done.
    */
   async #captureIncoming(active: ActiveTurn, rect: CaptureRect) {
     const half = rect.width / 2;

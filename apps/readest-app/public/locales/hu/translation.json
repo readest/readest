@@ -1653,7 +1653,6 @@
   "Share text after selection": "Szöveg megosztása kijelölés után",
   "Customize Toolbar": "Eszköztár testreszabása",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Húzd az eszközöket a sorok között a megjelenítésükhöz vagy elrejtésükhöz, és az eszköztár átrendezéséhez. Egy eszközre koppintva is áthelyezheted azt.",
-  "In toolbar": "Az eszköztáron",
   "Available": "Elérhető",
   "All tools are in the toolbar.": "Minden eszköz az eszköztáron van.",
   "Add all": "Összes hozzáadása",
@@ -3377,5 +3376,11 @@
   "Advance One Page": "Egy oldallal előre",
   "Go Back One Page": "Egy oldallal vissza",
   "Pen": "Toll",
-  "Marker": "Szövegkiemelő"
+  "Marker": "Szövegkiemelő",
+  "Toolbar": "Eszköztár",
+  "Extra Request Fields (optional)": "További kérésmezők (opcionális)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Adjon egy JSON-objektumot minden kéréshez. Egy mező kihagyásához állítsa null értékre.",
+  "Extra request fields must be a JSON object": "A további kérésmezőknek JSON-objektumnak kell lenniük",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "A {{placeholder}} helyére egy azonosító kerül, amely egy könyv fordítása közben változatlan marad",
+  "{{placeholder}} becomes the ID of the selected voice": "A {{placeholder}} helyére a kiválasztott hang azonosítója kerül"
 }

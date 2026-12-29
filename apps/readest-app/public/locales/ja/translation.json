@@ -1620,7 +1620,6 @@
   "Share text after selection": "選択後にテキストを共有",
   "Customize Toolbar": "ツールバーをカスタマイズ",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "ツールを行間でドラッグして表示／非表示を切り替え、ツールバーを並べ替えます。ツールをタップして移動することもできます。",
-  "In toolbar": "ツールバー内",
   "Available": "利用可能",
   "All tools are in the toolbar.": "すべてのツールがツールバーにあります。",
   "Add all": "すべて追加",
@@ -3295,5 +3294,11 @@
   "Advance One Page": "1ページだけ進む",
   "Go Back One Page": "1ページだけ戻る",
   "Pen": "ペン",
-  "Marker": "マーカー"
+  "Marker": "マーカー",
+  "Toolbar": "ツールバー",
+  "Extra Request Fields (optional)": "追加のリクエストフィールド（任意）",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "各リクエストにJSONオブジェクトを追加します。フィールドをnullにすると送信されません。",
+  "Extra request fields must be a JSON object": "追加のリクエストフィールドはJSONオブジェクトで入力してください",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} は、1冊の本を翻訳している間は変わらないIDに置き換えられます",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} は、選択した音声のIDに置き換えられます"
 }

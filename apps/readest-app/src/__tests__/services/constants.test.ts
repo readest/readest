@@ -725,6 +725,10 @@ describe('services/constants', () => {
       expect(DEFAULT_ANNOTATOR_CONFIG.noteExportConfig).toBe(DEFAULT_NOTE_EXPORT_CONFIG);
     });
 
+    it('annotationToolbarMoreItems starts empty, so the toolbar has no More button', () => {
+      expect(DEFAULT_ANNOTATOR_CONFIG.annotationToolbarMoreItems).toEqual([]);
+    });
+
     it('annotationToolbarItems defaults to the eight non-share tools', () => {
       expect(DEFAULT_ANNOTATOR_CONFIG.annotationToolbarItems).toEqual(
         DEFAULT_ANNOTATION_TOOLBAR_ITEMS,

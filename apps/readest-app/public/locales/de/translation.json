@@ -1653,7 +1653,6 @@
   "Share text after selection": "Text nach Auswahl teilen",
   "Customize Toolbar": "Werkzeugleiste anpassen",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Ziehe Werkzeuge zwischen den Zeilen, um sie ein- oder auszublenden und die Werkzeugleiste neu anzuordnen. Du kannst auch auf ein Werkzeug tippen, um es zu verschieben.",
-  "In toolbar": "In der Werkzeugleiste",
   "Available": "Verfügbar",
   "All tools are in the toolbar.": "Alle Werkzeuge befinden sich in der Werkzeugleiste.",
   "Add all": "Alle hinzufügen",
@@ -3377,5 +3376,11 @@
   "Advance One Page": "Eine Seite vor",
   "Go Back One Page": "Eine Seite zurück",
   "Pen": "Stift",
-  "Marker": "Textmarker"
+  "Marker": "Textmarker",
+  "Toolbar": "Werkzeugleiste",
+  "Extra Request Fields (optional)": "Zusätzliche Anfragefelder (optional)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Fügt jeder Anfrage ein JSON-Objekt hinzu. Setzen Sie ein Feld auf null, um es wegzulassen.",
+  "Extra request fields must be a JSON object": "Zusätzliche Anfragefelder müssen ein JSON-Objekt sein",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} wird durch eine ID ersetzt, die gleich bleibt, solange Sie ein Buch übersetzen",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} wird durch die ID der ausgewählten Stimme ersetzt"
 }

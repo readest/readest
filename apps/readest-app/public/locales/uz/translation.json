@@ -1653,7 +1653,6 @@
   "Share text after selection": "Tanlovdan keyin matnni ulashish",
   "Customize Toolbar": "Asboblar panelini moslashtirish",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Asboblarni qatorlar orasida tortib, ularni koʻrsating yoki yashiring va asboblar panelini qayta tartiblang. Asbobni koʻchirish uchun unga bosishingiz ham mumkin.",
-  "In toolbar": "Asboblar panelida",
   "Available": "Mavjud",
   "All tools are in the toolbar.": "Barcha asboblar asboblar panelida.",
   "Add all": "Hammasini qoʻshish",
@@ -3377,5 +3376,11 @@
   "Advance One Page": "Bir sahifa oldinga",
   "Go Back One Page": "Bir sahifa orqaga",
   "Pen": "Qalam",
-  "Marker": "Marker"
+  "Marker": "Marker",
+  "Toolbar": "Asboblar paneli",
+  "Extra Request Fields (optional)": "Qoʻshimcha soʻrov maydonlari (ixtiyoriy)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Har bir soʻrovga JSON obyekt qoʻshing. Maydonni tashlab ketish uchun uni null qiling.",
+  "Extra request fields must be a JSON object": "Qoʻshimcha soʻrov maydonlari JSON obyekt boʻlishi kerak",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} oʻrniga kitob tarjima qilinayotganda oʻzgarmaydigan ID qoʻyiladi",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} oʻrniga tanlangan ovozning ID raqami qoʻyiladi"
 }

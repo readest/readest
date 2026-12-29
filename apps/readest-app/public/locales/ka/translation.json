@@ -1373,7 +1373,6 @@
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "გადაათრიეთ ხელსაწყოები რიგებს შორის მათ საჩვენებლად ან დასამალად და ზოლის თანმიმდევრობის შესაცვლელად. ასევე შეგიძლიათ შეეხოთ ხელსაწყოს მის გადასატანად.",
   "Add all": "ყველას დამატება",
   "Clear all": "ყველას გასუფთავება",
-  "In toolbar": "ხელსაწყოთა ზოლში",
   "No tools, drag one here": "ხელსაწყოები არ არის, გადმოათრიეთ აქ",
   "Available": "ხელმისაწვდომი",
   "All tools are in the toolbar.": "ყველა ხელსაწყო ზოლშია.",
@@ -3377,5 +3376,11 @@
   "Advance One Page": "ერთი გვერდით წინ",
   "Go Back One Page": "ერთი გვერდით უკან",
   "Pen": "კალამი",
-  "Marker": "მარკერი"
+  "Marker": "მარკერი",
+  "Toolbar": "ხელსაწყოთა ზოლი",
+  "Extra Request Fields (optional)": "მოთხოვნის დამატებითი ველები (არასავალდებულო)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "დაამატეთ JSON ობიექტი თითოეულ მოთხოვნას. ველის გამოსატოვებლად მიანიჭეთ მას null.",
+  "Extra request fields must be a JSON object": "მოთხოვნის დამატებითი ველები უნდა იყოს JSON ობიექტი",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} იცვლება ID-ით, რომელიც უცვლელი რჩება წიგნის თარგმნისას",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} იცვლება არჩეული ხმის ID-ით"
 }

@@ -21,6 +21,8 @@ const translator: CustomTranslator = {
   model: 'gpt-x',
   temperature: 0.3,
   thinking: 'off',
+  customHeaders: { 'X-Tenant': 'books' },
+  extraBody: '{"top_p": 0.5}',
   disabled: true,
   addedAt: 1700000000000,
   updatedAt: 1700000000001,
@@ -58,12 +60,21 @@ describe('customTranslatorAdapter', () => {
     expect(customTranslatorAdapter.binary).toBeUndefined();
   });
 
-  test('declares apiKey as an encrypted field', () => {
-    expect(customTranslatorAdapter.encryptedFields).toContain('apiKey');
+  test('declares its secrets as encrypted fields', () => {
+    expect(customTranslatorAdapter.encryptedFields).toEqual(['apiKey', 'customHeaders']);
   });
 
   test('pack passes apiKey through as plaintext (middleware encrypts)', () => {
     expect(customTranslatorAdapter.pack(translator)['apiKey']).toBe('sk-secret');
+  });
+
+  test('headers are packed as a string, which is what the encryption takes', () => {
+    const headers = (customHeaders?: Record<string, string>) =>
+      customTranslatorAdapter.pack({ ...translator, customHeaders })['customHeaders'];
+    expect(headers({ 'X-Tenant': 'books' })).toBe('{"X-Tenant":"books"}');
+    // Cleared here, against never received: only the first reaches other devices.
+    expect(headers({})).toBe('');
+    expect(headers(undefined)).toBeUndefined();
   });
 
   test('pack ∘ unpack round-trips every synced field', () => {
@@ -76,6 +87,7 @@ describe('customTranslatorAdapter', () => {
     'thinking',
     'disabled',
     'temperature',
+    'extraBody',
   ] as const)('clearing %s reaches other devices', (key) => {
     const before = envelopes(customTranslatorAdapter.pack(translator));
     const after = envelopes(customTranslatorAdapter.pack({ ...translator, [key]: undefined }));

@@ -4,6 +4,7 @@ import type { AIProvider, AISettings, AIProviderName } from '../types';
 import { aiLogger } from '../logger';
 import { AI_TIMEOUTS } from '../utils/retry';
 import { getAIFetch } from '../utils/httpFetch';
+import { type CustomHeaders, withCustomHeaders } from '@/utils/customHeaders';
 
 const DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1';
 const DEFAULT_MODEL = 'openai/gpt-4o-mini';
@@ -123,13 +124,14 @@ export async function fetchOpenRouterModels(
   baseUrl: string,
   apiKey: string,
   signal?: AbortSignal,
+  customHeaders?: CustomHeaders,
 ): Promise<OpenRouterModelInfo[]> {
   const trimmed = (baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
   const url = `${trimmed}/models`;
   const httpFetch = getAIFetch();
   const response = await httpFetch(url, {
     method: 'GET',
-    headers: { Authorization: `Bearer ${apiKey}` },
+    headers: withCustomHeaders({ Authorization: `Bearer ${apiKey}` }, customHeaders),
     signal,
   });
   if (!response.ok) {

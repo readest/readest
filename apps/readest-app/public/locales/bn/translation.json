@@ -1653,7 +1653,6 @@
   "Share text after selection": "নির্বাচনের পর টেক্সট শেয়ার করুন",
   "Customize Toolbar": "টুলবার কাস্টমাইজ করুন",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "সারিগুলোর মধ্যে টুল টেনে এনে সেগুলো দেখান বা লুকান এবং টুলবার পুনর্বিন্যাস করুন। আপনি কোনো টুল সরাতে সেটিতে ট্যাপও করতে পারেন।",
-  "In toolbar": "টুলবারে",
   "Available": "উপলব্ধ",
   "All tools are in the toolbar.": "সব টুল টুলবারে রয়েছে।",
   "Add all": "সব যোগ করুন",
@@ -3377,5 +3376,11 @@
   "Advance One Page": "এক পৃষ্ঠা এগিয়ে যান",
   "Go Back One Page": "এক পৃষ্ঠা পিছিয়ে যান",
   "Pen": "কলম",
-  "Marker": "মার্কার"
+  "Marker": "মার্কার",
+  "Toolbar": "টুলবার",
+  "Extra Request Fields (optional)": "অতিরিক্ত অনুরোধ ফিল্ড (ঐচ্ছিক)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "প্রতিটি অনুরোধে একটি JSON অবজেক্ট যোগ করুন। কোনো ফিল্ড বাদ দিতে সেটিকে null করুন।",
+  "Extra request fields must be a JSON object": "অতিরিক্ত অনুরোধ ফিল্ড একটি JSON অবজেক্ট হতে হবে",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} এর জায়গায় একটি ID বসে, যা একটি বই অনুবাদ করার সময় একই থাকে",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} এর জায়গায় নির্বাচিত কণ্ঠস্বরের ID বসে"
 }

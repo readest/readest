@@ -1688,7 +1688,6 @@
   "Share text after selection": "Condividi il testo dopo la selezione",
   "Customize Toolbar": "Personalizza barra degli strumenti",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Trascina gli strumenti tra le righe per mostrarli o nasconderli e riordinare la barra degli strumenti. Puoi anche toccare uno strumento per spostarlo.",
-  "In toolbar": "Nella barra degli strumenti",
   "Available": "Disponibili",
   "All tools are in the toolbar.": "Tutti gli strumenti sono nella barra degli strumenti.",
   "Add all": "Aggiungi tutto",
@@ -3461,5 +3460,11 @@
   "Advance One Page": "Avanza di una pagina",
   "Go Back One Page": "Indietro di una pagina",
   "Pen": "Penna",
-  "Marker": "Evidenziatore"
+  "Marker": "Evidenziatore",
+  "Toolbar": "Barra degli strumenti",
+  "Extra Request Fields (optional)": "Campi aggiuntivi della richiesta (facoltativo)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Aggiungi un oggetto JSON a ogni richiesta. Imposta un campo su null per ometterlo.",
+  "Extra request fields must be a JSON object": "I campi aggiuntivi della richiesta devono essere un oggetto JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} viene sostituito da un ID che resta lo stesso mentre traduci un libro",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} viene sostituito dall’ID della voce selezionata"
 }

@@ -1618,7 +1618,6 @@
   "Share text after selection": "Chia sẻ văn bản sau khi chọn",
   "Customize Toolbar": "Tùy chỉnh thanh công cụ",
   "Drag tools between the rows to show or hide them and reorder the toolbar. You can also tap a tool to move it.": "Kéo các công cụ giữa các hàng để hiển thị hoặc ẩn chúng và sắp xếp lại thanh công cụ. Bạn cũng có thể chạm vào một công cụ để di chuyển nó.",
-  "In toolbar": "Trên thanh công cụ",
   "Available": "Khả dụng",
   "All tools are in the toolbar.": "Tất cả công cụ đều ở trên thanh công cụ.",
   "Add all": "Thêm tất cả",
@@ -3293,5 +3292,11 @@
   "Advance One Page": "Tiến một trang",
   "Go Back One Page": "Lùi một trang",
   "Pen": "Bút",
-  "Marker": "Bút đánh dấu"
+  "Marker": "Bút đánh dấu",
+  "Toolbar": "Thanh công cụ",
+  "Extra Request Fields (optional)": "Trường yêu cầu bổ sung (tùy chọn)",
+  "Add a JSON object to each request. Set a field to null to leave it out.": "Thêm một đối tượng JSON vào mỗi yêu cầu. Đặt một trường thành null để bỏ trường đó.",
+  "Extra request fields must be a JSON object": "Trường yêu cầu bổ sung phải là một đối tượng JSON",
+  "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} được thay bằng một ID giữ nguyên trong khi bạn dịch một cuốn sách",
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} được thay bằng ID của giọng nói đã chọn"
 }
