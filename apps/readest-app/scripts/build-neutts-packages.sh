@@ -13,7 +13,8 @@
 # needs no account, and the engine from the `neutts` wheels on PyPI. The one
 # exception is the macOS library: Readest's hardened runtime only loads code
 # signed by its own team, so that package is built on a Mac, with
-# APPLE_SIGNING_IDENTITY set, and skipped elsewhere.
+# APPLE_SIGNING_IDENTITY set, and skipped elsewhere. The signature holds the
+# time, so every build has other hashes: upload the one whose hashes you pin.
 #
 # The NeuTTS Open License asks for a copy of itself with every copy of the
 # model or the engine. Keep LICENSE and the notices next to the files.

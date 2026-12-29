@@ -88,12 +88,23 @@ const ENGINE: Option<Engine> = Some(Engine {
     library: "neutts.dll",
     library_sha256: "33a324e76351ba5c9cb02845c2e643258ffbb0b50cb2caed4291dc997ed0d7bd",
 });
-/// Neuphonic builds no engine for the others. On a Mac with Apple silicon it
-/// has to be signed by Readest first (see scripts/build-neutts-packages.sh).
+// Signed by Readest (see scripts/build-neutts-packages.sh).
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const ENGINE: Option<Engine> = Some(Engine {
+    package: Asset {
+        name: "macos-aarch64.zip",
+        size: 9_854_751,
+        sha256: "81ab2c2e818eb6ddfb4b11d2e92128ffc2e82ad10c5f24a72de54495264c8db6",
+    },
+    library: "libneutts.dylib",
+    library_sha256: "0055e52f1514733debfec22691b589c65f88e2caa4c418fda27c8032637a1dc1",
+});
+/// Neuphonic builds no engine for the others.
 #[cfg(not(any(
     all(target_os = "linux", target_arch = "x86_64"),
     all(target_os = "linux", target_arch = "aarch64"),
     all(target_os = "windows", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64"),
 )))]
 const ENGINE: Option<Engine> = None;
 
@@ -111,7 +122,14 @@ fn cpu_can_run() -> bool {
 }
 
 fn engine() -> Option<Engine> {
-    ENGINE.filter(|_| cpu_can_run())
+    // macOS sets it for a sandboxed app.
+    engine_for(std::env::var_os("APP_SANDBOX_CONTAINER_ID").is_some())
+}
+
+/// None in the Mac App Store's app, the sandboxed one: Apple doesn't let it
+/// download code.
+fn engine_for(sandboxed: bool) -> Option<Engine> {
+    ENGINE.filter(|_| cpu_can_run() && !sandboxed)
 }
 
 fn neutts_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
@@ -1047,6 +1065,15 @@ mod tests {
         fs::set_permissions(&path, permissions).unwrap();
         assert_eq!(unpack(&package, &dir), Ok(()));
         assert_eq!(fs::read(&path).unwrap(), b"dictionary");
+    }
+
+    #[test]
+    fn the_app_store_app_has_no_engine() {
+        assert_eq!(
+            engine_for(false).is_some(),
+            ENGINE.is_some() && cpu_can_run()
+        );
+        assert!(engine_for(true).is_none(), "a sandboxed app got an engine");
     }
 
     /// Reads real sentences with the files of scripts/build-neutts-packages.sh:
