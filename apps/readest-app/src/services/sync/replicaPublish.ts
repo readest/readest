@@ -3,7 +3,9 @@ import { getUserID } from '@/utils/access';
 import { getReplicaAdapter } from './replicaRegistry';
 import { getReplicaSync } from './replicaSync';
 import { encryptPackedFields } from './replicaCryptoMiddleware';
+import { ORIGIN_CHANGED, secretsOriginOf } from './secretsAddress';
 import { isCredentialsSyncEnabled, isSyncCategoryEnabled } from './syncCategories';
+import { isCipherEnvelope } from '@/types/replica';
 import type { FieldsObject, Hlc, ReplicaRow } from '@/types/replica';
 
 /**
@@ -16,8 +18,8 @@ import type { FieldsObject, Hlc, ReplicaRow } from '@/types/replica';
  * the credentials toggle or the session lock say: an empty value carries
  * no secret, and it is how an explicit Forget clears the cloud copy (#7799).
  *
- * `previous` is the record before an edit. When its secrets went to another
- * address, those this device can't send are marked as belonging to that one.
+ * `previous` is the record before an edit, to tell when its secrets now go to
+ * another address (see `ReplicaAdapter.secretsAddress`).
  *
  * No-op when:
  *   - replica sync is not initialized (e.g., user signed out)
@@ -60,17 +62,17 @@ export const publishReplicaUpsert = async <T>(
   // those fields are dropped from the push (sync without creds).
   await encryptPackedFields(packed, adapter.encryptedFields);
   for (const field of clearedFields) packed[field] = '';
-  if (adapter.secretsOrigin) {
-    const origin = adapter.secretsOrigin(record);
-    const previousOrigin = previous ? adapter.secretsOrigin(previous) : origin;
-    for (const field of adapter.encryptedFields ?? []) {
-      if (field in packed) packed[`${field}Origin`] = origin;
-      else if (previousOrigin !== origin) packed[`${field}Origin`] = previousOrigin;
-    }
+  const entries = Object.entries(packed);
+  if (adapter.secretsAddress) {
+    const origin = secretsOriginOf(packed[adapter.secretsAddress]);
+    for (const [, value] of entries) if (isCipherEnvelope(value)) value.o = origin;
+    const before = previous && adapter.pack(previous)[adapter.secretsAddress];
+    // First, so its stamp is older than those of the secrets sent with it.
+    if (previous && secretsOriginOf(before) !== origin) entries.unshift([ORIGIN_CHANGED, origin]);
   }
   let fields: FieldsObject = {};
   let maxFieldHlc: Hlc | null = null;
-  for (const [key, value] of Object.entries(packed)) {
+  for (const [key, value] of entries) {
     const t = ctx.hlc.next();
     fields = setField(fields, key, value, t, ctx.deviceId);
     maxFieldHlc = hlcMax(maxFieldHlc, t);

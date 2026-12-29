@@ -203,20 +203,80 @@ describe.each([
     expect(first.has()).toEqual({ baseUrl: OTHER, apiKey: 'other-key', customHeaders: undefined });
   });
 
-  it('protects those a version without this check sent', async () => {
+  // Neither of the two that move it can send secrets, and the second one never
+  // saw the first address.
+  it('keeps them from an address between two moves', async () => {
+    const first = device('first', 'synced');
+    const second = device('second', 'locked');
+    const third = device('third', 'off');
+    await first.add(SECRETS);
+    await second.pull();
+    await second.edit({ baseUrl: OTHER });
+    await third.pull();
+    const stale = device('stale', 'off');
+    await stale.pull();
+    await third.edit({ baseUrl: 'https://last.example/v1' });
+    await stale.edit({ name: 'Renamed' });
+    const fresh = device('fresh', 'synced');
+    await fresh.pull();
+    expect(fresh.has()).toEqual({ baseUrl: OTHER, ...NONE });
+  });
+
+  it('brings them back when the address comes back', async () => {
+    const first = device('first', 'synced');
+    const second = device('second', 'locked');
+    await first.add(SECRETS);
+    await second.pull();
+    await second.edit({ baseUrl: OTHER });
+    await first.pull();
+    await second.edit({ baseUrl: HOME });
+    await first.pull();
+    expect(first.has()).toEqual({ baseUrl: HOME, ...SECRETS });
+  });
+
+  it('leaves new headers alone that replace cleared ones at another address', async () => {
+    const second = device('second', 'locked');
+    await device('first', 'synced').add(SECRETS);
+    await second.pull('synced');
+    await second.edit({ customHeaders: {} });
+    await second.edit({ baseUrl: OTHER, ...NEW_SECRETS });
+    await second.pull();
+    expect(second.has()).toEqual({ baseUrl: OTHER, ...NEW_SECRETS });
+  });
+
+  /** The server's row as a version without this check leaves it. */
+  const asOlderVersion = () => {
+    for (const { v } of Object.values(server!.fields_jsonb)) {
+      if (v && typeof v === 'object') delete (v as { o?: string }).o;
+    }
+    delete server!.fields_jsonb['originChanged'];
+  };
+
+  it('protects those an older version sent', async () => {
     const first = device('first', 'synced');
     const second = device('second', 'off');
     await first.add(SECRETS);
-    for (const name of Object.keys(server!.fields_jsonb)) {
-      if (name.endsWith('Origin')) delete server!.fields_jsonb[name];
-    }
+    asOlderVersion();
     const third = device('third', 'synced');
     await third.pull();
     expect(third.has()).toEqual({ baseUrl: HOME, ...SECRETS });
     await second.pull();
     await second.edit({ baseUrl: OTHER });
+    for (const reader of [first, device('fourth', 'synced')]) {
+      await reader.pull();
+      expect(reader.has()).toEqual({ baseUrl: OTHER, ...NONE });
+    }
+  });
+
+  it('takes those an older version sent with its new address', async () => {
+    const first = device('first', 'synced');
+    const older = device('older', 'synced');
+    await first.add(SECRETS);
+    await older.pull();
+    await older.edit({ baseUrl: OTHER, ...NEW_SECRETS });
+    asOlderVersion();
     await first.pull();
-    expect(first.has()).toEqual({ baseUrl: OTHER, ...NONE });
+    expect(first.has()).toEqual({ baseUrl: OTHER, ...NEW_SECRETS });
   });
 
   it('keeps them through a rename and another path at the same server', async () => {

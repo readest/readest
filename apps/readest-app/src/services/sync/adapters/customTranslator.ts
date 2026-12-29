@@ -6,7 +6,7 @@ import type {
   TranslationPrompt,
 } from '@/types/translation';
 import { deserializeCustomHeaders, serializeCustomHeaders } from '@/utils/customHeaders';
-import { defaultComputeId, readSecret, secretsOriginOf, unwrap } from './helpers';
+import { defaultComputeId, unwrap } from './helpers';
 
 export const CUSTOM_TRANSLATOR_KIND = 'custom_translator';
 export const TRANSLATION_PROMPT_KIND = 'translation_prompt';
@@ -32,7 +32,7 @@ const toTranslator = (id: string, get: (key: string) => unknown): CustomTranslat
     updatedAt: num(get('updatedAt')) ?? Date.now(),
   };
   const baseUrl = str(get('baseUrl'));
-  const apiKey = str(readSecret(get, 'apiKey', baseUrl));
+  const apiKey = str(get('apiKey'));
   const model = str(get('model'));
   const temperature = num(get('temperature'));
   if (baseUrl !== undefined) translator.baseUrl = baseUrl;
@@ -40,7 +40,7 @@ const toTranslator = (id: string, get: (key: string) => unknown): CustomTranslat
   if (model !== undefined) translator.model = model;
   if (temperature !== undefined) translator.temperature = temperature;
   if (get('thinking') === 'off') translator.thinking = 'off';
-  const customHeaders = str(readSecret(get, 'customHeaders', baseUrl));
+  const customHeaders = str(get('customHeaders'));
   const extraBody = str(get('extraBody'));
   if (customHeaders !== undefined) {
     translator.customHeaders = deserializeCustomHeaders(customHeaders);
@@ -102,7 +102,7 @@ export const customTranslatorAdapter: ReplicaAdapter<CustomTranslator> = {
   },
 
   encryptedFields: ['apiKey', 'customHeaders'] as const,
-  secretsOrigin: (t) => secretsOriginOf(t.baseUrl),
+  secretsAddress: 'baseUrl',
 };
 
 export const translationPromptAdapter: ReplicaAdapter<TranslationPrompt> = {

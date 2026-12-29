@@ -11,29 +11,6 @@ import type { FieldEnvelope, ReplicaRow } from '@/types/replica';
 export const unwrap = (env: FieldEnvelope | undefined): unknown =>
   env && typeof env === 'object' && 'v' in env ? (env as FieldEnvelope).v : undefined;
 
-/** Who gets the secrets of a service at `address`. One that can't be parsed stands for itself. */
-export const secretsOriginOf = (address = ''): string => {
-  try {
-    const { origin } = new URL(address);
-    return origin === 'null' ? address : origin;
-  } catch {
-    return address;
-  }
-};
-
-/**
- * Reads a service's secret, unless it was entered for another address than the
- * row's (see `ReplicaAdapter.secretsOrigin`). Older versions don't say.
- */
-export const readSecret = (
-  get: (key: string) => unknown,
-  field: string,
-  address: string | undefined,
-): unknown => {
-  const origin = get(`${field}Origin`);
-  return origin === undefined || origin === secretsOriginOf(address) ? get(field) : undefined;
-};
-
 /**
  * Pull the single manifest filename for a kind whose binary capability
  * always lists exactly one file (font, texture). Returns `null` when the

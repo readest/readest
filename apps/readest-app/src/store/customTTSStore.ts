@@ -6,7 +6,7 @@ import { useSettingsStore } from './settingsStore';
 import { getReplicaPersistEnv } from '@/services/sync/replicaPersist';
 import { publishReplicaDelete, publishReplicaUpsert } from '@/services/sync/replicaPublish';
 import { CUSTOM_TTS_KIND } from '@/services/sync/adapters/customTTS';
-import { secretsOriginOf } from '@/services/sync/adapters/helpers';
+import { secretsOriginOf } from '@/services/sync/secretsAddress';
 
 type ServiceInput = Omit<CustomTTSService, 'id' | 'addedAt' | 'updatedAt'>;
 

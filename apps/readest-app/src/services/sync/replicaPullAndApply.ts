@@ -12,6 +12,7 @@ import {
   type DecryptRowHooks,
 } from './replicaCryptoMiddleware';
 import { ensurePassphraseUnlocked, rememberVerificationSample } from './passphraseGate';
+import { dropSecretsOfOtherAddress } from './secretsAddress';
 import { isCredentialsSyncEnabled } from './syncCategories';
 import { cryptoSession } from '@/libs/crypto/session';
 
@@ -161,6 +162,9 @@ const applyRow = async <T extends ReplicaLocalRecord>(
     for (const field of encryptedFields) {
       delete row.fields_jsonb[field];
     }
+  }
+  if (encryptedFields && deps.adapter.secretsAddress) {
+    dropSecretsOfOtherAddress(row.fields_jsonb, encryptedFields, deps.adapter.secretsAddress);
   }
   const beforeDecrypt = captureCipherTexts(row.fields_jsonb, encryptedFields);
   const localLastSeen = local?.lastSeenCipher;

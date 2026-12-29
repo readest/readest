@@ -10,7 +10,7 @@ import {
   CUSTOM_TRANSLATOR_KIND,
   TRANSLATION_PROMPT_KIND,
 } from '@/services/sync/adapters/customTranslator';
-import { secretsOriginOf } from '@/services/sync/adapters/helpers';
+import { secretsOriginOf } from '@/services/sync/secretsAddress';
 import {
   DEFAULT_PROMPT_ID,
   DEFAULT_TRANSLATION_PROMPT,

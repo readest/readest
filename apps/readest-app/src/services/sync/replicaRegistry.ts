@@ -52,11 +52,12 @@ export interface ReplicaAdapter<T = unknown> {
    */
   encryptedFields?: readonly string[];
   /**
-   * Who the encrypted fields are sent to, for records whose address can change.
-   * Each then ships with `<field>Origin`: fields merge one by one, so a secret
-   * this device can't send stays on the server next to a new address.
+   * The field with the address the encrypted fields are sent to, for records
+   * whose address can change. Fields merge one by one, so a secret a device
+   * can't send stays on the server next to a new address; see
+   * `dropSecretsOfOtherAddress`.
    */
-  secretsOrigin?(replica: T): string;
+  secretsAddress?: string;
 }
 
 const registry = new Map<string, ReplicaAdapter<unknown>>();
