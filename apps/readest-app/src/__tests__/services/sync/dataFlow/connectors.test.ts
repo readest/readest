@@ -96,6 +96,10 @@ describe('getFlowConnectors', () => {
         'grimmory',
       ),
     ).toBeUndefined();
+    const oidc = { ...grimmory, password: '', oidc: { serverUrl: 'https://g', username: 'a' } };
+    expect(byId(context({ settings: settings({ grimmory: oidc }) }), 'grimmory')).toMatchObject({
+      sources: ['progress', 'notes'],
+    });
   });
 
   it('shows exporters only as sinks', () => {

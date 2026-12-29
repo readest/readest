@@ -339,6 +339,21 @@ describe('sanitizeSettingsForBackup - credentials', () => {
     expect(rec(out.grimmory)['customHeaders']).toBeUndefined();
   });
 
+  it('leaves out a Grimmory OIDC sign-in, whose tokens stay in the keychain', () => {
+    const oidc = { serverUrl: 'https://grimmory.device', username: 'me' };
+    const device = makeSettings({
+      grimmory: { ...DEFAULT_GRIMMORY_SETTINGS, enabled: true, oidc },
+    });
+    const backup = sanitizeSettingsForBackup(device, { includeCredentials: true });
+    expect(rec(backup.grimmory)['oidc']).toBeUndefined();
+    // Restored on this device the sign-in is still there, on another it can't be.
+    expect(mergeRestoredSettings(device, backup).grimmory).toMatchObject({ enabled: true, oidc });
+    const fresh = makeSettings({ grimmory: DEFAULT_GRIMMORY_SETTINGS });
+    const other = mergeRestoredSettings(fresh, backup);
+    expect(other.grimmory.oidc).toBeUndefined();
+    expect(other.grimmory.enabled).toBe(false);
+  });
+
   it('strips each server address with the credentials sent to it', () => {
     const settings = makeSettings();
     const out = sanitizeSettingsForBackup({

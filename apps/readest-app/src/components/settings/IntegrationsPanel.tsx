@@ -43,6 +43,7 @@ import { saveSysSettings } from '@/helpers/settings';
 import { isCloudSyncAllowed } from '@/utils/access';
 import { isTauriAppPlatform, isWebAppPlatform } from '@/services/environment';
 import { canSignInToAniList } from '@/services/anilist/anilistOAuth';
+import { grimmoryConnection } from '@/services/grimmory/GrimmoryClient';
 import {
   getLocalSendAlias,
   isLocalSendEnabled,
@@ -608,8 +609,9 @@ const IntegrationsPanel: React.FC = () => {
       : _('Connected')
     : _('Not connected');
 
-  const grimmoryStatus = settings.grimmory?.enabled
-    ? _('Connected as {{user}}', { user: settings.grimmory.username })
+  const grimmoryAccount = settings.grimmory?.enabled && grimmoryConnection(settings.grimmory);
+  const grimmoryStatus = grimmoryAccount
+    ? _('Connected as {{user}}', { user: grimmoryAccount.username })
     : _('Not connected');
 
   const readwiseStatus = settings.readwise?.enabled ? _('Connected') : _('Not connected');
