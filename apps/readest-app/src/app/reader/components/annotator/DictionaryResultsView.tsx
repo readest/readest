@@ -1029,8 +1029,10 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
   // the two comes first.
   const sectionClassName = 'px-4 pt-4 first:pt-2';
 
-  const similarWordsList = similarWords.length > 0 && (
-    <div className='mt-4 text-sm'>
+  // A section of its own, so it stays in place (and keeps the focus) when a
+  // built-in dictionary still loading above turns out not to have the word.
+  const similarWordsSection = similarWords.length > 0 && (
+    <section className={clsx(sectionClassName, 'text-sm')}>
       <h4 id={similarWordsId} className='mb-2'>
         {_('Similar words')}
       </h4>
@@ -1048,7 +1050,7 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 
   const definitionsSection = visibleDefinitionProviders.length > 0 && (
@@ -1149,7 +1151,6 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
           );
         })}
       </ul>
-      {similarWordsList}
     </section>
   );
 
@@ -1167,7 +1168,6 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
           })}
         </p>
       )}
-      {similarWordsList}
     </section>
   );
 
@@ -1217,10 +1217,12 @@ export const DictionaryResultsBody: React.FC<DictionaryResultsBodyProps> = ({
           <>
             {webSearchSection}
             {definitionsSection || missedSection}
+            {similarWordsSection}
           </>
         ) : (
           <>
             {definitionsSection || missedSection}
+            {similarWordsSection}
             {webSearchSection}
           </>
         )}

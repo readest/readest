@@ -156,9 +156,12 @@ describe('similar words', () => {
     render(<Results />);
     await waitFor(() => expect(suggested()).toEqual(['voir']));
     expect(screen.queryByText(NO_RESULTS)).toBeNull();
+    const word = screen.getByRole('button', { name: 'voir' });
+    word.focus();
     answer(empty);
     expect(await screen.findByText(NO_RESULTS)).toBeTruthy();
     expect(suggested()).toEqual(['voir']);
+    expect(document.activeElement).toBe(word);
   });
 
   it('asks only the dictionaries that were searched', async () => {
