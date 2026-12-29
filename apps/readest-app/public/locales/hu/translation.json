@@ -3411,5 +3411,6 @@
   "Extra request fields must be a JSON object": "A további kérésmezőknek JSON-objektumnak kell lenniük",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "A {{placeholder}} helyére egy azonosító kerül, amely egy könyv fordítása közben változatlan marad",
   "{{placeholder}} becomes the ID of the selected voice": "A {{placeholder}} helyére a kiválasztott hang azonosítója kerül",
-  "Sign-in cancelled": "Bejelentkezés megszakítva"
+  "Sign-in cancelled": "Bejelentkezés megszakítva",
+  "Similar words": "Hasonló szavak"
 }

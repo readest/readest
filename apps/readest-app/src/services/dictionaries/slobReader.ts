@@ -60,7 +60,7 @@
  */
 import { unzlibSync } from 'fflate';
 import { LRU } from './dictZip';
-import { findMatches, uniqueArticles } from './findMatches';
+import { findMatches, keysAround, uniqueArticles } from './findMatches';
 
 const utf8 = new TextDecoder('utf-8');
 
@@ -363,19 +363,26 @@ export class SlobReader {
     return ref;
   }
 
+  private keyAt = async (i: number) => (await this.decodeRef(i)).key;
+
   /** Look up the refs whose key case-insensitively matches `word`, one per blob. */
   async findRefs(word: string): Promise<SlobRef[]> {
-    const keyAt = async (i: number) => (await this.decodeRef(i)).key;
     // Binary search misses can happen when the slob was sorted with ICU
     // collation (locale-aware) but our key compare is byte-wise: keys with
     // diacritics or non-ASCII codepoints may end up adjacent to but not
     // exactly at the binary-search bracket. Scan a tiny window.
     const NEAR_WINDOW = 8;
     const refs: SlobRef[] = [];
-    for (const i of await findMatches(word, this.refCount, keyAt, NEAR_WINDOW)) {
+    for (const i of await findMatches(word, this.refCount, this.keyAt, NEAR_WINDOW)) {
       refs.push(await this.decodeRef(i));
     }
     return uniqueArticles(refs, (r) => `${r.binIndex}:${r.itemIndex}`);
+  }
+
+  async headwordsNear(word: string): Promise<string[]> {
+    const keys = await keysAround(word, this.refCount, this.keyAt);
+    // The bundled CSS and JS files are in the index too.
+    return keys.filter((key) => !key.startsWith('~/'));
   }
 
   /**

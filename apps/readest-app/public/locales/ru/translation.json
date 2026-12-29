@@ -3581,5 +3581,6 @@
   "Extra request fields must be a JSON object": "Дополнительные поля запроса должны быть объектом JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} заменяется идентификатором, который не меняется, пока вы переводите книгу",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} заменяется идентификатором выбранного голоса",
-  "Sign-in cancelled": "Вход отменён"
+  "Sign-in cancelled": "Вход отменён",
+  "Similar words": "Похожие слова"
 }

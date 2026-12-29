@@ -3411,5 +3411,6 @@
   "Extra request fields must be a JSON object": "Qoʻshimcha soʻrov maydonlari JSON obyekt boʻlishi kerak",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} oʻrniga kitob tarjima qilinayotganda oʻzgarmaydigan ID qoʻyiladi",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} oʻrniga tanlangan ovozning ID raqami qoʻyiladi",
-  "Sign-in cancelled": "Kirish bekor qilindi"
+  "Sign-in cancelled": "Kirish bekor qilindi",
+  "Similar words": "Oʻxshash soʻzlar"
 }

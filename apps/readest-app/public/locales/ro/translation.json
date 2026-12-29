@@ -3496,5 +3496,6 @@
   "Extra request fields must be a JSON object": "Câmpurile suplimentare ale cererii trebuie să fie un obiect JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} este înlocuit cu un ID care rămâne același cât timp traduceți o carte",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} este înlocuit cu ID-ul vocii selectate",
-  "Sign-in cancelled": "Autentificare anulată"
+  "Sign-in cancelled": "Autentificare anulată",
+  "Similar words": "Cuvinte similare"
 }

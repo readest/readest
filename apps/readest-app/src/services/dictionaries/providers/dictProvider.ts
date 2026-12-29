@@ -104,5 +104,8 @@ export const createDictProvider = ({
         };
       }
     },
+    async headwordsNear(word) {
+      return (await initOnce()).headwordsNear(word);
+    },
   };
 };

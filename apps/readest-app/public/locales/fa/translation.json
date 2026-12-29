@@ -3411,5 +3411,6 @@
   "Extra request fields must be a JSON object": "فیلدهای اضافی درخواست باید یک شیء JSON باشند",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} با شناسه‌ای جایگزین می‌شود که هنگام ترجمهٔ یک کتاب ثابت می‌ماند",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} با شناسهٔ صدای انتخاب‌شده جایگزین می‌شود",
-  "Sign-in cancelled": "ورود لغو شد"
+  "Sign-in cancelled": "ورود لغو شد",
+  "Similar words": "کلمات مشابه"
 }

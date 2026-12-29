@@ -3751,5 +3751,6 @@
   "Extra request fields must be a JSON object": "يجب أن تكون الحقول الإضافية للطلب كائن JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "يُستبدل {{placeholder}} بمعرّف يبقى نفسه أثناء ترجمة الكتاب",
   "{{placeholder}} becomes the ID of the selected voice": "يُستبدل {{placeholder}} بمعرّف الصوت المحدد",
-  "Sign-in cancelled": "تم إلغاء تسجيل الدخول"
+  "Sign-in cancelled": "تم إلغاء تسجيل الدخول",
+  "Similar words": "كلمات مشابهة"
 }

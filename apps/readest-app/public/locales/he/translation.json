@@ -3496,5 +3496,6 @@
   "Extra request fields must be a JSON object": "השדות הנוספים בבקשה חייבים להיות אובייקט JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} מוחלף במזהה שנשאר זהה כל עוד מתרגמים ספר",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} מוחלף במזהה של הקול שנבחר",
-  "Sign-in cancelled": "ההתחברות בוטלה"
+  "Sign-in cancelled": "ההתחברות בוטלה",
+  "Similar words": "מילים דומות"
 }
