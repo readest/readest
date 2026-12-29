@@ -64,6 +64,22 @@ export interface StarDictEntry {
 
 const decoder = new TextDecoder('utf-8');
 
+/** The order of the format, `stardict_strcmp`: only A to Z are sorted without case. */
+const compareEntries = (a: string, b: string): number => {
+  const [x, y] = [a, b].map((word) => word.replace(/[A-Z]/g, (letter) => letter.toLowerCase()));
+  return x! < y! ? -1 : x! > y! ? 1 : 0;
+};
+
+/** Some tools sort without the case of any letter instead, so both orders are searched. */
+const findEntries = async (
+  word: string,
+  count: number,
+  keyAt: (i: number) => Promise<string>,
+): Promise<number[]> => {
+  const found = await findMatches(word, count, keyAt, compareEntries);
+  return [...new Set([...found, ...(await findMatches(word, count, keyAt))])];
+};
+
 /** Parse the key=value `.ifo` text into a record. */
 export function parseIfo(text: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -307,7 +323,7 @@ export class StarDictReader {
    */
   async lookup(word: string): Promise<StarDictEntry[]> {
     const wordAt = async (i: number) => (await this.decodeIdxEntry(i)).word;
-    return this.decodeIdxEntries(await findMatches(word, this.idxCount, wordAt));
+    return this.decodeIdxEntries(await findEntries(word, this.idxCount, wordAt));
   }
 
   private async ensureSynBuilt(): Promise<void> {
@@ -356,7 +372,7 @@ export class StarDictReader {
     await this.ensureSynBuilt();
     const synAt = async (i: number) => (await this.decodeSynEntry(i)).syn;
     const targets: number[] = [];
-    for (const i of await findMatches(word, this.synCount, synAt)) {
+    for (const i of await findEntries(word, this.synCount, synAt)) {
       targets.push((await this.decodeSynEntry(i)).idxIndex);
     }
     return this.decodeIdxEntries(targets);

@@ -49,20 +49,19 @@
  *
  * # Refs sort order
  *
- * `slob.py` uses ICU PRIMARY/TERTIARY collation when sorting refs. In
- * practice for Latin-only ASCII keys the byte order matches lowercased-
- * ASCII order; for accented or non-Latin scripts the orders differ. v1
- * does case-insensitive ASCII binary search, plus a tiny linear "near"
- * scan around the binary-search bracket to absorb the small ICU/byte
- * order mismatches that occur with diacritics. Real Wikipedia/Wiktionary
- * slobs lookup hot headwords correctly with this strategy; pure ICU
- * collation would require shipping ICU data and isn't worth it for v1.
+ * `slob.py` sorts refs by ICU collation, without spaces and punctuation:
+ * "handshake", "hand over", "handsome". `Intl.Collator` has the same rules.
  */
 import { unzlibSync } from 'fflate';
 import { LRU } from './dictZip';
 import { findMatches, uniqueArticles } from './findMatches';
 
 const utf8 = new TextDecoder('utf-8');
+
+const { compare: compareRefs } = new Intl.Collator('en', {
+  ignorePunctuation: true,
+  sensitivity: 'base',
+});
 
 export interface SlobHeader {
   uuid: Uint8Array;
@@ -366,13 +365,11 @@ export class SlobReader {
   /** Look up the refs whose key case-insensitively matches `word`, one per blob. */
   async findRefs(word: string): Promise<SlobRef[]> {
     const keyAt = async (i: number) => (await this.decodeRef(i)).key;
-    // Binary search misses can happen when the slob was sorted with ICU
-    // collation (locale-aware) but our key compare is byte-wise: keys with
-    // diacritics or non-ASCII codepoints may end up adjacent to but not
-    // exactly at the binary-search bracket. Scan a tiny window.
+    // A slob can be sorted by the rules of another language, so a word may be
+    // next to the place it has in ours. Scan a tiny window.
     const NEAR_WINDOW = 8;
     const refs: SlobRef[] = [];
-    for (const i of await findMatches(word, this.refCount, keyAt, NEAR_WINDOW)) {
+    for (const i of await findMatches(word, this.refCount, keyAt, compareRefs, NEAR_WINDOW)) {
       refs.push(await this.decodeRef(i));
     }
     return uniqueArticles(refs, (r) => `${r.binIndex}:${r.itemIndex}`);

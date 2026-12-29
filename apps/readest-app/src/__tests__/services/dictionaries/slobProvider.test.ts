@@ -45,6 +45,17 @@ describe('slobReader — real eng-nld.slob fixture', () => {
     expect(refUpper?.key).toBe('hello');
   });
 
+  it('finds every word of the index, which is sorted without spaces and punctuation', async () => {
+    const reader = new SlobReader({ refCacheSize: 8000 });
+    await reader.load({ slob: await readSlobFile() });
+    const words: string[] = [];
+    for (let i = 0; i < reader.refCount; i++) words.push((await reader['decodeRef'](i)).key);
+    expect(words).toEqual(expect.arrayContaining(['handshake', 'hand over', 'he‐goat']));
+    const missed: string[] = [];
+    for (const word of words) if (!(await reader.findRefs(word)).length) missed.push(word);
+    expect(missed).toEqual([]);
+  });
+
   it('decompresses a bin and reads the html blob', async () => {
     const file = await readSlobFile();
     const reader = new SlobReader();
