@@ -508,7 +508,8 @@ const isFixedLayoutScrollingY = (event: WheelEvent) => {
   const doc = event.currentTarget as Document | null;
   const root = doc?.defaultView?.frameElement?.getRootNode();
   const host = root && 'host' in root ? (root.host as HTMLElement) : null;
-  if (host?.localName !== 'foliate-fxl') return false;
+  // A comic panel is part of an enlarged page, which it keeps from scrolling.
+  if (host?.localName !== 'foliate-fxl' || host.style.overflow === 'clip') return false;
   const last = lastWheelScrollTop.get(host);
   lastWheelScrollTop.set(host, host.scrollTop);
   const moved =

@@ -1,6 +1,7 @@
 import { zipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bindComicPanels, closePanel, openPanel } from '@/app/reader/utils/comicPanels';
+import { handleWheel } from '@/app/reader/utils/iframeEventHandlers';
 import { originalPageRect } from '@/app/reader/utils/pageMargins';
 import { DocumentLoader } from '@/libs/document';
 import type { FoliateView } from '@/types/view';
@@ -253,6 +254,24 @@ describe('turning through panels', () => {
     r.pinchZoom!(1.1);
     expect(shown(r).zoom).toBeCloseTo(2.2);
     r.pinchEnd!(false);
+  });
+
+  it('leaves the wheel to turn a panel, and to scroll a zoomed page', async () => {
+    const r = await openSheets(sheets);
+    await expectNoWholePage(r);
+    const doc = shownDoc(r);
+    doc.addEventListener('wheel', (event) => handleWheel('book', event));
+    const isScrolled = async () => {
+      const sent = new Promise<MessageEvent>((resolve) =>
+        window.addEventListener('message', resolve, { once: true }),
+      );
+      doc.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+      return (await sent).data.nativeScrollY;
+    };
+    expect(await isScrolled(), 'a panel scrolls').toBe(false);
+    r.setAttribute('scale-factor', 200);
+    await expect.poll(() => shown(r).zoom).toBeCloseTo(2);
+    expect(await isScrolled(), 'a zoomed page scrolls').toBe(true);
   });
 
   it('opens the panel tapped and goes back to the page', async () => {
