@@ -642,6 +642,8 @@ export const downloadBookOrbitCover = async (
     if (!res.ok) return false;
     const bytes = await res.arrayBuffer();
     if (!bytes.byteLength) return false;
+    // The reader chose one meanwhile, or the book was imported with its own.
+    if (await appService.exists(getCoverFilename(book), 'Books')) return false;
     await appService.createDir(getDir(book), 'Books', true);
     await appService.writeFile(getCoverFilename(book), 'Books', bytes);
     book.coverHash = partialMD5FromBytes(bytes);
@@ -871,18 +873,39 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   });
   const coverMap = new Map<
     string,
-    Pick<Book, 'coverHash' | 'coverImageUrl' | 'coverDownloadedAt'>
+    {
+      replacedHash: Book['coverHash'];
+      cover: Pick<Book, 'coverHash' | 'coverImageUrl' | 'coverDownloadedAt'>;
+    }
   >();
-  for (const book of [...initial.upserts, ...initialAudiobooks.upserts]) {
-    const bookId =
-      parseBookOrbitEbookSource(book.metadata?.bookOrbitSource)?.bookId ??
-      parseBookOrbitAudioFilePath(book.filePath);
+  const getBookId = (book: Book) => {
+    const source = book.metadata?.bookOrbitSource;
+    return parseBookOrbitEbookSource(source)?.bookId ?? parseBookOrbitAudioFilePath(source);
+  };
+  // The listed rows still without one: its download failed, or another device
+  // synced the row here. A book imported here has the cover of its own file.
+  const coverIds = new Set<number | null>(
+    cards.filter((card) => card.hasCover).map((card) => card.id),
+  );
+  const uncovered = library
+    .filter((book) => !book.deletedAt && !book.downloadedAt && !book.coverDownloadedAt)
+    .filter((book) => coverIds.has(getBookId(book)))
+    .map((book) => ({ ...book }));
+  // One row for each BookOrbit book: a replaced file's new row takes the place of the old one.
+  const toCover = new Map(
+    [...uncovered, ...initial.upserts, ...initialAudiobooks.upserts].map((book) => [
+      getBookId(book),
+      book,
+    ]),
+  );
+  for (const [bookId, book] of toCover) {
+    const replacedHash = book.coverHash;
     if (!bookId || (await appService.exists(getCoverFilename(book), 'Books'))) continue;
     if (await downloadBookOrbitCover(appService, client, book, bookId)) {
+      const { coverHash, coverImageUrl, coverDownloadedAt } = book;
       coverMap.set(book.hash, {
-        coverHash: book.coverHash,
-        coverImageUrl: book.coverImageUrl,
-        coverDownloadedAt: book.coverDownloadedAt,
+        replacedHash,
+        cover: { coverHash, coverImageUrl, coverDownloadedAt },
       });
     }
   }
@@ -926,8 +949,11 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
     listedAt,
     now,
   });
-  for (const book of [...upserts, ...audiobooks.upserts]) {
-    merged.set(book.hash, { ...book, ...coverMap.get(book.hash) });
+  for (const book of [...upserts, ...audiobooks.upserts]) merged.set(book.hash, book);
+  for (const [hash, { replacedHash, cover }] of coverMap) {
+    const book = merged.get(hash);
+    // Unless the reader chose one while the others were downloaded.
+    if (book && book.coverHash === replacedHash) merged.set(hash, { ...book, ...cover });
   }
   for (const hash of [...tombstoneHashes, ...audiobooks.tombstoneHashes]) {
     const existing = merged.get(hash);
