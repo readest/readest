@@ -104,7 +104,8 @@ export function useOpenLaunchLinks() {
       }
 
       // A cloud-synced book can arrive with no file; fetch it first, as a
-      // library tap does, or the reader hangs on the spinner.
+      // library tap does, or the reader hangs on the spinner. A newer version of
+      // a BookOrbit book changes `book.hash`.
       if (!(await makeBookAvailable(book))) {
         releaseLaunchLinkGate();
         return;
@@ -113,13 +114,13 @@ export function useOpenLaunchLinks() {
       // A mounted reader doesn't re-init on router.push, so switch the book in
       // place (useBooksManager focuses it if open), carrying the cfi.
       if (window.location.pathname.startsWith('/reader')) {
-        eventDispatcher.dispatch('open-book-in-reader', { bookHash, cfi });
+        eventDispatcher.dispatch('open-book-in-reader', { bookHash: book.hash, cfi });
         return;
       }
 
       // No reader mounted: navigate fresh (FoliateViewer reads ?cfi= at init).
-      if (cfi) navigateToReader(router, [bookHash], `cfi=${encodeURIComponent(cfi)}`);
-      else navigateToReader(router, [bookHash]);
+      if (cfi) navigateToReader(router, [book.hash], `cfi=${encodeURIComponent(cfi)}`);
+      else navigateToReader(router, [book.hash]);
     } catch (err) {
       // A throw must still release the gate, or it stays blank forever.
       releaseLaunchLinkGate();
