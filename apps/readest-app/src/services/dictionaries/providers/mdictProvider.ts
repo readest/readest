@@ -838,7 +838,8 @@ export const createMdictProvider = ({
       await initOnce();
       const { keyInfoList } = mdx!;
       const key = mdx!.strip(word);
-      const index = keyInfoList.findLastIndex(({ firstKey }) => mdx!.strip(firstKey) <= key);
+      const after = keyInfoList.findIndex(({ firstKey }) => mdx!.strip(firstKey) > key);
+      const index = (after < 0 ? keyInfoList.length : after) - 1;
       // The word can belong at the edge of its block, so read the ones around it too.
       const blocks = await Promise.all(
         keyInfoList
