@@ -332,7 +332,8 @@ describe('searchLibraryBooks', () => {
     // The results themselves take about 400 bytes a match; slices of the
     // scanned text kept about 4 KB a match alive.
     expect(kept.sort((a, b) => a - b)[1]).toBeLessThan(1024);
-  });
+    // The 48 full collections take about 4 s on their own, longer on a busy machine.
+  }, 60_000);
 
   it('stops the excerpt before a character that straddles the limit', async () => {
     const book = makeBook('shuowen', '說文解字');
