@@ -1682,7 +1682,7 @@
   "Trim White Margins": "Pangkas margin putih",
   "Split Wide Pages": "Bagi halaman lebar",
   "Panel View": "Tampilan panel",
-  "Panel {{n}} of {{count}}": "Panel {{n}} dari {{count}}",
+  "Panel {{n}} of {{total}}": "Panel {{n}} dari {{total}}",
   "Webtoon Mode": "Mode webtoon",
   "Image saved successfully": "Gambar berhasil disimpan",
   "Failed to save the image": "Gagal menyimpan gambar",

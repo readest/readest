@@ -1717,7 +1717,7 @@
   "Trim White Margins": "සුදු මායිම් කපන්න",
   "Split Wide Pages": "පළල් පිටු බෙදන්න",
   "Panel View": "රාමු දසුන",
-  "Panel {{n}} of {{count}}": "රාමු {{count}}කින් {{n}} වන රාමුව",
+  "Panel {{n}} of {{total}}": "රාමු {{total}}කින් {{n}} වන රාමුව",
   "Webtoon Mode": "Webtoon ආකාරය",
   "Image saved successfully": "රූපය සාර්ථකව සුරැකිණි",
   "Failed to save the image": "රූපය සුරැකීමට අසමත් විය",

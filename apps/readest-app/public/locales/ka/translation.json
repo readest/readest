@@ -983,7 +983,7 @@
   "Trim White Margins": "თეთრი მინდვრების მოჭრა",
   "Split Wide Pages": "განიერი გვერდების გაყოფა",
   "Panel View": "კადრებად ნახვა",
-  "Panel {{n}} of {{count}}": "კადრი {{n}} / {{count}}",
+  "Panel {{n}} of {{total}}": "კადრი {{n}} / {{total}}",
   "Webtoon Mode": "Webtoon რეჟიმი",
   "Scrolled Mode": "გადაადგილების რეჟიმი",
   "Auto Scroll": "ავტომატური გადაადგილება",

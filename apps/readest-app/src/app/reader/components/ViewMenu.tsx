@@ -102,7 +102,9 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
   const duoBookMode = useReaderStore(
     (s) => s.viewStates[bookKey]?.viewSettings?.duoBookMode ?? true,
   );
-  const shownSpreadMode = duoOwnsSpread ? (duoBookMode ? 'auto' : 'none') : spreadMode;
+  const ownSpreadMode = duoOwnsSpread ? (duoBookMode ? 'auto' : 'none') : spreadMode;
+  // Panel View reads one page at a time.
+  const shownSpreadMode = viewSettings!.panelView ? 'none' : ownSpreadMode;
   const chooseSpreadMode = (mode: 'auto' | 'none') => {
     if (duoOwnsSpread) {
       saveViewSettings(envConfig, bookKey, 'duoBookMode', mode === 'auto', false, false);
@@ -486,8 +488,10 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
                   chooseSpreadMode('auto');
                   if (isScrolledMode) setScrolledMode(false);
                 }}
+                disabled={viewSettings.panelView}
                 className={clsx(
                   'hover:bg-base-300 text-base-content rounded-full p-2',
+                  viewSettings.panelView && 'btn-disabled text-gray-400',
                   !isScrolledMode && shownSpreadMode === 'auto' && 'bg-base-300/75',
                 )}
               >
@@ -628,7 +632,7 @@ const ViewMenu: React.FC<ViewMenuProps> = ({
             <MenuItem
               label={_('Panel View')}
               buttonClass='min-h-11'
-              toggled={!!viewSettings.panelView}
+              toggled={viewSettings.panelView}
               onClick={() =>
                 saveViewSettings(
                   envConfig,

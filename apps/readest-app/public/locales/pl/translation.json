@@ -1787,7 +1787,7 @@
   "Trim White Margins": "Przytnij białe marginesy",
   "Split Wide Pages": "Podziel szerokie strony",
   "Panel View": "Widok kadrów",
-  "Panel {{n}} of {{count}}": "Kadr {{n}} z {{count}}",
+  "Panel {{n}} of {{total}}": "Kadr {{n}} z {{total}}",
   "Webtoon Mode": "Tryb webtoon",
   "Image saved successfully": "Obraz został zapisany pomyślnie",
   "Failed to save the image": "Nie udało się zapisać obrazu",

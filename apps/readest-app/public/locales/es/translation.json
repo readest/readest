@@ -1752,7 +1752,7 @@
   "Trim White Margins": "Recortar márgenes blancos",
   "Split Wide Pages": "Dividir páginas anchas",
   "Panel View": "Vista por viñetas",
-  "Panel {{n}} of {{count}}": "Viñeta {{n}} de {{count}}",
+  "Panel {{n}} of {{total}}": "Viñeta {{n}} de {{total}}",
   "Webtoon Mode": "Modo webtoon",
   "Image saved successfully": "Imagen guardada correctamente",
   "Failed to save the image": "No se pudo guardar la imagen",

@@ -1752,7 +1752,7 @@
   "Trim White Margins": "Rogner les marges blanches",
   "Split Wide Pages": "Diviser les pages larges",
   "Panel View": "Vue par case",
-  "Panel {{n}} of {{count}}": "Case {{n}} sur {{count}}",
+  "Panel {{n}} of {{total}}": "Case {{n}} sur {{total}}",
   "Webtoon Mode": "Mode webtoon",
   "Image saved successfully": "Image enregistrée avec succès",
   "Failed to save the image": "Échec de l'enregistrement de l'image",

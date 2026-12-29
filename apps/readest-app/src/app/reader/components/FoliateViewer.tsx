@@ -17,7 +17,6 @@ import { useReaderStore } from '@/store/readerStore';
 import { getBookProgress, setPagePreview } from '@/store/readerProgressStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { useSidebarStore } from '@/store/sidebarStore';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useParallelViewStore } from '@/store/parallelViewStore';
 import { useMouseEvent, useTouchEvent, useOpenMediaEvent } from '../hooks/useIframeEvents';
@@ -1220,16 +1219,7 @@ const FoliateViewer: React.FC<{
         bindSplitPages(view, hash);
       }
       if (format === 'CBZ' && hash && viewSettings.panelView) {
-        removePanels = bindComicPanels(
-          view,
-          hash,
-          _,
-          viewSettings.splitWidePages,
-          () =>
-            useSidebarStore.getState().sideBarBookKey === bookKey &&
-            !useReaderStore.getState().hoveredBookKey &&
-            !useSettingsStore.getState().isSettingsDialogOpen,
-        );
+        removePanels = bindComicPanels(view, hash, _, viewSettings.splitWidePages);
       }
       setFoliateView(bookKey, view);
       // Another pane of this feed took in new articles meanwhile.

@@ -1,7 +1,7 @@
 import { unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cdp } from 'vitest/browser';
-import { bindComicPanels, panelTap } from '@/app/reader/utils/comicPanels';
+import { bindComicPanels, closePanel, openPanel } from '@/app/reader/utils/comicPanels';
 import { isRendered } from '@/app/reader/utils/followRange';
 import { type Crop, originalPageRect, originalPageRects } from '@/app/reader/utils/pageMargins';
 import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
@@ -178,11 +178,11 @@ describe('Panel View', () => {
       await expect.poll(panel).toBe(`bottom ${secondSide}`);
       // The same x coordinate is on opposite sides of the slanted gutter.
       const doc = shownPage(r);
-      doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      closePanel(doc);
       expect(panel()).toBe('whole');
       const image = doc.images[0]!;
       const rect = image.getBoundingClientRect();
-      image.addEventListener('click', (event) => panelTap(event, false), { once: true });
+      image.addEventListener('click', openPanel, { once: true });
       image.dispatchEvent(
         new MouseEvent('click', {
           clientX: rect.left + rect.width * 0.5,
@@ -190,7 +190,7 @@ describe('Panel View', () => {
         }),
       );
       expect(panel()).toBe(`bottom ${secondSide}`);
-      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      closePanel(doc);
       expect(panel()).toBe('whole');
       await r.next();
       expect(shown(r)).toBe('2 ' + firstSide);

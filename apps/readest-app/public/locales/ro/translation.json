@@ -1752,7 +1752,7 @@
   "Trim White Margins": "Decupează marginile albe",
   "Split Wide Pages": "Împarte paginile late",
   "Panel View": "Vizualizare pe cadre",
-  "Panel {{n}} of {{count}}": "Cadrul {{n}} din {{count}}",
+  "Panel {{n}} of {{total}}": "Cadrul {{n}} din {{total}}",
   "Webtoon Mode": "Mod webtoon",
   "Image saved successfully": "Imagine salvată cu succes",
   "Failed to save the image": "Salvarea imaginii a eșuat",

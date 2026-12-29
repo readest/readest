@@ -1721,7 +1721,7 @@
   "Trim White Margins": "Beyaz kenarları kırp",
   "Split Wide Pages": "Geniş sayfaları böl",
   "Panel View": "Kare görünümü",
-  "Panel {{n}} of {{count}}": "{{count}} kareden {{n}}. kare",
+  "Panel {{n}} of {{total}}": "{{total}} kareden {{n}}. kare",
   "Webtoon Mode": "Webtoon modu",
   "Image saved successfully": "Görsel başarıyla kaydedildi",
   "Failed to save the image": "Görsel kaydedilemedi",

@@ -1,0 +1,281 @@
+import { zipSync } from 'fflate';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bindComicPanels, closePanel, openPanel } from '@/app/reader/utils/comicPanels';
+import { originalPageRect } from '@/app/reader/utils/pageMargins';
+import { DocumentLoader } from '@/libs/document';
+import type { FoliateView } from '@/types/view';
+
+type Point = [x: number, y: number];
+type Sheet = { panels: Point[][]; paper?: string[]; draw?: (ctx: Context) => void };
+type Context = OffscreenCanvasRenderingContext2D;
+type Renderer = FoliateView['renderer'];
+
+const WIDTH = 800;
+const HEIGHT = 1200;
+const HASH = 'panels';
+let view: FoliateView | null = null;
+let unbind: (() => void) | undefined;
+
+afterEach(() => {
+  unbind?.();
+  view?.close();
+  view?.remove();
+  view = null;
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+const box = (left: number, top: number, right: number, bottom: number): Point[] => [
+  [left, top],
+  [left, bottom],
+  [right, bottom],
+  [right, top],
+];
+
+/** Panels full of strokes on paper, which gets the tones given from left to right. */
+const drawSheet = async ({ panels, paper = ['#fff'], draw }: Sheet) => {
+  const canvas = new OffscreenCanvas(WIDTH, HEIGHT);
+  const ctx = canvas.getContext('2d')!;
+  const tones = ctx.createLinearGradient(0, 0, WIDTH, 0);
+  paper.forEach((tone, i) => tones.addColorStop(i / Math.max(1, paper.length - 1), tone));
+  ctx.fillStyle = tones;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  let seed = 1;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const points of panels) {
+    ctx.save();
+    ctx.beginPath();
+    for (const [x, y] of points) ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.clip();
+    ctx.fillStyle = 'rgb(0 0 0 / 0.3)';
+    ctx.fill();
+    for (let i = 0; i < 250; i++) {
+      const [x, y] = [random() * WIDTH, random() * HEIGHT];
+      ctx.lineWidth = 2 + random() * 6;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + random() * 160 - 80, y + random() * 160 - 80);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  draw?.(ctx);
+  return new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+};
+
+const openSheets = async (sheets: Sheet[], dir = 'ltr') => {
+  const pages = await Promise.all(sheets.map(drawSheet));
+  const zip = zipSync(Object.fromEntries(pages.map((page, i) => [`${i + 1}.png`, page])));
+  await import('foliate-js/view.js');
+  const { book } = await new DocumentLoader(new File([new Uint8Array(zip)], 'comic.cbz')).open();
+  book.dir = dir;
+  view = document.createElement('foliate-view') as FoliateView;
+  view.style.cssText = 'display:block;width:390px;height:720px';
+  document.body.append(view);
+  await view.open(book);
+  view.renderer.setAttribute('spread', 'none');
+  unbind = bindComicPanels(view, HASH, (key) => key);
+  await view.renderer.goTo({ index: 0 });
+  return view.renderer;
+};
+
+const shownDoc = (r: Renderer) =>
+  r.getContents().find(({ index }) => index === r.primaryIndex)!.doc;
+
+/** The point of the page in the middle of the view, and how many times it is enlarged. */
+const shown = (r: Renderer) => {
+  const area = r.getBoundingClientRect();
+  const page = originalPageRect(shownDoc(r).defaultView!.frameElement!);
+  return {
+    page: r.primaryIndex + 1,
+    x: (area.left + area.width / 2 - page.left) / page.width,
+    y: (area.top + area.height / 2 - page.top) / page.height,
+    zoom: page.width / Math.min(area.width, (area.height * WIDTH) / HEIGHT),
+  };
+};
+const isWhole = (r: Renderer) => shown(r).zoom < 1.01;
+const expectNoWholePage = (r: Renderer) =>
+  expect.poll(() => isWhole(r), { message: 'the whole page shows instead of a panel' }).toBe(false);
+
+const expectPanel = (r: Renderer, points: Point[], message: string) => {
+  const [xs, ys] = [0, 1].map((i) => points.map((point) => point[i]!)) as [number[], number[]];
+  const { x, y, zoom } = shown(r);
+  expect(zoom, message).toBeGreaterThan(1.01);
+  expect(x, message).toBeCloseTo((Math.min(...xs) + Math.max(...xs)) / 2 / WIDTH, 1);
+  expect(y, message).toBeCloseTo((Math.min(...ys) + Math.max(...ys)) / 2 / HEIGHT, 1);
+};
+
+const grid = (columns: number, rows: number) =>
+  Array.from({ length: columns * rows }, (_, i) => {
+    const [width, height] = [(WIDTH - 80) / columns, (HEIGHT - 80) / rows];
+    const [left, top] = [40 + (i % columns) * width, 40 + Math.floor(i / columns) * height];
+    return box(left + 7, top + 7, left + width - 7, top + height - 7);
+  });
+
+const twoRows = [box(40, 40, 760, 590), box(40, 610, 760, 1160)];
+
+describe('finding the panels of a page', () => {
+  // Black Jack, right to left: a tall panel beside two, over a slanted gutter.
+  const slanted: Point[][] = [
+    [
+      [420, 40],
+      [400, 700],
+      [760, 760],
+      [760, 40],
+    ],
+    box(40, 40, 400, 330),
+    [
+      [40, 350],
+      [40, 640],
+      [384, 697],
+      [394, 350],
+    ],
+    [
+      [40, 660],
+      [40, 1160],
+      [760, 1160],
+      [760, 780],
+    ],
+  ];
+  const balloonAndFigure = (ctx: Context) => {
+    ctx.fillStyle = 'black';
+    ctx.fillRect(550, 500, 80, 200);
+    ctx.fillStyle = 'white';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(300, 600, 70, 60, 0, 0, 7);
+    ctx.fill();
+    ctx.stroke();
+  };
+
+  it.each<[string, string, Sheet]>([
+    [
+      'a yellowed scan, darker toward the spine',
+      'ltr',
+      { panels: grid(3, 4), paper: ['#e8d3ac', '#b0966f', '#a68c66'] },
+    ],
+    ['slanted gutters, right to left', 'rtl', { panels: slanted }],
+    ['a balloon and a figure across a gutter', 'ltr', { panels: twoRows, draw: balloonAndFigure }],
+  ])('turns through %s', async (_name, dir, sheet) => {
+    const r = await openSheets([sheet], dir);
+    await expectNoWholePage(r);
+    for (const [i, panel] of sheet.panels.entries()) {
+      expectPanel(r, panel, `panel ${i + 1}`);
+      if (i < sheet.panels.length - 1) await r.next();
+    }
+    expect(r.primaryIndex).toBe(0);
+    expect(r.atEnd).toBe(true);
+  });
+
+  it.each<[string, string, Sheet]>([
+    ['one drawing', 'ltr', { panels: [box(40, 40, 760, 1160)] }],
+    // Two four-panel strips are read one after the other, other pages row by row.
+    ['two columns of four, right to left', 'rtl', { panels: grid(2, 4) }],
+    ['two small drawings', 'ltr', { panels: [box(40, 400, 760, 600), box(40, 614, 760, 800)] }],
+  ])('leaves %s whole', async (_name, dir, sheet) => {
+    // The page after it shows when the first one has been looked at.
+    const r = await openSheets([sheet, { panels: twoRows }], dir);
+    await r.next();
+    expect(r.primaryIndex).toBe(1);
+    await expectNoWholePage(r);
+    await r.prev();
+    expect(r.primaryIndex).toBe(0);
+    expect(isWhole(r)).toBe(true);
+  });
+});
+
+describe('turning through panels', () => {
+  const sheets = [{ panels: twoRows }, { panels: twoRows }];
+
+  const openReadAhead = async () => {
+    const asked = vi.spyOn(Worker.prototype, 'postMessage');
+    const r = await openSheets(sheets);
+    await expect.poll(() => asked.mock.calls.length, { message: 'pages looked at' }).toBe(2);
+    // The worker takes one page after the other, so this answer comes last.
+    const { port1, port2 } = new MessageChannel();
+    const answer = new Promise((resolve) => (port1.onmessage = resolve));
+    const worker = asked.mock.contexts[1] as Worker;
+    worker.postMessage({ image: new ImageData(8, 8), rtl: false, port: port2 }, [port2]);
+    await answer;
+    return r;
+  };
+
+  it('lands on a panel, without the whole page before it', async () => {
+    const r = await openReadAhead();
+    await r.next();
+    await r.next();
+    expect(r.primaryIndex).toBe(1);
+    expectPanel(r, twoRows[0]!, 'first panel of the next page');
+    await r.prev();
+    expect(r.primaryIndex).toBe(0);
+    expectPanel(r, twoRows[1]!, 'last panel of the page before');
+  });
+
+  it('turns past a page it could not read, and reads it on the way back', async () => {
+    // As when the page is unloaded before its picture has been shrunk.
+    const shrink = vi.spyOn(window, 'createImageBitmap').mockRejectedValue(new Error('unloaded'));
+    const r = await openSheets(sheets);
+    await r.next();
+    expect(r.primaryIndex).toBe(1);
+    shrink.mockRestore();
+    await r.prev();
+    expect(r.primaryIndex).toBe(0);
+    await expectNoWholePage(r);
+  });
+
+  it('tells the reader of every step, as of a page turn', async () => {
+    const r = await openSheets(sheets);
+    await expectNoWholePage(r);
+    const reasons: string[] = [];
+    r.addEventListener('relocate', (e) => reasons.push((e as CustomEvent).detail.reason));
+    const key = r.getPageTurnKey!(1);
+    await r.next();
+    expect(reasons).toEqual(['page']);
+    expect(r.getPageTurnKey!()).toBe(key);
+  });
+
+  it('fills the view from a zoomed page too, and zooming shows the whole page', async () => {
+    const r = await openReadAhead();
+    r.setAttribute('scale-factor', 200);
+    await expect.poll(() => shown(r).zoom).toBeCloseTo(2);
+    expect(view!.isOverflowX()).toBe(true);
+    await r.next();
+    expect(r.primaryIndex).toBe(1);
+    expectPanel(r, twoRows[0]!, 'first panel');
+    expect(shown(r).zoom).toBeLessThan(1.2);
+    // The keys pan a page that overflows, and a drag scrolls it.
+    expect(view!.isOverflowX()).toBe(false);
+    r.scrollLeft = r.scrollTop = 100;
+    expectPanel(r, twoRows[0]!, 'after a drag');
+    r.pinchZoom!(1.1);
+    expect(shown(r).zoom).toBeCloseTo(2.2);
+    r.pinchEnd!(false);
+  });
+
+  it('opens the panel tapped and goes back to the page', async () => {
+    const r = await openSheets(sheets);
+    await expectNoWholePage(r);
+    const doc = shownDoc(r);
+    expect(closePanel(doc)).toBe(true);
+    expect(isWhole(r)).toBe(true);
+    expect(closePanel(doc)).toBe(false);
+    const image = doc.images[0]!;
+    const { width, height } = image.getBoundingClientRect();
+    const tap = (x: number, y: number) => {
+      let isOpened = false;
+      image.addEventListener('click', (event) => (isOpened = openPanel(event)), { once: true });
+      image.dispatchEvent(
+        new MouseEvent('click', { clientX: width * x, clientY: height * y, bubbles: true }),
+      );
+      return isOpened;
+    };
+    expect(tap(0.5, 0.01)).toBe(false);
+    expect(tap(0.5, 0.8)).toBe(true);
+    expectPanel(r, twoRows[1]!, 'tapped');
+    // Taps on a panel turn the page.
+    expect(tap(0.5, 0.6)).toBe(false);
+  });
+});

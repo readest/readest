@@ -497,6 +497,48 @@ describe('ViewMenu Split Wide Pages (#9233)', () => {
   });
 });
 
+describe('ViewMenu Panel View (#9249)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBookData.isFixedLayout = true;
+    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
+    mockBookData.book.format = 'CBZ';
+    currentViewSettings.scrolled = false;
+  });
+
+  afterEach(() => {
+    cleanup();
+    mockBookData.book.format = 'PDF';
+    Object.assign(currentViewSettings, { panelView: false });
+  });
+
+  it('switches it for a comic read page by page', () => {
+    Object.assign(currentViewSettings, { panelView: false });
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.getByTitle('Auto Spread')).toHaveProperty('disabled', false);
+    fireEvent.click(screen.getByText('Panel View'));
+    const saved = [{}, 'book-1', 'panelView', true, true, false];
+    expect(mockSaveViewSettings).toHaveBeenCalledWith(...saved);
+  });
+
+  it('has no two-page spread to choose while it is on', () => {
+    Object.assign(currentViewSettings, { panelView: true });
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.getByTitle('Auto Spread')).toHaveProperty('disabled', true);
+  });
+
+  it.each([
+    ['PDF', false],
+    ['CBZ', true],
+  ])('is left out for a %s (scrolled: %s)', (format, scrolled) => {
+    mockBookData.book.format = format;
+    currentViewSettings.scrolled = scrolled;
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByText('Panel View')).toBeNull();
+    currentViewSettings.scrolled = false;
+  });
+});
+
 // #7575: in paginated mode Auto Scroll wipes each page in, down horizontal
 // lines and across vertical ones. Fixed-layout books keep it scrolled-only.
 describe('ViewMenu Auto Scroll in paginated mode (#7575)', () => {
