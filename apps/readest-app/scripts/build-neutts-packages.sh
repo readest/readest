@@ -21,7 +21,9 @@
 # A phone's app holds the engine itself and downloads data.zip, the rest of such
 # a package. android.zip has the libraries scripts/fetch-neutts-android.sh puts
 # into the app, also compiled from that source: with ANDROID_NDK (r28 or newer)
-# and ANDROID_HOME set, and skipped otherwise. Its hash can differ per build too.
+# and ANDROID_HOME set, and skipped otherwise. ios.zip is the same for the iPhone
+# and iPad app, built on a Mac with Xcode; the app's build signs it. The hashes of
+# both can differ per build too.
 #
 # The NeuTTS Open License asks for a copy of itself with every copy of the
 # model or the engine. Keep LICENSE and the notices next to the files.
@@ -110,6 +112,26 @@ android() {
   pack "$dir/pack" "$OUT/android.zip"
 }
 
+ios() {
+  local dir="$WORK/ios" sdk framework
+  source_code "$dir"
+  NEUTTS_TELEMETRY_DEFAULT=-1 NEUTTS_TELEMETRY_URL= \
+    "$dir/neutts-$VERSION/runtime/scripts/build_apple.sh" --slices 'ios ios-sim' --out "$dir/out" >/dev/null
+  for sdk in iphoneos iphonesimulator; do
+    mkdir -p "$dir/pack/$sdk"
+    case $sdk in
+      iphoneos) framework="$dir/out/NeuTTS.xcframework/ios-arm64/NeuTTS.framework" ;;
+      *) framework="$dir/out/NeuTTS.xcframework/ios-arm64-simulator/NeuTTS.framework" ;;
+    esac
+    cp -R "$framework" "$dir/pack/$sdk/"
+    framework="$dir/pack/$sdk/NeuTTS.framework"
+    # The text data is in data.zip. It collects nothing without the usage reports.
+    rm -rf "$framework/neutts-data" "$framework/_CodeSignature"
+    plutil -replace NSPrivacyCollectedDataTypes -json '[]' "$framework/PrivacyInfo.xcprivacy"
+  done
+  pack "$dir/pack" "$OUT/ios.zip"
+}
+
 jobs=()
 model neutts-backbone-q8_0.gguf 03385d49ed39ff33cb560cb996b4d687c2bd504d9f9cc4bc1e829ee6deb7c119 & jobs+=($!)
 model neutts-decoder-q8_0.gguf 3d08dd4dc9ba827b15aa14dc6e3f84bf5fee78d72f4e70ceb204090025bdc72d & jobs+=($!)
@@ -131,6 +153,11 @@ if [[ -n "${ANDROID_NDK:-}" ]]; then
   android & jobs+=($!)
 else
   echo "Android skipped: set ANDROID_NDK and ANDROID_HOME to build its libraries" >&2
+fi
+if xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+  ios & jobs+=($!)
+else
+  echo "iOS skipped: needs a Mac with Xcode" >&2
 fi
 for job in "${jobs[@]}"; do wait "$job"; done
 

@@ -125,6 +125,10 @@ targets:
         outputFiles:
           - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+    postBuildScripts:
+      - script: "\"$SRCROOT/../../../scripts/embed-neutts-ios.sh\""
+        name: Embed On-Device Voices
+        basedOnDependencyAnalysis: false
 
   # Share-sheet extension that lets users send article URLs (or plain
   # text) from Safari / Chrome / etc. directly to Readest. The extension grabs the URL via
