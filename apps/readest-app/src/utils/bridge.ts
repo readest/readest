@@ -422,6 +422,19 @@ export interface CaptureWebviewRegionRequest {
   height: number;
 }
 
+// The Chromium desktops (WebView2, CEF) take the region in device pixels: only
+// the page knows its exact scale, which includes Windows' text size setting.
+const isChromiumDesktop = () => ['windows', 'linux'].includes(getOSPlatform());
+const toDevicePixels = ({ x, y, width, height }: CaptureWebviewRegionRequest) => {
+  const scale = window.devicePixelRatio;
+  return {
+    x: Math.round(x * scale),
+    y: Math.round(y * scale),
+    width: Math.round(width * scale),
+    height: Math.round(height * scale),
+  };
+};
+
 /**
  * Capture a region of the running webview for the mesh page-curl texture
  * (#555): PNG bytes on macOS, JPEG bytes on iOS/Android (phone-CPU PNG
@@ -438,16 +451,9 @@ export async function captureWebviewRegion(
   const image = await invoke<ArrayBuffer>('plugin:native-bridge|capture_webview_region', {
     payload: request,
   });
-  const os = getOSPlatform();
-  if (os !== 'windows' && os !== 'linux') return image;
-  const scale = window.devicePixelRatio;
-  return await createImageBitmap(
-    new Blob([image]),
-    Math.round(request.x * scale),
-    Math.round(request.y * scale),
-    Math.round(request.width * scale),
-    Math.round(request.height * scale),
-  );
+  if (!isChromiumDesktop()) return image;
+  const { x, y, width, height } = toDevicePixels(request);
+  return await createImageBitmap(new Blob([image]), x, y, width, height);
 }
 
 export interface CoverWebviewRegionResponse {
@@ -456,20 +462,29 @@ export interface CoverWebviewRegionResponse {
 
 /**
  * Freeze the on-screen pixels of a webview region behind a native snapshot
- * view/window that `captureWebviewRegion` does not see (iOS and Android). The
- * two-column page curl uses it to capture the incoming column under its
- * overlay without ever showing it (#6106). Rejects where unimplemented.
+ * view/window that `captureWebviewRegion` does not see. The page curl uses it
+ * to capture the incoming column (#6106) or the previous page under its
+ * overlay without ever showing them. Rejects where there is no native capture.
  */
 export async function coverWebviewRegion(
   request: CaptureWebviewRegionRequest,
 ): Promise<CoverWebviewRegionResponse> {
   return await invoke<CoverWebviewRegionResponse>('plugin:native-bridge|cover_webview_region', {
-    payload: request,
+    payload: isChromiumDesktop() ? toDevicePixels(request) : request,
   });
 }
 
-/** Remove the cover put up by `coverWebviewRegion`; stale tokens are ignored. */
+/**
+ * Remove the cover put up by `coverWebviewRegion`; stale tokens are ignored.
+ * Call it once the page under the cover has painted. Chromium can take two more
+ * frames to bring that to the screen, and the cover would be gone before then.
+ */
 export async function uncoverWebviewRegion(request: { token: number }): Promise<void> {
+  if (isChromiumDesktop()) {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
+  }
   await invoke('plugin:native-bridge|uncover_webview_region', { payload: request });
 }
 
