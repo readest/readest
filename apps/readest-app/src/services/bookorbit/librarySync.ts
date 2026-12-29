@@ -1151,9 +1151,9 @@ export const updateBookOrbitEbook = async (
   const { hash: oldHash, downloadedAt } = book;
   const getLibrary = () => useLibraryStore.getState().library;
   // The shelf's row for the book as it is now, unless it or its download was deleted.
-  const getShelved = () =>
+  const getShelved = (version = oldHash) =>
     getLibrary().find(
-      (row) => row.hash === oldHash && !row.deletedAt && (row.downloadedAt || !downloadedAt),
+      (row) => row.hash === version && !row.deletedAt && (row.downloadedAt || !downloadedAt),
     );
 
   const bytes = await fetchBookOrbitEbook(client, parsed.fileId);
@@ -1182,8 +1182,10 @@ export const updateBookOrbitEbook = async (
     rows[0] = { ...current, ...imported, metadata };
     if (hasNewCover(current)) rows[0].coverHash = current.coverHash;
   };
+  const isNewShelved = () =>
+    hash !== oldHash && getLibrary().some((row) => row.hash === hash && !row.deletedAt);
   const dropImported = async () => {
-    if (hash === oldHash || getLibrary().some((row) => row.hash === hash && !row.deletedAt)) return;
+    if (hash === oldHash || isNewShelved()) return;
     await appService.deleteDir(hash, 'Books', true).catch(console.warn);
   };
 
@@ -1195,30 +1197,44 @@ export const updateBookOrbitEbook = async (
   takeShelved(beforeSave);
   const rest = getLibrary().filter((other) => other.hash !== oldHash && other.hash !== hash);
   await appService.saveLibraryBooks([...rest, ...rows], { throwOnFailure: true });
+  const envConfig: EnvConfigType = { getAppService: async () => appService };
+  const { updateBooks } = useLibraryStore.getState();
+  // Closing a reader window reloads the shelf from disk, which has the new version by now.
+  const getSaved = () => getShelved() ?? getShelved(hash);
+  // Saves the old row again, as the shelf has it, in place of the new one.
+  const takeBack = async () => {
+    if (isNewShelved()) return;
+    const now = Date.now();
+    const old = getLibrary().find((other) => other.hash === oldHash);
+    const taken = [
+      { ...rows[0]!, deletedAt: now, updatedAt: now },
+      ...(old ? [{ ...old, updatedAt: now }] : []),
+    ];
+    await updateBooks(envConfig, taken, { skipSave: true });
+    await appService.saveLibraryBooks(getLibrary(), { throwOnFailure: true });
+    await dropImported();
+  };
   // A reader still open on the old file can have saved notes since the import, and a cover
   // can have been chosen. They come along while nothing can open the new version yet.
   const { settings } = useSettingsStore.getState();
-  const config = await appService.loadBookConfig(rows[0]!, settings);
-  if (retireAfterSave.length) {
-    await appService.saveBookConfig(rows[0]!, config, settings);
-    const current = getShelved();
-    if (current && hasNewCover(current)) {
-      const [from, to] = [getCoverFilename(current), getCoverFilename(rows[0]!)];
-      await appService.copyFile(from, 'Books', to, 'Books');
+  let config: BookConfig;
+  try {
+    config = await appService.loadBookConfig(rows[0]!, settings);
+    if (retireAfterSave.length) {
+      await appService.saveBookConfig(rows[0]!, config, settings);
+      const current = getSaved();
+      if (current && hasNewCover(current)) {
+        const [from, to] = [getCoverFilename(before), getCoverFilename(rows[0]!)];
+        await appService.copyFile(from, 'Books', to, 'Books');
+      }
     }
+  } catch (error) {
+    await takeBack();
+    throw error;
   }
-  const envConfig: EnvConfigType = { getAppService: async () => appService };
-  const { updateBooks } = useLibraryStore.getState();
-  const afterSave = getShelved();
+  const afterSave = getSaved();
   if (!afterSave) {
-    // Saved already: take the new row back, and save the old one as the shelf has it.
-    const now = Date.now();
-    const old = getLibrary().find((other) => other.hash === oldHash);
-    await updateBooks(envConfig, [
-      { ...rows[0]!, deletedAt: now, updatedAt: now },
-      ...(old ? [{ ...old, updatedAt: now }] : []),
-    ]);
-    await dropImported();
+    await takeBack();
     return null;
   }
   takeShelved(afterSave);

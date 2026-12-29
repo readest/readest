@@ -67,6 +67,7 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
   let dir: string;
   let service: NodeAppService;
   const live = () => useLibraryStore.getState().library.filter((book) => !book.deletedAt);
+  const saved = async () => (await service.loadLibraryBooks()).filter((book) => !book.deletedAt);
   const settings = {} as SystemSettings;
 
   /** The shelf with the book downloaded and read here, and an update on the server. */
@@ -229,9 +230,6 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
       });
       return updateBookOrbitEbook(service, book);
     };
-    const saved = async () =>
-      (await service.loadLibraryBooks()).filter(({ deletedAt }) => !deletedAt);
-
     it('keeps the edits', async () => {
       const metadata = { title: 'My Title', bookOrbitUpdate: true } as BookMetadata;
       const updated = await updateWhile({
@@ -297,7 +295,7 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
 
   it('has the notes and the cover of the new version in place before showing it', async () => {
     const book = await shelve();
-    const saved: string[] = [];
+    const steps: string[] = [];
     const showing = () => live().map((b) => b.hash);
     const { saveBookConfig, copyFile, saveLibraryBooks } = service;
     vi.spyOn(service, 'saveLibraryBooks').mockImplementationOnce(async (...args) => {
@@ -306,15 +304,15 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
       useLibraryStore.getState().setLibrary([{ ...book, coverHash: 'c', coverUpdatedAt: 500 }]);
     });
     vi.spyOn(service, 'saveBookConfig').mockImplementation(async (...args) => {
-      saved.push(`config with ${showing()}`);
+      steps.push(`config with ${showing()}`);
       await saveBookConfig.apply(service, args);
     });
     vi.spyOn(service, 'copyFile').mockImplementation(async (...args) => {
-      saved.push(`cover with ${showing()}`);
+      steps.push(`cover with ${showing()}`);
       await copyFile.apply(service, args);
     });
     await updateBookOrbitEbook(service, book);
-    expect(saved).toEqual([`config with ${oldHash}`, `cover with ${oldHash}`]);
+    expect(steps).toEqual([`config with ${oldHash}`, `cover with ${oldHash}`]);
     expect(showing()).toEqual([newHash]);
   });
 
@@ -331,6 +329,35 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
     expect(live()).toMatchObject([{ hash: oldHash, coverUpdatedAt: 500 }]);
     expect(await service.exists(getLocalBookFilename(book), 'Books')).toBe(true);
     expect(await service.readFile(getCoverFilename(book), 'Books', 'text')).toBe('chosen');
+    // After a restart too.
+    expect(await saved()).toMatchObject([{ hash: oldHash, coverUpdatedAt: 500 }]);
+    expect(await service.exists(newHash, 'Books')).toBe(false);
+  });
+
+  it.each([
+    'saveLibraryBooks',
+    'saveBookConfig',
+  ] as const)('goes on when closing a reader window reloads the shelf during %s', async (step) => {
+    const book = await shelve();
+    const { importBook } = service;
+    vi.spyOn(service, 'importBook').mockImplementationOnce(async (...args) => {
+      const row = await importBook.apply(service, args);
+      await service.writeFile(getCoverFilename(book), 'Books', 'chosen');
+      useLibraryStore.getState().setLibrary([{ ...book, coverHash: 'c', coverUpdatedAt: 500 }]);
+      return row;
+    });
+    const run = service[step].bind(service) as (...args: unknown[]) => Promise<void>;
+    vi.spyOn(service, step).mockImplementationOnce(async (...args: unknown[]) => {
+      await run(...args);
+      useLibraryStore.getState().setLibrary(await service.loadLibraryBooks());
+    });
+    const updated = await updateBookOrbitEbook(service, book);
+    expect(updated).toMatchObject({ hash: newHash, title: 'Sample Novel', coverHash: 'c' });
+    expect(live()).toEqual([updated]);
+    expect(await saved()).toMatchObject([{ hash: newHash, coverUpdatedAt: 500 }]);
+    expect(await service.exists(getLocalBookFilename(updated!), 'Books')).toBe(true);
+    expect(await service.readFile(getCoverFilename(updated!), 'Books', 'text')).toBe('chosen');
+    expect(await service.exists(oldHash, 'Books')).toBe(false);
   });
 
   it('stays without a download when that was removed while the file came in', async () => {
