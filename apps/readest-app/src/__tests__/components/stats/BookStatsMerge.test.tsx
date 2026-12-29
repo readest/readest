@@ -269,7 +269,10 @@ describe('Book Details: Merge', () => {
     render(
       <>
         <ReadingStatsDialog />
-        <BookStatsSection book={{ hash, title: 'Dune', author: 'Frank Herbert' }} />
+        <BookStatsSection
+          book={{ hash, title: 'Dune', author: 'Frank Herbert' }}
+          gridColumns='grid-cols-2'
+        />
       </>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'More Statistics' }));

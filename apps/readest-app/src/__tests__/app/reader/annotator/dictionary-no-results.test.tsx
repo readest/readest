@@ -136,6 +136,34 @@ describe('similar words', () => {
     expect(headwordsNear).not.toHaveBeenCalled();
   });
 
+  const builtin = (outcome: DictionaryLookupOutcome | Promise<DictionaryLookupOutcome>) => ({
+    ...dictionary('Wikipedia', outcome),
+    id: 'builtin:wikipedia',
+  });
+
+  it('offers them when only a built-in dictionary has the word', async () => {
+    h.providers = [dictionary('Petit', empty, near('voir')), builtin({ ok: true })];
+    render(<Results />);
+    await waitFor(() => expect(suggested()).toEqual(['voir']));
+    expect(screen.getByText('Wikipedia has it')).toBeTruthy();
+    expect(screen.queryByText(NO_RESULTS)).toBeNull();
+  });
+
+  it('offers them before a slow built-in dictionary answers, and once', async () => {
+    let answer = (_: DictionaryLookupOutcome) => {};
+    const slow = new Promise<DictionaryLookupOutcome>((resolve) => (answer = resolve));
+    h.providers = [dictionary('Petit', empty, near('voir')), builtin(slow)];
+    render(<Results />);
+    await waitFor(() => expect(suggested()).toEqual(['voir']));
+    expect(screen.queryByText(NO_RESULTS)).toBeNull();
+    const word = screen.getByRole('button', { name: 'voir' });
+    word.focus();
+    answer(empty);
+    expect(await screen.findByText(NO_RESULTS)).toBeTruthy();
+    expect(suggested()).toEqual(['voir']);
+    expect(document.activeElement).toBe(word);
+  });
+
   it('asks only the dictionaries that were searched', async () => {
     const headwordsNear = near('voir');
     h.providers = [

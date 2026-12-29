@@ -280,6 +280,14 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
     }
   };
 
+  const handleToggleAudiobooks = async () => {
+    const syncAudiobooks = settings.bookorbit.syncAudiobooks === false;
+    const newSettings = { ...settings, bookorbit: { ...settings.bookorbit, syncAudiobooks } };
+    setSettings(newSettings);
+    await saveSettings(envConfig, newSettings);
+    void eventDispatcher.dispatch('sync-bookorbit-library', {});
+  };
+
   const handleToggleLibraryId = async (libraryId: number) => {
     if (!libraries) return;
     const current = settings.bookorbit.libraryIds ?? libraries.map((lib) => lib.id);
@@ -546,6 +554,13 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
                 label={_('Libraries to Sync')}
                 checked={!!settings.bookorbit.syncLibrary}
                 onChange={handleToggleSyncLibrary}
+              />
+            )}
+            {hasRestAuth && settings.bookorbit.syncLibrary && (
+              <SettingsSwitchRow
+                label={_('Sync Audiobooks Without an Ebook')}
+                checked={settings.bookorbit.syncAudiobooks !== false}
+                onChange={handleToggleAudiobooks}
               />
             )}
             {hasLogin && (

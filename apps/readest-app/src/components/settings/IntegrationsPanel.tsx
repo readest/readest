@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import React, { useEffect, useState } from 'react';
 import { MdChevronRight } from 'react-icons/md';
-import { PiSparkle } from 'react-icons/pi';
+import { PiPlugsConnected, PiSparkle } from 'react-icons/pi';
 import {
   RiBookOpenLine,
   RiPlanetLine,
@@ -68,6 +68,7 @@ import NotionForm from './integrations/NotionForm';
 import ObsidianForm from './integrations/ObsidianForm';
 import SendToReadestForm from './integrations/SendToReadestForm';
 import LocalSendForm from './integrations/LocalSendForm';
+import MCPForm from './integrations/MCPForm';
 import WebDAVForm from './integrations/WebDAVForm';
 import GoogleDriveForm from './integrations/GoogleDriveForm';
 import OneDriveForm from './integrations/OneDriveForm';
@@ -121,6 +122,7 @@ type SubPage =
   | 'send'
   | 'localsend'
   | 'ai-services'
+  | 'mcp'
   | 'data-flow'
   | null;
 
@@ -291,6 +293,7 @@ const IntegrationsPanel: React.FC = () => {
     );
   if (subPage === 'ai-services')
     return <AIServices parentLabel={_('Integrations')} onBack={() => setSubPage(null)} />;
+  if (subPage === 'mcp') return <MCPForm onBack={() => setSubPage(null)} />;
   if (subPage === 'localsend')
     return (
       <div className='my-4 w-full'>
@@ -1043,6 +1046,13 @@ const IntegrationsPanel: React.FC = () => {
 
       <BoxedList title={_('AI')} data-setting-id='settings.integrations.aiServices'>
         <AIServicesRow icon={PiSparkle} onOpen={() => setSubPage('ai-services')} />
+        <NavigationRow
+          icon={PiPlugsConnected}
+          title={_('MCP Server')}
+          status={_('Let AI apps read your library, highlights and notes')}
+          data-setting-id='settings.integrations.mcp'
+          onClick={() => setSubPage('mcp')}
+        />
       </BoxedList>
 
       {appService?.isDesktopApp && (

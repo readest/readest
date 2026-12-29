@@ -20,8 +20,11 @@ test.describe('Annotation', () => {
     const { width, height } = page.viewportSize()!;
     await page.mouse.dblclick(width * 0.4, height * 0.4);
     await expect(reader.annotationPopup).toBeVisible();
-    const selections = () =>
-      Promise.all(page.frames().map((frame) => frame.evaluate(() => `${getSelection()}`)));
+    // Of every frame with one: a neighboring chapter can load during the test.
+    const selections = async () =>
+      (
+        await Promise.all(page.frames().map((frame) => frame.evaluate(() => `${getSelection()}`)))
+      ).filter(Boolean);
     const selected = await selections();
     expect(selected.join('')).toMatch(/\w/);
 

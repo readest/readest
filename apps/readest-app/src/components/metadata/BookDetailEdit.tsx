@@ -13,6 +13,7 @@ import { FormField } from './FormField';
 import BookCover from '@/components/BookCover';
 import CoverSearchDialog from './CoverSearchDialog';
 import BoxedList from '@/components/settings/primitives/BoxedList';
+import { BROWSER_UA } from '@/services/send/conversion/httpHeaders';
 import { browserFetch } from '@/services/webBrowser/browserFetch';
 import { useDefaultBookshelfCovers } from '@/hooks/useDefaultBookshelfCovers';
 
@@ -83,7 +84,9 @@ const BookDetailEdit: React.FC<BookDetailEditProps> = ({
     if (isCoverLocked || !appService) return;
     const response =
       appService.appPlatform === 'tauri'
-        ? await browserFetch(url, pageUrl ? { headers: { Referer: pageUrl } } : undefined)
+        ? await browserFetch(url, {
+            headers: { 'user-agent': BROWSER_UA, ...(pageUrl && { Referer: pageUrl }) },
+          })
         : await fetch(url);
     if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) {
       throw new Error('Could not load image');
