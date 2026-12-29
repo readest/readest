@@ -27,23 +27,34 @@ const frames = async (count: number) => {
 
 const sectionDoc = () => paginator.getContents()[0]!.doc;
 
-type Place = { node: number; offset: number };
-type Relocate = { reason: string; range: Range };
-let relocates: Relocate[];
+/** The text a page shows, as offsets in the section's one paragraph. */
+type Place = { start: number; end: number };
+let shown: Place;
+
+const rangeAt =
+  ({ start, end }: Place) =>
+  (doc: Document) => {
+    const range = doc.createRange();
+    const text = doc.querySelector('p')!.firstChild!;
+    range.setStart(text, start);
+    range.setEnd(text, end);
+    return range;
+  };
 
 const open = async (anchor: unknown) => {
   const text = 'It was a bright cold day in April, and the clocks were striking thirteen. ';
-  const lines = Array.from({ length: 12 }, () => `<p>${text.repeat(6)}</p>`).join('');
-  // The last page holds the same line in either font, so the section keeps its size.
-  const end = '<p style="break-before: column; font-family: monospace">The end.</p>';
   const css = 'p { font: 16px/24px Late, monospace; margin: 0; orphans: 1; widows: 1 }';
-  const html = `<!doctype html><style>${css}</style>${lines}${end}`;
+  // Higher than the text in either font, so the section keeps its size.
+  const body = `<div style="height: 6000px"><p>${text.repeat(50)}</p></div>`;
+  const html = `<!doctype html><style>${css}</style>${body}`;
   url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   paginator = document.createElement('foliate-paginator') as Renderer;
   Object.assign(paginator.style, { width: '500px', height: '600px', display: 'block' });
   document.body.append(paginator);
-  relocates = [];
-  paginator.addEventListener('relocate', (e) => relocates.push((e as CustomEvent).detail));
+  paginator.addEventListener('relocate', (e) => {
+    const { range } = (e as CustomEvent<{ range: Range }>).detail;
+    shown = { start: range.startOffset, end: range.endOffset };
+  });
   paginator.setAttribute('max-column-count', '1');
   paginator.open({
     dir: 'ltr',
@@ -53,42 +64,30 @@ const open = async (anchor: unknown) => {
   await frames(6);
 };
 
+/** As the reader does it: a stylesheet put into the section once that is laid out. */
 const fontComesIn = async () => {
   const doc = sectionDoc();
-  const { FontFace } = doc.defaultView as Window & typeof globalThis;
-  const wider = { sizeAdjust: '150%' } as FontFaceDescriptors;
   const size = () => doc.body.getBoundingClientRect().toJSON();
   const before = size();
-  const font = new FontFace('Late', `url(${fontUrl})`, wider);
-  doc.fonts.add(font);
-  await font.load();
+  const style = doc.createElement('style');
+  style.textContent = `@font-face { font-family: Late; src: url(${fontUrl}); size-adjust: 200% }`;
+  doc.head.append(style);
+  await doc.fonts.load('16px Late');
   await doc.fonts.ready;
   await frames(6);
-  return { before, after: size() };
+  expect(size()).toEqual(before);
 };
 
-const texts = () => [...sectionDoc().querySelectorAll('p')].map((p) => p.firstChild!);
-const startOfPage = (): Place => {
-  const { startContainer, startOffset } = relocates.at(-1)!.range;
-  return { node: texts().indexOf(startContainer as ChildNode), offset: startOffset };
-};
-const pageOf = ({ node, offset }: Place) => {
-  const range = sectionDoc().createRange();
-  range.setStart(texts()[node]!, offset);
-  range.setEnd(texts()[node]!, offset + 1);
+/** How many pages after the one on screen the middle of the place is. */
+const pagesTo = ({ start, end }: Place) => {
+  const middle = Math.round((start + end) / 2);
+  const range = rangeAt({ start: middle, end: middle + 1 })(sectionDoc());
   const frame = sectionDoc().defaultView!.frameElement!.getBoundingClientRect();
   const x = frame.left + range.getBoundingClientRect().left;
   return Math.floor((x - paginator.getBoundingClientRect().left) / 500);
 };
-const rangeAt = (place: Place) => (doc: Document) => {
-  const range = doc.createRange();
-  const node = doc.querySelectorAll('p')[place.node]!.firstChild!;
-  range.setStart(node, place.offset);
-  range.setEnd(node, node.nodeValue!.length);
-  return range;
-};
 
-/** Where a page starts, mid-paragraph, once the font is in. */
+/** What the third page shows once the font is in. */
 const savedPlace = async () => {
   await open(0);
   await fontComesIn();
@@ -96,8 +95,8 @@ const savedPlace = async () => {
   await frames(6);
   await paginator.next();
   await frames(6);
-  const place = startOfPage();
-  expect(place.offset).toBeGreaterThan(0);
+  const place = shown;
+  expect(pagesTo(place)).toBe(0);
   close();
   return place;
 };
@@ -105,12 +104,10 @@ const savedPlace = async () => {
 it('goes to the page of its place when a late font moves it there', async () => {
   const place = await savedPlace();
   await open(rangeAt(place));
-  expect(pageOf(place)).toBe(0);
 
-  const { before, after } = await fontComesIn();
-  expect(after).toEqual(before);
-  expect(pageOf(place)).toBe(0);
-  expect(startOfPage()).toEqual(place);
+  await fontComesIn();
+  expect(pagesTo(place)).toBe(0);
+  expect(shown).toEqual(place);
 });
 
 it('stays on a page turned to since', async () => {
