@@ -80,7 +80,7 @@ describe('OnDeviceVoicesRow', () => {
     act(() => engine.progress(42));
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('42');
     act(() => engine.finish());
-    fireEvent.click(await screen.findByText('Delete'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Download')).toBeTruthy();
     expect(commands()).toContain('neutts_uninstall');
   });
@@ -107,7 +107,7 @@ describe('OnDeviceVoicesRow', () => {
     engine.status.installed = true;
     engine.inUse = true;
     render(<OnDeviceVoicesRow />);
-    fireEvent.click(await screen.findByText('Delete'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Download')).toBeTruthy();
     expect(toast.mock.calls[0]![0].detail).toMatchObject({
       type: 'error',

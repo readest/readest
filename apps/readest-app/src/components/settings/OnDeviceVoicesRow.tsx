@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { RiDeleteBin7Line } from 'react-icons/ri';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useOnDeviceVoicesStore } from '@/store/onDeviceVoicesStore';
@@ -38,7 +39,6 @@ const OnDeviceVoicesRow: React.FC = () => {
     }
   };
 
-  const secondary = 'btn btn-ghost btn-sm eink-bordered shrink-0';
   return (
     <SettingsRow
       label={_('On-Device Voices')}
@@ -62,13 +62,25 @@ const OnDeviceVoicesRow: React.FC = () => {
           >
             {progress}%
           </div>
-          <button type='button' onClick={cancelDownload} className={secondary}>
+          {/* Its text ends where the rows' values do; in e-ink, its border does. */}
+          <button
+            type='button'
+            onClick={cancelDownload}
+            className='btn btn-ghost btn-sm eink-bordered eink:me-0 -me-[calc(0.75rem+1px)]'
+          >
             {_('Cancel')}
           </button>
         </div>
       ) : status.installed ? (
-        <button type='button' onClick={handleDelete} className={secondary}>
-          {_('Delete')}
+        // Pulled out by the space around the icon, to end where the values do.
+        <button
+          type='button'
+          onClick={handleDelete}
+          title={_('Delete')}
+          aria-label={_('Delete')}
+          className='btn btn-ghost btn-sm touch-target -me-[9px] h-8 w-8 shrink-0 p-0'
+        >
+          <RiDeleteBin7Line className='h-4 w-4' />
         </button>
       ) : (
         <button type='button' onClick={handleDownload} className='btn btn-contrast btn-sm shrink-0'>
