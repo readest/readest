@@ -87,6 +87,9 @@ class FakeCloud:
         self.rows = {row['book_hash']: row for row in rows}
         self.pushes = []
         self.deleted = []
+        self.stored_configs = {}
+        self.pushed_configs = []
+        self.config_error = None
         self.bad_titles = set()
         self.push_error = None
         self.quota_after = None
@@ -112,6 +115,14 @@ class FakeCloud:
 
     def delete_file(self, key):
         self.deleted.append(key)
+
+    def pull_config(self, book_hash):
+        return self.stored_configs.get(book_hash)
+
+    def push_configs(self, configs):
+        if self.config_error:
+            raise self.config_error
+        self.pushed_configs.extend(configs)
 
     def push_books(self, records):
         self.pushes.append([r['title'] for r in records])
@@ -282,6 +293,53 @@ class PushWorkerTest(unittest.TestCase):
         self.run_worker(books, cloud)
         self.assertEqual(self.statuses, {1: 'replaced'})
         self.assertEqual(cloud.deleted, ['u/Readest/Books/old-hash/old-hash.txt'])
+
+    def replaced(self, progress):
+        books, rows = self.pushed(1)
+        rows[0]['book_hash'] = 'old-hash'
+        rows[0]['metadata']['calibreSourceHash'] = 'an older file'
+        rows[0]['progress'] = progress
+        return books, FakeCloud(rows)
+
+    def test_a_replaced_book_keeps_its_reading_position(self):
+        books, cloud = self.replaced([12, 40])
+        cloud.stored_configs['old-hash'] = {
+            'book_hash': 'old-hash',
+            'location': 'epubcfi(/6/8!/4/2/6)',
+            'updated_at': '2026-01-02T00:00:00Z',
+        }
+        self.run_worker(books, cloud)
+        self.assertEqual(self.statuses, {1: 'replaced'})
+        self.assertEqual(
+            [(c['bookHash'], c['location']) for c in cloud.pushed_configs],
+            [(api.partial_md5(books[1][2]), 'epubcfi(/6/8!/4/2/6)')],
+        )
+
+    def test_does_not_replace_a_book_whose_position_was_not_saved(self):
+        # The next push skips a book whose new row is saved, so it would never
+        # hand the position over.
+        books, cloud = self.replaced([12, 40])
+        cloud.stored_configs['old-hash'] = {'updated_at': '2026-01-02T00:00:00Z'}
+        cloud.config_error = api.ReadestAPIError('Server error', 500)
+        self.run_worker(books, cloud)
+        self.assertEqual((self.statuses, cloud.pushes, cloud.deleted), ({1: 'failed'}, [], []))
+
+    def test_looks_up_the_position_of_books_that_were_read_only(self):
+        books, cloud = self.replaced(None)
+        cloud.pull_config = lambda _hash: self.fail('looked up a book nobody opened')
+        self.run_worker(books, cloud)
+        self.assertEqual((self.statuses, cloud.pushed_configs), ({1: 'replaced'}, []))
+
+    def test_does_not_replace_a_book_whose_position_cannot_be_read(self):
+        books, cloud = self.replaced([12, 40])
+
+        def fail(_hash):
+            raise api.ReadestAPIError('Server error', 500)
+
+        cloud.pull_config = fail
+        self.run_worker(books, cloud)
+        self.assertEqual(self.statuses, {1: 'failed'})
+        self.assertEqual((cloud.uploads, cloud.pushes, cloud.deleted), (0, [], []))
 
 
 if __name__ == '__main__':
