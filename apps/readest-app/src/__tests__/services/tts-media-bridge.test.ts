@@ -944,7 +944,7 @@ describe('TTSMediaBridge bind teardown race (READEST-1A)', () => {
     expect(bridge.isBound).toBe(false);
   });
 
-  test('pushes 15s/30s skip intervals for audiobooks and 10s ones for sentence Read Aloud', async () => {
+  test('pushes 15s/30s skip intervals for audiobooks and unnumbered ones for sentence Read Aloud', async () => {
     const session = new TauriMediaSession();
     session.setActive = vi.fn().mockResolvedValue(undefined);
     session.updateMetadata = vi.fn().mockResolvedValue(undefined);
@@ -977,9 +977,13 @@ describe('TTSMediaBridge bind teardown race (READEST-1A)', () => {
     vi.mocked(session.updatePlaybackState).mockClear();
     await bridge.bind(readAloud as unknown as TTSController, meta({ bookKey: 'hash-tts' }));
     await new Promise((r) => setTimeout(r, 0));
-    expect(session.updatePlaybackState).toHaveBeenLastCalledWith(
-      expect.objectContaining({ skipBackwardSec: 10, skipForwardSec: 10 }),
-    );
+    const state = vi.mocked(session.updatePlaybackState).mock.lastCall![0];
+    // iOS draws these with a number; 0 would grey the button out (#9369).
+    const numbered = [5, 10, 15, 30, 45, 60, 75, 90];
+    for (const sec of [state.skipBackwardSec, state.skipForwardSec]) {
+      expect(sec).toBeGreaterThan(0);
+      expect(numbered).not.toContain(sec);
+    }
     bridge.unbind();
   });
 
