@@ -5,9 +5,12 @@ import { UsageStatsManager } from '@/utils/usage';
 // Per-account throttle for the sync API, in two tiers. See docs/sync-throttle.md.
 //
 // Burst: every sync route counts against one Cloudflare rate-limit binding
-// keyed by user id (requests per minute, set far above any real client). It
+// keyed by user id (requests per minute, for all the account's devices). It
 // stops request floods; the counter is per Cloudflare location, which is fine
 // for that.
+//
+// AI apps (/api/mcp) count against a lower one of their own, so they can't use
+// up the account's sync requests.
 //
 // Volume: GET /api/sync charges the bytes it serves to the account's daily
 // usage. Only responses of SYNC_PULL_CHARGE_MIN_BYTES or more are charged, so
@@ -19,8 +22,13 @@ import { UsageStatsManager } from '@/utils/usage';
 // one isolate's memory let each of the others serve one more pull. Pushes are
 // never blocked by the budget.
 
+interface RateLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 interface SyncThrottleEnv {
-  SYNC_RATE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+  SYNC_RATE_LIMITER?: RateLimiter;
+  MCP_RATE_LIMITER?: RateLimiter;
   SYNC_THROTTLE_AE?: {
     writeDataPoint(point: { indexes?: string[]; blobs?: string[]; doubles?: number[] }): void;
   };
@@ -84,7 +92,7 @@ const refuse = (env: SyncThrottleEnv, userId: string, tier: string, retryAfterS:
 /** A 429 response when the account is throttled, otherwise null. */
 export const throttleSync = async (
   userId: string,
-  kind: 'pull' | 'other',
+  kind: 'pull' | 'other' | 'mcp',
 ): Promise<NextResponse | null> => {
   const env = getEnv();
   const budgetMb = Number(env.SYNC_PULL_DAILY_BUDGET_MB);
@@ -103,9 +111,12 @@ export const throttleSync = async (
       return refuse(env, userId, 'budget', Math.ceil((until - now) / 1000));
     }
   }
-  if (env.SYNC_RATE_LIMITER) {
-    const { success } = await env.SYNC_RATE_LIMITER.limit({ key: userId });
-    if (!success) return refuse(env, userId, 'burst', BURST_RETRY_AFTER_S);
+  const limiter = kind === 'mcp' ? env.MCP_RATE_LIMITER : env.SYNC_RATE_LIMITER;
+  if (limiter) {
+    const { success } = await limiter.limit({ key: userId });
+    if (!success) {
+      return refuse(env, userId, kind === 'mcp' ? 'mcp' : 'burst', BURST_RETRY_AFTER_S);
+    }
   }
   return null;
 };

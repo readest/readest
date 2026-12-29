@@ -71,6 +71,7 @@ vi.mock('@opennextjs/cloudflare', () => ({
 
 import { GET, POST } from '@/pages/api/sync';
 import { POST as replicasPOST } from '@/pages/api/sync/replicas';
+import { throttleSync } from '@/libs/syncThrottle';
 
 const get = (qs: string) =>
   GET(
@@ -133,6 +134,23 @@ describe('sync API throttle', () => {
     expect(await res.json()).toMatchObject({ retryAfter: 60, code: 'RATE_LIMITED' });
     expect(limitMock).toHaveBeenCalledWith({ key: 'burst-user' });
     expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it('counts AI apps on their own, so they cannot use up the sync requests', async () => {
+    currentUser = 'mcp-user';
+    const mcpLimit = vi.fn().mockResolvedValue({ success: false });
+    env['MCP_RATE_LIMITER'] = { limit: mcpLimit };
+
+    const res = await throttleSync('mcp-user', 'mcp');
+
+    expect(res?.status).toBe(429);
+    expect(res?.headers.get('Retry-After')).toBe('60');
+    expect(mcpLimit).toHaveBeenCalledWith({ key: 'mcp-user' });
+    expect(limitMock).not.toHaveBeenCalled();
+    expect(writeDataPoint).toHaveBeenCalledWith({ indexes: ['mcp-user'], blobs: ['mcp'] });
+
+    expect((await get('type=books&since=0&limit=1000')).status).toBe(200);
+    expect(mcpLimit).toHaveBeenCalledTimes(1);
   });
 
   it('charges a large pull to the account in KB, and leaves small pulls uncharged', async () => {
