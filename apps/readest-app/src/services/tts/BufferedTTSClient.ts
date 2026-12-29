@@ -289,29 +289,36 @@ export class BufferedTTSClient implements TTSClient {
     this.#activeQueue = queue;
     this.#chunkMeta = chunkMeta;
 
+    // Sentences the speakers have not reached yet.
+    const waiting: number[] = [];
+    const startUpTo = (index: number) => {
+      while (waiting.length && waiting[0]! <= index) {
+        queue.push({ kind: 'chunk-start', index: waiting.shift()! });
+      }
+    };
+
     // startSession before ensureContext: starting a session declares playback
     // intent, clearing any lingering user-pause so the context may resume.
-    let startWaiting: (() => void) | null = null;
     const generation = this.#player.startSession(
       (event: WebAudioPlayerEvent) => {
-        startWaiting?.();
         if (event.type === 'chunk-start') {
           const index = event.chunkIndex;
-          const start = () => {
-            clearTimeout(timer);
-            startWaiting = null;
-            queue.push({ kind: 'chunk-start', index });
-          };
+          waiting.push(index);
           // The speakers still play the sentence before it. Playback that stops
           // there must do so before this one sounds.
           let delay = index === 0 ? this.getUnheardMs() : this.#outputDelayMs();
           if (index > 0 && delay > 0 && this.controller?.stopsAfterSentence()) delay = 0;
-          const timer = delay > 0 ? setTimeout(start, Math.ceil(delay)) : undefined;
-          if (timer === undefined) start();
-          else startWaiting = start;
-        } else if (event.type === 'session-end') {
-          this.#endPosition = this.getChunkPosition();
-          this.#heardUntil = performance.now() + this.#outputDelayMs();
+          if (delay > 0) setTimeout(() => startUpTo(index), Math.ceil(delay));
+          else startUpTo(index);
+          return;
+        }
+        // Not later: the next paragraph is scheduled from here.
+        startUpTo(Infinity);
+        if (event.type === 'session-end') {
+          if (chunkMeta.length) {
+            this.#endPosition = this.#positionIn(generation);
+            this.#heardUntil = performance.now() + this.#outputDelayMs();
+          }
           queue.push({ kind: 'session-end' });
         } else {
           queue.push({ kind: 'error', message: event.message });
@@ -815,8 +822,10 @@ export class BufferedTTSClient implements TTSClient {
 
   getChunkPosition(): number | null {
     if (this.getUnheardMs()) return this.#endPosition;
-    const generation = this.#activeGeneration;
-    if (generation === null) return null;
+    return this.#activeGeneration === null ? null : this.#positionIn(this.#activeGeneration);
+  }
+
+  #positionIn(generation: number): number | null {
     const pos = this.#player.getPlaybackPosition(generation);
     if (!pos) return null;
     const meta = this.#chunkMeta[pos.chunkIndex];

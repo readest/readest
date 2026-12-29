@@ -402,6 +402,65 @@ describe('EdgeTTSClient Web Audio playback', () => {
       expect(events.map((e) => e.mark ?? e.code)).toEqual(['0', '1', 'end']);
     });
 
+    test('a sentence shorter than the delay is marked no sooner than the others', async () => {
+      parsedMarks = ['One.', 'Yes.', 'Three.'].map((text, i) => ({
+        name: String(i),
+        text,
+        language: 'en',
+      }));
+      createAudioDataBehavior = async (text) => audioOf(text === 'Yes.' ? 0.1 : 1);
+      await start(await startClient());
+      const [one, yes] = ctx().sources;
+      await ctx().advanceTo(one!.endTime);
+      // The clock is at the end of "Yes." while the speakers still play "One.".
+      await wait(250);
+      await ctx().advanceTo(yes!.endTime);
+      await wait();
+      expect(lastMark()).toBe('0');
+      await wait(50);
+      expect(lastMark()).toBe('1');
+      await wait(249);
+      expect(lastMark()).toBe('1');
+      await wait(1);
+      expect(lastMark()).toBe('2');
+    });
+
+    test('the place in a short paragraph is its own, not the last one', async () => {
+      parsedMarks = [{ name: 'a', text: 'Long.', language: 'en' }];
+      createAudioDataBehavior = async (text) => audioOf(text === 'Yes.' ? 0.1 : 1);
+      const client = await startClient();
+      const first = await start(client);
+      ctx().outputLatency = 0.5;
+      await ctx().advanceTo(ctx().sources[0]!.endTime);
+      await first.done;
+      expect(client.getChunkPosition()).toBeCloseTo(0.5, 5);
+
+      parsedMarks = [{ name: 'b', text: 'Yes.', language: 'en' }];
+      await client.stop(true);
+      const second = collectSpeak(client, new AbortController().signal);
+      await wait(400);
+      await ctx().advanceTo(ctx().sources[1]!.endTime);
+      await second.done;
+      expect(client.getChunkPosition()).toBeLessThanOrEqual(0.1);
+    });
+
+    test('a paragraph without audio leaves nothing to be heard', async () => {
+      const client = await startClient();
+      const first = await start(client);
+      await ctx().advanceTo(ctx().sources[1]!.endTime);
+      await first.done;
+      await wait(LATENCY * 1000);
+      expect(client.getUnheardMs()).toBe(0);
+
+      createAudioDataBehavior = async () => {
+        throw new Error('No audio data received.');
+      };
+      parsedMarks = [{ name: 'c', text: 'Silent.', language: 'en' }];
+      await client.stop(true);
+      await (await start(client)).done;
+      expect(client.getUnheardMs()).toBe(0);
+    });
+
     test('Stop ends the word highlight at once', async () => {
       const client = await startClient();
       const { done } = await start(client);
