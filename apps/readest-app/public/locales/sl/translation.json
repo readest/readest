@@ -3619,5 +3619,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} se nadomesti z ID-jem, ki ostane enak, dokler prevajate knjigo",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} se nadomesti z ID-jem izbranega glasu",
   "Sign-in cancelled": "Prijava preklicana",
-  "Similar words": "Podobne besede"
+  "Similar words": "Podobne besede",
+  "Group with": "Združi z",
+  "Group with…": "Združi z…",
+  "Choose a new parent": "Izberite novo glavno besedo",
+  "Group words": "Združi besede",
+  "Make parent": "Nastavi kot glavno besedo",
+  "Ungroup": "Odstrani iz skupine",
+  "Variants: {{count}}": "Različice: {{count}}",
+  "Inherited from {{word}}": "Namig iz besede {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Vaš namig bo nadomeščen z »{{hint}}«."
 }

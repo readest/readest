@@ -3449,5 +3449,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "A {{placeholder}} helyére egy azonosító kerül, amely egy könyv fordítása közben változatlan marad",
   "{{placeholder}} becomes the ID of the selected voice": "A {{placeholder}} helyére a kiválasztott hang azonosítója kerül",
   "Sign-in cancelled": "Bejelentkezés megszakítva",
-  "Similar words": "Hasonló szavak"
+  "Similar words": "Hasonló szavak",
+  "Group with": "Csoportosítás ezzel",
+  "Group with…": "Csoportosítás ezzel…",
+  "Choose a new parent": "Új fő szó kiválasztása",
+  "Group words": "Szavak csoportosítása",
+  "Make parent": "Legyen a fő szó",
+  "Ungroup": "Kivétel a csoportból",
+  "Variants: {{count}}": "Változatok: {{count}}",
+  "Inherited from {{word}}": "Tipp forrása: {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Az eddigi tipp helyére ez kerül: „{{hint}}”."
 }

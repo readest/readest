@@ -3449,5 +3449,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} با شناسه‌ای جایگزین می‌شود که هنگام ترجمهٔ یک کتاب ثابت می‌ماند",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} با شناسهٔ صدای انتخاب‌شده جایگزین می‌شود",
   "Sign-in cancelled": "ورود لغو شد",
-  "Similar words": "کلمات مشابه"
+  "Similar words": "کلمات مشابه",
+  "Group with": "گروه‌بندی با",
+  "Group with…": "گروه‌بندی با…",
+  "Choose a new parent": "واژهٔ اصلی جدید را انتخاب کنید",
+  "Group words": "گروه‌بندی واژه‌ها",
+  "Make parent": "انتخاب به‌عنوان واژهٔ اصلی",
+  "Ungroup": "خروج از گروه",
+  "Variants: {{count}}": "صورت‌های دیگر: {{count}}",
+  "Inherited from {{word}}": "راهنما از {{word}}",
+  "This will replace your hint with “{{hint}}”.": "«{{hint}}» جایگزین راهنمای شما می‌شود."
 }

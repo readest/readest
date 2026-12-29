@@ -3364,5 +3364,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} จะถูกแทนที่ด้วย ID ที่คงเดิมตลอดการแปลหนังสือหนึ่งเล่ม",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} จะถูกแทนที่ด้วย ID ของเสียงที่เลือก",
   "Sign-in cancelled": "ยกเลิกการลงชื่อเข้าใช้แล้ว",
-  "Similar words": "คำที่คล้ายกัน"
+  "Similar words": "คำที่คล้ายกัน",
+  "Group with": "จัดกลุ่มกับ",
+  "Group with…": "จัดกลุ่มกับ…",
+  "Choose a new parent": "เลือกคำหลักใหม่",
+  "Group words": "จัดกลุ่มคำ",
+  "Make parent": "ตั้งเป็นคำหลัก",
+  "Ungroup": "นำออกจากกลุ่ม",
+  "Variants: {{count}}": "รูปคำอื่น: {{count}}",
+  "Inherited from {{word}}": "ใช้คำใบ้จาก {{word}}",
+  "This will replace your hint with “{{hint}}”.": "คำใบ้ของคุณจะถูกแทนที่ด้วย “{{hint}}”"
 }

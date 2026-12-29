@@ -14,6 +14,7 @@ export interface VocabularyRow {
   word: string;
   state: VocabularyState;
   hint: string | null;
+  word_group?: VocabularyEntry['group'] | null;
   occurrences: VocabularyOccurrence[];
   created_at: number;
   modified_at: number;
@@ -31,6 +32,7 @@ export const entryToRow = (e: VocabularyEntry): VocabularyRow => ({
   word: e.word,
   state: e.state,
   hint: e.hint ?? null,
+  word_group: e.group ?? null,
   occurrences: e.occurrences,
   created_at: e.createdAt,
   modified_at: e.modifiedAt,
@@ -44,6 +46,7 @@ export const rowToEntry = (r: VocabularyRow): VocabularyEntry => ({
   word: r.word,
   state: r.state,
   ...(r.hint ? { hint: r.hint } : {}),
+  ...(r.word_group ? { group: r.word_group } : {}),
   occurrences: r.occurrences ?? [],
   createdAt: Number(r.created_at),
   modifiedAt: Number(r.modified_at),
@@ -81,6 +84,21 @@ export const validateRow = (value: unknown): string | null => {
   if (r['hint'] != null && !isString(r['hint'])) return 'bad hint';
   if (!isNumber(r['created_at']) || !isNumber(r['modified_at'])) return 'bad timestamps';
   if (r['deleted_at'] != null && !isNumber(r['deleted_at'])) return 'bad deleted_at';
+  const group = r['word_group'];
+  if (group != null) {
+    if (typeof group !== 'object') return 'bad word group';
+    const { id, parent, at, parentAt, hintAt } = group as Record<string, unknown>;
+    if (
+      !isString(id) ||
+      !isString(parent) ||
+      ![at, parentAt, hintAt].every(
+        (t) => isNumber(t) && Number.isSafeInteger(t) && t > 0 && t <= 8640000000000000,
+      )
+    )
+      return 'bad word group';
+    if (id ? id.length > 64 || !parent.startsWith(r['lang'] + ':') : parent !== '')
+      return 'bad group parent';
+  }
   const occ = r['occurrences'];
   if (!Array.isArray(occ) || occ.length > MAX_OCCURRENCES) return 'bad occurrences';
   if (!occ.every((o) => o && isString(o.sentence) && isNumber(o.at))) return 'bad occurrence';

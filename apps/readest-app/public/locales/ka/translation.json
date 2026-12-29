@@ -3449,5 +3449,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} იცვლება ID-ით, რომელიც უცვლელი რჩება წიგნის თარგმნისას",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} იცვლება არჩეული ხმის ID-ით",
   "Sign-in cancelled": "შესვლა გაუქმდა",
-  "Similar words": "მსგავსი სიტყვები"
+  "Similar words": "მსგავსი სიტყვები",
+  "Group with": "დაჯგუფება სიტყვასთან",
+  "Group with…": "დაჯგუფება სიტყვასთან…",
+  "Choose a new parent": "აირჩიეთ ახალი მთავარი სიტყვა",
+  "Group words": "სიტყვების დაჯგუფება",
+  "Make parent": "მთავარ სიტყვად დაყენება",
+  "Ungroup": "ჯგუფიდან ამოღება",
+  "Variants: {{count}}": "ვარიანტები: {{count}}",
+  "Inherited from {{word}}": "მინიშნების წყარო: {{word}}",
+  "This will replace your hint with “{{hint}}”.": "თქვენს მინიშნებას შეცვლის „{{hint}}“."
 }

@@ -3534,5 +3534,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} este înlocuit cu un ID care rămâne același cât timp traduceți o carte",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} este înlocuit cu ID-ul vocii selectate",
   "Sign-in cancelled": "Autentificare anulată",
-  "Similar words": "Cuvinte similare"
+  "Similar words": "Cuvinte similare",
+  "Group with": "Grupează cu",
+  "Group with…": "Grupează cu…",
+  "Choose a new parent": "Alege un nou cuvânt principal",
+  "Group words": "Grupează cuvintele",
+  "Make parent": "Setează drept cuvânt principal",
+  "Ungroup": "Scoate din grup",
+  "Variants: {{count}}": "Variante: {{count}}",
+  "Inherited from {{word}}": "Indiciu preluat de la {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Indiciul tău va fi înlocuit cu „{{hint}}”."
 }

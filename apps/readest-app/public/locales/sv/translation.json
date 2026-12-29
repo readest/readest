@@ -3449,5 +3449,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} ersätts med ett ID som är detsamma så länge du översätter en bok",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} ersätts med den valda röstens ID",
   "Sign-in cancelled": "Inloggning avbruten",
-  "Similar words": "Liknande ord"
+  "Similar words": "Liknande ord",
+  "Group with": "Gruppera med",
+  "Group with…": "Gruppera med…",
+  "Choose a new parent": "Välj ett nytt huvudord",
+  "Group words": "Gruppera ord",
+  "Make parent": "Ange som huvudord",
+  "Ungroup": "Ta bort från gruppen",
+  "Variants: {{count}}": "Varianter: {{count}}",
+  "Inherited from {{word}}": "Ledtråd från {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Din ledtråd ersätts med ”{{hint}}”."
 }

@@ -3364,5 +3364,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} 會替換為一個 ID，在翻譯同一本書期間保持不變",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 會替換為所選聲音的 ID",
   "Sign-in cancelled": "登入已取消",
-  "Similar words": "相似單字"
+  "Similar words": "相似單字",
+  "Group with": "與以下單字分組",
+  "Group with…": "與以下單字分組…",
+  "Choose a new parent": "選擇新的主詞",
+  "Group words": "將單字分組",
+  "Make parent": "設為主詞",
+  "Ungroup": "移出群組",
+  "Variants: {{count}}": "變體：{{count}}",
+  "Inherited from {{word}}": "沿用「{{word}}」的提示",
+  "This will replace your hint with “{{hint}}”.": "你的提示將替換為「{{hint}}」。"
 }

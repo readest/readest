@@ -3364,5 +3364,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} được thay bằng một ID giữ nguyên trong khi bạn dịch một cuốn sách",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} được thay bằng ID của giọng nói đã chọn",
   "Sign-in cancelled": "Đã hủy đăng nhập",
-  "Similar words": "Từ tương tự"
+  "Similar words": "Từ tương tự",
+  "Group with": "Nhóm với",
+  "Group with…": "Nhóm với…",
+  "Choose a new parent": "Chọn từ chính mới",
+  "Group words": "Nhóm các từ",
+  "Make parent": "Đặt làm từ chính",
+  "Ungroup": "Tách khỏi nhóm",
+  "Variants: {{count}}": "Biến thể: {{count}}",
+  "Inherited from {{word}}": "Gợi ý từ {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Gợi ý của bạn sẽ được thay bằng “{{hint}}”."
 }

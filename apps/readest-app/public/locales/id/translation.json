@@ -3364,5 +3364,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} diganti dengan ID yang tetap sama selama Anda menerjemahkan sebuah buku",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} diganti dengan ID suara yang dipilih",
   "Sign-in cancelled": "Proses masuk dibatalkan",
-  "Similar words": "Kata serupa"
+  "Similar words": "Kata serupa",
+  "Group with": "Kelompokkan dengan",
+  "Group with…": "Kelompokkan dengan…",
+  "Choose a new parent": "Pilih kata utama baru",
+  "Group words": "Kelompokkan kata",
+  "Make parent": "Jadikan kata utama",
+  "Ungroup": "Keluarkan dari grup",
+  "Variants: {{count}}": "Varian: {{count}}",
+  "Inherited from {{word}}": "Petunjuk dari {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Petunjuk Anda akan diganti dengan “{{hint}}”."
 }

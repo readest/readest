@@ -3789,5 +3789,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "يُستبدل {{placeholder}} بمعرّف يبقى نفسه أثناء ترجمة الكتاب",
   "{{placeholder}} becomes the ID of the selected voice": "يُستبدل {{placeholder}} بمعرّف الصوت المحدد",
   "Sign-in cancelled": "تم إلغاء تسجيل الدخول",
-  "Similar words": "كلمات مشابهة"
+  "Similar words": "كلمات مشابهة",
+  "Group with": "تجميع مع",
+  "Group with…": "تجميع مع…",
+  "Choose a new parent": "اختر كلمة رئيسية جديدة",
+  "Group words": "تجميع الكلمات",
+  "Make parent": "تعيين كلمة رئيسية",
+  "Ungroup": "فصل عن المجموعة",
+  "Variants: {{count}}": "الصيغ: {{count}}",
+  "Inherited from {{word}}": "التلميح من {{word}}",
+  "This will replace your hint with “{{hint}}”.": "سيُستبدل تلميحك بالنص «{{hint}}»."
 }

@@ -3619,5 +3619,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} замінюється ідентифікатором, який не змінюється, поки ви перекладаєте книгу",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} замінюється ідентифікатором вибраного голосу",
   "Sign-in cancelled": "Вхід скасовано",
-  "Similar words": "Схожі слова"
+  "Similar words": "Схожі слова",
+  "Group with": "Об’єднати з",
+  "Group with…": "Об’єднати з…",
+  "Choose a new parent": "Виберіть нове головне слово",
+  "Group words": "Об’єднати слова",
+  "Make parent": "Зробити головним",
+  "Ungroup": "Вилучити з групи",
+  "Variants: {{count}}": "Варіанти: {{count}}",
+  "Inherited from {{word}}": "Підказка зі слова «{{word}}»",
+  "This will replace your hint with “{{hint}}”.": "Вашу підказку буде замінено на «{{hint}}»."
 }

@@ -3366,5 +3366,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} は、1冊の本を翻訳している間は変わらないIDに置き換えられます",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} は、選択した音声のIDに置き換えられます",
   "Sign-in cancelled": "サインインをキャンセルしました",
-  "Similar words": "似た単語"
+  "Similar words": "似た単語",
+  "Group with": "グループ化する単語",
+  "Group with…": "グループ化する単語…",
+  "Choose a new parent": "新しい親単語を選択",
+  "Group words": "単語をグループ化",
+  "Make parent": "親単語にする",
+  "Ungroup": "グループから外す",
+  "Variants: {{count}}": "異形語：{{count}}",
+  "Inherited from {{word}}": "「{{word}}」のヒントを使用",
+  "This will replace your hint with “{{hint}}”.": "現在のヒントは「{{hint}}」に置き換わります。"
 }

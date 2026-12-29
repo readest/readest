@@ -68,12 +68,16 @@ export const pushVocabulary = async (deps: VocabularySyncDeps): Promise<void> =>
   const dirty = Object.values(useVocabularyStore.getState().entries).filter((e) => e.dirty);
   for (let i = 0; i < dirty.length; i += chunk) {
     const batch = dirty.slice(i, i + chunk);
-    const { rows } = await deps.push(batch.map(entryToRow));
+    const { rows, rejected } = await deps.push(batch.map(entryToRow));
     const store = useVocabularyStore.getState();
     // Clear dirty first (only on entries unchanged since the snapshot), then
     // fold in the server's merge so it can't re-mark them. Rows the server
     // rejected are cleared too: resending them would only fail again.
-    store.markPushed(batch);
+    // An older server accepts the words but drops the group. Retry on the next sync.
+    const acknowledged = new Set(rows.filter((row) => row.word_group).map((row) => row.id));
+    store.markPushed(
+      batch.filter((e) => !e.group || acknowledged.has(e.id) || rejected.includes(e.id)),
+    );
     store.applyRemote(rows.map(rowToEntry));
   }
 };
@@ -191,7 +195,7 @@ export const initVocabularySync = (): void => {
   if (subscribed) return;
   subscribed = true;
   useVocabularyStore.subscribe((state, prev) => {
-    if (state.version === prev.version) return;
+    if (state.editVersion === prev.editVersion) return;
     if (!Object.values(state.entries).some((e) => e.dirty)) return;
     if (pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {

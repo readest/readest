@@ -59,6 +59,53 @@ afterEach(() => {
 });
 
 describe('pullVocabulary', () => {
+  it('merges offline promotion, hint and word state across separate pulls', async () => {
+    const store = useVocabularyStore.getState();
+    const run = store.ensureEntry('run', 'en');
+    const ran = store.ensureEntry('ran', 'en');
+    store.groupWith(ran, run);
+    const group = useVocabularyStore.getState().entries[run]!.group!;
+    store.promote(ran);
+    store.setState(run, 'mastered');
+    const remote = { ...group, hintAt: group.hintAt + 10 };
+    for (const key of ['run', 'ran']) {
+      await pullVocabulary(
+        makeDeps({
+          pull: async () => [row(key, 't', { hint: 'move quickly', word_group: remote })],
+        }),
+      );
+    }
+    const words = useVocabularyStore.getState().entries;
+    expect(words[run]).toMatchObject({
+      hint: 'move quickly',
+      state: 'mastered',
+      group: { parent: ran },
+    });
+    expect(words[ran]).toMatchObject({
+      hint: 'move quickly',
+      state: 'learning',
+      group: { parent: ran },
+    });
+    await pushVocabulary(makeDeps());
+    expect(useVocabularyStore.getState().entries[run]!.dirty).toBeFalsy();
+  });
+
+  it('keeps the remaining hint editable if an older client deletes the parent', async () => {
+    const store = useVocabularyStore.getState();
+    const run = store.ensureEntry('run', 'en');
+    const ran = store.ensureEntry('ran', 'en');
+    store.groupWith(ran, run);
+    const now = Date.now() + 1;
+    await pullVocabulary(
+      makeDeps({ pull: async () => [row('run', 't', { modified_at: now, deleted_at: now })] }),
+    );
+    store.setHint(ran, 'moved quickly');
+    expect(useVocabularyStore.getState().entries[ran]).toMatchObject({
+      hint: 'moved quickly',
+      group: { id: '' },
+    });
+  });
+
   it('pages until a short page, applies rows and keeps the last row as the cursor', async () => {
     const pages = [
       [row('a', '2026-11-03T00:00:01.000Z'), row('b', '2026-11-03T00:00:02.000Z')],

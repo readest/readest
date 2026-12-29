@@ -31,7 +31,7 @@ import {
   type VocabularySort,
 } from '@/services/vocabulary/filter';
 import { toAnkiText, toCsv } from '@/services/vocabulary/export';
-import type { VocabularyState } from '@/services/vocabulary/types';
+import type { VocabularyEntry, VocabularyState } from '@/services/vocabulary/types';
 import { eventDispatcher } from '@/utils/event';
 import { getLanguageName } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
@@ -216,6 +216,63 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
       timeout: 2000,
     });
   };
+
+  const rows = useMemo(() => {
+    if (state !== 'learning') return shown;
+    const groups = new Map<string, VocabularyEntry[]>();
+    const rows: (VocabularyEntry | VocabularyEntry[])[] = [];
+    for (const word of shown) {
+      if (!word.group?.id) {
+        rows.push(word);
+        continue;
+      }
+      const key = word.lang + ':' + word.group.id;
+      const members = groups.get(key);
+      if (members) members.push(word);
+      else {
+        const group = [word];
+        groups.set(key, group);
+        rows.push(group);
+      }
+    }
+    return rows;
+  }, [shown, state]);
+  const wordRow = (e: VocabularyEntry) => (
+    <li key={e.id}>
+      <button
+        type='button'
+        aria-label={e.word}
+        data-word={e.key}
+        aria-current={e.id === detail?.id}
+        onClick={() => setSelectedId(e.id)}
+        className={clsx(
+          'border-base-content/5 flex w-full flex-col items-start border-b px-3 py-2 text-start',
+          e.id === detail?.id ? 'bg-base-200' : 'not-eink:hover:bg-base-200/60',
+        )}
+      >
+        <span className='flex w-full items-center gap-2'>
+          <span dir='auto' className='min-w-0 truncate font-semibold'>
+            {e.word}
+          </span>
+          {e.state !== 'none' && (
+            <span
+              className={clsx(
+                'rounded-full border px-1.5 text-[10px]',
+                e.state === 'learning' ? 'btn-contrast' : 'eink-bordered border-base-content/30',
+              )}
+            >
+              {e.state === 'learning' ? _('Learning') : _('Mastered')}
+            </span>
+          )}
+        </span>
+        <SourceLine
+          bookTitle={e.occurrences[0]?.bookTitle}
+          at={lastSeen(e)}
+          className='w-full text-xs'
+        />
+      </button>
+    </li>
+  );
 
   const panel = anki.audioPrompt ? (
     <AnkiAudioPanel onAnswer={anki.answerAudioPrompt} />
@@ -497,44 +554,28 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
                 detail ? 'hidden sm:block' : 'block',
               )}
             >
-              {shown.map((e) => (
-                <li key={e.id}>
-                  <button
-                    type='button'
-                    aria-label={e.word}
-                    data-word={e.key}
-                    aria-current={e.id === detail?.id}
-                    onClick={() => setSelectedId(e.id)}
-                    className={clsx(
-                      'border-base-content/5 flex w-full flex-col items-start border-b px-3 py-2 text-start',
-                      e.id === detail?.id ? 'bg-base-200' : 'not-eink:hover:bg-base-200/60',
-                    )}
-                  >
-                    <span className='flex w-full items-center gap-2'>
-                      <span dir='auto' className='min-w-0 truncate font-semibold'>
-                        {e.word}
-                      </span>
-                      {e.state !== 'none' && (
-                        <span
-                          className={clsx(
-                            'rounded-full border px-1.5 text-[10px]',
-                            e.state === 'learning'
-                              ? 'btn-contrast'
-                              : 'eink-bordered border-base-content/30',
-                          )}
-                        >
-                          {e.state === 'learning' ? _('Learning') : _('Mastered')}
-                        </span>
-                      )}
-                    </span>
-                    <SourceLine
-                      bookTitle={e.occurrences[0]?.bookTitle}
-                      at={lastSeen(e)}
-                      className='w-full text-xs'
-                    />
-                  </button>
-                </li>
-              ))}
+              {rows.map((row) => {
+                if (!Array.isArray(row)) return wordRow(row);
+                const first = row[0]!;
+                const parent = entries[first.group!.parent];
+                if (
+                  (row.length === 1 && parent === first) ||
+                  !parent ||
+                  parent.deletedAt ||
+                  parent.group?.id !== first.group?.id
+                )
+                  return row.map(wordRow);
+                return (
+                  <li key={first.group!.id}>
+                    <details>
+                      <summary className='hover:bg-base-200 min-h-11 cursor-pointer px-3 py-3 font-semibold break-words'>
+                        <bdi>{parent.word}</bdi> (+{row.length - Number(row.includes(parent))})
+                      </summary>
+                      <ul className='ps-3'>{row.map(wordRow)}</ul>
+                    </details>
+                  </li>
+                );
+              })}
               {!shown.length && (
                 <li className='not-eink:opacity-60 p-4 text-center text-sm'>
                   {_('No words match')}

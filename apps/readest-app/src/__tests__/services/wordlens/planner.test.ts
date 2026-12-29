@@ -158,6 +158,15 @@ describe('planGlosses vocabulary marks (#6613)', () => {
     },
   });
 
+  it('keeps a grouped variant visible after mastering its lemma', () => {
+    const options = opts({ learning: [['running', 'move quickly']], mastered: ['run'] });
+    const glosses = planGlosses('they began running when they liked', withLemma, {
+      ...options,
+      vocabulary: { ...options.vocabulary, grouped: new Set(['run', 'running']) },
+    });
+    expect(glosses).toContainEqual({ start: 11, end: 18, word: 'running', gloss: 'move quickly' });
+  });
+
   it('hints a Learning word the pack ranks as easy, with the pack gloss', () => {
     const occ = planGlosses('the cryptic', withLemma, opts({ learning: [['the', undefined]] }));
     expect(occ.map((o) => [o.word, o.gloss])).toEqual([

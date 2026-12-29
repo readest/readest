@@ -3449,5 +3449,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} වෙනුවට, පොතක් පරිවර්තනය කරන අතරතුර නොවෙනස්ව පවතින ID එකක් යෙදේ",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} වෙනුවට තෝරාගත් හඬේ ID එක යෙදේ",
   "Sign-in cancelled": "පුරනය වීම අවලංගු විය",
-  "Similar words": "සමාන වචන"
+  "Similar words": "සමාන වචන",
+  "Group with": "සමූහගත කළ යුතු වචනය",
+  "Group with…": "සමූහගත කළ යුතු වචනය…",
+  "Choose a new parent": "නව ප්‍රධාන වචනයක් තෝරන්න",
+  "Group words": "වචන සමූහගත කරන්න",
+  "Make parent": "ප්‍රධාන වචනය කරන්න",
+  "Ungroup": "සමූහයෙන් ඉවත් කරන්න",
+  "Variants: {{count}}": "වචන රූප: {{count}}",
+  "Inherited from {{word}}": "ඉඟිය ලැබුණේ {{word}} වෙතින්",
+  "This will replace your hint with “{{hint}}”.": "ඔබේ ඉඟිය වෙනුවට “{{hint}}” යෙදේ."
 }

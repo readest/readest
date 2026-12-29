@@ -3534,5 +3534,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} מוחלף במזהה שנשאר זהה כל עוד מתרגמים ספר",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} מוחלף במזהה של הקול שנבחר",
   "Sign-in cancelled": "ההתחברות בוטלה",
-  "Similar words": "מילים דומות"
+  "Similar words": "מילים דומות",
+  "Group with": "קיבוץ עם",
+  "Group with…": "קיבוץ עם…",
+  "Choose a new parent": "בחירת מילה ראשית חדשה",
+  "Group words": "קיבוץ מילים",
+  "Make parent": "הגדרה כמילה ראשית",
+  "Ungroup": "הסרה מהקבוצה",
+  "Variants: {{count}}": "צורות נוספות: {{count}}",
+  "Inherited from {{word}}": "רמז מתוך {{word}}",
+  "This will replace your hint with “{{hint}}”.": "הרמז שלך יוחלף ב״{{hint}}״."
 }

@@ -1,3 +1,4 @@
+import { mergeGroup } from './groups';
 import type { VocabularyEntry, VocabularyOccurrence } from './types';
 
 export const MAX_OCCURRENCES = 20;
@@ -81,6 +82,14 @@ const tieKey = (e: VocabularyEntry) =>
 const aWins = (a: VocabularyEntry, b: VocabularyEntry) =>
   a.modifiedAt !== b.modifiedAt ? a.modifiedAt > b.modifiedAt : tieKey(a) >= tieKey(b);
 
+const leaveGroup = (group: NonNullable<VocabularyEntry['group']>, deletedAt: number) => ({
+  id: '',
+  parent: '',
+  at: Math.max(deletedAt, group.at),
+  hintAt: Math.max(deletedAt, group.hintAt),
+  parentAt: Math.max(deletedAt, group.parentAt),
+});
+
 /**
  * Merge two copies of one entry. The side changed last wins the state, hint
  * and tombstone; sentences are unioned. A delete drops every sentence from
@@ -90,20 +99,27 @@ const aWins = (a: VocabularyEntry, b: VocabularyEntry) =>
 export const mergeEntries = (a: VocabularyEntry, b: VocabularyEntry): VocabularyEntry => {
   const [winner, loser] = aWins(a, b) ? [a, b] : [b, a];
   const { dirty: _dirty, ...base } = winner;
+  const shared = a.group || b.group ? mergeGroup(a, b) : undefined;
   if (winner.deletedAt) {
     // Lookups don't move modifiedAt, so a device that missed the delete can
     // hold sentences from after it: those bring the word back, unmarked.
     const after = loser.occurrences.filter((o) => o.at > winner.deletedAt!);
+    if (shared && (!after.length || shared.group!.at <= winner.deletedAt)) {
+      base.group = leaveGroup(shared.group!, winner.deletedAt);
+    }
     if (!after.length) return { ...base, occurrences: [] };
     const { hint: _hint, ...alive } = base;
     return {
       ...alive,
+      ...(shared && shared.group!.at > winner.deletedAt ? shared : {}),
       state: 'none',
       deletedAt: null,
       occurrences: normalizeOccurrences(after),
     };
   }
   const deletedAt = loser.deletedAt ?? 0;
+  if (shared && shared.group!.at > deletedAt) Object.assign(base, shared);
+  else if (shared) base.group = leaveGroup(shared.group!, deletedAt);
   const occurrences = normalizeOccurrences(
     [...winner.occurrences, ...loser.occurrences].filter((o) => o.at > deletedAt),
   );

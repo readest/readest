@@ -36,6 +36,33 @@ afterEach(() => {
 });
 
 describe('vocabularyStore', () => {
+  it('shares a hint without sharing mastery and keeps the hint when a variant leaves', () => {
+    const store = useVocabularyStore.getState();
+    const run = store.ensureEntry('run', 'en');
+    const ran = store.ensureEntry('ran', 'en');
+    const running = store.ensureEntry('running', 'en');
+    store.setState(run, 'mastered');
+    store.setState(ran, 'learning');
+    store.setHint(run, 'move quickly');
+    store.groupWith(ran, run);
+    store.groupWith(running, run);
+    store.setHint(ran, 'ignored child edit');
+    expect(store.getLearningAndMastered('en').learning.get('ran')).toBe('move quickly');
+    store.promote(ran);
+    store.setHint(ran, 'race');
+    store.remove(ran, running);
+    const words = () => useVocabularyStore.getState().entries;
+    expect(words()[run]).toMatchObject({
+      state: 'mastered',
+      hint: 'race',
+      group: { parent: running },
+    });
+    store.ungroup(run);
+    store.setHint(running, 'hurry');
+    expect(words()[run]!.hint).toBe('race');
+    expect(words()[running]!.group?.id).toBeFalsy();
+  });
+
   it('folds case variants of a lookup into one entry with both sentences', () => {
     const { recordLookup } = useVocabularyStore.getState();
     recordLookup({ word: 'Serendipity', lang: 'en', occurrence: occurrence('A Serendipity.', 1) });

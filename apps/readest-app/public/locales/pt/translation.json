@@ -3534,5 +3534,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} é substituído por um ID que se mantém enquanto traduz um livro",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} é substituído pelo ID da voz selecionada",
   "Sign-in cancelled": "Início de sessão cancelado",
-  "Similar words": "Palavras semelhantes"
+  "Similar words": "Palavras semelhantes",
+  "Group with": "Agrupar com",
+  "Group with…": "Agrupar com…",
+  "Choose a new parent": "Escolha uma nova palavra principal",
+  "Group words": "Agrupar palavras",
+  "Make parent": "Definir como principal",
+  "Ungroup": "Desagrupar",
+  "Variants: {{count}}": "Variantes: {{count}}",
+  "Inherited from {{word}}": "Pista herdada de {{word}}",
+  "This will replace your hint with “{{hint}}”.": "A sua pista será substituída por «{{hint}}»."
 }

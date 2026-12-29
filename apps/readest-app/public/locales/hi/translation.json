@@ -3449,5 +3449,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} की जगह एक ID आती है, जो किताब का अनुवाद करते समय वही रहती है",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} की जगह चुनी गई आवाज़ की ID आती है",
   "Sign-in cancelled": "साइन-इन रद्द किया गया",
-  "Similar words": "मिलते-जुलते शब्द"
+  "Similar words": "मिलते-जुलते शब्द",
+  "Group with": "इसके साथ समूह बनाएँ",
+  "Group with…": "इसके साथ समूह बनाएँ…",
+  "Choose a new parent": "नया मुख्य शब्द चुनें",
+  "Group words": "शब्दों का समूह बनाएँ",
+  "Make parent": "मुख्य शब्द बनाएँ",
+  "Ungroup": "समूह से हटाएँ",
+  "Variants: {{count}}": "शब्द रूप: {{count}}",
+  "Inherited from {{word}}": "संकेत का स्रोत: {{word}}",
+  "This will replace your hint with “{{hint}}”.": "आपके संकेत की जगह “{{hint}}” इस्तेमाल होगा।"
 }

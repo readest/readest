@@ -3449,5 +3449,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} wordt vervangen door een ID dat gelijk blijft zolang u een boek vertaalt",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} wordt vervangen door de ID van de gekozen stem",
   "Sign-in cancelled": "Aanmelding geannuleerd",
-  "Similar words": "Vergelijkbare woorden"
+  "Similar words": "Vergelijkbare woorden",
+  "Group with": "Groeperen met",
+  "Group with…": "Groeperen met…",
+  "Choose a new parent": "Kies een nieuw hoofdwoord",
+  "Group words": "Woorden groeperen",
+  "Make parent": "Als hoofdwoord instellen",
+  "Ungroup": "Uit groep halen",
+  "Variants: {{count}}": "Varianten: {{count}}",
+  "Inherited from {{word}}": "Overgenomen van {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Je hint wordt vervangen door ‘{{hint}}’."
 }

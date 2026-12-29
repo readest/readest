@@ -63,6 +63,29 @@ describe('vocabulary window layout', () => {
     });
   }
 
+  it('groups saved words on a phone and allows only the parent to edit the hint', async () => {
+    await openWindow(390);
+    act(() => {
+      const store = useVocabularyStore.getState();
+      store.importWords([
+        { word: 'run', lang: 'en', state: 'learning', hint: 'move quickly' },
+        { word: 'ran', lang: 'en', state: 'learning' },
+      ]);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'ran' }));
+    const detail = within(screen.getByRole('region', { name: 'ran' }));
+    const click = (name: string | RegExp) => fireEvent.click(detail.getByRole('button', { name }));
+    click('Group with…');
+    click(/^run /);
+    click('Group words');
+    expect(detail.getByText('move quickly')).toBeTruthy();
+    expect(detail.queryByText('Edit Hint')).toBeNull();
+    click('Make parent');
+    expect(detail.getByText('Edit Hint')).toBeTruthy();
+    click('Ungroup');
+    expect(detail.getByText('move quickly')).toBeTruthy();
+  });
+
   it('gives the phone header buttons a big enough tap target', async () => {
     await openWindow(390);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), {

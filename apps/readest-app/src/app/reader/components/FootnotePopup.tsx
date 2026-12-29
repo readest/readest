@@ -188,8 +188,8 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
   );
   const vocabularyMarksSignature = useVocabularyStore((s) => {
     if (!viewSettings?.wordLensEnabled) return;
-    const { learning, mastered } = s.getLearningAndMastered(vocabularyLang(bookLang));
-    return JSON.stringify([[...learning], [...mastered]]);
+    const { learning, mastered, grouped } = s.getLearningAndMastered(vocabularyLang(bookLang));
+    return JSON.stringify([[...learning], [...mastered], [...(grouped ?? [])]]);
   });
   const booknotes = useBookDataStore((s) => s.booksData[bookKey.split('-')[0]!]?.config?.booknotes);
 

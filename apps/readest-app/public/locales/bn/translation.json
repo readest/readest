@@ -3449,5 +3449,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} এর জায়গায় একটি ID বসে, যা একটি বই অনুবাদ করার সময় একই থাকে",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} এর জায়গায় নির্বাচিত কণ্ঠস্বরের ID বসে",
   "Sign-in cancelled": "সাইন-ইন বাতিল করা হয়েছে",
-  "Similar words": "অনুরূপ শব্দ"
+  "Similar words": "অনুরূপ শব্দ",
+  "Group with": "যার সঙ্গে গোষ্ঠীভুক্ত করবেন",
+  "Group with…": "যার সঙ্গে গোষ্ঠীভুক্ত করবেন…",
+  "Choose a new parent": "নতুন মূল শব্দ বেছে নিন",
+  "Group words": "শব্দগুলো একত্র করুন",
+  "Make parent": "মূল শব্দ করুন",
+  "Ungroup": "দল থেকে সরান",
+  "Variants: {{count}}": "শব্দরূপ: {{count}}",
+  "Inherited from {{word}}": "ইঙ্গিতের উৎস: {{word}}",
+  "This will replace your hint with “{{hint}}”.": "আপনার ইঙ্গিতের বদলে “{{hint}}” ব্যবহার করা হবে।"
 }

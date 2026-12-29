@@ -132,6 +132,21 @@ describe('GET /api/sync/vocabulary', () => {
 });
 
 describe('POST /api/sync/vocabulary', () => {
+  it('merges a shared hint again if another reader masters the word during the save', async () => {
+    const group = { id: 'g', parent: 'en:run', at: 1, hintAt: 1, parentAt: 1 };
+    const prior = row({ word_group: group, state: 'learning' });
+    const edit = { ...prior, hint: 'move quickly', word_group: { ...group, hintAt: 2 } };
+    responses.push(
+      { data: [prior], error: null },
+      { data: null, error: { code: '40001', message: 'Concurrent edit' } },
+      { data: [{ ...prior, state: 'mastered', modified_at: 3 }], error: null },
+      { data: [], error: null },
+    );
+    expect((await post({ rows: [edit] })).status).toBe(200);
+    const saved = queries[3]!.find((c) => c.method === 'upsert')!;
+    expect(saved.args[0]).toMatchObject([{ state: 'mastered', hint: 'move quickly' }]);
+  });
+
   it('merges sentences with the stored row and stamps updated_at', async () => {
     const stored = row({ occurrences: [{ sentence: 'Old.', at: 5 }], modified_at: 1 });
     const incoming = row({

@@ -3449,5 +3449,14 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} oʻrniga kitob tarjima qilinayotganda oʻzgarmaydigan ID qoʻyiladi",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} oʻrniga tanlangan ovozning ID raqami qoʻyiladi",
   "Sign-in cancelled": "Kirish bekor qilindi",
-  "Similar words": "Oʻxshash soʻzlar"
+  "Similar words": "Oʻxshash soʻzlar",
+  "Group with": "Birga guruhlash",
+  "Group with…": "Birga guruhlash…",
+  "Choose a new parent": "Yangi asosiy so‘zni tanlang",
+  "Group words": "So‘zlarni guruhlash",
+  "Make parent": "Asosiy so‘z qilish",
+  "Ungroup": "Guruhdan chiqarish",
+  "Variants: {{count}}": "Shakllar: {{count}}",
+  "Inherited from {{word}}": "Izoh manbasi: {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Izohingiz “{{hint}}” bilan almashtiriladi."
 }

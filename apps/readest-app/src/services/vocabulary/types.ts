@@ -30,6 +30,8 @@ export interface VocabularyEntry {
   state: VocabularyState;
   /** Word Lens hint saved by the reader; the pack's gloss is used when unset. */
   hint?: string;
+  /** Group edits have their own clock. An empty id records a word leaving its group. */
+  group?: { id: string; parent: string; at: number; parentAt: number; hintAt: number };
   /** Newest first, at most MAX_OCCURRENCES. */
   occurrences: VocabularyOccurrence[];
   createdAt: number;

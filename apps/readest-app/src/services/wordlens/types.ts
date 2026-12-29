@@ -26,6 +26,8 @@ export interface VocabularyMarks {
   learning: Map<string, string | undefined>;
   /** Never hinted. */
   mastered: Set<string>;
+  /** Grouped forms share a hint, never their mastery. */
+  grouped?: Set<string>;
 }
 
 /** One word to gloss, located by character offsets into the section's plain text. */
