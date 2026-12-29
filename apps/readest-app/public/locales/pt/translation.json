@@ -3494,5 +3494,6 @@
   "Add a JSON object to each request. Set a field to null to leave it out.": "Adicione um objeto JSON a cada pedido. Defina um campo como null para o omitir.",
   "Extra request fields must be a JSON object": "Os campos adicionais do pedido têm de ser um objeto JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} é substituído por um ID que se mantém enquanto traduz um livro",
-  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} é substituído pelo ID da voz selecionada"
+  "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} é substituído pelo ID da voz selecionada",
+  "Sign-in cancelled": "Início de sessão cancelado"
 }

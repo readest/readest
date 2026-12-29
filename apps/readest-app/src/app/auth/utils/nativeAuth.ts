@@ -1,6 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { type as osType } from '@tauri-apps/plugin-os';
+import { stubTranslation as _ } from '@/utils/misc';
+
+// What the iOS bridge rejects with when the reader closes the sign-in sheet.
+_('Sign-in cancelled');
 
 export interface AuthRequest {
   authUrl: string;
