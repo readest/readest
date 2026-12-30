@@ -160,6 +160,8 @@ describe('revokeBookOrbitStream', () => {
     expect(h.getMediaProxyBase).not.toHaveBeenCalled();
   });
 
+  // The app runs each command on a thread of its own: only one that is sent
+  // after the answer to the other is certain to come after it.
   it('is not undone by the grant that was being given', async () => {
     const { openBookOrbitMediaProxy, revokeBookOrbitStream, PROXY_REFRESH_MS } = await load();
     let given = () => {};
@@ -169,14 +171,38 @@ describe('revokeBookOrbitStream', () => {
       }),
     );
     const opened = openBookOrbitMediaProxy(makeClient());
-    await revokeBookOrbitStream();
+    const revoked = revokeBookOrbitStream();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.getMediaProxyBase).toHaveBeenCalledTimes(1);
+    given();
+    await revoked;
     const cleared = { origin: 'https://home.example', authorization: '', headers: {} };
     expect(h.getMediaProxyBase.mock.lastCall).toEqual([cleared]);
-    given();
     expect(await opened).toBeNull();
     h.client = makeClient();
     await vi.advanceTimersByTimeAsync(PROXY_REFRESH_MS);
     expect(h.getMediaProxyBase).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears the native player on iOS after a grant, and before the next', async () => {
+    h.isIOSApp = true;
+    const { openBookOrbitMediaProxy, revokeBookOrbitStream } = await load();
+    const answers: Array<() => void> = [];
+    h.invoke.mockImplementation(() => new Promise<void>((resolve) => answers.push(resolve)));
+    const actions = () => h.invoke.mock.calls.map((call) => call[1].payload.action);
+
+    void openBookOrbitMediaProxy(makeClient());
+    await vi.advanceTimersByTimeAsync(0);
+    void revokeBookOrbitStream();
+    void openBookOrbitMediaProxy(makeClient());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(actions()).toEqual(['set-stream-auth']);
+    answers[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(actions()).toEqual(['set-stream-auth', 'clear-stream-auth']);
+    answers[1]!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(actions()).toEqual(['set-stream-auth', 'clear-stream-auth', 'set-stream-auth']);
   });
 
   // The renewal of the first server must not come back over the second one's.

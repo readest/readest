@@ -50,6 +50,17 @@ let proxyOrigin: string | null = null;
 let revocations = 0;
 export const bookOrbitRevocations = (): number => revocations;
 
+/**
+ * Sends one grant or clearing at a time. The app runs each command on a thread
+ * of its own, so a clearing sent right behind a grant could come first.
+ */
+let lastSent: Promise<unknown> = Promise.resolve();
+const inTurn = <T>(send: () => Promise<T>): Promise<T> => {
+  const sent = lastSent.then(send);
+  lastSent = sent.catch(() => {});
+  return sent;
+};
+
 const IP_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/;
 
 /** A server that completes TLS but never answers would hold the book from opening. */
@@ -91,9 +102,9 @@ let nativeAttempts = 0;
 /** Drop the native grant: its bearer and sign-in must not outlive the server. */
 const revokeNativeStream = async (): Promise<void> => {
   nativeBase = null;
-  await invoke('plugin:native-tts|playout_control', {
-    payload: { action: 'clear-stream-auth' },
-  });
+  await inTurn(() =>
+    invoke('plugin:native-tts|playout_control', { payload: { action: 'clear-stream-auth' } }),
+  );
 };
 
 /**
@@ -123,7 +134,7 @@ const grantNativeStream = async (
     Object.entries(client.customHeaders).filter(([name]) => name.toLowerCase() !== 'authorization'),
   );
   nativeBase = base;
-  await invoke('plugin:native-tts|playout_control', {
+  const grant = {
     payload: {
       action: 'set-stream-auth',
       // BookOrbit's audiobook route only: another service on the same host
@@ -142,7 +153,8 @@ const grantNativeStream = async (
             loginBody: JSON.stringify({ username, password }),
           }),
     },
-  });
+  };
+  await inTurn(() => invoke('plugin:native-tts|playout_control', grant));
   return (contentPath) => `${base}${contentPath}`;
 };
 
@@ -158,12 +170,14 @@ const grantStream = async (
 ): Promise<((contentPath: string) => string) | null> => {
   if (getInitializedAppService()?.isIOSApp) return grantNativeStream(client);
   proxyOrigin = origin;
-  const base = await getMediaProxyBase({
-    origin,
-    authorization: `Bearer ${client.accessToken}`,
-    headers: client.customHeaders,
-    allowSelfSignedCert: client.allowSelfSignedCert,
-  });
+  const base = await inTurn(() =>
+    getMediaProxyBase({
+      origin,
+      authorization: `Bearer ${client.accessToken}`,
+      headers: client.customHeaders,
+      allowSelfSignedCert: client.allowSelfSignedCert,
+    }),
+  );
   // The server URL, not its origin: a server under a subpath serves its assets there too.
   return base ? (contentPath) => proxiedMediaUrl(base, `${client.serverUrl}${contentPath}`) : null;
 };
@@ -178,7 +192,7 @@ export const revokeBookOrbitStream = async (): Promise<void> => {
   if (proxyOrigin === null) return;
   const origin = proxyOrigin;
   proxyOrigin = null;
-  await getMediaProxyBase({ origin, authorization: '', headers: {} });
+  await inTurn(() => getMediaProxyBase({ origin, authorization: '', headers: {} }));
 };
 
 /** Re-register the origin with a freshly minted token. */
