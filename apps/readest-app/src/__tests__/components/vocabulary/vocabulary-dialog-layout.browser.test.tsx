@@ -272,7 +272,7 @@ describe('vocabulary window layout', () => {
   // run with an English title it was split around it: "2026/12/Wonder One · 10".
   it('keeps the book and the date apart in an Arabic UI', async () => {
     document.documentElement.dir = 'rtl';
-    localStorage.setItem('i18nextLng', 'ar');
+    localStorage.setItem('i18nextLng', 'ar-u-nu-arab');
     await openWindow(1100, 'Wonder One');
     const sourceLines = () =>
       screen.getAllByText(
@@ -285,7 +285,7 @@ describe('vocabulary window layout', () => {
       while (walker.nextNode()) {
         const node = walker.currentNode as Text;
         for (let i = 0; i < node.length; i++) {
-          if (!/[\w·]/.test(node.data[i]!)) continue;
+          if (!/[\p{L}\p{N}·]/u.test(node.data[i]!)) continue;
           const range = document.createRange();
           range.setStart(node, i);
           range.setEnd(node, i + 1);
