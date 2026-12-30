@@ -226,29 +226,78 @@ describe('Escape on a menu without Dropdown inside a Dialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  const Colors = ({ onLabels = () => {} }: { onLabels?: () => void }) => (
+    <HighlightColorsEditor
+      customHighlightColors={{
+        red: '#f00',
+        yellow: '#ff0',
+        green: '#0f0',
+        blue: '#00f',
+        violet: '#80f',
+      }}
+      userHighlightColors={[]}
+      defaultHighlightLabels={{}}
+      highlightOpacity={0.3}
+      onCustomHighlightColorsChange={() => {}}
+      onUserHighlightColorsChange={() => {}}
+      onDefaultHighlightLabelsChange={onLabels}
+      onOpacityChange={() => {}}
+    />
+  );
+  const drafts = () =>
+    screen.queryAllByPlaceholderText<HTMLInputElement>('Name').map((field) => field.value);
+
+  test.each([
+    ['Escape', pressEscape],
+    ['Back', pressBack],
+  ])('%s closes one of two name fields, the one opened last', async (_key, press) => {
+    await openDialog(<Colors />);
+    await userEvent.click(screen.getByRole('button', { name: 'Yellow' }));
+    await userEvent.fill(screen.getByPlaceholderText('Name'), 'Places');
+    // By keyboard, as a click outside closes the first
+    screen.getByRole('button', { name: 'Red' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(drafts()).toHaveLength(2);
+
+    await press();
+    expect(drafts()).toEqual(['Places']);
+    await press();
+    expect(drafts()).toEqual([]);
+  });
+
+  test('Escape in an open list beside a name field closes the list only', async () => {
+    await openDialog(
+      <>
+        <Colors />
+        <SettingsSelect
+          ariaLabel='Ruler Style'
+          value='line'
+          onChange={() => {}}
+          options={[
+            { value: 'line', label: 'Line' },
+            { value: 'box', label: 'Box' },
+          ]}
+        />
+      </>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Red' }));
+    await userEvent.fill(screen.getByPlaceholderText('Name'), 'Characters');
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Ruler Style' });
+    select.focus();
+    await userEvent.keyboard(' ');
+    expect(select.matches(':open')).toBe(true);
+
+    await pressEscape();
+    expect(select.matches(':open')).toBe(false);
+    expect(drafts()).toEqual(['Characters']);
+  });
+
   test.each([
     ['Escape', pressEscape],
     ['Back', pressBack],
   ])("%s closes the field for a highlight color's name, then the Dialog", async (_key, press) => {
     const onLabels = vi.fn();
-    const onClose = await openDialog(
-      <HighlightColorsEditor
-        customHighlightColors={{
-          red: '#f00',
-          yellow: '#ff0',
-          green: '#0f0',
-          blue: '#00f',
-          violet: '#80f',
-        }}
-        userHighlightColors={[]}
-        defaultHighlightLabels={{}}
-        highlightOpacity={0.3}
-        onCustomHighlightColorsChange={() => {}}
-        onUserHighlightColorsChange={() => {}}
-        onDefaultHighlightLabelsChange={onLabels}
-        onOpacityChange={() => {}}
-      />,
-    );
+    const onClose = await openDialog(<Colors onLabels={onLabels} />);
     const label = screen.getByRole('button', { name: 'Red' });
     await userEvent.click(label);
     await userEvent.fill(screen.getByPlaceholderText('Name'), 'Characters');
