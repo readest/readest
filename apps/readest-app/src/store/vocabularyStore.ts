@@ -39,7 +39,7 @@ interface VocabularyStore {
   isMarked(word: string, lang: string): boolean;
   /** The entry id for a word, creating an empty live entry if needed; '' for no letters. */
   ensureEntry(word: string, lang: string): string;
-  setState(id: string, state: VocabularyState): void;
+  setState(ids: string | string[], state: VocabularyState): void;
   setHint(id: string, hint: string): void;
   /** Put a word in another word's group, sharing that group's hint. */
   groupWith(id: string, parentId: string): void;
@@ -47,7 +47,7 @@ interface VocabularyStore {
   promote(id: string): void;
   /** Take a word out of its group with a copy of the hint; `successor` replaces a parent. */
   ungroup(id: string, successor?: string): void;
-  remove(id: string, successor?: string): void;
+  remove(ids: string | string[], successor?: string): void;
   /** Create or update many words in one change, as edits (they sync). */
   importWords(items: VocabularyImport[]): void;
   /** Merge entries pulled from the server; the result isn't pushed back. */
@@ -149,9 +149,15 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
     });
     schedulePersist();
   };
-  const update = (id: string, patch: (e: VocabularyEntry) => VocabularyEntry) => {
-    const current = get().entries[id];
-    if (current) put([{ ...patch(current), modifiedAt: Date.now(), dirty: true }]);
+  const update = (ids: string | string[], patch: (e: VocabularyEntry) => VocabularyEntry) => {
+    const { entries } = get();
+    const modifiedAt = Date.now();
+    const next: VocabularyEntry[] = [];
+    for (const id of typeof ids === 'string' ? [ids] : ids) {
+      const current = entries[id];
+      if (current) next.push({ ...patch(current), modifiedAt, dirty: true });
+    }
+    if (next.length) put(next);
   };
 
   return {
@@ -212,7 +218,7 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
       return id;
     },
 
-    setState: (id, state) => update(id, (e) => ({ ...e, state })),
+    setState: (ids, state) => update(ids, (e) => ({ ...e, state })),
 
     setHint: (id, hint) =>
       update(id, (e) => {
@@ -247,9 +253,15 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
       put([regroup(word, '', Date.now(), parent.hint), ...relink(others, next, parent.hint)]);
     },
 
-    remove: (id, successor) => {
-      if (get().entries[id]) get().ungroup(id, successor);
-      update(id, (e) => {
+    remove: (ids, successor) => {
+      const { entries } = get();
+      // Avoid scanning the whole list for group members for every ungrouped word.
+      const parents = new Set(Object.values(entries).map((e) => e.group?.parent));
+      for (const id of typeof ids === 'string' ? [ids] : ids) {
+        const word = entries[id];
+        if (word && (word.group?.parent || parents.has(id))) get().ungroup(id, successor);
+      }
+      update(ids, (e) => {
         const { hint: _hint, ...rest } = e;
         return { ...rest, state: 'none', occurrences: [], deletedAt: Date.now() };
       });
