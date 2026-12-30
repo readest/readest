@@ -199,7 +199,9 @@ export const useTheme = ({
   }, [handleSystemUIVisibility, isIPhoneDuo]);
 
   useEffect(() => {
-    const customThemes = settings.globalReadSettings?.customThemes ?? [];
+    // The open windows share the stored list: leave it until the settings are loaded.
+    if (!settings.globalReadSettings) return;
+    const customThemes = settings.globalReadSettings.customThemes ?? [];
     customThemes.forEach((customTheme) => {
       applyCustomTheme(customTheme);
     });

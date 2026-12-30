@@ -327,6 +327,37 @@ describe('useSettingsSync (#8532)', () => {
     expect(saveSettings).not.toHaveBeenCalled();
   });
 
+  test("goes on when an open book's file can't be written", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const saveConfig = vi.fn().mockRejectedValue(new Error('disk full'));
+    const { saveConfig: savedConfig } = useBookDataStore.getState();
+    const view = (key: string) =>
+      ({ key, isPrimary: true, viewSettings: { isEink: false } }) as ViewState;
+    useReaderStore.setState({
+      bookKeys: ['one-1', 'two-1'],
+      viewStates: { 'one-1': view('one-1'), 'two-1': view('two-1') },
+    });
+    useBookDataStore.setState({
+      saveConfig,
+      booksData: Object.fromEntries(
+        ['one', 'two'].map((id) => [id, { id, config: { viewSettings: {} } } as BookData]),
+      ),
+    });
+    loadSettings.mockResolvedValue({
+      ...onDisk,
+      globalViewSettings: { defaultFontSize: 16, isEink: true },
+    } as SystemSettings);
+    renderHook(() => useSettingsSync());
+
+    await receive();
+    await waitFor(() => expect(reloads.dictionaries).toHaveBeenCalled());
+
+    const { getViewSettings } = useReaderStore.getState();
+    expect(['one-1', 'two-1'].map((key) => getViewSettings(key)?.isEink)).toEqual([true, true]);
+    expect(saveConfig).toHaveBeenCalledTimes(2);
+    useBookDataStore.setState({ saveConfig: savedConfig });
+  });
+
   describe('the theme saved by another window', () => {
     const saveElsewhere = (key: string, value: string | null) => {
       if (value === null) localStorage.removeItem(key);

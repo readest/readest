@@ -67,7 +67,9 @@ export const useSettingsSync = () => {
             if (value === settings.globalViewSettings[key]) continue;
             for (const bookKey of useReaderStore.getState().bookKeys) {
               // In the book only: saving the settings again would go back and forth.
-              await saveViewSettings(envConfig, bookKey, key, value, true);
+              await saveViewSettings(envConfig, bookKey, key, value, true).catch((err) =>
+                console.warn("Failed to save an open book's E-Ink Mode", err),
+              );
             }
           }
           // These stores save their own copy of a list back whole: reload the
