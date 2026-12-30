@@ -68,19 +68,22 @@ const OPDSShelfItem = ({ book, entry, shelf, mode, disabled, onOpen }: OPDSShelf
     if (!appService || !coverUrl) return;
     let active = true;
     const auth = catalog && isSameOrigin(catalog.url, coverUrl) ? catalog : undefined;
-    getOPDSImageURL({
+    const cover = getOPDSImageURL({
       appService,
       url: coverUrl,
       auth,
       certOwner: catalog,
       cacheVersion: updated,
       offline: isTauriAppPlatform(),
-    }).then(
+    });
+    cover.then(
       (url) => active && setCoverImageUrl(url),
       (error) => console.warn('OPDS: failed to load a cover of the bookshelf:', error),
     );
     return () => {
       active = false;
+      // The web app makes a blob of a cover that needs the login.
+      cover.then((url) => url.startsWith('blob:') && URL.revokeObjectURL(url), noop);
     };
   }, [appService, coverUrl, updated, catalog]);
   const { title, author } = entry;

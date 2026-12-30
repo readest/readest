@@ -103,7 +103,9 @@ describe('fetchShelfEntries', () => {
     ]);
   });
 
-  it('throws when the list cannot be read', async () => {
+  it('throws when the list cannot be read, or none of the pages it links to', async () => {
+    await expect(fetchShelfEntries(list, undefined)).rejects.toThrow();
+    pages['/opds/new'] = feed(link('/book/1', 'Alpha') + link('/book/2', 'Beta'));
     await expect(fetchShelfEntries(list, undefined)).rejects.toThrow();
   });
 });
@@ -192,6 +194,16 @@ describe('opdsShelfStore', () => {
     await refresh(appService);
     vi.useRealTimers();
     expect(ids()).toEqual(['c']);
+  });
+
+  it('reads a list again on request while the lists are being checked', async () => {
+    const { refresh } = useOPDSShelfStore.getState();
+    await refresh(appService);
+    pages['/opds/new'] = feed(book('b', 'Beta'));
+    const checking = refresh(appService);
+    await refresh(appService, true);
+    await checking;
+    expect(ids()).toEqual(['b']);
   });
 
   it('keeps the last books when the catalog is unreachable, also after a restart', async () => {

@@ -74,8 +74,11 @@ export const useOPDSShelfStore = create<OPDSShelfState>((set, get) => {
   return {
     lists: {},
     loaded: false,
-    refresh: (appService, force = false) =>
-      (running ??= check(appService, force).finally(() => (running = null))),
+    refresh: async (appService, force = false) => {
+      // The running check may skip lists that this one is to read.
+      if (force) await running;
+      await (running ??= check(appService, force).finally(() => (running = null)));
+    },
     add: async (appService, shelfId, entries) => {
       await load(appService);
       setEntries(shelfId, entries);

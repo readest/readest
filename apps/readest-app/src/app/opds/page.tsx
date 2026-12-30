@@ -1288,7 +1288,7 @@ export default function BrowserPage() {
     const { settings, setSettingsDialogOpen } = useSettingsStore.getState();
     const shelves = readBookshelves(settings);
     // The shelf shows the start of the list, whichever page is open.
-    const firstPage = state.feed.links.find((link) => [link.rel].flat().includes('first'))?.href;
+    const firstPage = state.feed.links?.find((link) => [link.rel].flat().includes('first'))?.href;
     const url = firstPage ? resolveURL(firstPage, state.baseURL) : state.currentURL;
     let shelf = shelves.find((s) => s.opds?.url === url);
     let failure = _('Failed to connect');

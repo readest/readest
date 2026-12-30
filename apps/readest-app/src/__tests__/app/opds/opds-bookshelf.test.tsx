@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
   cancel: () => {},
   body: '',
+  json: null as object | null,
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => mocks.router,
@@ -55,7 +56,9 @@ vi.mock('@/app/opds/utils/opdsReq', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/app/opds/utils/opdsReq')>()),
   fetchWithAuth: vi.fn(async (url: string) => {
     const res = new Response(
-      `<feed xmlns="http://www.w3.org/2005/Atom"><title>New arrivals</title><id>urn:feed</id>${mocks.body}</feed>`,
+      mocks.json
+        ? JSON.stringify(mocks.json)
+        : `<feed xmlns="http://www.w3.org/2005/Atom"><title>New arrivals</title><id>urn:feed</id>${mocks.body}</feed>`,
     );
     Object.defineProperty(res, 'url', { value: url });
     return res;
@@ -80,6 +83,7 @@ beforeEach(() => {
   sessionStorage.clear();
   mocks.router.replace.mockClear();
   mocks.body = book('a') + book('b');
+  mocks.json = null;
   mocks.params = { url: LIST, id: 'local' };
   window.history.replaceState(null, '', `/opds?${new URLSearchParams(mocks.params)}`);
   useLibraryStore.getState().setLibrary([]);
@@ -129,6 +133,20 @@ it('adds the start of the list from any of its pages', async () => {
   fireEvent.click(await screen.findByText('Add'));
   await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledOnce());
   expect(catalogShelves()[0]!.opds!.url).toBe(`${LIST}?page=1`);
+});
+
+it('adds a list that has no links of its own', async () => {
+  const links = [
+    { rel: 'http://opds-spec.org/acquisition', href: '/a.epub', type: 'application/epub+zip' },
+  ];
+  mocks.json = {
+    metadata: { title: 'New arrivals' },
+    publications: [{ metadata: { title: 'Book a', identifier: 'a' }, links }],
+  };
+  render(<BrowserPage />);
+  fireEvent.click(await screen.findByText('Add'));
+  await waitFor(() => expect(mocks.router.replace).toHaveBeenCalledOnce());
+  expect(catalogShelves()[0]!.opds!.url).toBe(LIST);
 });
 
 it('adds no shelf for a list without books', async () => {

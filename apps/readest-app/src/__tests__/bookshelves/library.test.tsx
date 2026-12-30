@@ -269,7 +269,11 @@ describe('a catalog list on the bookshelf (#8688)', () => {
     catalogId: 'cat',
     catalogName: 'Books',
   });
-  const show = (overrides: Partial<React.ComponentProps<typeof Bookshelf>> = {}) => {
+  const show = (
+    overrides: Partial<React.ComponentProps<typeof Bookshelf>> = {},
+    login: object = {},
+    cover: object = {},
+  ) => {
     configure([
       ...defaultBookshelves({ ...DEFAULT_SYSTEM_SETTINGS, libraryRecentShelfEnabled: true }),
       shelf,
@@ -278,7 +282,7 @@ describe('a catalog list on the bookshelf (#8688)', () => {
     useSettingsStore.setState({
       settings: {
         ...settings,
-        opdsCatalogs: [{ id: 'local', contentId: 'cat', name: 'Books', url: LIST }],
+        opdsCatalogs: [{ id: 'local', contentId: 'cat', name: 'Books', url: LIST, ...login }],
       },
     });
     const entries = ['1', '2'].map((id) => ({
@@ -286,6 +290,7 @@ describe('a catalog list on the bookshelf (#8688)', () => {
       title: `Catalog ${id}`,
       author: 'Ann Author',
       pageUrl: `https://books.example/book/${id}`,
+      ...cover,
     }));
     useOPDSShelfStore.setState({ loaded: true, lists: { [shelf.id]: { checkedAt: 0, entries } } });
     return render(<Bookshelf {...props} isSelectMode={false} {...overrides} />);
@@ -329,6 +334,25 @@ describe('a catalog list on the bookshelf (#8688)', () => {
       screen.getByRole('button', { name }).querySelector('[title="Only in the cloud"]');
     expect(badge('Catalog 1')).toBeNull();
     expect(badge('Catalog 2')).not.toBeNull();
+  });
+
+  it('lets go of the covers it loaded once they are off the screen', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    let loaded = 0;
+    mocks.appService = {
+      resolveFilePath: async () => '',
+      exists: async () => true,
+      getImageURL: async () => `blob:cover-${++loaded}`,
+    };
+    const { unmount } = show({}, { username: 'me' }, { coverUrl: 'https://books.example/1.jpg' });
+    await waitFor(() => expect(loaded).toBe(2));
+    expect(revoke).not.toHaveBeenCalled();
+    unmount();
+    await waitFor(() =>
+      expect(revoke.mock.calls.flat().sort()).toEqual(['blob:cover-1', 'blob:cover-2']),
+    );
+    mocks.appService = null;
+    revoke.mockRestore();
   });
 
   it('shows in a library without books', () => {

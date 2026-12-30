@@ -62,10 +62,12 @@ const readList = async (
   if (entries.length) return entries.slice(0, MAX_ENTRIES);
 
   // Project Gutenberg lists only links, each to a page with the editions of one book.
+  let failed = false;
   const readLinkedBook = async (url: string) => {
     const before = known.find((entry) => entry.pageUrl === url);
     if (before) return before;
     const linked = await fetchFeed(url, catalog, signal).catch(() => null);
+    if (!linked) failed = true;
     const editions = linked ? readEntries(linked, url) : [];
     // The edition with images comes last there.
     const edition = editions.at(-1);
@@ -76,6 +78,7 @@ const readList = async (
     const books = await Promise.all(urls.slice(i, i + LINKS_AT_ONCE).map(readLinkedBook));
     entries.push(...books.filter((book) => !!book));
   }
+  if (failed && !entries.length) throw new Error(`Failed to read the books of ${list.url}`);
   return entries;
 };
 
