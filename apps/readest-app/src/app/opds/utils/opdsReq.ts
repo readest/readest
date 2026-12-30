@@ -70,23 +70,18 @@ const isOnHost = (url: string, domain: string): boolean => {
 };
 
 /**
- * standardebooks.org answers web.readest.com's proxy with 403, but serves its
- * covers to browsers with `Access-Control-Allow-Origin: *`, so the web app
- * loads them directly. CachedImage requests them in CORS mode.
- */
-export const needsImageProxy = (url: string): boolean =>
-  needsProxy(url) && !isOnHost(url, 'standardebooks.org');
-
-/**
  * On iOS/macOS the webview serves the app from the secure `tauri://localhost`
  * origin, so a plain-http cover in an <img> is mixed content. WebKit's Local
  * Network Access rules only let it through when the host is an address WebKit
  * classifies as local (e.g. 192.168.x.x); a Tailscale 100.x address or any
  * hostname is blocked before a request is ever sent (#6637). Such images are
  * downloaded natively into the cache instead.
+ *
+ * So are the covers of standardebooks.org, which answers 403 to an image that
+ * is embedded in another site's page (`Sec-Fetch-Site: cross-site`).
  */
 export const needsNativeImageFetch = (url: string): boolean => {
-  return isTauriAppPlatform() && url.startsWith('http:');
+  return isTauriAppPlatform() && (url.startsWith('http:') || isOnHost(url, 'standardebooks.org'));
 };
 
 /**

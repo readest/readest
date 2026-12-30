@@ -106,6 +106,15 @@ describe('opdsReq', () => {
       expect(needsNativeImageFetch('https://opds.example.com/cover/a.jpg')).toBe(false);
     });
 
+    it('fetches Standard Ebooks covers natively, as the site refuses embedded ones', () => {
+      const cover = 'https://standardebooks.org/ebooks/a/b/downloads/cover-thumbnail.jpg';
+      isTauriAppPlatform.mockReturnValue(true);
+      expect(needsNativeImageFetch(cover)).toBe(true);
+      expect(needsNativeImageFetch(`https://firesidefolio.com/img/ext?u=${cover}`)).toBe(false);
+      isTauriAppPlatform.mockReturnValue(false);
+      expect(needsNativeImageFetch(cover)).toBe(false);
+    });
+
     it('never applies on the web, where images go through the proxy', () => {
       isTauriAppPlatform.mockReturnValue(false);
       expect(needsNativeImageFetch('http://100.101.102.103:8088/cover/a.jpg')).toBe(false);
@@ -162,24 +171,6 @@ describe('opdsReq', () => {
       expect(getProxiedURL(url, true)).toMatch(/^\/api\/opds\/proxy\?/);
       expect(getProxiedURL('https://www.standardebooks.org/feeds/opds')).toMatch(
         /^\/node-api\/opds\/proxy\?/,
-      );
-    });
-  });
-
-  describe('needsImageProxy', () => {
-    it('loads Standard Ebooks covers directly on the web, and proxies every other cover', async () => {
-      // web.readest.com's proxy gets 403 from standardebooks.org, which serves
-      // covers to browsers with Access-Control-Allow-Origin: *.
-      const { needsImageProxy } = await import('@/app/opds/utils/opdsReq');
-      isWebAppPlatform.mockReturnValue(true);
-      expect(
-        needsImageProxy('https://standardebooks.org/ebooks/a/b/downloads/cover-thumbnail.jpg'),
-      ).toBe(false);
-      expect(
-        needsImageProxy('https://firesidefolio.com/img/ext?u=https%3A%2F%2Fstandardebooks.org'),
-      ).toBe(true);
-      expect(needsImageProxy('https://m.gutenberg.org/cache/epub/1/pg1.cover.medium.jpg')).toBe(
-        true,
       );
     });
   });
