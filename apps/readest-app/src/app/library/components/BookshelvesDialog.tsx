@@ -714,11 +714,10 @@ export function BookshelvesEditor({
           <div className='space-y-4 pb-2 pe-4'>
             {selected.opds && (
               <BoxedList>
-                <SettingsRow label={_('Catalog')} asLabel={false}>
-                  <span dir='auto' className='text-base-content/70 min-w-0 truncate text-end'>
-                    {selected.opds.catalogName}
-                  </span>
-                </SettingsRow>
+                <SettingsRow
+                  label={_('Catalog')}
+                  description={<bdi>{selected.opds.catalogName}</bdi>}
+                />
                 <NavigationRow
                   title={_('List')}
                   status={selected.opds.title}

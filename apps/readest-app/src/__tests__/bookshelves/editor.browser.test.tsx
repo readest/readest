@@ -14,6 +14,9 @@ import { useLibraryStore } from '@/store/libraryStore';
 import { DEFAULT_SYSTEM_SETTINGS as partialSettings } from '@/services/constants';
 import type { SystemSettings } from '@/types/settings';
 import { DropdownProvider } from '@/context/DropdownContext';
+import { HlcGenerator } from '@/libs/crdt';
+import { createOPDSBookshelf, defaultBookshelves } from '@/services/bookshelves/definitions';
+import { applyBookshelfDraft } from '@/services/bookshelves/state';
 import { eventDispatcher } from '@/utils/event';
 const DEFAULT_SYSTEM_SETTINGS = partialSettings as SystemSettings;
 const saveDraft = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
@@ -145,6 +148,39 @@ describe('bookshelf editor responsive layout', () => {
     fireEvent.click(getByRole('button', { name: /^Audiobooks/ }));
     await waitFor(() => expect(title.textContent).toBe('Audiobooks'));
   });
+
+  for (const dir of ['ltr', 'rtl']) {
+    it(`keeps the Catalog label whole beside a long catalog name in ${dir}`, async () => {
+      await page.viewport(393, 900);
+      document.documentElement.dir = dir;
+      const { settings } = useSettingsStore.getState();
+      const catalogName = 'Standard Ebooks - Newest Standard Ebooks and Everything After';
+      const shelf = createOPDSBookshelf('New arrivals', {
+        url: 'https://books.example/opds/new',
+        title: 'Newest books',
+        catalogName,
+      });
+      const base = defaultBookshelves(settings);
+      const clock = new HlcGenerator('opds');
+      const { state } = applyBookshelfDraft({ rows: {} }, base, [...base, shelf], {
+        userId: '',
+        deviceId: 'opds',
+        next: () => clock.next(),
+      });
+      useSettingsStore.setState({ settings: { ...settings, bookshelves: state } });
+      const { getByRole, getByText } = render(<BookshelvesDialog />);
+      await act(async () => {
+        await eventDispatcher.dispatch('show-bookshelves');
+      });
+      fireEvent.click(getByRole('button', { name: 'New arrivals' }));
+      const label = getByText('Catalog');
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+      // On its own line, as the list's name below it.
+      expect(getByText(catalogName).getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        label.getBoundingClientRect().bottom,
+      );
+    });
+  }
 
   it('previews skeuomorphic covers for books and groups using the shelf setting', async () => {
     await page.viewport(1440, 900);
