@@ -5,7 +5,6 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
-import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { Book } from '@/types/book';
 import type { FoliateView, Renderer } from '@/types/view';
@@ -47,7 +46,7 @@ afterEach(async () => {
   await page.viewport(1024, 768);
 });
 
-const show = async (width: number, height: number, attributes: Record<string, string> = {}) => {
+const show = async (width: number, height: number, { flow = 'paginated', sequel = false } = {}) => {
   const book = {
     hash: 'hash1',
     title: TITLE,
@@ -56,10 +55,11 @@ const show = async (width: number, height: number, attributes: Record<string, st
     createdAt: 1,
     updatedAt: 1,
   } as Book;
-  useLibraryStore.getState().setLibrary([book]);
-  useBookDataStore.setState({
-    booksData: { hash1: { config: { booknotes: [{ type: 'annotation' }] } } },
-  } as never);
+  const inSeries = (number: number, values = {}) =>
+    ({ ...book, ...values, metadata: { series: 'Harbours', seriesIndex: number } }) as Book;
+  useLibraryStore
+    .getState()
+    .setLibrary(sequel ? [inSeries(1), inSeries(2, { hash: 'hash2', title: 'Two' })] : [book]);
 
   const el = document.createElement('foliate-paginator') as Renderer;
   el.style.cssText = `position: absolute; left: 0; top: 0; width: ${width}px; height: ${height}px`;
@@ -69,7 +69,7 @@ const show = async (width: number, height: number, attributes: Record<string, st
   for (const [name, value] of Object.entries({
     'margin-top': '44px',
     'margin-bottom': '44px',
-    ...attributes,
+    flow,
   }))
     el.setAttribute(name, value);
   // foliate-view hands its end page on to the renderer.
@@ -83,22 +83,16 @@ const show = async (width: number, height: number, attributes: Record<string, st
     await el.goTo({ index: 0, anchor: 0 });
     await el.next();
   });
-  await vi.waitFor(() => expect(screen.getByText('126h 59m')).toBeTruthy());
+  await vi.waitFor(() => expect(screen.getByText('126h 59m · 1 days')).toBeTruthy());
 
-  // No figure runs over the line beside it.
-  for (const figure of document.querySelectorAll('dl > div'))
-    expect(figure.scrollWidth).toBeLessThanOrEqual(figure.clientWidth);
   const box = (node: Element) => node.getBoundingClientRect();
-  const endPage = view.querySelector('[slot="end-page"]')!;
+  const button = screen.getByRole('button', { name: 'Finish' });
   return {
-    paper: box(endPage),
-    cover: box(endPage.querySelector('.book-cover-container')!.parentElement!),
-    parts: [
-      screen.getByRole('heading'),
-      screen.getByText('Ada Reed'),
-      ...endPage.querySelectorAll('dl > div'),
-      screen.getByRole('button', { name: 'Finish' }),
-    ].map(box),
+    paper: box(view.querySelector('[slot="end-page"]')!),
+    ring: box(button.firstElementChild!),
+    button: box(button),
+    heading: box(screen.getByRole('heading')),
+    details: box(screen.getByText(TITLE).parentElement!),
   };
 };
 
@@ -111,35 +105,65 @@ const expectInside = (paper: DOMRect, parts: DOMRect[]) => {
   }
 };
 
+// The card of the next book: a cover of 78 px in its padding, 24 px up.
+const CARD_HEIGHT = 128;
+
 describe('BookEndPage in its page', () => {
   it.each([
     ['a phone', 390, 844],
     ['a small phone', 320, 568],
     ['half of a phone in a split view', 390, 422],
+    ['the default book window', 800, 600],
     ['a desktop window', 1280, 800],
-  ])('shows the cover above the rest on %s', async (_, width, height) => {
+  ])('shows one round button between its heading and the title on %s', async (_, width, height) => {
     await page.viewport(width, Math.max(height, 568));
-    const { paper, cover, parts } = await show(width, height);
-    expectInside(paper, [cover, ...parts]);
-    expect(cover.bottom).toBeLessThanOrEqual(parts[0]!.top);
-    expect(cover.width / cover.height).toBeCloseTo(28 / 41, 1);
+    const { paper, ring, button, heading, details } = await show(width, height);
+    expectInside(paper, [heading, button, details]);
+    expect(ring.width).toBeCloseTo(ring.height, 0);
+    expect(ring.height).toBeGreaterThan(80);
+    expect(heading.bottom).toBeLessThanOrEqual(button.top);
+    expect(button.bottom).toBeLessThanOrEqual(details.top);
   });
 
   it.each([
     ['a phone on its side', 844, 390],
     ['a small phone on its side', 568, 320],
-  ])('shows the cover beside the rest on %s', async (_, width, height) => {
+  ])('shows the button beside the rest on %s', async (_, width, height) => {
     await page.viewport(width, height);
-    const { paper, cover, parts } = await show(width, height);
-    expectInside(paper, [cover, ...parts]);
-    for (const part of parts) expect(cover.right).toBeLessThanOrEqual(part.left);
-    expect(cover.width / cover.height).toBeCloseTo(28 / 41, 1);
+    const { paper, ring, button, heading, details } = await show(width, height);
+    expectInside(paper, [heading, button, details]);
+    expect(ring.width).toBeCloseTo(ring.height, 0);
+    for (const part of [heading, details]) expect(button.right).toBeLessThanOrEqual(part.left);
+    // In the middle of the page, as the rest is, and no taller than ring and label.
+    expect(button.top + button.bottom).toBeCloseTo(paper.top + paper.bottom, 0);
+    expect(button.height - ring.height).toBeLessThan(48);
+  });
+
+  it.each([
+    ['the default book window', 800, 600],
+    ['a phone', 390, 844],
+    ['a phone on its side', 844, 390],
+    ['a small phone on its side', 568, 320],
+  ])('leaves room for the card of the next book on %s', async (_, width, height) => {
+    await page.viewport(width, height);
+    const { ring, button, heading, details } = await show(width, height, { sequel: true });
+    for (const part of [heading, button, details])
+      expect(part.bottom).toBeLessThan(height - CARD_HEIGHT);
+    expect(ring.width).toBeCloseTo(ring.height, 0);
+    // Still a full touch target.
+    expect(ring.height).toBeGreaterThanOrEqual(44);
+  });
+
+  it('leaves room for the card of the next book when scrolled', async () => {
+    await page.viewport(800, 600);
+    const { paper, details } = await show(800, 600, { flow: 'scrolled', sequel: true });
+    expect(paper.bottom - details.bottom).toBeGreaterThan(CARD_HEIGHT);
   });
 
   it('takes the height it needs when scrolled', async () => {
     await page.viewport(390, 600);
-    const { paper, cover, parts } = await show(390, 600, { flow: 'scrolled' });
-    expectInside(paper, [cover, ...parts]);
-    expect(cover.height).toBeCloseTo(224, 0);
+    const { paper, ring, button, heading, details } = await show(390, 600, { flow: 'scrolled' });
+    expectInside(paper, [heading, button, details]);
+    expect(ring.height).toBeCloseTo(176, 0);
   });
 });

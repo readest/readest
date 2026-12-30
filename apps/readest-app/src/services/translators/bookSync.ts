@@ -1,4 +1,5 @@
 import { md5 } from 'js-md5';
+import { getPurgeCount } from '@/services/deletedDownload';
 import {
   pullBookData,
   pushBookData,
@@ -7,13 +8,13 @@ import {
 } from '@/services/sync/bookData/engine';
 import type { BookDataDestination } from '@/services/sync/bookData/types';
 import { SYNC_BOOK_TRANSLATIONS_DIR } from '@/services/sync/file/layout';
-import type { AppService } from '@/types/system';
+import type { AppService, FileSystem } from '@/types/system';
 
-// A book's translations sync with Book Data in batches: `<md5>.json` under
-// `<book>/translations/`, holding `[cache key, translation]` pairs. A batch
-// is written once TRANSLATION_BATCH_SIZE new translations gather, and when the
-// reader closes the book or the app goes to the background. The device keeps
-// the batches it wrote or took in under Cache, and looks translations up there.
+// A book's translations are kept with the book for as long as the book is, in
+// batches: `<md5>.json` under `Books/<hash>/translations/`, holding
+// `[cache key, translation]` pairs. A batch is written once
+// TRANSLATION_BATCH_SIZE new translations gather, and when the reader closes
+// the book or the app goes to the background. Book Data syncs the batches.
 export const TRANSLATION_BATCH_SIZE = 200;
 // How long a translation waits for the batches other devices synced, when the
 // book opens, before it asks the translator.
@@ -21,7 +22,7 @@ export const TRANSLATION_SYNC_WAIT_MS = 5000;
 // Translations not in a batch yet are saved this long after the last one, so a
 // closed window or a killed app loses none: the next open batches them.
 export const TRANSLATION_PENDING_SAVE_MS = 2000;
-export const getBookTranslationsDir = (bookHash: string) => `book-translations/${bookHash}`;
+export const getBookTranslationsDir = (bookHash: string) => `${bookHash}/translations`;
 
 const BATCH = /^[0-9a-f]{32}\.json$/;
 // Not a batch: never listed or sent.
@@ -59,24 +60,30 @@ export const createBookTranslations = (
     for (const [key, translation] of pairs) if (!synced.has(key)) synced.set(key, translation);
   };
 
+  // A purge, here or in another window, takes the folder: nothing brings it back.
+  const purges = getPurgeCount(bookHash);
+  const write = async (name: string, body: string) => {
+    if (getPurgeCount(bookHash) !== purges) return;
+    await appService.createDir(dir, 'Books', true);
+    await appService.writeFile(`${dir}/${name}`, 'Books', body, { atomic: true });
+  };
+
   const kind = {
     id: SYNC_BOOK_TRANSLATIONS_DIR,
     listLocal: async () =>
-      (await appService.readDirectory(dir, 'Cache').catch(() => []))
+      (await appService.readDirectory(dir, 'Books').catch(() => []))
         .map(({ path }) => path)
         .filter((name) => BATCH.test(name)),
     filesOf: (unit) => [unit],
     contentTypeOf: () => 'application/json',
     readLocal: async (unit) =>
-      (await appService.readFile(`${dir}/${unit}`, 'Cache', 'binary')) as ArrayBuffer,
+      (await appService.readFile(`${dir}/${unit}`, 'Books', 'binary')) as ArrayBuffer,
     unitOf: (file) => (BATCH.test(file) ? file : null),
-    hasLocal: (unit) => appService.exists(`${dir}/${unit}`, 'Cache'),
+    hasLocal: (unit) => appService.exists(`${dir}/${unit}`, 'Books'),
     async importUnit(unit, read) {
-      const body = await read(unit);
-      const pairs = parseBatch(body);
+      const pairs = parseBatch(await read(unit));
       if (!pairs) return false;
-      await appService.createDir(dir, 'Cache', true);
-      await appService.writeFile(`${dir}/${unit}`, 'Cache', body!);
+      await write(unit, JSON.stringify(pairs));
       take(pairs);
       return true;
     },
@@ -113,15 +120,12 @@ export const createBookTranslations = (
   );
 
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  // Once an earlier session's are in, and one at a time, so no save drops any.
+  let saving: Promise<unknown> = loaded;
   const savePending = () => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      void (async () => {
-        // With Book Data off, translations stay in this device's translation cache.
-        if (!(await opening).length) return;
-        await appService.createDir(dir, 'Cache', true);
-        await appService.writeFile(`${dir}/${PENDING_FILE}`, 'Cache', JSON.stringify([...unsent]));
-      })().catch(() => {});
+      saving = saving.then(() => write(PENDING_FILE, JSON.stringify([...unsent]))).catch(() => {});
     }, TRANSLATION_PENDING_SAVE_MS);
   };
 
@@ -130,19 +134,14 @@ export const createBookTranslations = (
     await ready;
     const pairs = [...unsent].filter(([key]) => !synced.has(key));
     try {
-      const destinations = await getDestinations();
-      if (!destinations.length) {
-        unsent.clear();
-        return;
-      }
       if (pairs.length) {
         const body = JSON.stringify(pairs);
-        await appService.createDir(dir, 'Cache', true);
-        await appService.writeFile(`${dir}/${md5(body)}.json`, 'Cache', body);
+        await write(`${md5(body)}.json`, body);
         take(pairs);
       }
       for (const key of [...unsent.keys()]) if (synced.has(key)) unsent.delete(key);
       savePending();
+      const destinations = await getDestinations();
       // Also sends a batch whose upload failed earlier in this session.
       await run(async () => pushBookData(kind, bookHash, destinations, listings));
     } catch (err) {
@@ -154,10 +153,10 @@ export const createBookTranslations = (
   const flush = () => (flushing = flushing.then(flushOnce));
 
   return {
-    /** The synced translation for a cache key, once the open-time sync is in or timed out. */
+    /** The book's translation for a cache key, once the open-time sync is in or timed out. */
     async get(key: string): Promise<string | undefined> {
       await ready;
-      return synced.get(key);
+      return synced.get(key) ?? unsent.get(key);
     },
     /** A translation shown in the book; batched for sync. */
     add(key: string, translation: string) {
@@ -173,6 +172,31 @@ export const createBookTranslations = (
 };
 
 export type BookTranslations = ReturnType<typeof createBookTranslations>;
+
+/** Take a book's translations along when a newer version of its file replaces it. */
+export const copyBookTranslations = async (fs: FileSystem, fromHash: string, toHash: string) => {
+  const from = getBookTranslationsDir(fromHash);
+  const to = getBookTranslationsDir(toHash);
+  const files = await fs.readDir(from, 'Books').catch(async (err) => {
+    if (await fs.exists(from, 'Books')) throw err;
+    return [];
+  });
+  if (!files.length) return;
+  await fs.createDir(to, 'Books', true);
+  for (const { path } of files) {
+    if (path !== PENDING_FILE) {
+      await fs.copyFile(`${from}/${path}`, 'Books', `${to}/${path}`, 'Books');
+      continue;
+    }
+    // As a batch, or it would replace what another version left in its own.
+    const pairs = parseBatch(
+      (await fs.readFile(`${from}/${path}`, 'Books', 'binary')) as ArrayBuffer,
+    );
+    if (!pairs?.length) continue;
+    const body = JSON.stringify(pairs);
+    await fs.writeFile(`${to}/${md5(body)}.json`, 'Books', body);
+  }
+};
 
 // One session per open book, shared by every view that translates in it (the
 // page and the table of contents). It lives while any of them holds it.

@@ -181,6 +181,22 @@ describe('VocabularyView', () => {
     expect(document.activeElement).toBe(row('ball'));
   });
 
+  it('marks a whole group as Mastered from its parent only', () => {
+    const store = useVocabularyStore.getState();
+    store.groupWith('en:sandworm', 'en:spice');
+    render(<VocabularyView />);
+    const markGroup = () => screen.queryByRole('button', { name: 'Mark group as Mastered' });
+    fireEvent.click(row('ball'));
+    expect(markGroup()).toBeNull();
+    fireEvent.click(row('sandworm'));
+    expect(markGroup()).toBeNull();
+    fireEvent.click(row('spice'));
+    fireEvent.click(markGroup()!);
+    const states = Object.values(words()).map((e) => `${e.key} ${e.state}`);
+    expect(states).toEqual(['spice mastered', 'sandworm mastered', 'ball none']);
+    expect(markGroup()).toBeNull();
+  });
+
   it('moves through visible words, marks them and keeps the next word focused after deletion', () => {
     render(<VocabularyView />);
     fireEvent.click(row('sandworm'));

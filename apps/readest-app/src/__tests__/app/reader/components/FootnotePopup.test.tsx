@@ -129,6 +129,7 @@ vi.mock('@/store/readerStore', () => ({
       defaultFontSize: 22,
       lineHeight: 1.8,
       fontWeight: 300,
+      textThickness: 4,
       wordLensEnabled: hoisted.wordLensEnabled,
     }),
   }),
@@ -156,6 +157,7 @@ vi.mock('@/utils/style', () => ({
   getBaseFontSize: () => 22,
   getFootnoteStyles: () => '',
   getStyles: () => '',
+  getTextStrokeWidth: (textThickness: number) => `${textThickness / 200}em`,
   getThemeCode: () => ({ bg: '#fff', fg: '#000', primary: '#000', palette: {} }),
 }));
 
@@ -847,6 +849,8 @@ describe('FootnotePopup jump to location', () => {
     expect(note.style.fontSize).toBe('22px');
     expect(note.style.lineHeight).toBe('1.8');
     expect(note.style.fontWeight).toBe('300');
+    expect(note.style.webkitTextStrokeWidth).toBe('0.02em');
+    expect(note.style.paintOrder).toBe('stroke');
   });
 
   // #6390: the soft keyboard the note editor raises fires a window resize on

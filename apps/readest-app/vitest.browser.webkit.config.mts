@@ -46,6 +46,8 @@ export default defineConfig({
       'src/__tests__/document/paginator-focus.browser.test.ts',
       // WebKit doesn't send `loadingdone` when a font comes in
       'src/__tests__/document/paginator-late-font-page.browser.test.ts',
+      // WebKit on a Mac drops the font smoothing of stroked text (#9014)
+      'src/__tests__/utils/text-thickness.browser.test.ts',
     ],
     browser: { ...base.test?.browser, instances: [{ browser: 'webkit' }] },
   },
