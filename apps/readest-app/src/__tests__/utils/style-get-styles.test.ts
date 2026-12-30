@@ -189,6 +189,15 @@ describe('getFontStyles branches (via getStyles)', () => {
     expect(css).toContain('font-weight: 700');
   });
 
+  it('strokes the text only while Extra Thickness is on (#9014)', () => {
+    const off = getStyles(makeViewSettings({ textThickness: 0 }), theme);
+    expect(off).not.toContain('text-stroke');
+    expect(off).not.toContain('paint-order');
+    expect(getStyles(makeViewSettings({ textThickness: 3 }), theme)).toContain(
+      '-webkit-text-stroke-width: 0.015em',
+    );
+  });
+
   it('includes CJK font in serif font list when defaultCJKFont differs from serifFont', () => {
     const vs = makeViewSettings({
       serifFont: 'Bitter',

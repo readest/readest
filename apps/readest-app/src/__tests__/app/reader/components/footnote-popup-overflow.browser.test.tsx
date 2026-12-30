@@ -71,6 +71,7 @@ vi.mock('@/utils/style', () => ({
   getBaseFontFamily: () => h.fontFamily,
   getBaseFontSize: () => 16,
   getStyles: () => '',
+  getTextStrokeWidth: () => '0em',
   getFootnoteStyles: () => '',
   getThemeCode: () => ({ bg: '#fff', fg: '#000' }),
 }));

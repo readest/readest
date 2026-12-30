@@ -22,6 +22,7 @@ import {
   getBaseFontSize,
   getFootnoteStyles,
   getStyles,
+  getTextStrokeWidth,
   getThemeCode,
   keepTextAlignment,
 } from '@/utils/style';
@@ -956,6 +957,8 @@ const FootnotePopup: React.FC<FootnotePopupProps> = ({
       elem.style.fontSize = `${getBaseFontSize(viewSettings)}px`;
       elem.style.lineHeight = `${viewSettings.lineHeight}`;
       elem.style.fontWeight = `${viewSettings.fontWeight}`;
+      elem.style.webkitTextStrokeWidth = getTextStrokeWidth(viewSettings.textThickness);
+      elem.style.paintOrder = 'stroke';
       // Measure the text in the room the popup actually gives it — the seed
       // less the container border — so the paragraph wraps identically once
       // mounted (#5999).

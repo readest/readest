@@ -983,6 +983,44 @@ describe('transformStylesheet', () => {
   });
 });
 
+describe('transformStylesheet for text the book outlines (#9014)', () => {
+  const transform = (css: string) => transformStylesheet(css, 800, 600, false);
+
+  it.each([
+    [
+      'h1 { -webkit-text-stroke: 1px red; }',
+      'h1 { paint-order: normal; -webkit-text-stroke: 1px red; }',
+    ],
+    ['h1{-webkit-text-stroke-width:1px}', 'h1{paint-order: normal; -webkit-text-stroke-width:1px}'],
+    [
+      'h1 { color: red; /* outline */ -webkit-text-stroke: 1px red; }',
+      'h1 { color: red; /* outline */ paint-order: normal; -webkit-text-stroke: 1px red; }',
+    ],
+    [
+      'h1 { /* was; -webkit-text-stroke: 2px; */ -webkit-text-stroke: 1px red; }',
+      'h1 { /* was; -webkit-text-stroke: 2px; */ paint-order: normal; -webkit-text-stroke: 1px red; }',
+    ],
+    [
+      String.raw`h1{content:"\"";-webkit-text-stroke:1px red;font-family:"A"}`,
+      String.raw`h1{content:"\"";paint-order: normal; -webkit-text-stroke:1px red;font-family:"A"}`,
+    ],
+  ])('keeps the outline over the letters: %s', (css, expected) => {
+    expect(transform(css)).toBe(expected);
+  });
+
+  it.each([
+    'h1 { paint-order: stroke; -webkit-text-stroke: 1px red; }',
+    '@supports (-webkit-text-stroke: 1px red) { h1 { color: transparent; } }',
+    '@supports ( -webkit-text-stroke: 1px red) { h1 { color: transparent; } }',
+    'p::before { content: "Example: -webkit-text-stroke: 2px red"; }',
+    'p::before { content: "a; -webkit-text-stroke: 2px red"; }',
+    String.raw`p::before { content: "a\"; -webkit-text-stroke: 2px red"; }`,
+    'h1 { -webkit-text-stroke-color: red; }',
+  ])('leaves this as it is: %s', (css) => {
+    expect(transform(css)).toBe(css);
+  });
+});
+
 describe('getFootnoteStyles', () => {
   it('returns a non-empty string', () => {
     const styles = getFootnoteStyles();

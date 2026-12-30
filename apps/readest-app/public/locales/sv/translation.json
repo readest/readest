@@ -481,6 +481,7 @@
   "Default Font Size": "Standard teckenstorlek",
   "Minimum Font Size": "Minsta teckenstorlek",
   "Font Weight": "Typsnittsvikt",
+  "Extra Thickness": "Extra tjocklek",
   "CJK Font": "CJK-typsnitt",
   "Fallback Fonts": "Reservtypsnitt",
   "Used in this order for missing characters": "Används i den här ordningen för tecken som saknas",
