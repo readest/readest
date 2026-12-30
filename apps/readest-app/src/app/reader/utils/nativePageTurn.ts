@@ -63,6 +63,8 @@ type Scene = {
   burst: boolean;
   /** Native can take a capture while this scene settles. */
   canPipelineCapture: boolean;
+  /** The page's width as the turn started. */
+  width: number;
 };
 // The native scene outlives a page reload. Start each page load at its own
 // owner, or a reloaded reader inherits the old page's generation and every
@@ -450,6 +452,7 @@ export class NativePageTurn extends CapturedPageTurn {
         touchTracked: false,
         burst,
         canPipelineCapture: false,
+        width: rect.width,
       };
       this.#scene = scene;
       try {
@@ -592,6 +595,10 @@ export class NativePageTurn extends CapturedPageTurn {
       cancelAnimationFrame(this.#moveRaf);
       this.#moveRaf = 0;
       try {
+        // A panel or a rotation laid the page out anew under the finger, so the sheets
+        // show neither page any more. The height alone can change as the toolbar hides.
+        const rect = this.#rect();
+        if (rect && rect.width !== scene.width) commit = false;
         const settling = this.#call({
           op: 'animate',
           turnId: session.id,
@@ -619,6 +626,10 @@ export class NativePageTurn extends CapturedPageTurn {
             : null;
         // A failed navigation is rethrown below, once the settle has ended.
         void lookahead?.catch(() => {});
+        const releaseTurn =
+          commit && !lookahead && !scene.navigated
+            ? this.native.renderer.holdTurn?.(scene.forward)
+            : undefined;
         let result: NativePaperResult;
         try {
           result = await settling;
@@ -626,6 +637,8 @@ export class NativePageTurn extends CapturedPageTurn {
           this.#lookaheadAbort?.abort();
           await lookahead?.catch(() => {});
           throw error;
+        } finally {
+          if (releaseTurn?.()) scene.navigated = true;
         }
         this.#thawWebView();
         const confirmed = commit && !result.cancelled && this.#allowed();

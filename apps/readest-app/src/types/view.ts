@@ -46,6 +46,9 @@ export interface Renderer extends HTMLElement {
     capture: () => Promise<T>,
     signal?: AbortSignal,
   ) => Promise<{ key: string; value: T } | null>;
+  /** For a turn drawn before `next` or `prev` makes it: a new layout makes it first.
+   * Returns a function that ends this and tells whether that happened. */
+  holdTurn?: (forward: boolean) => () => boolean;
   // Sub-pixel remainder of the scroll position, rendered as a transform on the
   // scrollport because scroll offsets themselves quantize to whole CSS pixels.
   subpixelOffset: number;
