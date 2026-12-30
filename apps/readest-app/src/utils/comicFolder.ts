@@ -11,9 +11,12 @@ export const COMIC_FOLDER_ID_PREFIX = 'urn:readest:comic-folder-';
 // page, or with nothing when the pages are the same.
 export const folderPages = new WeakMap<File, number[]>();
 
-/** Where a picked file sits inside the folder, trimmed as zip.js trims entry names. */
-export const getPagePath = (file: File) =>
-  file.webkitRelativePath.split('/').slice(1).join('/').trim();
+/** A file of a picked folder. The app opens one only to pack it. */
+export interface FolderFile {
+  /** Where it sits inside the folder. */
+  path: string;
+  open: () => File | Promise<File>;
+}
 
 const collator = new Intl.Collator([], { numeric: true });
 const comparePaths = (a: string, b: string) => {
@@ -30,20 +33,20 @@ const comparePaths = (a: string, b: string) => {
  * The images of a picked folder, chosen and ordered as foliate-js's comic-book.js
  * does, without those in hidden folders such as `.thumbnails`.
  */
-export const getComicPages = (files: File[]) =>
+export const getComicPages = (files: FolderFile[]) =>
   files
+    // zip.js trims entry names.
+    .map((file) => ({ ...file, path: file.path.trim() }))
     .filter(
-      (file) =>
-        !getPagePath(file)
-          .split('/')
-          .some((name) => name.startsWith('.')) &&
-        !getPagePath(file).startsWith('__MACOSX/') &&
-        /\.(jpe?g|png|gif|bmp|webp|svg|jxl|avif)$/i.test(file.name),
+      ({ path }) =>
+        !path.split('/').some((name) => name.startsWith('.')) &&
+        !path.startsWith('__MACOSX/') &&
+        /\.(jpe?g|png|gif|bmp|webp|svg|jxl|avif)$/i.test(path),
     )
-    .sort((a, b) => comparePaths(getPagePath(a), getPagePath(b)));
+    .sort((a, b) => comparePaths(a.path, b.path));
 
 /** Pack the pages as a CBZ. The same pages always make the same file. */
-export async function packComicFolder(pages: File[], title: string, identifier: string) {
+export async function packComicFolder(pages: FolderFile[], title: string, identifier: string) {
   await configureZip();
   const { BlobReader, BlobWriter, TextReader, ZipWriter } = await import('@zip.js/zip.js');
   const xml = document.implementation.createDocument(null, 'ComicInfo');
@@ -59,7 +62,8 @@ export async function packComicFolder(pages: File[], title: string, identifier: 
   // a long comic. This digest of every page is padded into the first sample.
   const digests: [string, number, string][] = [];
   for (const page of pages) {
-    digests.push([getPagePath(page), page.size, await partialMD5(page)]);
+    const file = await page.open();
+    digests.push([page.path, file.size, await partialMD5(file)]);
   }
   const digest = `<!--${' '.repeat(256)}${md5(JSON.stringify(digests))}-->`;
   const zip = new ZipWriter(new BlobWriter(), {
@@ -71,7 +75,7 @@ export async function packComicFolder(pages: File[], title: string, identifier: 
     'ComicInfo.xml',
     new TextReader(new XMLSerializer().serializeToString(xml) + digest),
   );
-  for (const page of pages) await zip.add(getPagePath(page), new BlobReader(page));
+  for (const page of pages) await zip.add(page.path, new BlobReader(await page.open()));
   return new File([await zip.close()], `${title}.cbz`, { type: 'application/vnd.comicbook+zip' });
 }
 

@@ -194,6 +194,7 @@
   "Default Font Size": "ขนาดฟอนต์เริ่มต้น",
   "Minimum Font Size": "ขนาดฟอนต์ต่ำสุด",
   "Font Weight": "น้ำหนักฟอนต์",
+  "Extra Thickness": "ความหนาเพิ่มเติม",
   "CJK Font": "ฟอนต์ CJK",
   "Fallback Fonts": "ฟอนต์สำรอง",
   "Used in this order for missing characters": "ใช้ตามลำดับนี้สำหรับอักขระที่ไม่มี",

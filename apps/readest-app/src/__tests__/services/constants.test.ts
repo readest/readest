@@ -429,6 +429,10 @@ describe('services/constants', () => {
       expect(DEFAULT_BOOK_FONT.fontWeight).toBeGreaterThanOrEqual(100);
       expect(DEFAULT_BOOK_FONT.fontWeight).toBeLessThanOrEqual(900);
     });
+
+    it('does not thicken the text by default', () => {
+      expect(DEFAULT_BOOK_FONT.textThickness).toBe(0);
+    });
   });
 
   // ---------------------------------------------------------------------------

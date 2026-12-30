@@ -10,7 +10,10 @@ import {
   overlapY,
   type PdfPage,
   type PdfSlice,
+  pointToUpright,
+  toUpright,
   union,
+  widthOf,
 } from '@/utils/pdfLayout';
 
 /**
@@ -43,10 +46,13 @@ const isClear = (area: Box, others: Box[], tolerance: number) =>
   !others.some((o) => overlapX(o, area) > tolerance && overlapY(o, area) > tolerance);
 
 /** A run at an angle, a watermark, has a box over the lines it crosses. */
-const isAngled = (el: Element) =>
-  (parseFloat((el as HTMLElement).style.getPropertyValue('--rotate')) || 0) % 90 !== 0;
+const isAngled = (el: Element) => {
+  const angle = parseFloat((el as HTMLElement).style.getPropertyValue('--rotate')) || 0;
+  // A quarter turn can be a hair off in the file
+  return Math.round(angle) % 90 !== 0;
+};
 
-const sliceBoxes = (slice: PdfSlice): Box[] => {
+const sliceBoxes = (slice: PdfSlice, turn: number): Box[] => {
   const { run, from, to } = slice;
   const text = run.el.textContent!;
   const start = from + (text.slice(from, to).length - text.slice(from, to).trimStart().length);
@@ -54,7 +60,8 @@ const sliceBoxes = (slice: PdfSlice): Box[] => {
   if (start >= end) return [];
   if (!text.slice(0, start).trim() && !text.slice(end).trim()) return [run.box];
   return [...getSliceRange({ run, from: start, to: end }).getClientRects()]
-    .filter(({ width }) => width)
+    .map((rect) => toUpright(rect, turn))
+    .filter((box) => widthOf(box))
     .map(({ left, right, top, bottom }) => ({
       left,
       right,
@@ -80,8 +87,10 @@ const getParts = (slices: PdfSlice[], page: PdfPage) => {
           { run, from: slice.to, to: length },
         ];
         return [
-          ...sliceBoxes(slice).map((box) => ({ box, isSelected: true })),
-          ...rest.flatMap(sliceBoxes).map((box) => ({ box, isSelected: false })),
+          ...sliceBoxes(slice, page.turn).map((box) => ({ box, isSelected: true })),
+          ...rest
+            .flatMap((part) => sliceBoxes(part, page.turn))
+            .map((box) => ({ box, isSelected: false })),
         ];
       })
       .sort((a, b) => a.box.left - b.box.left);
@@ -171,7 +180,9 @@ const snapEdges = (regions: Region[], others: Box[], em: number) => {
 
 const fixed = (n: number) => +n.toFixed(2);
 
-const boxPath = ({ left, top, right, bottom }: Box, radius: number) => {
+// The paths are drawn on the page as it is turned
+const boxPath = (box: Box, radius: number, turn: number) => {
+  const { left, top, right, bottom } = toUpright(box, 360 - turn);
   const r = Math.min(radius, (right - left) / 2, (bottom - top) / 2);
   const [l, t, w, h] = [left + r, top, right - left - 2 * r, bottom - top - 2 * r].map(fixed);
   const q = fixed(r);
@@ -179,15 +190,20 @@ const boxPath = ({ left, top, right, bottom }: Box, radius: number) => {
 };
 
 /** Rounds the inner corner at a point, open to `dx` and `dy`. */
-const cornerPath = (x: number, y: number, dx: number, dy: number) => {
-  const start = `M${fixed(x)} ${fixed(y)}`;
-  const [w, h] = [fixed(dx), fixed(dy)];
+const cornerPath = (x: number, y: number, dx: number, dy: number, turn: number) => {
+  const corner = pointToUpright(x, y, 360 - turn);
+  const open = pointToUpright(dx, dy, 360 - turn);
+  const start = `M${fixed(corner.x)} ${fixed(corner.y)}`;
+  const [w, h] = [fixed(open.x), fixed(open.y)];
   // Clockwise like the boxes, as the shape is filled by the nonzero rule
-  return dx * dy > 0 ? `${start}h${w}q${-w} 0 ${-w} ${h}z` : `${start}v${h}q0 ${-h} ${w} ${-h}z`;
+  return open.x * open.y > 0
+    ? `${start}h${w}q${-w} 0 ${-w} ${h}z`
+    : `${start}v${h}q0 ${-h} ${w} ${-h}z`;
 };
 
 /** Fills the space between a line and the next, and rounds the corners it makes. */
-const joinLines = (lines: Region[], others: Box[], em: number, radius: number) => {
+const joinLines = (lines: Region[], others: Box[], page: PdfPage, radius: number) => {
+  const { em, turn } = page;
   let path = '';
   lines.forEach((a, i) => {
     let firstRow = Infinity;
@@ -204,7 +220,7 @@ const joinLines = (lines: Region[], others: Box[], em: number, radius: number) =
         continue;
       const top = Math.max(a.top, Math.min(a.bottom, b.top) - radius);
       const bottom = Math.min(b.bottom, Math.max(a.bottom, b.top) + radius);
-      path += boxPath({ left, right, top, bottom }, 0);
+      path += boxPath({ left, right, top, bottom }, 0, turn);
       for (const [x, side, step] of [
         [left, -1, a.left - b.left],
         [right, 1, b.right - a.right],
@@ -212,7 +228,7 @@ const joinLines = (lines: Region[], others: Box[], em: number, radius: number) =
         const r = Math.min(radius, Math.abs(step)) / 2;
         // A step out to `b` leaves the corner above it, a step in the one below `a`
         if (r > 0.25)
-          path += cornerPath(x, step > 0 ? b.top : a.bottom, side * r, step > 0 ? -r : r);
+          path += cornerPath(x, step > 0 ? b.top : a.bottom, side * r, step > 0 ? -r : r, turn);
       }
     }
   });
@@ -227,20 +243,21 @@ export const getPdfSelectionPath = (
 ): string => {
   const page = measurePdfPage(layer);
   const { selected, others } = getParts(getPdfSlices(range, page), page);
-  const { em } = page;
+  const { em, turn } = page;
   const radius = Math.max(3, Math.min(6, CORNER * em));
   const regions = joinRegions(selected, others, em).map((region) => pad(region, others, em));
   snapEdges(regions, others, em);
+  const { x, y } = pointToUpright(origin.left, origin.top, turn);
   const move = <T extends Box>(box: T): T => ({
     ...box,
-    left: box.left - origin.left,
-    right: box.right - origin.left,
-    top: box.top - origin.top,
-    bottom: box.bottom - origin.top,
+    left: box.left - x,
+    right: box.right - x,
+    top: box.top - y,
+    bottom: box.bottom - y,
   });
   return (
-    regions.map((region) => boxPath(move(region), radius)).join('') +
-    joinLines(regions.map(move), others.map(move), em, radius)
+    regions.map((region) => boxPath(move(region), radius, turn)).join('') +
+    joinLines(regions.map(move), others.map(move), page, radius)
   );
 };
 

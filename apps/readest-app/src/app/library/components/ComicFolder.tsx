@@ -8,15 +8,15 @@ import { useLibraryStore } from '@/store/libraryStore';
 import type { Book } from '@/types/book';
 import {
   COMIC_FOLDER_ID_PREFIX,
+  type FolderFile,
   folderPages,
   getComicPages,
-  getPagePath,
   packComicFolder,
 } from '@/utils/comicFolder';
 import { eventDispatcher } from '@/utils/event';
 import type { ClosableFile } from '@/utils/file';
 import { partialMD5 } from '@/utils/md5';
-import { getBaseFilename } from '@/utils/path';
+import { getPathFilename, joinScannedPath } from '@/utils/path';
 
 interface ComicFolderProps {
   /** Hand the packed comic to the normal library import path; false keeps the dialog open. */
@@ -29,12 +29,12 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
   const { appService } = useEnv();
   const inputRef = useRef<HTMLInputElement>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [pages, setPages] = useState<File[]>([]);
+  const [folderName, setFolderName] = useState('');
+  const [pages, setPages] = useState<FolderFile[]>([]);
   const [reconnectHash, setReconnectHash] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const folderName = pages[0]?.webkitRelativePath.split('/')[0] ?? '';
   const comics = isOpen
     ? useLibraryStore
         .getState()
@@ -46,11 +46,49 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
         )
     : [];
 
+  const showFolder = (name: string, files: FolderFile[]) => {
+    const selected = getComicPages(files);
+    setFolderName(selected.length ? name : '');
+    setPages(selected);
+    setReconnectHash('');
+    setError(selected.length ? '' : _('No supported images found.'));
+    setIsOpen(true);
+  };
+
+  const pickFolder = async () => {
+    if (!appService?.isDesktopApp) {
+      inputRef.current?.click();
+      return;
+    }
+    // For the input, Chromium asks to "upload" the files to the site, which reads as
+    // if they leave the device.
+    const folder = await appService.selectDirectory('read');
+    if (!folder) return;
+    try {
+      const files = await appService.readDirectory(folder, 'None');
+      showFolder(
+        getPathFilename(folder.replace(/[\\/]+$/, '')),
+        files.map(({ path }) => ({
+          // Outside Windows, a backslash is part of a name.
+          path: folder.startsWith('/') ? path : path.replace(/\\/g, '/'),
+          open: () => appService.openFile(joinScannedPath(folder, path), 'None'),
+        })),
+      );
+    } catch (err) {
+      console.error('Failed to read the image folder:', err);
+      eventDispatcher.dispatch('toast', {
+        type: 'error',
+        message: _(
+          "Couldn't read this folder. Please pick the folder again, or choose a different location.",
+        ),
+      });
+    }
+  };
+
   useEffect(() => {
-    const pickFolder = () => inputRef.current?.click();
     eventDispatcher.on('pick-comic-folder', pickFolder);
     return () => eventDispatcher.off('pick-comic-folder', pickFolder);
-  }, []);
+  });
 
   const loadPagePaths = async (book: Book) => {
     const { DocumentLoader } = await import('@/libs/document');
@@ -75,14 +113,14 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
         pages,
         // The name it was first packed under. Titles get edited, and file sync renames
         // the source, but the same pages must make the same file.
-        comic?.originalFilename ? getBaseFilename(comic.originalFilename) : folderName,
+        comic?.originalFilename?.replace(/\.cbz$/i, '') || folderName,
         comic?.metadata?.identifier ?? COMIC_FOLDER_ID_PREFIX + crypto.randomUUID(),
       );
       if (comic) {
         let moved: number[] = [];
         // Unchanged pages make the same file, which needs no page map.
         if ((await partialMD5(archive)) !== comic.hash) {
-          const order = new Map(pages.map((page, index) => [getPagePath(page), index]));
+          const order = new Map(pages.map((page, index) => [page.path, index]));
           moved = (await loadPagePaths(comic)).map((path) => order.get(path) ?? -1);
           if (moved.includes(-1)) {
             setError(_('Some original pages are missing. Choose the complete folder.'));
@@ -119,12 +157,17 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
         multiple
         {...{ webkitdirectory: '' }}
         onChange={(e) => {
-          const selected = getComicPages(Array.from(e.target.files ?? []));
+          const files = Array.from(e.target.files ?? []);
           e.target.value = '';
-          setPages(selected);
-          setReconnectHash('');
-          setError(selected.length ? '' : _('No supported images found.'));
-          setIsOpen(true);
+          // Cancelling Chromium's upload question gives an empty list.
+          if (!files.length) return;
+          showFolder(
+            files[0]!.webkitRelativePath.split('/')[0]!,
+            files.map((file) => ({
+              path: file.webkitRelativePath.split('/').slice(1).join('/'),
+              open: () => file,
+            })),
+          );
         }}
       />
       <Dialog
@@ -167,10 +210,10 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
           {pages.length > 0 && (
             <ol className='max-h-[45dvh] list-inside list-decimal overflow-y-auto text-sm'>
               {pages.map((page) => (
-                <li key={getPagePath(page)} className='py-1' title={getPagePath(page)}>
+                <li key={page.path} className='py-1' title={page.path}>
                   {/* Cut in its own box, so a name ends in the ellipsis in either direction. */}
                   <bdi className='inline-block max-w-[calc(100%-2.5rem)] truncate align-bottom'>
-                    {getPagePath(page)}
+                    {page.path}
                   </bdi>
                 </li>
               ))}

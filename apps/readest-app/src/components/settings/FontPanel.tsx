@@ -150,6 +150,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     viewSettings.ignorePublisherFonts ?? [],
   );
   const [fontWeight, setFontWeight] = useState(viewSettings.fontWeight);
+  const [textThickness, setTextThickness] = useState(viewSettings.textThickness);
 
   const [customFonts, setCustomFonts] = useState<string[]>(getFontFamilies());
   const CJKFonts = useMemo(
@@ -168,6 +169,11 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     for (const key of without) if (hasFallback(key)) recreateViewer(envConfig, key);
   };
 
+  const handleTextThickness = (value: number) => {
+    setTextThickness(value);
+    saveViewSettings(envConfig, bookKey, 'textThickness', value);
+  };
+
   const handleReset = () => {
     resetToDefaults({
       defaultFont: setDefaultFont,
@@ -181,6 +187,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
       monospaceFont: setMonospaceFont,
       ignorePublisherFonts: setIgnorePublisherFonts,
       fontWeight: setFontWeight,
+      textThickness: handleTextThickness,
     });
   };
 
@@ -363,6 +370,14 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
           min={100}
           max={900}
           step={100}
+        />
+        <NumberInput
+          label={_('Extra Thickness')}
+          value={textThickness}
+          onChange={handleTextThickness}
+          min={0}
+          max={10}
+          data-setting-id='settings.font.textThickness'
         />
       </BoxedList>
 

@@ -19,6 +19,10 @@ describe('joinScannedPath', () => {
     expect(joinScannedPath('/lib/watched', 'loose.epub')).toBe('/lib/watched/loose.epub');
   });
 
+  it('takes a backslash in a posix root as part of its name', () => {
+    expect(joinScannedPath('/lib/Saga\\12', 'dune.epub')).toBe('/lib/Saga\\12/dune.epub');
+  });
+
   it('joins windows roots with backslashes', () => {
     expect(joinScannedPath('C:\\Books', 'SciFi\\dune.epub')).toBe('C:\\Books\\SciFi\\dune.epub');
   });

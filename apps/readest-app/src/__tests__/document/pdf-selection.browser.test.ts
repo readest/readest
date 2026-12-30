@@ -9,9 +9,13 @@ import { makePDF } from 'foliate-js/pdf.js';
 import * as CFI from 'foliate-js/epubcfi.js';
 import type { ViewSettings } from '@/types/book';
 import { attachPdfSelection, getPdfSelectionPath } from '@/utils/pdfSelection';
-import { getPdfCfiRange, getPdfTextFromRange } from '@/utils/pdfText';
+import { getPdfCaretPosition, getPdfCfiRange, getPdfTextFromRange } from '@/utils/pdfText';
 import { snapRangeToWords } from '@/utils/sel';
-import { buildCrossDocSegments, getDocTextBounds } from '@/app/reader/utils/crossDocSelection';
+import {
+  buildCrossDocSegments,
+  getCaretPositionInText,
+  getDocTextBounds,
+} from '@/app/reader/utils/crossDocSelection';
 import { cropPDFPage } from '@/app/reader/utils/trimPDFMargins';
 import { applyFixedlayoutStyles } from '@/utils/style';
 import { handleA11yNavigation } from '@/utils/a11y';
@@ -41,18 +45,29 @@ const TALL_FONT =
 
 // Text runs as [x, baseline from the top, size, text, font] on a 600x400 page.
 type Run = [number, number, number, string, 'F2'?];
-const makeFixture = (runs: Run[]) => {
-  const body = runs
+// Degrees clockwise: of the page by its /Rotate, and of what is drawn on it.
+type Turn = { page: number; text: number };
+const TEXT_TURNS: Record<number, string> = {
+  0: '1 0 0 1 0 0',
+  // As files have it: the cosine of 90 degrees is not quite 0 in single precision
+  90: '-0.0000000437 -1 1 -0.0000000437 0 600',
+  180: '-1 0 0 -1 600 400',
+  270: '-0.0000000437 1 -1 -0.0000000437 400 0',
+};
+const makeFixture = (runs: Run[], turn: Turn) => {
+  const text = runs
     .map(
       ([x, y, size, text, font = 'F1']) =>
         `BT /${font} ${size} Tf 1 0 0 1 ${x} ${400 - y} Tm (${text.replace(/[\\()]/g, '\\$&')}) Tj ET`,
     )
     .join('\n');
+  const body = `${TEXT_TURNS[turn.text]} cm\n${text}`;
+  const box = turn.text % 180 ? '400 600' : '600 400';
   const font = [...atob(TALL_FONT)].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'));
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Resources << /Font << /F1 4 0 R /F2 6 0 R >> >> /Contents 5 0 R >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${box}] /Rotate ${turn.page} /Resources << /Font << /F1 4 0 R /F2 6 0 R >> >> /Contents 5 0 R >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     `<< /Length ${body.length} >>\nstream\n${body}\nendstream`,
     '<< /Type /Font /Subtype /TrueType /BaseFont /Tall /FirstChar 40 /LastChar 40 /Widths [500] /Encoding /WinAnsiEncoding /FontDescriptor 7 0 R >>',
@@ -72,11 +87,14 @@ const makeFixture = (runs: Run[]) => {
   return new File([pdf], 'selection.pdf', { type: 'application/pdf' });
 };
 
-const open = async (runs: Run[]) => {
-  book = (await makePDF(makeFixture(runs))) as unknown as PDFBook;
+const open = async (runs: Run[], turn: Turn = { page: 0, text: 0 }) => {
+  iframe?.remove();
+  book?.destroy();
+  book = (await makePDF(makeFixture(runs, turn))) as unknown as PDFBook;
   const section = await book.sections[0]!.load();
   iframe = document.createElement('iframe');
-  iframe.style.cssText = 'width:600px;height:400px;border:0';
+  const [width, height] = (turn.page + turn.text) % 180 ? [400, 600] : [600, 400];
+  iframe.style.cssText = `width:${width}px;height:${height}px;border:0`;
   const loaded = new Promise((resolve) =>
     iframe!.addEventListener('load', resolve, { once: true }),
   );
@@ -360,6 +378,102 @@ describe('formulas a file has after its text', () => {
     expect(getPdfTextFromRange(range, layer)).toBe(
       'We want the weights w that make the loss L(w) small. The gradient points uphill, so we step the other way with a learning rate.',
     );
+  });
+});
+
+describe.each([
+  { page: 90, text: 0 },
+  { page: 180, text: 0 },
+  { page: 270, text: 0 },
+  { page: 0, text: 90 },
+  { page: 0, text: 180 },
+  { page: 0, text: 270 },
+  // A landscape page: turned back by its /Rotate, its text is upright
+  { page: 90, text: 270 },
+])('on a page turned by $page degrees with text turned by $text', (turn) => {
+  const TEXT: Run[] = [
+    [60, 60, 14, 'A heading of its own'],
+    [60, 100, 14, 'The first line of a paragraph is'],
+    [60, 117, 14, 'as long as those that come after'],
+    [60, 134, 14, 'it, but its last one ends early.'],
+    [60, 151, 14, 'This one is short.'],
+    [330, 100, 14, 'The other column has'],
+    [330, 117, 14, 'lines of its own next to'],
+    [330, 134, 14, 'those of the first one.'],
+    [60, 185, 14, 'Another paragraph starts here'],
+  ];
+  // Where a point of the upright page is on the turned one
+  const toTurned = (x: number, y: number): [x: number, y: number] => {
+    const degrees = (turn.page + turn.text) % 360;
+    if (degrees === 90) return [400 - y, x];
+    if (degrees === 180) return [600 - x, 400 - y];
+    return degrees === 270 ? [y, 600 - x] : [x, y];
+  };
+
+  const compareShapes = async (runs: Run[], from: string, to: string) => {
+    const isSelected = (await open(runs)).select(from, to);
+    const isSelectedTurned = (await open(runs, turn)).select(from, to);
+    const counts = { both: 0, extra: 0, missing: 0 };
+    for (let x = 0.4; x < 600; x += 3)
+      for (let y = 0.4; y < 400; y += 3) {
+        const [upright, turned] = [isSelected(x, y), isSelectedTurned(...toTurned(x, y))];
+        if (upright && turned) counts.both++;
+        else if (upright) counts.missing++;
+        else if (turned) counts.extra++;
+      }
+    return counts;
+  };
+
+  it('covers the words it covers on an upright page', async () => {
+    const { both, extra, missing } = await compareShapes(TEXT, 'line of', 'its last');
+    expect(both).toBeGreaterThan(500);
+    expect(extra, 'points covered beside the words').toBeLessThan(both / 100);
+    expect(missing, 'points of the words left out').toBeLessThan(both / 100);
+  });
+
+  it('ends a drag beside the text at the line level with the pointer', async () => {
+    const caretsOf = async (page: Awaited<ReturnType<typeof open>>, isTurned: boolean) => {
+      const { doc, rangeOf } = page;
+      const node = rangeOf('The first', 'The first').startContainer;
+      const textUpTo = (caret: { node: Node; offset: number } | null) => {
+        const range = doc.createRange();
+        range.selectNodeContents(caret!.node.parentElement!.closest('.textLayer > span')!);
+        range.setEnd(caret!.node, caret!.offset);
+        return `${range}|`;
+      };
+      return [
+        // Right of a short line, left of a line, in the gap to the other column
+        [250, 146],
+        [40, 129],
+        [310, 112],
+      ].flatMap(([x, y]) => {
+        const point = isTurned ? toTurned(x!, y!) : ([x!, y!] as const);
+        return [
+          textUpTo(getPdfCaretPosition(doc, ...point, { node })),
+          textUpTo(getCaretPositionInText(doc, ...point, { node })),
+        ];
+      });
+    };
+    const upright = await caretsOf(await open(TEXT), false);
+    expect(new Set(upright)).toEqual(
+      new Set(['This one is short.|', '|', 'as long as those that come after|']),
+    );
+    expect(await caretsOf(await open(TEXT, turn), true)).toEqual(upright);
+  });
+
+  it('copies its paragraphs as paragraphs', async () => {
+    const { layer, rangeOf } = await open(TEXT, turn);
+    expect(getPdfTextFromRange(rangeOf('A heading', 'is short.'), layer)).toBe(
+      'A heading of its own\nThe first line of a paragraph is as long as those that come after it, but its last one ends early. This one is short.',
+    );
+  });
+
+  it('keeps all of the selected lines in a highlight', async () => {
+    // The marks of a scale: most of the page's texts are a letter long
+    const marks = Array.from({ length: 12 }, (_, i): Run => [60 + 40 * i, 350, 14, 'l']);
+    const { rangeOf } = await open([...TEXT, ...marks], turn);
+    const range = rangeOf('line of', 'its last');
+    expect(getPdfCfiRange(range).toString()).toBe(range.toString());
   });
 });
 

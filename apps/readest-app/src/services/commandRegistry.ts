@@ -185,6 +185,12 @@ const fontPanelItems = [
     section: 'Font Weight',
   },
   {
+    id: 'settings.font.textThickness',
+    labelKey: _('Extra Thickness'),
+    keywords: ['font', 'weight', 'bold', 'thick', 'thin', 'stroke', 'text'],
+    section: 'Font Weight',
+  },
+  {
     id: 'settings.font.defaultFont',
     labelKey: _('Font Category'),
     keywords: ['font', 'family', 'serif', 'sans', 'default'],
