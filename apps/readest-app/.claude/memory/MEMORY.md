@@ -66,7 +66,7 @@ Index only — one line per memory. Detail lives in the topic files; do not rest
 - [Nightly TestFlight build](private-testflight-nightly-launchd.md) launchd 06:00 on the MacBook; bump NEXT_READEST_VERSION after a release · [Developer ID cert expires 2027-02-01](private-developer-id-cert-expiry-2027-02-01.md) CI Mac builds; renewal DEFERRED, raise in January
 - [Ink sync reply drops strokes](ink-sync-reply-drops-strokes.md) · [Handwriting/drawing #6674](handwriting-ink-6674.md) MERGED · [BOOX pen SDK build gotchas](boox-pen-sdk-build-gotchas.md)
 - [Sim build when no runtime matches the SDK](ios-sim-build-without-matching-runtime.md) sign ad-hoc · [Sim ATS/TLS repro recipe](ios-sim-ats-tls-repro-recipe.md) *.localhost beats TUN fake-IP
-- [iOS sim PWA web clip + XCUITest taps](ios-sim-pwa-webclip-cli-recipe.md) · [iOS sim tap driver source](ios-sim-tap-driver-source.md) rebuild from here
+- [iOS sim PWA web clip + XCUITest taps](ios-sim-pwa-webclip-cli-recipe.md) · [iOS sim tap driver source](ios-sim-tap-driver-source.md) rebuild from here · [Real on-screen typing in the sim](ios-sim-real-keyboard-typing.md) auto-capitals, autocorrect, quotes
 - [iOS sim main-thread probes](ios-sim-main-thread-probes.md) block + raw-drag; MessageChannel timing · [iOS WebKit touches on a moving strip (#9042)](ios-webkit-touch-on-moving-strip-9042.md) coasting never reaches JS
 - [scrollable-display-math tests fail on macOS only](scrollable-display-math-test-fails-on-macos.md) UNFIXED · [inkAnchoring circle test fails in macOS WebKit](ink-anchoring-webkit-quirks-test-fails-on-macos.md) on main; CI passes; UNFIXED · [Word Lens scrolled test fails in macOS WebKit only](wordlens-scrolled-webkit-test-fails-on-macos.md) on main; CI passes
 - [iOS device build from a worktree](ios-worktree-device-build-gotchas.md) · [iOS device screenshots + dev-ios install](ios-device-screenshot-and-install-recipe.md)
@@ -95,6 +95,7 @@ Index only — one line per memory. Detail lives in the topic files; do not rest
 - [#6637 iOS OPDS http covers blocked](opds-http-cover-mixed-content-6637.md) · [primaryLanguage legacy raw values](book-primarylanguage-legacy-raw-values.md)
 - [#5233 sentence-by-sentence + A-B repeat](tts-sentence-step-ab-repeat-5233.md) MERGED #6627
 - [Apple on-device LLM](private-apple-on-device-llm-7429.md) #7429 open · [#5544 AI context dictionary](context-dictionary-5544.md) · [#6574 image long-press menu](image-long-press-menu-6574.md)
+- [Standard Ebooks "corrupted" = their captcha](private-standardebooks-download-captcha.md) fix is on their side; username-only login MERGED #10175
 - [Calibre plugin columns never filterable](calibre-plugin-custom-columns-filter.md) · [Removed OPDS catalog comes back](opds-catalog-removal-reappears.md) UNFIXED, unfiled
 - [#6444 CarPlay no resume after nav prompt](carplay-interruption-resume-6444.md) · [#7168 CarPlay hidden app stops car music](carplay-hidden-app-music-stops-7168.md) NOT reproduced
 - [#8987 iPhone Duo brightness went to the cover](iphone-duo-brightness-8987.md) MERGED #9078; sim shim recipe · [Older open reader issues](reader-open-issues.md) #5887 #5646 #5785 #1582…
