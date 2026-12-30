@@ -1952,6 +1952,7 @@
   "Add Chapters ({{count}})_other": "Lägg till kapitel ({{count}})",
   "Downloading chapters…": "Laddar ner kapitel…",
   "This chapter could not be downloaded.": "Det här kapitlet kunde inte laddas ner.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Det gick inte att läsa sidan {{page}} i kapitellistan. Försök igen om en stund.",
   "Auto-hide Cursor": "Dölj muspekaren automatiskt",
   "Ambient Mode": "Omgivningsljusläge",
   "Search in book contents": "Sök i bokinnehåll",

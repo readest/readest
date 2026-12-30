@@ -1952,6 +1952,7 @@
   "Add Chapters ({{count}})_other": "Προσθήκη κεφαλαίων ({{count}})",
   "Downloading chapters…": "Λήψη κεφαλαίων…",
   "This chapter could not be downloaded.": "Δεν ήταν δυνατή η λήψη αυτού του κεφαλαίου.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Δεν ήταν δυνατή η ανάγνωση της σελίδας {{page}} της λίστας κεφαλαίων. Δοκιμάστε ξανά σε λίγο.",
   "Auto-hide Cursor": "Αυτόματη απόκρυψη δείκτη",
   "Ambient Mode": "Λειτουργία περιβάλλοντος",
   "Search in book contents": "Αναζήτηση στο περιεχόμενο των βιβλίων",

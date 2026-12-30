@@ -247,7 +247,7 @@ export interface FetchNovelTocOptions {
   fetchPage?: FetchPage;
   renderPage?: FetchPage;
   signal?: AbortSignal;
-  translate?: (key: string) => string;
+  translate?: (key: string, options?: Record<string, number | string>) => string;
 }
 
 /** Fetch a TOC page and parse it into a capped, ordered chapter list. */
@@ -277,7 +277,13 @@ export async function fetchNovelToc(
     assertNovelUrlAllowed(page.finalUrl);
     return page;
   };
-  const listed = await followListPages(toc.chapters, first, readPage, MAX_NOVEL_CHAPTERS);
+  const listed = await followListPages(
+    toc.chapters,
+    first,
+    readPage,
+    MAX_NOVEL_CHAPTERS,
+    options.translate ?? ((key) => key),
+  );
   const chapters = listed.slice(0, MAX_NOVEL_CHAPTERS);
   return {
     ...toc,

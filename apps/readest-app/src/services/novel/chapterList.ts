@@ -11,6 +11,7 @@
  */
 
 import { ConversionError } from '@/services/send/conversion/types';
+import { stubTranslation as _ } from '@/utils/misc';
 import type { FetchedPage } from './novelImport';
 
 export interface NovelChapterLink {
@@ -477,17 +478,23 @@ const queryWithoutPage = (url: URL): string =>
     .join('&');
 
 /**
+ * The path of the chapter list, whichever of its pages `list` is. A bare number
+ * is only read as a page when it is a 1 after an id: `/novel/7` is a novel, not
+ * page 7.
+ */
+const listPath = (list: URL): string =>
+  trimmedPath(list)
+    .replace(/\/(?:page[-_/]?|index[-_])[0-9]+$/i, '')
+    .replace(/([0-9])[_/]1$/, '$1');
+
+/**
  * Which page of the chapter list at `list` this address is: 0 for the bare
  * list, null for anything else. Only the address is trusted. The words on a
  * link ("Next", "2") can lead to the next chapter or to another novel.
  */
 const listPageNumber = (url: URL, list: URL): number | null => {
   if (url.host !== list.host || queryWithoutPage(url) !== queryWithoutPage(list)) return null;
-  // The list may be opened at one of its pages. A bare number is only read as
-  // one when it is a 1 after an id: `/novel/7` is a novel, not page 7.
-  const stem = trimmedPath(list)
-    .replace(/\/(?:page[-_/]?|index[-_])[0-9]+$/i, '')
-    .replace(/([0-9])[_/]1$/, '$1');
+  const stem = listPath(list);
   const path = trimmedPath(url);
   if (!path.startsWith(stem)) return null;
   const added = path.slice(stem.length);
@@ -501,8 +508,8 @@ const listPageNumber = (url: URL, list: URL): number | null => {
   return number ? parseInt(number, 10) : null;
 };
 
-/** The address up to its last part, which the chapters of one novel often share. */
-const folderOf = (url: URL): string => url.href.replace(/[^/]*\/?$/, '');
+/** An address with its numbers left out, the query's too. */
+const shapeOf = (url: URL): string => url.href.replace(/[0-9]+/g, '#');
 
 /** Where a link sits in its page, as the index of each ancestor among its siblings. */
 const placeOf = (el: Element): string => {
@@ -512,6 +519,11 @@ const placeOf = (el: Element): string => {
   }
   return path.join('/');
 };
+
+interface PageLink {
+  entry: LinkEntry;
+  place: string;
+}
 
 /**
  * The chapters of the whole list when it is split over pages (#10076), given
@@ -524,20 +536,29 @@ export async function followListPages(
   first: FetchedPage,
   readPage: (url: string) => Promise<FetchedPage>,
   limit: number,
+  translate: (key: string, options?: Record<string, number | string>) => string,
 ): Promise<NovelChapterLink[]> {
   const list = new URL(first.finalUrl);
   const urls = chapters.map(({ url }) => new URL(url));
   const template = majorityTemplate(urls.map((url) => ({ template: hrefTemplate(url) })))?.template;
   const blogOrigin = datedPostOrigin(urls.map((url) => ({ url })));
-  // Null when most chapters have a folder of their own, as blog posts do.
-  const shared = majorityTemplate(urls.map((url) => ({ template: folderOf(url) })));
-  const folder = !blogOrigin && shared && shared.count * 2 > urls.length ? shared.template : null;
 
-  // Chapters can be numbered like pages (`/novel/lantern/2`).
+  // Chapters can be numbered like pages (`/novel/lantern/2`, `?id=7&p=2`).
+  const shape = majorityTemplate(urls.map((url) => ({ template: shapeOf(url) })))?.template;
   const pageNumber = (url: URL): number | null =>
-    url.pathname !== list.pathname && hrefTemplate(url) === template
-      ? null
-      : listPageNumber(url, list);
+    shapeOf(url) === shape ? null : listPageNumber(url, list);
+
+  // Most sites keep a novel's chapters in a folder of its name or id
+  // (`/novel/lantern/`), others those of all novels in one (`/chapter/`).
+  const novel = listPath(list)
+    .split('/')
+    .filter((part) => !/^(?:chapters?|toc|list|index)$/i.test(part))
+    .pop();
+  const inNovel = (url: URL): boolean =>
+    !!novel && trimmedPath(url).split('/').slice(0, -1).includes(novel);
+  const named = urls.filter(inNovel).length * 2 > urls.length;
+  const ownLinks = (page: PageLink[]): PageLink[] =>
+    named ? page.filter(({ entry }) => inNovel(entry.url)) : page;
 
   const read = ({ html, finalUrl }: FetchedPage, number: number) => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -568,12 +589,13 @@ export async function followListPages(
 
   const pages = [links];
   const places = new Map(links.map(({ place }) => [place, 1]));
-  while (next && places.size < limit) {
+  const found = new Set(ownLinks(links).map(({ entry }) => entry.url.href));
+  while (next && found.size < limit) {
     const { url, number }: { url: string; number: number } = next;
     ({ next, links } = read(await readPage(url), number));
     const shown = new Set(links.map(({ place }) => place));
     const repeated = pages.some((page) => {
-      const own = folder ? page.filter(({ entry }) => folderOf(entry.url) === folder) : page;
+      const own = ownLinks(page);
       return own.filter(({ place }) => !shown.has(place)).length * 10 < own.length;
     });
     // The first page again: it has a second address, or the pages are those
@@ -584,28 +606,37 @@ export async function followListPages(
     }
     if (repeated || links.every(({ place }) => places.has(place))) {
       throw new ConversionError(
-        `Could not read page ${pages.length + 1} of the chapter list. Try again in a moment.`,
+        translate(_('Could not read page {{page}} of the chapter list. Try again in a moment.'), {
+          page: pages.length + 1,
+        }),
         'parse_failed',
       );
     }
     pages.push(links);
     for (const place of shown) places.set(place, (places.get(place) || 0) + 1);
+    for (const { entry } of ownLinks(links)) found.add(entry.url.href);
   }
   if (pages.length === 1) return chapters;
 
   // A link that stays in its place from page to page ("Start reading", a box
-  // of the latest chapters) isn't part of the list. A box that only the first
-  // page has comes before the list, so the last link to a chapter is the
-  // list's own.
+  // of the latest chapters) doesn't show where the list is. It only counts in
+  // the list itself, for a chapter that has no other link there. A box that only
+  // the first page has comes before the list, so the last link is the list's own.
   const merged = new Map<string, LinkEntry>();
   for (const page of pages) {
-    const own = page.filter(({ place }) => places.get(place) === 1).map(({ entry }) => entry);
-    // A page can end in a few chapters and many links to other novels.
-    const inFolder = own.filter(({ url }) => folderOf(url) === folder);
-    const container = findChapterContainer(inFolder.length ? inFolder : own, 1);
-    for (const entry of own) {
+    const own = ownLinks(page);
+    const moving = own.filter(({ place }) => places.get(place) === 1);
+    const container = findChapterContainer(
+      moving.map(({ entry }) => entry),
+      1,
+    );
+    for (const { entry, place } of own) {
+      const inList = container?.contains(entry.el);
       // A volume of a few chapters can sit beside the element with the rest.
-      if (!container?.contains(entry.el) && folderOf(entry.url) !== folder) continue;
+      if (!inList && !named) continue;
+      // With pages left unread (`next`), its other link may be on one of them.
+      const fixed = places.get(place) !== 1;
+      if (fixed && (!inList || next || merged.has(entry.url.href))) continue;
       merged.delete(entry.url.href);
       merged.set(entry.url.href, entry);
     }

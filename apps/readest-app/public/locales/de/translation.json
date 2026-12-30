@@ -1952,6 +1952,7 @@
   "Add Chapters ({{count}})_other": "Kapitel hinzufügen ({{count}})",
   "Downloading chapters…": "Kapitel werden heruntergeladen…",
   "This chapter could not be downloaded.": "Dieses Kapitel konnte nicht heruntergeladen werden.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Seite {{page}} der Kapitelliste konnte nicht gelesen werden. Versuchen Sie es gleich noch einmal.",
   "Auto-hide Cursor": "Mauszeiger automatisch ausblenden",
   "Ambient Mode": "Umgebungslicht-Modus",
   "Search in book contents": "In Buchinhalten suchen",

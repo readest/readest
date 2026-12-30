@@ -1956,6 +1956,7 @@
   "Add Chapters ({{count}})_other": "Bölüm Ekle ({{count}})",
   "Downloading chapters…": "Bölümler indiriliyor…",
   "This chapter could not be downloaded.": "Bu bölüm indirilemedi.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Bölüm listesinin {{page}}. sayfası okunamadı. Birazdan tekrar deneyin.",
   "Auto-hide Cursor": "İmleci otomatik gizle",
   "Ambient Mode": "Ortam Işığı Modu",
   "Search in book contents": "Kitap içeriklerinde ara",

@@ -1911,6 +1911,7 @@
   "Add Chapters ({{count}})_other": "챕터 추가 ({{count}})",
   "Downloading chapters…": "챕터 다운로드 중…",
   "This chapter could not be downloaded.": "이 챕터를 다운로드하지 못했습니다.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "챕터 목록의 {{page}}페이지를 읽지 못했습니다. 잠시 후 다시 시도하세요.",
   "Auto-hide Cursor": "커서 자동 숨기기",
   "Ambient Mode": "주변광 모드",
   "Search in book contents": "책 내용 검색",

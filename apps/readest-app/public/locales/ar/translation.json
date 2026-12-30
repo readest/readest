@@ -2116,6 +2116,7 @@
   "Add Chapters ({{count}})_other": "إضافة الفصول ({{count}})",
   "Downloading chapters…": "جارٍ تنزيل الفصول…",
   "This chapter could not be downloaded.": "تعذر تنزيل هذا الفصل.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "تعذّرت قراءة الصفحة {{page}} من قائمة الفصول. حاول مرة أخرى بعد قليل.",
   "Auto-hide Cursor": "إخفاء المؤشر تلقائيًا",
   "Ambient Mode": "وضع الإضاءة المحيطة",
   "Search in book contents": "البحث في محتوى الكتب",

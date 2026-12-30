@@ -1911,6 +1911,7 @@
   "Add Chapters ({{count}})_other": "Thêm chương ({{count}})",
   "Downloading chapters…": "Đang tải các chương…",
   "This chapter could not be downloaded.": "Không thể tải chương này.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Không thể đọc trang {{page}} của danh sách chương. Vui lòng thử lại sau giây lát.",
   "Auto-hide Cursor": "Tự động ẩn con trỏ",
   "Ambient Mode": "Chế độ ánh sáng môi trường",
   "Search in book contents": "Tìm trong nội dung sách",

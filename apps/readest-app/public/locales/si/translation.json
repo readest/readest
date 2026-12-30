@@ -1952,6 +1952,7 @@
   "Add Chapters ({{count}})_other": "පරිච්ඡේද එක් කරන්න ({{count}})",
   "Downloading chapters…": "පරිච්ඡේද බාගනිමින්…",
   "This chapter could not be downloaded.": "මෙම පරිච්ඡේදය බාගත නොහැකි විය.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "පරිච්ඡේද ලැයිස්තුවේ {{page}} වන පිටුව කියවීමට නොහැකි විය. මොහොතකින් නැවත උත්සාහ කරන්න.",
   "Auto-hide Cursor": "කර්සරය ස්වයංක්‍රීයව සඟවන්න",
   "Ambient Mode": "පරිසර ආලෝක ආකාරය",
   "Search in book contents": "පොත් අන්තර්ගතයේ සොයන්න",

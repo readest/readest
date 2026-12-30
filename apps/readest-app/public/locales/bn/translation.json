@@ -1952,6 +1952,7 @@
   "Add Chapters ({{count}})_other": "অধ্যায় যোগ করুন ({{count}})",
   "Downloading chapters…": "অধ্যায় ডাউনলোড হচ্ছে…",
   "This chapter could not be downloaded.": "এই অধ্যায়টি ডাউনলোড করা যায়নি।",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "অধ্যায় তালিকার {{page}} নম্বর পৃষ্ঠা পড়া যায়নি। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
   "Auto-hide Cursor": "কার্সার স্বয়ংক্রিয়ভাবে লুকান",
   "Ambient Mode": "অ্যাম্বিয়েন্ট মোড",
   "Search in book contents": "বইয়ের বিষয়বস্তুতে খুঁজুন",

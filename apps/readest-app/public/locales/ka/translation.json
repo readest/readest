@@ -2034,6 +2034,7 @@
   "Google Books": "Google Books",
   "Open Library": "Open Library",
   "This chapter could not be downloaded.": "ეს თავი ვერ ჩამოიტვირთა.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "თავების სიის მე-{{page}} გვერდის წაკითხვა ვერ მოხერხდა. სცადეთ ხელახლა ცოტა ხანში.",
   "This article has no full content; open it in a browser.": "ამ სტატიას სრული შიგთავსი არ აქვს; გახსენით იგი ბრაუზერში.",
   "Import produced no book": "იმპორტმა წიგნი ვერ შექმნა",
   "Saving to your Readest library…": "მიმდინარეობს შენახვა თქვენს Readest ბიბლიოთეკაში…",

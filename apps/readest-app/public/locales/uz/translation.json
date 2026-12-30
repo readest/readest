@@ -1952,6 +1952,7 @@
   "Add Chapters ({{count}})_other": "Bob qo‘shish ({{count}})",
   "Downloading chapters…": "Boblar yuklab olinmoqda…",
   "This chapter could not be downloaded.": "Bu bob yuklab olinmadi.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Boblar roʻyxatining {{page}}-sahifasini oʻqib boʻlmadi. Birozdan soʻng qayta urinib koʻring.",
   "Auto-hide Cursor": "Kursorni avtomatik yashirish",
   "Ambient Mode": "Atrof yorugʻlik rejimi",
   "Search in book contents": "Kitob mazmunidan qidirish",

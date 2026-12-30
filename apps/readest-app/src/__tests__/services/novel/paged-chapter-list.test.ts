@@ -184,6 +184,29 @@ describe('a chapter list split over several pages (#10076)', () => {
     expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(100));
   });
 
+  it('reads a list opened at a later page from there on, if its address says so', async () => {
+    const pages = site({ total: 200, page: (n) => (n === 1 ? LIST : `${LIST}?page=${n}`) });
+    const toc = await fetchNovelToc(`${LIST}?page=3`, { fetchPage: serve(pages) });
+    expect(numbersOf(toc)).toEqual(upTo(200).slice(80));
+    // `/3` is as likely another novel's id, so that page is read alone.
+    const fetchPage = serve(site({ total: 200 }));
+    expect(numbersOf(await fetchNovelToc(`${LIST}/3`, { fetchPage }))).toEqual(upTo(120).slice(80));
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a chapter that every page shows at the top', async () => {
+    const pages = site({ total: 100, box: 'before' });
+    for (const [url, html] of Object.entries(pages)) {
+      pages[url] = html.replace(
+        '<ul id="list">',
+        '$&<li><a href="/novel/lantern/chapter-0">Prologue</a></li>',
+      );
+    }
+    const toc = await fetchNovelToc(LIST, { fetchPage: serve(pages) });
+    expect(toc.chapters[0]!.title).toBe('Prologue');
+    expect(numbersOf({ chapters: toc.chapters.slice(1) })).toEqual(upTo(100));
+  });
+
   it('keeps a volume that starts near the end of a page', async () => {
     const pages = site({ total: 80 });
     pages[LIST] = pages[LIST]!.replace(
@@ -193,17 +216,70 @@ describe('a chapter list split over several pages (#10076)', () => {
     expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(80));
   });
 
-  it('leaves out the chapters of other novels that a page recommends', async () => {
-    const pages = site({ total: 84 });
+  it.each([
+    LIST,
+    `${LIST}/chapters`,
+  ])('leaves out the chapters of other novels that a page recommends (%s)', async (list) => {
+    const pages = site({ total: 84, page: (n) => (n === 1 ? list : `${list}?page=${n}`) });
     for (const [i, url] of Object.keys(pages).entries()) {
       const recommended = upTo(6).map(
         (n) => `<p><a href="/novel/harbor-${i}/chapter-${n}">Chapter ${n}: Harbor</a></p>`,
       );
       pages[url] = pages[url]!.replace('<div class="pages">', `${recommended.join('')}$&`);
     }
-    const toc = await fetchNovelToc(LIST, { fetchPage: serve(pages) });
+    const toc = await fetchNovelToc(list, { fetchPage: serve(pages) });
     expect(toc.chapters.filter(({ url }) => url.includes('harbor'))).toEqual([]);
     expect(numbersOf(toc)).toEqual(upTo(84));
+  });
+
+  it('leaves them out of a page with two volumes too', async () => {
+    const pages = site({ total: 80 });
+    for (const [i, url] of Object.keys(pages).entries()) {
+      const links = (novel: string) =>
+        upTo(6).map(
+          (n) => `<p><a href="/novel/${novel}/chapter-${n}">Chapter ${n}: Harbor</a></p>`,
+        );
+      pages[url] = pages[url]!.replace(
+        `<li><a href="/novel/lantern/chapter-${i * 40 + 21}">`,
+        `</ul><h3>Volume 2</h3><ul>$&`,
+      ).replace(
+        '<div class="pages">',
+        `${links('harbor').join('')}${links(`tide-${i}`).join('')}$&`,
+      );
+    }
+    expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(80));
+  });
+
+  it('finds the list when only a link beside it names the novel', async () => {
+    const pages = site({ total: 120, chapter: (n) => `/chapter/${9000 + n}.html` });
+    for (const [i, url] of Object.keys(pages).entries()) {
+      pages[url] = pages[url]!.replace(
+        '<div class="pages">',
+        `<p><a href="/novel/lantern/notes/${i}">Chapter ${i + 1} notes</a></p>$&`,
+      );
+    }
+    expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(120));
+  });
+
+  it('leaves out the chapters of other novels that share a folder with this one', async () => {
+    const pages = site({ total: 120, chapter: (n) => `/chapter/${9000 + n}.html` });
+    for (const [i, url] of Object.keys(pages).entries()) {
+      const recommended = upTo(6).map(
+        (n) => `<p><a href="/chapter/${100 * i + n}.html">Chapter ${n}: Harbor</a></p>`,
+      );
+      pages[url] = pages[url]!.replace('<div class="pages">', `${recommended.join('')}$&`);
+    }
+    expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(120));
+  });
+
+  it('tells chapters from pages when both are in the query', async () => {
+    const list = `${BASE}/list.php?id=7`;
+    const pages = site({
+      total: 100,
+      page: (n) => (n === 1 ? list : `${list}&page=${n}`),
+      chapter: (n) => `/list.php?id=7&p=${n}`,
+    });
+    expect(numbersOf(await fetchNovelToc(list, { fetchPage: serve(pages) }))).toEqual(upTo(100));
   });
 
   it('starts with the chapters of the first page, so a novel saved from it can be updated', async () => {
@@ -246,6 +322,11 @@ describe('a chapter list split over several pages (#10076)', () => {
     ['no page links', LIST, {}],
     // Chapters whose address is the list's and a number.
     ['chapters numbered like pages', LIST, { chapter: (n) => `/novel/lantern/${n}` }],
+    [
+      'chapters numbered like pages in the query',
+      `${BASE}/list.php?id=7`,
+      { chapter: (n) => `/list.php?id=7&p=${n}` },
+    ],
     [
       'links to other novels, their pages and this novel’s other pages',
       LIST,
@@ -311,10 +392,10 @@ describe('a chapter list split over several pages (#10076)', () => {
   ])('fails instead of returning a short list when page 3 %s', async (_name, page3) => {
     const pages = site({ total: 200, box: 'before' });
     pages[`${LIST}/3`] = page3(pages);
-    await expect(fetchNovelToc(LIST, { fetchPage: serve(pages) })).rejects.toMatchObject({
-      code: 'parse_failed',
-      message: expect.stringContaining('page 3'),
-    });
+    const translate = (_key: string, options?: object) => JSON.stringify(options);
+    await expect(fetchNovelToc(LIST, { fetchPage: serve(pages), translate })).rejects.toMatchObject(
+      { code: 'parse_failed', message: '{"page":3}' },
+    );
   });
 
   it('fails instead of returning a short list when a later page cannot be fetched', async () => {
@@ -354,9 +435,38 @@ describe('a chapter list split over several pages (#10076)', () => {
   });
 
   it('stops at the chapter limit', async () => {
-    const fetchPage = serve(site({ total: MAX_NOVEL_CHAPTERS + 600, perPage: 500 }));
+    const fetchPage = serve(site({ total: MAX_NOVEL_CHAPTERS + 600, perPage: 500, box: 'before' }));
     const toc = await fetchNovelToc(LIST, { fetchPage });
-    expect(toc.chapters).toHaveLength(MAX_NOVEL_CHAPTERS);
+    expect(numbersOf(toc)).toEqual(upTo(MAX_NOVEL_CHAPTERS));
     expect(fetchPage).toHaveBeenCalledTimes(MAX_NOVEL_CHAPTERS / 500);
+  });
+
+  it('counts each chapter once for the limit', async () => {
+    const pages: Record<string, string> = {};
+    // 40 to a page, the first 10 of them from the page before.
+    for (let n = 1; n <= 75; n++) {
+      pages[n === 1 ? LIST : `${LIST}/${n}`] =
+        `<html><head><title>Lantern</title><meta property="og:title" content="Lantern"/>
+<meta property="og:novel:author" content="A. Writer"/></head><body><ul>${upTo(40)
+          .map((k) => k + (n - 1) * 30)
+          .map((k) => `<li><a href="/novel/lantern/chapter-${k}">Chapter ${k}: Part ${k}</a></li>`)
+          .join('')}</ul><a href="${LIST}/${n + 1}">Next</a></body></html>`;
+    }
+    const toc = await fetchNovelToc(LIST, { fetchPage: serve(pages) });
+    expect(numbersOf(toc)).toEqual(upTo(MAX_NOVEL_CHAPTERS));
+  });
+
+  it('shows which page could not be read in the reader’s language', async () => {
+    const pages = site({ total: 100 });
+    pages[`${LIST}/2`] = '<html><body></body></html>';
+    const translate = vi.fn(
+      (_key: string, options?: Record<string, number | string>) => `Seite ${options?.['page']}`,
+    );
+    await expect(fetchNovelToc(LIST, { fetchPage: serve(pages), translate })).rejects.toThrow(
+      'Seite 2',
+    );
+    expect(translate.mock.calls[0]![0]).toBe(
+      'Could not read page {{page}} of the chapter list. Try again in a moment.',
+    );
   });
 });
