@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import AudiobookPairingDialog from '@/app/reader/components/audiobook/AudiobookPairingDialog';
 import type { BookDoc } from '@/libs/document';
 import type { AudiobookChapter, PairedAudiobook } from '@/types/book';
+import { eventDispatcher } from '@/utils/event';
 
 const h = vi.hoisted(() => {
   const chapters: AudiobookChapter[] = Array.from({ length: 300 }, (_, index) => ({
@@ -152,6 +153,36 @@ describe('AudiobookPairingDialog', () => {
 
     fireEvent.click(container.querySelector('button[aria-label="Audio for Chapter 1"]')!);
     expect(container.querySelectorAll('[role="option"]')).toHaveLength(301);
+  });
+
+  // The dialog around it closes on both keys, and drops the edited rows.
+  it.each([
+    ['Escape', () => void fireEvent.keyDown(document.activeElement!, { key: 'Escape' })],
+    [
+      'Back',
+      () => act(() => void eventDispatcher.dispatchSync('native-key-down', { keyName: 'Back' })),
+    ],
+  ])('keeps %s for an open audio chapter picker', (_key, press) => {
+    const smallDoc = { toc: bookDoc.toc!.slice(0, 3) } as BookDoc;
+    render(
+      <AudiobookPairingDialog bookKey='book-hash-view' bookDoc={smallDoc} onClose={vi.fn()} />,
+    );
+    const dialogKey = vi.fn();
+    screen.getByRole('dialog').addEventListener('keydown', dialogKey);
+    eventDispatcher.onSync('native-key-down', dialogKey);
+    onTestFinished(() => eventDispatcher.offSync('native-key-down', dialogKey));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mapping' }));
+    const row = screen.getByRole('button', { name: 'Audio for Chapter 1' });
+    fireEvent.click(row);
+    expect(screen.queryByRole('listbox')).not.toBeNull();
+
+    press();
+    expect(dialogKey, 'the dialog gets no key').not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(document.activeElement).toBe(row);
+
+    press();
+    expect(dialogKey).toHaveBeenCalledTimes(1);
   });
 
   it('adds new audio files to a local pairing and keeps its existing rows', async () => {

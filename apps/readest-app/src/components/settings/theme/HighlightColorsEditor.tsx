@@ -7,6 +7,7 @@ import {
   HighlightColor,
   UserHighlightColor,
 } from '@/types/book';
+import { useCloseOnEscape } from '@/hooks/useCloseOnEscape';
 import { useTranslation } from '@/hooks/useTranslation';
 import { BoxedList, SettingLabel } from '../primitives';
 import NumberInput from '../NumberInput';
@@ -74,7 +75,6 @@ const LabelPopover: React.FC<{
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') onClose();
         }}
         placeholder={_('Name')}
         maxLength={20}
@@ -95,12 +95,18 @@ const EditableLabel: React.FC<{
   onCommit: (next: string) => void;
 }> = ({ value, placeholder, onCommit }) => {
   const [editing, setEditing] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useCloseOnEscape(editing, () => {
+    setEditing(false);
+    buttonRef.current?.focus();
+  });
   return (
     <div className='relative flex w-full justify-center'>
       {editing && (
         <LabelPopover label={value} onCommit={onCommit} onClose={() => setEditing(false)} />
       )}
       <button
+        ref={buttonRef}
         type='button'
         onClick={() => setEditing(true)}
         className={clsx(
