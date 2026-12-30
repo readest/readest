@@ -236,6 +236,7 @@ export const webDownload = async (
   downloadUrl: string,
   onProgress?: ProgressHandler,
   headers?: Record<string, string>,
+  signal?: AbortSignal,
 ) => {
   const sink = (await createTempFileSink()) ?? createMemorySink();
   try {
@@ -254,6 +255,7 @@ export const webDownload = async (
             ? { ...headers, Range: `bytes=${receivedSize}-`, 'If-Range': validator! }
             : headers,
           cache: 'no-store',
+          signal,
         });
         if (!response.ok) {
           if (response.status === 401 || response.status === 403) {
