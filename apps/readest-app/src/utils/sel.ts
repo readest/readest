@@ -7,6 +7,7 @@ import {
 } from '@/utils/pdfText';
 import { findZhWord, isJiebaReady } from '@/utils/jieba';
 import { isCJKStr } from '@/utils/lang';
+import { getOSPlatform } from '@/utils/misc';
 
 export interface Frame {
   top: number;
@@ -528,11 +529,17 @@ export const isBackwardSelection = (sel: Selection): boolean => {
   return !collapsed && sel.anchorNode === endContainer && sel.anchorOffset === endOffset;
 };
 
-/** Select a range again. `addRange` alone puts the moving end at the range's end. */
+/**
+ * Select a range again. `addRange` alone puts the moving end at the range's end, except
+ * on macOS and iOS: there Shift+Left moves the start and Shift+Right the end, until a
+ * direction is set.
+ */
 export const reselectRange = (sel: Selection, range: Range, backward: boolean) => {
   const { startContainer, startOffset, endContainer, endOffset } = range;
+  const directed = !['macos', 'ios'].includes(getOSPlatform());
   sel.removeAllRanges();
-  if (backward) sel.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset);
+  if (backward && directed)
+    sel.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset);
   else sel.addRange(range);
 };
 

@@ -207,13 +207,21 @@ describe('a selection dragged backwards', () => {
   type Act = (selector: Selector, page: Page, published: () => TextSelection) => Promise<unknown>;
   const release: Act = (selector, page) => selector.handlePointerUp(page.doc, page.index, mouse);
 
-  test.each<[string, string, Act]>([
-    ['the mouse is released', 'macos', release],
-    ['the mouse is released on Android', 'android', release],
-    ['a lookup popup opens', 'ios', (selector) => selector.suppressNativeSelectionHandles()],
+  const openLookup: Act = (selector) => selector.suppressNativeSelectionHandles();
+  const BACKWARDS = [10, 2];
+  // Shift+Left and Shift+Right each pick their own end there.
+  const AS_ADDED = [2, 10];
+
+  test.each<[string, string, number[], Act]>([
+    ['the mouse is released', 'windows', BACKWARDS, release],
+    ['the mouse is released', 'android', BACKWARDS, release],
+    ['the mouse is released', 'macos', AS_ADDED, release],
+    ['a lookup popup opens', 'android', BACKWARDS, openLookup],
+    ['a lookup popup opens', 'ios', AS_ADDED, openLookup],
     [
       'the instant dictionary closes',
-      'macos',
+      'linux',
+      BACKWARDS,
       async (selector, page, published) => {
         await release(selector, page, published);
         await flush();
@@ -222,9 +230,10 @@ describe('a selection dragged backwards', () => {
         selector.restoreSelectionRange(range, backward);
       },
     ],
-  ])('stays backwards when %s', async (_, osPlatform, act) => {
+  ])('when %s on %s, its anchor and focus are %j', async (_, osPlatform, ends, act) => {
     h.osPlatform = osPlatform;
-    h.appService = { isAndroidApp: osPlatform === 'android', isMobile: osPlatform !== 'macos' };
+    const isAndroidApp = osPlatform === 'android';
+    h.appService = { isAndroidApp, isMobile: isAndroidApp || osPlatform === 'ios' };
     const page = makeSelectedPage('a selected phrase');
     page.win.Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
     page.win.Range.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 100, 20);
@@ -239,7 +248,7 @@ describe('a selection dragged backwards', () => {
 
     await act(result.current, page, () => setSelection.mock.calls.at(-1)![0]);
     await flush();
-    expect([sel.toString(), sel.anchorOffset, sel.focusOffset]).toEqual(['selected', 10, 2]);
+    expect([sel.toString(), sel.anchorOffset, sel.focusOffset]).toEqual(['selected', ...ends]);
   });
 });
 
