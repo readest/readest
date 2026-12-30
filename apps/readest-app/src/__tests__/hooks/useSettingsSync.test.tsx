@@ -7,15 +7,18 @@ import type { SettingsSyncPayload } from '@/utils/settingsSync';
 let onBroadcast: ((event: { payload: SettingsSyncPayload }) => void) | undefined;
 vi.mock('@tauri-apps/api/event', () => ({
   emit: vi.fn().mockResolvedValue(undefined),
-  listen: vi.fn(async (_event: string, handler: typeof onBroadcast) => {
-    onBroadcast = handler;
+  listen: vi.fn(async (event: string, handler: typeof onBroadcast) => {
+    if (event === 'global-settings-window-sync') onBroadcast = handler;
     return () => {};
   }),
 }));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: vi.fn(() => ({ label: 'reader-1' })),
 }));
-vi.mock('@/services/environment', () => ({ isTauriAppPlatform: vi.fn(() => true) }));
+vi.mock('@/services/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/environment')>()),
+  isTauriAppPlatform: vi.fn(() => true),
+}));
 
 const loadSettings = vi.fn<() => Promise<SystemSettings>>();
 const saveSettings = vi.fn<(settings: SystemSettings) => Promise<void>>();
@@ -36,6 +39,8 @@ import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useCustomTTSStore } from '@/store/customTTSStore';
+import { useBookDataStore, type BookData } from '@/store/bookDataStore';
+import { useReaderStore, type ViewState } from '@/store/readerStore';
 import { createFileSyncProvider } from '@/services/sync/file/providerRegistry';
 
 const { loadCustomDictionaries, settings: defaultDictionarySettings } =
@@ -109,6 +114,41 @@ describe('useSettingsSync (#8532)', () => {
     useABSServerStore.setState({ loadABSServers: reloads.abs });
     useCustomTranslatorStore.setState({ loadCustomTranslators: reloads.translators });
     useCustomTTSStore.setState({ loadCustomTTSServices: reloads.tts });
+  });
+
+  // The book kept the old default as its own, and the new one never reached it (#8546).
+  test("an open book doesn't keep a default changed in another window as its own", async () => {
+    const viewSettings = { defaultFontSize: 16, lineHeight: 2 };
+    useReaderStore.setState({
+      viewStates: {
+        'book-1': {
+          key: 'book-1',
+          isPrimary: true,
+          viewSettings,
+          defaults: { ...readerWindow.globalViewSettings },
+        } as ViewState,
+      },
+    });
+    useBookDataStore.setState({
+      booksData: {
+        book: { id: 'book', book: { hash: 'book' }, config: { viewSettings } } as BookData,
+      },
+    });
+    loadSettings.mockResolvedValue({
+      ...onDisk,
+      globalViewSettings: { defaultFontSize: 23 },
+    } as SystemSettings);
+
+    renderHook(() => useSettingsSync());
+    await receive();
+
+    const adopted = () => useSettingsStore.getState().settings.globalViewSettings;
+    await waitFor(() => expect(adopted().defaultFontSize).toBe(23));
+    const { getViewSettings, setViewSettings } = useReaderStore.getState();
+    expect(getViewSettings('book-1')?.defaultFontSize).toBe(16);
+    setViewSettings('book-1', getViewSettings('book-1')!);
+    const { config } = useBookDataStore.getState().booksData['book']!;
+    expect(config?.viewSettings).toEqual({ lineHeight: 2 });
   });
 
   test("adopts another window's top-level settings from settings.json", async () => {

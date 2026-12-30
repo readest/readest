@@ -12,6 +12,7 @@ import { render, cleanup, screen, fireEvent } from '@testing-library/react';
  */
 
 let currentIsFixedLayout = false;
+let savedPullDown: boolean | undefined;
 
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig: {}, appService: { isMobileApp: false } }),
@@ -34,7 +35,11 @@ vi.mock('@/store/readerStore', () => ({
   useReaderStore: () => ({
     getView: () => stubView,
     getViews: () => [],
-    getViewSettings: () => ({ scrolled: false, noContinuousScroll: false }),
+    getViewSettings: () => ({
+      scrolled: false,
+      noContinuousScroll: false,
+      disablePullDownToBookmark: savedPullDown,
+    }),
     recreateViewer: vi.fn(),
   }),
 }));
@@ -105,6 +110,7 @@ const scrolledModeSwitch = () =>
 afterEach(() => {
   cleanup();
   currentIsFixedLayout = false;
+  savedPullDown = undefined;
   applyPageTurnAttributes.mockClear();
 });
 
@@ -122,6 +128,7 @@ describe('Settings > Behavior > Scroll', () => {
       false,
       false,
     );
+    savedPullDown = true;
     fireEvent.click(toggle);
     expect(saveViewSettings).toHaveBeenLastCalledWith(
       {},

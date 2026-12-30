@@ -411,31 +411,37 @@ const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset
   }, [backgroundSize]);
 
   useEffect(() => {
+    if (readingRulerEnabled === viewSettings.readingRulerEnabled) return;
     saveViewSettings(envConfig, bookKey, 'readingRulerEnabled', readingRulerEnabled, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readingRulerEnabled]);
 
   useEffect(() => {
+    if (readingRulerLines === viewSettings.readingRulerLines) return;
     saveViewSettings(envConfig, bookKey, 'readingRulerLines', readingRulerLines, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readingRulerLines]);
 
   useEffect(() => {
+    if (readingRulerOpacity === viewSettings.readingRulerOpacity) return;
     saveViewSettings(envConfig, bookKey, 'readingRulerOpacity', readingRulerOpacity, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readingRulerOpacity]);
 
   useEffect(() => {
+    if (readingRulerColor === viewSettings.readingRulerColor) return;
     saveViewSettings(envConfig, bookKey, 'readingRulerColor', readingRulerColor, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readingRulerColor]);
 
   useEffect(() => {
+    if (readingRulerStyle === (viewSettings.readingRulerStyle ?? 'band')) return;
     saveViewSettings(envConfig, bookKey, 'readingRulerStyle', readingRulerStyle, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readingRulerStyle]);
 
   useEffect(() => {
+    if (readingRulerLineColor === (viewSettings.readingRulerLineColor ?? '#808080')) return;
     saveViewSettings(
       envConfig,
       bookKey,
@@ -448,6 +454,7 @@ const ThemePanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset
   }, [readingRulerLineColor]);
 
   useEffect(() => {
+    if (readingRulerLineThickness === (viewSettings.readingRulerLineThickness ?? 2)) return;
     saveViewSettings(
       envConfig,
       bookKey,

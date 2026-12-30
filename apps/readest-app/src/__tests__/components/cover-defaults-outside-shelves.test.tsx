@@ -6,7 +6,8 @@ const mocks = vi.hoisted(() => ({
   toDataUrl: vi.fn(async (url: string) => `data:image/png;base64,${url}`),
 }));
 
-vi.mock('@/services/environment', () => ({
+vi.mock('@/services/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/environment')>()),
   getInitializedAppService: () => undefined,
   isTauriAppPlatform: () => false,
 }));

@@ -35,7 +35,8 @@ import {
 } from '@/utils/book';
 import { BOOK_SETTINGS, pickBookSettings } from '@/utils/bookSettings';
 import { getBaseFilename } from '@/utils/path';
-import { SUPPORTED_LANGNAMES } from '@/services/constants';
+import { isSameViewSettingValue } from '@/utils/serializer';
+import { DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS, SUPPORTED_LANGNAMES } from '@/services/constants';
 import { useSettingsStore } from './settingsStore';
 import { BookData, useBookDataStore } from './bookDataStore';
 import { useLibraryStore } from './libraryStore';
@@ -75,6 +76,9 @@ export interface ViewState {
     view settings for primary view are saved to book config which is persisted to config file
     omitting settings that are not changed from global settings */
   viewSettings: ViewSettings | null;
+  /* The settings for all books as this view took them over: when it opened, or when they were last
+     changed in this window. */
+  defaults?: Partial<ViewSettings>;
 }
 
 // The fit and direction the book's series was last read in, for a volume that
@@ -142,6 +146,9 @@ interface ReaderStore {
   getViews: () => FoliateView[];
   getViewsById: (id: string) => FoliateView[];
   setViewSettings: (key: string, viewSettings: ViewSettings) => void;
+  /** After the settings for all books changed in another window or on another device: an open book
+   * keeps what it shows until it is opened again, but not as its own. */
+  leaveOldDefaults: () => void;
   setTTSLocation: (key: string, ttsLocation: string) => void;
   getViewSettings: (key: string) => ViewSettings | null;
 
@@ -162,15 +169,44 @@ interface ReaderStore {
   recreateViewer: (envConfig: EnvConfigType, key: string) => void;
 }
 
-/** Writes a view's settings to its book's config: a primary view's all, another's only what is
- * about the book. False when the book isn't loaded. */
+/** What a view gives its book's config: a primary view all its settings, another only what is about
+ * the book. A default that has changed elsewhere since is left out: the view still shows the old
+ * one, which would be saved as the book's own and keep the new one from it. */
+function getBookViewSettings(
+  { isPrimary, defaults }: ViewState,
+  viewSettings: ViewSettings,
+  { book, config }: BookData,
+  changedHere: boolean,
+): Partial<ViewSettings> {
+  const saved = config?.viewSettings;
+  const shown: Partial<ViewSettings> = { ...viewSettings };
+  const { globalViewSettings: current } = useSettingsStore.getState().settings;
+  for (const name of defaults ? (Object.keys(current) as (keyof ViewSettings)[]) : []) {
+    if (isSameViewSettingValue(current[name], defaults![name])) continue;
+    // Fixed-layout books have a default of their own here.
+    if (book && FIXED_LAYOUT_FORMATS.has(book.format) && name in DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS)
+      continue;
+    if (isSameViewSettingValue(shown[name], defaults![name])) delete shown[name];
+    else if (changedHere) {
+      // Set in this window: for all books, or as the book's own.
+      const forAllBooks = isSameViewSettingValue(shown[name], current[name]);
+      Object.assign(defaults!, { [name]: forAllBooks ? current[name] : undefined });
+    }
+  }
+  // The sidebar tab is written to the book config only, so keep
+  // it rather than the live copy's stale value (#6836).
+  if (isPrimary) return { ...shown, sideBarTab: saved?.sideBarTab ?? viewSettings.sideBarTab };
+  return { ...saved, ...pickBookSettings(shown) };
+}
+
+/** Writes a view's settings to its book's config. False when the book isn't loaded. */
 function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: ViewSettings) {
   const id = key.split('-')[0]!;
   const bookData = useBookDataStore.getState().booksData[id];
   if (!bookData) return false;
   const saved = bookData.config?.viewSettings;
-  const { isPrimary } = viewState;
-  if (isPrimary || BOOK_SETTINGS.some((name) => saved?.[name] !== viewSettings[name])) {
+  const next = getBookViewSettings(viewState, viewSettings, bookData, true);
+  if (viewState.isPrimary || BOOK_SETTINGS.some((name) => saved?.[name] !== next[name])) {
     useBookDataStore.setState((state) => ({
       booksData: {
         ...state.booksData,
@@ -179,11 +215,7 @@ function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: V
           config: {
             ...bookData.config,
             updatedAt: Date.now(),
-            // The sidebar tab is written to the book config only, so keep
-            // it rather than the live copy's stale value (#6836).
-            viewSettings: isPrimary
-              ? { ...viewSettings, sideBarTab: saved?.sideBarTab ?? viewSettings.sideBarTab }
-              : { ...saved, ...pickBookSettings(viewSettings) },
+            viewSettings: next,
           },
         },
       },
@@ -576,6 +608,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             gridInsets: null,
             previewMode: false,
             viewSettings: { ...globalViewSettings, ...configViewSettings, ...ownLook, ...shared },
+            defaults: { ...globalViewSettings },
           },
         },
       }));
@@ -628,6 +661,18 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       viewStates[other] = { ...viewStates[other]!, viewSettings: settings };
     }
     set({ viewStates });
+  },
+  leaveOldDefaults: () => {
+    const booksData = { ...useBookDataStore.getState().booksData };
+    for (const [key, viewState] of Object.entries(get().viewStates)) {
+      const id = key.split('-')[0]!;
+      const bookData = booksData[id];
+      const { viewSettings: shown } = viewState;
+      if (!shown || !bookData?.config) continue;
+      const viewSettings = getBookViewSettings(viewState, shown, bookData, false);
+      booksData[id] = { ...bookData, config: { ...bookData.config, viewSettings } };
+    }
+    useBookDataStore.setState({ booksData });
   },
   // Read Aloud's position moves on with every sentence, and nothing on screen
   // shows it. It goes into the view settings the reader holds and the book's
