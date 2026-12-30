@@ -12,9 +12,10 @@
  * Needs real layout and real Tailwind, so it runs as a browser test.
  */
 
-import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
-import { render, cleanup, fireEvent, screen } from '@testing-library/react';
+import { describe, it, expect, afterEach, beforeAll, onTestFinished, vi } from 'vitest';
+import { act, render, cleanup, fireEvent, screen } from '@testing-library/react';
 import { page, userEvent } from 'vitest/browser';
+import type { FoliateView } from '@/types/view';
 
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string) => s,
@@ -29,7 +30,12 @@ vi.mock('@/store/deviceStore', () => ({
   }),
 }));
 
+vi.mock('@/utils/open', () => ({ openReadingLink: vi.fn() }));
+
 const { default: Alert } = await import('@/components/Alert');
+const { default: ExternalLinkConfirm } = await import(
+  '@/app/reader/components/ExternalLinkConfirm'
+);
 const { default: DeleteConfirmAlert } = await import('@/components/DeleteConfirmAlert');
 await import('@/styles/globals.css');
 
@@ -155,6 +161,38 @@ describe('Alert width stability', () => {
 
 // #8150: daisyUI draws an unselected radio's ring at 20% ink, which nearly
 // vanishes on a grayscale e-ink panel. The scope choice must stay readable there.
+// A URL has no spaces to wrap at: it ran out of the dialog and off the screen.
+describe('the URL of an external link', () => {
+  const ask = async (href: string) => {
+    await page.viewport(393, 700);
+    onTestFinished(() => page.viewport(1024, 768));
+    const view = new EventTarget() as unknown as FoliateView;
+    render(<ExternalLinkConfirm view={view} />);
+    act(() => {
+      view.dispatchEvent(new CustomEvent('external-link', { detail: { href }, cancelable: true }));
+    });
+    return screen.getByText(href);
+  };
+
+  it('wraps inside the dialog', async () => {
+    const href = `https://books.example/${'a1b2c3d4'.repeat(20)}`;
+    const url = await ask(href);
+    expect(url.scrollWidth).toBeLessThanOrEqual(url.clientWidth);
+    expect(url.scrollHeight).toBeLessThanOrEqual(url.clientHeight);
+    expect(url.clientHeight).toBeGreaterThan(40);
+  });
+
+  it('scrolls when it is longer than the screen, with the buttons in reach', async () => {
+    const url = await ask(`https://books.example/?token=${'a1b2c3d4'.repeat(400)}`);
+    expect(url.scrollWidth).toBeLessThanOrEqual(url.clientWidth);
+    const dialog = screen.getByRole('alert').getBoundingClientRect();
+    expect(dialog.top).toBeGreaterThanOrEqual(0);
+    expect(dialog.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(url.scrollHeight).toBeGreaterThan(url.clientHeight);
+    expect(getComputedStyle(url).overflowY).toBe('auto');
+  });
+});
+
 describe('Delete scope radios on e-ink', () => {
   afterEach(() => {
     document.documentElement.removeAttribute('data-eink');
