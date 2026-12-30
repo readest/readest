@@ -145,6 +145,27 @@ describe('a native page turn while the page changes size (browser)', () => {
     expect(off(el)).toBeLessThan(0.01);
   });
 
+  // Which pages of a spread pair up depends on the page the reader is on
+  it.each([
+    ['back into the chapter before', 'prev', 0],
+    ['on into the next chapter', 'next', -1],
+  ] as const)('ends where a size change after the turn does: %s', async (_, turn, start) => {
+    const wordsAt = async (when: 'during' | 'after') => {
+      const { el, controller } = await openAt({ from: 1000, to: 1100, columns: 2, start });
+      if (when === 'after') settle();
+      const turned = controller.turn(turn === 'next', false, 'slide');
+      await animating;
+      if (when === 'after') await turned;
+      el.style.width = '1100px';
+      await sleep(100);
+      settle();
+      await turned;
+      await sleep(400);
+      return shown(el);
+    };
+    expect(await wordsAt('during')).toEqual(await wordsAt('after'));
+  });
+
   // As when hiding the toolbar changes the margins, or the first font size of a new book
   it.each([
     ['the margins change', 'margin-top', '90px'],
