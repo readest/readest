@@ -812,6 +812,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     suppressNativeSelectionHandles,
     restoreSelectionRange,
     restoreNativeSelectionHandles,
+    followLookupThroughPin,
     noteAutoTurnPoint,
     cancelAutoTurn,
     onAutoTurn,
@@ -2473,8 +2474,14 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     else useDictionaryDockStore.getState().setLookup(lookup);
     // The Notebook shows the book the sidebar is on.
     useSidebarStore.getState().setSideBarBookKey(bookKey);
-    const { setNotebookActiveTab, setNotebookPin, setNotebookVisible } =
-      useNotebookStore.getState();
+    const {
+      isNotebookVisible,
+      isNotebookPinned,
+      setNotebookActiveTab,
+      setNotebookPin,
+      setNotebookVisible,
+    } = useNotebookStore.getState();
+    if (selection && !(isNotebookVisible && isNotebookPinned)) followLookupThroughPin(selection);
     setNotebookActiveTab(tab);
     setNotebookPin(true);
     setNotebookVisible(true);
