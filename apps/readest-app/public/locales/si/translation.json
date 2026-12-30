@@ -3461,11 +3461,13 @@
   "Notebook page, in Markdown": "සටහන් පොතේ පිටුව, Markdown ලෙස",
   "Drawing as an image URL (empty if none)": "රූප URL එකක් ලෙස ඇඳීම (නැත්නම් හිස්)",
   "Group with": "සමූහගත කළ යුතු වචනය",
+  "Group with {{word}}": "{{word}} සමඟ සමූහගත කරන්න",
   "Group with…": "සමූහගත කළ යුතු වචනය…",
   "Choose a new parent": "නව ප්‍රධාන වචනයක් තෝරන්න",
   "Group words": "වචන සමූහගත කරන්න",
   "Make parent": "ප්‍රධාන වචනය කරන්න",
   "Ungroup": "සමූහයෙන් ඉවත් කරන්න",
+  "Mark group as Mastered": "සමූහයම ප්‍රගුණ කළ ලෙස සලකුණු කරන්න",
   "Variants: {{number}}": "වචන රූප: {{number}}",
   "Inherited from {{word}}": "ඉඟිය ලැබුණේ {{word}} වෙතින්",
   "This will replace your hint with “{{hint}}”.": "ඔබේ ඉඟිය වෙනුවට “{{hint}}” යෙදේ."

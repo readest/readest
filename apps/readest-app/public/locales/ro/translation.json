@@ -3546,11 +3546,13 @@
   "Notebook page, in Markdown": "Pagina din carnețel, în Markdown",
   "Drawing as an image URL (empty if none)": "Desen ca URL de imagine (gol dacă nu există)",
   "Group with": "Grupează cu",
+  "Group with {{word}}": "Grupează cu {{word}}",
   "Group with…": "Grupează cu…",
   "Choose a new parent": "Alege un nou cuvânt principal",
   "Group words": "Grupează cuvintele",
   "Make parent": "Setează drept cuvânt principal",
   "Ungroup": "Scoate din grup",
+  "Mark group as Mastered": "Marchează grupul ca stăpânit",
   "Variants: {{number}}": "Variante: {{number}}",
   "Inherited from {{word}}": "Indiciu preluat de la {{word}}",
   "This will replace your hint with “{{hint}}”.": "Indiciul tău va fi înlocuit cu „{{hint}}”."

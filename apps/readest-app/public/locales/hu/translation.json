@@ -3461,11 +3461,13 @@
   "Notebook page, in Markdown": "Jegyzetfüzet-oldal, Markdown formátumban",
   "Drawing as an image URL (empty if none)": "Rajz kép-URL-ként (üres, ha nincs)",
   "Group with": "Csoportosítás ezzel",
+  "Group with {{word}}": "Csoportosítás ezzel: {{word}}",
   "Group with…": "Csoportosítás ezzel…",
   "Choose a new parent": "Új fő szó kiválasztása",
   "Group words": "Szavak csoportosítása",
   "Make parent": "Legyen a fő szó",
   "Ungroup": "Kivétel a csoportból",
+  "Mark group as Mastered": "Csoport megjelölése elsajátítottként",
   "Variants: {{number}}": "Változatok: {{number}}",
   "Inherited from {{word}}": "Tipp forrása: {{word}}",
   "This will replace your hint with “{{hint}}”.": "Az eddigi tipp helyére ez kerül: „{{hint}}”."

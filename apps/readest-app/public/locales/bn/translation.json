@@ -3461,11 +3461,13 @@
   "Notebook page, in Markdown": "নোটবুক পৃষ্ঠা, Markdown-এ",
   "Drawing as an image URL (empty if none)": "ছবির URL হিসেবে অঙ্কন (না থাকলে খালি)",
   "Group with": "যার সঙ্গে গোষ্ঠীভুক্ত করবেন",
+  "Group with {{word}}": "{{word}}-এর সঙ্গে গোষ্ঠীভুক্ত করুন",
   "Group with…": "যার সঙ্গে গোষ্ঠীভুক্ত করবেন…",
   "Choose a new parent": "নতুন মূল শব্দ বেছে নিন",
   "Group words": "শব্দগুলো একত্র করুন",
   "Make parent": "মূল শব্দ করুন",
   "Ungroup": "দল থেকে সরান",
+  "Mark group as Mastered": "পুরো দলকে আয়ত্ত হিসেবে চিহ্নিত করুন",
   "Variants: {{number}}": "শব্দরূপ: {{number}}",
   "Inherited from {{word}}": "ইঙ্গিতের উৎস: {{word}}",
   "This will replace your hint with “{{hint}}”.": "আপনার ইঙ্গিতের বদলে “{{hint}}” ব্যবহার করা হবে।"
