@@ -10,6 +10,7 @@ import { Overlayer } from 'foliate-js/overlayer.js';
 import { getSentences } from 'foliate-js/tts.js';
 import { textWalker } from 'foliate-js/text-walker.js';
 import type { ViewSettings } from '@/types/book';
+import { applyAheadMask } from '@/utils/aheadMask';
 import { applyFixedlayoutStyles } from '@/utils/style';
 
 type PDFBook = {
@@ -149,14 +150,14 @@ describe.each([
     if (degrees === 270) return { left: top, top: 600 - right, right: bottom, bottom: 600 - left };
     return { left, top, right, bottom };
   };
-  const expectMarks = (marks: Box[], expected: Box[]) => {
+  const expectMarks = (marks: Box[], expected: Box[], within = 0.5) => {
     expect(marks, 'one for each line').toHaveLength(expected.length);
     marks.forEach((mark, i) => {
       for (const side of ['left', 'top', 'right', 'bottom'] as const)
         expect(
           Math.abs(mark[side] - expected[i]![side]),
           `${side} of line ${i + 1}, ${mark[side]} for ${expected[i]![side]}`,
-        ).toBeLessThan(0.5);
+        ).toBeLessThan(within);
     });
   };
 
@@ -200,6 +201,21 @@ describe.each([
       marks,
       lines.map((el) => el.getBoundingClientRect()),
     );
+  });
+
+  it('covers the unread text up to the line that is read aloud', async () => {
+    const cover = ({ doc, overlayer, rangeOf }: Page) => {
+      const view = { renderer: { getContents: () => [{ doc, index: 0, overlayer }] } };
+      // Out of the page, as in the reader, or it is covered as a picture on it
+      overlayer.element.remove();
+      applyAheadMask(view, rangeOf('The first', 'of a paragraph is'), 0);
+      doc.body.append(overlayer.element);
+      return getMarks(overlayer);
+    };
+    const upright = cover(await open());
+    expect(upright).toHaveLength(2);
+    // A cover is set on whole pixels
+    expectMarks(cover(await open(turn)), upright.map(toTurned), 1.1);
   });
 
   it('is hit where it is drawn', async () => {
