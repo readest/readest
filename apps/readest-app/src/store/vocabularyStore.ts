@@ -255,16 +255,41 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
 
     remove: (ids, successor) => {
       const { entries } = get();
-      // Avoid scanning the whole list for group members for every ungrouped word.
-      const parents = new Set(Object.values(entries).map((e) => e.group?.parent));
-      for (const id of typeof ids === 'string' ? [ids] : ids) {
+      const removed = new Set(typeof ids === 'string' ? [ids] : ids);
+      // Collect each affected group once, before choosing a surviving parent.
+      const groups = new Map<string, VocabularyEntry[]>();
+      for (const id of removed) {
         const word = entries[id];
-        if (word && (word.group?.parent || parents.has(id))) get().ungroup(id, successor);
+        if (word) groups.set(groupParent(entries, word).id, []);
       }
-      update(ids, (e) => {
-        const { hint: _hint, ...rest } = e;
-        return { ...rest, state: 'none', occurrences: [], deletedAt: Date.now() };
-      });
+      for (const word of Object.values(entries)) {
+        if (word.deletedAt && !removed.has(word.id)) continue;
+        groups.get(groupParent(entries, word).id)?.push(word);
+      }
+      const now = Date.now();
+      const next: VocabularyEntry[] = [];
+      for (const [id, members] of groups) {
+        const { hint } = entries[id]!;
+        const remaining = members.filter((e) => !removed.has(e.id));
+        if (remaining.length) {
+          const parent = removed.has(id) ? (successor ?? remaining[0]!.id) : id;
+          next.push(...relink(remaining, parent, hint));
+        }
+        for (const word of members) {
+          if (!removed.has(word.id)) continue;
+          const entry = members.length > 1 ? regroup(word, '', now, hint) : word;
+          const { hint: _hint, ...rest } = entry;
+          next.push({
+            ...rest,
+            state: 'none',
+            occurrences: [],
+            deletedAt: now,
+            modifiedAt: now,
+            dirty: true,
+          });
+        }
+      }
+      if (next.length) put(next);
     },
 
     importWords: (items) => {

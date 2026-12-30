@@ -275,7 +275,9 @@ describe('vocabularyStore', () => {
     store.groupWith(ran, run);
     store.groupWith(runs, run);
     store.setHint(run, 'move quickly');
+    const before = useVocabularyStore.getState().version;
     store.remove([run, ran]);
+    expect(useVocabularyStore.getState().version).toBe(before + 1);
     expect(useVocabularyStore.getState().entries[runs]).toMatchObject({
       hint: 'move quickly',
       group: { parent: '' },
