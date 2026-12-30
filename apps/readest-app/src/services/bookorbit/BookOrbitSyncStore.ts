@@ -73,21 +73,29 @@ export class BookOrbitSyncStore {
     }
   }
 
-  async loadForBook(bookHash: string): Promise<void> {
+  /**
+   * `replacedHashes` are the versions of the book this one took the place of,
+   * oldest first. What BookOrbit knows their notes by is still true for this
+   * one (#10102). The watermarks aren't: to the server a new file is a new
+   * device, which has sent it nothing.
+   */
+  async loadForBook(bookHash: string, replacedHashes: string[] = []): Promise<void> {
     this.loadedBookHash = bookHash;
     this.mappings.clear();
     this.watermarks = null;
     this.modified = false;
 
     await this.withDb(async (db) => {
-      const rows = await db.select<MappingRow>(
-        `SELECT book_hash, note_id, server_id, ko_datetime, synced_at
-         FROM bookorbit_note_mappings
-         WHERE book_hash = ?`,
-        [bookHash],
-      );
-      for (const row of rows) {
-        this.mappings.set(row.note_id, row);
+      for (const hash of [...replacedHashes, bookHash]) {
+        const rows = await db.select<MappingRow>(
+          `SELECT book_hash, note_id, server_id, ko_datetime, synced_at
+           FROM bookorbit_note_mappings
+           WHERE book_hash = ?`,
+          [hash],
+        );
+        for (const row of rows) {
+          this.mappings.set(row.note_id, { ...row, book_hash: bookHash });
+        }
       }
       const syncRows = await db.select<BookSyncRow>(
         `SELECT book_hash, annotations_synced_at, bookmarks_synced_at
@@ -103,9 +111,9 @@ export class BookOrbitSyncStore {
     });
   }
 
-  private async ensureLoaded(bookHash: string): Promise<void> {
+  private async ensureLoaded(bookHash: string, replacedHashes?: string[]): Promise<void> {
     if (this.loadedBookHash !== bookHash) {
-      await this.loadForBook(bookHash);
+      await this.loadForBook(bookHash, replacedHashes);
     }
   }
 
@@ -115,8 +123,11 @@ export class BookOrbitSyncStore {
     return row ? { datetime: row.ko_datetime, serverId: row.server_id } : null;
   }
 
-  async getIdentities(bookHash: string): Promise<Map<string, BookOrbitNoteIdentity>> {
-    await this.ensureLoaded(bookHash);
+  async getIdentities(
+    bookHash: string,
+    replacedHashes?: string[],
+  ): Promise<Map<string, BookOrbitNoteIdentity>> {
+    await this.ensureLoaded(bookHash, replacedHashes);
     const out = new Map<string, BookOrbitNoteIdentity>();
     for (const row of this.mappings.values()) {
       out.set(row.note_id, { datetime: row.ko_datetime, serverId: row.server_id });

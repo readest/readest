@@ -4,6 +4,7 @@ import {
   type ChapterResolver,
   type IdentityResolver,
   keepLocalChanges,
+  type NoteIdResolver,
   type PositionResolver,
 } from './annotationExchange';
 import { bookOrbitKey, bookOrbitNoteId, formatKoDatetime, normalizeKoChapter } from './noteMapping';
@@ -43,6 +44,7 @@ export const buildBookmarkExchangeBook = (
   chapterForNote: ChapterResolver,
   watermark: number,
   maxChanges = MAX_CHANGES_PER_REQUEST,
+  noteIdOf: NoteIdResolver = (...position) => bookOrbitNoteId(hash, ...position),
 ): BuiltBookmarkExchange => {
   const live = liveBookmarks(notes);
   const keys = [];
@@ -59,7 +61,7 @@ export const buildBookmarkExchangeBook = (
     .map((note): KoBookmark => {
       const bookmark: KoBookmark = { datetime: identityOf(note), pos: note.xpointer0! };
       if (note.page != null) bookmark.pageno = note.page;
-      const pulled = note.id === bookOrbitNoteId(hash, 'bookmark', note.xpointer0!);
+      const pulled = note.id === noteIdOf('bookmark', note.xpointer0!);
       const label = pulled ? note.note || note.text : note.note;
       if (label) bookmark.note = label.slice(0, MAX_NOTE_LENGTH);
       const chapter = normalizeKoChapter(chapterForNote(note));
@@ -88,6 +90,7 @@ export const applyBookmarkResult = async (
   resolvePosition: PositionResolver,
   now: number,
   changedHere: ChangedHere = () => false,
+  noteIdOf: NoteIdResolver = (...position) => bookOrbitNoteId(bookHash, ...position),
 ): Promise<BookmarkApplyPlan> => {
   const upserts: BookNote[] = [];
   const deleteNoteIds: string[] = [];
@@ -100,7 +103,7 @@ export const applyBookmarkResult = async (
       applied.push({ serverId: add.serverId, status: 'failed' });
       continue;
     }
-    const id = bookOrbitNoteId(bookHash, 'bookmark', add.pos);
+    const id = noteIdOf('bookmark', add.pos);
     const identityDatetime = formatKoDatetime(now);
     upserts.push({
       id,
