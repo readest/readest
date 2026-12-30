@@ -15,7 +15,7 @@
  */
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { eventDispatcher } from '@/utils/event';
 import type { TextSelection } from '@/utils/sel';
 
@@ -61,6 +61,7 @@ const h = vi.hoisted(() => ({
       },
   restoreSelectionRange: vi.fn(() => true),
   restoreNativeSelectionHandles: vi.fn(),
+  followLookupThroughPin: vi.fn(),
   lookupSettings: {
     providerEnabled: {} as Record<string, boolean>,
     saveLookupsToVocabulary: true,
@@ -289,6 +290,7 @@ vi.mock('@/app/reader/hooks/useTextSelector', () => ({
       suppressNativeSelectionHandles: vi.fn(),
       restoreSelectionRange: h.restoreSelectionRange,
       restoreNativeSelectionHandles: h.restoreNativeSelectionHandles,
+      followLookupThroughPin: h.followLookupThroughPin,
       noteAutoTurnPoint: { current: null },
       cancelAutoTurn: vi.fn(),
       onAutoTurn: vi.fn(),
@@ -1626,6 +1628,35 @@ describe('the dictionary docked in the Notebook', () => {
     expect(h.sidebar.setSideBarPin).not.toHaveBeenCalled();
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
     expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+  });
+
+  test.each([
+    ['closed', false, false, true],
+    ['closed, set to open pinned', false, true, true],
+    ['open over the page', true, false, true],
+    // The page keeps its width: nothing to lay out again.
+    ['open beside the page', true, true, false],
+  ])('Pin to Notebook with the Notebook %s follows the word if the page narrows', async (_name, isNotebookVisible, isNotebookPinned, follows) => {
+    Object.assign(h.notebook, { isNotebookVisible, isNotebookPinned });
+    onTestFinished(() => {
+      Object.assign(h.notebook, { isNotebookVisible: false, isNotebookPinned: false });
+    });
+    h.viewSettings.annotationToolbarItems = ['dictionary'];
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    const range = await selectWord('serendipity');
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dictionary' }));
+    });
+    expect(h.followLookupThroughPin).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('dictionary-pin'));
+    });
+
+    // The word on the page, not the one the popup went on to.
+    expect(h.followLookupThroughPin.mock.calls.map(([{ range, popup }]) => [range, popup])).toEqual(
+      follows ? [[range, undefined]] : [],
+    );
   });
 
   // The Notebook pins beside the page from 640 px wide; a phone in landscape
