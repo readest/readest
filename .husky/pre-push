@@ -1,3 +1,12 @@
 pnpm -C apps/readest-app format:check
 pnpm -C apps/readest-app lint
+
+# Let isolated test workers reuse compiled dependencies for this push only.
+if [ -z "$NODE_COMPILE_CACHE" ] && [ -z "$NODE_DISABLE_COMPILE_CACHE" ] &&
+   [ -z "$NODE_V8_COVERAGE" ] && cache=$(mktemp -d); then
+  trap 'rm -rf -- "$cache"' EXIT
+  trap 'exit 1' HUP INT TERM
+  NODE_COMPILE_CACHE=$(cd "$cache" && pwd)
+  export NODE_COMPILE_CACHE
+fi
 pnpm -C apps/readest-app test
