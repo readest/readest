@@ -84,6 +84,93 @@ describe('openBookOrbitMediaProxy', () => {
   });
 });
 
+// #10135
+describe('revokeBookOrbitStream', () => {
+  const load = () => import('@/services/bookorbit/mediaProxy');
+
+  it('takes the bearer and the headers from the proxy, and stops renewing them', async () => {
+    h.client = makeClient();
+    const { openBookOrbitMediaProxy, revokeBookOrbitStream, PROXY_REFRESH_MS } = await load();
+    await openBookOrbitMediaProxy(makeClient());
+    h.getMediaProxyBase.mockClear();
+
+    await revokeBookOrbitStream();
+    const cleared = { origin: 'https://home.example', authorization: '', headers: {} };
+    expect(h.getMediaProxyBase.mock.calls).toEqual([[cleared]]);
+
+    await vi.advanceTimersByTimeAsync(PROXY_REFRESH_MS * 2);
+    expect(h.getMediaProxyBase).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes them from the native player on iOS', async () => {
+    h.isIOSApp = true;
+    const { openBookOrbitMediaProxy, revokeBookOrbitStream } = await load();
+    await openBookOrbitMediaProxy(makeClient());
+    h.invoke.mockClear();
+
+    await revokeBookOrbitStream();
+    expect(h.invoke.mock.calls).toEqual([
+      ['plugin:native-tts|playout_control', { payload: { action: 'clear-stream-auth' } }],
+    ]);
+  });
+
+  it('is not undone by a renewal that was under way', async () => {
+    const client = makeClient();
+    h.client = client;
+    const { openBookOrbitMediaProxy, revokeBookOrbitStream, PROXY_REFRESH_MS } = await load();
+    await openBookOrbitMediaProxy(client);
+    let signedIn = () => {};
+    vi.spyOn(client, 'refreshAccessToken').mockReturnValue(
+      new Promise((resolve) => {
+        signedIn = () => resolve(undefined as never);
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(PROXY_REFRESH_MS);
+    h.getMediaProxyBase.mockClear();
+
+    await revokeBookOrbitStream();
+    signedIn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.getMediaProxyBase).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not undone on iOS by a grant that was still being checked', async () => {
+    h.isIOSApp = true;
+    const client = new BookOrbitClient(
+      {
+        serverUrl: 'https://nas.home',
+        username: '',
+        password: '',
+        apiKey: 'key-1',
+        allowSelfSignedCert: true,
+      },
+      { onTokensUpdated: vi.fn() },
+    );
+    const { openBookOrbitMediaProxy, revokeBookOrbitStream } = await load();
+    let reached = () => {};
+    h.tauriFetch.mockReturnValue(
+      new Promise((resolve) => {
+        reached = () => resolve(new Response(null));
+      }),
+    );
+    const opened = openBookOrbitMediaProxy(client);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.tauriFetch).toHaveBeenCalledTimes(1);
+
+    await revokeBookOrbitStream();
+    reached();
+    expect(await opened).toBeNull();
+    expect(h.invoke).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing of a player that was never used', async () => {
+    const { revokeBookOrbitStream } = await load();
+    await revokeBookOrbitStream();
+    expect(h.getMediaProxyBase).not.toHaveBeenCalled();
+    expect(h.invoke).not.toHaveBeenCalled();
+  });
+});
+
 // iOS plays through the app's own AVPlayer, which has no loopback proxy to go
 // through: it streams the server's URL and sends the headers itself (#8870).
 describe('openBookOrbitMediaProxy on iOS', () => {

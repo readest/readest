@@ -10,7 +10,11 @@ import { MdCloudSync } from 'react-icons/md';
 import { BookOrbitClient } from '@/services/bookorbit/BookOrbitClient';
 import type { BookOrbitLibrary } from '@/services/bookorbit/client';
 import { createBookOrbitClient } from '@/services/bookorbit/createClient';
+import { revokeBookOrbitStream } from '@/services/bookorbit/mediaProxy';
 import { removeBookOrbitLibraryBooks } from '@/services/bookorbit/librarySync';
+import { isBookOrbitAudioFilePath } from '@/services/bookorbit/audiobookId';
+import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
+import { useLibraryStore } from '@/store/libraryStore';
 import type { BookOrbitSettings, KOSyncStrategy } from '@/types/settings';
 import { debounce } from '@/utils/debounce';
 import { getOSPlatform } from '@/utils/misc';
@@ -247,11 +251,15 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
   };
 
   const handleDisconnect = async () => {
+    debouncedSaveCustomHeaders.cancel();
     const bookorbit = {
       ...settings.bookorbit,
       userkey: '',
       password: '',
       apiKey: '',
+      // They were for this server: the next one connected here must not get them.
+      customHeaders: undefined,
+      allowSelfSignedCert: undefined,
       enabled: false,
       syncLibrary: false,
       libraryIds: undefined,
@@ -260,9 +268,18 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
     const newSettings = { ...settings, bookorbit };
     setSettings(newSettings);
     await saveSettings(envConfig, newSettings);
+    // A playing audiobook has a sign-in of its own, and would go on sending
+    // its position to the server.
+    const active = ttsSessionManager.getActiveSession();
+    const playing =
+      active && useLibraryStore.getState().library.find((book) => book.hash === active.bookHash);
+    if (isBookOrbitAudioFilePath(playing?.filePath)) await ttsSessionManager.stopActive('deleted');
+    await revokeBookOrbitStream();
     if (appService) await removeBookOrbitLibraryBooks(appService);
     setLibraries(null);
     setUsername('');
+    setCustomHeadersInput('');
+    setAllowSelfSignedCert(true);
     setHeaderError('');
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
   };

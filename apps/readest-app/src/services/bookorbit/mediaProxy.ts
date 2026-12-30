@@ -43,6 +43,9 @@ const originOf = (serverUrl: string): string | null => {
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
+/** The origin the loopback proxy holds the server's credentials for. */
+let proxyOrigin: string | null = null;
+
 const IP_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/;
 
 /** A server that completes TLS but never answers would hold the book from opening. */
@@ -156,21 +159,33 @@ const grantStream = async (
     headers: client.customHeaders,
     allowSelfSignedCert: client.allowSelfSignedCert,
   });
+  if (base) proxyOrigin = origin;
   // The server URL, not its origin: a server under a subpath serves its assets there too.
   return base ? (contentPath) => proxiedMediaUrl(base, `${client.serverUrl}${contentPath}`) : null;
+};
+
+/** Disconnected: whatever fetches the audio keeps no credentials for the server. */
+export const revokeBookOrbitStream = async (): Promise<void> => {
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = null;
+  // A grant still being checked is not given any more.
+  nativeAttempts++;
+  if (nativeBase !== null) await revokeNativeStream().catch(() => {});
+  if (proxyOrigin === null) return;
+  const origin = proxyOrigin;
+  proxyOrigin = null;
+  await getMediaProxyBase({ origin, authorization: '', headers: {} });
 };
 
 /** Re-register the origin with a freshly minted token. */
 const refresh = async (): Promise<void> => {
   const client = createBookOrbitClient();
   const origin = client && originOf(client.serverUrl);
-  if (!client || !origin) {
-    // Disconnected: the native player keeps no credentials for it.
-    if (nativeBase !== null) await revokeNativeStream().catch(() => {});
-    return;
-  }
+  if (!client || !origin) return revokeBookOrbitStream();
   try {
     await client.refreshAccessToken();
+    // Disconnected while the server answered.
+    if (!refreshTimer) return;
     await grantStream(client, origin);
   } catch {
     // A server that is briefly unreachable keeps the token it has; the next
