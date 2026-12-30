@@ -175,6 +175,18 @@ describe('RemoteFile.fromNativePath (rangefile query-range scheme)', () => {
     expect(noRangeHeader()).toBe(true);
   });
 
+  it('open() closes the response it only took the size from', async () => {
+    const cancel = vi.fn();
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(new ReadableStream({ cancel }), { headers: { 'X-Total-Size': '7' } }),
+    ) as unknown as typeof fetch;
+    const f = await RemoteFile.fromNativePath(path).open();
+    expect(f.size).toBe(7);
+    // Left open, each one holds a file of the web view, which can have 1024 on Linux.
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('fetchRangePart() carries the range in the query, not a Range header', async () => {
     const f = await RemoteFile.fromNativePath(path).open();
     calls.length = 0;

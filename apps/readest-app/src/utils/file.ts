@@ -365,6 +365,7 @@ export class RemoteFile extends File implements ClosableFile {
     }
     this.#size = Number(response.headers.get('content-range')?.split('/')[1]);
     this.#type = response.headers.get('content-type') || '';
+    await response.body?.cancel();
     return this;
   }
 
@@ -377,6 +378,8 @@ export class RemoteFile extends File implements ClosableFile {
     }
     this.#size = Number(response.headers.get('x-total-size'));
     this.#type = response.headers.get('content-type') || '';
+    // Unread, it keeps a file descriptor of the web view open until it is collected.
+    await response.body?.cancel();
     return this;
   }
 

@@ -31,6 +31,7 @@ import { BaseAppService } from '@/services/appService';
 import { buildBookLookupIndex } from '@/services/bookService';
 import { useLibraryStore } from '@/store/libraryStore';
 import { getConfigFilename } from '@/utils/book';
+import { eventDispatcher } from '@/utils/event';
 
 // Each test packs, imports and reads back whole comics, which takes several
 // times longer on a busy machine, so give the tests and their waits room.
@@ -41,7 +42,12 @@ configure({ asyncUtilTimeout: 5_000 });
 class TestAppService extends BaseAppService {
   files = new Map<string, File | string>();
   protected fs = {
-    openFile: async (path: string) => this.files.get(path) as File,
+    openFile: async (path: string) => {
+      const file = this.files.get(path);
+      if (!file) throw new Error(`No file at ${path}`);
+      // Covers are written as bytes.
+      return file instanceof File ? file : new File([file], path);
+    },
     readFile: async (path: string) => this.files.get(path) as string,
     writeFile: async (path: string, _base: string, content: File | string) => {
       this.files.set(path, content);
@@ -50,7 +56,10 @@ class TestAppService extends BaseAppService {
     removeFile: async (path: string) => {
       this.files.delete(path);
     },
-    readDir: async () => [],
+    readDir: async (dir: string) =>
+      [...this.files.keys()]
+        .filter((path) => path.startsWith(dir))
+        .map((path) => ({ path: path.slice(dir.length + 1), size: 0 })),
     createDir: vi.fn(),
     removeDir: async (dir: string) => {
       for (const path of [...this.files.keys()]) {
@@ -192,6 +201,12 @@ describe('From Image Folder (#9245)', () => {
     expect(screen.getByRole('alert').textContent).toBe('No supported images found.');
   });
 
+  it('stays closed when the browser hands over nothing, as after Cancel', () => {
+    pick([]);
+    expect(document.querySelector('dialog')?.open ?? false).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('keeps two folders with the same name as two comics', async () => {
     const first = await importNew([page('1.jpg'), page('2.jpg')]);
     const second = await importNew([page('a.jpg'), page('b.jpg')]);
@@ -321,6 +336,91 @@ describe('From Image Folder (#9245)', () => {
 
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('From Image Folder in the desktop app', () => {
+  const pickInApp = async (folder: string | null) => {
+    service.isDesktopApp = true;
+    service.selectDirectory = async () => folder as string;
+    const click = vi.spyOn(document.querySelector<HTMLInputElement>('input[type=file]')!, 'click');
+    await act(() => eventDispatcher.dispatch('pick-comic-folder'));
+    // For the page's own file input, Chromium asks to "upload" the pictures.
+    expect(click).not.toHaveBeenCalled();
+  };
+
+  // It stays open with an error when an import fails.
+  const expectClosed = () => expect(document.querySelector('dialog')?.open ?? false).toBe(false);
+
+  it.each([
+    ['/pics/Chapter 1', '/'],
+    ['C:\\pics\\Chapter 1', '\\'],
+  ])('imports %s from the folder picker of the app', async (folder, sep) => {
+    for (const name of ['10.jpg', '2.jpg', 'notes.txt', '.hidden.jpg', `extra${sep}1.PNG`]) {
+      service.files.set(folder + sep + name, page(name));
+    }
+    await pickInApp(folder);
+    expect(listedPages()).toEqual(['2.jpg', '10.jpg', 'extra/1.PNG']);
+
+    await importPicked();
+    const book = library.at(-1)!;
+    expect(book).toMatchObject({ format: 'CBZ', title: 'Chapter 1', pageCount: 3 });
+    expect(await pageNames(book)).toEqual(['2.jpg', '10.jpg', 'extra/1.PNG']);
+  });
+
+  it('takes a backslash in a name as it is outside Windows', async () => {
+    const folder = '/pics/Saga\\12';
+    for (const name of ['extra/1.jpg', 'extra\\1.jpg']) {
+      service.files.set(`${folder}/${name}`, page(name));
+    }
+    await pickInApp(folder);
+    await importPicked();
+    const book = library.at(-1)!;
+    expect(book).toMatchObject({ title: 'Saga\\12', pageCount: 2 });
+    expect((await pageNames(book)).sort()).toEqual(['extra/1.jpg', 'extra\\1.jpg']);
+
+    // The same pages again make the same comic, not a second one.
+    await pickInApp(folder);
+    fireEvent.change(screen.getByLabelText('Reconnect Folder'), { target: { value: book.hash } });
+    await importPicked();
+    expectClosed();
+    expect(live()).toEqual([book]);
+  });
+
+  it('makes the same comic as the browser does from the same folder', async () => {
+    const book = await importNew([page('1.jpg'), page('2.jpg')]);
+    for (const name of ['1.jpg', '2.jpg']) service.files.set(`/pics/Chapter 1/${name}`, page(name));
+    await pickInApp('/pics/Chapter 1');
+    fireEvent.change(screen.getByLabelText('Reconnect Folder'), { target: { value: book.hash } });
+    await importPicked();
+    expectClosed();
+    expect(live()).toEqual([book]);
+    const [first, again] = onImport.mock.calls.map(([archive]) => archive);
+    expect(new Uint8Array(await again!.arrayBuffer())).toEqual(
+      new Uint8Array(await first!.arrayBuffer()),
+    );
+  });
+
+  it('stays closed when the picker is cancelled', async () => {
+    await pickInApp(null);
+    expectClosed();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says so when the folder cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    service.readDirectory = async () => {
+      throw new Error('denied');
+    };
+    const toast = vi.fn();
+    eventDispatcher.on('toast', toast);
+    await pickInApp('/pics/locked');
+    eventDispatcher.off('toast', toast);
+    expect(toast.mock.calls[0]![0].detail).toMatchObject({
+      type: 'error',
+      message: expect.stringContaining("Couldn't read this folder."),
+    });
+    expectClosed();
   });
 });
 
