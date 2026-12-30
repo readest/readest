@@ -211,6 +211,8 @@ const ProofreadPopup: React.FC<ProofreadPopupProps> = ({
               <input
                 ref={inputRef}
                 type='text'
+                autoCapitalize='off'
+                autoCorrect='off'
                 value={replacementText}
                 onChange={handleInputChange}
                 onKeyDown={(e) => {

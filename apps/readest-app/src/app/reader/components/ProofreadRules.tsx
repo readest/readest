@@ -137,6 +137,8 @@ const RuleItem: React.FC<{
             value={editingData.pattern}
             disabled={isSelection}
             spellCheck='false'
+            autoCapitalize='off'
+            autoCorrect='off'
             onChange={isSelection ? undefined : (e) => onEditChange({ pattern: e.target.value })}
           />
         </div>
@@ -149,6 +151,8 @@ const RuleItem: React.FC<{
             className='input settings-content eink-bordered h-11 w-full focus:outline-hidden'
             value={editingData.replacement}
             spellCheck='false'
+            autoCapitalize='off'
+            autoCorrect='off'
             onChange={(e) => onEditChange({ replacement: e.target.value })}
           />
         </div>
@@ -623,6 +627,8 @@ export const ProofreadRulesManager: React.FC = () => {
                 <SettingsInput
                   placeholder={_('Find...')}
                   spellCheck='false'
+                  autoCapitalize='off'
+                  autoCorrect='off'
                   value={addPattern}
                   onChange={(e) => setAddPattern(e.target.value)}
                 />
@@ -631,6 +637,8 @@ export const ProofreadRulesManager: React.FC = () => {
                 <SettingsInput
                   placeholder={_('Replace with...')}
                   spellCheck='false'
+                  autoCapitalize='off'
+                  autoCorrect='off'
                   value={addReplacement}
                   onChange={(e) => setAddReplacement(e.target.value)}
                   onKeyDown={(e) => {

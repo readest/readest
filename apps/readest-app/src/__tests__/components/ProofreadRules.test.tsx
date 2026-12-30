@@ -683,6 +683,10 @@ describe('ProofreadRulesManager', () => {
 
     const findInput = screen.getByDisplayValue('old-find') as HTMLInputElement;
     expect(findInput.disabled).toBe(false);
+    for (const input of [findInput, screen.getByDisplayValue('r')]) {
+      expect(input.getAttribute('autocapitalize')).toBe('off');
+      expect(input.getAttribute('autocorrect')).toBe('off');
+    }
     fireEvent.change(findInput, { target: { value: 'new-find' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -1144,6 +1148,16 @@ describe('ProofreadRulesManager', () => {
           isRegex: false,
         }),
       );
+    });
+
+    it('takes both texts as typed, with no capital or correction from the keyboard', async () => {
+      await openManagerForAdd();
+
+      for (const placeholder of ['Find...', 'Replace with...']) {
+        const input = screen.getByPlaceholderText(placeholder);
+        expect(input.getAttribute('autocapitalize')).toBe('off');
+        expect(input.getAttribute('autocorrect')).toBe('off');
+      }
     });
 
     it('creates a regex rule when the Regex toggle is on', async () => {

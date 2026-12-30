@@ -18,6 +18,12 @@ const isUnicodePunctuationOnly = (text: string): boolean =>
   /^\p{P}+$/u.test(text) && !isUnicodeWordChar(text);
 const hasUnicodeChars = (text: string): boolean => /[^\x00-\x7F]/.test(text);
 
+// Books print "isn’t" where a keyboard types "isn't", so a pattern with an
+// apostrophe in a word matches either. Quote marks on their own match as they are.
+const APOSTROPHES = /['‘’]/g;
+const hasWordApostrophe = (text: string): boolean => /\p{L}['‘’]|['‘’]\p{L}/u.test(text);
+const straightApostrophes = (text: string): string => text.replace(APOSTROPHES, "'");
+
 // Scripts that don't use spaces between words (no word boundaries)
 // CJK: Chinese, Japanese, Korean
 // Thai, Lao, Khmer, Myanmar, Tibetan
@@ -85,9 +91,11 @@ function normalizePattern(
 function isValidMatch(text: string, match: RegExpExecArray, rule: ProofreadRule): boolean {
   if (!rule.isRegex) {
     const isCaseSensitive = rule.caseSensitive !== false;
+    const matched = straightApostrophes(match[0]);
+    const pattern = straightApostrophes(rule.pattern);
     const isExactMatch = isCaseSensitive
-      ? match[0] === rule.pattern
-      : match[0].toLowerCase() === rule.pattern.toLowerCase();
+      ? matched === pattern
+      : matched.toLowerCase() === pattern.toLowerCase();
     if (!isExactMatch) return false;
   }
 
@@ -119,9 +127,11 @@ function applyReplacementMulti(
   rule: ProofreadRule & { normalizedPattern: NormalizedPattern },
   maxLength: number,
 ): void {
+  const { source, flags } = rule.normalizedPattern;
+  const eitherApostrophe = !rule.isRegex && hasWordApostrophe(rule.pattern);
   let regex: RegExp;
   try {
-    regex = new RegExp(rule.normalizedPattern.source, rule.normalizedPattern.flags);
+    regex = new RegExp(eitherApostrophe ? source.replace(APOSTROPHES, "['‘’]") : source, flags);
   } catch {
     return;
   }

@@ -116,6 +116,14 @@ describe('ProofreadPopup Component', () => {
       expect(input.value).toBe('new text');
     });
 
+    it('takes the text as typed, with no capital or correction from the keyboard', () => {
+      renderWithProviders(<ProofreadPopup {...defaultProps} />);
+
+      const input = screen.getByPlaceholderText('Enter text...');
+      expect(input.getAttribute('autocapitalize')).toBe('off');
+      expect(input.getAttribute('autocorrect')).toBe('off');
+    });
+
     it('should trim whitespace from replacement text', () => {
       renderWithProviders(<ProofreadPopup {...defaultProps} />);
 
