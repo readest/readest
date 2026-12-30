@@ -9,6 +9,7 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
+import dayjs from 'dayjs';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   DndContext,
@@ -30,17 +31,23 @@ import {
   MdHeadphones,
   MdPodcasts,
   MdLibraryBooks,
+  MdRssFeed,
   MdTaskAlt,
 } from 'react-icons/md';
 import { OverlayScrollbarsComponent, useOverlayScrollbars } from 'overlayscrollbars-react';
 import Dialog from '@/components/Dialog';
+import Dropdown from '@/components/Dropdown';
+import Menu from '@/components/Menu';
+import MenuItem from '@/components/MenuItem';
 import BoxedList from '@/components/settings/primitives/BoxedList';
+import NavigationRow from '@/components/settings/primitives/NavigationRow';
 import SettingsRow from '@/components/settings/primitives/SettingsRow';
 import SettingsSelect from '@/components/settings/primitives/SettingsSelect';
 import SettingsSwitchRow from '@/components/settings/primitives/SettingsSwitchRow';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useLibraryStore } from '@/store/libraryStore';
+import { useOPDSShelfStore } from '@/store/opdsShelfStore';
 import { isAbsBookOrphaned, useABSServerStore } from '@/store/absServerStore';
 import { useMedianPageDurationsSecs } from '@/hooks/useMedianPageDurationSecs';
 import { useBookshelfDate } from '@/hooks/useBookshelfDate';
@@ -60,6 +67,7 @@ import {
   bookshelfSchema,
   createBookshelf,
   defaultBookshelves,
+  insertBookshelf,
   isBuiltinBookshelf,
   BOOKSHELF_SORT_LABELS,
   BOOKSHELF_GROUP_LABELS,
@@ -78,6 +86,7 @@ import type { BookshelfDefinition, BookshelfSort } from '@/types/bookshelf';
 import BookshelfFilterEditor from './BookshelfFilterEditor';
 import BookshelfStream, { type ShelfSection } from './BookshelfStream';
 import BookshelfItem from './BookshelfItem';
+import OPDSShelfItem, { createOPDSShelfBooks, getOPDSShelfURL } from './OPDSShelfItem';
 
 const noop = () => {};
 const noopAsync = async () => false;
@@ -116,7 +125,9 @@ function BookshelfTab({
             ? MdPodcasts
             : shelf.id === FINISHED_BOOKSHELF_ID
               ? MdTaskAlt
-              : MdCollectionsBookmark;
+              : shelf.opds
+                ? MdRssFeed
+                : MdCollectionsBookmark;
   useEffect(() => {
     if (editing) {
       inputRef.current?.focus();
@@ -244,10 +255,12 @@ export interface BookshelvesEditorHandle {
 export function BookshelvesEditor({
   ref,
   tabsSlot,
+  onShowCatalogs,
 }: {
   ref?: Ref<BookshelvesEditorHandle>;
   // The dialog header, where the shelf tabs stand in for a title.
   tabsSlot?: HTMLElement | null;
+  onShowCatalogs?: () => void;
 }) {
   const _ = useTranslation();
   const { envConfig } = useEnv();
@@ -417,6 +430,7 @@ export function BookshelvesEditor({
       ).find((s) => s.definition.id === selectedId),
     [books, previewDefinitions, selectedId, uiLanguage, pageDurations, today],
   );
+  const opdsList = useOPDSShelfStore((s) => (selected.opds ? s.lists[selected.id] : undefined));
   const previewSections = useMemo<ShelfSection[]>(
     () =>
       preview
@@ -426,16 +440,18 @@ export function BookshelvesEditor({
                 ...preview.definition,
                 layout: resolveBookshelfLayout(preview.definition, viewMode),
               },
-              items: presentBookshelf(
-                preview,
-                { ...settings, libraryGroupBy: globalGroupBy },
-                uiLanguage,
-                pageDurations,
-              ),
+              items: preview.definition.opds
+                ? createOPDSShelfBooks(opdsList?.entries ?? [], books)
+                : presentBookshelf(
+                    preview,
+                    { ...settings, libraryGroupBy: globalGroupBy },
+                    uiLanguage,
+                    pageDurations,
+                  ),
             },
           ]
         : [],
-    [preview, settings, globalGroupBy, viewMode, uiLanguage, pageDurations],
+    [preview, opdsList, books, settings, globalGroupBy, viewMode, uiLanguage, pageDurations],
   );
   const results = draft.map((s) => ({ shelf: s, result: bookshelfSchema.safeParse(s) }));
   const invalid = results.find((s) => !s.result.success);
@@ -518,38 +534,53 @@ export function BookshelvesEditor({
     .filter(([value]) => value !== 'size')
     .map(([value, label]) => ({ value, label: _(label) }));
   const renderPreview = useCallback<React.ComponentProps<typeof BookshelfStream>['renderItem']>(
-    (item, mode, shelf) => (
-      <div inert className='pointer-events-none h-full select-none'>
-        <BookshelfItem
-          item={item}
-          mode={mode}
-          masonry={shelf.layout === 'masonry'}
-          coverFit={shelf.coverFit || 'crop'}
-          skeuomorphicCovers={shelf.skeuomorphicCovers}
-          showPageCount={shelf.showPageCount}
-          coverOnly={!!shelf.coverOnly && mode === 'grid'}
-          isSelectMode={false}
-          itemSelected={false}
-          transferProgress={null}
-          setLoading={noop}
-          toggleSelection={noop}
-          handleGroupBooks={noop}
-          handleBookUpload={noopAsync}
-          handleBookDownload={noopAsync}
-          handleBookDelete={noopAsync}
-          handleSetSelectMode={noop}
-          handleShowDetailsBook={noop}
-          handleLibraryNavigation={noop}
-          handleUpdateReadingStatus={noop}
-          showTimeRemaining={
-            resolveBookshelfMetadataSort(shelf).by === 'timeRemaining' ||
-            resolveBookshelfMetadataSort(shelf).thenBy === 'timeRemaining'
-          }
-        />
-      </div>
-    ),
-    [],
+    (item, mode, shelf) => {
+      const book = shelf.opds && 'hash' in item && item;
+      const entry = book && opdsList?.entries.find((e) => `opds:${e.id}` === book.hash);
+      return (
+        <div inert className='pointer-events-none h-full select-none'>
+          {entry ? (
+            <OPDSShelfItem book={book} entry={entry} shelf={shelf} mode={mode} onOpen={noop} />
+          ) : (
+            <BookshelfItem
+              item={item}
+              mode={mode}
+              masonry={shelf.layout === 'masonry'}
+              coverFit={shelf.coverFit || 'crop'}
+              skeuomorphicCovers={shelf.skeuomorphicCovers}
+              showPageCount={shelf.showPageCount}
+              coverOnly={!!shelf.coverOnly && mode === 'grid'}
+              isSelectMode={false}
+              itemSelected={false}
+              transferProgress={null}
+              setLoading={noop}
+              toggleSelection={noop}
+              handleGroupBooks={noop}
+              handleBookUpload={noopAsync}
+              handleBookDownload={noopAsync}
+              handleBookDelete={noopAsync}
+              handleSetSelectMode={noop}
+              handleShowDetailsBook={noop}
+              handleLibraryNavigation={noop}
+              handleUpdateReadingStatus={noop}
+              showTimeRemaining={
+                resolveBookshelfMetadataSort(shelf).by === 'timeRemaining' ||
+                resolveBookshelfMetadataSort(shelf).thenBy === 'timeRemaining'
+              }
+            />
+          )}
+        </div>
+      );
+    },
+    [opdsList],
   );
+  const addBookshelf = () => {
+    let number = 1;
+    while (draft.some((s) => s.name === _('New bookshelf {{number}}', { number }))) number++;
+    const shelf = createBookshelf(_('New bookshelf {{number}}', { number }));
+    setDraft(insertBookshelf(draft, shelf));
+    setSelectedId(shelf.id);
+  };
   const tabs = (
     <div
       ref={tabsRef}
@@ -605,23 +636,31 @@ export function BookshelvesEditor({
           ))}
         </SortableContext>
       </DndContext>
-      <button
-        type='button'
-        data-bookshelf-control
-        aria-label={_('Add bookshelf')}
-        title={_('Add bookshelf')}
-        className='btn btn-ghost eink-bordered border-base-200 h-11 min-h-11 w-11 shrink-0 rounded-full border px-0 focus-visible:ring-2 focus-visible:ring-base-content/15'
-        onClick={() => {
-          let number = 1;
-          while (draft.some((s) => s.name === _('New bookshelf {{number}}', { number }))) number++;
-          const shelf = createBookshelf(_('New bookshelf {{number}}', { number }));
-          const index = draft.findIndex((s) => s.id === RECENT_BOOKSHELF_ID) + 1;
-          setDraft([...draft.slice(0, index), shelf, ...draft.slice(index)]);
-          setSelectedId(shelf.id);
-        }}
-      >
-        <MdAdd aria-hidden className='h-5 w-5' />
-      </button>
+      <div data-bookshelf-control className='shrink-0'>
+        <Dropdown
+          label={_('Add bookshelf')}
+          className='dropdown-bottom dropdown-end'
+          buttonClassName='btn btn-ghost eink-bordered border-base-200 h-11 min-h-11 w-11 rounded-full border px-0 focus-visible:ring-2 focus-visible:ring-base-content/15'
+          toggleButton={<MdAdd aria-hidden className='h-5 w-5' />}
+        >
+          <Menu className='dropdown-content no-triangle z-20 mt-2 w-72 shadow-2xl'>
+            <MenuItem
+              noIcon
+              transient
+              label={_('New bookshelf')}
+              description={_('Books from your library')}
+              onClick={addBookshelf}
+            />
+            <MenuItem
+              noIcon
+              transient
+              label={_('From an OPDS catalog')}
+              description={_('A list from a catalog, kept up to date')}
+              onClick={onShowCatalogs}
+            />
+          </Menu>
+        </Dropdown>
+      </div>
       <div
         ref={statusRef}
         className='flex min-h-5 min-w-16 flex-1 basis-full items-center justify-end gap-2 text-end text-sm sm:basis-0'
@@ -673,6 +712,22 @@ export function BookshelvesEditor({
           onTouchStart={(e) => e.stopPropagation()}
         >
           <div className='space-y-4 pb-2 pe-4'>
+            {selected.opds && (
+              <BoxedList>
+                <SettingsRow label={_('Catalog')} asLabel={false}>
+                  <span dir='auto' className='text-base-content/70 min-w-0 truncate text-end'>
+                    {selected.opds.catalogName}
+                  </span>
+                </SettingsRow>
+                <NavigationRow
+                  title={_('List')}
+                  status={selected.opds.title}
+                  onClick={() =>
+                    router.push(getOPDSShelfURL(selected.opds!, settings.opdsCatalogs))
+                  }
+                />
+              </BoxedList>
+            )}
             <BoxedList>
               <SettingsSwitchRow
                 label={_('Enabled')}
@@ -733,159 +788,178 @@ export function BookshelvesEditor({
                 // Off clears the key: older app versions reject a definition carrying it.
                 onChange={() => update({ coverOnly: selected.coverOnly ? undefined : true })}
               />
-              <SettingsSwitchRow
-                label={_('Show page count')}
-                checked={!!selected.showPageCount}
-                // Off clears the key: older app versions reject a definition carrying it.
-                onChange={() =>
-                  update({ showPageCount: selected.showPageCount ? undefined : true })
-                }
-              />
-            </BoxedList>
-            <BookshelfFilterEditor
-              group={selected.filters}
-              fields={fields}
-              onChange={(filters) => update({ filters })}
-            />
-            <fieldset className='eink-bordered border-base-200 min-w-0 rounded-lg border ps-4'>
-              <legend className='-ms-1 px-1 text-sm'>{_('Grouping')}</legend>
-              <div className='divide-base-200 divide-y'>
+              {!selected.opds && (
                 <SettingsSwitchRow
-                  label={_('Use global grouping')}
-                  checked={useGlobalGrouping}
-                  onChange={() => update({ useGlobalGrouping: !useGlobalGrouping })}
-                />
-                <SettingsRow label={_('Group by')} disabled={useGlobalGrouping}>
-                  <SettingsSelect
-                    ariaLabel={_('Group by')}
-                    value={selectedGroupBy}
-                    disabled={useGlobalGrouping}
-                    options={[
-                      ...Object.entries(BOOKSHELF_GROUP_LABELS).map(([value, label]) => ({
-                        value,
-                        label: _(label),
-                      })),
-                      // Only shown while inherited: older versions hide a shelf
-                      // whose saved groupBy they don't know.
-                      ...(isCalibreGroupBy(selectedGroupBy)
-                        ? [
-                            {
-                              value: selectedGroupBy,
-                              label:
-                                fields.find((f) => f.id === selectedGroupBy)?.label ??
-                                selectedGroupBy.slice('calibre:'.length),
-                            },
-                          ]
-                        : []),
-                    ]}
-                    onChange={(e) =>
-                      update({ groupBy: e.target.value as BookshelfDefinition['groupBy'] })
-                    }
-                  />
-                </SettingsRow>
-              </div>
-            </fieldset>
-            <fieldset className='eink-bordered border-base-200 min-w-0 rounded-lg border ps-4'>
-              <legend className='-ms-1 px-1 text-sm'>{_('Sorting')}</legend>
-              <div className='divide-base-200 divide-y'>
-                <SettingsSwitchRow
-                  label={_('Use global sorting')}
-                  checked={useGlobalSort}
-                  onChange={() => update({ useGlobalSort: !useGlobalSort })}
-                />
-                <SettingsRow label={_('Sort by')} disabled={useGlobalSort}>
-                  <SettingsSelect
-                    ariaLabel={_('Sort by')}
-                    disabled={useGlobalSort}
-                    value={selectedSort.by}
-                    options={sortOptions}
-                    onChange={(e) => sort({ by: e.target.value as BookshelfSort['by'] })}
-                  />
-                </SettingsRow>
-                <SettingsSwitchRow
-                  label={_('Ascending')}
-                  disabled={useGlobalSort || selectedSort.by === 'custom'}
-                  checked={selectedSort.ascending}
-                  onChange={() => sort({ ascending: !selected.sort.ascending })}
-                />
-                <SettingsRow
-                  label={_('Then by')}
-                  disabled={useGlobalSort || selectedSort.by === 'custom'}
-                >
-                  <SettingsSelect
-                    ariaLabel={_('Then by')}
-                    disabled={useGlobalSort || selectedSort.by === 'custom'}
-                    value={selectedSort.thenBy}
-                    options={[
-                      { value: 'none', label: _('None') },
-                      ...sortOptions.filter((option) => option.value !== 'custom'),
-                    ]}
-                    onChange={(e) => sort({ thenBy: e.target.value as BookshelfSort['thenBy'] })}
-                  />
-                </SettingsRow>
-                <SettingsSwitchRow
-                  label={_('Secondary sort ascending')}
-                  disabled={
-                    useGlobalSort || selectedSort.by === 'custom' || selectedSort.thenBy === 'none'
-                  }
-                  checked={selectedSort.thenAscending}
-                  onChange={() => sort({ thenAscending: !selected.sort.thenAscending })}
-                />
-              </div>
-            </fieldset>
-            <BoxedList>
-              <SettingsSwitchRow
-                label={_('Exclusive')}
-                description={
-                  selected.id === FINISHED_BOOKSHELF_ID
-                    ? _('Matching books take priority over other exclusive shelves')
-                    : priorityShelf
-                      ? _('“{{name}}” takes priority, then exclusive shelves follow tab order', {
-                          name: priorityShelf.name || _(bookshelfName(priorityShelf)),
-                        })
-                      : _('Matching books belong to the first enabled exclusive shelf')
-                }
-                checked={selected.exclusive}
-                disabled={
-                  !selected.exclusive &&
-                  !bookshelfSchema.safeParse({
-                    ...selected,
-                    exclusive: true,
-                    includeExclusiveBooks: false,
-                  }).success
-                }
-                onChange={() => {
-                  // Exclusive shelves cannot include other exclusive shelves, so remember the
-                  // choice while it is forced off and restore it when Exclusive goes off again.
-                  if (selected.exclusive)
-                    update({
-                      exclusive: false,
-                      includeExclusiveBooks:
-                        includeBeforeExclusive.current.get(selected.id) ??
-                        selected.includeExclusiveBooks,
-                    });
-                  else {
-                    includeBeforeExclusive.current.set(selected.id, selected.includeExclusiveBooks);
-                    update({ exclusive: true, includeExclusiveBooks: false });
-                  }
-                }}
-              />
-              <SettingsSwitchRow
-                label={_('Include books from exclusive shelves')}
-                checked={selected.includeExclusiveBooks}
-                disabled={selected.exclusive}
-                onChange={() => update({ includeExclusiveBooks: !selected.includeExclusiveBooks })}
-              />
-              {!isBuiltinBookshelf(selected.id) && (
-                <SettingsSwitchRow
-                  label={_('Share X-Ray across bookshelf')}
-                  description={_('Only when Spoiler-Free is off')}
-                  checked={!!selected.shareXRay}
+                  label={_('Show page count')}
+                  checked={!!selected.showPageCount}
                   // Off clears the key: older app versions reject a definition carrying it.
-                  onChange={() => update({ shareXRay: selected.shareXRay ? undefined : true })}
+                  onChange={() =>
+                    update({ showPageCount: selected.showPageCount ? undefined : true })
+                  }
                 />
               )}
             </BoxedList>
+            {/* The catalog picks the books of its list, and their order. */}
+            {!selected.opds && (
+              <>
+                <BookshelfFilterEditor
+                  group={selected.filters}
+                  fields={fields}
+                  onChange={(filters) => update({ filters })}
+                />
+                <fieldset className='eink-bordered border-base-200 min-w-0 rounded-lg border ps-4'>
+                  <legend className='-ms-1 px-1 text-sm'>{_('Grouping')}</legend>
+                  <div className='divide-base-200 divide-y'>
+                    <SettingsSwitchRow
+                      label={_('Use global grouping')}
+                      checked={useGlobalGrouping}
+                      onChange={() => update({ useGlobalGrouping: !useGlobalGrouping })}
+                    />
+                    <SettingsRow label={_('Group by')} disabled={useGlobalGrouping}>
+                      <SettingsSelect
+                        ariaLabel={_('Group by')}
+                        value={selectedGroupBy}
+                        disabled={useGlobalGrouping}
+                        options={[
+                          ...Object.entries(BOOKSHELF_GROUP_LABELS).map(([value, label]) => ({
+                            value,
+                            label: _(label),
+                          })),
+                          // Only shown while inherited: older versions hide a shelf
+                          // whose saved groupBy they don't know.
+                          ...(isCalibreGroupBy(selectedGroupBy)
+                            ? [
+                                {
+                                  value: selectedGroupBy,
+                                  label:
+                                    fields.find((f) => f.id === selectedGroupBy)?.label ??
+                                    selectedGroupBy.slice('calibre:'.length),
+                                },
+                              ]
+                            : []),
+                        ]}
+                        onChange={(e) =>
+                          update({ groupBy: e.target.value as BookshelfDefinition['groupBy'] })
+                        }
+                      />
+                    </SettingsRow>
+                  </div>
+                </fieldset>
+                <fieldset className='eink-bordered border-base-200 min-w-0 rounded-lg border ps-4'>
+                  <legend className='-ms-1 px-1 text-sm'>{_('Sorting')}</legend>
+                  <div className='divide-base-200 divide-y'>
+                    <SettingsSwitchRow
+                      label={_('Use global sorting')}
+                      checked={useGlobalSort}
+                      onChange={() => update({ useGlobalSort: !useGlobalSort })}
+                    />
+                    <SettingsRow label={_('Sort by')} disabled={useGlobalSort}>
+                      <SettingsSelect
+                        ariaLabel={_('Sort by')}
+                        disabled={useGlobalSort}
+                        value={selectedSort.by}
+                        options={sortOptions}
+                        onChange={(e) => sort({ by: e.target.value as BookshelfSort['by'] })}
+                      />
+                    </SettingsRow>
+                    <SettingsSwitchRow
+                      label={_('Ascending')}
+                      disabled={useGlobalSort || selectedSort.by === 'custom'}
+                      checked={selectedSort.ascending}
+                      onChange={() => sort({ ascending: !selected.sort.ascending })}
+                    />
+                    <SettingsRow
+                      label={_('Then by')}
+                      disabled={useGlobalSort || selectedSort.by === 'custom'}
+                    >
+                      <SettingsSelect
+                        ariaLabel={_('Then by')}
+                        disabled={useGlobalSort || selectedSort.by === 'custom'}
+                        value={selectedSort.thenBy}
+                        options={[
+                          { value: 'none', label: _('None') },
+                          ...sortOptions.filter((option) => option.value !== 'custom'),
+                        ]}
+                        onChange={(e) =>
+                          sort({ thenBy: e.target.value as BookshelfSort['thenBy'] })
+                        }
+                      />
+                    </SettingsRow>
+                    <SettingsSwitchRow
+                      label={_('Secondary sort ascending')}
+                      disabled={
+                        useGlobalSort ||
+                        selectedSort.by === 'custom' ||
+                        selectedSort.thenBy === 'none'
+                      }
+                      checked={selectedSort.thenAscending}
+                      onChange={() => sort({ thenAscending: !selected.sort.thenAscending })}
+                    />
+                  </div>
+                </fieldset>
+                <BoxedList>
+                  <SettingsSwitchRow
+                    label={_('Exclusive')}
+                    description={
+                      selected.id === FINISHED_BOOKSHELF_ID
+                        ? _('Matching books take priority over other exclusive shelves')
+                        : priorityShelf
+                          ? _(
+                              '“{{name}}” takes priority, then exclusive shelves follow tab order',
+                              {
+                                name: priorityShelf.name || _(bookshelfName(priorityShelf)),
+                              },
+                            )
+                          : _('Matching books belong to the first enabled exclusive shelf')
+                    }
+                    checked={selected.exclusive}
+                    disabled={
+                      !selected.exclusive &&
+                      !bookshelfSchema.safeParse({
+                        ...selected,
+                        exclusive: true,
+                        includeExclusiveBooks: false,
+                      }).success
+                    }
+                    onChange={() => {
+                      // Exclusive shelves cannot include other exclusive shelves, so remember the
+                      // choice while it is forced off and restore it when Exclusive goes off again.
+                      if (selected.exclusive)
+                        update({
+                          exclusive: false,
+                          includeExclusiveBooks:
+                            includeBeforeExclusive.current.get(selected.id) ??
+                            selected.includeExclusiveBooks,
+                        });
+                      else {
+                        includeBeforeExclusive.current.set(
+                          selected.id,
+                          selected.includeExclusiveBooks,
+                        );
+                        update({ exclusive: true, includeExclusiveBooks: false });
+                      }
+                    }}
+                  />
+                  <SettingsSwitchRow
+                    label={_('Include books from exclusive shelves')}
+                    checked={selected.includeExclusiveBooks}
+                    disabled={selected.exclusive}
+                    onChange={() =>
+                      update({ includeExclusiveBooks: !selected.includeExclusiveBooks })
+                    }
+                  />
+                  {!isBuiltinBookshelf(selected.id) && (
+                    <SettingsSwitchRow
+                      label={_('Share X-Ray across bookshelf')}
+                      description={_('Only when Spoiler-Free is off')}
+                      checked={!!selected.shareXRay}
+                      // Off clears the key: older app versions reject a definition carrying it.
+                      onChange={() => update({ shareXRay: selected.shareXRay ? undefined : true })}
+                    />
+                  )}
+                </BoxedList>
+              </>
+            )}
             <div className='me-px flex justify-end gap-8 pe-4'>
               <button
                 type='button'
@@ -917,11 +991,17 @@ export function BookshelvesEditor({
           <div className='shrink-0 space-y-1 px-4 pt-4'>
             <h3 className='font-semibold'>{_('Live preview')}</h3>
             <p aria-live='polite' className='text-base-content/70 text-sm'>
-              {_('{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded', {
-                displayed: preview?.books.length || 0,
-                matching: preview?.matching || 0,
-                excluded: preview?.excluded || 0,
-              })}
+              {selected.opds
+                ? opdsList &&
+                  [
+                    _('{{count}} items', { count: opdsList.entries.length }),
+                    _('Last synced {{when}}', { when: dayjs(opdsList.checkedAt).fromNow() }),
+                  ].join(' · ')
+                : _('{{displayed}} displayed · {{matching}} matching · {{excluded}} excluded', {
+                    displayed: preview?.books.length || 0,
+                    matching: preview?.matching || 0,
+                    excluded: preview?.excluded || 0,
+                  })}
             </p>
           </div>
           <div className='min-h-0 flex-1 px-2 sm:px-1'>
@@ -993,6 +1073,7 @@ export function BookshelvesEditor({
                         exclusive: s.exclusive,
                         includeExclusiveBooks: s.includeExclusiveBooks,
                         shareXRay: s.shareXRay,
+                        opds: s.opds,
                       };
                       return {
                         ...defaults,
@@ -1016,7 +1097,7 @@ export function BookshelvesEditor({
     </fieldset>
   );
 }
-export default function BookshelvesDialog() {
+export default function BookshelvesDialog({ onShowCatalogs }: { onShowCatalogs?: () => void }) {
   const _ = useTranslation();
   const [open, setOpen] = useState(false);
   const editor = useRef<BookshelvesEditorHandle>(null);
@@ -1037,6 +1118,7 @@ export default function BookshelvesDialog() {
   useEffect(() => {
     if (editBookshelfId) setOpen(true);
   }, [editBookshelfId, widgetRequestNonce]);
+  // False when a failed save keeps the dialog open.
   const close = async () => {
     if (!editor.current) {
       // No editor to flush - e.g. still waiting on settingsHydrated below, so
@@ -1045,11 +1127,13 @@ export default function BookshelvesDialog() {
       // dialog opens normally.
       if (editBookshelfId) clearWidgetRequestParams(router, searchParams);
       setOpen(false);
-      return;
+      return true;
     }
     // The controls stay live while the first save runs, so flush again for anything edited
     // meanwhile; the second flush is a no-op when nothing changed.
-    if ((await editor.current.flush()) && (await editor.current.flush())) setOpen(false);
+    const saved = (await editor.current.flush()) && (await editor.current.flush());
+    if (saved) setOpen(false);
+    return saved;
   };
   // BookshelvesEditor snapshots settings once, at mount, so it must not mount
   // before they've actually loaded - which a widget deep link can't assume,
@@ -1093,7 +1177,15 @@ export default function BookshelvesDialog() {
       fullScreen
       contentClassName='min-h-0 flex-1 overflow-hidden! sm:px-6!'
     >
-      {open && settingsHydrated && <BookshelvesEditor ref={editor} tabsSlot={tabsSlot} />}
+      {open && settingsHydrated && (
+        <BookshelvesEditor
+          ref={editor}
+          tabsSlot={tabsSlot}
+          onShowCatalogs={async () => {
+            if (await close()) onShowCatalogs?.();
+          }}
+        />
+      )}
     </Dialog>
   );
 }
