@@ -49,8 +49,8 @@
 			</array>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.amazon.azw</string>
 				<string>com.amazon.azw3</string>
+				<string>com.amazon.azw</string>
 			</array>
 			<key>CFBundleTypeName</key>
 			<string>AZW Document</string>
@@ -225,36 +225,36 @@
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.bilingify.readest</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>readest</string>
 			</array>
-			<key>CFBundleURLName</key>
-			<string>readest</string>
 		</dict>
 		<dict>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>readest-onedrive</string>
-			</array>
 			<key>CFBundleURLName</key>
-			<string>readest-onedrive</string>
-		</dict>
-		<dict>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>readest-dropbox</string>
-			</array>
-			<key>CFBundleURLName</key>
-			<string>readest-dropbox</string>
-		</dict>
-		<dict>
+			<string>com.googleusercontent.apps.gdrive-oauth</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>com.googleusercontent.apps.209390247301-ctpmep68ppfa56r1b8tr35e4qi4p60kq</string>
 			</array>
+		</dict>
+		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.googleusercontent.apps.209390247301-ctpmep68ppfa56r1b8tr35e4qi4p60kq</string>
+			<string>com.bilingify.readest.onedrive-oauth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>readest-onedrive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.bilingify.readest.dropbox-oauth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>readest-dropbox</string>
+			</array>
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
