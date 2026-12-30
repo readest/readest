@@ -223,17 +223,6 @@ describe('cloudService', () => {
         expect(mockFs.removeDir).toHaveBeenCalledWith(`tts-cache/${book.hash}`, 'Cache', true);
       });
 
-      test('removes the book’s synced translation batches', async () => {
-        const book = createMockBook();
-        await deleteBook(mockFs, book, 'purge');
-
-        expect(mockFs.removeDir).toHaveBeenCalledWith(
-          `book-translations/${book.hash}`,
-          'Cache',
-          true,
-        );
-      });
-
       test('removes what an open kept for the next one (the parsed EPUB, prepared sections)', async () => {
         const book = createMockBook();
         await deleteBook(mockFs, book, 'purge');

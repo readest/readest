@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import type { BookDataDestination } from '@/services/sync/bookData/types';
 
-// One device's Cache folder, in memory.
+// One device's Books folder, in memory.
 export const device = () => {
   const files = new Map<string, string | ArrayBuffer>();
   const app = {
@@ -19,7 +19,8 @@ export const device = () => {
         ? (new TextEncoder().encode(body).buffer as ArrayBuffer)
         : body;
     },
-    async writeFile(path: string, _base: string, body: string | ArrayBuffer) {
+    async writeFile(path: string, base: string, body: string | ArrayBuffer) {
+      expect(base).toBe('Books');
       if (app.failWrites) throw new Error('Disk full');
       files.set(path, body);
     },
@@ -27,6 +28,10 @@ export const device = () => {
       return files.has(path);
     },
     async createDir() {},
+    readDir: (dir: string) => app.readDirectory(dir),
+    async copyFile(from: string, _base: string, to: string) {
+      files.set(to, files.get(from)!);
+    },
   };
   return app;
 };

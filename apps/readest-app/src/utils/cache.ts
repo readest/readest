@@ -1,6 +1,7 @@
 import { AppService, BaseDir, FileItem } from '@/types/system';
 import { Book } from '@/types/book';
 import { getAudiobookDirectory } from '@/services/audiobook/storage';
+import { getBookTranslationsDir } from '@/services/translators/bookSync';
 import { getBookDirOfPath } from './book';
 
 export interface CacheClearProgress {
@@ -67,7 +68,8 @@ export const getCacheEntries = async (
  * cover, progress, and notes, and a transiently opened file keeps its
  * progress in a dir no saved row owns. The paired audiobook copies under
  * `audiobook/` stay with them: config.json still points at those files, and
- * only the pairing's own removal path clears that association.
+ * only the pairing's own removal path clears that association. The book's
+ * translations stay too: asking for them again can cost money.
  */
 const KEPT_SIDECARS = new Set([
   'cover.png',
@@ -138,6 +140,7 @@ export const getOrphanedBookEntries = async (
     if (!includeDeletedBooks || !deletedHashes.has(dir)) {
       if (KEPT_SIDECARS.has(path.slice(dir.length + 1))) continue;
       if (path.startsWith(`${getAudiobookDirectory(dir)}/`)) continue;
+      if (path.startsWith(`${getBookTranslationsDir(dir)}/`)) continue;
       if (!(await isSettled(dir))) continue;
     }
     entries.push({ base: 'Books', path: file.path, size: file.size || 0 });
