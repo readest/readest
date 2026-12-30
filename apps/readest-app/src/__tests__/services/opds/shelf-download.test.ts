@@ -33,6 +33,7 @@ import { transferManager } from '@/services/transferManager';
 import { createOPDSBookshelf, defaultBookshelves } from '@/services/bookshelves/definitions';
 import { applyBookshelfDraft } from '@/services/bookshelves/state';
 import { upsertOPDSSourceMapping } from '@/services/opds/sourceMap';
+import { getShelfEntryHash } from '@/services/opds/types';
 import { readFlowState } from '@/services/sync/dataFlow/log';
 import { DEFAULT_SYSTEM_SETTINGS } from '@/services/constants';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -55,7 +56,11 @@ const book = (hash: string, title: string): Book => ({
   createdAt: 1,
   updatedAt: 1,
 });
-const tile = { ...book('opds:urn:1', 'Alpha'), uploadedAt: 1 };
+const tileOf = (pageUrl: string) => ({
+  ...book(getShelfEntryHash({ id: 'urn:1', pageUrl }), 'Alpha'),
+  uploadedAt: 1,
+});
+const tile = tileOf(LIST);
 const saveLibraryBooks = vi.fn(async (_books: Book[]) => {});
 const importBook = vi.fn();
 const appService = {
@@ -162,6 +167,23 @@ describe('downloading a book of a catalog list from the bookshelf', () => {
         .library.map((b) => b.hash)
         .sort(),
     ).toEqual(['meanwhile', 'new', 'old']);
+  });
+
+  it('takes the file from the catalog of the book tapped, when two list the same book', async () => {
+    const { lists } = useOPDSShelfStore.getState();
+    const [entry] = lists[shelf.id]!.entries;
+    const other = 'https://nas.example/opds/new';
+    const item = { ...entry!.item!, baseURL: other };
+    useOPDSShelfStore.setState({
+      lists: {
+        [shelf.id]: { checkedAt: 0, entries: [entry!, { ...entry!, pageUrl: other, item }] },
+      },
+    });
+    transferManager.queueDownload(tileOf(other));
+    await settle();
+    expect(mocks.downloadFile.mock.calls.map(([{ url }]) => url)).toEqual([
+      'https://nas.example/1.epub',
+    ]);
   });
 
   it("doesn't download a file again that it can't import", async () => {

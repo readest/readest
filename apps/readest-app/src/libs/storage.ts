@@ -216,7 +216,7 @@ export const downloadFile = async ({
         headers: responseHeaders,
         blob,
         dispose,
-      } = await webDownload(downloadUrl, onProgress, headers);
+      } = await webDownload(downloadUrl, onProgress, headers, signal);
       try {
         // A File wrapper copies nothing: OPFS storage streams it from the download.
         await appService.writeFile(dst, 'None', new File([blob], getPathFilename(dst)));

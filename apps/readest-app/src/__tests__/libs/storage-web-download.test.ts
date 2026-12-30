@@ -1,5 +1,7 @@
 // @vitest-environment node
-import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { describe, test, expect, vi, beforeEach, onTestFinished } from 'vitest';
 
 vi.mock('@/services/environment', () => ({
   getAPIBaseUrl: () => 'https://api.test',
@@ -53,5 +55,29 @@ describe('downloadFile on the web', () => {
       downloadFile({ appService, dst: 'Cache/a.epub', cfp: '', url: 'u' }),
     ).rejects.toThrow('quota exceeded');
     expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  test('stops when it is cancelled, and keeps nothing', async () => {
+    const actual = await vi.importActual<typeof import('@/utils/transfer')>('@/utils/transfer');
+    vi.mocked(webDownload).mockImplementation(actual.webDownload);
+    let sendRest = () => {};
+    const server = createServer((_request, response) => {
+      response.write('first half');
+      sendRest = () => response.end('second half');
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    onTestFinished(() => void server.close());
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/a.epub`;
+    const controller = new AbortController();
+    const onProgress = () => {
+      controller.abort();
+      sendRest();
+    };
+    const { signal } = controller;
+
+    await expect(
+      downloadFile({ appService, dst: 'Cache/a.epub', cfp: '', url, onProgress, signal }),
+    ).rejects.toThrow(/abort/i);
+    expect(writeFile).not.toHaveBeenCalled();
   });
 });
