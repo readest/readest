@@ -469,9 +469,10 @@ export const useTextSelector = (
   //
   // Same trick as suppressNativeHandlesForPages: a selection that goes empty
   // for one painted frame drops its native handles, and re-adding the range
-  // programmatically doesn't bring them back (the engine only draws them for a
-  // user-initiated selection). `handlesSuppressed` then hands the job to the
-  // app's own handles, which do stack below the popup.
+  // programmatically doesn't bring them back (Android only draws them for a
+  // user-initiated selection, iOS only with the focus in the book).
+  // `handlesSuppressed` then hands the job to the app's own handles, which do
+  // stack below the popup.
   const suppressNativeSelectionHandles = async (publishIndex?: number) => {
     // Desktop has no grabbers to take away, and the dance would only churn the
     // selection the popup is anchored to.
@@ -509,6 +510,16 @@ export const useTextSelector = (
     } else {
       setSelection((prev) => (prev ? { ...prev, handlesSuppressed: true } : prev));
     }
+  };
+
+  // iOS draws neither highlight nor handles for a range put back while the focus is
+  // outside the book, where the tap on the toolbar took it. Once the lookup is
+  // closed, give the focus back: iOS draws both again and the app's handles can go.
+  const restoreNativeSelectionHandles = ({ range, segments }: TextSelection) => {
+    // Over several pages only the app's handles reach from one to the next.
+    if (segments || !(appService?.isIOSApp || osPlatform === 'ios')) return;
+    range.startContainer.ownerDocument?.defaultView?.focus();
+    setSelection((prev) => prev && { ...prev, handlesSuppressed: false, quickActionHandled: true });
   };
 
   // Put back a selection the app dropped itself (#6213). The instant dictionary
@@ -1758,6 +1769,7 @@ export const useTextSelector = (
     dragSelectionTo,
     suppressNativeSelectionHandles,
     restoreSelectionRange,
+    restoreNativeSelectionHandles,
     // The shared corner auto-turn feed/cancel/subscribe, re-exposed so the range
     // editors can drive the same machine from their overlay handle drags.
     noteAutoTurnPoint,
