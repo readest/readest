@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.StringReader
 import java.util.IdentityHashMap
+import java.util.regex.Pattern
 import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
 import org.xml.sax.InputSource
@@ -27,6 +28,7 @@ internal data class ColdEpubSegment(
  */
 internal object ColdEpubText {
     private const val MAX_SEGMENT_CHARS = 2_500
+    private val wordPattern = Pattern.compile("\\S+")
     private val blockElements = setOf(
         "address", "article", "aside", "blockquote", "br", "div", "figcaption", "footer",
         "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav",
@@ -125,26 +127,37 @@ internal object ColdEpubText {
         }
         return buildList {
             val slots = IdentityHashMap<Node, CfiSlot>()
+            val words = wordPattern.matcher("")
             var lineOffset = resumeOffset
             for (line in text.substring(resumeOffset).split('\n')) {
                 val normalized = StringBuilder()
-                val offsets = IntArray(line.length)
-                for (word in Regex("\\S+").findAll(line)) {
-                    if (normalized.isNotEmpty()) {
-                        offsets[normalized.length] = lineOffset + word.range.first - 1
+                // Only a line that can span multiple speech chunks needs a position
+                // for each character. Otherwise the first word anchors the whole line.
+                val offsets = if (line.length > MAX_SEGMENT_CHARS) IntArray(line.length) else null
+                var firstOffset = 0
+                words.reset(line)
+                while (words.find()) {
+                    val start = words.start()
+                    val end = words.end()
+                    if (normalized.isEmpty()) {
+                        firstOffset = lineOffset + start
+                    } else {
+                        offsets?.set(normalized.length, lineOffset + start - 1)
                         normalized.append(' ')
                     }
-                    for (index in word.range) {
-                        offsets[normalized.length] = lineOffset + index
-                        normalized.append(line[index])
+                    if (offsets != null) {
+                        for (index in start until end) {
+                            offsets[normalized.length + (index - start)] = lineOffset + index
+                        }
                     }
+                    normalized.append(line, start, end)
                 }
                 var chunkOffset = 0
                 if (normalized.isNotEmpty()) {
                     val normalizedText = normalized.toString()
                     for (chunk in splitLongSegment(normalizedText)) {
                         val start = normalizedText.indexOf(chunk, chunkOffset)
-                        val sourceOffset = offsets[start]
+                        val sourceOffset = offsets?.get(start) ?: firstOffset
                         val runIndex = runs.binarySearch {
                             when {
                                 sourceOffset < it.start -> 1
