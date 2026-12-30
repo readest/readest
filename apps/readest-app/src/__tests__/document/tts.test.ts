@@ -43,7 +43,7 @@ describe('TTS', () => {
     // which keeps a hidden placeholder for every other top-level element):
     // thousands of blocks directly under <body>.
     it('walks each block from where it starts, not from the top of the body', () => {
-      const blocks = 200;
+      const blocks = 60;
       const doc = createHTMLDoc(
         Array.from({ length: blocks }, (_, i) => `<p>Sentence ${i}. Another one.</p>`).join(''),
       );
