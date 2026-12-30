@@ -110,7 +110,7 @@ export const resolveOpdsAudioAuth = async (
 
   // Whether the catalog was saved WITH credentials is what decides the playback
   // path -- never whether the probe happened to succeed. `probeAuth` returns
-  // null when only one half of the pair is stored, and throws outright if the
+  // null when only a password is stored, and throws outright if the
   // HEAD fails. Letting either downgrade us to an unauthenticated request is
   // what made the server answer 401 and the WebView pop its own Basic-auth
   // dialog, asking for the credentials the user already gave us (#6224).
