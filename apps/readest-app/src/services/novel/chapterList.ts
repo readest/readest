@@ -161,6 +161,17 @@ const elementDepth = (el: Element): number => {
   return depth;
 };
 
+/** How many of the links each element around them holds. */
+const countLinks = (entries: LinkEntry[]): Map<Element, number> => {
+  const counts = new Map<Element, number>();
+  for (const { el } of entries) {
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      counts.set(node, (counts.get(node) || 0) + 1);
+    }
+  }
+  return counts;
+};
+
 /**
  * The deepest element containing at least `CONTAINER_COVERAGE` of the
  * chapter-like links — tight enough to exclude sidebars, wide enough to span
@@ -170,12 +181,7 @@ const findChapterContainer = (
   candidates: LinkEntry[],
   minLinks = MIN_CHAPTER_LINKS,
 ): Element | null => {
-  const counts = new Map<Element, number>();
-  for (const { el } of candidates) {
-    for (let node = el.parentElement; node; node = node.parentElement) {
-      counts.set(node, (counts.get(node) || 0) + 1);
-    }
-  }
+  const counts = countLinks(candidates);
   const threshold = Math.max(minLinks, Math.ceil(CONTAINER_COVERAGE * candidates.length));
   let container: Element | null = null;
   let containerDepth = -1;
@@ -584,7 +590,8 @@ export async function followListPages(
     return { next, links };
   };
 
-  let { next, links } = read(first, listPageNumber(list, list) ?? 0);
+  const start = listPageNumber(list, list) ?? 0;
+  let { next, links } = read(first, start);
   if (!next) return chapters;
 
   const pages = [links];
@@ -604,10 +611,11 @@ export async function followListPages(
       if (number > 1) break;
       continue;
     }
-    if (repeated || links.every(({ place }) => places.has(place))) {
+    if (repeated || ownLinks(links).every(({ place }) => places.get(place) === pages.length)) {
       throw new ConversionError(
         translate(_('Could not read page {{page}} of the chapter list. Try again in a moment.'), {
-          page: pages.length + 1,
+          // Opened at page 3, the next one is page 4. An offset isn't a page.
+          page: start && number === start + pages.length ? number : pages.length + 1,
         }),
         'parse_failed',
       );
@@ -618,30 +626,49 @@ export async function followListPages(
   }
   if (pages.length === 1) return chapters;
 
-  // A link that stays in its place from page to page ("Start reading", a box
-  // of the latest chapters) doesn't show where the list is. It only counts in
-  // the list itself, for a chapter that has no other link there. A box that only
-  // the first page has comes before the list, so the last link is the list's own.
-  const merged = new Map<string, LinkEntry>();
-  for (const page of pages) {
-    const own = ownLinks(page);
-    const moving = own.filter(({ place }) => places.get(place) === 1);
-    const container = findChapterContainer(
-      moving.map(({ entry }) => entry),
-      1,
-    );
-    for (const { entry, place } of own) {
-      const inList = container?.contains(entry.el);
-      // A volume of a few chapters can sit beside the element with the rest.
-      if (!inList && !named) continue;
-      // With pages left unread (`next`), its other link may be on one of them.
-      const fixed = places.get(place) !== 1;
-      if (fixed && (!inList || next || merged.has(entry.url.href))) continue;
-      merged.delete(entry.url.href);
-      merged.set(entry.url.href, entry);
-    }
+  const times = new Map<string, number>();
+  for (const { entry } of pages.flat()) {
+    times.set(entry.url.href, (times.get(entry.url.href) || 0) + 1);
   }
-  const entries = [...merged.values()];
+  const isMoving = ({ place }: PageLink): boolean => places.get(place) === 1;
+  const listLinks = (page: PageLink[]): PageLink[] => {
+    if (!named) {
+      const moving = page.filter(isMoving).map(({ entry }) => entry);
+      const container = findChapterContainer(moving, 1);
+      return page.filter(({ entry }) => container?.contains(entry.el));
+    }
+    // A chapter's only link is in the list. "Start reading" and the latest
+    // chapters are second links to chapters of the list. A link beside two of
+    // the only ones is in the list too, whatever its address.
+    const only = ownLinks(page).filter(({ entry }) => times.get(entry.url.href) === 1);
+    const counts = countLinks(only.map(({ entry }) => entry));
+    const groupOf = ({ entry }: PageLink): Element | null => {
+      let node = entry.el.parentElement;
+      while (node && (counts.get(node) || 0) < 2) node = node.parentElement;
+      return node;
+    };
+    const groups = only.map(groupOf);
+    const lists = new Set(groups.filter((group, i) => groups.indexOf(group) !== i));
+    return page.filter((link) => only.includes(link) || lists.has(groupOf(link)));
+  };
+
+  // Each chapter counts once, at the last of these: a link beside the list
+  // unless every page has it in that place, the first link of a chapter pinned
+  // in the list, and its other links there.
+  const inList = pages.flatMap(listLinks);
+  const beside = named ? pages.flatMap(ownLinks) : [];
+  const chosen = new Map(
+    [
+      ...beside.filter(({ place }) => places.get(place)! < pages.length),
+      ...beside.filter(isMoving),
+      ...inList.filter((link) => !isMoving(link)).reverse(),
+      ...inList.filter(isMoving),
+    ].map((link) => [link.entry.url.href, link]),
+  );
+  const entries = pages
+    .flat()
+    .filter((link) => chosen.get(link.entry.url.href) === link)
+    .map(({ entry }) => entry);
   const datedOnly = new Set(
     entries.filter((entry) => !isChapterText(entry.text) && entry.template !== template),
   );

@@ -207,6 +207,59 @@ describe('a chapter list split over several pages (#10076)', () => {
     expect(numbersOf({ chapters: toc.chapters.slice(1) })).toEqual(upTo(100));
   });
 
+  it.each(
+    [false, true].flatMap((newestFirst) =>
+      (['before', 'after'] as const).flatMap((box) =>
+        [1, 2, 3].map((shifted) => [newestFirst, box, shifted] as const),
+      ),
+    ),
+  )('keeps the order when the latest box moves (newest first: %s, box: %s, on page %s)', async (newestFirst, box, shifted) => {
+    const pages = site({ total: 100, newestFirst, box });
+    const url = Object.keys(pages)[shifted - 1]!;
+    pages[url] = pages[url]!.replace('<body>', '<body><div>Notice</div>');
+    expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(100));
+  });
+
+  it('keeps a chapter of the list with an address unlike the others', async () => {
+    const pages = site({
+      total: 100,
+      chapter: (n) =>
+        [1, 25, 50, 100].includes(n) ? `/extra/${n}.html` : `/novel/lantern/chapter-${n}`,
+    });
+    for (const [i, url] of Object.keys(pages).entries()) {
+      // Two volumes on the first page, and links to other novels on all.
+      if (!i)
+        pages[url] = pages[url]!.replace(
+          '<li><a href="/novel/lantern/chapter-21">',
+          '</ul><h3>Volume 2</h3><ul>$&',
+        );
+      const links = upTo(6).map(
+        (n) => `<p><a href="/novel/tide-${i}/chapter-${n}">Chapter ${n}: Tide</a></p>`,
+      );
+      pages[url] = pages[url]!.replace('<div class="pages">', `${links.join('')}$&`);
+    }
+    expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(100));
+  });
+
+  it('keeps a short last volume whose chapters are all in the latest box', async () => {
+    const pages = site({ total: 100, box: 'before' });
+    pages[`${LIST}/3`] = pages[`${LIST}/3`]!.replace(
+      /(<ul id="list">.*)(<li><a href="\/novel\/lantern\/chapter-98">)/s,
+      '$1</ul><h3>Volume 3</h3><ul>$2',
+    );
+    expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(100));
+  });
+
+  // The latest chapters are the first list of page 1, the chapters that of page 3.
+  // One link has the same place in both: 82 of 83 chapters, and 81 of 81.
+  it.each([
+    83, 81,
+  ])('keeps a chapter with the place of a latest one (%i chapters)', async (total) => {
+    const pages = site({ total, box: 'first page only' });
+    pages[LIST] = pages[LIST]!.replace(/<div class="latest"><h3>Latest<\/h3>(.*?)<\/div>/, '$1');
+    expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(total));
+  });
+
   it('keeps a volume that starts near the end of a page', async () => {
     const pages = site({ total: 80 });
     pages[LIST] = pages[LIST]!.replace(
@@ -389,6 +442,10 @@ describe('a chapter list split over several pages (#10076)', () => {
       (pages) => pages[`${LIST}/3`]!.replace(/<ul id="list">.*?<\/ul>/s, ''),
     ],
     ['is the first page again', (pages) => pages[LIST]!],
+    [
+      'has only chapters of another novel',
+      (pages) => pages[`${LIST}/3`]!.replaceAll('/lantern/chapter-', '/harbor/chapter-'),
+    ],
   ])('fails instead of returning a short list when page 3 %s', async (_name, page3) => {
     const pages = site({ total: 200, box: 'before' });
     pages[`${LIST}/3`] = page3(pages);
@@ -454,6 +511,25 @@ describe('a chapter list split over several pages (#10076)', () => {
     }
     const toc = await fetchNovelToc(LIST, { fetchPage: serve(pages) });
     expect(numbersOf(toc)).toEqual(upTo(MAX_NOVEL_CHAPTERS));
+  });
+
+  it.each<[string, string, number, (n: number) => string]>([
+    ['the list', LIST, 2, (n) => (n === 1 ? LIST : `${LIST}?page=${n}`)],
+    ['page 3', `${LIST}?page=3`, 4, (n) => (n === 1 ? LIST : `${LIST}?page=${n}`)],
+    [
+      'a list with pages counted from 0',
+      LIST,
+      2,
+      (n) => (n === 1 ? LIST : `${LIST}?page=${n - 1}`),
+    ],
+    ['a list with offsets', LIST, 2, (n) => (n === 1 ? LIST : `${LIST}?offset=${n * 40 - 40}`)],
+  ])('names the page that could not be read, opened at %s', async (_name, url, failing, page) => {
+    const pages = site({ total: 200, page });
+    pages[page(failing)] = '<html><body></body></html>';
+    const translate = (_key: string, options?: object) => JSON.stringify(options);
+    await expect(fetchNovelToc(url, { fetchPage: serve(pages), translate })).rejects.toThrow(
+      `{"page":${failing}}`,
+    );
   });
 
   it('shows which page could not be read in the reader’s language', async () => {
