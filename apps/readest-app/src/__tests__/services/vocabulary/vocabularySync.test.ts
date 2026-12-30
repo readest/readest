@@ -11,7 +11,7 @@ import { mergeEntries } from '@/services/vocabulary/entry';
 import { groupParent } from '@/services/vocabulary/groups';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import { stripNul, type VocabularyRow } from '@/services/vocabulary/wire';
+import { rowToEntry, stripNul, type VocabularyRow } from '@/services/vocabulary/wire';
 import type { SystemSettings } from '@/types/settings';
 import type { AppService } from '@/types/system';
 
@@ -109,6 +109,42 @@ describe('pullVocabulary', () => {
       id: running,
       hint: 'move quickly',
     });
+  });
+
+  it('keeps the group of a parent deleted here and looked up again elsewhere', async () => {
+    const ran = row('ran', 't1', { word_group: { parent: 'en:run', at: 3000 } });
+    const pages = [
+      [ran, row('walk', 't1')],
+      [row('run', 't2', { hint: 'move quickly', modified_at: 4000 })],
+    ];
+    const deps = makeDeps({
+      pull: async () => pages.shift() ?? [],
+      push: async () => ({ rows: [ran], rejected: [] }),
+    });
+    const store = useVocabularyStore.getState();
+    store.applyRemote([rowToEntry(row('run', 't0', { modified_at: 1000, deleted_at: 1000 }))]);
+    store.ensureEntry('ran', 'en');
+    // Both the push and the first page bring the link before the word it names.
+    await pushVocabulary(deps);
+    await pullVocabulary(deps);
+    const { entries } = useVocabularyStore.getState();
+    expect(groupParent(entries, entries['en:ran']!)).toMatchObject({
+      id: 'en:run',
+      hint: 'move quickly',
+    });
+  });
+
+  it('takes the group another device chose before it knew the parent was deleted', async () => {
+    const store = useVocabularyStore.getState();
+    const go = store.ensureEntry('go', 'en');
+    const link = (parent: string, at: number) => row('ran', 't', { word_group: { parent, at } });
+    const deleted = row('run', 't', { modified_at: 2000, deleted_at: 2000 });
+    await pullVocabulary(
+      makeDeps({ pageSize: 9, pull: async () => [link('en:run', 1000), deleted] }),
+    );
+    await pullVocabulary(makeDeps({ pull: async () => [link(go, 3000)] }));
+    const { entries } = useVocabularyStore.getState();
+    expect(groupParent(entries, entries['en:ran']!).id).toBe(go);
   });
 
   it('keeps a hint typed after an older app deleted the grouped word', async () => {

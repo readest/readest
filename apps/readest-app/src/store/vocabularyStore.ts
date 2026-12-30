@@ -52,6 +52,11 @@ interface VocabularyStore {
   importWords(items: VocabularyImport[]): void;
   /** Merge entries pulled from the server; the result isn't pushed back. */
   applyRemote(entries: VocabularyEntry[]): void;
+  /**
+   * An older app deletes a parent without moving its words. End their link, or
+   * looking the parent up again would bring it back with an empty hint.
+   */
+  leaveDeletedParents(): void;
   /** Write the list to the data file now instead of after the save delay. */
   flush(): Promise<void>;
   /** Clear `dirty` on entries unchanged since this snapshot was pushed. */
@@ -121,7 +126,8 @@ const regroup = (
 ): VocabularyEntry => ({
   ...e,
   ...(hint === e.hint ? {} : { hint, modifiedAt: now }),
-  group: { parent, at: now },
+  // Past the last change too, which a device with a faster clock may have made.
+  group: { parent, at: Math.max(now, (e.group?.at ?? 0) + 1) },
   dirty: true,
 });
 
@@ -281,13 +287,15 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
           return local.dirty ? { ...merged, dirty: true } : merged;
         }),
       );
-      // An older app deletes a parent without moving its words. End their link,
-      // or looking the parent up again would bring it back with an empty hint.
-      const words = get().entries;
-      const left = Object.values(words).filter(
-        (e) => !e.deletedAt && words[e.group?.parent ?? '']?.deletedAt,
+    },
+
+    leaveDeletedParents: () => {
+      const { entries } = get();
+      const left = Object.values(entries).filter(
+        (e) => !e.deletedAt && entries[e.group?.parent ?? '']?.deletedAt,
       );
-      if (left.length) put(left.map((e) => regroup(e, '', e.group!.at + 1, e.hint)));
+      // Just past the old link, so a group chosen since on another device wins.
+      if (left.length) put(left.map((e) => regroup(e, '', 0, e.hint)));
     },
 
     flush: () => {
@@ -310,10 +318,10 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
       const mastered = new Set<string>();
       const grouped = new Set<string>();
       for (const e of Object.values(entries)) {
-        if (e.lang !== lang || e.deletedAt || e.state === 'none') continue;
+        if (e.lang !== lang || e.deletedAt) continue;
         const parent = groupParent(entries, e);
         if (e.state === 'learning') learning.set(e.key, parent.hint);
-        else mastered.add(e.key);
+        else if (e.state === 'mastered') mastered.add(e.key);
         if (parent.id === e.id) continue;
         for (const w of [e, parent]) if (w.state === 'learning') grouped.add(w.key);
       }

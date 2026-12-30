@@ -88,6 +88,22 @@ describe('initVocabularySync', () => {
     expect(dirty()).toHaveLength(0);
   });
 
+  it('sends a new sentence of a word whose group an older server dropped', async () => {
+    initVocabularySync();
+    await vi.advanceTimersByTimeAsync(100);
+    server.older = true;
+    const run = store().ensureEntry('run', 'en');
+    const ran = store().ensureEntry('ran', 'en');
+    store().groupWith(ran, run);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const occurrence = { sentence: 'He ran.', at: Date.now() };
+    store().recordLookup({ word: 'ran', lang: 'en', occurrence });
+    const { posts } = server;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.rows.get(ran)!.occurrences).toMatchObject([occurrence]);
+    expect(server.posts).toBe(posts + 1);
+  });
+
   it('reads the whole list once after an update from an app without groups', async () => {
     const cursor = JSON.stringify({ userId: 'u1', ts: '2026-12-30T00:00:00.000Z', id: 'en:run' });
     vi.stubGlobal('localStorage', {

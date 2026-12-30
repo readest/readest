@@ -105,6 +105,28 @@ describe('vocabularyStore', () => {
     expect(useVocabularyStore.getState().entries[run]!.hint).toBe('moved quickly');
   });
 
+  it('ungroups a word that a device with a faster clock put in the group', () => {
+    const store = useVocabularyStore.getState();
+    const [run, ran] = ['run', 'ran'].map((w) => store.ensureEntry(w, 'en'));
+    store.groupWith(ran!, run!);
+    const entry = useVocabularyStore.getState().entries[ran!]!;
+    const remote = { ...entry, group: { parent: run!, at: Date.now() + 60_000 } };
+    store.applyRemote([remote]);
+    store.ungroup(ran!);
+    store.applyRemote([remote]);
+    expect(useVocabularyStore.getState().entries[ran!]!.group!.parent).toBe('');
+  });
+
+  it('hints a Learning word grouped with an unmarked form while another is Mastered', () => {
+    const store = useVocabularyStore.getState();
+    const [run, ran, running] = ['run', 'ran', 'running'].map((w) => store.ensureEntry(w, 'en'));
+    store.setState(run!, 'learning');
+    store.setState(running!, 'mastered');
+    expect(store.getLearningAndMastered('en').grouped).toEqual(new Set());
+    store.groupWith(ran!, run!);
+    expect(store.getLearningAndMastered('en').grouped).toEqual(new Set(['run']));
+  });
+
   it('takes only the chosen word out of a group two devices changed at once', () => {
     const store = useVocabularyStore.getState();
     const [run, ran, runs] = ['run', 'ran', 'runs'].map((w) => store.ensureEntry(w, 'en'));

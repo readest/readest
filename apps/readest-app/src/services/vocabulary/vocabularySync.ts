@@ -60,6 +60,8 @@ export const pullVocabulary = async (deps: VocabularySyncDeps): Promise<void> =>
     }
     if (rows.length < pageSize) break;
   }
+  // Only now: an earlier page can name a parent that a later one brings back.
+  useVocabularyStore.getState().leaveDeletedParents();
   // The list now matches the cursor, so later pulls can resume from it.
   if (!local) useVocabularyStore.setState({ loadedCount: 1 });
 };
@@ -67,7 +69,7 @@ export const pullVocabulary = async (deps: VocabularySyncDeps): Promise<void> =>
 // Words an older server saved without their group stay dirty for the next sync,
 // but are not a reason to start one.
 const groupDropped = new Map<string, string>();
-const stamp = (e: VocabularyEntry) => `${e.modifiedAt}|${e.group?.at}`;
+const stamp = (e: VocabularyEntry) => `${e.modifiedAt}|${e.group?.at}|${e.occurrences[0]?.at}`;
 
 export const pushVocabulary = async (deps: VocabularySyncDeps): Promise<void> => {
   // Half the server cap keeps a batch of full rows under the request body limit.
