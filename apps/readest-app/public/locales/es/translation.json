@@ -3546,11 +3546,13 @@
   "Notebook page, in Markdown": "Página del cuaderno, en Markdown",
   "Drawing as an image URL (empty if none)": "Dibujo como URL de imagen (vacía si no hay)",
   "Group with": "Agrupar con",
+  "Group with {{word}}": "Agrupar con {{word}}",
   "Group with…": "Agrupar con…",
   "Choose a new parent": "Elige una nueva palabra principal",
   "Group words": "Agrupar palabras",
   "Make parent": "Usar como principal",
   "Ungroup": "Desagrupar",
+  "Mark group as Mastered": "Marcar el grupo como dominado",
   "Variants: {{number}}": "Variantes: {{number}}",
   "Inherited from {{word}}": "Heredada de {{word}}",
   "This will replace your hint with “{{hint}}”.": "Se sustituirá tu pista por «{{hint}}»."

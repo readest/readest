@@ -333,7 +333,8 @@ export function useTextTranslation(
 
     const nodes = resolveTranslationSourceNodes(
       walkTextNodes(view, ['pre', 'code', 'math', 'rt', 'rp']),
-    );
+      // The page after the last one (BookEndPage) is Readest's, not the book's.
+    ).filter((node) => !node.closest('[slot="end-page"]'));
     console.log(
       'Observing text nodes for translation:',
       nodes.length,

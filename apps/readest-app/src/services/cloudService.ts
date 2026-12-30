@@ -22,7 +22,6 @@ import { CLOUD_BOOKS_SUBDIR, CLOUD_REPLICAS_SUBDIR } from './constants';
 import { isBookFileContentSource, resolveBookContentSource } from './bookContent';
 import { getAbsOfflineDir } from '@/utils/audiobook';
 import { isBookDataFileKey } from '@/utils/bookDataKey';
-import { getBookTranslationsDir } from '@/services/translators/bookSync';
 import { isFeedBook } from './rss/feedBookUrl';
 
 // A book's synced data (downloaded TTS packs) sits under its cloud folder by
@@ -70,11 +69,9 @@ export async function deleteBook(
       // so backups and sync never pick it up); purge erases every trace of
       // the book, so drop it too. Non-purge deletes leave it: like
       // config.json, a re-downloaded book resumes with a warm audio cache.
-      // The same goes for its synced translation batches.
-      for (const cacheDir of [`tts-cache/${book.hash}`, getBookTranslationsDir(book.hash)]) {
-        if (await fs.exists(cacheDir, 'Cache')) {
-          await fs.removeDir(cacheDir, 'Cache', true);
-        }
+      const ttsCacheDir = `tts-cache/${book.hash}`;
+      if (await fs.exists(ttsCacheDir, 'Cache')) {
+        await fs.removeDir(ttsCacheDir, 'Cache', true);
       }
       // What an open kept for the next one (the parsed EPUB, its prepared
       // sections) goes too. exists() can't tell if there is any: on the web

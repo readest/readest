@@ -6,8 +6,10 @@ vi.mock('@/services/sync/bookData/destinationsFor', () => ({
   getBookDataDestinations: async () => h.destinations,
 }));
 
+import { recordPurge } from '@/services/deletedDownload';
 import type { BookDataDestination } from '@/services/sync/bookData/types';
 import {
+  copyBookTranslations,
   createBookTranslations,
   holdBookTranslations,
   openBookTranslations,
@@ -16,7 +18,7 @@ import {
   TRANSLATION_PENDING_SAVE_MS,
   TRANSLATION_SYNC_WAIT_MS,
 } from '@/services/translators/bookSync';
-import type { AppService } from '@/types/system';
+import type { AppService, FileSystem } from '@/types/system';
 import { cloud, device } from './bookSyncFakes';
 
 const BOOK = 'hash-1';
@@ -77,12 +79,116 @@ describe('book translation sync', () => {
     expect(dest.files.size).toBe(1);
   });
 
-  it('keeps translations on the device when Book Data has nowhere to sync them', async () => {
+  it('keeps translations with the book when Book Data has nowhere to sync them', async () => {
     const app = device();
     const a = open(app, []);
     a.add(key('Hello'), 'Bonjour');
     await a.flush();
-    expect(app.files.size).toBe(0);
+    expect([...app.files.keys()].every((path) => path.startsWith(`${BOOK}/translations/`))).toBe(
+      true,
+    );
+    expect(await open(app, []).get(key('Hello'))).toBe('Bonjour');
+  });
+
+  it('loses none without Book Data when the app is killed', async () => {
+    vi.useFakeTimers();
+    const app = device();
+    open(app, []).add(key('Hello'), 'Bonjour');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+
+    expect(await open(app, []).get(key('Hello'))).toBe('Bonjour');
+  });
+
+  it('keeps what an earlier session left when it is read late', async () => {
+    vi.useFakeTimers();
+    const app = device();
+    app.files.set(`${BOOK}/translations/pending.json`, JSON.stringify([[key('Hello'), 'Bonjour']]));
+    const { readFile } = app;
+    app.readFile = async (path) => {
+      await new Promise((resolve) => setTimeout(resolve, 2 * TRANSLATION_PENDING_SAVE_MS));
+      return readFile(path);
+    };
+    open(app, []).add(key('Goodbye'), 'Au revoir');
+    await vi.advanceTimersByTimeAsync(3 * TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+    app.readFile = readFile;
+    const again = open(app, []);
+    expect(await again.get(key('Hello'))).toBe('Bonjour');
+    expect(await again.get(key('Goodbye'))).toBe('Au revoir');
+  });
+
+  it('keeps the newest translations when saving is slow', async () => {
+    vi.useFakeTimers();
+    const app = device();
+    let slow = 2 * TRANSLATION_PENDING_SAVE_MS;
+    app.createDir = async () => {
+      const wait = slow;
+      slow = 0;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    };
+    const a = open(app, []);
+    a.add(key('Hello'), 'Bonjour');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    a.add(key('Goodbye'), 'Au revoir');
+    await vi.advanceTimersByTimeAsync(3 * TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+    expect(await open(app, []).get(key('Goodbye'))).toBe('Au revoir');
+  });
+
+  it('keeps what was saved when the app is killed during the next save', async () => {
+    vi.useFakeTimers();
+    const app = device();
+    const a = open(app, []);
+    a.add(key('Hello'), 'Bonjour');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    // Only an atomic write leaves the old file whole.
+    app.writeFile = async (path, _base, _body, options?: { atomic?: boolean }) => {
+      if (!options?.atomic) app.files.set(path, '');
+      throw new Error('Killed');
+    };
+    a.add(key('Goodbye'), 'Au revoir');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+    expect(await open(app, []).get(key('Hello'))).toBe('Bonjour');
+  });
+
+  it('writes nothing back once the book is purged', async () => {
+    vi.useFakeTimers();
+    const app = device();
+    const a = open(app, []);
+    a.add(key('Hello'), 'Bonjour');
+    app.files.clear();
+    recordPurge(BOOK);
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+    await a.flush();
+    expect([...app.files.keys()]).toEqual([]);
+  });
+
+  it('keeps what two replaced versions of the book had in no batch yet', async () => {
+    const app = device();
+    app.files.set('v1/translations/pending.json', JSON.stringify([[key('Hello'), 'Bonjour']]));
+    app.files.set('v2/translations/pending.json', JSON.stringify([[key('Bye'), 'Au revoir']]));
+    app.files.set('v3/translations/pending.json', '[]');
+    for (const version of ['v1', 'v2', 'v3']) {
+      await copyBookTranslations(app as unknown as FileSystem, version, BOOK);
+    }
+    const a = open(app, []);
+    expect(await a.get(key('Hello'))).toBe('Bonjour');
+    expect(await a.get(key('Bye'))).toBe('Au revoir');
+  });
+
+  it('syncs what was translated before Book Data was turned on', async () => {
+    const dest = cloud();
+    const app = device();
+    const before = open(app, []);
+    before.add(key('Hello'), 'Bonjour');
+    await before.flush();
+
+    open(app, [dest]);
+    await vi.waitFor(() => expect(dest.files.size).toBe(1));
+    expect(await open(device(), [dest]).get(key('Hello'))).toBe('Bonjour');
   });
 
   it('sends a batch a failed upload left behind when the book opens again', async () => {

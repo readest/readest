@@ -1,23 +1,21 @@
 import clsx from 'clsx';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MdCheck } from 'react-icons/md';
+import { PiCheckLight } from 'react-icons/pi';
 import { withReadingStatus } from '@/app/library/utils/libraryUtils';
-import BookCover from '@/components/BookCover';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getDailySeconds } from '@/services/statistics/readingStats';
 import { StatisticsDb } from '@/services/statistics/statisticsDb';
-import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import type { FoliateView } from '@/types/view';
-import { formatAuthors, formatTitle } from '@/utils/book';
+import { formatTitle } from '@/utils/book';
 import { formatDuration } from '@/utils/duration';
 import { eventDispatcher } from '@/utils/event';
-import { getLocale } from '@/utils/misc';
 import { getDirFromUILanguage } from '@/utils/rtl';
+import { nextInSeries } from '@/utils/series';
 
-/** How the book was read: the time, the days and the highlights made. */
+/** How the book was read: the time and the days. */
 function ReadingFigures({
   bookHash,
   view,
@@ -29,7 +27,6 @@ function ReadingFigures({
 }) {
   const _ = useTranslation();
   const { appService } = useEnv();
-  const booknotes = useBookDataStore((s) => s.booksData[bookHash]?.config?.booknotes);
   const [atLastPage, setAtLastPage] = useState(false);
   const [reading, setReading] = useState<{ minutes: number; days: number } | null>(null);
 
@@ -68,28 +65,11 @@ function ReadingFigures({
     };
   }, [atLastPage, appService, bookHash]);
 
-  const highlights =
-    booknotes?.filter((note) => note.type === 'annotation' && !note.deletedAt).length ?? 0;
-  useEffect(onChange, [onChange, reading, highlights]);
+  useEffect(onChange, [onChange, reading]);
 
-  const locale = getLocale();
-  const figures = [
-    reading && [_('Reading Time'), formatDuration(reading.minutes, _)],
-    reading && [_('Days Read'), reading.days.toLocaleString(locale)],
-    highlights && [_('Highlights'), highlights.toLocaleString(locale)],
-  ].filter((figure) => !!figure);
-  if (!figures.length) return null;
-
-  return (
-    <dl className='divide-base-content/15 eink:divide-base-content mt-6 flex shrink-0 divide-x'>
-      {figures.map(([label, value]) => (
-        <div key={label} className='flex w-24 min-w-min flex-col-reverse justify-end px-2'>
-          <dt className='text-base-content/70 text-xs'>{label}</dt>
-          <dd className='text-lg font-semibold whitespace-nowrap tabular-nums'>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  if (!reading) return null;
+  const time = formatDuration(reading.minutes, _);
+  return <p>{`${time} · ${_('{{count}} days', { count: reading.days })}`}</p>;
 }
 
 /**
@@ -111,6 +91,7 @@ export default function BookEndPage({
   const bookHash = bookKey.split('-')[0]!;
   const book = useLibraryStore((s) => s.getBookByHash(bookHash));
   const updateBook = useLibraryStore((s) => s.updateBook);
+  const hasNext = useLibraryStore((s) => !!book && !!nextInSeries(book, s.visibleLibrary));
   // Readest Lite's engine has no slots, and would draw this below the book.
   const hasPage = !!book && 'assignedSlot' in Element.prototype;
   const isFinished = book?.readingStatus === 'finished';
@@ -137,51 +118,67 @@ export default function BookEndPage({
     }
   };
 
+  const finishClass =
+    'flex min-h-0 flex-col items-center gap-3 font-semibold rounded-2xl outline-offset-8';
+  const ring = (
+    <span
+      className={clsx(
+        // Gives way on a low page, which cuts off what doesn't fit.
+        'border-base-content relative flex aspect-square h-44 min-h-0 items-center justify-center rounded-full border-[1.5px]',
+        'after:absolute after:inset-[7px] after:rounded-full after:border',
+        isFinished
+          ? 'bg-base-content text-base-100 after:border-base-100/40 eink:after:border-base-100'
+          : 'eink-bordered after:border-base-content/30 eink:after:border-base-content not-eink:group-hover:bg-base-content/5',
+      )}
+    >
+      <PiCheckLight aria-hidden className='h-1/3 w-1/3' />
+    </span>
+  );
+
   return createPortal(
     <div
       slot='end-page'
       dir={getDirFromUILanguage()}
       className={clsx(
-        'text-base-content flex h-full flex-col items-center justify-center px-6 py-4 text-center select-none short:flex-row short:gap-8',
+        'text-base-content grid h-full grid-rows-[auto_minmax(0,auto)_auto] content-center justify-items-center gap-y-6 px-6 pt-4 text-center select-none',
+        // On a phone on its side, the button is beside the rest.
+        'short:grid-cols-[auto_minmax(0,auto)] short:grid-rows-[minmax(0,1fr)_minmax(0,1fr)] short:justify-center short:gap-x-12 short:gap-y-2',
+        // The card of the next book comes up over the foot of the page.
+        hasNext ? 'pb-36' : 'pb-4',
         // The pages let a texture through, and so does this one.
         !hasTexture && 'bg-base-100',
       )}
     >
-      {/* The page cuts off what doesn't fit, so on a low one the cover gives way. */}
+      <h2 className='font-serif text-2xl short:col-start-2 short:self-end'>{_('End of book')}</h2>
       <div
-        aria-hidden
-        className='eink-bordered aspect-[28/41] h-56 min-h-0 overflow-hidden rounded-sm shadow-lg short:h-44 short:max-h-full short:shrink-0'
+        role='status'
+        className='flex h-full min-h-0 flex-col justify-center short:col-start-1 short:row-span-2 short:row-start-1'
       >
-        <BookCover book={book} mode='list' onAspectRatioChange={handleChange} />
+        {isFinished ? (
+          <div className={finishClass}>
+            {ring}
+            {_('Finished')}
+          </div>
+        ) : (
+          <button
+            type='button'
+            className={clsx('group cursor-pointer', finishClass)}
+            onClick={(event) => {
+              // A tap on the page itself turns it.
+              event.stopPropagation();
+              void finish();
+            }}
+          >
+            {ring}
+            {_('Finish')}
+          </button>
+        )}
       </div>
-      <div className='flex max-w-md min-w-0 shrink-0 flex-col items-center pt-6 short:shrink short:pt-0'>
-        <h2 dir='auto' className='line-clamp-2 text-xl font-semibold'>
+      <div className='text-base-content/70 max-w-md text-sm short:col-start-2 short:self-start'>
+        <p dir='auto' className='line-clamp-2'>
           {formatTitle(book.title)}
-        </h2>
-        <p dir='auto' className='text-base-content/70 mt-1 line-clamp-1'>
-          {formatAuthors(book.author)}
         </p>
         <ReadingFigures bookHash={bookHash} view={view} onChange={handleChange} />
-        <div role='status' className='mt-6 flex h-11 shrink-0 items-center gap-1'>
-          {isFinished ? (
-            <>
-              <MdCheck aria-hidden className='h-5 w-5' />
-              {_('Finished')}
-            </>
-          ) : (
-            <button
-              type='button'
-              className='btn btn-contrast h-11 min-h-11 min-w-48 px-8'
-              onClick={(event) => {
-                // A tap on the page itself turns it.
-                event.stopPropagation();
-                void finish();
-              }}
-            >
-              {_('Finish')}
-            </button>
-          )}
-        </div>
       </div>
     </div>,
     view,

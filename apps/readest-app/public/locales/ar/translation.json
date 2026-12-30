@@ -3801,11 +3801,13 @@
   "Notebook page, in Markdown": "صفحة المفكرة، بتنسيق Markdown",
   "Drawing as an image URL (empty if none)": "الرسم كرابط صورة (فارغ إذا لم يوجد)",
   "Group with": "تجميع مع",
+  "Group with {{word}}": "تجميع مع {{word}}",
   "Group with…": "تجميع مع…",
   "Choose a new parent": "اختر كلمة رئيسية جديدة",
   "Group words": "تجميع الكلمات",
   "Make parent": "تعيين كلمة رئيسية",
   "Ungroup": "فصل عن المجموعة",
+  "Mark group as Mastered": "تحديد المجموعة كمتقنة",
   "Variants: {{number}}": "الصيغ: {{number}}",
   "Inherited from {{word}}": "التلميح من {{word}}",
   "This will replace your hint with “{{hint}}”.": "سيُستبدل تلميحك بالنص «{{hint}}»."

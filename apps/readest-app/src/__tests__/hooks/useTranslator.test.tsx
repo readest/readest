@@ -241,14 +241,20 @@ describe('translations of a book synced with Book Data', () => {
     expect(dest.lists).toBe(1);
   });
 
-  it('syncs nothing with Book Data off', async () => {
+  it('does not ask again with Book Data off once the shared cache let a translation go', async () => {
     h.destinations = [];
     generateTextMock.mockResolvedValue({ text: 'Bonjour' });
     const app = device();
-    const { hook, out } = await translateOn(app);
-    expect(out).toEqual(['Bonjour']);
-    hook.unmount();
+    const first = await translateOn(app);
+    expect(first.out).toEqual(['Bonjour']);
+    first.hook.unmount();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(app.files.size).toBe(0);
+
+    generateTextMock.mockReset();
+    // Starts with an empty shared cache.
+    const later = await translateOn(app);
+    expect(later.out).toEqual(['Bonjour']);
+    expect(generateTextMock).not.toHaveBeenCalled();
+    later.hook.unmount();
   });
 });
