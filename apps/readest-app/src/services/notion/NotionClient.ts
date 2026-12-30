@@ -713,7 +713,14 @@ export class NotionClient {
       for (const page of payload.results ?? []) {
         if (!page.id) continue;
         const children = await this.listBlockChildren(page.id);
-        if (children.some((block) => isBookMarker(block, bookHash))) {
+        // Once an update turned the link on the page to its own version, only
+        // the notes from before still tell a device with the old one.
+        const isPageOfBook = children.some(
+          (block) =>
+            isBookMarker(block, bookHash) ||
+            blockLinks(block).some((url) => parseNoteMarker(url)?.bookHash === bookHash),
+        );
+        if (isPageOfBook) {
           await this.syncStore!.setPageMapping({
             targetId,
             bookHash,

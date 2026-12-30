@@ -185,6 +185,16 @@ describe('the Notion page of a book whose file was replaced', () => {
     expect(quotes(notion.pages[0]!)).toEqual(['text of a', 'text of b']);
   });
 
+  test('is found by a device that still has the old version', async () => {
+    await sync('v1', 'A Book', [makeNote('a')]);
+    await sync('v2', 'A Book', [makeNote('a')], ['v1']);
+
+    await sync('v1', 'A Book', [makeNote('a'), makeNote('b')], undefined, otherDb);
+
+    expect(notion.pages).toHaveLength(1);
+    expect(quotes(notion.pages[0]!)).toEqual(['text of a', 'text of b']);
+  });
+
   test('gets a note once when the answer to adding it was lost', async () => {
     await sync('v1', 'A Book', [makeNote('a')]);
     vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -205,7 +215,11 @@ describe('the Notion page of a book whose file was replaced', () => {
     await sync('v1', 'A Book', [makeNote('a')]);
     await sync('v2', 'A Book, revised', [makeNote('a')], ['v1']);
 
-    await sync('v1', 'A Book', [makeNote('a'), makeNote('b')]);
+    expect(await sync('v1', 'A Book', [makeNote('a'), makeNote('b')])).toMatchObject({
+      success: true,
+      inserted: 1,
+    });
+    expect(quotes(notion.pages[0]!)).toEqual(['text of a', 'text of b']);
     await sync('v2', 'A Book, revised', [makeNote('a'), makeNote('b')], ['v1']);
 
     expect(notion.pages.map((page) => page.title)).toEqual(['A Book, revised']);
