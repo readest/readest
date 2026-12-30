@@ -1407,7 +1407,8 @@ export const useTextSelector = (
       // Selection cleared (e.g. clicking outside the selection).
       // Dismiss immediately on all platforms; invalidate pending text extraction.
       selectionPublicationId.current++;
-      navigatedSelectionRef.current = false;
+      // The keys can take it over a lone space on their way: not cleared.
+      if (sel?.isCollapsed !== false) navigatedSelectionRef.current = false;
       if (isTextSelected.current) {
         handleDismissPopup();
         isTextSelected.current = false;
