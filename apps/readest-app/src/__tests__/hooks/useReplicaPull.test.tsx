@@ -114,7 +114,11 @@ vi.mock('@/utils/misc', () => ({
   stubTranslation: (s: string) => s,
 }));
 
-import { useReplicaPull, __resetReplicaPullForTests } from '@/hooks/useReplicaPull';
+import {
+  useReplicaPull,
+  __resetReplicaPullForTests,
+  type ReplicaKind,
+} from '@/hooks/useReplicaPull';
 import { hlcPack } from '@/libs/crdt';
 import { cryptoSession } from '@/libs/crypto/session';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -860,5 +864,118 @@ describe('useReplicaPull — settings boot pull sequencing', () => {
     });
     expect(settingsCalls).toHaveLength(1);
     expect(dictionaryPullCount()).toBe(1);
+  });
+});
+
+// Issue #10120: a launch without a connection left settings out of sync until the next launch.
+describe('useReplicaPull — a first pull that failed', () => {
+  const kindOf = (call: unknown[]) => (call[0] as { adapter: { kind: string } }).adapter.kind;
+  const pulls = (kind: string) => pullSpy.mock.calls.filter((call) => kindOf(call) === kind).length;
+  const flush = (ms = 0) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  // Nothing gets through until `online` is set.
+  const network = { online: false };
+  const launchOffline = async (kinds: ReplicaKind[]) => {
+    network.online = false;
+    const manager = makeManagerMock();
+    const answer = manager.pullMany.getMockImplementation()!;
+    manager.pullMany.mockImplementation(async (...args) => {
+      if (!network.online) throw new Error('offline');
+      return answer(...args);
+    });
+    pullSpy.mockImplementation(async (deps) => {
+      const { kind } = (deps as { adapter: { kind: string } }).adapter;
+      if (kind === 'settings' && !network.online) throw new Error('offline');
+    });
+    getReplicaSyncSpy.mockReturnValue({ manager });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const view = renderHook(() => useReplicaPull({ kinds, delayMs: 100 }));
+    await flush(200);
+    expect(pulls('settings')).toBe(1);
+    expect(pulls('dictionary')).toBe(0);
+    return { manager, view };
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    pullSpy.mockReset();
+  });
+
+  test.each([
+    ['the connection returns', () => window.dispatchEvent(new Event('online'))],
+    ['the app comes to the front', () => window.dispatchEvent(new Event('focus'))],
+    ['the next periodic sync', () => vi.advanceTimersByTime(5 * 60 * 1000)],
+  ])('is made up for when %s', async (_name, trigger) => {
+    const { manager } = await launchOffline(['settings', 'dictionary']);
+    network.online = true;
+    trigger();
+    await flush();
+
+    // In full and settings first, as at launch.
+    expect(pullSpy.mock.calls.slice(1).map(kindOf)).toEqual(['settings', 'dictionary']);
+    expect(manager.pullMany).toHaveBeenLastCalledWith(['dictionary'], { since: null });
+
+    // From then on only what changed.
+    manager.pullMany.mockClear();
+    window.dispatchEvent(new Event('online'));
+    await flush();
+    expect(manager.pullMany.mock.calls).toEqual([[['settings', 'dictionary']]]);
+  });
+
+  test('is made up for when another page opens', async () => {
+    const { view } = await launchOffline(['settings', 'dictionary']);
+    view.unmount();
+    network.online = true;
+    renderHook(() => useReplicaPull({ kinds: ['dictionary'], delayMs: 100 }));
+    await flush(200);
+    expect(pulls('settings')).toBe(2);
+    expect(pulls('dictionary')).toBe(1);
+  });
+
+  test('is tried again after another failure', async () => {
+    await launchOffline(['settings', 'dictionary']);
+    window.dispatchEvent(new Event('online'));
+    await flush();
+    expect(pulls('settings')).toBe(2);
+    network.online = true;
+    window.dispatchEvent(new Event('online'));
+    await flush();
+    expect(pulls('settings')).toBe(3);
+    expect(pulls('dictionary')).toBe(1);
+  });
+
+  // A dictionary that comes without them would be saved, and published, as turned on.
+  test('holds the rest back until the settings are here', async () => {
+    const { manager } = await launchOffline(['settings', 'dictionary']);
+    expect(manager.pullMany).not.toHaveBeenCalled();
+    manager.pullMany.mockImplementation(async () => new Map([['dictionary', []]]));
+    window.dispatchEvent(new Event('online'));
+    await flush();
+    expect(pulls('settings')).toBe(2);
+    expect(pulls('dictionary')).toBe(0);
+    network.online = true;
+    window.dispatchEvent(new Event('online'));
+    await flush();
+    expect(pullSpy.mock.calls.slice(2).map(kindOf)).toEqual(['settings', 'dictionary']);
+  });
+
+  test('two signals at once make one pull', async () => {
+    await launchOffline(['settings', 'dictionary']);
+    network.online = true;
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('focus'));
+    await flush();
+    expect(pulls('settings')).toBe(2);
+    expect(pulls('dictionary')).toBe(1);
+  });
+
+  test('a signal before the first pull does not bring it forward', async () => {
+    getReplicaSyncSpy.mockReturnValue({ manager: makeManagerMock() });
+    renderHook(() => useReplicaPull({ kinds: ['settings'], delayMs: 5_000 }));
+    window.dispatchEvent(new Event('focus'));
+    await flush(1_000);
+    expect(pullSpy).not.toHaveBeenCalled();
   });
 });
