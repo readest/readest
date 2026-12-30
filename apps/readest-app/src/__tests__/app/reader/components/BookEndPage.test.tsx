@@ -1,9 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BookEndPage from '@/app/reader/components/BookEndPage';
-import { useBookDataStore } from '@/store/bookDataStore';
 import { useLibraryStore } from '@/store/libraryStore';
-import type { Book, BookNote, ReadingStatus } from '@/types/book';
+import type { Book, ReadingStatus } from '@/types/book';
 import type { FoliateView } from '@/types/view';
 import { eventDispatcher } from '@/utils/event';
 
@@ -46,11 +45,8 @@ const relocate = (atLastPage: boolean) =>
     view.dispatchEvent(new CustomEvent('relocate'));
   });
 
-const figures = () =>
-  [...view.querySelectorAll('dl > div')].map((figure) => [
-    figure.querySelector('dt')!.textContent,
-    figure.querySelector('dd')!.textContent,
-  ]);
+/** The line under the title: how the book was read. */
+const figures = () => screen.getByText('The Lamp').nextElementSibling?.textContent;
 
 let view: FoliateView;
 let updateBook: ReturnType<typeof vi.fn>;
@@ -80,7 +76,6 @@ beforeEach(() => {
     { startTime: NOON + DAY, duration: 60 },
     { startTime: NOON + 2 * DAY, duration: 0 },
   ]);
-  useBookDataStore.setState({ booksData: {} });
   view = document.createElement('foliate-view') as FoliateView;
   view.renderer = document.createElement('foliate-paginator') as unknown as FoliateView['renderer'];
   view.renderer.focusView = vi.fn();
@@ -96,9 +91,8 @@ describe('BookEndPage', () => {
   it('is put into the page after the last one', () => {
     mount(makeBook('reading'));
     const page = view.querySelector('[slot="end-page"]')!;
-    expect(screen.getByRole('heading').textContent).toBe('The Lamp');
-    expect(page.textContent).toContain('Ada Reed');
-    expect(page.querySelector('.book-cover-container')).not.toBeNull();
+    expect(screen.getByRole('heading').textContent).toBe('End of book');
+    expect(page.textContent).toContain('The Lamp');
     expect(view.renderer.hasAttribute('end-page')).toBe(true);
   });
 
@@ -137,14 +131,11 @@ describe('BookEndPage', () => {
     mount(makeBook('reading'));
     await relocate(false);
     expect(statistics.getBookStats).not.toHaveBeenCalled();
-    expect(figures()).toEqual([]);
+    expect(figures()).toBeUndefined();
 
     await relocate(true);
     expect(statistics.getBookStats).toHaveBeenCalledWith('hash1');
-    expect(figures()).toEqual([
-      ['Reading Time', '6h 40m'],
-      ['Days Read', '2'],
-    ]);
+    expect(figures()).toBe('6h 40m · 2 days');
     // On to the page itself: nothing was read there.
     await relocate(true);
     expect(statistics.getBookStats).toHaveBeenCalledTimes(1);
@@ -153,7 +144,7 @@ describe('BookEndPage', () => {
     await relocate(false);
     statistics.getBookStats.mockResolvedValue([{ seconds: 7 * 3600 }]);
     await relocate(true);
-    expect(figures()[0]).toEqual(['Reading Time', '7h']);
+    expect(figures()).toBe('7h · 2 days');
   });
 
   // The page just left is saved after the turn, by reading and Read Aloud alike.
@@ -167,43 +158,22 @@ describe('BookEndPage', () => {
     await save(3600);
     expect(statistics.getBookStats).not.toHaveBeenCalled();
     await relocate(true);
-    expect(figures()[0]).toEqual(['Reading Time', '1h']);
+    expect(figures()).toBe('1h · 2 days');
     await save(3660);
-    expect(figures()[0]).toEqual(['Reading Time', '1h 1m']);
-  });
-
-  it('counts the highlights that are still in the book', async () => {
-    const note = (values: Partial<BookNote>) => ({ type: 'annotation', ...values }) as BookNote;
-    useBookDataStore.setState({
-      booksData: {
-        hash1: {
-          config: {
-            booknotes: [
-              note({}),
-              note({ note: 'mine' }),
-              note({ deletedAt: 5 }),
-              note({ type: 'bookmark' }),
-            ],
-          },
-        },
-      },
-    } as never);
-    mount(makeBook('reading'));
-    await relocate(true);
-    expect(figures()[2]).toEqual(['Highlights', '2']);
+    expect(figures()).toBe('1h 1m · 2 days');
   });
 
   it('leaves out figures there are none of', async () => {
     statistics.getBookStats.mockResolvedValue([]);
     mount(makeBook('reading'));
     await relocate(true);
-    expect(view.querySelector('dl')).toBeNull();
+    expect(figures()).toBeUndefined();
 
     // Skipped to the end: "0m" says nothing.
     await relocate(false);
     statistics.getBookStats.mockResolvedValue([{ seconds: 59 }]);
     await relocate(true);
-    expect(view.querySelector('dl')).toBeNull();
+    expect(figures()).toBeUndefined();
   });
 
   it('can be finished when the statistics fail to load', async () => {
@@ -212,7 +182,7 @@ describe('BookEndPage', () => {
     mount(makeBook('reading'));
     await relocate(true);
     expect(logged).toHaveBeenCalled();
-    expect(view.querySelector('dl')).toBeNull();
+    expect(figures()).toBeUndefined();
     expect(screen.getByRole('button', { name: 'Finish' })).toBeTruthy();
     logged.mockRestore();
   });
