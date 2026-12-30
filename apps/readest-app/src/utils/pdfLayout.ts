@@ -1,6 +1,7 @@
 /**
  * Where the text of a PDF page is printed, read from its pdf.js text layer: the
- * lines, the column each is in, and the order they are read in.
+ * lines, the column each is in, and the order they are read in. A page can be
+ * turned, or the text on it: the boxes are where they are with the text upright.
  */
 
 export interface Box {
@@ -23,6 +24,8 @@ export interface PrintedLine extends Box {
 }
 
 export interface PdfPage {
+  /** How far the text is turned, clockwise: 0, 90, 180 or 270 degrees. */
+  turn: number;
   /** Height of the body text. */
   em: number;
   lines: PrintedLine[];
@@ -34,6 +37,18 @@ export interface PdfPage {
   /** The column of the body text a line belongs to, also for a piece of a formula. */
   getTextColumn: (line: PrintedLine) => Box | undefined;
 }
+
+/** A box of a page whose text is turned by `turn`, with the text turned upright. */
+export const toUpright = ({ left, right, top, bottom }: Box, turn: number): Box => {
+  if (turn === 90) return { left: top, right: bottom, top: -right, bottom: -left };
+  if (turn === 180) return { left: -right, right: -left, top: -bottom, bottom: -top };
+  if (turn === 270) return { left: -bottom, right: -top, top: left, bottom: right };
+  return { left, right, top, bottom };
+};
+export const pointToUpright = (x: number, y: number, turn: number) => {
+  const { left, top } = toUpright({ left: x, right: x, top: y, bottom: y }, turn);
+  return { x: left, y: top };
+};
 
 export const overlapX = (a: Box, b: Box) => Math.min(a.right, b.right) - Math.max(a.left, b.left);
 export const overlapY = (a: Box, b: Box) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
@@ -66,13 +81,27 @@ const MIN_TEXT_WIDTH = 10;
 
 const textOf = (run: PdfRun) => run.el.textContent ?? '';
 
-const getRuns = (layer: Element): PdfRun[] =>
-  [...layer.querySelectorAll('span:not(.markedContent)')]
-    .filter(
-      (el) => el.textContent?.trim() && !el.parentElement?.closest('span:not(.markedContent)'),
-    )
+const getRunElements = (layer: Element) =>
+  [...layer.querySelectorAll('span:not(.markedContent)')].filter(
+    (el) => el.textContent?.trim() && !el.parentElement?.closest('span:not(.markedContent)'),
+  );
+
+/** The turn of most of the text, as a page can have a stamp down its side. */
+const getTurn = (layer: Element, els: Element[]): number => {
+  const pageTurn = Number((layer as HTMLElement).dataset['mainRotation']) || 0;
+  const lengths = [0, 0, 0, 0];
+  for (const el of els) {
+    const turn = parseFloat((el as HTMLElement).style.getPropertyValue('--rotate')) || 0;
+    lengths[(Math.round((pageTurn + turn) / 90) + 4) % 4]! += el.textContent!.length;
+  }
+  return 90 * lengths.indexOf(Math.max(...lengths));
+};
+
+const getRuns = (els: Element[], turn: number): PdfRun[] =>
+  els
     .map((el) => {
-      const { left, right, top, bottom, height } = el.getBoundingClientRect();
+      const { left, right, top, bottom } = toUpright(el.getBoundingClientRect(), turn);
+      const height = bottom - top;
       // foliate-js marks a tall bracket, which is drawn below the box of its text
       const ink = (el as HTMLElement).dataset['ink']?.split(' ').map(Number);
       const box = ink
@@ -212,7 +241,9 @@ const sortLines = (
 };
 
 const measure = (layer: Element): PdfPage => {
-  const runs = getRuns(layer);
+  const els = getRunElements(layer);
+  const turn = getTurn(layer, els);
+  const runs = getRuns(els, turn);
   const lines = getPrintedLines(runs);
   const heights = runs.map(({ box }) => heightOf(box)).sort((a, b) => a - b);
   const em = heights[Math.floor(heights.length / 2)] ?? 0;
@@ -248,6 +279,7 @@ const measure = (layer: Element): PdfPage => {
     sortedLines = sortLines(lines, getTextColumn);
   }
   return {
+    turn,
     em,
     lines,
     runs: sortedLines?.flatMap((line) => line.runs) ?? runs,

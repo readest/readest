@@ -14,7 +14,10 @@ import {
   overlapY,
   type PdfPage,
   type PdfSlice,
+  pointToUpright,
   type PrintedLine,
+  toUpright,
+  widthOf,
 } from '@/utils/pdfLayout';
 
 /**
@@ -183,7 +186,7 @@ const splitRows = (textLayer: Element): TextLayerRow[] => {
   return rows;
 };
 
-const measureRow = ({ spans }: TextLayerRow): PdfLine => {
+const measureRow = ({ spans }: TextLayerRow, turn: number): PdfLine => {
   const line: PdfLine = {
     text: '',
     left: Infinity,
@@ -198,17 +201,17 @@ const measureRow = ({ spans }: TextLayerRow): PdfLine => {
     line.text += text;
     const trimmed = text.trim();
     if (!trimmed) continue;
-    const rect = span.getBoundingClientRect();
+    const rect = toUpright(span.getBoundingClientRect(), turn);
     line.left = Math.min(line.left, rect.left);
     line.right = Math.max(line.right, rect.right);
     if (trimmed.length > dominantLength) {
       dominantLength = trimmed.length;
       line.top = rect.top;
-      line.em = rect.height;
+      line.em = heightOf(rect);
     }
     if (!line.firstWordWidth) {
       const word = trimmed.split(/\s+/)[0] ?? '';
-      line.firstWordWidth = (rect.width * word.length) / trimmed.length;
+      line.firstWordWidth = (widthOf(rect) * word.length) / trimmed.length;
     }
   }
   return line;
@@ -260,13 +263,14 @@ export const getTextNodes = (el: Element): Text[] => {
  */
 export const getPdfCaretPosition = (
   doc: Document,
-  x: number,
-  y: number,
+  clientX: number,
+  clientY: number,
   drag?: PdfDrag,
 ): { node: Node; offset: number } | null => {
   const layer = doc.querySelector('.textLayer');
   if (!layer) return null;
-  const { lines, getColumn } = measurePdfPage(layer);
+  const { lines, getColumn, turn } = measurePdfPage(layer);
+  const { x, y } = pointToUpright(clientX, clientY, turn);
 
   const findLine = () => {
     const from = drag && (drag.last ?? drag.node);
@@ -304,8 +308,8 @@ export const getPdfCaretPosition = (
 
   const findCaret = () => {
     const probe = doc.createRange();
-    const nativePosition = doc.caretPositionFromPoint?.(x, y);
-    const nativeRange = nativePosition ? null : doc.caretRangeFromPoint?.(x, y);
+    const nativePosition = doc.caretPositionFromPoint?.(clientX, clientY);
+    const nativeRange = nativePosition ? null : doc.caretRangeFromPoint?.(clientX, clientY);
     const nativeNode = nativePosition?.offsetNode ?? nativeRange?.startContainer;
     const nativeOffset = nativePosition?.offset ?? nativeRange?.startOffset;
     if (nativeNode?.nodeType === Node.TEXT_NODE && layer.contains(nativeNode)) {
@@ -315,13 +319,20 @@ export const getPdfCaretPosition = (
       // the point to lie within that run before trusting it.
       if (
         [...probe.getClientRects()].some(
-          (rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom,
+          (rect) =>
+            clientX >= rect.left &&
+            clientX <= rect.right &&
+            clientY >= rect.top &&
+            clientY <= rect.bottom,
         )
       )
         return { node: nativeNode, offset: nativeOffset! };
     }
     // Along the line first: an exponent is no closer for being higher up
-    const distance = (rect: DOMRect) => distanceX(rect, x) + distanceY(rect, y) / 2;
+    const distance = (rect: DOMRect) => {
+      const box = toUpright(rect, turn);
+      return distanceX(box, x) + distanceY(box, y) / 2;
+    };
     const node = nearest(findLine()?.runs.flatMap(({ el }) => getTextNodes(el)) ?? [], (text) => {
       probe.selectNodeContents(text);
       return distance(probe.getBoundingClientRect());
@@ -357,7 +368,7 @@ export const getPdfCaretPosition = (
 const getSortedText = (range: Range, page: PdfPage, sortedLines: PrintedLine[]): string => {
   const slices = new Map(getPdfSlices(range, page).map((slice) => [slice.run, slice]));
   const rows = sortedLines.map(({ runs }) => ({ spans: runs.map(({ el }) => el), br: null }));
-  const breaks = classifyPdfLineBreaks(rows.map(measureRow));
+  const breaks = classifyPdfLineBreaks(rows.map((row) => measureRow(row, page.turn)));
   const isSelected = (line?: PrintedLine) => line?.runs.some((run) => slices.has(run));
   let text = '';
   sortedLines.forEach((line, i) => {
@@ -424,7 +435,7 @@ export const getPdfTextFromRange = (range: Range, textLayer: Element): string =>
   if (page.sortedLines) return getSortedText(range, page, page.sortedLines);
 
   const rows = splitRows(textLayer);
-  const breaks = classifyPdfLineBreaks(rows.map(measureRow));
+  const breaks = classifyPdfLineBreaks(rows.map((row) => measureRow(row, page.turn)));
   let text = '';
   let pending = '';
   rows.forEach((row, i) => {
