@@ -136,6 +136,23 @@ describe('book translation sync', () => {
     expect(await open(app, []).get(key('Goodbye'))).toBe('Au revoir');
   });
 
+  it('keeps what was saved when the app is killed during the next save', async () => {
+    vi.useFakeTimers();
+    const app = device();
+    const a = open(app, []);
+    a.add(key('Hello'), 'Bonjour');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    // Only an atomic write leaves the old file whole.
+    app.writeFile = async (path, _base, _body, options?: { atomic?: boolean }) => {
+      if (!options?.atomic) app.files.set(path, '');
+      throw new Error('Killed');
+    };
+    a.add(key('Goodbye'), 'Au revoir');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+    expect(await open(app, []).get(key('Hello'))).toBe('Bonjour');
+  });
+
   it('writes nothing back once the book is purged', async () => {
     vi.useFakeTimers();
     const app = device();

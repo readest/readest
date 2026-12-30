@@ -62,10 +62,10 @@ export const createBookTranslations = (
 
   // A purge, here or in another window, takes the folder: nothing brings it back.
   const purges = getPurgeCount(bookHash);
-  const write = async (name: string, body: string | ArrayBuffer) => {
+  const write = async (name: string, body: string) => {
     if (getPurgeCount(bookHash) !== purges) return;
     await appService.createDir(dir, 'Books', true);
-    await appService.writeFile(`${dir}/${name}`, 'Books', body);
+    await appService.writeFile(`${dir}/${name}`, 'Books', body, { atomic: true });
   };
 
   const kind = {
@@ -81,10 +81,9 @@ export const createBookTranslations = (
     unitOf: (file) => (BATCH.test(file) ? file : null),
     hasLocal: (unit) => appService.exists(`${dir}/${unit}`, 'Books'),
     async importUnit(unit, read) {
-      const body = await read(unit);
-      const pairs = parseBatch(body);
+      const pairs = parseBatch(await read(unit));
       if (!pairs) return false;
-      await write(unit, body!);
+      await write(unit, JSON.stringify(pairs));
       take(pairs);
       return true;
     },
