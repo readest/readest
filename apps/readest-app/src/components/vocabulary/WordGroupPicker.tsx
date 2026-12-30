@@ -1,5 +1,6 @@
 import clsx from 'clsx';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import SearchInput from '@/components/SearchInput';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { VocabularyEntry } from '@/services/vocabulary/types';
 
@@ -13,6 +14,7 @@ interface Props {
 
 const WordGroupPicker = ({ word, choices, leaving, onChoose, onCancel }: Props) => {
   const _ = useTranslation();
+  const searchId = useId();
   const [query, setQuery] = useState('');
   const [id, setId] = useState('');
   const selected = choices.find((e) => e.id === id);
@@ -23,19 +25,17 @@ const WordGroupPicker = ({ word, choices, leaving, onChoose, onCancel }: Props) 
   const label = leaving ? _('Choose a new parent') : _('Group with');
   return (
     <div className='eink-bordered bg-base-200/50 mt-3 flex flex-col gap-2 rounded-lg p-3 text-sm'>
-      <label className='flex flex-col gap-2'>
-        {label}
-        <input
-          type='search'
-          className='input eink-bordered min-h-11 w-full'
-          placeholder={_('Search')}
-          value={query}
-          onChange={(event) => {
-            setId('');
-            setQuery(event.target.value);
-          }}
-        />
-      </label>
+      <label htmlFor={searchId}>{label}</label>
+      <SearchInput
+        id={searchId}
+        className='input eink-bordered h-12 w-full text-base [&>button]:min-w-11'
+        placeholder={_('Search')}
+        value={query}
+        onChange={(value) => {
+          setId('');
+          setQuery(value);
+        }}
+      />
       <div className='max-h-40 overflow-y-auto'>
         {matches.slice(0, 30).map((e) => (
           <button
