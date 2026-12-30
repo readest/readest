@@ -151,3 +151,40 @@ describe('Extra Thickness on book pages (#9014)', () => {
     expect(strokeWidth(style('.readest-dialogue'))).toBeCloseTo(0.6);
   });
 });
+
+describe('Slightly Heavier dialogue', () => {
+  // On a Mac, WebKit drew it lighter than the text around it.
+  it.each(['light', 'dark'])('is heavier than other text on a %s page', async (mode) => {
+    const colors =
+      mode === 'dark' ? 'background: #222; color: #ddd' : 'background: #fff; color: #222';
+    const inks: number[] = [];
+    for (const dialogueHighlightWeight of ['normal', 'slightly-heavier'] as const) {
+      const { frame } = render(
+        { dialogueHighlightWeight, serifFont: 'Georgia' },
+        `<p style="${colors}; margin: 0"><span class="readest-dialogue">“The quick brown fox jumps over it”</span></p>`,
+      );
+      inks.push(await inkOf(frame));
+      frame.remove();
+    }
+    expect(inks[0]).toBeGreaterThan(0);
+    expect(inks[1]).toBeGreaterThan(inks[0]!);
+  });
+
+  it("leaves the book's drawings and outlined text in it alone", () => {
+    const shape = '<circle r="9" stroke="red" stroke-width="6" />';
+    const { style } = render(
+      { dialogueHighlightWeight: 'slightly-heavier', dialogueHighlightItalic: true },
+      `<p class="readest-dialogue-block">— Look: <svg id="plain">${shape}</svg>` +
+        `<svg id="attribute" paint-order="stroke">${shape}</svg>` +
+        '<b style="-webkit-text-stroke: 2px red">here</b></p>' +
+        `<div style="paint-order: stroke"><svg id="outside">${shape}</svg></div>` +
+        `<i><svg id="italic">${shape}</svg></i>`,
+    );
+    expect(style('p').paintOrder).toMatch(/^stroke/);
+    expect(style('#plain circle').paintOrder).toBe('normal');
+    expect(style('#attribute circle').paintOrder).toMatch(/^stroke/);
+    expect(style('b').paintOrder).toBe('normal');
+    expect(style('#italic circle').paintOrder).toBe('normal');
+    expect(style('#outside circle').paintOrder).toMatch(/^stroke/);
+  });
+});

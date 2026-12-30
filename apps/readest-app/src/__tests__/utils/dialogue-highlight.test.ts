@@ -119,8 +119,13 @@ describe('dialogue weight', () => {
       expect(rule).toContain(declaration);
       expect(rule).not.toContain('background-color');
       expect(rule).not.toMatch(/\n\s+color:/);
-      if (weight === 'slightly-heavier') expect(rule).not.toContain('font-weight');
-      else expect(rule).not.toContain('-webkit-text-stroke');
+      if (weight === 'slightly-heavier') {
+        expect(rule).not.toContain('font-weight');
+        expect(rule).toContain('paint-order: stroke !important');
+      } else {
+        expect(rule).not.toContain('-webkit-text-stroke');
+        expect(rule).not.toContain('paint-order');
+      }
     }
   });
 

@@ -245,6 +245,11 @@ const getFontStyles = (
 /** The stroke that Extra Thickness draws around text; 10 is about as heavy as bold. */
 export const getTextStrokeWidth = (textThickness: number) => `${textThickness / 200}em`;
 
+// A book's drawings and outlined text, where text inherits a stroke under its glyphs.
+const defaultPaintOrder = `:where(svg:not([paint-order]), [style*='text-stroke']:not([style*='paint-order'])) {
+    paint-order: normal;
+  }`;
+
 /**
  * Extra Thickness (#9014): a stroke in the text's own color, so a font with one
  * weight gets thicker too, and without moving a line. It is inherited, which
@@ -263,9 +268,7 @@ export const getTextThicknessStyles = (root: string, textThickness?: number) =>
       -webkit-text-stroke-width: ${getTextStrokeWidth(textThickness)};
       paint-order: stroke;
     }
-    :where(${root}) :where(svg:not([paint-order]), [style*='text-stroke']:not([style*='paint-order'])) {
-      paint-order: normal;
-    }
+    :where(${root}) ${defaultPaintOrder}
   `
     : '';
 
@@ -364,13 +367,14 @@ const getDialogueHighlightStyles = (viewSettings: ViewSettings, themeCode: Theme
     viewSettings.dialogueHighlightCustomTextColor && viewSettings.dialogueHighlightTextColor
       ? `\n    color: ${viewSettings.dialogueHighlightTextColor} !important;`
       : '';
-  // A thin outline works even when the font has only regular/bold faces.
+  // A thin outline works even when the font has only regular/bold faces. It goes
+  // under the glyphs: over them, WebKit on a Mac draws the text lighter.
   const stroke = viewSettings.textThickness
     ? `calc(${getTextStrokeWidth(viewSettings.textThickness)} + 0.2px)`
     : '0.2px';
   const weight =
     viewSettings.dialogueHighlightWeight === 'slightly-heavier'
-      ? `\n    -webkit-text-stroke: ${stroke} currentColor !important;`
+      ? `\n    -webkit-text-stroke: ${stroke} currentColor !important;\n    paint-order: stroke !important;`
       : viewSettings.dialogueHighlightWeight === 'bold'
         ? '\n    font-weight: bold !important;'
         : '';
@@ -407,7 +411,10 @@ const getDialogueHighlightStyles = (viewSettings: ViewSettings, themeCode: Theme
   .readest-dialogue-block *, .readest-dialogue *${viewSettings.dialogueHighlightItalic ? ', :is(i, em) *' : ''} {
     font-weight: bold !important;
   }`
-      : ''
+      : viewSettings.dialogueHighlightWeight === 'slightly-heavier'
+        ? `
+  :where(.readest-dialogue-block, .readest-dialogue${viewSettings.dialogueHighlightItalic ? ', i, em' : ''}) ${defaultPaintOrder}`
+        : ''
   }
 `;
 };
