@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FC } from 'react';
 import type { Book, BookConfig, ViewSettings } from '@/types/book';
@@ -112,10 +112,12 @@ describe('opening a Settings panel over a book', () => {
   });
   afterEach(cleanup);
 
-  test.each(panels)('%s: changes nothing', (_name, Panel) => {
+  test.each(panels)('%s: changes nothing', async (_name, Panel) => {
     const beside = { ...shown('beside') };
 
     render(<Panel bookKey='book-1' onRegisterReset={vi.fn()} />);
+    // A save waits for the app service first.
+    await act(async () => {});
 
     expect(changes(forAllBooks(), changedDefaults)).toEqual({});
     expect(changes(shown('book'), defaults)).toEqual({});

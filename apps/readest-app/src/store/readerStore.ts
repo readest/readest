@@ -76,8 +76,8 @@ export interface ViewState {
     view settings for primary view are saved to book config which is persisted to config file
     omitting settings that are not changed from global settings */
   viewSettings: ViewSettings | null;
-  /* The settings for all books as this view took them over: when it opened, or when they were last
-     changed in this window. */
+  /* The settings for all books as this view took them over: when it opened, or when it was given
+     one of its own or another for all books. */
   defaults?: Partial<ViewSettings>;
 }
 
@@ -176,7 +176,6 @@ function getBookViewSettings(
   { isPrimary, defaults }: ViewState,
   viewSettings: ViewSettings,
   { book, config }: BookData,
-  changedHere: boolean,
 ): Partial<ViewSettings> {
   const saved = config?.viewSettings;
   const shown: Partial<ViewSettings> = { ...viewSettings };
@@ -187,11 +186,6 @@ function getBookViewSettings(
     if (book && FIXED_LAYOUT_FORMATS.has(book.format) && name in DEFAULT_FIXED_LAYOUT_VIEW_SETTINGS)
       continue;
     if (isSameViewSettingValue(shown[name], defaults![name])) delete shown[name];
-    else if (changedHere) {
-      // Set in this window: for all books, or as the book's own.
-      const forAllBooks = isSameViewSettingValue(shown[name], current[name]);
-      Object.assign(defaults!, { [name]: forAllBooks ? current[name] : undefined });
-    }
   }
   // The sidebar tab is written to the book config only, so keep
   // it rather than the live copy's stale value (#6836).
@@ -205,7 +199,7 @@ function saveBookViewSettings(key: string, viewState: ViewState, viewSettings: V
   const bookData = useBookDataStore.getState().booksData[id];
   if (!bookData) return false;
   const saved = bookData.config?.viewSettings;
-  const next = getBookViewSettings(viewState, viewSettings, bookData, true);
+  const next = getBookViewSettings(viewState, viewSettings, bookData);
   if (viewState.isPrimary || BOOK_SETTINGS.some((name) => saved?.[name] !== next[name])) {
     useBookDataStore.setState((state) => ({
       booksData: {
@@ -327,7 +321,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
     const booksData = useBookDataStore.getState().booksData;
     const bookData = booksData[id];
     // Only the first pane of a book has its look saved with the book.
-    const ownLook = isPrimary ? null : get().viewStates[key]?.viewSettings;
+    const { viewSettings: ownLook, defaults } = (!isPrimary && get().viewStates[key]) || {};
     set((state) => ({
       viewStates: {
         ...state.viewStates,
@@ -608,10 +602,14 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
             gridInsets: null,
             previewMode: false,
             viewSettings: { ...globalViewSettings, ...configViewSettings, ...ownLook, ...shared },
-            defaults: { ...globalViewSettings },
+            defaults: { ...globalViewSettings, ...defaults },
           },
         },
       }));
+      // They can have changed while the book was loading.
+      if (useSettingsStore.getState().settings.globalViewSettings !== globalViewSettings) {
+        get().leaveOldDefaults();
+      }
     } catch (error) {
       console.error(error);
       if (!get().viewStates[key]) return;
@@ -658,6 +656,8 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
         viewStates[other]!.viewSettings!,
         pickBookSettings(viewSettings),
       );
+      const { defaults } = viewStates[other]!;
+      if (defaults) Object.assign(defaults, pickBookSettings(viewState.defaults ?? {}));
       viewStates[other] = { ...viewStates[other]!, viewSettings: settings };
     }
     set({ viewStates });
@@ -669,7 +669,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       const bookData = booksData[id];
       const { viewSettings: shown } = viewState;
       if (!shown || !bookData?.config) continue;
-      const viewSettings = getBookViewSettings(viewState, shown, bookData, false);
+      const viewSettings = getBookViewSettings(viewState, shown, bookData);
       booksData[id] = { ...bookData, config: { ...bookData.config, viewSettings } };
     }
     useBookDataStore.setState({ booksData });

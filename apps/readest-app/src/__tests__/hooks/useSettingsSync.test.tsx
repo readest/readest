@@ -145,10 +145,11 @@ describe('useSettingsSync (#8532)', () => {
     const adopted = () => useSettingsStore.getState().settings.globalViewSettings;
     await waitFor(() => expect(adopted().defaultFontSize).toBe(23));
     const { getViewSettings, setViewSettings } = useReaderStore.getState();
+    const own = () => useBookDataStore.getState().booksData['book']!.config?.viewSettings;
     expect(getViewSettings('book-1')?.defaultFontSize).toBe(16);
+    expect(own()).toEqual({ lineHeight: 2 });
     setViewSettings('book-1', getViewSettings('book-1')!);
-    const { config } = useBookDataStore.getState().booksData['book']!;
-    expect(config?.viewSettings).toEqual({ lineHeight: 2 });
+    expect(own()).toEqual({ lineHeight: 2 });
   });
 
   test("adopts another window's top-level settings from settings.json", async () => {
