@@ -37,7 +37,7 @@ const buildState = (text: string, orpIndex: number, hasCJK = false): RsvpState =
   longWordDelay: false,
 });
 
-const renderWord = (text: string, orpIndex: number, hasCJK = false) => {
+const renderWord = (text: string, orpIndex: number, hasCJK = false, fontFamily?: string) => {
   const state = buildState(text, orpIndex, hasCJK);
   const controller = {
     get currentState() {
@@ -71,6 +71,7 @@ const renderWord = (text: string, orpIndex: number, hasCJK = false) => {
       onClose={vi.fn()}
       onChapterSelect={vi.fn()}
       onRequestNextPage={vi.fn()}
+      fontFamily={fontFamily}
     />,
   );
 };
@@ -109,5 +110,22 @@ describe('RSVPOverlay — focus cluster (#7024)', () => {
     fireEvent.click(container.querySelector('[data-testid="rsvp-highlight-word-toggle"]')!);
     const focus = rect(container, '.rsvp-word-orp');
     expect(rect(container, '.rsvp-word-after').left).toBeGreaterThanOrEqual(focus.right - 1);
+  });
+});
+
+describe('RSVPOverlay — focus letter width (#10073)', () => {
+  afterEach(cleanup);
+
+  test.each([
+    ['a wide letter in a serif font', 'remember', 2, 'serif'],
+    ['a narrow letter in a serif font', 'shield', 2, 'serif'],
+    ['a letter in the fixed-width font', 'remember', 2, undefined],
+  ])('keeps the text on both sides right beside %s', (_name, text, orpIndex, fontFamily) => {
+    const { container } = renderWord(text, orpIndex, false, fontFamily);
+    const focus = rect(container, '.rsvp-word-orp');
+    expect(Math.abs(rect(container, '.rsvp-word-before').right - focus.left)).toBeLessThan(1);
+    expect(Math.abs(rect(container, '.rsvp-word-after').left - focus.right)).toBeLessThan(1);
+    const line = rect(container, '.rsvp-word');
+    expect(Math.abs((focus.left + focus.right) / 2 - (line.left + line.right) / 2)).toBeLessThan(1);
   });
 });
