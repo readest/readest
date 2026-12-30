@@ -69,7 +69,8 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
       showFolder(
         getPathFilename(folder.replace(/[\\/]+$/, '')),
         files.map(({ path }) => ({
-          path: path.replace(/\\/g, '/'),
+          // Outside Windows, a backslash is part of a name.
+          path: folder.startsWith('/') ? path : path.replace(/\\/g, '/'),
           open: () => appService.openFile(joinScannedPath(folder, path), 'None'),
         })),
       );

@@ -88,6 +88,7 @@ export const joinPaths = async (...paths: string[]) => {
  * (issue #5494).
  */
 export const joinScannedPath = (root: string, relativePath: string) => {
-  const sep = root.includes('\\') ? '\\' : '/';
+  // In a posix root, a backslash is part of a name.
+  const sep = !root.startsWith('/') && root.includes('\\') ? '\\' : '/';
   return root.replace(/[\\/]+$/, '') + sep + relativePath;
 };

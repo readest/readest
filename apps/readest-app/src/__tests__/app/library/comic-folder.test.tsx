@@ -360,6 +360,18 @@ describe('From Image Folder in the desktop app', () => {
     expect(await pageNames(book)).toEqual(['2.jpg', '10.jpg', 'extra/1.PNG']);
   });
 
+  it('takes a backslash in a name as it is outside Windows', async () => {
+    const folder = '/pics/Saga\\12';
+    for (const name of ['extra/1.jpg', 'extra\\1.jpg']) {
+      service.files.set(`${folder}/${name}`, page(name));
+    }
+    await pickInApp(folder);
+    await importPicked();
+    const book = library.at(-1)!;
+    expect(book).toMatchObject({ title: 'Saga\\12', pageCount: 2 });
+    expect((await pageNames(book)).sort()).toEqual(['extra/1.jpg', 'extra\\1.jpg']);
+  });
+
   it('makes the same comic as the browser does from the same folder', async () => {
     const book = await importNew([page('1.jpg'), page('2.jpg')]);
     for (const name of ['1.jpg', '2.jpg']) service.files.set(`/pics/Chapter 1/${name}`, page(name));
