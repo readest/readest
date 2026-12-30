@@ -3456,7 +3456,7 @@
   "Group words": "වචන සමූහගත කරන්න",
   "Make parent": "ප්‍රධාන වචනය කරන්න",
   "Ungroup": "සමූහයෙන් ඉවත් කරන්න",
-  "Variants: {{count}}": "වචන රූප: {{count}}",
+  "Variants: {{number}}": "වචන රූප: {{number}}",
   "Inherited from {{word}}": "ඉඟිය ලැබුණේ {{word}} වෙතින්",
   "This will replace your hint with “{{hint}}”.": "ඔබේ ඉඟිය වෙනුවට “{{hint}}” යෙදේ."
 }

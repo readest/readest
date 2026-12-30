@@ -3456,7 +3456,7 @@
   "Group words": "Woorden groeperen",
   "Make parent": "Als hoofdwoord instellen",
   "Ungroup": "Uit groep halen",
-  "Variants: {{count}}": "Varianten: {{count}}",
+  "Variants: {{number}}": "Varianten: {{number}}",
   "Inherited from {{word}}": "Overgenomen van {{word}}",
   "This will replace your hint with “{{hint}}”.": "Je hint wordt vervangen door ‘{{hint}}’."
 }

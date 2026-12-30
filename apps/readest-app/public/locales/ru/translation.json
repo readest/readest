@@ -3626,7 +3626,7 @@
   "Group words": "Объединить слова",
   "Make parent": "Сделать главным",
   "Ungroup": "Убрать из группы",
-  "Variants: {{count}}": "Варианты: {{count}}",
+  "Variants: {{number}}": "Варианты: {{number}}",
   "Inherited from {{word}}": "Подсказка от слова «{{word}}»",
   "This will replace your hint with “{{hint}}”.": "Ваша подсказка будет заменена на «{{hint}}»."
 }

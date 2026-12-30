@@ -3456,7 +3456,7 @@
   "Group words": "சொற்களைக் குழுவாக்கு",
   "Make parent": "முதன்மைச் சொல்லாக்கு",
   "Ungroup": "குழுவிலிருந்து நீக்கு",
-  "Variants: {{count}}": "சொல் வடிவங்கள்: {{count}}",
+  "Variants: {{number}}": "சொல் வடிவங்கள்: {{number}}",
   "Inherited from {{word}}": "குறிப்பு வந்த சொல்: {{word}}",
   "This will replace your hint with “{{hint}}”.": "உங்கள் குறிப்புக்குப் பதிலாக “{{hint}}” பயன்படுத்தப்படும்."
 }

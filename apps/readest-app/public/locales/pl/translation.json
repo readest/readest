@@ -3626,7 +3626,7 @@
   "Group words": "Grupuj słowa",
   "Make parent": "Ustaw jako słowo główne",
   "Ungroup": "Usuń z grupy",
-  "Variants: {{count}}": "Warianty: {{count}}",
+  "Variants: {{number}}": "Warianty: {{number}}",
   "Inherited from {{word}}": "Wskazówka ze słowa {{word}}",
   "This will replace your hint with “{{hint}}”.": "Twoja wskazówka zostanie zastąpiona tekstem „{{hint}}”."
 }

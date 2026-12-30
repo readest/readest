@@ -3541,7 +3541,7 @@
   "Group words": "קיבוץ מילים",
   "Make parent": "הגדרה כמילה ראשית",
   "Ungroup": "הסרה מהקבוצה",
-  "Variants: {{count}}": "צורות נוספות: {{count}}",
+  "Variants: {{number}}": "צורות נוספות: {{number}}",
   "Inherited from {{word}}": "רמז מתוך {{word}}",
   "This will replace your hint with “{{hint}}”.": "הרמז שלך יוחלף ב״{{hint}}״."
 }

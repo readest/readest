@@ -3371,7 +3371,7 @@
   "Group words": "ཚིག་རྣམས་ཚོ་ཁག་ཏུ་སྒྲིག",
   "Make parent": "རྩ་ཚིག་ཏུ་འཇོག",
   "Ungroup": "ཚོ་ཁག་ནས་འདོན།",
-  "Variants: {{count}}": "ཚིག་གི་རྣམ་པ། {{count}}",
+  "Variants: {{number}}": "ཚིག་གི་རྣམ་པ། {{number}}",
   "Inherited from {{word}}": "{{word}} ནས་བླངས།",
   "This will replace your hint with “{{hint}}”.": "ཁྱེད་ཀྱི་བརྡ་སྟོན་གྱི་ཚབ་ཏུ་“{{hint}}” འཇོག་རྒྱུ་ཡིན།"
 }

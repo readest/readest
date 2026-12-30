@@ -3456,7 +3456,7 @@
   "Group words": "Szavak csoportosítása",
   "Make parent": "Legyen a fő szó",
   "Ungroup": "Kivétel a csoportból",
-  "Variants: {{count}}": "Változatok: {{count}}",
+  "Variants: {{number}}": "Változatok: {{number}}",
   "Inherited from {{word}}": "Tipp forrása: {{word}}",
   "This will replace your hint with “{{hint}}”.": "Az eddigi tipp helyére ez kerül: „{{hint}}”."
 }

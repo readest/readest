@@ -3456,7 +3456,7 @@
   "Group words": "სიტყვების დაჯგუფება",
   "Make parent": "მთავარ სიტყვად დაყენება",
   "Ungroup": "ჯგუფიდან ამოღება",
-  "Variants: {{count}}": "ვარიანტები: {{count}}",
+  "Variants: {{number}}": "ვარიანტები: {{number}}",
   "Inherited from {{word}}": "მინიშნების წყარო: {{word}}",
   "This will replace your hint with “{{hint}}”.": "თქვენს მინიშნებას შეცვლის „{{hint}}“."
 }

@@ -3456,7 +3456,7 @@
   "Group words": "Ομαδοποίηση λέξεων",
   "Make parent": "Ορισμός ως κύρια λέξη",
   "Ungroup": "Αφαίρεση από την ομάδα",
-  "Variants: {{count}}": "Παραλλαγές: {{count}}",
+  "Variants: {{number}}": "Παραλλαγές: {{number}}",
   "Inherited from {{word}}": "Υπόδειξη από {{word}}",
   "This will replace your hint with “{{hint}}”.": "Η υπόδειξή σας θα αντικατασταθεί με «{{hint}}»."
 }

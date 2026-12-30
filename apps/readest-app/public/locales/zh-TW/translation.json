@@ -3367,11 +3367,11 @@
   "Similar words": "相似單字",
   "Group with": "與以下單字分組",
   "Group with…": "與以下單字分組…",
-  "Choose a new parent": "選擇新的主詞",
+  "Choose a new parent": "選擇新的主要單字",
   "Group words": "將單字分組",
-  "Make parent": "設為主詞",
+  "Make parent": "設為主要單字",
   "Ungroup": "移出群組",
-  "Variants: {{count}}": "變體：{{count}}",
+  "Variants: {{number}}": "變體：{{number}}",
   "Inherited from {{word}}": "沿用「{{word}}」的提示",
-  "This will replace your hint with “{{hint}}”.": "你的提示將替換為「{{hint}}」。"
+  "This will replace your hint with “{{hint}}”.": "您的提示將替換為「{{hint}}」。"
 }

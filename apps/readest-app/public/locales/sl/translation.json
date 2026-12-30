@@ -3626,7 +3626,7 @@
   "Group words": "Združi besede",
   "Make parent": "Nastavi kot glavno besedo",
   "Ungroup": "Odstrani iz skupine",
-  "Variants: {{count}}": "Različice: {{count}}",
+  "Variants: {{number}}": "Različice: {{number}}",
   "Inherited from {{word}}": "Namig iz besede {{word}}",
   "This will replace your hint with “{{hint}}”.": "Vaš namig bo nadomeščen z »{{hint}}«."
 }

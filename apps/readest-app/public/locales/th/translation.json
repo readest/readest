@@ -3371,7 +3371,7 @@
   "Group words": "จัดกลุ่มคำ",
   "Make parent": "ตั้งเป็นคำหลัก",
   "Ungroup": "นำออกจากกลุ่ม",
-  "Variants: {{count}}": "รูปคำอื่น: {{count}}",
+  "Variants: {{number}}": "รูปคำอื่น: {{number}}",
   "Inherited from {{word}}": "ใช้คำใบ้จาก {{word}}",
   "This will replace your hint with “{{hint}}”.": "คำใบ้ของคุณจะถูกแทนที่ด้วย “{{hint}}”"
 }

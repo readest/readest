@@ -3626,7 +3626,7 @@
   "Group words": "Об’єднати слова",
   "Make parent": "Зробити головним",
   "Ungroup": "Вилучити з групи",
-  "Variants: {{count}}": "Варіанти: {{count}}",
+  "Variants: {{number}}": "Варіанти: {{number}}",
   "Inherited from {{word}}": "Підказка зі слова «{{word}}»",
   "This will replace your hint with “{{hint}}”.": "Вашу підказку буде замінено на «{{hint}}»."
 }

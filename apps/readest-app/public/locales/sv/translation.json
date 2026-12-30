@@ -3456,7 +3456,7 @@
   "Group words": "Gruppera ord",
   "Make parent": "Ange som huvudord",
   "Ungroup": "Ta bort från gruppen",
-  "Variants: {{count}}": "Varianter: {{count}}",
+  "Variants: {{number}}": "Varianter: {{number}}",
   "Inherited from {{word}}": "Ledtråd från {{word}}",
   "This will replace your hint with “{{hint}}”.": "Din ledtråd ersätts med ”{{hint}}”."
 }

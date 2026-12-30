@@ -3541,7 +3541,7 @@
   "Group words": "Grouper les mots",
   "Make parent": "Définir comme mot principal",
   "Ungroup": "Retirer du groupe",
-  "Variants: {{count}}": "Variantes : {{count}}",
+  "Variants: {{number}}": "Variantes : {{number}}",
   "Inherited from {{word}}": "Indice repris de {{word}}",
   "This will replace your hint with “{{hint}}”.": "Votre indice sera remplacé par « {{hint}} »."
 }

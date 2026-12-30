@@ -3456,7 +3456,7 @@
   "Group words": "Sözcükleri grupla",
   "Make parent": "Ana sözcük yap",
   "Ungroup": "Gruptan çıkar",
-  "Variants: {{count}}": "Biçimler: {{count}}",
+  "Variants: {{number}}": "Biçimler: {{number}}",
   "Inherited from {{word}}": "İpucu kaynağı: {{word}}",
   "This will replace your hint with “{{hint}}”.": "İpucunuz “{{hint}}” ile değiştirilecek."
 }

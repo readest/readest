@@ -3371,7 +3371,7 @@
   "Group words": "단어 묶기",
   "Make parent": "대표 단어로 지정",
   "Ungroup": "그룹에서 빼기",
-  "Variants: {{count}}": "변형: {{count}}",
+  "Variants: {{number}}": "변형: {{number}}",
   "Inherited from {{word}}": "{{word}}의 힌트 사용",
   "This will replace your hint with “{{hint}}”.": "내 힌트가 “{{hint}}”(으)로 바뀝니다."
 }

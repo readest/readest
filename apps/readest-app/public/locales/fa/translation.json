@@ -3456,7 +3456,7 @@
   "Group words": "گروه‌بندی واژه‌ها",
   "Make parent": "انتخاب به‌عنوان واژهٔ اصلی",
   "Ungroup": "خروج از گروه",
-  "Variants: {{count}}": "صورت‌های دیگر: {{count}}",
+  "Variants: {{number}}": "صورت‌های دیگر: {{number}}",
   "Inherited from {{word}}": "راهنما از {{word}}",
   "This will replace your hint with “{{hint}}”.": "«{{hint}}» جایگزین راهنمای شما می‌شود."
 }

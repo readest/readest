@@ -3456,7 +3456,7 @@
   "Group words": "শব্দগুলো একত্র করুন",
   "Make parent": "মূল শব্দ করুন",
   "Ungroup": "দল থেকে সরান",
-  "Variants: {{count}}": "শব্দরূপ: {{count}}",
+  "Variants: {{number}}": "শব্দরূপ: {{number}}",
   "Inherited from {{word}}": "ইঙ্গিতের উৎস: {{word}}",
   "This will replace your hint with “{{hint}}”.": "আপনার ইঙ্গিতের বদলে “{{hint}}” ব্যবহার করা হবে।"
 }

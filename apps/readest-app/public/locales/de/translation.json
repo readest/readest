@@ -3452,11 +3452,11 @@
   "Similar words": "Ähnliche Wörter",
   "Group with": "Gruppieren mit",
   "Group with…": "Gruppieren mit…",
-  "Choose a new parent": "Neues Hauptwort wählen",
+  "Choose a new parent": "Neues übergeordnetes Wort wählen",
   "Group words": "Wörter gruppieren",
-  "Make parent": "Als Hauptwort festlegen",
+  "Make parent": "Als übergeordnetes Wort festlegen",
   "Ungroup": "Aus Gruppe lösen",
-  "Variants: {{count}}": "Varianten: {{count}}",
+  "Variants: {{number}}": "Varianten: {{number}}",
   "Inherited from {{word}}": "Übernommen von {{word}}",
   "This will replace your hint with “{{hint}}”.": "Dein Hinweis wird durch „{{hint}}“ ersetzt."
 }

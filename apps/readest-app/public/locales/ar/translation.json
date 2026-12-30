@@ -3796,7 +3796,7 @@
   "Group words": "تجميع الكلمات",
   "Make parent": "تعيين كلمة رئيسية",
   "Ungroup": "فصل عن المجموعة",
-  "Variants: {{count}}": "الصيغ: {{count}}",
+  "Variants: {{number}}": "الصيغ: {{number}}",
   "Inherited from {{word}}": "التلميح من {{word}}",
   "This will replace your hint with “{{hint}}”.": "سيُستبدل تلميحك بالنص «{{hint}}»."
 }

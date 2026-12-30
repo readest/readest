@@ -3541,7 +3541,7 @@
   "Group words": "Raggruppa parole",
   "Make parent": "Imposta come principale",
   "Ungroup": "Rimuovi dal gruppo",
-  "Variants: {{count}}": "Varianti: {{count}}",
+  "Variants: {{number}}": "Varianti: {{number}}",
   "Inherited from {{word}}": "Suggerimento da {{word}}",
   "This will replace your hint with “{{hint}}”.": "Il tuo suggerimento verrà sostituito con «{{hint}}»."
 }

@@ -3541,7 +3541,7 @@
   "Group words": "Grupează cuvintele",
   "Make parent": "Setează drept cuvânt principal",
   "Ungroup": "Scoate din grup",
-  "Variants: {{count}}": "Variante: {{count}}",
+  "Variants: {{number}}": "Variante: {{number}}",
   "Inherited from {{word}}": "Indiciu preluat de la {{word}}",
   "This will replace your hint with “{{hint}}”.": "Indiciul tău va fi înlocuit cu „{{hint}}”."
 }

@@ -3541,7 +3541,7 @@
   "Group words": "Agrupar palavras",
   "Make parent": "Definir como principal",
   "Ungroup": "Desagrupar",
-  "Variants: {{count}}": "Variantes: {{count}}",
+  "Variants: {{number}}": "Variantes: {{number}}",
   "Inherited from {{word}}": "Dica herdada de {{word}}",
   "This will replace your hint with “{{hint}}”.": "Sua dica será substituída por “{{hint}}”."
 }

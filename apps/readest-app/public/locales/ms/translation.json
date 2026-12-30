@@ -3371,7 +3371,7 @@
   "Group words": "Kumpulkan perkataan",
   "Make parent": "Jadikan kata utama",
   "Ungroup": "Keluarkan daripada kumpulan",
-  "Variants: {{count}}": "Variasi: {{count}}",
+  "Variants: {{number}}": "Variasi: {{number}}",
   "Inherited from {{word}}": "Petunjuk daripada {{word}}",
   "This will replace your hint with “{{hint}}”.": "Petunjuk anda akan digantikan dengan “{{hint}}”."
 }

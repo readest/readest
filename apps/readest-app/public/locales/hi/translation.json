@@ -3456,7 +3456,7 @@
   "Group words": "शब्दों का समूह बनाएँ",
   "Make parent": "मुख्य शब्द बनाएँ",
   "Ungroup": "समूह से हटाएँ",
-  "Variants: {{count}}": "शब्द रूप: {{count}}",
+  "Variants: {{number}}": "शब्द रूप: {{number}}",
   "Inherited from {{word}}": "संकेत का स्रोत: {{word}}",
   "This will replace your hint with “{{hint}}”.": "आपके संकेत की जगह “{{hint}}” इस्तेमाल होगा।"
 }

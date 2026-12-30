@@ -3456,7 +3456,7 @@
   "Group words": "So‘zlarni guruhlash",
   "Make parent": "Asosiy so‘z qilish",
   "Ungroup": "Guruhdan chiqarish",
-  "Variants: {{count}}": "Shakllar: {{count}}",
+  "Variants: {{number}}": "Shakllar: {{number}}",
   "Inherited from {{word}}": "Izoh manbasi: {{word}}",
   "This will replace your hint with “{{hint}}”.": "Izohingiz “{{hint}}” bilan almashtiriladi."
 }
