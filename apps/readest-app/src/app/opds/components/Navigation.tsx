@@ -81,11 +81,13 @@ export function Navigation({
     setSearchQuery(searchTerm || '');
   }, [searchTerm]);
 
+  // Someone who comes from a shelf wants to see its books, not the keyboard.
+  const fromBookshelf = searchParams?.get('from') === 'bookshelf';
   useEffect(() => {
-    if (hasSearch && inputRef.current) {
+    if (hasSearch && !fromBookshelf && inputRef.current) {
       inputRef.current.focus();
     }
-  }, [hasSearch]);
+  }, [hasSearch, fromBookshelf]);
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(min-width: 1024px)');

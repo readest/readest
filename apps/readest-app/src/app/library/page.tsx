@@ -2352,7 +2352,7 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
               />
             </div>
           )}
-          <BookshelvesDialog />
+          <BookshelvesDialog onShowCatalogs={handleShowOPDSDialog} />
           {showBookshelf && (
             <div aria-label={_('Your Bookshelf')} className='flex min-h-0 grow flex-col'>
               <div

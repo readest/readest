@@ -167,10 +167,13 @@ export const buildBookshelfWidgetCatalog = (
   settings: Partial<SystemSettings>,
   _: Translate,
 ): BookshelfWidgetCatalog => ({
-  shelves: readBookshelves(settings).map((shelf) => ({
-    id: shelf.id,
-    name: shelfTitle(shelf, _),
-  })),
+  // A widget opens library books, which a catalog's list has none of.
+  shelves: readBookshelves(settings)
+    .filter((shelf) => !shelf.opds)
+    .map((shelf) => ({
+      id: shelf.id,
+      name: shelfTitle(shelf, _),
+    })),
   labels: {
     title: _('Bookshelf'),
     rows: _('Rows'),

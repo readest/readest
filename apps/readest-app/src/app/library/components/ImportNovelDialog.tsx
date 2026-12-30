@@ -140,6 +140,7 @@ const ImportNovelDialog: React.FC<ImportNovelDialogProps> = ({
     try {
       const parsed = await fetchNovelToc(target, {
         signal: controller.signal,
+        translate: _,
         ...(page ? { page: { html: page.html, finalUrl: page.url } } : {}),
       });
       if (request !== requestRef.current || controller.signal.aborted) return;
@@ -300,12 +301,7 @@ const ImportNovelDialog: React.FC<ImportNovelDialogProps> = ({
             />
             {error && <p className='text-error text-sm leading-relaxed'>{error}</p>}
             <div className='flex flex-wrap justify-end gap-2 pt-1'>
-              <button
-                type='button'
-                className='btn btn-ghost btn-sm eink-bordered'
-                onClick={close}
-                disabled={busy}
-              >
+              <button type='button' className='btn btn-ghost btn-sm eink-bordered' onClick={close}>
                 {_('Cancel')}
               </button>
               <button

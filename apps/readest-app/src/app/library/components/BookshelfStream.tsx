@@ -30,6 +30,8 @@ export interface ShelfSection {
   definition: BookshelfDefinition;
   items: (Book | BooksGroup)[];
   hideHeading?: boolean;
+  /** The shelf shows the start of a longer list, which this opens. */
+  onViewAll?: () => void;
 }
 interface StreamProps {
   sections: ShelfSection[];
@@ -473,12 +475,24 @@ export default function BookshelfStream({
       );
     if (row.type === 'heading')
       return (
-        <h2
-          data-shelf-id={definition.id}
-          className='transform-wrapper px-4 pb-1 pt-2 text-sm font-semibold sm:px-6 sm:pt-4'
-        >
-          {name}
-        </h2>
+        <div className='transform-wrapper flex items-start'>
+          <h2
+            data-shelf-id={definition.id}
+            className='min-w-0 flex-1 px-4 pb-1 pt-2 text-sm font-semibold sm:px-6 sm:pt-4'
+          >
+            {name}
+          </h2>
+          {row.section.onViewAll && (
+            <button
+              type='button'
+              className='touch-target text-base-content/70 eink:text-base-content hover:text-base-content me-4 mt-2 flex shrink-0 items-center text-sm sm:me-6 sm:mt-4'
+              onClick={row.section.onViewAll}
+            >
+              {_('View All')}
+              <MdChevronRight aria-hidden className='h-4 w-4 rtl:-scale-x-100' />
+            </button>
+          )}
+        </div>
       );
     if (row.type === 'empty')
       return (

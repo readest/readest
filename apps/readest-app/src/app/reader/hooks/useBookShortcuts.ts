@@ -141,22 +141,27 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     return true;
   };
 
-  // Standard desktop selection shortcuts (#4728). After a selection the reader
-  // container holds focus, so Shift+←/→ keystrokes land here in the parent (not
-  // the iframe). Extend the iframe selection ourselves; for keys forwarded from
-  // a focused iframe (the browser already extended natively) just report that a
-  // selection exists. Returning true stops the page-turn shortcut from firing.
+  // Standard desktop selection shortcuts (#4728). Returning true stops the
+  // page-turn shortcut from firing. After a selection the focus is in the reader
+  // container on desktop and in the book on phones and tablets. A key pressed in
+  // the book gets here before the browser acts on it, and is then cancelled, so
+  // the selection is ours to extend. Only a key the book posted afterwards has
+  // been through the browser: that one just reports that a selection exists.
   const adjustTextSelection = (event?: KeyboardEvent | MessageEvent) => {
     const isNative = event instanceof KeyboardEvent;
     const src: KeyModifiers | undefined = isNative ? event : event?.data;
     if (!src?.key) return false;
-    const view = getView(sideBarBookKey ?? '');
-    const contents = view?.renderer?.getContents?.() ?? [];
-    const extended = extendSelectionFromContents(contents, src, isNative);
+    const bookKey = (!isNative && event?.data?.bookKey) || sideBarBookKey || '';
+    const view = getView(bookKey);
+    // A key pressed in the book is for that page: another can hold an older selection.
+    const contents = (view?.renderer?.getContents?.() ?? []).filter(
+      ({ doc }) => event?.type !== 'iframe-keydown' || doc.hasFocus(),
+    );
+    const extended = extendSelectionFromContents(contents, src, event?.type !== 'message');
     // Keyboard turn-on-cross (#4741): when the extended selection's focus leaves
     // the visible page in paginated mode, turn the page so the growing selection
-    // stays in view. Only for keys we extended ourselves (the native parent
-    // path); the focused-iframe path lets the browser scroll the focus in.
+    // stays in view. Only for keys that reach the parent: the paginator follows
+    // the ones pressed in the book.
     const viewSettings = getViewSettings(sideBarBookKey ?? '');
     if (extended && isNative && !viewSettings?.scrolled) {
       const area = getReadingAreaRect(sideBarBookKey ?? '');

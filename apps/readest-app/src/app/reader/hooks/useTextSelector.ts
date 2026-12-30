@@ -19,6 +19,7 @@ import {
   getWordRangeFromPoint,
   isHyphenHandleBugProneRange,
   isPointerInsideSelection,
+  isSteppedSelection,
   Point,
   rangeFromAnchorToPoint,
   repairJumpedSelectionRange,
@@ -1618,7 +1619,10 @@ export const useTextSelector = (
       }
       return true;
     }
-    publishSelectionChange(sel, index, touchWordGesture);
+    // Android draws no handles for a selection set from script, and takes away the
+    // ones it had, so the app's take over once a key moves the selection.
+    const handlesSuppressed = osPlatform === 'android' && isSteppedSelection(sel);
+    publishSelectionChange(sel, index, touchWordGesture, handlesSuppressed);
     return false;
   };
   const handleScroll = () => {
