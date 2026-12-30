@@ -70,7 +70,9 @@ vi.mock('@/services/vocabulary/ankiDroid', async (importOriginal) => ({
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/app/reader/components/annotator/DictionarySheet', () => ({
-  default: ({ word }: { word: string }) => <div data-testid='dict-sheet' data-word={word} />,
+  default: ({ word }: { word: string }) => (
+    <dialog open data-testid='dict-sheet' data-word={word} />
+  ),
 }));
 vi.mock('@/services/vocabulary/hintSources', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/vocabulary/hintSources')>()),
@@ -151,6 +153,17 @@ describe('VocabularyView', () => {
   const row = (name: string) => screen.getByRole('button', { name });
   const words = () => useVocabularyStore.getState().entries;
 
+  it('leaves the selected word alone while the dictionary dialog is open', () => {
+    render(<VocabularyView />);
+    fireEvent.click(row('sandworm'));
+    fireEvent.click(row('Look up'));
+    const sheet = screen.getByRole('dialog');
+    fireEvent.keyDown(sheet, { key: 'Delete' });
+    expect(words()['en:sandworm']!.deletedAt).toBeNull();
+    fireEvent.keyDown(sheet, { key: 'm' });
+    expect(words()['en:sandworm']!.state).toBe('none');
+  });
+
   it('lets the user choose a new parent when deleting a group parent by keyboard', () => {
     const store = useVocabularyStore.getState();
     store.groupWith('en:sandworm', 'en:spice');
@@ -165,6 +178,7 @@ describe('VocabularyView', () => {
     fireEvent.click(row('Confirm'));
     expect(words()['en:sandworm']!.group?.parent).toBe('en:ball');
     expect(words()['en:spice']!.deletedAt).toBeTruthy();
+    expect(document.activeElement).toBe(row('ball'));
   });
 
   it('moves through visible words, marks them and keeps the next word focused after deletion', () => {

@@ -256,6 +256,8 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   };
 
   const selectNext = () => {
+    // On a phone the detail pane replaces the list. Return to it after deletion.
+    if (listRef.current?.checkVisibility?.() === false) return;
     const buttons = wordButtons();
     const first = buttons.findIndex((b) => selectedIds.has(b.value));
     const next = buttons.find((b, i) => i > first && !selectedIds.has(b.value));
@@ -278,13 +280,13 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     if (multiple) return setConfirmDelete(true);
     // A group parent can require choosing a successor in the detail pane.
     deleteButton.current?.click();
-    if (detail && useVocabularyStore.getState().entries[detail.id]?.deletedAt) selectNext();
   };
 
   const handleWordKey = (event: React.KeyboardEvent) => {
     const target = event.target as HTMLElement;
     if (
       confirmDelete ||
+      event.currentTarget.querySelector('dialog[open]') ||
       // useShortcuts prevents Backspace navigation during window capture.
       (event.defaultPrevented && event.key !== 'Backspace') ||
       event.nativeEvent.isComposing ||
@@ -745,6 +747,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
                 <VocabularyDetail
                   entry={detail}
                   deleteButtonRef={deleteButton}
+                  onDeleted={selectNext}
                   dictionariesLoad={dictionariesLoad}
                   onBack={() => setSelection([])}
                   onOpenBook={onOpenBook}

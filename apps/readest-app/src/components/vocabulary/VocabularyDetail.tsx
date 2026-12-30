@@ -151,6 +151,7 @@ interface VocabularyDetailProps {
   entry: VocabularyEntry;
   dictionariesLoad: DictionariesLoad;
   deleteButtonRef: React.Ref<HTMLButtonElement>;
+  onDeleted: () => void;
   onBack: () => void;
   onOpenBook?: () => void;
 }
@@ -159,6 +160,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
   entry,
   dictionariesLoad,
   deleteButtonRef,
+  onDeleted,
   onBack,
   onOpenBook,
 }) => {
@@ -181,7 +183,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
     const store = useVocabularyStore.getState();
     if (kind === 'delete') {
       store.remove(entry.id, successor);
-      onBack();
+      onDeleted();
     } else store.ungroup(entry.id, successor);
     setAction(undefined);
   };
