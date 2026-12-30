@@ -43,13 +43,13 @@ const readTones = ({ data, width: w, height: h }: ImageData) => {
   const plane = (i: number) => new Uint8Array(data.buffer, data.byteOffset + i * size, size);
   const tones = plane(0);
   const counts = new Uint32Array(tiles * 256);
-  const tileAt = (x: number, y: number) =>
-    Math.floor((y * down) / h) * across + Math.floor((x * across) / w);
+  const column = Uint8Array.from({ length: w }, (_, x) => Math.floor((x * across) / w));
   for (let y = 0, i = 0; y < h; y++) {
+    const row = Math.floor((y * down) / h) * across;
     for (let x = 0; x < w; x++, i++) {
       const p = i * 4;
       tones[i] = (data[p]! * 77 + data[p + 1]! * 150 + data[p + 2]! * 29) >> 8;
-      counts[tileAt(x, y) * 256 + tones[i]!]!++;
+      counts[(row + column[x]!) * 256 + tones[i]!]!++;
     }
   }
   const lightest = (from: number, to: number) => {
@@ -62,15 +62,23 @@ const readTones = ({ data, width: w, height: h }: ImageData) => {
   };
   // A part of the page can be all drawing.
   const least = lightest(0, tiles) * 0.8;
-  const paper = Array.from({ length: tiles }, (_, i) => Math.max(lightest(i, i + 1), least));
+  // Once a tile's lightest tone is known its histogram can map all 256
+  // shades to ink, faint lines or paper for every pixel in the tile.
+  for (let tile = 0; tile < tiles; tile++) {
+    const paper = Math.max(lightest(tile, tile + 1), least);
+    for (let gray = 0; gray < 256; gray++) {
+      const tone = gray / paper;
+      counts[tile * 256 + gray] = tone >= 0.94 ? PAPER : tone >= 0.82 ? FAINT : INK;
+    }
+  }
 
   const cells = plane(1);
   const rim = Math.round(w * RIM);
   for (let y = 0, i = 0; y < h; y++) {
+    const row = Math.floor((y * down) / h) * across;
     for (let x = 0; x < w; x++, i++) {
-      const tone = tones[i]! / paper[tileAt(x, y)]!;
       const edge = x < rim || y < rim || x >= w - rim || y >= h - rim;
-      cells[i] = edge || tone >= 0.94 ? PAPER : tone >= 0.82 ? FAINT : INK;
+      cells[i] = edge ? PAPER : counts[(row + column[x]!) * 256 + tones[i]!]!;
     }
   }
 
@@ -222,9 +230,23 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
     // A slanted edge reaches its highest or lowest point at one end.
     const first = Math.max(0, Math.ceil(Math.min(top.at, on(top, w - 1))));
     const last = Math.min(h, Math.max(bottom.at, on(bottom, w - 1)));
+    const belowTop = Math.max(top.at, on(top, w - 1));
+    const aboveBottom = Math.min(bottom.at, on(bottom, w - 1));
     for (let y = first; y < last; y++) {
       const end = Math.min(w, on(right, y));
-      for (let x = Math.max(0, Math.ceil(on(left, y))); x < end; x++) {
+      const start = Math.max(0, Math.ceil(on(left, y)));
+      // Only rows that meet a slanted edge need to check it at each pixel.
+      if (y >= belowTop && y < aboveBottom) {
+        let count = 0;
+        for (let x = start; x < end; x++) {
+          const drawn = Number(cells[y * w + x]! <= cell);
+          columns[x]! += drawn;
+          count += drawn;
+        }
+        rows[y] = count;
+        continue;
+      }
+      for (let x = start; x < end; x++) {
         if (cells[y * w + x]! > cell || y < on(top, x) || y >= on(bottom, x)) continue;
         columns[x]!++;
         rows[y]!++;
