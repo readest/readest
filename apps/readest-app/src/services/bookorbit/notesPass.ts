@@ -217,7 +217,8 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
   // under, which came from the hash of that version.
   const noteIdOf: NoteIdResolver = (...position) => {
     const ids = [hash, ...replacedHashes].map((version) => bookOrbitNoteId(version, ...position));
-    return deps.getNotes().find((note) => ids.includes(note.id))?.id ?? ids[0]!;
+    const known = deps.getNotes().filter((note) => ids.includes(note.id));
+    return (known.find((note) => !note.deletedAt) ?? known[0])?.id ?? ids[0]!;
   };
 
   const identities = await store.getIdentities(hash, replacedHashes);
@@ -337,7 +338,7 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
       deps.chapterForNote,
       watermark,
       Number.MAX_SAFE_INTEGER,
-      noteIdOf,
+      replacedHashes,
     );
     await runPhase<KoBookmark>({
       kind: 'bookmarks',

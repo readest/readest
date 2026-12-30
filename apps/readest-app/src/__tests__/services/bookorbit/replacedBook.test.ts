@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { BookOrbitSyncStore } from '@/services/bookorbit/BookOrbitSyncStore';
-import { bookOrbitKey, formatKoDatetime } from '@/services/bookorbit/noteMapping';
+import { bookOrbitKey, bookOrbitNoteId, formatKoDatetime } from '@/services/bookorbit/noteMapping';
 import { type NotesPassDeps, runBookOrbitNotesPass } from '@/services/bookorbit/notesPass';
 import type {
   BookmarkExchangeBookRequest,
@@ -254,5 +254,48 @@ describe('BookOrbit notes of a book whose file was replaced (#10102)', () => {
     await sync(NEW, [OLD]);
     expect(notes.map((note) => note.text)).toEqual(['Read this again']);
     expect(bookmark.text).toBe('Read this again');
+  });
+
+  // What an update left behind before the notes kept their ids (#10102).
+  describe('with a bookmark that is in the book twice', () => {
+    const copy = (hash: string, overrides: Partial<BookNote> = {}) =>
+      makeNote(1, {
+        id: bookOrbitNoteId(hash, 'bookmark', position(1)),
+        type: 'bookmark',
+        text: 'My favourite scene',
+        // When it was pulled.
+        createdAt: hash === OLD ? START : START + DAY / 2,
+        ...overrides,
+      });
+
+    test.each([
+      ['both copies', {}],
+      ['the older copy deleted', { deletedAt: START + DAY }],
+    ])('keeps its title on the server: %s', async (_, older) => {
+      const bookmark = server.add(server.bookmarks, {
+        datetime: '',
+        pos: position(1),
+        text: 'My favourite scene',
+      });
+      notes = [copy(OLD, older), copy(NEW)];
+
+      await sync(NEW, [OLD]);
+
+      expect(bookmark.text).toBe('My favourite scene');
+    });
+
+    test('renames the copy that is left, and leaves the deleted one deleted', async () => {
+      server.add(server.bookmarks, { datetime: '', pos: position(1), text: 'Read this again' });
+      notes = [copy(OLD, { deletedAt: START + DAY }), copy(NEW)];
+
+      await sync(NEW, [OLD]);
+      server.rename(server.bookmarks[0]!, 'Read this again');
+      await sync(NEW, [OLD]);
+
+      expect(notes.map(({ text, deletedAt }) => [text, !!deletedAt])).toEqual([
+        ['My favourite scene', true],
+        ['Read this again', false],
+      ]);
+    });
   });
 });

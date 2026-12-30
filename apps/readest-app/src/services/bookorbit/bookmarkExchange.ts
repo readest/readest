@@ -44,7 +44,7 @@ export const buildBookmarkExchangeBook = (
   chapterForNote: ChapterResolver,
   watermark: number,
   maxChanges = MAX_CHANGES_PER_REQUEST,
-  noteIdOf: NoteIdResolver = (...position) => bookOrbitNoteId(hash, ...position),
+  replacedHashes: string[] = [],
 ): BuiltBookmarkExchange => {
   const live = liveBookmarks(notes);
   const keys = [];
@@ -61,7 +61,9 @@ export const buildBookmarkExchangeBook = (
     .map((note): KoBookmark => {
       const bookmark: KoBookmark = { datetime: identityOf(note), pos: note.xpointer0! };
       if (note.page != null) bookmark.pageno = note.page;
-      const pulled = note.id === noteIdOf('bookmark', note.xpointer0!);
+      const pulled = [hash, ...replacedHashes].some(
+        (version) => note.id === bookOrbitNoteId(version, 'bookmark', note.xpointer0!),
+      );
       const label = pulled ? note.note || note.text : note.note;
       if (label) bookmark.note = label.slice(0, MAX_NOTE_LENGTH);
       const chapter = normalizeKoChapter(chapterForNote(note));
