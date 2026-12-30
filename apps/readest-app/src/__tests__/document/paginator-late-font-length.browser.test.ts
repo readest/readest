@@ -99,7 +99,9 @@ const pageOf = (offset: number) => {
   return Math.floor(range.getBoundingClientRect().left / PAGE);
 };
 
-const pages = () => sectionDoc().defaultView!.frameElement!.getBoundingClientRect().width / PAGE;
+const frame = () => sectionDoc().defaultView!.frameElement!.getBoundingClientRect();
+const pages = () => frame().width / PAGE;
+const pageOnScreen = () => (paginator.getBoundingClientRect().left - frame().left) / PAGE;
 const lastCharacter = () => sectionDoc().querySelector('p')!.textContent!.trimEnd().length - 1;
 
 it.each([
@@ -120,7 +122,12 @@ it('keeps its place when a late font gives it more pages, as in Firefox', async 
   asInFirefox();
   const place = 2000;
   await open(place);
+  const page = pageOf(place);
+  expect(pageOnScreen()).toBeCloseTo(page);
+
   await fontComesIn();
+  expect(pageOf(place)).toBeGreaterThan(page);
+  expect(pageOnScreen()).toBeCloseTo(pageOf(place));
   expect(shown.startOffset).toBeLessThanOrEqual(place);
   expect(shown.endOffset).toBeGreaterThan(place);
 });
