@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import BooknoteItem from '@/app/reader/components/sidebar/BooknoteItem';
 import { BooknoteTimeProvider } from '@/app/reader/components/sidebar/BooknoteTime';
+import { storeInk } from '@/services/handwriting/inkFile';
+import { sameInkNotes } from '@/services/handwriting/persistence';
 import { BookNote } from '@/types/book';
+import type { FileSystem } from '@/types/system';
 import { eventDispatcher } from '@/utils/event';
 import { NOTE_PREFIX } from '@/types/view';
 
@@ -311,6 +314,32 @@ describe('BooknoteItem', () => {
     expect(actionsClass()).not.toContain('group-hover');
     expect(actionsClass()).toContain('group-focus-within:max-h-8');
     expect(screen.getByRole('button', { name: 'Delete' }).className).not.toContain('group-hover');
+  });
+
+  // Both compare the notes they hold with the new list, note by note.
+  it('deletes a drawing from its page and from its file (#9473)', async () => {
+    const files = new Map<string, string>();
+    const fs = {
+      exists: async (path: string) => files.has(path),
+      writeFile: async (path: string, _base: string, content: string) => {
+        files.set(path, content);
+      },
+    } as unknown as FileSystem;
+    const book = { hash: 'hash1' };
+    const drawing = makeItem({ type: 'ink', text: 'Page 3', style: undefined, ink: [] });
+    const onPage = [drawing];
+    mocks.state.booknotes = [drawing];
+    await storeInk(fs, book, { booknotes: onPage });
+
+    renderItem(drawing);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    const booknotes = mocks.state.booknotes as BookNote[];
+    expect(booknotes[0]!.deletedAt).toBeGreaterThan(0);
+    expect(sameInkNotes(booknotes, onPage), 'the page still shows it').toBe(false);
+    await storeInk(fs, book, { booknotes });
+    const [stored] = JSON.parse(files.get('hash1/ink.json')!).notes;
+    expect(stored.deletedAt, 'the file still has it').toBe(booknotes[0]!.deletedAt);
   });
 
   it('in selection mode a tap on the card selects it instead of navigating (#6163)', () => {
