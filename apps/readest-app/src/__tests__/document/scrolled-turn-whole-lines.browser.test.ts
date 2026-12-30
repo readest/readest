@@ -125,4 +125,23 @@ describe('turning a scrolled book a screen at a time', () => {
     expect(await turnThrough('down', 'horizontal-tb'), 'on').toEqual([]);
     expect(await turnThrough('up', 'horizontal-tb'), 'back').toEqual([]);
   }, 40000);
+
+  // The ruby could be left on one screen and its text on the next.
+  it.each([
+    ['horizontal-tb', 'over'],
+    ['vertical-rl', 'over'],
+    ['horizontal-tb', 'under'],
+  ])(
+    'keeps ruby with its text in %s, %s it',
+    async (mode, position) => {
+      const lines = Array.from(
+        { length: 90 },
+        (_, k) => `<p>${k} <ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby>です</p>`,
+      );
+      await open(mode, [`<div style="ruby-position:${position}">${lines.join('')}</div>`]);
+      expect(await turnThrough('down', mode), 'on').toEqual([]);
+      expect(await turnThrough('up', mode), 'back').toEqual([]);
+    },
+    40000,
+  );
 });

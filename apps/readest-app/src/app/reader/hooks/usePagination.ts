@@ -137,9 +137,20 @@ const snapScrolledDistanceToLines = (
       const pictures = Array.from(doc.querySelectorAll('img, svg'), (el) =>
         el.getBoundingClientRect(),
       );
+      // Ruby has a box of its own beside its text: the two are one row.
+      const rubies = Array.from(doc.querySelectorAll('rt')).flatMap((rt) => {
+        const ruby = place(rt.getBoundingClientRect(), frame);
+        const text = Array.from(rt.closest('ruby')?.getClientRects() ?? [], (r) =>
+          place(r, frame),
+        ).find((r) => r.from < ruby.to && r.to > ruby.from);
+        if (!text) return [];
+        const start = Math.min(ruby.start, text.start);
+        return [{ ...ruby, start, end: Math.max(ruby.end, text.end) }];
+      });
       return [...Array.from(range.getClientRects()), ...pictures]
         .filter((r) => r.width > 2 && r.height > 2)
-        .map((r) => place(r, frame));
+        .map((r) => place(r, frame))
+        .concat(rubies);
     });
     if (rects.length < 2) return distance;
     const thickness = (r: { start: number; end: number }) => r.end - r.start;
