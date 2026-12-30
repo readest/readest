@@ -32,6 +32,8 @@ export const stashOPDSReturnTarget = (searchParams: ReadonlyURLSearchParams | nu
  *   true (preserved in zustand), the dialog re-mounts on Integrations,
  *   and the panel reads `requestedSubPage='opds'` to land back at the
  *   catalog list.
+ * - When `from=bookshelf` (a catalog list on the bookshelf): back to the
+ *   library as it was left.
  * - Otherwise, navigate to the library with `?opds=true` so the standalone
  *   OPDS dialog opens. This matches the original close behavior for users
  *   who entered the browser via the library's own OPDS button.
@@ -47,6 +49,10 @@ export const closeOPDSBrowser = (
 ) => {
   if (searchParams?.get('from') === 'settings-integrations') {
     stashOPDSReturnTarget(searchParams);
+    navigateToLibrary(router, '', undefined, true);
+    return;
+  }
+  if (searchParams?.get('from') === 'bookshelf') {
     navigateToLibrary(router, '', undefined, true);
     return;
   }

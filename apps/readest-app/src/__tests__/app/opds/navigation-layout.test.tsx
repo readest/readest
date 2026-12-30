@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Navigation } from '@/app/opds/components/Navigation';
 
+const mocks = vi.hoisted(() => ({ query: '' }));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 
 vi.mock('@/context/EnvContext', () => ({
@@ -58,6 +60,28 @@ describe('OPDS Navigation header layout', () => {
 
     expect(leading.className).toMatch(/\bflex\b/);
     expect(leading.className).toMatch(/\bitems-center\b/);
+  });
+});
+
+describe('OPDS Navigation search field', () => {
+  // On a phone the focus brings up the keyboard, over the book that was tapped.
+  it.each([
+    ['takes the focus in a catalog', '', true],
+    ['leaves it on a page opened from the bookshelf (#8688)', 'from=bookshelf&entry=1', false],
+  ])('%s', (_name, query, focused) => {
+    mocks.query = query;
+    render(
+      <Navigation
+        onGoStart={vi.fn()}
+        onSearch={vi.fn()}
+        canGoBack={false}
+        canGoForward={false}
+        hasSearch={true}
+      />,
+    );
+    mocks.query = '';
+    const input = screen.getByPlaceholderText('Search in OPDS Catalog...');
+    expect(document.activeElement === input).toBe(focused);
   });
 });
 

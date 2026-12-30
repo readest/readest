@@ -253,6 +253,15 @@ export function buildRangeFromPoints(
 }
 
 /**
+ * Whether a section is loaded, so that a mark can be drawn on it. `primaryIndex`
+ * is one section: a two-page spread and a scrolled book show others beside it.
+ */
+export const isSectionLoaded = (
+  view: FoliateView | null,
+  index: number | null,
+): view is FoliateView => !!view?.renderer.getContents().some((content) => content.index === index);
+
+/**
  * Remove any overlays drawn for a BookNote from the given view.
  *
  * A single BookNote can have up to two overlays attached:

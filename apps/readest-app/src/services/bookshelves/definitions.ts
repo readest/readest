@@ -3,6 +3,7 @@ import type {
   BookshelfDefinition,
   BookshelfFilterGroup,
   BookshelfLayout,
+  BookshelfOPDSList,
   BookshelfRule,
 } from '@/types/bookshelf';
 import { LibrarySortByType, LibraryGroupByType, type SystemSettings } from '@/types/settings';
@@ -175,6 +176,15 @@ export const persistedBookshelfSchema: z.ZodType<BookshelfDefinition> = z
     exclusive: z.boolean(),
     includeExclusiveBooks: z.boolean(),
     shareXRay: z.boolean().optional(),
+    opds: z
+      .object({
+        url: z.string().min(1),
+        title: z.string(),
+        catalogId: z.string().optional(),
+        catalogName: z.string(),
+      })
+      .loose()
+      .optional(),
   })
   .loose()
   .refine((s) => isBuiltinBookshelf(s.id) || !!s.name.trim(), {
@@ -244,6 +254,30 @@ export const createBookshelf = (name: string, id = crypto.randomUUID()): Bookshe
   exclusive: false,
   includeExclusiveBooks: false,
 });
+/** App versions without catalog shelves go by the filter, so no book may match it. */
+export const createOPDSBookshelf = (
+  name: string,
+  opds: BookshelfOPDSList,
+): BookshelfDefinition => ({
+  ...createBookshelf(name.slice(0, 120)),
+  opds,
+  filters: {
+    type: 'group',
+    match: 'all',
+    children: [true, false].map((value) => ({
+      type: 'rule',
+      field: 'currentlyReading',
+      kind: 'boolean',
+      operator: 'equals',
+      value,
+    })),
+  },
+});
+/** A new shelf goes right after Recently read. */
+export const insertBookshelf = (shelves: BookshelfDefinition[], shelf: BookshelfDefinition) => {
+  const index = shelves.findIndex((s) => s.id === RECENT_BOOKSHELF_ID) + 1;
+  return [...shelves.slice(0, index), shelf, ...shelves.slice(index)];
+};
 export const defaultBookshelves = (settings: Partial<SystemSettings>): BookshelfDefinition[] => [
   {
     ...createBookshelf('', RECENT_BOOKSHELF_ID),

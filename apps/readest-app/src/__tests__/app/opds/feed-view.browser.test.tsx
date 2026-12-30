@@ -131,7 +131,9 @@ describe('OPDS publication cards in Chromium', () => {
       })),
     });
     const arrow = await waitFor(() => getAllByRole('button', { name: 'Scroll right' })[0]!, WAIT);
-    const cover = getAllByText('Emma')[0]!.closest('button')!.firstElementChild!;
+    // On a busy machine the arrows can show before the books do.
+    const title = await waitFor(() => getAllByText('Emma')[0]!, WAIT);
+    const cover = title.closest('button')!.firstElementChild!;
 
     await waitFor(() => expect(Math.abs(centerY(arrow) - centerY(cover))).toBeLessThan(1), WAIT);
   });

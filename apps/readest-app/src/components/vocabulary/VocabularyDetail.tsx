@@ -18,6 +18,8 @@ import type { VocabularyEntry } from '@/services/vocabulary/types';
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader } from '@/utils/nav';
 import { getLocale } from '@/utils/misc';
+import { groupMembers, groupParent, withGroupHint } from '@/services/vocabulary/groups';
+import WordGroupPicker from './WordGroupPicker';
 import SourceLine from './SourceLine';
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -164,7 +166,28 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
   const [editing, setEditing] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
 
-  useEffect(() => setEditing(false), [entry.id]);
+  const entries = useVocabularyStore((s) => s.entries);
+  const members = groupMembers(entries, entry).map((e) => withGroupHint(entries, e));
+  const parent = groupParent(entries, entry);
+  const child = parent.id !== entry.id;
+  const [action, setAction] = useState<'join' | 'ungroup' | 'delete'>();
+  const leave = (kind: 'ungroup' | 'delete', successor?: string) => {
+    if (!child && members.length > 2 && !successor) {
+      setAction(kind);
+      return;
+    }
+    const store = useVocabularyStore.getState();
+    if (kind === 'delete') {
+      store.remove(entry.id, successor);
+      onBack();
+    } else store.ungroup(entry.id, successor);
+    setAction(undefined);
+  };
+
+  useEffect(() => {
+    setEditing(false);
+    setAction(undefined);
+  }, [entry.id, entry.group?.parent]);
 
   const inLibrary = (hash?: string) =>
     !!hash && library.some((b) => b.hash === hash && !b.deletedAt);
@@ -205,10 +228,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
           type='button'
           aria-label={_('Delete')}
           title={_('Delete')}
-          onClick={() => {
-            useVocabularyStore.getState().remove(entry.id);
-            onBack();
-          }}
+          onClick={() => leave('delete')}
           className='btn btn-ghost btn-circle h-11 min-h-11 w-11 shrink-0 p-0'
         >
           <LuTrash2 size={19} className='not-eink:text-error' />
@@ -216,7 +236,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
       </div>
 
       <div className='mt-2'>
-        {editing ? (
+        {editing && !child ? (
           <HintEditor
             entry={entry}
             dictionariesLoad={dictionariesLoad}
@@ -227,13 +247,15 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
             <span className={clsx('text-sm', !entry.hint && 'not-eink:opacity-60')}>
               {entry.hint || _('No hint saved')}
             </span>
-            <button
-              type='button'
-              className='btn btn-ghost btn-xs eink-bordered'
-              onClick={() => setEditing(true)}
-            >
-              {_('Edit Hint')}
-            </button>
+            {!child && !action && (
+              <button
+                type='button'
+                className='btn btn-ghost btn-xs eink-bordered'
+                onClick={() => setEditing(true)}
+              >
+                {_('Edit Hint')}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -241,6 +263,68 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
       <div className='mt-3 flex justify-start'>
         <VocabularyChips word={entry.word} lang={entry.lang} />
       </div>
+
+      {action ? (
+        <WordGroupPicker
+          key={action}
+          word={entry}
+          leaving={action !== 'join'}
+          choices={
+            action === 'join'
+              ? Object.values(entries).filter(
+                  (e) =>
+                    !e.deletedAt &&
+                    e.lang === entry.lang &&
+                    e.id !== entry.id &&
+                    groupParent(entries, e).id === e.id,
+                )
+              : members.filter((e) => e.id !== entry.id)
+          }
+          onCancel={() => setAction(undefined)}
+          onChoose={(id) => {
+            if (action === 'join') useVocabularyStore.getState().groupWith(entry.id, id);
+            else leave(action, id);
+          }}
+        />
+      ) : (
+        !editing && (
+          <div className='mt-2 flex flex-wrap items-center gap-2 text-sm'>
+            {members.length > 1 ? (
+              <>
+                <span className='min-w-0 break-words'>
+                  {child
+                    ? _('Inherited from {{word}}', { word: parent.word })
+                    : _('Variants: {{number}}', { number: members.length - 1 })}
+                </span>
+                {child && (
+                  <button
+                    type='button'
+                    className='btn btn-ghost btn-sm eink-bordered min-h-11'
+                    onClick={() => useVocabularyStore.getState().promote(entry.id)}
+                  >
+                    {_('Make parent')}
+                  </button>
+                )}
+                <button
+                  type='button'
+                  className='btn btn-ghost btn-sm eink-bordered min-h-11'
+                  onClick={() => leave('ungroup')}
+                >
+                  {_('Ungroup')}
+                </button>
+              </>
+            ) : (
+              <button
+                type='button'
+                className='btn btn-ghost btn-sm eink-bordered min-h-11'
+                onClick={() => setAction('join')}
+              >
+                {_('Group with…')}
+              </button>
+            )}
+          </div>
+        )
+      )}
 
       <h3 className='not-eink:opacity-60 mt-4 mb-2 text-xs font-medium tracking-wide uppercase'>
         {_('Sentences')}

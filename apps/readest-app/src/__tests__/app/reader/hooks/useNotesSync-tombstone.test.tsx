@@ -46,7 +46,7 @@ const h = vi.hoisted(() => {
     syncNotesMock: vi.fn(async () => {}),
     removeGlobalOverlaysMock: vi.fn(),
     view: {
-      renderer: { getContents: () => [], primaryIndex: 0 },
+      renderer: { getContents: () => [{ index: 0 }], primaryIndex: 0 },
       addAnnotation: vi.fn(),
     },
   };

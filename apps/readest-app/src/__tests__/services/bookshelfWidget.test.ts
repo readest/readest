@@ -10,6 +10,7 @@ import {
 } from '@/services/widget/bookshelfWidget';
 import {
   createBookshelf,
+  createOPDSBookshelf,
   defaultBookshelves,
   FINISHED_BOOKSHELF_ID,
   RECENT_BOOKSHELF_ID,
@@ -227,6 +228,13 @@ describe('buildBookshelfWidgetCatalog', () => {
     expect(catalog.labels.headerSize).toBe('t:Header Size');
     expect(catalog.labels.showTtsBar).toBe('t:Text to Speech');
     expect(catalog.labels.edit).toBe('t:Edit');
+  });
+
+  it('leaves out a shelf with a list from an OPDS catalog (#8688)', () => {
+    const list = createOPDSBookshelf('New', { url: 'x', title: 'New', catalogName: 'Books' });
+    const { shelves } = buildBookshelfWidgetCatalog(settingsWith(list), _);
+    expect(shelves.map((shelf) => shelf.id)).not.toContain(list.id);
+    expect(shelves[0]!.id).toBe(RECENT_BOOKSHELF_ID);
   });
 });
 

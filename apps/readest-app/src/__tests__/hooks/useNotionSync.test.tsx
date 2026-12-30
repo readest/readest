@@ -30,7 +30,7 @@ const h = vi.hoisted(() => {
     },
     config: {
       booknotes: [] as BookNote[],
-    },
+    } as { booknotes: BookNote[]; replacedHashes?: string[] },
     setSettingsMock: vi.fn(),
     saveSettingsMock: vi.fn(async () => {}),
     syncBookNotesMock: vi.fn(),
@@ -159,13 +159,17 @@ afterEach(() => {
 
 describe('useNotionSync', () => {
   test('passes every note to the per-note sync engine instead of filtering on a global cursor', async () => {
-    h.config = { booknotes: [makeNote('1', 1_700_000_000_000)] };
+    h.config = {
+      booknotes: [makeNote('1', 1_700_000_000_000)],
+      replacedHashes: ['replaced-hash'],
+    };
     renderHook(() => useNotionSync('book-hash-view'));
 
     await advance(NOTION_SYNC_DEBOUNCE_MS);
 
     expect(h.syncBookNotesMock).toHaveBeenCalledTimes(1);
     expect(h.syncBookNotesMock.mock.calls[0]![2]).toEqual(h.config.booknotes);
+    expect(h.syncBookNotesMock.mock.calls[0]![4]).toEqual(['replaced-hash']);
     expect(h.storeConstructorMock).toHaveBeenCalledWith(h.appService);
   });
 

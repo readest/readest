@@ -63,6 +63,94 @@ describe('vocabulary window layout', () => {
     });
   }
 
+  it('groups saved words on a phone and allows only the parent to edit the hint', async () => {
+    await openWindow(390);
+    act(() => {
+      const store = useVocabularyStore.getState();
+      store.importWords([
+        { word: 'run', lang: 'en', state: 'learning', hint: 'move quickly' },
+        { word: 'ran', lang: 'en', state: 'learning' },
+      ]);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'ran' }));
+    const detail = within(screen.getByRole('region', { name: 'ran' }));
+    const click = (name: string | RegExp) => fireEvent.click(detail.getByRole('button', { name }));
+    click('Group with…');
+    click(/^run /);
+    click('Group words');
+    expect(detail.getByText('move quickly')).toBeTruthy();
+    expect(detail.queryByText('Edit Hint')).toBeNull();
+    click('Make parent');
+    expect(detail.getByText('Edit Hint')).toBeTruthy();
+    click('Ungroup');
+    expect(detail.getByText('move quickly')).toBeTruthy();
+  });
+
+  it('finds a word to group with as it is printed, one without its parent too', async () => {
+    await openWindow(390);
+    act(() => {
+      const store = useVocabularyStore.getState();
+      for (const word of ['l’homme', 'hommes', 'femme']) store.ensureEntry(word, 'fr');
+      // An older app deletes a word without moving the ones in its group.
+      const { entries } = useVocabularyStore.getState();
+      useVocabularyStore.setState({
+        entries: {
+          ...entries,
+          "fr:l'homme": { ...entries["fr:l'homme"]!, group: { parent: 'fr:homme', at: 1 } },
+        },
+      });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'hommes' }));
+    const detail = within(screen.getByRole('region', { name: 'hommes' }));
+    fireEvent.click(detail.getByRole('button', { name: 'Group with…' }));
+    fireEvent.change(detail.getByRole('searchbox'), { target: { value: 'l’hom' } });
+    expect(detail.getByRole('button', { name: 'l’homme' })).toBeTruthy();
+    expect(detail.queryByRole('button', { name: 'femme' })).toBeNull();
+  });
+
+  it('offers the words that can take over with the hint they share now', async () => {
+    await openWindow(390);
+    act(() => {
+      const store = useVocabularyStore.getState();
+      store.importWords(
+        ['sing', 'sang', 'sung'].map((word) => ({ word, lang: 'en', state: 'learning' as const })),
+      );
+      store.setHint('en:sing', 'old hint');
+      store.groupWith('en:sang', 'en:sing');
+      store.groupWith('en:sung', 'en:sing');
+      store.setHint('en:sing', 'new hint');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'sing' }));
+    const detail = within(screen.getByRole('region', { name: 'sing' }));
+    fireEvent.click(detail.getByRole('button', { name: 'Ungroup' }));
+    expect(detail.getByRole('button', { name: /^sang/ }).textContent).toBe('sangnew hint');
+    const confirm = detail.getByRole('button', { name: 'Confirm' });
+    expect(Number(getComputedStyle(confirm).opacity)).toBeLessThan(1);
+    fireEvent.click(detail.getByRole('button', { name: /^sang/ }));
+    await expect.poll(() => getComputedStyle(confirm).opacity).toBe('1');
+  });
+
+  it('shows a grouped word that a search under Learning finds', async () => {
+    await openWindow(1024);
+    act(() => {
+      const store = useVocabularyStore.getState();
+      store.importWords([
+        { word: 'go', lang: 'en', state: 'learning', hint: 'move' },
+        { word: 'went', lang: 'en', state: 'learning' },
+      ]);
+      store.groupWith('en:went', 'en:go');
+    });
+    const filters = within(screen.getByRole('group', { name: 'Filter' }));
+    fireEvent.click(filters.getByRole('button', { name: /^Learning/ }));
+    const went = () => screen.queryByRole('button', { name: 'went' });
+    expect(screen.getByText('(+1)', { exact: false })).toBeTruthy();
+    expect(went()?.checkVisibility()).toBeFalsy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), {
+      target: { value: 'went' },
+    });
+    expect(went()!.checkVisibility()).toBe(true);
+  });
+
   it('gives the phone header buttons a big enough tap target', async () => {
     await openWindow(390);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), {

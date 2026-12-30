@@ -23,9 +23,11 @@ export interface GlossSource {
 /** The reader's own marks from the vocabulary builder, keyed by normalized word. */
 export interface VocabularyMarks {
   /** Always hinted; the value is the saved hint (the pack gloss when unset). */
-  learning: Map<string, string | undefined>;
+  learning: ReadonlyMap<string, string | undefined>;
   /** Never hinted. */
-  mastered: Set<string>;
+  mastered: ReadonlySet<string>;
+  /** Learning words in a group: hinted even when another form of theirs is mastered. */
+  grouped?: ReadonlySet<string>;
 }
 
 /** One word to gloss, located by character offsets into the section's plain text. */

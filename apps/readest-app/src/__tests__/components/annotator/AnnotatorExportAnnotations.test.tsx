@@ -48,6 +48,7 @@ const h = vi.hoisted(() => ({
   },
   onExport: null as null | OnExport,
   exported: {} as Record<string, { booknotes: { id: string }[] }>,
+  notebook: undefined as string | undefined,
 }));
 
 const settings = {
@@ -212,12 +213,15 @@ vi.mock('@/app/reader/components/annotator/ExportMarkdownDialog', () => ({
   default: ({
     onExport,
     booknoteGroups,
+    notebook,
   }: {
     onExport: OnExport;
     booknoteGroups: typeof h.exported;
+    notebook?: string;
   }) => {
     h.onExport = onExport;
     h.exported = booknoteGroups;
+    h.notebook = notebook;
     return null;
   },
 }));
@@ -290,5 +294,30 @@ describe('Annotator export confirmation on macOS', () => {
 
     const ids = Object.values(h.exported).flatMap((g) => g.booknotes.map((note) => note.id));
     expect(ids).toEqual(['note-1']);
+  });
+
+  // The Notebook page is an optional section of the export, so a book whose
+  // only notes are on that page still has something to export.
+  test('hands the Notebook page to the dialog, even with no annotations', async () => {
+    const booknotes = h.config.booknotes;
+    h.config.booknotes = [
+      {
+        id: 'notebook',
+        type: 'notebook',
+        cfi: 'epubcfi(/6/2!/4/2)',
+        note: '# My thoughts',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ];
+    try {
+      await openExportDialog();
+    } finally {
+      h.config.booknotes = booknotes;
+    }
+
+    expect(h.notebook).toBe('# My thoughts');
+    expect(Object.values(h.exported)).toEqual([]);
+    expect(toasts).toEqual([]);
   });
 });

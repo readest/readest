@@ -158,6 +158,23 @@ describe('planGlosses vocabulary marks (#6613)', () => {
     },
   });
 
+  it('hints a grouped Learning word whatever its other forms are marked', () => {
+    const plan = (learning: string, mastered: string, grouped: string[]) => {
+      const { vocabulary, ...rest } = opts({
+        learning: [[learning, 'move quickly']],
+        mastered: [mastered],
+      });
+      return planGlosses('run and running', withLemma, {
+        ...rest,
+        vocabulary: { ...vocabulary, grouped: new Set(grouped) },
+      }).map((o) => [o.word, o.gloss]);
+    };
+    expect(plan('running', 'run', ['running'])).toEqual([['running', 'move quickly']]);
+    expect(plan('run', 'running', ['run'])).toEqual([['run', 'move quickly']]);
+    // Outside a group a mastered form still speaks for the others.
+    expect(plan('running', 'run', [])).toEqual([]);
+  });
+
   it('hints a Learning word the pack ranks as easy, with the pack gloss', () => {
     const occ = planGlosses('the cryptic', withLemma, opts({ learning: [['the', undefined]] }));
     expect(occ.map((o) => [o.word, o.gloss])).toEqual([

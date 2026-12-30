@@ -110,6 +110,32 @@ describe('ink drawn across two pages', () => {
     expect(splitSpreadInk(once, 3, pages, cfiOf, 200)).toBe(once);
   });
 
+  // Since v0.12.20 a pen's width is stored smaller once what it draws on is over
+  // 600 px wide. One of the sizes it offers, as it is, was drawn on a phone's page.
+  describe('or on a narrow page on its own (#10085)', () => {
+    const drawn = (change: Partial<InkStroke>, createdAt = Date.UTC(2026, 11, 30)) => {
+      const pen = stroke('p', [[0.6, 0.4]], 2);
+      const marker = { ...stroke('m', [[0.8, 0.5]], 2), tool: 'marker' as const, width: 0.03 };
+      return note([{ ...pen, ...change }, marker], { createdAt });
+    };
+    const pagesOf = (old: BookNote) =>
+      splitSpreadInk([old], 2, pages, cfiOf, 100)[0]!.ink!.map(({ page }) => page);
+
+    it('stays where it was drawn on that page, a marker used with the pen too', () => {
+      const old = drawn({ width: 0.006 });
+      const [converted] = splitSpreadInk([old], 2, pages, cfiOf, 100);
+      expect(converted!.ink).toEqual(old.ink!.map((s) => ({ ...s, space: 'page' })));
+    });
+
+    it('is told from ink across two pages, whose pen is stored finer', () => {
+      expect(pagesOf(drawn({ width: (0.006 * 600) / 1360 }))).toEqual([3, 3]);
+    });
+
+    it('is not told from it in ink from v0.12.16, which stored every width as it is', () => {
+      expect(pagesOf(drawn({ width: 0.006 }, Date.UTC(2026, 9, 20)))).toEqual([3, 3]);
+    });
+  });
+
   // A second device opens the book, and converts its copy, before it pulls what
   // was done on the first one.
   describe('on a second device, later', () => {

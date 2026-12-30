@@ -1,4 +1,4 @@
-import type { BookNote } from '@/types/book';
+import type { BookNote, BookNoteType } from '@/types/book';
 import {
   bookOrbitKey,
   bookOrbitNoteId,
@@ -20,6 +20,9 @@ import type {
 
 /** Returns the KOReader identity datetime for a note. */
 export type IdentityResolver = (note: BookNote) => string;
+
+/** Returns the id that a note pulled at this position goes by here. */
+export type NoteIdResolver = (type: BookNoteType, pos0: string, pos1?: string) => string;
 
 /** Returns the note's chapter label, or null when the TOC has none. */
 export type ChapterResolver = (note: BookNote) => string | null;
@@ -122,6 +125,7 @@ export const applyAnnotationResult = async (
   resolvePosition: PositionResolver,
   now: number,
   changedHere: ChangedHere = () => false,
+  noteIdOf: NoteIdResolver = (...position) => bookOrbitNoteId(bookHash, ...position),
 ): Promise<AnnotationApplyPlan> => {
   const upserts: BookNote[] = [];
   const deleteNoteIds: string[] = [];
@@ -134,7 +138,7 @@ export const applyAnnotationResult = async (
       applied.push({ serverId: add.serverId, version: add.version, status: 'failed' });
       continue;
     }
-    const id = bookOrbitNoteId(bookHash, 'annotation', add.pos0, add.pos1 ?? undefined);
+    const id = noteIdOf('annotation', add.pos0, add.pos1 ?? undefined);
     upserts.push({
       id,
       type: 'annotation',

@@ -30,6 +30,11 @@ export interface VocabularyEntry {
   state: VocabularyState;
   /** Word Lens hint saved by the reader; the pack's gloss is used when unset. */
   hint?: string;
+  /**
+   * The word whose hint this one shares, '' once it left the group. `at` is when
+   * that changed: a mark or hint edit on another device never undoes it.
+   */
+  group?: { parent: string; at: number };
   /** Newest first, at most MAX_OCCURRENCES. */
   occurrences: VocabularyOccurrence[];
   createdAt: number;

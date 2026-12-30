@@ -7,6 +7,7 @@ import {
 } from '@/utils/pdfText';
 import { findZhWord, isJiebaReady } from '@/utils/jieba';
 import { isCJKStr } from '@/utils/lang';
+import { getOSPlatform } from '@/utils/misc';
 
 export interface Frame {
   top: number;
@@ -57,6 +58,8 @@ export interface TextSelection {
   // Native Android selection handles were suppressed for this selection
   // (Blink hyphen bounds bug, issue #1553) — the app draws its own handles.
   handlesSuppressed?: boolean;
+  // Made from its end to its start: Shift+arrows move the start.
+  backward?: boolean;
   // The instant quick action has already run on this selection (#6213): the
   // dictionary lookup consumed it and handed it back when it closed. Set so the
   // republishes that follow — a highlight stamping `annotated`, say — are not
@@ -520,6 +523,50 @@ export const getKeyboardSelectionAdjustment = (ev: KeyModifiers): SelectionAdjus
   return { direction, granularity };
 };
 
+/** Whether the moving end of a selection is its start, as after a drag backwards. */
+export const isBackwardSelection = (sel: Selection): boolean => {
+  const { collapsed, endContainer, endOffset } = sel.getRangeAt(0);
+  return !collapsed && sel.anchorNode === endContainer && sel.anchorOffset === endOffset;
+};
+
+/**
+ * Select a range again. `addRange` alone puts the moving end at the range's end, except
+ * on macOS and iOS outside Firefox: there Shift+Left moves the start and Shift+Right the
+ * end, until a direction is set.
+ */
+export const reselectRange = (sel: Selection, range: Range, backward: boolean) => {
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  const directed =
+    !['macos', 'ios'].includes(getOSPlatform()) || navigator.userAgent.includes('Firefox/');
+  sel.removeAllRanges();
+  if (backward && directed)
+    sel.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset);
+  else sel.addRange(range);
+};
+
+// Step the moving end of a selection. A step that would empty it goes on past the
+// anchor: the next key would find no selection, and turn the page.
+const stepSelection = (sel: Selection, direction: string, granularity: string) => {
+  sel.modify('extend', direction, granularity);
+  if (sel.isCollapsed) sel.modify('extend', direction, granularity);
+};
+
+// The selection each document had when Shift+arrows last moved it.
+const steppedSelections = new WeakMap<Document, Range>();
+
+/** Whether Shift+arrows left the selection as it is now. */
+export const isSteppedSelection = (sel: Selection | null): boolean => {
+  if (!sel?.rangeCount) return false;
+  const range = sel.getRangeAt(0);
+  const stepped = steppedSelections.get(range.startContainer.ownerDocument!);
+  return (
+    range.startContainer === stepped?.startContainer &&
+    range.startOffset === stepped.startOffset &&
+    range.endContainer === stepped.endContainer &&
+    range.endOffset === stepped.endOffset
+  );
+};
+
 // Locate the active (non-collapsed) selection across the rendered section
 // documents (foliate's `renderer.getContents()`) and, in `extend` mode, grow or
 // shrink it per the keyboard adjustment (#4728). Returns whether a selection was
@@ -536,7 +583,10 @@ export const extendSelectionFromContents = (
   for (const { doc } of contents) {
     const sel = doc.defaultView?.getSelection();
     if (sel && !sel.isCollapsed) {
-      if (extend) sel.modify('extend', adjustment.direction, adjustment.granularity);
+      if (extend) {
+        stepSelection(sel, adjustment.direction, adjustment.granularity);
+        steppedSelections.set(doc, sel.getRangeAt(0).cloneRange());
+      }
       return true;
     }
   }
@@ -608,7 +658,7 @@ export const applyVimMotion = (sel: Selection, key: string): boolean => {
   } else {
     const motion = VIM_MOTIONS[key];
     if (!motion) return false;
-    sel.modify('extend', motion[0], motion[1]);
+    stepSelection(sel, motion[0], motion[1]);
   }
   return true;
 };

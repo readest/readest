@@ -906,10 +906,10 @@ const FoliateViewer: React.FC<{
   // on every lookup the vocabulary records.
   const vocabularyMarksSignature = useVocabularyStore((s) => {
     if (!viewSettings?.wordLensEnabled) return;
-    const { learning, mastered } = s.getLearningAndMastered(
+    const { learning, mastered, grouped } = s.getLearningAndMastered(
       vocabularyLang(getBookData(bookKey)?.book?.primaryLanguage),
     );
-    return JSON.stringify([[...learning], [...mastered]]);
+    return JSON.stringify([[...learning], [...mastered], [...(grouped ?? [])]]);
   });
   useEffect(() => {
     if (!appService) return;

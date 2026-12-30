@@ -75,13 +75,13 @@ final class MPRemoteCommandCenter {
 }
 struct Log { func log(_: String) {} ; func error(_: String) {} }
 let keepAliveLog = Log()
-struct Cold { let isPlaying = false }
-struct Synthesizer { let isSpeaking = false ; func stopSpeaking(at: Boundary) {} }
+struct Cold { var isPlaying = false }
+struct Synthesizer { let isSpeaking = false, isPaused = false ; func stopSpeaking(at: Boundary) {} }
 enum Boundary { case immediate }
 final class Player {
   let currentItem: Int? = 0
   var rate: Float = 0
-  func pause() {}
+  func pause() { rate = 0 }
   func currentTime() -> CMTime { .zero }
 }
 
@@ -94,15 +94,22 @@ final class Plugin {
   var playoutPlayer: Player?
   var playoutCurrentIndex = -1, playoutRate: Float = 1
   var mediaSessionActive = false
+  var isPageAsleep = false
   func activeCommandCenter() -> MPRemoteCommandCenter { center }
   func startKeepAlive() {}
   func setKeepAlivePlaying(_: Bool) {}
-  func emitPlayoutEvent(_: String, index: Int, positionMs: Double) {}
+  func emitPlayoutEvent(_ type: String, index: Int, positionMs: Double) {
+    events.append("playout-\\(type)")
+  }
   func publishPlaybackState(playing: Bool, position: Double?, duration: Double?) {}
   // The page reports a pause at once, but a play only once the voice is back.
+  // Asleep under the screen lock it does neither.
   func triggerMediaSession(_ event: String, data: [String: Double] = [:]) {
     events.append(event)
-    if event == "media-session-pause" { webViewPlaying = false }
+    if event == "media-session-pause" && !isPageAsleep {
+      webViewPlaying = false
+      playoutStarted = false
+    }
   }
   func addRemoteTarget(
     _ command: MPRemoteCommand,
@@ -126,8 +133,24 @@ for step in CommandLine.arguments.dropFirst() {
   switch step {
   case "pause": _ = plugin.center.pauseCommand.handler!(MPRemoteCommandEvent())
   case "toggle": _ = plugin.center.togglePlayPauseCommand.handler!(MPRemoteCommandEvent())
-  case "interrupt": interruption(["type": 1])
+  case "play-file":
+    plugin.playoutPlayer = Player()
+    plugin.playoutPlayer!.rate = 1
+    plugin.playoutCurrentIndex = 0
+    plugin.playoutPlaying = true
+    plugin.playoutStarted = true
+  case "play-carplay": plugin.coldReadAloud = Cold(isPlaying: true)
+  case "sleep": plugin.isPageAsleep = true
+  case "interrupt":
+    plugin.playoutPlayer?.pause()
+    interruption(["type": 1])
   case "interruption-over": interruption(["type": 0, "option": 1])
+  case "interruption-over-for-good": interruption(["type": 0])
+  case "unplug":
+    NotificationCenter.default.post(
+      name: AVAudioSession.routeChangeNotification, object: AVAudioSession.shared,
+      userInfo: ["reason": UInt(2)])
+  case "is-playing": plugin.events.append((plugin.playoutPlayer?.rate ?? 0) == 0 ? "silent" : "playing")
   case "skip-seconds":
     for command in [plugin.center.skipBackwardCommand, plugin.center.skipForwardCommand] {
       plugin.events.append("\\(command.preferredIntervals[0])")
@@ -192,6 +215,54 @@ describe.skipIf(!hasSwiftc)('iOS media controls as Read Aloud claims the audio s
     expect(run('interrupt', 'interruption-over', 'pause').slice(-1)).toEqual([
       'media-session-pause',
     ]);
+  });
+
+  // Under the screen lock the page sleeps and never gets to pause (#10104).
+  describe('with the page asleep', () => {
+    it('plays on after an interruption that asks to resume', () => {
+      expect(run('play-file', 'sleep', 'interrupt', 'interruption-over', 'is-playing')).toEqual([
+        'media-session-pause',
+        'media-session-play',
+        'playing',
+      ]);
+    });
+
+    it('stays silent after a second one, when the first ended without resuming', () => {
+      const first = ['play-file', 'sleep', 'interrupt', 'interruption-over-for-good'];
+      const events = run(...first, 'interrupt', 'interruption-over', 'is-playing');
+      expect(events).not.toContain('media-session-play');
+      expect(events.at(-1)).toBe('silent');
+    });
+
+    it('tells the page where the sound stopped, as when the headphones are lost', () => {
+      expect(run('play-file', 'sleep', 'interrupt', 'interruption-over-for-good')).toEqual([
+        'media-session-pause',
+        'playout-paused',
+        'media-session-pause',
+      ]);
+    });
+
+    it('stops when the headphones are unplugged, and stays silent after an interruption', () => {
+      expect(run('play-file', 'sleep', 'unplug')).toEqual([
+        'playout-paused',
+        'media-session-pause',
+      ]);
+      const events = run('play-file', 'sleep', 'unplug', 'interrupt', 'interruption-over');
+      expect(events).not.toContain('media-session-play');
+    });
+
+    it('leaves what was started again during the interruption alone', () => {
+      const events = run(
+        ...['play-file', 'sleep', 'interrupt', 'play-file'],
+        ...['interruption-over-for-good', 'is-playing'],
+      );
+      expect(events).toEqual(['media-session-pause', 'playing']);
+    });
+
+    it("leaves CarPlay's own reader alone, which has a voice of its own", () => {
+      const events = run('interrupt', 'play-carplay', 'interruption-over-for-good');
+      expect(events).toEqual(['media-session-pause']);
+    });
   });
 
   // The buttons step a sentence until an audiobook sends its own seconds (#9369).

@@ -1,8 +1,11 @@
 import type { Book } from '@/types/book';
 import type { OPDSPublication } from '@/types/opds';
 
-const normalizeTitle = (title: string | undefined): string =>
+export const normalizeTitle = (title: string | undefined): string =>
   title?.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase() ?? '';
+
+export const getNormalizedTitle = (book: Book): string =>
+  normalizeTitle(typeof book.metadata?.title === 'string' ? book.metadata.title : book.title);
 
 export const findExistingBookForPublication = (
   publication: OPDSPublication | null | undefined,
@@ -11,13 +14,10 @@ export const findExistingBookForPublication = (
   const title = publication?.metadata?.title;
   if (!title || !library?.length) return null;
 
-  const bookTitle = (book: Book): string =>
-    normalizeTitle(typeof book.metadata?.title === 'string' ? book.metadata.title : book.title);
-
   if (typeof title === 'string') {
     const normalized = normalizeTitle(title);
     return normalized
-      ? (library.find((book) => !book.deletedAt && bookTitle(book) === normalized) ?? null)
+      ? (library.find((book) => !book.deletedAt && getNormalizedTitle(book) === normalized) ?? null)
       : null;
   }
 
@@ -30,7 +30,7 @@ export const findExistingBookForPublication = (
   let match: Book | null = null;
   let matchedTitle = '';
   for (const book of library) {
-    const candidateTitle = bookTitle(book);
+    const candidateTitle = getNormalizedTitle(book);
     if (book.deletedAt || !titles.has(candidateTitle)) continue;
     if (match) {
       if (matchedTitle !== candidateTitle && match.hash !== book.hash) return null;

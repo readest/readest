@@ -81,6 +81,13 @@ const tieKey = (e: VocabularyEntry) =>
 const aWins = (a: VocabularyEntry, b: VocabularyEntry) =>
   a.modifiedAt !== b.modifiedAt ? a.modifiedAt > b.modifiedAt : tieKey(a) >= tieKey(b);
 
+type Group = VocabularyEntry['group'];
+const newerGroup = (a: Group, b: Group): Group => {
+  // An older app sends none: the other copy knows better.
+  if (!a || !b) return a ?? b;
+  return (a.at !== b.at ? a.at > b.at : a.parent >= b.parent) ? a : b;
+};
+
 /**
  * Merge two copies of one entry. The side changed last wins the state, hint
  * and tombstone; sentences are unioned. A delete drops every sentence from
@@ -90,6 +97,10 @@ const aWins = (a: VocabularyEntry, b: VocabularyEntry) =>
 export const mergeEntries = (a: VocabularyEntry, b: VocabularyEntry): VocabularyEntry => {
   const [winner, loser] = aWins(a, b) ? [a, b] : [b, a];
   const { dirty: _dirty, ...base } = winner;
+  const group = newerGroup(a.group, b.group);
+  // A delete takes the word out of its group, so looking it up again starts afresh.
+  const gone = Math.max(a.deletedAt ?? 0, b.deletedAt ?? 0);
+  if (group) base.group = group.at > gone ? group : { parent: '', at: gone };
   if (winner.deletedAt) {
     // Lookups don't move modifiedAt, so a device that missed the delete can
     // hold sentences from after it: those bring the word back, unmarked.

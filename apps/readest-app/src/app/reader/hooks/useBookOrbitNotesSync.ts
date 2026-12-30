@@ -17,6 +17,7 @@ import { getIndexFromCfi } from '@/utils/cfi';
 import { eventDispatcher } from '@/utils/event';
 import { throttle } from '@/utils/throttle';
 import { createXPointerRangeConverter, getCFIFromXPointer, getXPointerFromCFI } from '@/utils/xcfi';
+import { isSectionLoaded } from '../utils/annotatorUtil';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 /**
@@ -189,10 +190,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
       }
       for (const note of applied) {
         if (!note.deletedAt && note.cfi && note.type === 'annotation') {
-          const index = getIndexFromCfi(note.cfi);
-          if (index === view?.renderer.primaryIndex) {
-            view.addAnnotation(note);
-          }
+          if (isSectionLoaded(view, getIndexFromCfi(note.cfi))) view.addAnnotation(note);
         }
       }
     },
@@ -222,6 +220,11 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     const counts = { pushed: 0, pulled: 0 };
     // Finishing the book updates the library row, not bookData's copy of it.
     const status = useLibraryStore.getState().getBookByHash(book.hash) ?? book;
+    // The library sync brought it here or sent it already. The status may have
+    // changed on the server since, so it isn't sent again (#10103).
+    const seen = status.metadata?.bookOrbitSeen;
+    const isStatusOnServer =
+      seen?.status === status.readingStatus && seen?.statusAt === status.readingStatusUpdatedAt;
     try {
       await runBookOrbitNotesPass(
         {
@@ -229,6 +232,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
           store,
           book: {
             hash: book.hash,
+            replacedHashes: config.replacedHashes,
             title: book.title,
             author: book.author,
             readingStatus: status.readingStatus,
@@ -243,7 +247,8 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
           populateXPointers,
           chapterForNote,
           syncNotes: bookorbit.syncNotes,
-          syncBookStates: bookorbit.syncBookStates,
+          syncBookStates:
+            bookorbit.syncBookStates && bookorbit.strategy !== 'receive' && !isStatusOnServer,
           now: () => Date.now(),
           onUnmatched: () => {
             if (unmatchedHinted.current) return;

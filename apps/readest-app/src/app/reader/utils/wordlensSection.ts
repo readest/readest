@@ -96,6 +96,7 @@ const drawInputs = (viewSettings: ViewSettings, ctx: RefreshContext) =>
     ctx.allowDownload,
     [...(ctx.vocabulary?.learning ?? [])],
     [...(ctx.vocabulary?.mastered ?? [])],
+    [...(ctx.vocabulary?.grouped ?? [])],
   ]);
 
 /** Re-render glosses for one section doc. Clears first, then injects if enabled. */

@@ -6,6 +6,7 @@ import {
   applyAnnotationResult,
   buildAnnotationExchangeBook,
   type ChapterResolver,
+  type NoteIdResolver,
   type PositionResolver,
 } from './annotationExchange';
 import { applyBookmarkResult, buildBookmarkExchangeBook } from './bookmarkExchange';
@@ -13,6 +14,7 @@ import type { BookOrbitClient } from './BookOrbitClient';
 import type { BookOrbitNoteIdentity, BookOrbitWatermarkKind } from './BookOrbitSyncStore';
 import {
   bookOrbitKey,
+  bookOrbitNoteId,
   formatKoDate,
   formatKoDatetime,
   readingStatusToBookOrbit,
@@ -24,7 +26,10 @@ const MAX_CHANGES_PER_REQUEST = 50;
 const MAX_EMPTY_PAGES = 10;
 
 export interface NotesSyncStore {
-  getIdentities(bookHash: string): Promise<Map<string, BookOrbitNoteIdentity>>;
+  getIdentities(
+    bookHash: string,
+    replacedHashes?: string[],
+  ): Promise<Map<string, BookOrbitNoteIdentity>>;
   setIdentity(bookHash: string, noteId: string, identity: BookOrbitNoteIdentity): Promise<void>;
   getWatermark(bookHash: string, kind: BookOrbitWatermarkKind): Promise<number>;
   setWatermark(bookHash: string, kind: BookOrbitWatermarkKind, value: number): Promise<void>;
@@ -33,6 +38,8 @@ export interface NotesSyncStore {
 
 export interface NotesPassBook {
   hash: string;
+  /** The versions of the book this one replaced, see BookConfig. */
+  replacedHashes?: string[];
   title: string;
   author?: string;
   readingStatus?: ReadingStatus;
@@ -120,19 +127,26 @@ interface ExchangePhase<TChange> {
   kind: BookOrbitWatermarkKind;
   keys: ExchangeKey[];
   changes: TChange[];
-  /** Resolves to whether to ask for more, or why the server took nothing. */
-  exchange: (request: {
-    hash: string;
-    keys: ExchangeKey[];
-    keysComplete: boolean;
-    changes: TChange[];
-  }) => Promise<{ more: boolean } | 'unmatched' | 'left-out'>;
+  /**
+   * Resolves to whether to ask for more, or why the server took nothing.
+   * Until `allSent` its answer is left alone: it offers the notes still to be
+   * sent as new ones. What isn't acked is offered again.
+   */
+  exchange: (
+    request: {
+      hash: string;
+      keys: ExchangeKey[];
+      keysComplete: boolean;
+      changes: TChange[];
+    },
+    allSent: boolean,
+  ) => Promise<{ more: boolean } | 'unmatched' | 'left-out'>;
 }
 
 /** Annotation exchange (+ack), then bookmark exchange when the server supports it. */
 const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Promise<void> => {
   const { client, store } = deps;
-  const hash = deps.book.hash;
+  const { hash, replacedHashes = [] } = deps.book;
 
   // Notes created in Readest carry only a CFI until a sync path needs the
   // KOReader position; fill the cache before building keys. The enriched
@@ -199,7 +213,15 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
     };
   };
 
-  const identities = await store.getIdentities(hash);
+  // The notes of a version this one replaced keep the ids they were pulled
+  // under, which came from the hash of that version.
+  const noteIdOf: NoteIdResolver = (...position) => {
+    const ids = [hash, ...replacedHashes].map((version) => bookOrbitNoteId(version, ...position));
+    const known = deps.getNotes().filter((note) => ids.includes(note.id));
+    return (known.find((note) => !note.deletedAt) ?? known[0])?.id ?? ids[0]!;
+  };
+
+  const identities = await store.getIdentities(hash, replacedHashes);
   const identityOf = (note: BookNote): string =>
     identities.get(note.id)?.datetime ?? formatKoDatetime(note.createdAt);
 
@@ -225,12 +247,10 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
     try {
       for (let i = 0; i < chunks.length || more; i++) {
         const changes = chunks[i] ?? [];
-        const outcome = await phase.exchange({
-          hash,
-          keys: i === 0 ? phase.keys : [],
-          keysComplete: i === 0,
-          changes,
-        });
+        const outcome = await phase.exchange(
+          { hash, keys: i === 0 ? phase.keys : [], keysComplete: i === 0, changes },
+          i >= chunks.length - 1,
+        );
         if (outcome === 'unmatched') {
           deps.onUnmatched();
           counts.unmatched = true;
@@ -281,11 +301,12 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
       kind: 'annotations',
       keys: request.keys,
       changes,
-      exchange: async (chunkRequest) => {
+      exchange: async (chunkRequest, allSent) => {
         const response = await client.exchangeAnnotations([chunkRequest]);
         if (response.unmatched.includes(hash)) return 'unmatched';
         const result = response.results.find((entry) => entry.hash === hash);
         if (!result) return 'left-out';
+        if (!allSent) return { more: true };
         const plan = await applyAnnotationResult(
           hash,
           result,
@@ -293,6 +314,7 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
           deps.resolvePosition,
           deps.now(),
           local.changedHere,
+          noteIdOf,
         );
         await local.merge(plan.upserts, plan.deleteNoteIds);
         if (plan.ack.applied.length > 0 || plan.ack.deleted.length > 0) {
@@ -316,16 +338,18 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
       deps.chapterForNote,
       watermark,
       Number.MAX_SAFE_INTEGER,
+      replacedHashes,
     );
     await runPhase<KoBookmark>({
       kind: 'bookmarks',
       keys: request.keys,
       changes: request.changes,
-      exchange: async (chunkRequest) => {
+      exchange: async (chunkRequest, allSent) => {
         const response = await client.exchangeBookmarks([chunkRequest]);
         if (response.unmatched.includes(hash)) return 'unmatched';
         const result = response.results.find((entry) => entry.hash === hash);
         if (!result) return 'left-out';
+        if (!allSent) return { more: true };
         const plan = await applyBookmarkResult(
           hash,
           result,
@@ -333,6 +357,7 @@ const exchangeNotes = async (deps: NotesPassDeps, counts: NotesPassCounts): Prom
           deps.resolvePosition,
           deps.now(),
           local.changedHere,
+          noteIdOf,
         );
         await local.merge(plan.upserts, plan.deleteNoteIds);
         if (plan.ack.applied.length > 0 || plan.ack.deleted.length > 0) {
@@ -393,13 +418,15 @@ export const runBookOrbitNotesPass = async (
 
   if (deps.syncBookStates) {
     const status = readingStatusToBookOrbit(book.readingStatus);
-    if (status) {
+    // BookOrbit keeps the status with the later date. One without a time isn't
+    // known to be newer than the server's, so it isn't sent.
+    if (status && book.readingStatusUpdatedAt) {
       try {
         await client.uploadBookStates([
           {
             hash,
             status,
-            statusModified: formatKoDate(book.readingStatusUpdatedAt ?? deps.now()),
+            statusModified: formatKoDate(book.readingStatusUpdatedAt),
           },
         ]);
       } catch (error) {
