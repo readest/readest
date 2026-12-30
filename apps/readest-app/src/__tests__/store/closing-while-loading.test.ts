@@ -2,12 +2,12 @@
 // loaded, or failed to, and then counted as open.
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ finish: (_error?: Error) => {} }));
+const h = vi.hoisted(() => ({ finish: (_error?: Error) => {}, destroy: vi.fn() }));
 
 vi.mock('@/libs/document', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/document')>()),
   DocumentLoader: vi.fn(function () {
-    const book = { metadata: { title: 'Rain' }, sections: [], toc: [] };
+    const book = { metadata: { title: 'Rain' }, sections: [], toc: [], destroy: h.destroy };
     const opened = new Promise((resolve, reject) => {
       h.finish = (error) => (error ? reject(error) : resolve({ book, format: 'EPUB' }));
     });
@@ -40,6 +40,7 @@ const bookData = () => useBookDataStore.getState().booksData['rain'];
 describe('closing a book while it is loading', () => {
   beforeEach(() => {
     vi.mocked(DocumentLoader).mockClear();
+    h.destroy.mockClear();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     useSettingsStore.setState({ settings: { globalViewSettings: {} } as SystemSettings });
     useLibraryStore
@@ -64,6 +65,27 @@ describe('closing a book while it is loading', () => {
     expect(store().viewStates).toEqual({});
     expect(store().areBooksOpen(['rain'])).toBe(false);
     expect(bookData()).toBeUndefined();
+  });
+
+  // A PDF keeps its worker and the parsed file until then (#5387).
+  test('releases the document it has loaded', async () => {
+    const opening = await close();
+    h.finish();
+    await opening();
+    expect(h.destroy).toHaveBeenCalledOnce();
+  });
+
+  test('leaves the document of a pane that is still open alone', async () => {
+    const first = store().initViewState(envConfig, 'rain', 'rain-1');
+    await vi.waitFor(() => expect(DocumentLoader).toHaveBeenCalled());
+    h.finish();
+    await first;
+    const second = store().initViewState(envConfig, 'rain', 'rain-2', false);
+    store().clearViewState('rain-2');
+    await second;
+    expect(Object.keys(store().viewStates)).toEqual(['rain-1']);
+    expect(DocumentLoader).toHaveBeenCalledOnce();
+    expect(h.destroy).not.toHaveBeenCalled();
   });
 
   test('says nothing when the load fails', async () => {
