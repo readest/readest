@@ -17,12 +17,14 @@ import {
   caretWindowPos,
   getCaretPointFromPoint,
   getWordRangeFromPoint,
+  isBackwardSelection,
   isHyphenHandleBugProneRange,
   isPointerInsideSelection,
   isSteppedSelection,
   Point,
   rangeFromAnchorToPoint,
   repairJumpedSelectionRange,
+  reselectRange,
   splitsChineseByCharacter,
   trimSelectionToPage,
   TextSelection,
@@ -442,6 +444,7 @@ export const useTextSelector = (
     if (!win || !sel) return;
     sanitizedGestureRef.current = true;
     const range = sel.getRangeAt(0).cloneRange();
+    const backward = isBackwardSelection(sel);
     guardProgrammaticSelection();
     sel.removeAllRanges();
     await new Promise<void>((resolve) =>
@@ -452,7 +455,7 @@ export const useTextSelector = (
       releaseProgrammaticSelection();
       return;
     }
-    sel.addRange(range);
+    reselectRange(sel, range, backward);
     releaseProgrammaticSelection();
     await makeSelection(sel, index, false, true);
   };
@@ -487,6 +490,7 @@ export const useTextSelector = (
     const sel = doc.getSelection();
     if (!win || !sel) return;
     const range = sel.getRangeAt(0).cloneRange();
+    const backward = isBackwardSelection(sel);
     guardProgrammaticSelection();
     sel.removeAllRanges();
     await new Promise<void>((resolve) =>
@@ -498,7 +502,7 @@ export const useTextSelector = (
       releaseProgrammaticSelection();
       return;
     }
-    sel.addRange(range);
+    reselectRange(sel, range, backward);
     releaseProgrammaticSelection();
     if (publishIndex !== undefined) {
       await makeSelection(sel, publishIndex, false, true);
@@ -506,6 +510,9 @@ export const useTextSelector = (
       setSelection((prev) => (prev ? { ...prev, handlesSuppressed: true } : prev));
     }
   };
+
+  // Whether the last published selection was made backwards.
+  const isBackwardRef = useRef(false);
 
   // Put back a selection the app dropped itself (#6213). The instant dictionary
   // quick action deselects as it opens so no platform selection UI paints over
@@ -523,8 +530,7 @@ export const useTextSelector = (
     const sel = doc?.getSelection();
     if (!sel || range.collapsed) return false;
     guardProgrammaticSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
+    reselectRange(sel, range, isBackwardRef.current);
     releaseProgrammaticSelection();
     if (sel.rangeCount === 0) return false;
     isTextSelected.current = true;
@@ -608,9 +614,10 @@ export const useTextSelector = (
     } else {
       wordGestureRef.current = null;
     }
+    isBackwardRef.current = isBackwardSelection(sel);
     if (rebuildRange) {
-      sel.removeAllRanges();
-      sel.addRange(liveRange);
+      reselectRange(sel, liveRange, isBackwardRef.current);
+      liveRange = sel.getRangeAt(0);
     }
     // One page holds the live selection: drop a stale one left on another page
     // (the far part of an earlier cross-page selection, or the last vim find

@@ -198,6 +198,50 @@ describe('suppressNativeSelectionHandles', () => {
   });
 });
 
+// The keyboard moves the end a drag was at. `addRange` puts it at the range's end,
+// so after a drag to the left Shift+Left shrank the selection from the right.
+describe('a selection dragged backwards', () => {
+  const mouse = { pointerType: 'mouse', button: 0, clientX: 5, clientY: 5 } as PointerEvent;
+  type Selector = ReturnType<typeof setup>['result']['current'];
+  type Page = ReturnType<typeof makeSelectedPage>;
+  const release = (selector: Selector, page: Page) =>
+    selector.handlePointerUp(page.doc, page.index, mouse);
+
+  test.each<[string, string, (selector: Selector, page: Page) => Promise<unknown>]>([
+    ['the mouse is released', 'macos', release],
+    ['the mouse is released on Android', 'android', release],
+    ['a lookup popup opens', 'ios', (selector) => selector.suppressNativeSelectionHandles()],
+    [
+      'the instant dictionary closes',
+      'macos',
+      async (selector, page) => {
+        await release(selector, page);
+        const range = page.doc.getSelection()!.getRangeAt(0).cloneRange();
+        page.doc.getSelection()!.removeAllRanges();
+        selector.restoreSelectionRange(range);
+      },
+    ],
+  ])('stays backwards when %s', async (_, osPlatform, act) => {
+    h.osPlatform = osPlatform;
+    h.appService = { isAndroidApp: osPlatform === 'android', isMobile: osPlatform !== 'macos' };
+    const page = makeSelectedPage('a selected phrase');
+    page.win.Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    page.win.Range.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 100, 20);
+    h.contents = [page];
+    const sel = page.doc.getSelection()!;
+    const text = page.doc.querySelector('span')!.firstChild!;
+    sel.removeAllRanges();
+    const { result } = setup();
+    result.current.handlePointerDown(page.doc, page.index, mouse);
+    sel.setBaseAndExtent(text, 10, text, 2);
+    result.current.handleSelectionchange(page.doc, page.index);
+
+    await act(result.current, page);
+    await flush();
+    expect([sel.toString(), sel.anchorOffset, sel.focusOffset]).toEqual(['selected', 10, 2]);
+  });
+});
+
 describe('Android endpoint handles', () => {
   test('an older asynchronous selection cannot replace the released PDF app handles', async () => {
     h.appService = { isAndroidApp: true, isMobile: true };

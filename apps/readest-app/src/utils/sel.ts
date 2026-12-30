@@ -520,6 +520,20 @@ export const getKeyboardSelectionAdjustment = (ev: KeyModifiers): SelectionAdjus
   return { direction, granularity };
 };
 
+/** Whether the moving end of a selection is its start, as after a drag backwards. */
+export const isBackwardSelection = (sel: Selection): boolean => {
+  const { collapsed, endContainer, endOffset } = sel.getRangeAt(0);
+  return !collapsed && sel.anchorNode === endContainer && sel.anchorOffset === endOffset;
+};
+
+/** Select a range again. `addRange` alone puts the moving end at the range's end. */
+export const reselectRange = (sel: Selection, range: Range, backward: boolean) => {
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  sel.removeAllRanges();
+  if (backward) sel.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset);
+  else sel.addRange(range);
+};
+
 // Step the moving end of a selection. A step that would empty it goes on past the
 // anchor: the next key would find no selection, and turn the page.
 const stepSelection = (sel: Selection, direction: string, granularity: string) => {
