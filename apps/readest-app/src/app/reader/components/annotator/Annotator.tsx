@@ -53,6 +53,7 @@ import { useAniListSync } from '../../hooks/useAniListSync';
 import { useNotionSync } from '../../hooks/useNotionSync';
 import { useObsidianSync } from '../../hooks/useObsidianSync';
 import { useTextSelector } from '../../hooks/useTextSelector';
+import { useSelectionFocusOnResize } from '../../hooks/useSelectionFocusOnResize';
 import { useXRayAutoUpdate } from '../../hooks/useXRayAutoUpdate';
 import { useXRayNames } from '../../hooks/useXRayNames';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
@@ -3376,6 +3377,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     showProofreadPopup ||
     !!noteEditorTarget ||
     moreToolsOpen;
+  useSelectionFocusOnResize(bookKey, overlaySurfaceOpen ? null : selection);
 
   const noteEditorInSheet = !!noteEditorTarget?.inSheet;
   const noteEditorInPopup = !!noteEditorTarget && !noteEditorInSheet;

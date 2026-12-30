@@ -295,6 +295,32 @@ describe('paginator loads the section before the page (browser)', () => {
     expect(shown()).toEqual(['b page 2']);
   });
 
+  // Such a touch can last until the reader taps again: waiting for its end with
+  // every frame costs power.
+  it.each([
+    ['a new size', false],
+    ['a new size and the same margins again', true],
+  ])('asks for no frames under a finger after %s', async (_, margins) => {
+    const { el } = open([text('a', 40), text('b', 200)].map(makeSection));
+    el.setAttribute('margin-top', '40px');
+    await el.goTo({ index: 1 });
+    await vi.waitFor(() => expect(loaded(el)).toContain(0));
+    await sleep(500);
+    fireTouch(el, 'touchstart');
+    el.style.width = '500px';
+    await sleep(300);
+    if (margins) el.setAttribute('margin-top', '40px');
+    await sleep(300);
+    const frames = vi.spyOn(window, 'requestAnimationFrame');
+    try {
+      await sleep(300);
+      expect(frames.mock.calls.length).toBeLessThan(3);
+    } finally {
+      frames.mockRestore();
+      fireTouch(el, 'touchend');
+    }
+  });
+
   // Counted with the root still at the old page's width, a section came out a
   // page or two off, and was corrected a few frames later.
   it.each([

@@ -1841,3 +1841,106 @@ describe('the toolbar while a finger moves the selection', () => {
     expect(h.handleSelectionHandleDrag.mock.calls).toEqual(calls);
   });
 });
+
+// iOS moves a highlight along when the book is laid out again only while the focus is in
+// the book. After a tap on a button it stayed over other words, or went away.
+describe('the highlight on iOS when the book changes size', () => {
+  const observers = new Set<() => void>();
+  const focus = vi.spyOn(window, 'focus');
+
+  beforeEach(() => {
+    h.appService = { isIOSApp: true };
+    observers.clear();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private notify: () => void;
+        constructor(callback: ResizeObserverCallback) {
+          this.notify = () => callback([], this as unknown as ResizeObserver);
+        }
+        observe() {
+          observers.add(this.notify);
+          // The browser tells the size it starts from too
+          this.notify();
+        }
+        disconnect() {
+          observers.delete(this.notify);
+        }
+      },
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.getSelection()?.removeAllRanges();
+  });
+
+  const select = async (extra: Partial<TextSelection> = {}) => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    const range = await selectWord('fortune', extra);
+    document.getSelection()?.removeAllRanges();
+    document.getSelection()?.addRange(range);
+    focus.mockClear();
+  };
+  const resize = () => act(() => observers.forEach((notify) => notify()));
+
+  test('gives the focus back to the book in the same frame', async () => {
+    await select();
+    expect(focus).not.toHaveBeenCalled();
+    resize();
+    expect(focus).toHaveBeenCalled();
+  });
+
+  test('leaves the focus alone until the size changes', async () => {
+    await select();
+    await act(async () => {
+      h.setSelection?.((prev) => prev && { ...prev, annotated: true });
+    });
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  test.each(['input', 'textarea', 'editor'])('leaves it in a text field: %s', async (kind) => {
+    await select();
+    const field = document.createElement(kind === 'editor' ? 'div' : kind);
+    if (kind === 'editor') field.setAttribute('contenteditable', 'true');
+    field.tabIndex = 0;
+    document.body.append(field);
+    field.focus();
+    expect(document.activeElement).toBe(field);
+    resize();
+    expect(focus).not.toHaveBeenCalled();
+    field.remove();
+  });
+
+  test('leaves it while a lookup is open', async () => {
+    await select();
+    act(() => {
+      h.actions?.['onTranslateSelection']?.();
+    });
+    focus.mockClear();
+    resize();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  test.each<[string, Partial<TextSelection>]>([
+    ["the app's own handles", { handlesSuppressed: true }],
+    ['a selection over several pages', { segments: [] }],
+  ])('leaves it with %s', async (_, extra) => {
+    await select(extra);
+    resize();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  test('leaves it once nothing is selected on the page', async () => {
+    await select();
+    document.getSelection()?.removeAllRanges();
+    resize();
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  test('leaves it on other platforms', async () => {
+    h.appService = { isAndroidApp: true };
+    await select();
+    resize();
+    expect(focus).not.toHaveBeenCalled();
+  });
+});
