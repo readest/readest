@@ -473,6 +473,7 @@ export const DEFAULT_BOOK_LAYOUT: BookLayout = {
   disableClick: false,
   disableSwipe: false,
   disablePullDownToBookmark: false,
+  disableLongPressSelect: false,
   fullscreenClickArea: false,
   swapClickArea: false,
   disableDoubleClick: false,

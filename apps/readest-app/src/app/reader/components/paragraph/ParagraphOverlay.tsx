@@ -472,6 +472,34 @@ const ParagraphOverlay: React.FC<ParagraphOverlayProps> = ({
     containerRef.current?.focus({ preventScroll: true });
   }, [isVisible]);
 
+  // Long Press to Select Text turned off (#10174). iOS doesn't send this event
+  // for a long press: FoliateViewer turns it off natively there.
+  const isLongPressOff = !!appService?.isMobileApp && !!viewSettings?.disableLongPressSelect;
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!isVisible || !content || !isLongPressOff) return;
+    let pointerType = '';
+    const handlePointerDown = (e: PointerEvent) => {
+      pointerType = e.pointerType;
+    };
+    const handlePointerEnd = () => {
+      pointerType = '';
+    };
+    const handleSelectStart = (e: Event) => {
+      if (pointerType === 'touch') e.preventDefault();
+    };
+    content.addEventListener('pointerdown', handlePointerDown);
+    content.addEventListener('pointerup', handlePointerEnd);
+    content.addEventListener('pointercancel', handlePointerEnd);
+    content.addEventListener('selectstart', handleSelectStart);
+    return () => {
+      content.removeEventListener('pointerdown', handlePointerDown);
+      content.removeEventListener('pointerup', handlePointerEnd);
+      content.removeEventListener('pointercancel', handlePointerEnd);
+      content.removeEventListener('selectstart', handleSelectStart);
+    };
+  }, [isVisible, isLongPressOff]);
+
   // Keydown handler bound to the dialog element. Keeps every key inside the
   // overlay (stopPropagation) so the global shortcut handler never sees it — the
   // toggle therefore fires exactly once.

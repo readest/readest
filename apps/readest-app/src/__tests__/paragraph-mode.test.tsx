@@ -62,8 +62,9 @@ vi.mock('@/store/bookDataStore', () => ({
   }),
 }));
 
+const platform = vi.hoisted(() => ({ isMobileApp: false }));
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: { hasSafeAreaInset: false } }),
+  useEnv: () => ({ envConfig: {}, appService: { hasSafeAreaInset: false, ...platform } }),
 }));
 
 // Highlight colours resolve through the read settings (custom colours first);
@@ -657,6 +658,35 @@ describe('paragraph mode', () => {
     });
     expect(dispatchSpy).not.toHaveBeenCalledWith('paragraph-next', { bookKey: overlayBookKey });
     expect(dispatchSpy).not.toHaveBeenCalledWith('paragraph-prev', { bookKey: overlayBookKey });
+  });
+
+  it('selects nothing under a resting finger while that is off (#10174)', async () => {
+    // Whether the page lets the webview select, as it asks before it does.
+    const selects = async (settings: object, pointerType: string) => {
+      const { container } = await renderVisibleOverlay(vi.fn(), settings);
+      const paragraph = container.querySelector('.paragraph-content')!;
+      const down = new MouseEvent('pointerdown', { bubbles: true });
+      paragraph.dispatchEvent(Object.assign(down, { pointerType }));
+      const start = () => {
+        const event = new Event('selectstart', { bubbles: true, cancelable: true });
+        paragraph.dispatchEvent(event);
+        return !event.defaultPrevented;
+      };
+      const selected = start();
+      // Keys extend from the caret a tap leaves once the finger is up.
+      paragraph.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+      expect(start()).toBe(true);
+      cleanup();
+      return selected;
+    };
+    platform.isMobileApp = true;
+    try {
+      expect(await selects({ disableLongPressSelect: true }, 'touch')).toBe(false);
+      expect(await selects({ disableLongPressSelect: true }, 'pen')).toBe(true);
+      expect(await selects({ disableLongPressSelect: false }, 'touch')).toBe(true);
+    } finally {
+      platform.isMobileApp = false;
+    }
   });
 
   it('reveals the controls on an edge click while Click to Paginate is off (#9582)', async () => {

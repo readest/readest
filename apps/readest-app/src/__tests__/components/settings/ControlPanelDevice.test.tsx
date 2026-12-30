@@ -567,3 +567,28 @@ describe('Settings > Behavior > Annotation Tools > Show Instant Draw Button', ()
     );
   });
 });
+
+describe('Long Press to Select Text (#10174)', () => {
+  const longPressSwitch = () =>
+    screen.queryByRole('checkbox', { name: 'Long Press to Select Text' });
+
+  it('is on, and saves turning it off for the mobile apps', () => {
+    platform.isMobileApp = true;
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    expect((longPressSwitch() as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(longPressSwitch()!);
+    expect(saveViewSettings).toHaveBeenCalledWith(
+      {},
+      'test',
+      'disableLongPressSelect',
+      true,
+      false,
+      false,
+    );
+  });
+
+  it('is not shown elsewhere', () => {
+    render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    expect(longPressSwitch()).toBeNull();
+  });
+});

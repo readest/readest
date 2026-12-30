@@ -325,6 +325,8 @@ export interface BookLayout {
   disableClick: boolean;
   disableSwipe: boolean;
   disablePullDownToBookmark: boolean;
+  /* A finger held on the page selects no text (#10174). Mobile apps only. */
+  disableLongPressSelect: boolean;
   fullscreenClickArea: boolean;
   swapClickArea: boolean;
   disableDoubleClick: boolean;

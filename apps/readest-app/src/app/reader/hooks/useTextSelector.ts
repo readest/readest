@@ -154,6 +154,8 @@ export const useTextSelector = (
   const pendingTouchSelection = useRef<{ doc: Document; index: number } | null>(null);
   const selectionPosition = useRef<number | null>(null);
   const lastPointerType = useRef<string>('mouse');
+  // Not `lastPointerType`: the touchstart of a pen makes that 'touch'.
+  const pressedPointerType = useRef<string>('mouse');
   // Whether a pointer drag (mouse/touch selection) is currently in progress.
   // Desktop selections defer to pointerup, but a keyboard selection adjustment
   // (#4728) has no pointer drag — handleSelectionchange uses this to refresh the
@@ -943,11 +945,23 @@ export const useTextSelector = (
     imageHold.current = { timer, x: clientX, y: clientY };
   };
 
+  const isLongPressOff = (pointerType: string) =>
+    pointerType === 'touch' &&
+    !!appService?.isMobileApp &&
+    !!getViewSettings(bookKey)?.disableLongPressSelect;
+
+  // Chromium asks before a long press selects the word under it. iOS doesn't:
+  // FoliateViewer turns the gesture off natively there (#10174).
+  const handleSelectStart = (ev: Event) => {
+    if (isPointerDown.current && isLongPressOff(pressedPointerType.current)) ev.preventDefault();
+  };
+
   const handlePointerDown = (doc: Document, index: number, ev: PointerEvent) => {
     navigatedSelectionRef.current = false;
     beginSelectionDrag();
     setImageHoldClick(bookKey, null);
     lastPointerType.current = ev.pointerType;
+    pressedPointerType.current = ev.pointerType;
     isTapDismissingPopup.current =
       ev.pointerType !== 'mouse' && (isTextSelected.current || isPopuped.current);
     const selection = ev.pointerType === 'mouse' ? doc.getSelection() : null;
@@ -975,7 +989,7 @@ export const useTextSelector = (
     dragAnchorRef.current = null;
     pdfDragRef.current = null;
 
-    if (isInstantAnnotationEnabled()) {
+    if (isInstantAnnotationEnabled() && !isLongPressOff(ev.pointerType)) {
       const eligible = handleInstantAnnotationPointerDown(doc, index, ev);
       if (!eligible) return;
       const isTouch = ev.pointerType === 'touch' || ev.pointerType === 'pen';
@@ -1798,6 +1812,7 @@ export const useTextSelector = (
     handleShowPopup,
     handleUpToPopup,
     handleContextmenu,
+    handleSelectStart,
     dragSelectionTo,
     suppressNativeSelectionHandles,
     restoreSelectionRange,
