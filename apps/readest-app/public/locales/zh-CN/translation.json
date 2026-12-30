@@ -736,7 +736,7 @@
   "Smallest First": "最小优先",
   "Name A-Z": "名称 A-Z",
   "Name Z-A": "名称 Z-A",
-  "{{count}} selected_other": "已选择 {{count}} 个文件",
+  "{{count}} selected_other": "已选择 {{count}} 项",
   "Delete Selected": "删除选中项",
   "Created": "创建时间",
   "No files found": "未找到文件",
