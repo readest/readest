@@ -38,7 +38,7 @@ vi.mock('@/store/themeStore', () => ({
 }));
 vi.mock('@/hooks/useKeyDownActions', () => ({ useKeyDownActions: () => {} }));
 vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn() }));
-vi.mock('@/utils/open', () => ({ openExternalUrl: vi.fn() }));
+vi.mock('@/utils/open', () => ({ openExternalUrl: vi.fn(), openReadingLink: vi.fn() }));
 vi.mock('@/components/BookCover', () => ({ __esModule: true, default: () => null }));
 vi.mock('@/hooks/useResponsiveSize', () => ({
   useResponsiveSize: (n: number) => n,
