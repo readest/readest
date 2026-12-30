@@ -694,11 +694,14 @@ export class EdgeSpeechTTS {
               });
             };
 
+            let turnEnded = false;
             const finalize = () => {
               if (settled) return;
               settled = true;
               if (!audioData.byteLength) {
                 reject(new Error('No audio data received.'));
+              } else if (!turnEnded) {
+                reject(new Error('WebSocket closed before audio completed.'));
               } else {
                 resolve({ response: new Response(audioData), boundaries });
               }
@@ -715,6 +718,7 @@ export class EdgeSpeechTTS {
                   return;
                 }
                 if (headers['Path'] === 'turn.end') {
+                  turnEnded = true;
                   // Wait for any in-flight Blob decodes to complete before
                   // deciding whether audio was received.
                   pendingBinary
@@ -840,10 +844,15 @@ export class EdgeSpeechTTS {
           }
         });
 
+        // Does nothing after `turn.end`, which has settled the request.
         ws.addEventListener('close', () => {
-          if (!audioData.byteLength) {
-            reject(new Error('No audio data received.'));
-          }
+          reject(
+            new Error(
+              audioData.byteLength
+                ? 'WebSocket closed before audio completed.'
+                : 'No audio data received.',
+            ),
+          );
         });
 
         ws.addEventListener('error', () => {
