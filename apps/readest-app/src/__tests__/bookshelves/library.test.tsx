@@ -14,6 +14,7 @@ import { HlcGenerator } from '@/libs/crdt';
 import {
   bookshelfSchema,
   createBookshelf,
+  createOPDSBookshelf,
   defaultBookshelves,
 } from '@/services/bookshelves/definitions';
 import { applyBookshelfDraft, readBookshelves } from '@/services/bookshelves/state';
@@ -26,6 +27,7 @@ import type { BookshelfDrop } from '@/app/library/components/BookshelfDragDrop';
 import { md5Fingerprint } from '@/utils/md5';
 import { eventDispatcher } from '@/utils/event';
 import { Toast } from '@/components/Toast';
+import { useOPDSShelfStore } from '@/store/opdsShelfStore';
 const mocks = vi.hoisted(() => ({
   params: new URLSearchParams(),
   env: {},
@@ -180,6 +182,7 @@ vi.mock('@/app/library/components/BookshelfStream', () => ({
           data-testid={s.definition.id}
           data-layout={s.definition.layout}
         >
+          {s.onViewAll && <button onClick={s.onViewAll}>View All</button>}
           {s.items.map((item) => (
             <div key={'hash' in item ? item.hash : item.id}>
               {renderItem(item, s.definition.layout === 'list' ? 'list' : 'grid', s.definition)}
@@ -257,6 +260,81 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+describe('a catalog list on the bookshelf (#8688)', () => {
+  const LIST = 'https://books.example/opds/new';
+  const shelf = createOPDSBookshelf('New arrivals', {
+    url: LIST,
+    title: 'New arrivals',
+    catalogId: 'cat',
+    catalogName: 'Books',
+  });
+  const show = (overrides: Partial<React.ComponentProps<typeof Bookshelf>> = {}) => {
+    configure([
+      ...defaultBookshelves({ ...DEFAULT_SYSTEM_SETTINGS, libraryRecentShelfEnabled: true }),
+      shelf,
+    ]);
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({
+      settings: {
+        ...settings,
+        opdsCatalogs: [{ id: 'local', contentId: 'cat', name: 'Books', url: LIST }],
+      },
+    });
+    const entries = ['1', '2'].map((id) => ({
+      id: `urn:${id}`,
+      title: `Catalog ${id}`,
+      author: 'Ann Author',
+      pageUrl: `https://books.example/book/${id}`,
+    }));
+    useOPDSShelfStore.setState({ loaded: true, lists: { [shelf.id]: { checkedAt: 0, entries } } });
+    return render(<Bookshelf {...props} isSelectMode={false} {...overrides} />);
+  };
+  const opened = () =>
+    Object.fromEntries(new URL(mocks.router.push.mock.lastCall![0], LIST).searchParams);
+  beforeEach(() => mocks.router.push.mockClear());
+
+  it('opens the details of a book, and the whole list with View All', () => {
+    show();
+    const row = within(screen.getByTestId(shelf.id));
+    const tile = row.getByRole('button', { name: 'Catalog 2' });
+    // The badge on the cover is not a button of its own.
+    expect(tile.querySelector('[title="Only in the cloud"]')!.closest('[inert]')).not.toBeNull();
+    fireEvent.keyDown(tile, { key: 'Enter' });
+    expect(opened()).toEqual({
+      url: 'https://books.example/book/2',
+      id: 'local',
+      from: 'bookshelf',
+      entry: 'urn:2',
+    });
+    fireEvent.click(row.getByRole('button', { name: 'View All' }));
+    expect(opened()).toEqual({ url: LIST, id: 'local', from: 'bookshelf' });
+  });
+
+  it('leaves its books out of selecting and of a search', () => {
+    show({ isSelectMode: true, isSelectAll: true });
+    expect(useLibraryStore.getState().getSelectedBooks().sort()).toEqual(
+      books.map((b) => b.hash).sort(),
+    );
+    expect(screen.getByRole('button', { name: 'Catalog 1' }).hasAttribute('inert')).toBe(true);
+    cleanup();
+    mocks.params = new URLSearchParams({ q: 'Catalog' });
+    show();
+    expect(screen.queryByRole('button', { name: 'Catalog 1' })).toBeNull();
+  });
+
+  it('marks the books that are still to download', () => {
+    show({ libraryBooks: [{ ...books[0]!, title: 'catalog 1' }] });
+    const badge = (name: string) =>
+      screen.getByRole('button', { name }).querySelector('[title="Only in the cloud"]');
+    expect(badge('Catalog 1')).toBeNull();
+    expect(badge('Catalog 2')).not.toBeNull();
+  });
+
+  it('shows in a library without books', () => {
+    show({ libraryBooks: [] });
+    expect(screen.getByRole('button', { name: 'Catalog 1' })).toBeTruthy();
+  });
 });
 describe('library bookshelf integration', () => {
   it.each([

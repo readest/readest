@@ -1,20 +1,34 @@
 // @vitest-environment happy-dom
 import { createRef } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as renderBare,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BookshelvesDialog, {
   BookshelvesEditor,
   type BookshelvesEditorHandle,
 } from '@/app/library/components/BookshelvesDialog';
+import { DropdownProvider } from '@/context/DropdownContext';
 import { eventDispatcher } from '@/utils/event';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useLibraryStore } from '@/store/libraryStore';
+import { useOPDSShelfStore } from '@/store/opdsShelfStore';
 import { DEFAULT_SYSTEM_SETTINGS as partialSettings } from '@/services/constants';
 import type { SystemSettings } from '@/types/settings';
 const DEFAULT_SYSTEM_SETTINGS = partialSettings as SystemSettings;
 import type { Book } from '@/types/book';
 import type { BookshelfDefinition } from '@/types/bookshelf';
-import { createBookshelf, defaultBookshelves } from '@/services/bookshelves/definitions';
+import {
+  createBookshelf,
+  createOPDSBookshelf,
+  defaultBookshelves,
+} from '@/services/bookshelves/definitions';
 import { applyBookshelfDraft } from '@/services/bookshelves/state';
 import {
   createBookshelfOrderModeRow,
@@ -43,6 +57,7 @@ vi.mock('@/utils/nav', () => ({ navigateToLibrary: vi.fn() }));
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig: {}, appService: pace.appService }),
 }));
+vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/services/bookshelves/persistence', () => ({ saveBookshelfDraft: save }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (s: string, values?: Record<string, unknown>) =>
@@ -101,6 +116,12 @@ vi.mock('@/store/absServerStore', () => ({
   useABSServerStore: () => [],
   isAbsBookOrphaned: () => false,
 }));
+
+const render = (ui: React.ReactElement) => renderBare(ui, { wrapper: DropdownProvider });
+const addBookshelf = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: /^New bookshelf/ }));
+};
 
 beforeEach(() => {
   localStorage.removeItem('lastBookshelfTab');
@@ -435,7 +456,7 @@ describe('bookshelf editor', () => {
   it('saves a relative date range and clears incompatible values when switching back to an exact date', async () => {
     const ref = createRef<BookshelvesEditorHandle>();
     render(<BookshelvesEditor ref={ref} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     fireEvent.click(screen.getByRole('button', { name: 'Add condition' }));
     fireEvent.change(screen.getByLabelText('Filter field'), { target: { value: 'published' } });
     expect(screen.getByRole('option', { name: 'Within the last' })).toBeTruthy();
@@ -485,7 +506,7 @@ describe('bookshelf editor', () => {
       }),
     );
     render(<BookshelvesEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     fireEvent.click(screen.getByRole('button', { name: 'Add condition' }));
     fireEvent.change(screen.getByLabelText('Filter field'), { target: { value: 'author' } });
     const suggested = Array.from(document.querySelectorAll('datalist option'), (o) =>
@@ -588,7 +609,7 @@ describe('bookshelf editor', () => {
   });
   it('inherits global sorting by default and retains independent settings when toggled', async () => {
     render(<BookshelvesEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     const sorting = screen.getByRole('group', { name: 'Sorting' });
     const inherit = within(sorting).getByLabelText('Use global sorting') as HTMLInputElement;
     expect(inherit.checked).toBe(true);
@@ -652,7 +673,7 @@ describe('bookshelf editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Default' }));
     expect((screen.getByLabelText('Carousel layout') as HTMLInputElement).checked).toBe(false);
     for (const number of [1, 2]) {
-      fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+      addBookshelf();
       expect(
         screen
           .getByRole('button', { name: `New bookshelf ${number}` })
@@ -689,7 +710,7 @@ describe('bookshelf editor', () => {
     ).state;
     useSettingsStore.setState({ settings: { ...DEFAULT_SYSTEM_SETTINGS, bookshelves: state } });
     render(<BookshelvesEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     expect(screen.getByRole('button', { name: 'New bookshelf 2' })).toBeTruthy();
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     const draft = save.mock.calls.at(-1)![2] as BookshelfDefinition[];
@@ -705,7 +726,7 @@ describe('bookshelf editor', () => {
   });
   it('confirms deletion before automatically persisting its removal', async () => {
     render(<BookshelvesEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     const confirmation = screen.getByRole('dialog', { name: 'Delete bookshelf?' });
@@ -732,7 +753,7 @@ describe('bookshelf editor', () => {
   it('confirms reset and restores only the selected shelf, preserving its name and position', async () => {
     const ref = createRef<BookshelvesEditorHandle>();
     render(<BookshelvesEditor ref={ref} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     fireEvent.click(screen.getByLabelText('Hide covers'));
     fireEvent.click(screen.getByLabelText('Carousel layout'));
     fireEvent.click(screen.getByRole('button', { name: 'Add condition' }));
@@ -769,7 +790,7 @@ describe('bookshelf editor', () => {
   });
   it('keeps autosaving other shelves while one shelf has an incomplete condition', async () => {
     render(<BookshelvesEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     const added = (save.mock.calls.at(-1)![2] as BookshelfDefinition[])[1]!;
     fireEvent.click(screen.getByRole('button', { name: 'Add filter group' }));
@@ -804,7 +825,7 @@ describe('bookshelf editor', () => {
   });
   it('moves focus to Add condition after removing a condition', () => {
     render(<BookshelvesEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     fireEvent.click(screen.getByRole('button', { name: 'Add condition' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add condition' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove condition' })[0]!);
@@ -820,7 +841,7 @@ describe('bookshelf editor', () => {
   });
   it('focuses the newly selected tab after a confirmed deletion', async () => {
     render(<BookshelvesEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     fireEvent.click(
       within(screen.getByRole('dialog', { name: 'Delete bookshelf?' })).getByRole('button', {
@@ -912,7 +933,7 @@ describe('bookshelf editor', () => {
   });
   it('saves cover visibility for the selected shelf independently', async () => {
     render(<BookshelvesEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     fireEvent.click(screen.getByLabelText('Hide covers'));
     fireEvent.click(screen.getByRole('button', { name: 'Default' }));
     expect((screen.getByLabelText('Hide covers') as HTMLInputElement).checked).toBe(false);
@@ -993,7 +1014,7 @@ describe('bookshelf editor', () => {
   it('offers to share X-Ray on custom shelves alone and drops the key when off (#8432)', async () => {
     render(<BookshelvesEditor />);
     expect(screen.queryByLabelText(/^Share X-Ray across bookshelf/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     const custom = () => (save.mock.calls.at(-1)?.[2] as BookshelfDefinition[] | undefined)?.[1];
     const toggle = () => fireEvent.click(screen.getByLabelText(/^Share X-Ray across bookshelf/));
     toggle();
@@ -1015,7 +1036,7 @@ describe('bookshelf editor', () => {
         })),
     });
     render(<BookshelvesEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     fireEvent.click(screen.getByLabelText('Use global sorting'));
     fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'title' } });
     fireEvent.click(screen.getByLabelText('Ascending'));
@@ -1027,7 +1048,7 @@ describe('bookshelf editor', () => {
   });
   it('includes all books when switching layouts and saves automatically', async () => {
     render(<BookshelvesEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     expect(screen.queryByLabelText('Book limit')).toBeNull();
     expect(screen.queryByLabelText('Layout')).toBeNull();
     fireEvent.click(screen.getByLabelText('Carousel layout'));
@@ -1063,7 +1084,7 @@ describe('bookshelf editor', () => {
   it('retains the last valid state when an exclusive condition is removed', async () => {
     const ref = createRef<BookshelvesEditorHandle>();
     render(<BookshelvesEditor ref={ref} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     fireEvent.click(screen.getByRole('button', { name: 'Add condition' }));
     fireEvent.change(screen.getByLabelText('Filter value'), { target: { value: 'Book' } });
     fireEvent.click(screen.getByLabelText(/^Exclusive/));
@@ -1090,7 +1111,7 @@ describe('bookshelf editor', () => {
   it('previews disabled shelves as enabled and refuses empty nested groups', async () => {
     const ref = createRef<BookshelvesEditorHandle>();
     render(<BookshelvesEditor ref={ref} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    addBookshelf();
     fireEvent.click(screen.getByLabelText('Enabled'));
     expect(screen.queryByText('Previewing this shelf as enabled')).toBeNull();
     await waitFor(() =>
@@ -1185,5 +1206,71 @@ describe('bookshelf editor', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Move up' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Move down' })).toBeNull();
+  });
+});
+
+describe('a shelf with a list from an OPDS catalog (#8688)', () => {
+  const shelf = createOPDSBookshelf('New arrivals', {
+    url: 'https://books.example/opds/new',
+    title: 'Newest books',
+    catalogName: 'My Books',
+  });
+  const openShelf = () => {
+    const base = defaultBookshelves(DEFAULT_SYSTEM_SETTINGS);
+    const clock = new HlcGenerator('opds');
+    const { state } = applyBookshelfDraft({ rows: {} }, base, [...base, shelf], {
+      userId: '',
+      deviceId: 'opds',
+      next: () => clock.next(),
+    });
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SYSTEM_SETTINGS, version: 1, bookshelves: state },
+    });
+    const entry = { id: 'a', title: 'From the catalog', author: '', pageUrl: shelf.opds!.url };
+    useOPDSShelfStore.setState({
+      lists: { [shelf.id]: { checkedAt: Date.now(), entries: [entry] } },
+    });
+    render(<BookshelvesEditor />);
+    fireEvent.click(screen.getByRole('button', { name: 'New arrivals' }));
+  };
+  const lastSaved = () =>
+    (save.mock.lastCall![2] as BookshelfDefinition[]).find((s) => s.id === shelf.id)!;
+
+  it('starts from the catalogs, once the open changes are saved', async () => {
+    const onShowCatalogs = vi.fn();
+    render(<BookshelvesDialog onShowCatalogs={onShowCatalogs} />);
+    await act(async () => {
+      await eventDispatcher.dispatch('show-bookshelves');
+    });
+    fireEvent.click(screen.getByLabelText('Hide covers'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add bookshelf' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^From an OPDS catalog/ }));
+    await waitFor(() => expect(onShowCatalogs).toHaveBeenCalledOnce());
+    expect(save).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('names the list and previews its books, without the settings that pick library books', () => {
+    openShelf();
+    expect(screen.getByText('My Books')).toBeTruthy();
+    expect(screen.getByText('Newest books')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('preview')).getByRole('button', { name: 'From the catalog' }),
+    ).toBeTruthy();
+    for (const name of ['Enabled', 'Carousel layout', 'Hide covers', 'Cover only'])
+      expect(screen.getByLabelText(name)).toBeTruthy();
+    for (const label of ['Grouping', 'Sorting', 'Exclusive', 'Show page count'])
+      expect(screen.queryByText(label)).toBeNull();
+  });
+
+  it('keeps its list when it is reset', async () => {
+    openShelf();
+    fireEvent.click(screen.getByLabelText('Hide covers'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reset' }).at(-1)!);
+    fireEvent.click(screen.getByLabelText('Cover only'));
+    await waitFor(() => expect(lastSaved()).toMatchObject({ coverOnly: true }));
+    expect(lastSaved()).toMatchObject({ hideCovers: false, opds: shelf.opds });
+    expect(lastSaved().filters).toEqual(shelf.filters);
   });
 });

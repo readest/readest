@@ -10,7 +10,7 @@ import {
   type VirtuosoHandle,
 } from 'react-virtuoso';
 import { IoAdd, IoChevronBack, IoChevronForward, IoFilter } from 'react-icons/io5';
-import { MdCheckCircle } from 'react-icons/md';
+import { MdCheckCircle, MdOutlineLibraryAdd } from 'react-icons/md';
 import { PiSelectionAll } from 'react-icons/pi';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getOPDSLocalizedText } from '@/services/opds/metadata';
@@ -40,6 +40,7 @@ interface FeedViewProps {
   onGenerateCachedImageUrl: (url: string, cacheVersion?: string) => Promise<string>;
   isOPDSCatalog: (type?: string) => boolean;
   onAddCatalog?: () => void;
+  onAddToBookshelf?: () => Promise<void>;
   onDownloadBatch?: DownloadBatch;
   /** Identifies the feed; its scroll position survives remounts (open a book, come back). */
   scrollKey?: string;
@@ -202,6 +203,7 @@ export function FeedView({
   onPublicationSelect,
   onGenerateCachedImageUrl,
   onAddCatalog,
+  onAddToBookshelf,
   onDownloadBatch,
   scrollKey,
   listView = false,
@@ -234,6 +236,19 @@ export function FeedView({
     () => publications.reduce((lines, pub) => Math.max(lines, countDetailLines(pub)), 0),
     [publications],
   );
+
+  // A list can also link to a page for each book (Project Gutenberg). It is
+  // told from a menu of lists by having more pages.
+  const [adding, setAdding] = useState(false);
+  const canAddToBookshelf =
+    onAddToBookshelf &&
+    !selected &&
+    (publications.length > 0 || (!!feed.navigation?.length && linksByRel.has('next')));
+  const handleAddToBookshelf = async () => {
+    setAdding(true);
+    await onAddToBookshelf?.();
+    setAdding(false);
+  };
 
   const hasFacets = feed.facets && feed.facets.length > 0;
 
@@ -341,12 +356,27 @@ export function FeedView({
       {/* Header: the selection controls end the title's line, and on a phone
           the count, Cancel and Download move to a line of their own. */}
       <div className='opds-header flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-6 pb-4'>
-        <div className='min-w-0 flex-1'>
+        <div className={`min-w-0 flex-1 ${canAddToBookshelf ? 'max-sm:basis-full' : ''}`}>
           {feed.metadata?.title && <h1 className='text-xl font-bold'>{feed.metadata.title}</h1>}
           {feed.metadata?.subtitle && (
             <p className='text-base-content/70 mt-1 text-sm'>{feed.metadata.subtitle}</p>
           )}
         </div>
+        {canAddToBookshelf && (
+          <button
+            type='button'
+            className='btn btn-sm btn-ghost gap-1.5 max-sm:-ms-3 max-sm:me-auto'
+            disabled={adding}
+            onClick={() => void handleAddToBookshelf()}
+          >
+            {adding ? (
+              <span className='loading loading-spinner h-4 w-4' />
+            ) : (
+              <MdOutlineLibraryAdd aria-hidden='true' className='h-4 w-4' />
+            )}
+            {_('Add to Bookshelf')}
+          </button>
+        )}
         {downloadable.size > 0 &&
           (selected ? (
             <div className='flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto'>
