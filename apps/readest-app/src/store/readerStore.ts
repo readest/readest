@@ -532,6 +532,12 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       const current = inUse && useBookDataStore.getState().booksData[id]?.config?.viewSettings;
       const shared = current ? pickBookSettings(current) : null;
       Object.assign(config.viewSettings!, shared);
+      // Closed while it was loading: with its state back it would count as open.
+      if (!get().viewStates[key]) {
+        // A document the book had before may be open in another pane.
+        if (bookDoc !== bookData?.bookDoc) await bookDoc.destroy?.();
+        return;
+      }
       const newBookData: BookData = {
         id,
         book,
@@ -575,6 +581,7 @@ export const useReaderStore = create<ReaderStore>((set, get) => ({
       }));
     } catch (error) {
       console.error(error);
+      if (!get().viewStates[key]) return;
       set((state) => ({
         viewStates: {
           ...state.viewStates,
