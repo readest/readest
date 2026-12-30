@@ -359,6 +359,16 @@ describe('ExportMarkdownDialog Notebook page', () => {
     expect(exported(onExport)).toBe(`[${notebook}]`);
   });
 
+  // A fence closes only on a line of its own character, at least as long, and
+  // nothing after it, as in CommonMark.
+  it('keeps a fence line with text after it inside the code block', () => {
+    const onExport = renderDialog({
+      notebook: '```md\r\n```js\r\n# code\r\n```\r\n# heading',
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Notebook' }));
+    expect(exported(onExport)).toContain('```md\r\n```js\r\n# code\r\n```\r\n### heading');
+  });
+
   it('offers no Notebook option when the page is empty', () => {
     renderDialog({ notebook: '  \n' });
     expect(screen.queryByRole('checkbox', { name: 'Notebook' })).toBeNull();

@@ -48,12 +48,17 @@ const demoteHeadings = (markdown: string) => {
   return markdown
     .split('\n')
     .map((line) => {
-      const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-      if (marker && (!fence || marker.startsWith(fence))) {
-        fence = fence ? '' : marker;
+      const [, marker = '', rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)/.exec(line) ?? [];
+      if (marker && !fence) {
+        fence = marker;
         return line;
       }
-      if (fence) return line;
+      if (fence) {
+        // A fence closes on a line of its own character, at least as long,
+        // with nothing after it.
+        if (marker.startsWith(fence) && !rest.trim()) fence = '';
+        return line;
+      }
       return line.replace(
         /^( {0,3})(#{1,6})(?=\s|$)/,
         (_match, indent: string, hashes: string) =>
