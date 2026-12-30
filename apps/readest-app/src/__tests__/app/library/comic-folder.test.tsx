@@ -370,6 +370,12 @@ describe('From Image Folder in the desktop app', () => {
     const book = library.at(-1)!;
     expect(book).toMatchObject({ title: 'Saga\\12', pageCount: 2 });
     expect((await pageNames(book)).sort()).toEqual(['extra/1.jpg', 'extra\\1.jpg']);
+
+    // The same pages again make the same comic, not a second one.
+    await pickInApp(folder);
+    fireEvent.change(screen.getByLabelText('Reconnect Folder'), { target: { value: book.hash } });
+    await importPicked();
+    expect(live()).toEqual([book]);
   });
 
   it('makes the same comic as the browser does from the same folder', async () => {

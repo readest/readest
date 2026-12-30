@@ -16,7 +16,7 @@ import {
 import { eventDispatcher } from '@/utils/event';
 import type { ClosableFile } from '@/utils/file';
 import { partialMD5 } from '@/utils/md5';
-import { getBaseFilename, getPathFilename, joinScannedPath } from '@/utils/path';
+import { getPathFilename, joinScannedPath } from '@/utils/path';
 
 interface ComicFolderProps {
   /** Hand the packed comic to the normal library import path; false keeps the dialog open. */
@@ -113,7 +113,7 @@ export default function ComicFolder({ onImport }: ComicFolderProps) {
         pages,
         // The name it was first packed under. Titles get edited, and file sync renames
         // the source, but the same pages must make the same file.
-        comic?.originalFilename ? getBaseFilename(comic.originalFilename) : folderName,
+        comic?.originalFilename?.replace(/\.cbz$/i, '') || folderName,
         comic?.metadata?.identifier ?? COMIC_FOLDER_ID_PREFIX + crypto.randomUUID(),
       );
       if (comic) {
