@@ -47,6 +47,7 @@ vi.mock('@/store/readerStore', () => ({
 }));
 
 import { useNotesSync } from '@/app/reader/hooks/useNotesSync';
+import { eventDispatcher } from '@/utils/event';
 
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
@@ -82,5 +83,17 @@ describe('highlights made on another device while the app was in the background'
     h.setActive(true);
     await advance(0);
     expect(h.syncNotes).not.toHaveBeenCalled();
+  });
+
+  // The sync row of the book's menu asked for the reading position only, so
+  // these waited for a highlight made on this device (#10084).
+  test('are fetched by a manual sync of this book', async () => {
+    await openAndLeave();
+    await eventDispatcher.dispatch('sync-book-notes', { bookKey: 'another-key' });
+    await advance(0);
+    expect(h.syncNotes).not.toHaveBeenCalled();
+    await eventDispatcher.dispatch('sync-book-notes', { bookKey: 'h1-key' });
+    await advance(0);
+    expect(h.syncNotes).toHaveBeenCalledExactlyOnceWith([], 'h1', 'm1', 'both');
   });
 });

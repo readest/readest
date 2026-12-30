@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   saveConfig: vi.fn(async (..._args: unknown[]) => {}),
   runPass: vi.fn(async (..._args: unknown[]) => {}),
   viewClosed: false,
+  addAnnotation: vi.fn(),
   onWindowActive: null as ((isActive: boolean) => void) | null,
 }));
 
@@ -102,7 +103,10 @@ vi.mock('@/store/readerStore', () => ({
     getView: () =>
       h.viewClosed
         ? undefined
-        : { renderer: { primaryIndex: 1, getContents: () => [] }, addAnnotation: vi.fn() },
+        : {
+            renderer: { primaryIndex: 1, getContents: () => [{ index: 1 }, { index: 7 }] },
+            addAnnotation: h.addAnnotation,
+          },
   }),
 }));
 
@@ -215,6 +219,17 @@ describe('useBookOrbitNotesSync mergeNotes', () => {
 
     h.saveConfig.mockRejectedValueOnce(new Error('disk full'));
     await expect(deps.mergeNotes(plan.upserts, [])).rejects.toThrow('disk full');
+  });
+
+  // A page beside the primary one, as in a two-page spread (#10084).
+  test('draws a pulled highlight on any page shown', async () => {
+    h.addAnnotation.mockClear();
+    const deps = await passDeps();
+    const plan = await pulledAnnotation(Date.now());
+    await deps.mergeNotes(plan.upserts, []);
+    expect(h.addAnnotation).toHaveBeenCalledWith(
+      expect.objectContaining({ id: plan.upserts[0]!.id }),
+    );
   });
 
   test('refuses to merge once the book config is gone, so the pass never acks it', async () => {

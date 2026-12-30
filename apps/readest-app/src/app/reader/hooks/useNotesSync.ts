@@ -7,6 +7,7 @@ import { useBookDataStore, useBookConfig } from '@/store/bookDataStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { SYNC_NOTES_INTERVAL_SEC } from '@/services/constants';
+import { eventDispatcher } from '@/utils/event';
 import { throttle } from '@/utils/throttle';
 import { getXPointerFromCFI, getCFIFromXPointer, createXPointerRangeConverter } from '@/utils/xcfi';
 import { createCrossPointConverter } from '@/utils/crosspointClipping';
@@ -14,7 +15,7 @@ import { getSectionIndex } from '@/utils/cfi';
 import { getCFIFromPageText, needsPageTextAnchor } from '@/utils/pageTextAnchor';
 import { incomingNoteWins, latestChangeAt, nextBooknoteStamp } from '@/utils/booknoteStamp';
 import { mergeInkNotes } from '@/services/handwriting/inkMerge';
-import { removeBookNoteOverlays } from '../utils/annotatorUtil';
+import { isSectionLoaded, removeBookNoteOverlays } from '../utils/annotatorUtil';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 export const useNotesSync = (bookKey: string) => {
@@ -302,6 +303,17 @@ export const useNotesSync = (bookKey: string) => {
     if (isActive && hasLocation && user && useSyncInited) handleAutoSync();
   });
 
+  // The reader asked for a sync. `sync-book-progress` won't do: closing the book
+  // sends it too, and nothing is left then to merge what a pull brings.
+  useEffect(() => {
+    const handleManualSync = (event: CustomEvent) => {
+      if (event.detail.bookKey !== bookKey) return;
+      if (hasLocation && user && useSyncInited) handleAutoSync();
+    };
+    eventDispatcher.on('sync-book-notes', handleManualSync);
+    return () => eventDispatcher.off('sync-book-notes', handleManualSync);
+  }, [bookKey, hasLocation, user, useSyncInited, handleAutoSync]);
+
   useEffect(() => {
     // A local copy that won the merge still takes the reply's xpointers and
     // anchor for the same range, or it would look unanchored and be stamped and
@@ -396,9 +408,7 @@ export const useNotesSync = (bookKey: string) => {
         const merged = processNewNote(note);
         if (!merged.deletedAt && merged.type === 'annotation' && merged.cfi) {
           const index = getSectionIndex(view?.book, merged.cfi);
-          if (index === view?.renderer.primaryIndex) {
-            view.addAnnotation(merged);
-          }
+          if (isSectionLoaded(view, index)) view.addAnnotation(merged);
         }
         return merged;
       });

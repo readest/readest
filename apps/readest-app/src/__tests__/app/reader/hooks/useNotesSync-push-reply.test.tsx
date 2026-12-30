@@ -235,7 +235,7 @@ describe('useNotesSync push reply', () => {
   // unselectable ghost overlay on the page until the book is reopened.
   test('does not redraw a highlight deleted locally while its create push was in flight', async () => {
     const view = {
-      renderer: { getContents: () => [], primaryIndex: 1 },
+      renderer: { getContents: () => [{ index: 1 }], primaryIndex: 1 },
       addAnnotation: vi.fn().mockName('view.addAnnotation'),
     };
     h.state.view = view;
@@ -258,7 +258,7 @@ describe('useNotesSync push reply', () => {
   // latest change and must not be undone by the version it pushed.
   test('keeps a highlight deleted before the server stamped its create push', async () => {
     const view = {
-      renderer: { getContents: () => [], primaryIndex: 1 },
+      renderer: { getContents: () => [{ index: 1 }], primaryIndex: 1 },
       addAnnotation: vi.fn().mockName('view.addAnnotation'),
     };
     h.state.view = view;

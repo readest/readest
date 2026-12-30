@@ -40,7 +40,7 @@ const h = vi.hoisted(() => {
     syncNotesMock: vi.fn(async () => {}),
     view: {
       // The reader is on page 2 (section 1), where the pulled highlight is.
-      renderer: { getContents: () => [], primaryIndex: 1 },
+      renderer: { getContents: () => [{ index: 1 }], primaryIndex: 1 },
       addAnnotation: vi.fn(),
     },
   };
@@ -133,6 +133,22 @@ describe('useNotesSync pulled KOReader PDF notes', () => {
     expect(h.view.addAnnotation).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'ko1', cfi: saved?.cfi }),
     );
+  });
+
+  // Each page of a two-page spread is a section, and only one is the primary:
+  // a highlight for the other was saved but not drawn (#10084).
+  test('a highlight on the second page shown is drawn too, one on another page is not', async () => {
+    const { renderer } = h.view;
+    h.view.renderer = { getContents: () => [{ index: 0 }, { index: 1 }], primaryIndex: 0 };
+    const cfi = 'epubcfi(/6/4!/4/4/2,/1:3,/1:24)';
+    const elsewhere = { ...koreaderNote({}), id: 'far', cfi: 'epubcfi(/6/8!/4/4/2,/1:3,/1:24)' };
+    h.state.syncedNotes = [{ ...koreaderNote({}), cfi }, elsewhere];
+
+    renderHook(() => useNotesSync('r-1'));
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalled());
+    h.view.renderer = renderer;
+    expect(h.view.addAnnotation.mock.calls.map(([note]) => note.id)).toEqual(['ko1']);
   });
 
   test('anchoring keeps the incoming updatedAt, so it does not beat a newer local edit', async () => {

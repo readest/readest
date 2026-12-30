@@ -17,6 +17,7 @@ import { getIndexFromCfi } from '@/utils/cfi';
 import { eventDispatcher } from '@/utils/event';
 import { throttle } from '@/utils/throttle';
 import { createXPointerRangeConverter, getCFIFromXPointer, getXPointerFromCFI } from '@/utils/xcfi';
+import { isSectionLoaded } from '../utils/annotatorUtil';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 /**
@@ -189,10 +190,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
       }
       for (const note of applied) {
         if (!note.deletedAt && note.cfi && note.type === 'annotation') {
-          const index = getIndexFromCfi(note.cfi);
-          if (index === view?.renderer.primaryIndex) {
-            view.addAnnotation(note);
-          }
+          if (isSectionLoaded(view, getIndexFromCfi(note.cfi))) view.addAnnotation(note);
         }
       }
     },
