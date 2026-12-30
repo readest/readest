@@ -134,6 +134,83 @@ describe('revokeBookOrbitStream', () => {
     expect(h.getMediaProxyBase).toHaveBeenCalledTimes(1);
   });
 
+  it('is not undone by a sign-in that was under way', async () => {
+    const client = new BookOrbitClient(
+      {
+        serverUrl: 'https://home.example',
+        username: 'reader',
+        password: 'pw',
+        allowSelfSignedCert: false,
+      },
+      { onTokensUpdated: vi.fn() },
+    );
+    h.client = client;
+    const { openBookOrbitMediaProxy, revokeBookOrbitStream, PROXY_REFRESH_MS } = await load();
+    let signedIn = () => {};
+    vi.spyOn(client, 'refreshAccessToken').mockReturnValue(
+      new Promise((resolve) => {
+        signedIn = () => resolve(undefined as never);
+      }),
+    );
+    const opened = openBookOrbitMediaProxy(client);
+    await revokeBookOrbitStream();
+    signedIn();
+    expect(await opened).toBeNull();
+    await vi.advanceTimersByTimeAsync(PROXY_REFRESH_MS);
+    expect(h.getMediaProxyBase).not.toHaveBeenCalled();
+  });
+
+  it('is not undone by the grant that was being given', async () => {
+    const { openBookOrbitMediaProxy, revokeBookOrbitStream, PROXY_REFRESH_MS } = await load();
+    let given = () => {};
+    h.getMediaProxyBase.mockReturnValueOnce(
+      new Promise((resolve) => {
+        given = () => resolve('http://127.0.0.1:41234/s3cret');
+      }),
+    );
+    const opened = openBookOrbitMediaProxy(makeClient());
+    await revokeBookOrbitStream();
+    const cleared = { origin: 'https://home.example', authorization: '', headers: {} };
+    expect(h.getMediaProxyBase.mock.lastCall).toEqual([cleared]);
+    given();
+    expect(await opened).toBeNull();
+    h.client = makeClient();
+    await vi.advanceTimersByTimeAsync(PROXY_REFRESH_MS);
+    expect(h.getMediaProxyBase).toHaveBeenCalledTimes(2);
+  });
+
+  // The renewal of the first server must not come back over the second one's.
+  it('ends a renewal even when another server is connected meanwhile', async () => {
+    const first = makeClient();
+    h.client = first;
+    const { openBookOrbitMediaProxy, revokeBookOrbitStream, PROXY_REFRESH_MS } = await load();
+    await openBookOrbitMediaProxy(first);
+    let signedIn = () => {};
+    vi.spyOn(first, 'refreshAccessToken').mockReturnValue(
+      new Promise((resolve) => {
+        signedIn = () => resolve(undefined as never);
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(PROXY_REFRESH_MS);
+    await revokeBookOrbitStream();
+    const second = new BookOrbitClient(
+      {
+        serverUrl: 'https://other.example',
+        username: '',
+        password: '',
+        apiKey: 'key-2',
+        allowSelfSignedCert: false,
+      },
+      { onTokensUpdated: vi.fn() },
+    );
+    h.client = second;
+    await openBookOrbitMediaProxy(second);
+    h.getMediaProxyBase.mockClear();
+    signedIn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.getMediaProxyBase).not.toHaveBeenCalled();
+  });
+
   it('is not undone on iOS by a grant that was still being checked', async () => {
     h.isIOSApp = true;
     const client = new BookOrbitClient(

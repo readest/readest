@@ -267,20 +267,23 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
     };
     const newSettings = { ...settings, bookorbit };
     setSettings(newSettings);
-    await saveSettings(envConfig, newSettings);
-    // A playing audiobook has a sign-in of its own, and would go on sending
-    // its position to the server.
-    const active = ttsSessionManager.getActiveSession();
-    const playing =
-      active && useLibraryStore.getState().library.find((book) => book.hash === active.bookHash);
-    if (isBookOrbitAudioFilePath(playing?.filePath)) await ttsSessionManager.stopActive('deleted');
-    await revokeBookOrbitStream();
-    if (appService) await removeBookOrbitLibraryBooks(appService);
     setLibraries(null);
     setUsername('');
     setCustomHeadersInput('');
     setAllowSelfSignedCert(true);
     setHeaderError('');
+    await saveSettings(envConfig, newSettings);
+    // A playing audiobook has a sign-in of its own, and would go on sending
+    // its position to the server. A book it narrates would play to the end of
+    // the track.
+    const active = ttsSessionManager.getActiveSession();
+    const playing =
+      active && useLibraryStore.getState().library.find((book) => book.hash === active.bookHash);
+    if (isBookOrbitAudioFilePath(playing?.filePath) || active?.controller.streamsBookOrbit) {
+      await ttsSessionManager.stopActive('deleted');
+    }
+    await revokeBookOrbitStream();
+    if (appService) await removeBookOrbitLibraryBooks(appService);
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
   };
 

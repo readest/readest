@@ -74,7 +74,9 @@ describe.each(forms)('Disconnect in $name', ({ key, Form }) => {
     expect(saved.serverUrl).toBe('https://books.example.com');
   });
 
+  // Also while the change is still being saved, when the form is there already.
   it('leaves neither in the form to connect again', async () => {
+    saveSettings.mockReturnValueOnce(new Promise(() => {}));
     await disconnect(Form);
     const headers = screen.getByLabelText<HTMLTextAreaElement>('Custom Headers (optional)');
     expect(headers.value).toBe('');
@@ -93,14 +95,18 @@ describe('Disconnect in BookOrbit', () => {
   // The player has a sign-in of its own and keeps sending the position.
   it.each([
     { what: 'stops one of its audiobooks', hash: 'theirs', stopped: [['deleted']] },
-    { what: 'lets another book play on', hash: 'mine', stopped: [] },
-  ])('$what', async ({ hash, stopped }) => {
+    { what: 'stops a book it narrates', hash: 'mine', streams: true, stopped: [['deleted']] },
+    { what: 'lets another book play on', hash: 'mine', streams: false, stopped: [] },
+  ])('$what', async ({ hash, streams, stopped }) => {
     const library = [
       { hash: 'theirs', format: 'AUDIOBOOK', filePath: makeBookOrbitAudioFilePath(8) },
       { hash: 'mine', format: 'EPUB' },
     ] as unknown as Book[];
     useLibraryStore.setState({ library });
-    session.getActiveSession.mockReturnValue({ bookHash: hash });
+    session.getActiveSession.mockReturnValue({
+      bookHash: hash,
+      controller: { streamsBookOrbit: streams },
+    });
     await disconnect(BookOrbitForm);
     expect(session.stopActive.mock.calls).toEqual(stopped);
   });

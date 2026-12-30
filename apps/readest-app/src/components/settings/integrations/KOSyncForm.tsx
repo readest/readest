@@ -177,11 +177,11 @@ const KOSyncForm: React.FC<KOSyncFormProps> = ({ onBack }) => {
     };
     const newSettings = { ...settings, kosync };
     setSettings(newSettings);
-    await saveSettings(envConfig, newSettings);
     setUsername('');
     setCustomHeadersInput('');
     setAllowSelfSignedCert(true);
     setHeaderError('');
+    await saveSettings(envConfig, newSettings);
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
   };
 

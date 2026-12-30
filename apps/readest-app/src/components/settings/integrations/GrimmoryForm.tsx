@@ -150,6 +150,10 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
       }
     }
     saveCustomHeaders.cancel();
+    setUsername('');
+    setCustomHeadersInput('');
+    setAllowSelfSignedCert(true);
+    setHeaderError('');
     await save({
       password: '',
       oidc: undefined,
@@ -158,10 +162,6 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
       allowSelfSignedCert: undefined,
       enabled: false,
     });
-    setUsername('');
-    setCustomHeadersInput('');
-    setAllowSelfSignedCert(true);
-    setHeaderError('');
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
   };
 
