@@ -7,6 +7,7 @@ import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useCustomTTSStore } from '@/store/customTTSStore';
+import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { resetFileSyncProviderCache } from '@/services/sync/file/providerRegistry';
 import type { SystemSettings } from '@/types/settings';
@@ -45,6 +46,7 @@ export const useSettingsSync = () => {
           // These stores save their own copy of a list back whole: reload the
           // ones whose list changed (#8548). The merge keeps unchanged lists.
           const changed = (key: keyof SystemSettings) => merged[key] !== settings[key];
+          if (changed('globalViewSettings')) useReaderStore.getState().leaveOldDefaults();
           // First the stores that only copy their list, so none is left stale
           // while the font, texture and dictionary reloads read files.
           if (changed('opdsCatalogs')) {

@@ -172,36 +172,43 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   }, []);
 
   useEffect(() => {
+    if (paragraphMargin === viewSettings.paragraphMargin) return;
     saveViewSettings(envConfig, bookKey, 'paragraphMargin', paragraphMargin);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paragraphMargin]);
 
   useEffect(() => {
+    if (lineHeight === viewSettings.lineHeight) return;
     saveViewSettings(envConfig, bookKey, 'lineHeight', lineHeight);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lineHeight]);
 
   useEffect(() => {
+    if (wordSpacing === viewSettings.wordSpacing) return;
     saveViewSettings(envConfig, bookKey, 'wordSpacing', wordSpacing);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wordSpacing]);
 
   useEffect(() => {
+    if (letterSpacing === viewSettings.letterSpacing) return;
     saveViewSettings(envConfig, bookKey, 'letterSpacing', letterSpacing);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [letterSpacing]);
 
   useEffect(() => {
+    if (textIndent === viewSettings.textIndent) return;
     saveViewSettings(envConfig, bookKey, 'textIndent', textIndent);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [textIndent]);
 
   useEffect(() => {
+    if (fullJustification === viewSettings.fullJustification) return;
     saveViewSettings(envConfig, bookKey, 'fullJustification', fullJustification);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullJustification]);
 
   useEffect(() => {
+    if (hyphenation === viewSettings.hyphenation) return;
     saveViewSettings(envConfig, bookKey, 'hyphenation', hyphenation);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hyphenation]);
@@ -402,26 +409,31 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   }, [doubleBorder]);
 
   useEffect(() => {
+    if (borderColor === viewSettings.borderColor) return;
     saveViewSettings(envConfig, bookKey, 'borderColor', borderColor, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [borderColor]);
 
   useEffect(() => {
+    if (showRemainingTime === viewSettings.showRemainingTime) return;
     saveViewSettings(envConfig, bookKey, 'showRemainingTime', showRemainingTime, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showRemainingTime]);
 
   useEffect(() => {
+    if (showRemainingPages === viewSettings.showRemainingPages) return;
     saveViewSettings(envConfig, bookKey, 'showRemainingPages', showRemainingPages, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showRemainingPages]);
 
   useEffect(() => {
+    if (showProgressInfo === viewSettings.showProgressInfo) return;
     saveViewSettings(envConfig, bookKey, 'showProgressInfo', showProgressInfo, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showProgressInfo]);
 
   useEffect(() => {
+    if (showStickyProgressBar === viewSettings.showStickyProgressBar) return;
     saveViewSettings(
       envConfig,
       bookKey,
@@ -434,21 +446,25 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   }, [showStickyProgressBar]);
 
   useEffect(() => {
+    if (solidScrolledFooter === viewSettings.solidScrolledFooter) return;
     saveViewSettings(envConfig, bookKey, 'solidScrolledFooter', solidScrolledFooter, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [solidScrolledFooter]);
 
   useEffect(() => {
+    if (showCurrentTime === viewSettings.showCurrentTime) return;
     saveViewSettings(envConfig, bookKey, 'showCurrentTime', showCurrentTime, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showCurrentTime]);
 
   useEffect(() => {
+    if (use24HourClock === viewSettings.use24HourClock) return;
     saveViewSettings(envConfig, bookKey, 'use24HourClock', use24HourClock, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [use24HourClock]);
 
   useEffect(() => {
+    if (showCurrentBatteryStatus === viewSettings.showCurrentBatteryStatus) return;
     saveViewSettings(
       envConfig,
       bookKey,
@@ -461,6 +477,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   }, [showCurrentBatteryStatus]);
 
   useEffect(() => {
+    if (showBatteryPercentage === viewSettings.showBatteryPercentage) return;
     saveViewSettings(
       envConfig,
       bookKey,
@@ -473,21 +490,25 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   }, [showBatteryPercentage]);
 
   useEffect(() => {
+    if (progressStyle === viewSettings.progressStyle) return;
     saveViewSettings(envConfig, bookKey, 'progressStyle', progressStyle, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [progressStyle]);
 
   useEffect(() => {
+    if (referencePageCount === viewSettings.referencePageCount) return;
     saveViewSettings(envConfig, bookKey, 'referencePageCount', referencePageCount, true, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [referencePageCount]);
 
   useEffect(() => {
+    if (chineseNumerals === viewSettings.chineseNumerals) return;
     saveViewSettings(envConfig, bookKey, 'chineseNumerals', chineseNumerals, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chineseNumerals]);
 
   useEffect(() => {
+    if (headerFooterFontSize === viewSettings.headerFooterFontSize) return;
     saveViewSettings(
       envConfig,
       bookKey,
@@ -500,6 +521,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   }, [headerFooterFontSize]);
 
   useEffect(() => {
+    if (headerFooterTextColor === viewSettings.headerFooterTextColor) return;
     saveViewSettings(
       envConfig,
       bookKey,
@@ -512,6 +534,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   }, [headerFooterTextColor]);
 
   useEffect(() => {
+    if (headerFooterBackground === viewSettings.headerFooterBackground) return;
     saveViewSettings(
       envConfig,
       bookKey,
@@ -524,6 +547,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   }, [headerFooterBackground]);
 
   useEffect(() => {
+    if (headerFooterBgOpacity === viewSettings.headerFooterBgOpacity) return;
     saveViewSettings(
       envConfig,
       bookKey,

@@ -131,6 +131,7 @@ const PageTurnerSettings: React.FC<PageTurnerSettingsProps> = ({ bookKey, onRegi
   }, [listening]);
 
   useEffect(() => {
+    if (volumeKeysToFlip === viewSettings.volumeKeysToFlip) return;
     // The reader and library pagination hooks own the volume-key interception
     // and follow this setting; taking it here too left it held (#7119).
     saveViewSettings(envConfig, bookKey, 'volumeKeysToFlip', volumeKeysToFlip, false, false);
