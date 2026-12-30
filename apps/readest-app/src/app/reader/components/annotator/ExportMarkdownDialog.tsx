@@ -39,6 +39,30 @@ import {
 } from '@/utils/deeplink';
 import Dialog from '@/components/Dialog';
 
+/**
+ * Moves the Notebook page's headings two levels down, so they sit under the
+ * export's "## Notebook". Lines in fenced code blocks are not headings.
+ */
+const demoteHeadings = (markdown: string) => {
+  let fence = '';
+  return markdown
+    .split('\n')
+    .map((line) => {
+      const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+      if (marker && (!fence || marker.startsWith(fence))) {
+        fence = fence ? '' : marker;
+        return line;
+      }
+      if (fence) return line;
+      return line.replace(
+        /^( {0,3})(#{1,6})(?=\s|$)/,
+        (_match, indent: string, hashes: string) =>
+          indent + '#'.repeat(Math.min(hashes.length + 2, 6)),
+      );
+    })
+    .join('\n');
+};
+
 interface ExportMarkdownDialogProps {
   bookKey: string;
   isOpen: boolean;
@@ -451,7 +475,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
       if (exportConfig.includeNotebook && hasNotebook) {
         lines.push(`## ${_('Notebook')}`);
         lines.push('');
-        lines.push(notebook);
+        lines.push(demoteHeadings(notebook));
       }
 
       output = lines.join('\n');

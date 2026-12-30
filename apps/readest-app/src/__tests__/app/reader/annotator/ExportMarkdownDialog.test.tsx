@@ -323,8 +323,20 @@ describe('ExportMarkdownDialog Notebook page', () => {
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Notebook' }));
     const markdown = exported(onExport);
-    expect(markdown).toContain('## Notebook\n\n# My thoughts\n\nA line of my own.');
+    expect(markdown).toContain('## Notebook\n\n### My thoughts\n\nA line of my own.');
     expect(markdown.indexOf('## Notebook')).toBeGreaterThan(markdown.indexOf('> hello'));
+  });
+
+  // The page's own headings sit under the export's "## Notebook", the way
+  // chapter titles sit under "## Highlights & Annotations".
+  it('moves the page headings two levels down, leaving code blocks alone', () => {
+    const onExport = renderDialog({
+      notebook: '# One\n## Two\n##### Five\n#tag\n```sh\n# a comment\n```\n### Three',
+    });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Notebook' }));
+    expect(exported(onExport)).toContain(
+      '## Notebook\n\n### One\n#### Two\n###### Five\n#tag\n```sh\n# a comment\n```\n##### Three',
+    );
   });
 
   it('offers no Notebook option when the page is empty', () => {
