@@ -1,5 +1,5 @@
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 
 // A lookup popup can never stack above the platform's selection grabbers: iOS
@@ -216,6 +216,7 @@ describe('a selection dragged backwards', () => {
     ['the mouse is released', 'windows', BACKWARDS, release],
     ['the mouse is released', 'android', BACKWARDS, release],
     ['the mouse is released', 'macos', AS_ADDED, release],
+    ['the mouse is released in Firefox', 'macos', BACKWARDS, release],
     ['a lookup popup opens', 'android', BACKWARDS, openLookup],
     ['a lookup popup opens', 'ios', AS_ADDED, openLookup],
     [
@@ -230,8 +231,13 @@ describe('a selection dragged backwards', () => {
         selector.restoreSelectionRange(range, backward);
       },
     ],
-  ])('when %s on %s, its anchor and focus are %j', async (_, osPlatform, ends, act) => {
+  ])('when %s on %s, its anchor and focus are %j', async (when, osPlatform, ends, act) => {
     h.osPlatform = osPlatform;
+    if (when.includes('Firefox')) {
+      const userAgent = vi.spyOn(navigator, 'userAgent', 'get');
+      userAgent.mockReturnValue('Gecko/20100101 Firefox/146.0');
+      onTestFinished(() => userAgent.mockRestore());
+    }
     const isAndroidApp = osPlatform === 'android';
     h.appService = { isAndroidApp, isMobile: isAndroidApp || osPlatform === 'ios' };
     const page = makeSelectedPage('a selected phrase');

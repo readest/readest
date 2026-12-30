@@ -531,12 +531,13 @@ export const isBackwardSelection = (sel: Selection): boolean => {
 
 /**
  * Select a range again. `addRange` alone puts the moving end at the range's end, except
- * on macOS and iOS: there Shift+Left moves the start and Shift+Right the end, until a
- * direction is set.
+ * on macOS and iOS outside Firefox: there Shift+Left moves the start and Shift+Right the
+ * end, until a direction is set.
  */
 export const reselectRange = (sel: Selection, range: Range, backward: boolean) => {
   const { startContainer, startOffset, endContainer, endOffset } = range;
-  const directed = !['macos', 'ios'].includes(getOSPlatform());
+  const directed =
+    !['macos', 'ios'].includes(getOSPlatform()) || navigator.userAgent.includes('Firefox/');
   sel.removeAllRanges();
   if (backward && directed)
     sel.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset);
