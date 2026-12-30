@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import clsx from 'clsx';
 import tinycolor from 'tinycolor2';
 import { Insets } from '@/types/misc';
@@ -466,17 +466,6 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
   const isWholeWord = isRTLWord || (isCJKWord && highlightWholeWord);
   const chunkIndices = controller.currentChunkIndices;
   const chunkWords = chunkIndices.length > 1 ? chunkIndices.map((i) => state.words[i]!) : null;
-  const wordLetterSpacing = undefined;
-  // The before/after text sits half a focus letter away from the center. A
-  // focus cluster of several code points (Bengali কি, ন্তু) is wider than one
-  // letter, so measure it instead of overlapping the text after it (#7024).
-  const orpRef = useRef<HTMLSpanElement>(null);
-  const [clusterSideOffset, setClusterSideOffset] = useState<string | null>(null);
-  useLayoutEffect(() => {
-    const width = orpChar.length > 1 ? orpRef.current?.offsetWidth : undefined;
-    setClusterSideOffset(width ? `${width / 2}px` : null);
-  }, [orpChar, isWholeWord, fontSizeIndex, fontFamily]);
-  const wordSideOffset = clusterSideOffset ?? (isCJKWord ? '0.45em' : '0.3em');
 
   // Time remaining calculation
   const getTimeRemaining = useCallback((): string | null => {
@@ -1150,7 +1139,6 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                 )}
                 style={{
                   fontSize: `${currentFontSize}rem`,
-                  letterSpacing: wordLetterSpacing,
                   fontFamily,
                 }}
               >
@@ -1200,27 +1188,21 @@ const RSVPOverlay: React.FC<RSVPOverlayProps> = ({
                       {currentWord.text}
                     </span>
                   ) : (
-                    <>
-                      <span
-                        className='rsvp-word-before absolute text-right opacity-60'
-                        style={{ right: `calc(50% + ${wordSideOffset})` }}
-                      >
+                    // Only the focus cluster sets the centered wrapper's width.
+                    <span className='relative flex shrink-0 items-center'>
+                      <span className='rsvp-word-before absolute right-full text-right opacity-60'>
                         {wordBefore}
                       </span>
                       <span
-                        ref={orpRef}
                         className='rsvp-word-orp relative z-10 font-bold'
                         style={{ color: accentColor }}
                       >
                         {orpChar}
                       </span>
-                      <span
-                        className='rsvp-word-after absolute text-left opacity-60'
-                        style={{ left: `calc(50% + ${wordSideOffset})` }}
-                      >
+                      <span className='rsvp-word-after absolute left-full text-left opacity-60'>
                         {wordAfter}
                       </span>
-                    </>
+                    </span>
                   )
                 ) : (
                   <span className='italic opacity-30'>{_('Ready')}</span>
