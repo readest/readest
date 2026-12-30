@@ -66,6 +66,7 @@ import {
   getRangeTextStyleInWebview,
   getTextFromRange,
   getRenderedRunsFromRange,
+  isBackwardSelection,
 } from '@/utils/sel';
 import { getBoundsInCell, getPopupBounds, offsetPosition } from '@/utils/insets';
 import { getTTSMiniPlayerClearance } from '../../utils/ttsMiniPlayerPosition';
@@ -942,6 +943,8 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           return;
         }
       }
+      const sel = detail.range.startContainer.ownerDocument?.getSelection();
+      const backward = !!sel?.rangeCount && isBackwardSelection(sel);
       const text = await getAnnotationText(detail.range);
       if (epoch !== footnoteSelectionEpochRef.current) return;
       // A settled footnote-popup selection runs the quick action like one made
@@ -962,6 +965,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         href: detail.href,
         page: getBookProgress(bookKey)?.page ?? 0,
         popup: true,
+        backward,
         getPopupCfi: detail.getPopupCfi,
       });
     };
@@ -3325,7 +3329,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       if (
         viewSettings.keepSelectionAfterLookup &&
         selection &&
-        restoreSelectionRange(selection.range)
+        restoreSelectionRange(selection.range, selection.backward)
       ) {
         if (selection.popup) popupRestoredRangeRef.current = selection.range.cloneRange();
         isTextSelected.current = true;
