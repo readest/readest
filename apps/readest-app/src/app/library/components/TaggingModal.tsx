@@ -110,9 +110,9 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
   };
 
   const handleSearchKey = (e: React.KeyboardEvent) => {
-    // Held down, the Enter that picked a tag would go on to confirm.
-    const isHeldEnter = e.key === 'Enter' && e.repeat;
-    if (e.nativeEvent.isComposing || e.keyCode === 229 || isHeldEnter) e.stopPropagation();
+    // Held down, a key that picked a tag or emptied the field would go on to
+    // confirm or cancel.
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat) e.stopPropagation();
     // With nothing typed, Enter confirms and Escape cancels as anywhere here.
     else if (name && (e.key === 'Enter' || e.key === 'Escape')) {
       e.preventDefault();

@@ -94,8 +94,8 @@ it.each(['Enter', 'Escape'])('keeps %s in a search inside the dialog', (key) => 
   const tag = screen.queryByLabelText('Favorites');
   if (key === 'Enter') expect(tag?.getAttribute('aria-checked')).toBe('true');
   else expect(tag).toBeNull();
-  // Held down, Enter doesn't go on to confirm.
-  fireEvent.keyDown(input, { key: 'Enter', repeat: true });
+  // Held down, the key doesn't go on to confirm or cancel.
+  fireEvent.keyDown(input, { key, repeat: true });
   expect(close).not.toHaveBeenCalled();
   // With nothing typed, the key is the dialog's again.
   fireEvent.keyDown(input, { key });
