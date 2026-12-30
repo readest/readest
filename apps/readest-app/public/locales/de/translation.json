@@ -3475,5 +3475,6 @@
   "Mark group as Mastered": "Gruppe als gemeistert markieren",
   "Variants: {{number}}": "Varianten: {{number}}",
   "Inherited from {{word}}": "Übernommen von {{word}}",
-  "This will replace your hint with “{{hint}}”.": "Dein Hinweis wird durch „{{hint}}“ ersetzt."
+  "This will replace your hint with “{{hint}}”.": "Dein Hinweis wird durch „{{hint}}“ ersetzt.",
+  "X-Ray has nothing new to read up to your page.": "Bis zu Ihrer Seite gibt es für X-Ray nichts Neues zu lesen."
 }

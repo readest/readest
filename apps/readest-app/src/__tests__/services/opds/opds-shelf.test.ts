@@ -60,9 +60,24 @@ describe('fetchShelfEntries', () => {
         coverUrl: 'https://books.example/covers/a.jpg',
         updated: '2026-01-02T00:00:00Z',
         pageUrl: LIST,
+        item: expect.objectContaining({
+          entryId: 'a',
+          acquisitionHref: '/a.epub',
+          mimeType: 'application/epub+zip',
+          baseURL: LIST,
+        }),
       },
       expect.objectContaining({ id: 'b', title: 'Beta' }),
     ]);
+  });
+
+  it('has nothing to download for a book that is only sold or lent', async () => {
+    pages['/opds/new'] = feed(
+      book('a', 'Alpha').replace('acquisition/open-access', 'acquisition/buy'),
+    );
+    const [entry] = await fetchShelfEntries(list, undefined);
+    expect(entry!.id).toBe('a');
+    expect(entry!.item).toBeUndefined();
   });
 
   it('follows a list of links to the page of each book, and skips links to other lists', async () => {

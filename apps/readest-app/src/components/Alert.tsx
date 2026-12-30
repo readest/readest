@@ -74,7 +74,12 @@ const Alert: React.FC<{
           </span>
           <div className='flex min-w-0 flex-col gap-1'>
             <h3 className='text-start text-sm font-medium'>{title}</h3>
-            {message && <div className='text-start text-sm'>{message}</div>}
+            {/* A URL or a file name may have nowhere to wrap, or fill the screen. */}
+            {message && (
+              <div className='max-h-[40vh] overflow-y-auto text-start text-sm [overflow-wrap:anywhere]'>
+                {message}
+              </div>
+            )}
           </div>
         </div>
         {children}

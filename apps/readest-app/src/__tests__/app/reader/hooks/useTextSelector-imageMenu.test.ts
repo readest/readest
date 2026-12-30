@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 
 // readest/readest issues #6558, #6562, #6563: a desktop right-click on an image
@@ -306,6 +306,57 @@ describe('useTextSelector image long-press menu (#6574)', () => {
       vi.advanceTimersByTime(1000);
       expect(imageMenus()).toEqual([]);
     });
+  });
+});
+
+// A scanned PDF page is one image under all of its text, so what a press there
+// is for shows in the selection.
+describe('useTextSelector image menu over selected PDF text', () => {
+  const openPage = () => {
+    listen();
+    document.body.innerHTML = '<div class="textLayer"><span>scanned words</span></div>';
+    Object.assign(document, { getImageAt: () => vi.fn() });
+    onTestFinished(() => {
+      document.getSelection()!.removeAllRanges();
+      delete (document as { getImageAt?: unknown }).getImageAt;
+    });
+    return document.querySelector('span')!;
+  };
+
+  test('leaves a right-click on text to the text once some is selected', () => {
+    const span = openPage();
+    h.textAtPoint = true;
+    rightClick(span);
+    expect(imageMenus()).toHaveLength(1);
+    document.getSelection()!.selectAllChildren(span);
+    // The browser's own menu, with its Copy, is the one for that on the web.
+    expect(rightClick(span).defaultPrevented).toBe(false);
+    expect(imageMenus()).toHaveLength(1);
+  });
+
+  test('still opens for a figure right-clicked away from the text', () => {
+    const span = openPage();
+    document.getSelection()!.selectAllChildren(span);
+    rightClick(document.querySelector('.textLayer')!);
+    expect(imageMenus()).toHaveLength(1);
+  });
+
+  test('leaves a long press beside the text to its selection', () => {
+    h.appService = { isAndroidApp: true, isMobile: true };
+    const span = openPage();
+    document.getSelection()!.selectAllChildren(span);
+    rightClick(document.querySelector('.textLayer')!, 50, 50, 'touch');
+    expect(imageMenus()).toEqual([]);
+  });
+
+  test('still opens for an image of a reflowable page', () => {
+    listen();
+    document.body.innerHTML = '<p>text <img src="blob:http://localhost/figure"></p>';
+    document.getSelection()!.selectAllChildren(document.querySelector('p')!);
+    onTestFinished(() => document.getSelection()!.removeAllRanges());
+    h.textAtPoint = true;
+    rightClick(document.querySelector('img')!);
+    expect(imageMenus()).toHaveLength(1);
   });
 });
 

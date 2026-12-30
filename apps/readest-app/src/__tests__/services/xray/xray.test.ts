@@ -1248,6 +1248,90 @@ describe('updateXRay', () => {
     expect((await getBookXRay(BOOK))!.entities.map(({ name }) => name)).toEqual(['Anna']);
   });
 
+  // Batches are long: gone back into one, the reader missed all they had read of it.
+  describe('with the page in the middle of a batch', () => {
+    const quoted = (text: string) => ({ quotes: [{ passage: 0, text }] });
+    const MET = 'Anna met Boris in Kazan.';
+    const BETRAYED = 'Boris betrayed Anna at sea.';
+    beforeEach(async () => {
+      h.generateChatText.mockResolvedValueOnce(
+        JSON.stringify({
+          entities: [
+            { ...entity('Anna', MET, 0, ['the traitor']), gender: 'female' },
+            // Named only later: the sentence quoted doesn't say who it is about.
+            entity('Count Orlov', MET),
+            entity('Boris', BETRAYED),
+          ],
+          relationships: [
+            { source: 'Anna', target: 'Boris', type: 'met', ...quoted(MET) },
+            { source: 'Anna', target: 'Count Orlov', type: 'daughter of', ...quoted(MET) },
+            { source: 'Boris', target: 'Anna', type: 'betrayed', ...quoted(BETRAYED) },
+          ],
+          events: [
+            { summary: 'They meet', ...quoted(MET) },
+            // Its quote doesn't name her, but she is shown from this batch.
+            { summary: 'Anna arrives', ...quoted('in Kazan.') },
+            { summary: 'Count Orlov meets Boris', ...quoted(MET) },
+            { summary: 'He betrays her', ...quoted(BETRAYED) },
+          ],
+        }),
+      );
+      h.location = pageAt(2);
+      await updateXRay(BOOK);
+    });
+
+    it('shows what is quoted from before the page, without what the whole batch says', async () => {
+      h.location = pageAt(1);
+      const xray = (await getBookXRay(BOOK))!;
+      expect(xray.entities).toEqual([
+        {
+          name: 'Anna',
+          type: 'character',
+          aliases: [],
+          description: '',
+          // Not shown: it chooses a voice, and the AI is asked for one that is missing.
+          gender: 'female',
+          facts: [],
+          quotes: [{ text: MET, cfi: pageAt(0) }],
+        },
+      ]);
+      expect(xray.relationships.map(({ type }) => type)).toEqual(['met']);
+      expect(xray.events.map(({ summary }) => summary)).toEqual(['They meet', 'Anna arrives']);
+    });
+
+    it('shows more as the reader reads on, all of it past the end, and less again back', async () => {
+      const names = async () => (await getBookXRay(BOOK))?.entities.map(({ name }) => name);
+      h.location = pageAt(1, 100);
+      expect(await names()).toEqual(['Anna', 'Boris']);
+      h.location = pageAt(2);
+      expect(await names()).toEqual(['Anna', 'Count Orlov', 'Boris']);
+      expect((await getBookXRay(BOOK))!.find('the traitor')?.description).toBe('Anna description');
+      h.location = pageAt(1);
+      expect(await names()).toEqual(['Anna']);
+      // A location is the page's range: what it starts with is not before it.
+      h.location = 'epubcfi(/6/2!/4/2,/1:0,/1:50)';
+      expect(await getBookXRay(BOOK)).toBeNull();
+    });
+  });
+
+  // Gone back to before the X-Ray, the tab is empty and Update had no effect to see.
+  it('says when Update finds nothing to read up to the page', async () => {
+    const update = () => useXRayStore.getState().updates['hash'];
+    h.generateChatText.mockResolvedValueOnce(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+    h.location = pageAt(1);
+    await updateXRay(BOOK);
+    expect(update()).toEqual({ running: false });
+
+    h.location = pageAt(0);
+    expect(await getBookXRay(BOOK)).toBeNull();
+    await updateXRay(BOOK);
+    expect(h.generateChatText).toHaveBeenCalledTimes(1);
+    expect(update()).toEqual({ running: false, nothingNewAt: pageAt(0) });
+    // Reading on while reading says nothing: the reader didn't ask.
+    await updateXRay(BOOK, { wholeBatches: true });
+    expect(update()).toEqual({ running: false });
+  });
+
   it('leaves a partial batch for later while reading', async () => {
     h.location = pageAt(1);
     await updateXRay(BOOK, { wholeBatches: true });

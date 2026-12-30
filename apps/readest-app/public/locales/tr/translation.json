@@ -3475,5 +3475,6 @@
   "Mark group as Mastered": "Grubu öğrenildi olarak işaretle",
   "Variants: {{number}}": "Biçimler: {{number}}",
   "Inherited from {{word}}": "İpucu kaynağı: {{word}}",
-  "This will replace your hint with “{{hint}}”.": "İpucunuz “{{hint}}” ile değiştirilecek."
+  "This will replace your hint with “{{hint}}”.": "İpucunuz “{{hint}}” ile değiştirilecek.",
+  "X-Ray has nothing new to read up to your page.": "Sayfanıza kadar X-Ray'in okuyacağı yeni bir şey yok."
 }

@@ -3815,5 +3815,6 @@
   "Mark group as Mastered": "تحديد المجموعة كمتقنة",
   "Variants: {{number}}": "الصيغ: {{number}}",
   "Inherited from {{word}}": "التلميح من {{word}}",
-  "This will replace your hint with “{{hint}}”.": "سيُستبدل تلميحك بالنص «{{hint}}»."
+  "This will replace your hint with “{{hint}}”.": "سيُستبدل تلميحك بالنص «{{hint}}».",
+  "X-Ray has nothing new to read up to your page.": "لا جديد أمام X-Ray لقراءته حتى صفحتك."
 }

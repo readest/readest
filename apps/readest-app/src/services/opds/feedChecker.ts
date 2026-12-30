@@ -103,6 +103,25 @@ export function getNextPageUrl(feed: OPDSFeed): string | undefined {
   return nextLink?.href;
 }
 
+/** What it takes to download a publication, if it has a file to fetch right away. */
+export function toPendingItem(pub: OPDSPublication, baseURL: string): PendingItem | undefined {
+  const entryId = getEntryId(pub, baseURL);
+  const acqLink = getAcquisitionLink(pub);
+  if (!entryId || !acqLink) return undefined;
+  const metadata = getOPDSBookMetadata(pub);
+  return {
+    entryId,
+    title: getOPDSLocalizedText(pub.metadata.title) || acqLink.title || 'Untitled',
+    acquisitionHref: acqLink.href,
+    coverHref: getOPDSCoverHref(pub),
+    audioHrefs: pickAudioLinks(pub.links).map((link) => resolveURL(link.href ?? '', baseURL)),
+    metadata: Object.keys(metadata).length ? metadata : undefined,
+    mimeType: acqLink.type ?? 'application/octet-stream',
+    updated: pub.metadata.updated ?? pub.metadata.modified,
+    baseURL,
+  };
+}
+
 /**
  * Collect new PendingItems from a feed, skipping entries already in knownIds
  * unless `isUpdated` accepts them, and de-duplicating entries that appear
@@ -129,22 +148,11 @@ export function collectNewEntries(
     if (knownIds.has(entryId) && !isUpdated?.(entryId, updated)) continue;
     if (seenInBatch.has(entryId)) continue;
 
-    const acqLink = getAcquisitionLink(pub);
-    if (!acqLink) continue;
+    const item = toPendingItem(pub, baseURL);
+    if (!item) continue;
 
     seenInBatch.add(entryId);
-    const metadata = getOPDSBookMetadata(pub);
-    items.push({
-      entryId,
-      title: getOPDSLocalizedText(pub.metadata.title) || acqLink.title || 'Untitled',
-      acquisitionHref: acqLink.href,
-      coverHref: getOPDSCoverHref(pub),
-      audioHrefs: pickAudioLinks(pub.links).map((link) => resolveURL(link.href ?? '', baseURL)),
-      metadata: Object.keys(metadata).length ? metadata : undefined,
-      mimeType: acqLink.type ?? 'application/octet-stream',
-      updated,
-      baseURL,
-    });
+    items.push(item);
   }
   return items;
 }

@@ -3475,5 +3475,6 @@
   "Mark group as Mastered": "Groep als beheerst markeren",
   "Variants: {{number}}": "Varianten: {{number}}",
   "Inherited from {{word}}": "Overgenomen van {{word}}",
-  "This will replace your hint with “{{hint}}”.": "Je hint wordt vervangen door ‘{{hint}}’."
+  "This will replace your hint with “{{hint}}”.": "Je hint wordt vervangen door ‘{{hint}}’.",
+  "X-Ray has nothing new to read up to your page.": "X-Ray heeft tot aan je pagina niets nieuws te lezen."
 }

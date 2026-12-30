@@ -3560,5 +3560,6 @@
   "Mark group as Mastered": "סימון הקבוצה כנלמדה",
   "Variants: {{number}}": "צורות נוספות: {{number}}",
   "Inherited from {{word}}": "רמז מתוך {{word}}",
-  "This will replace your hint with “{{hint}}”.": "הרמז שלך יוחלף ב״{{hint}}״."
+  "This will replace your hint with “{{hint}}”.": "הרמז שלך יוחלף ב״{{hint}}״.",
+  "X-Ray has nothing new to read up to your page.": "אין ל-X-Ray שום דבר חדש לקרוא עד העמוד שלך."
 }

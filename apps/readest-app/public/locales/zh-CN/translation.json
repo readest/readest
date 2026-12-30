@@ -3390,5 +3390,6 @@
   "Mark group as Mastered": "将整组标记为已掌握",
   "Variants: {{number}}": "变体：{{number}}",
   "Inherited from {{word}}": "沿用「{{word}}」的提示",
-  "This will replace your hint with “{{hint}}”.": "你的提示将替换为「{{hint}}」。"
+  "This will replace your hint with “{{hint}}”.": "你的提示将替换为「{{hint}}」。",
+  "X-Ray has nothing new to read up to your page.": "截至您当前的页面，X-Ray 没有新内容可读。"
 }

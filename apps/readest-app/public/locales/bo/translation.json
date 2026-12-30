@@ -3390,5 +3390,6 @@
   "Mark group as Mastered": "ཚོ་ཁག་ཡོངས་ཤེས་ཟིན་པར་རྟགས་རྒྱག",
   "Variants: {{number}}": "ཚིག་གི་རྣམ་པ། {{number}}",
   "Inherited from {{word}}": "{{word}} ནས་བླངས།",
-  "This will replace your hint with “{{hint}}”.": "ཁྱེད་ཀྱི་བརྡ་སྟོན་གྱི་ཚབ་ཏུ་“{{hint}}” འཇོག་རྒྱུ་ཡིན།"
+  "This will replace your hint with “{{hint}}”.": "ཁྱེད་ཀྱི་བརྡ་སྟོན་གྱི་ཚབ་ཏུ་“{{hint}}” འཇོག་རྒྱུ་ཡིན།",
+  "X-Ray has nothing new to read up to your page.": "ཁྱེད་ཀྱི་ཤོག་ངོས་བར་ X-Ray ཡིས་ཀློག་རྒྱུ་གསར་པ་མེད།"
 }

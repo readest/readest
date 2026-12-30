@@ -3390,5 +3390,6 @@
   "Mark group as Mastered": "ทำเครื่องหมายทั้งกลุ่มว่าจำได้แล้ว",
   "Variants: {{number}}": "รูปคำอื่น: {{number}}",
   "Inherited from {{word}}": "ใช้คำใบ้จาก {{word}}",
-  "This will replace your hint with “{{hint}}”.": "คำใบ้ของคุณจะถูกแทนที่ด้วย “{{hint}}”"
+  "This will replace your hint with “{{hint}}”.": "คำใบ้ของคุณจะถูกแทนที่ด้วย “{{hint}}”",
+  "X-Ray has nothing new to read up to your page.": "ไม่มีเนื้อหาใหม่ให้ X-Ray อ่านจนถึงหน้าของคุณ"
 }

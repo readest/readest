@@ -80,8 +80,14 @@ interface XRayBehind {
 }
 
 interface XRayState {
-  /** Books being read into the X-Ray, or whose last update failed. */
-  updates: Record<string, { running: boolean; error?: string; behind?: XRayBehind }>;
+  /**
+   * Books being read into the X-Ray, or whose last update failed or, at the
+   * page `nothingNewAt`, found nothing to read.
+   */
+  updates: Record<
+    string,
+    { running: boolean; error?: string; behind?: XRayBehind; nothingNewAt?: string }
+  >;
   /** Bumped when an X-Ray changes. */
   revision: number;
   /** The latest lookup with the X-Ray tool, for the Notebook's tab. */
@@ -734,7 +740,8 @@ export const updateXRay = async (
     await saved.catch(() => {});
     unlock?.();
     controllers.delete(bookHash);
-    setUpdate({ running: false, error, behind });
+    const nothingNew = !wholeBatches && !saves && !error && !signal.aborted;
+    setUpdate({ running: false, error, behind, nothingNewAt: nothingNew ? location : undefined });
   }
   if (saves && !purged.has(controller)) {
     notifyPeers(bookHash);

@@ -3,7 +3,7 @@ import type { DatabaseRow, DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
 import { addSharedBatch } from './series';
 import { XRay } from './snapshot';
-import type { XRayData } from './types';
+import type { XRayData, XRayQuote } from './types';
 
 export interface XRayBatch {
   position: number;
@@ -12,10 +12,16 @@ export interface XRayBatch {
 }
 
 let opening: Promise<DatabaseService> | null = null;
-// The book being read, with its first `count` batches merged. Page turns only
-// compare CFIs; one that admits another batch merges them anew, as another pane
-// may still show what was merged before.
-type BookXRay = { bookHash: string; batches: XRayBatch[]; count: number; merged: XRay };
+// The book being read, with its first `count` batches merged, and what `quoted`
+// quotes of the next one show. Page turns only compare CFIs; one that admits
+// more merges them anew, as another pane may still show what was merged before.
+type BookXRay = {
+  bookHash: string;
+  batches: XRayBatch[];
+  count: number;
+  quoted: number;
+  merged: XRay;
+};
 let cached: BookXRay | null = null;
 const loading = new Map<string, Promise<BookXRay>>();
 
@@ -54,7 +60,7 @@ const readBook = async (appService: AppService, bookHash: string) => {
     endCfi: end_cfi,
     data: JSON.parse(payload) as XRayData,
   }));
-  return { bookHash, batches, count: 0, merged: new XRay() };
+  return { bookHash, batches, count: 0, quoted: 0, merged: new XRay() };
 };
 
 const load = async (appService: AppService, bookHash: string): Promise<BookXRay> => {
@@ -130,6 +136,38 @@ export const getXRayEnd = async (appService: AppService, bookHash: string) => {
 };
 
 /**
+ * What a batch whose end is still ahead says of what was read: its items quoted
+ * from before the page. A description, facts and other names were written from
+ * the whole batch, so they wait for its end, as does a name not met yet.
+ */
+const readSoFar = (
+  { data }: XRayBatch,
+  xray: XRay,
+  isBefore: (quote: XRayQuote) => boolean,
+): XRayData => {
+  const before = <T extends { quotes: XRayQuote[] }>(items: T[]) =>
+    items
+      .map((item) => ({ ...item, quotes: item.quotes.filter(isBefore) }))
+      .filter(({ quotes }) => quotes.length);
+  const met = new Set<string>();
+  const isMet = (name: string, quotes: XRayQuote[]) =>
+    met.has(name) || !!xray.find(name) || quotes.some(({ text }) => text.includes(name));
+  const entities = before(data.entities)
+    .filter(({ name, quotes }) => isMet(name, quotes))
+    .map((entity) => ({ ...entity, aliases: [], description: '', facts: [] }));
+  for (const { name } of entities) met.add(name);
+  return {
+    entities,
+    relationships: before(data.relationships).filter(
+      ({ source, target, quotes }) => isMet(source, quotes) && isMet(target, quotes),
+    ),
+    events: before(data.events).filter(({ summary, quotes }) =>
+      data.entities.every(({ name }) => !summary.includes(name) || isMet(name, quotes)),
+    ),
+  };
+};
+
+/**
  * What the stored X-Ray says up to the page at `location`, or all it says
  * without one; null before anything is read.
  */
@@ -147,12 +185,23 @@ export const getXRay = async (
     if (CFI.compare(book.batches[middle]!.endCfi, location) <= 0) count = middle + 1;
     else end = middle;
   }
-  if (count !== book.count) {
+  const next = book.batches[count];
+  const page = location && CFI.collapse(location);
+  const isBefore = ({ cfi }: XRayQuote) => CFI.compare(cfi, page) < 0;
+  const quoted = next
+    ? [...next.data.entities, ...next.data.relationships, ...next.data.events]
+        .flatMap(({ quotes }) => quotes)
+        .filter(isBefore).length
+    : 0;
+  if (count !== book.count || quoted !== book.quoted) {
     book.merged = new XRay();
     for (const { data } of book.batches.slice(0, count)) book.merged.add(data);
+    if (next && quoted) book.merged.add(readSoFar(next, book.merged, isBefore));
     book.count = count;
+    book.quoted = quoted;
   }
-  return count ? book.merged : null;
+  const { entities, relationships, events } = book.merged;
+  return count || entities.length || relationships.length || events.length ? book.merged : null;
 };
 
 // Writes take turns: a replacement's transaction on the shared connection

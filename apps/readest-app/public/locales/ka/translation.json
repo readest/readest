@@ -3475,5 +3475,6 @@
   "Mark group as Mastered": "ჯგუფის მონიშვნა ნასწავლად",
   "Variants: {{number}}": "ვარიანტები: {{number}}",
   "Inherited from {{word}}": "მინიშნების წყარო: {{word}}",
-  "This will replace your hint with “{{hint}}”.": "თქვენს მინიშნებას შეცვლის „{{hint}}“."
+  "This will replace your hint with “{{hint}}”.": "თქვენს მინიშნებას შეცვლის „{{hint}}“.",
+  "X-Ray has nothing new to read up to your page.": "თქვენს გვერდამდე X-Ray-ს ახალი წასაკითხი არაფერი აქვს."
 }

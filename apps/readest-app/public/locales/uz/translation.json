@@ -3475,5 +3475,6 @@
   "Mark group as Mastered": "Guruhni o‘zlashtirilgan deb belgilash",
   "Variants: {{number}}": "Shakllar: {{number}}",
   "Inherited from {{word}}": "Izoh manbasi: {{word}}",
-  "This will replace your hint with “{{hint}}”.": "Izohingiz “{{hint}}” bilan almashtiriladi."
+  "This will replace your hint with “{{hint}}”.": "Izohingiz “{{hint}}” bilan almashtiriladi.",
+  "X-Ray has nothing new to read up to your page.": "Sahifangizgacha X-Ray o‘qiydigan yangi narsa yo‘q."
 }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   xray: null as unknown,
@@ -60,6 +60,8 @@ import XRayView from '@/app/reader/components/notebook/XRayView';
 import { XRay } from '@/services/xray/snapshot';
 import type { XRayData, XRayEntity } from '@/services/xray/types';
 import { useXRayStore } from '@/services/xray/xrayService';
+import { useReaderProgressStore } from '@/store/readerProgressStore';
+import type { BookProgress } from '@/types/book';
 
 const entity = (name: string, patch: Partial<XRayEntity> = {}): XRayEntity => ({
   name,
@@ -223,6 +225,27 @@ describe('XRayView', () => {
     expect(screen.getByRole('status')).toBe(status);
     expect(status.textContent).toBe('X-Ray is behind your page. Update X-Ray to catch up.');
     act(() => useXRayStore.setState({ updates: { hash: { running: true } } }));
+    expect(status.textContent).toBe('');
+  });
+
+  it.each([
+    ['an empty tab', true],
+    ['an X-Ray', false],
+  ])('says under %s that Update found nothing to read, until the page turns', async (_, empty) => {
+    const turnTo = (location: string) =>
+      useReaderProgressStore.setState({
+        progresses: { 'hash-1': { location } as BookProgress },
+      });
+    turnTo('cfi-page');
+    onTestFinished(() => useReaderProgressStore.setState({ progresses: {} }));
+    if (empty) h.xray = null;
+    await renderView();
+    const status = screen.getByRole('status');
+    act(() =>
+      useXRayStore.setState({ updates: { hash: { running: false, nothingNewAt: 'cfi-page' } } }),
+    );
+    expect(status.textContent).toBe('X-Ray has nothing new to read up to your page.');
+    await act(async () => turnTo('cfi-next'));
     expect(status.textContent).toBe('');
   });
 
