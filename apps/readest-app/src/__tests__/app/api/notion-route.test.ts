@@ -224,6 +224,9 @@ describe('Notion proxy', () => {
       ).status,
     ).toBe(200);
     expect(
+      (await PATCH(send('blocks/block-id', 'PATCH'), params(['blocks', 'block-id']))).status,
+    ).toBe(200);
+    expect(
       (await DELETE(send('blocks/block-id', 'DELETE'), params(['blocks', 'block-id']))).status,
     ).toBe(200);
 

@@ -20,6 +20,7 @@ export interface NotionSyncStoreLike {
   getPageMapping(targetId: string, bookHash: string): Promise<NotionPageMapping | null>;
   setPageMapping(mapping: NotionPageMapping): Promise<void>;
   clearBookMappings(targetId: string, bookHash: string): Promise<void>;
+  copyBookMappings(targetId: string, fromHash: string, toHash: string): Promise<void>;
   getNoteMapping(
     targetId: string,
     bookHash: string,
@@ -117,6 +118,34 @@ export class NotionSyncStore implements NotionSyncStoreLike {
         await database.execute(
           'DELETE FROM notion_book_pages WHERE target_id = ? AND book_hash = ?',
           [targetId, bookHash],
+        );
+        await database.execute('COMMIT');
+      } catch (error) {
+        await database.execute('ROLLBACK').catch(() => {});
+        throw error;
+      }
+    });
+  }
+
+  async copyBookMappings(targetId: string, fromHash: string, toHash: string): Promise<void> {
+    await this.withDb(async (database) => {
+      const parameters = [toHash, targetId, fromHash];
+      await database.execute('BEGIN');
+      try {
+        await database.execute(
+          `INSERT OR REPLACE INTO notion_note_mappings
+             (target_id, book_hash, note_id, payload_hash, block_ids, stale_block_ids, synced_at)
+           SELECT target_id, ?, note_id, payload_hash, block_ids, stale_block_ids, synced_at
+           FROM notion_note_mappings
+           WHERE target_id = ? AND book_hash = ?`,
+          parameters,
+        );
+        await database.execute(
+          `INSERT OR REPLACE INTO notion_book_pages (target_id, book_hash, page_id, title)
+           SELECT target_id, ?, page_id, title
+           FROM notion_book_pages
+           WHERE target_id = ? AND book_hash = ?`,
+          parameters,
         );
         await database.execute('COMMIT');
       } catch (error) {

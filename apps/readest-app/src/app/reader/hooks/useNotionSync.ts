@@ -87,6 +87,7 @@ export const useNotionSync = (bookKey: string) => {
           bookData.book.title,
           config.booknotes,
           chapterForNote,
+          config.replacedHashes,
         );
         recordFlow({
           connector: 'notion',
