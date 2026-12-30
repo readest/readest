@@ -30,6 +30,7 @@ import { Toast } from '@/components/Toast';
 import { useOPDSShelfStore } from '@/store/opdsShelfStore';
 import { useTransferStore } from '@/store/transferStore';
 import { transferManager } from '@/services/transferManager';
+import { getShelfEntryHash } from '@/services/opds/types';
 const mocks = vi.hoisted(() => ({
   params: new URLSearchParams(),
   env: {},
@@ -336,7 +337,9 @@ describe('a catalog list on the bookshelf (#8688)', () => {
     it('queues the download without a Readest account, and stays on the bookshelf', () => {
       show({}, {}, { item });
       fireEvent.click(badge());
-      expect(queue.mock.calls.map(([book]) => book.hash)).toEqual(['opds:urn:2']);
+      expect(queue.mock.calls.map(([book]) => book.hash)).toEqual([
+        getShelfEntryHash({ id: 'urn:2', pageUrl: 'https://books.example/book/2' }),
+      ]);
       fireEvent.keyDown(badge(), { key: 'Enter' });
       expect(mocks.router.push).not.toHaveBeenCalled();
     });
@@ -353,7 +356,11 @@ describe('a catalog list on the bookshelf (#8688)', () => {
       act(() => {
         const { addTransfer, setTransferStatus, updateTransferProgress } =
           useTransferStore.getState();
-        const id = addTransfer('opds:urn:2', 'Catalog 2', 'download');
+        const id = addTransfer(
+          getShelfEntryHash({ id: 'urn:2', pageUrl: 'https://books.example/book/2' }),
+          'Catalog 2',
+          'download',
+        );
         setTransferStatus(id, 'in_progress');
         updateTransferProgress(id, 40, 4, 10, 1);
       });

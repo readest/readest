@@ -1,7 +1,12 @@
 import type { BookFormat } from '@/types/book';
 import type { BookshelfOPDSList } from '@/types/bookshelf';
 import type { OPDSCatalog, OPDSFeed } from '@/types/opds';
-import { formatContributorName, resolveURL } from '@/app/opds/utils/opdsUtils';
+import {
+  formatContributorName,
+  MIME,
+  parseMediaType,
+  resolveURL,
+} from '@/app/opds/utils/opdsUtils';
 import { getOPDSCoverHref } from './cover';
 import {
   fetchFeed,
@@ -51,7 +56,11 @@ const readEntries = (page: { feed: OPDSFeed; baseURL: string }, pageUrl: string)
         coverUrl: cover && resolveURL(cover, baseURL),
         updated: pub.metadata.updated ?? pub.metadata.modified,
         pageUrl,
-        item: toPendingItem(pub, baseURL),
+        // A web page is for the reader to open: the catalog browser does that.
+        item:
+          parseMediaType(file?.type)?.mediaType === MIME.HTML
+            ? undefined
+            : toPendingItem(pub, baseURL),
       });
     }
   }
@@ -75,10 +84,14 @@ const readList = async (
   let failed = false;
   const readLinkedBook = async (url: string) => {
     const before = known.find((entry) => entry.pageUrl === url);
-    if (before) return before;
+    // Kept without its file by a version that couldn't download it from here.
+    if (before?.item) return before;
     const linked = await fetchFeed(url, catalog, signal).catch(() => null);
-    if (!linked) failed = true;
-    const editions = linked ? readEntries(linked, url) : [];
+    if (!linked) {
+      failed = true;
+      return before;
+    }
+    const editions = readEntries(linked, url);
     // The edition with images comes last there.
     const edition = editions.at(-1);
     return editions.every(({ title }) => title === edition?.title) ? edition : undefined;

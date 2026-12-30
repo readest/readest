@@ -82,6 +82,7 @@ import { saveBookshelfDraft } from '@/services/bookshelves/persistence';
 import { discoverBookshelfFields } from '@/services/bookshelves/fields';
 import { evaluateBookshelves, matchBookshelves } from '@/services/bookshelves/evaluate';
 import { presentBookshelf } from '@/services/bookshelves/presentation';
+import { getShelfEntryHash } from '@/services/opds/types';
 import type { BookshelfDefinition, BookshelfSort } from '@/types/bookshelf';
 import BookshelfFilterEditor from './BookshelfFilterEditor';
 import BookshelfStream, { type ShelfSection } from './BookshelfStream';
@@ -536,7 +537,7 @@ export function BookshelvesEditor({
   const renderPreview = useCallback<React.ComponentProps<typeof BookshelfStream>['renderItem']>(
     (item, mode, shelf) => {
       const book = shelf.opds && 'hash' in item && item;
-      const entry = book && opdsList?.entries.find((e) => `opds:${e.id}` === book.hash);
+      const entry = book && opdsList?.entries.find((e) => getShelfEntryHash(e) === book.hash);
       return (
         <div inert className='pointer-events-none h-full select-none'>
           {entry ? (
@@ -716,6 +717,7 @@ export function BookshelvesEditor({
               <BoxedList>
                 <SettingsRow
                   label={_('Catalog')}
+                  className='py-4'
                   description={<bdi>{selected.opds.catalogName}</bdi>}
                 />
                 <NavigationRow

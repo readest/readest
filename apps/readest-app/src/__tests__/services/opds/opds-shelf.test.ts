@@ -80,6 +80,13 @@ describe('fetchShelfEntries', () => {
     expect(entry!.item).toBeUndefined();
   });
 
+  it('has nothing to download for a book on a web page', async () => {
+    pages['/opds/new'] = feed(book('a', 'Alpha').replace('application/epub+zip', 'text/html'));
+    const [entry] = await fetchShelfEntries(list, undefined);
+    expect(entry!.id).toBe('a');
+    expect(entry!.item).toBeUndefined();
+  });
+
   it('follows a list of links to the page of each book, and skips links to other lists', async () => {
     pages['/opds/new'] = feed(
       link('/book/1', 'Alpha') + link('/authors', 'Authors') + link('/gone', 'Gone'),
@@ -101,6 +108,20 @@ describe('fetchShelfEntries', () => {
     vi.mocked(fetchWithAuth).mockClear();
     expect((await fetchShelfEntries(list, undefined, known)).map((e) => e.id)).toEqual(['1', '2']);
     expect(requested()).toEqual(['/opds/new', '/book/2']);
+  });
+
+  it('reads the page of a book kept by an older version, which has no file to download', async () => {
+    pages['/opds/new'] = feed(link('/book/1', 'Alpha') + link('/book/2', 'Beta'));
+    pages['/book/1'] = feed(book('1', 'Alpha'));
+    pages['/book/2'] = feed(book('2', 'Beta'));
+    const old = (await fetchShelfEntries(list, undefined)).map(({ item: _, ...entry }) => entry);
+    delete pages['/book/2'];
+    const entries = await fetchShelfEntries(list, undefined, old);
+    // The second page can't be read now, which is no reason to drop its book.
+    expect(entries.map(({ id, item }) => [id, item?.acquisitionHref])).toEqual([
+      ['1', '/1.epub'],
+      ['2', undefined],
+    ]);
   });
 
   it("sends the login to the catalog's own site only", async () => {
