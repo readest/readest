@@ -128,7 +128,7 @@ export default function BookEndPage({
         'after:absolute after:inset-[7px] after:rounded-full after:border',
         isFinished
           ? 'bg-base-content text-base-100 after:border-base-100/40 eink:after:border-base-100'
-          : 'after:border-base-content/30 eink:after:border-base-content not-eink:group-hover:bg-base-content/5',
+          : 'eink-bordered after:border-base-content/30 eink:after:border-base-content not-eink:group-hover:bg-base-content/5',
       )}
     >
       <PiCheckLight aria-hidden className='h-1/3 w-1/3' />
