@@ -3449,5 +3449,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} oʻrniga kitob tarjima qilinayotganda oʻzgarmaydigan ID qoʻyiladi",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} oʻrniga tanlangan ovozning ID raqami qoʻyiladi",
   "Sign-in cancelled": "Kirish bekor qilindi",
-  "Similar words": "Oʻxshash soʻzlar"
+  "Similar words": "Oʻxshash soʻzlar",
+  "Notebook page, in Markdown": "Daftar sahifasi, Markdown formatida",
+  "Drawing as an image URL (empty if none)": "Chizma rasm URL manzili sifatida (bo'lmasa bo'sh)"
 }

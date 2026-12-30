@@ -3449,5 +3449,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "A {{placeholder}} helyére egy azonosító kerül, amely egy könyv fordítása közben változatlan marad",
   "{{placeholder}} becomes the ID of the selected voice": "A {{placeholder}} helyére a kiválasztott hang azonosítója kerül",
   "Sign-in cancelled": "Bejelentkezés megszakítva",
-  "Similar words": "Hasonló szavak"
+  "Similar words": "Hasonló szavak",
+  "Notebook page, in Markdown": "Jegyzetfüzet-oldal, Markdown formátumban",
+  "Drawing as an image URL (empty if none)": "Rajz kép-URL-ként (üres, ha nincs)"
 }

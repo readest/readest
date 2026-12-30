@@ -3534,5 +3534,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} viene sostituito da un ID che resta lo stesso mentre traduci un libro",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} viene sostituito dall’ID della voce selezionata",
   "Sign-in cancelled": "Accesso annullato",
-  "Similar words": "Parole simili"
+  "Similar words": "Parole simili",
+  "Notebook page, in Markdown": "Pagina del quaderno, in Markdown",
+  "Drawing as an image URL (empty if none)": "Disegno come URL di immagine (vuoto se assente)"
 }

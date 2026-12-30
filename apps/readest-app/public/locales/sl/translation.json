@@ -3619,5 +3619,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} se nadomesti z ID-jem, ki ostane enak, dokler prevajate knjigo",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} se nadomesti z ID-jem izbranega glasu",
   "Sign-in cancelled": "Prijava preklicana",
-  "Similar words": "Podobne besede"
+  "Similar words": "Podobne besede",
+  "Notebook page, in Markdown": "Stran beležnice v Markdownu",
+  "Drawing as an image URL (empty if none)": "Risba kot URL slike (prazno, če je ni)"
 }

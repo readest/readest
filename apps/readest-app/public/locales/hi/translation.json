@@ -3449,5 +3449,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} की जगह एक ID आती है, जो किताब का अनुवाद करते समय वही रहती है",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} की जगह चुनी गई आवाज़ की ID आती है",
   "Sign-in cancelled": "साइन-इन रद्द किया गया",
-  "Similar words": "मिलते-जुलते शब्द"
+  "Similar words": "मिलते-जुलते शब्द",
+  "Notebook page, in Markdown": "नोटबुक पृष्ठ, Markdown में",
+  "Drawing as an image URL (empty if none)": "छवि URL के रूप में चित्र (न हो तो खाली)"
 }

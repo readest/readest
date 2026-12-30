@@ -3364,5 +3364,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} được thay bằng một ID giữ nguyên trong khi bạn dịch một cuốn sách",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} được thay bằng ID của giọng nói đã chọn",
   "Sign-in cancelled": "Đã hủy đăng nhập",
-  "Similar words": "Từ tương tự"
+  "Similar words": "Từ tương tự",
+  "Notebook page, in Markdown": "Trang sổ ghi chép, ở dạng Markdown",
+  "Drawing as an image URL (empty if none)": "Bản vẽ dưới dạng URL hình ảnh (trống nếu không có)"
 }

@@ -19,6 +19,7 @@ import {
   stringifyAnnotationExport,
 } from '@/services/annotation/providers/readest';
 import { getAnnotationContexts } from '@/services/annotation/context';
+import { inkPreviewDataUrl } from '@/services/handwriting/inkPreview';
 import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';
 import { saveViewSettings } from '@/helpers/settings';
 import {
@@ -38,6 +39,31 @@ import {
 } from '@/utils/deeplink';
 import Dialog from '@/components/Dialog';
 
+/**
+ * Moves the Notebook page's headings two levels down, so they sit under the
+ * export's "## Notebook". The headings are the ones the Markdown parser finds
+ * at the top level; everything else is kept as written.
+ */
+const demoteHeadings = (markdown: string) => {
+  const source = markdown.replace(/\r\n?/g, '\n');
+  let out = '';
+  let copied = 0;
+  let scanned = 0;
+  for (const token of marked.lexer(source)) {
+    // Each token is a slice of the source, in order; link reference
+    // definitions have none, so tokens are found rather than added up.
+    const at = source.indexOf(token.raw, scanned);
+    if (at < 0) continue;
+    scanned = at + token.raw.length;
+    if (token.type !== 'heading') continue;
+    const hashes = '#'.repeat(Math.min(token.depth + 2, 6));
+    const lineEnd = token.raw.slice(token.raw.trimEnd().length);
+    out += `${source.slice(copied, at)}${hashes} ${token.text.replace(/\n/g, ' ')}${lineEnd}`;
+    copied = scanned;
+  }
+  return out + source.slice(copied);
+};
+
 interface ExportMarkdownDialogProps {
   bookKey: string;
   isOpen: boolean;
@@ -51,6 +77,8 @@ interface ExportMarkdownDialogProps {
   progress?: [number, number];
   location?: string;
   booknoteGroups: { [href: string]: BooknoteGroup };
+  // The book's Notebook page, in Markdown.
+  notebook?: string;
   onCancel: () => void;
   onExport: (
     content: string,
@@ -74,6 +102,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
   progress,
   location,
   booknoteGroups,
+  notebook = '',
   onCancel,
   onExport,
 }) => {
@@ -111,6 +140,9 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
 {% else %}
 - {{ annotation.text }}
 {% endif %}
+{% if annotation.drawing %}
+![${_('Drawing')}]({{ annotation.drawing }})
+{% endif %}
 {% if annotation.note %}
 **${_('Note:')}** {{ annotation.note }}
 {% endif %}
@@ -135,6 +167,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
       // Configs persisted before the cover option existed.
       includeCoverImage: noteExportConfig.includeCoverImage ?? false,
       includeContext: noteExportConfig.includeContext ?? false,
+      includeNotebook: noteExportConfig.includeNotebook ?? false,
       // Configs persisted before the format select existed only recorded the
       // markdown/plain-text toggle.
       exportFormat:
@@ -144,6 +177,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
 
   const isJson = exportConfig.exportFormat === 'json';
   const isPlainText = exportConfig.exportFormat === 'text';
+  const hasNotebook = notebook.trim() !== '';
 
   const [showSource, setShowSource] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -250,6 +284,15 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
     () => filteredGroups.reduce((count, group) => count + group.booknotes.length, 0),
     [filteredGroups],
   );
+  // The Notebook page is something to export once it goes in, so a book whose
+  // only note is that page can be exported.
+  const exportsNotebook =
+    hasNotebook &&
+    !isJson &&
+    (exportConfig.useCustomTemplate
+      ? exportConfig.customTemplate.includes('notebook')
+      : exportConfig.includeNotebook);
+  const isEmpty = filteredNotesCount === 0 && !exportsNotebook;
 
   const toggleExcludedColor = (color: HighlightColor) => {
     setExportConfig((prev) => ({
@@ -308,6 +351,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
         author: bookAuthor,
         exportDate: Date.now(),
         coverImageUrl: coverImageUrl ?? '',
+        notebook,
         chapters: sortedGroups.map((group) => ({
           title: group.label || _('Untitled'),
           annotations: group.booknotes.map((note) => ({
@@ -322,6 +366,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
             webLink: buildAnnotationWebUrl({ bookHash, noteId: note.id, cfi: note.cfi }),
             appLink: buildAnnotationAppUrl({ bookHash, noteId: note.id, cfi: note.cfi }),
             text: note.text || '',
+            drawing: (note.type === 'ink' && inkPreviewDataUrl(note)) || '',
             context: contexts?.[note.id] ?? '',
             note: note.note || '',
             style: note.style,
@@ -369,8 +414,10 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
         lines.push('');
       }
 
-      lines.push(`## ${_('Highlights & Annotations')}`);
-      lines.push('');
+      if (sortedGroups.length > 0) {
+        lines.push(`## ${_('Highlights & Annotations')}`);
+        lines.push('');
+      }
 
       for (const group of sortedGroups) {
         // Add chapter title
@@ -383,6 +430,12 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
           // Add quote
           if (exportConfig.includeQuotes && note.text) {
             lines.push(formatBlockQuote(note.text));
+          }
+
+          const drawing = note.type === 'ink' && inkPreviewDataUrl(note);
+          if (drawing) {
+            lines.push('');
+            lines.push(`![${_('Drawing')}](${drawing})`);
           }
 
           // Add context
@@ -431,6 +484,12 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
         }
       }
 
+      if (exportConfig.includeNotebook && hasNotebook) {
+        lines.push(`## ${_('Notebook')}`);
+        lines.push('');
+        lines.push(demoteHeadings(notebook));
+      }
+
       output = lines.join('\n');
     }
 
@@ -452,6 +511,8 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
     progress,
     location,
     coverImageUrl,
+    notebook,
+    hasNotebook,
     contexts,
     _,
   ]);
@@ -667,6 +728,19 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
                 />
                 <span className='text-sm'>{_('Note Date')}</span>
               </label>
+
+              {hasNotebook && (
+                <label className='flex cursor-pointer items-center gap-2'>
+                  <input
+                    type='checkbox'
+                    checked={exportConfig.includeNotebook}
+                    onChange={() => handleToggle('includeNotebook')}
+                    className='checkbox checkbox-sm'
+                    disabled={exportConfig.useCustomTemplate}
+                  />
+                  <span className='text-sm'>{_('Notebook')}</span>
+                </label>
+              )}
             </div>
 
             <div className='flex items-center justify-between gap-3'>
@@ -852,6 +926,10 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
                             {_('Public cover image URL (empty if unavailable)')}
                           </li>
                           <li>
+                            <code className='bg-base-300 rounded-sm px-1'>notebook</code> -{' '}
+                            {_('Notebook page, in Markdown')}
+                          </li>
+                          <li>
                             <code className='bg-base-300 rounded-sm px-1'>chapters</code> -{' '}
                             {_('Array of chapters')}
                           </li>
@@ -866,6 +944,10 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
                           <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.text</code> -{' '}
                             {_('Highlighted text')}
+                          </li>
+                          <li className='ms-8'>
+                            <code className='bg-base-300 rounded-sm px-1'>annotation.drawing</code>{' '}
+                            - {_('Drawing as an image URL (empty if none)')}
                           </li>
                           <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.context</code>{' '}
@@ -1062,7 +1144,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
               <button
                 onClick={(e) => handleExport(e, isMacOS)}
                 className='btn btn-ghost btn-sm eink-bordered'
-                disabled={filteredNotesCount === 0 || isLoadingContext}
+                disabled={isEmpty || isLoadingContext}
               >
                 {isMacOS ? _('Share') : _('Export')}
               </button>
@@ -1070,7 +1152,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
             <button
               onClick={(e) => handleExport(e, !isMacOS)}
               className='btn btn-contrast btn-sm'
-              disabled={filteredNotesCount === 0 || isLoadingContext}
+              disabled={isEmpty || isLoadingContext}
             >
               {isMacOS ? _('Save') : isAndroid ? _('Share') : _('Export')}
             </button>

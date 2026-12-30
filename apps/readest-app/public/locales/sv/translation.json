@@ -3449,5 +3449,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} ersätts med ett ID som är detsamma så länge du översätter en bok",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} ersätts med den valda röstens ID",
   "Sign-in cancelled": "Inloggning avbruten",
-  "Similar words": "Liknande ord"
+  "Similar words": "Liknande ord",
+  "Notebook page, in Markdown": "Anteckningsbokens sida, i Markdown",
+  "Drawing as an image URL (empty if none)": "Teckning som bild-URL (tom om ingen finns)"
 }
