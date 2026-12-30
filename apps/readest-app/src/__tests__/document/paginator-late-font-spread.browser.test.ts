@@ -69,7 +69,11 @@ const open = async (dir: string, at: number, before?: Promise<void>) => {
 };
 
 const docs = () => paginator.getContents().map(({ doc }) => doc);
-const firstIsIn = () => vi.waitFor(() => expect(docs()).toHaveLength(2), { timeout: 5000 });
+// Its frame is blank at first, and a font asked for there never comes
+const firstIsIn = () =>
+  vi.waitFor(() => expect(docs().filter((doc) => doc.querySelector('p'))).toHaveLength(2), {
+    timeout: 5000,
+  });
 
 /** As the reader does it: a stylesheet put into each section once that is laid out. */
 const fontComesIn = async () => {
