@@ -1,5 +1,7 @@
 import { describe, test, expect, afterEach } from 'vitest';
-import { extendSelectionFromContents } from '@/utils/sel';
+import { FoliateView } from '@/types/view';
+import { handleA11yNavigation } from '@/utils/a11y';
+import { applyVimMotion, extendSelectionFromContents } from '@/utils/sel';
 
 // Standard desktop selection shortcuts (#4728). The parent (where focus sits
 // after a selection) extends the iframe selection via this helper. Selection.modify()
@@ -140,5 +142,57 @@ describe('extendSelectionFromContents (#4728)', () => {
 
     expect(handled).toBe(true);
     expect(sel.toString()).toContain('section');
+  });
+});
+
+// Emptied, the selection was gone for the next key, which turned the page instead.
+describe('a step that would empty the selection', () => {
+  const press = (doc: Document, key: string, ctrlKey = false) => {
+    const handled = extendSelectionFromContents([{ doc }], { key, shiftKey: true, ctrlKey }, true);
+    return handled && doc.getSelection()!.toString();
+  };
+
+  test('goes on past where the selection began, and back again', () => {
+    const { doc, win } = renderSection('<p>Hello world from Readest</p>');
+    selectRange(win, doc.querySelector('p')!.firstChild!, 6, 9); // "wor"
+
+    const left = Array.from({ length: 5 }, () => press(doc, 'ArrowLeft'));
+    expect(left).toEqual(['wo', 'w', ' ', 'o ', 'lo ']);
+    const right = Array.from({ length: 4 }, () => press(doc, 'ArrowRight'));
+    expect(right).toEqual(['o ', ' ', 'w', 'wo']);
+  });
+
+  test('goes on to the word before when stepping by word', () => {
+    const { doc, win } = renderSection('<p>Hello world from Readest</p>');
+    selectRange(win, doc.querySelector('p')!.firstChild!, 6, 11); // "world"
+
+    expect(press(doc, 'ArrowLeft', true)).toBe('Hello ');
+  });
+
+  test('goes on to the right in right-to-left text', () => {
+    const { doc, win } = renderSection('<p dir="rtl">שלום עולם</p>');
+    selectRange(win, doc.querySelector('p')!.firstChild!, 5, 7);
+
+    const right = Array.from({ length: 3 }, () => press(doc, 'ArrowRight'));
+    expect(right).toEqual(['ע', ' ', 'ם ']);
+  });
+
+  test('keeps the keys from turning the page at the start of a chapter', () => {
+    const { doc, win } = renderSection('<p>Hello world</p>');
+    handleA11yNavigation({} as FoliateView, doc);
+    selectRange(win, doc.querySelector('p')!.firstChild!, 0, 1); // "H"
+
+    const left = Array.from({ length: 3 }, () => press(doc, 'ArrowLeft'));
+    expect(left).not.toContain(false);
+    press(doc, 'ArrowRight');
+    expect(press(doc, 'ArrowRight')).toMatch(/^He?$/);
+  });
+
+  test('goes on past where the selection began with a vim motion', () => {
+    const { doc, win } = renderSection('<p>Hello world from Readest</p>');
+    const sel = selectRange(win, doc.querySelector('p')!.firstChild!, 6, 8); // "wo"
+
+    const steps = Array.from({ length: 3 }, () => applyVimMotion(sel, 'h') && sel.toString());
+    expect(steps).toEqual(['w', ' ', 'o ']);
   });
 });

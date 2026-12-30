@@ -520,6 +520,13 @@ export const getKeyboardSelectionAdjustment = (ev: KeyModifiers): SelectionAdjus
   return { direction, granularity };
 };
 
+// Step the moving end of a selection. A step that would empty it goes on past the
+// anchor: the next key would find no selection, and turn the page.
+const stepSelection = (sel: Selection, direction: string, granularity: string) => {
+  sel.modify('extend', direction, granularity);
+  if (sel.isCollapsed) sel.modify('extend', direction, granularity);
+};
+
 // Locate the active (non-collapsed) selection across the rendered section
 // documents (foliate's `renderer.getContents()`) and, in `extend` mode, grow or
 // shrink it per the keyboard adjustment (#4728). Returns whether a selection was
@@ -536,7 +543,7 @@ export const extendSelectionFromContents = (
   for (const { doc } of contents) {
     const sel = doc.defaultView?.getSelection();
     if (sel && !sel.isCollapsed) {
-      if (extend) sel.modify('extend', adjustment.direction, adjustment.granularity);
+      if (extend) stepSelection(sel, adjustment.direction, adjustment.granularity);
       return true;
     }
   }
@@ -608,7 +615,7 @@ export const applyVimMotion = (sel: Selection, key: string): boolean => {
   } else {
     const motion = VIM_MOTIONS[key];
     if (!motion) return false;
-    sel.modify('extend', motion[0], motion[1]);
+    stepSelection(sel, motion[0], motion[1]);
   }
   return true;
 };
