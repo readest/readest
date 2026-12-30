@@ -79,11 +79,12 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
   const name = query.trim();
   const search = name.toLowerCase();
   const found = visibleTags.filter((tag) => tag.toLowerCase().includes(search));
-  const startsWithSearch = (tag: string) => tag.toLowerCase().startsWith(search);
-  const matches = [
-    ...found.filter(startsWithSearch),
-    ...found.filter((tag) => !startsWithSearch(tag)),
-  ];
+  const rank = (tag: string) => {
+    const at = tag.toLowerCase().indexOf(search);
+    if (at === 0) return tag.length === name.length ? 0 : 1;
+    return 2;
+  };
+  const matches = found.sort((a, b) => rank(a) - rank(b));
 
   const handleToggleTag = (tag: string) => {
     setStates((prev) => ({ ...prev, [tag]: stateOf(tag) === 'all' ? 'none' : 'all' }));
@@ -109,7 +110,9 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
   };
 
   const handleSearchKey = (e: React.KeyboardEvent) => {
-    if (e.nativeEvent.isComposing || e.keyCode === 229) e.stopPropagation();
+    // Held down, the Enter that picked a tag would go on to confirm.
+    const isHeldEnter = e.key === 'Enter' && e.repeat;
+    if (e.nativeEvent.isComposing || e.keyCode === 229 || isHeldEnter) e.stopPropagation();
     // With nothing typed, Enter confirms and Escape cancels as anywhere here.
     else if (name && (e.key === 'Enter' || e.key === 'Escape')) {
       e.preventDefault();
@@ -182,12 +185,9 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
         />
 
         {/* Tags list */}
-        {visibleTags.length === 0 && !name && (
-          <p className='text-neutral-content mt-4 text-center text-sm'>{_('No tags yet')}</p>
-        )}
         <div
           ref={listRef}
-          className='tags-list mbs-2 min-h-11 overflow-y-auto overscroll-contain empty:hidden'
+          className='tags-list mbs-2 min-h-11 overflow-y-auto overscroll-contain'
           style={{ flexBasis: name ? listHeight : undefined }}
         >
           {name ? (
@@ -205,6 +205,8 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
                 </li>
               )}
             </ul>
+          ) : visibleTags.length === 0 ? (
+            <p className='text-neutral-content py-3 text-center text-sm'>{_('No tags yet')}</p>
           ) : (
             [
               { title: _('Current Tags'), tags: currentTags },

@@ -94,6 +94,8 @@ it.each(['Enter', 'Escape'])('keeps %s in a search inside the dialog', (key) => 
   const tag = screen.queryByLabelText('Favorites');
   if (key === 'Enter') expect(tag?.getAttribute('aria-checked')).toBe('true');
   else expect(tag).toBeNull();
+  // Held down, Enter doesn't go on to confirm.
+  fireEvent.keyDown(input, { key: 'Enter', repeat: true });
   expect(close).not.toHaveBeenCalled();
   // With nothing typed, the key is the dialog's again.
   fireEvent.keyDown(input, { key });
@@ -108,8 +110,8 @@ it('shows long tag names in full', () => {
   expect(text.getBoundingClientRect().height).toBeGreaterThan(30);
 });
 
-it('stays in place while a search shortens the list', () => {
-  renderTags(alice.annotations.flatMap(({ text }) => text.split(/\s+/)).slice(0, 12));
+it.each([12, 0])('stays in place while a search shortens a list of %i', (count) => {
+  renderTags(alice.annotations.flatMap(({ text }) => text.split(/\s+/)).slice(0, count));
   const input = screen.getByPlaceholderText('Search or create a tag');
   const place = () => {
     const { top, bottom } = input.closest('.modal-box')!.getBoundingClientRect();

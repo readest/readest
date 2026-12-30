@@ -174,6 +174,18 @@ describe('TaggingModal', () => {
     expect(sections()[0]).toEqual(['Recent', 'Classic']);
   });
 
+  it('takes the tag typed in full before a longer one picked earlier', () => {
+    books.push(book('d', ['Classic Horror']));
+    renderModal(['c']);
+    type('classic h');
+    press('Enter');
+    type('classic');
+    expect(listed()).toEqual(['Classic', 'Classic Horror']);
+    press('Enter');
+    expect(tag('Classic').getAttribute('aria-checked')).toBe('true');
+    expect(tag('Classic Horror').getAttribute('aria-checked')).toBe('true');
+  });
+
   it('keeps five recent tags', () => {
     const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
     books = [book('a', names), book('b')];
