@@ -339,6 +339,26 @@ describe('ExportMarkdownDialog Notebook page', () => {
     );
   });
 
+  // A book whose only note is its Notebook page opens the dialog too.
+  it('exports a book with no annotations once its Notebook page goes in', () => {
+    const onExport = renderDialog({ booknoteGroups: {}, notebook });
+    const exportButton = screen.getByRole('button', { name: 'Export' });
+    expect(exportButton).toHaveProperty('disabled', true);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Notebook' }));
+    expect(exportButton).toHaveProperty('disabled', false);
+    const markdown = exported(onExport);
+    expect(markdown).toContain('## Notebook');
+    expect(markdown).not.toContain('Highlights & Annotations');
+  });
+
+  it('exports a book with no annotations when a custom template uses the page', () => {
+    const onExport = renderDialog({ booknoteGroups: {}, notebook });
+    useTemplate('[{{ notebook }}]');
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', false);
+    expect(exported(onExport)).toBe(`[${notebook}]`);
+  });
+
   it('offers no Notebook option when the page is empty', () => {
     renderDialog({ notebook: '  \n' });
     expect(screen.queryByRole('checkbox', { name: 'Notebook' })).toBeNull();

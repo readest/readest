@@ -283,6 +283,15 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
     () => filteredGroups.reduce((count, group) => count + group.booknotes.length, 0),
     [filteredGroups],
   );
+  // The Notebook page is something to export once it goes in, so a book whose
+  // only note is that page can be exported.
+  const exportsNotebook =
+    hasNotebook &&
+    !isJson &&
+    (exportConfig.useCustomTemplate
+      ? exportConfig.customTemplate.includes('notebook')
+      : exportConfig.includeNotebook);
+  const isEmpty = filteredNotesCount === 0 && !exportsNotebook;
 
   const toggleExcludedColor = (color: HighlightColor) => {
     setExportConfig((prev) => ({
@@ -404,8 +413,10 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
         lines.push('');
       }
 
-      lines.push(`## ${_('Highlights & Annotations')}`);
-      lines.push('');
+      if (sortedGroups.length > 0) {
+        lines.push(`## ${_('Highlights & Annotations')}`);
+        lines.push('');
+      }
 
       for (const group of sortedGroups) {
         // Add chapter title
@@ -1132,7 +1143,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
               <button
                 onClick={(e) => handleExport(e, isMacOS)}
                 className='btn btn-ghost btn-sm eink-bordered'
-                disabled={filteredNotesCount === 0 || isLoadingContext}
+                disabled={isEmpty || isLoadingContext}
               >
                 {isMacOS ? _('Share') : _('Export')}
               </button>
@@ -1140,7 +1151,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
             <button
               onClick={(e) => handleExport(e, !isMacOS)}
               className='btn btn-contrast btn-sm'
-              disabled={filteredNotesCount === 0 || isLoadingContext}
+              disabled={isEmpty || isLoadingContext}
             >
               {isMacOS ? _('Save') : isAndroid ? _('Share') : _('Export')}
             </button>
