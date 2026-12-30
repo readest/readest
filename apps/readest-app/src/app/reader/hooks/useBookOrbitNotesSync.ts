@@ -232,6 +232,7 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
           store,
           book: {
             hash: book.hash,
+            replacedHashes: config.replacedHashes,
             title: book.title,
             author: book.author,
             readingStatus: status.readingStatus,

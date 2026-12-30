@@ -15,7 +15,7 @@ const POS = '/body/DocFragment[7]/body/p[1]/text().0';
 const POS_END = '/body/DocFragment[7]/body/p[1]/text().9';
 
 const h = vi.hoisted(() => ({
-  config: null as { location: string; booknotes: BookNote[] } | null,
+  config: null as { location: string; booknotes: BookNote[]; replacedHashes?: string[] } | null,
   libraryStatus: undefined as
     | (Pick<Book, 'readingStatus' | 'readingStatusUpdatedAt'> & {
         metadata?: Partial<BookMetadata>;
@@ -288,6 +288,13 @@ describe('useBookOrbitNotesSync mergeNotes', () => {
     await deps.mergeNotes(plan.upserts, plan.deleteNoteIds);
 
     expect(live(id)?.text).toBe('made again elsewhere');
+  });
+});
+
+describe('useBookOrbitNotesSync replaced book', () => {
+  test('tells the pass which versions this one replaced', async () => {
+    h.config!.replacedHashes = ['c'.repeat(32)];
+    expect((await passDeps()).book.replacedHashes).toEqual(['c'.repeat(32)]);
   });
 });
 
