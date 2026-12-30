@@ -950,14 +950,16 @@ export class NotionClient {
     bookHash: string,
     state: NoteState,
     groups: RemoteNoteGroup[],
+    replaced: string[] = [],
   ): Promise<NotionNoteMapping | null> {
     const complete = groups.filter((group) => group.complete);
     const matching = complete.filter((group) => group.payloadHash === state.payloadHash);
     if (matching.length > 0) {
       const chosen = matching.at(-1)!;
-      const staleBlockIds = groups
-        .filter((group) => group !== chosen)
-        .flatMap((group) => group.blockIds);
+      const staleBlockIds = [
+        ...groups.filter((group) => group !== chosen).flatMap((group) => group.blockIds),
+        ...replaced,
+      ];
       const recovered = this.mapping(
         targetId,
         bookHash,
@@ -992,13 +994,16 @@ export class NotionClient {
         state.note.id,
         chosen.payloadHash,
         chosen.blockIds,
-        groups.filter((group) => group !== chosen).flatMap((group) => group.blockIds),
+        [
+          ...groups.filter((group) => group !== chosen).flatMap((group) => group.blockIds),
+          ...replaced,
+        ],
       );
       await this.syncStore!.setNoteMapping(recovered);
       return recovered;
     }
 
-    const staleBlockIds = groups.flatMap((group) => group.blockIds);
+    const staleBlockIds = [...groups.flatMap((group) => group.blockIds), ...replaced];
     if (staleBlockIds.length === 0 && !state.existing) return null;
     const missing = this.mapping(
       targetId,
@@ -1140,9 +1145,28 @@ export class NotionClient {
       if (shouldScanRemote) {
         const children = bookPage.children ?? (await this.listBlockChildren(bookPage.pageId));
         const remoteGroups = this.remoteNoteGroups(children);
+        const onPage = new Set(children.map((block) => block.id));
         for (const state of states) {
-          if (
-            (hasChanged(state) && remoteGroups.has(state.note.id)) ||
+          // A group is told by its place on the page, which text typed there shifts: only what
+          // another device wrote is taken from it. The blocks written here are known by their ids.
+          const known = [
+            ...(state.existing?.blockIds ?? []),
+            ...(state.existing?.staleBlockIds ?? []),
+          ];
+          const fromOthers = hasChanged(state)
+            ? (remoteGroups.get(state.note.id) ?? []).filter(
+                (group) => !group.blockIds.some((id) => known.includes(id)),
+              )
+            : [];
+          if (fromOthers.length > 0) {
+            state.existing = await this.reconcileRemoteState(
+              targetId,
+              bookHash,
+              state,
+              fromOthers,
+              known.filter((id) => onPage.has(id)),
+            );
+          } else if (
             !pageMapping ||
             bookPage.resetMappings ||
             !state.existing ||

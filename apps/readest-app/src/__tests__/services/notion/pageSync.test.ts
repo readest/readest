@@ -261,6 +261,45 @@ describe('a note that two devices have', () => {
     expect(quotes(notion.pages[0]!)).toEqual(['text of b']);
   });
 
+  // The page doesn't say which blocks are a note's: a paragraph typed in one shifts the rest.
+  test('leaves a paragraph typed in it when it is edited', async () => {
+    const page = notion.pages[0]!;
+    const quote = page.blocks.findIndex((block) => JSON.stringify(block).includes('text of a'));
+    const content = 'typed by hand';
+    const typed = {
+      id: 'typed',
+      type: 'paragraph',
+      paragraph: { rich_text: [{ text: { content } }] },
+    };
+    page.blocks.splice(quote, 0, typed);
+
+    await syncA(edited, makeNote('b'));
+    expect(quotes(page)).toEqual(['text of b', 'text of a']);
+    expect(count('typed by hand')).toBe(1);
+
+    await syncB(edited, makeNote('b'));
+    expect(quotes(page)).toEqual(['text of b', 'text of a']);
+    expect(count('typed by hand')).toBe(1);
+  });
+
+  test.each([
+    ['here', () => syncA(makeNote('a', { note: 'again' }), makeNote('b'))],
+    ['on the other device', () => syncB(makeNote('a', { note: 'again' }), makeNote('b'))],
+  ])('leaves nothing behind when clean-up stopped before an edit %s', async (_name, editAgain) => {
+    let deleted = 0;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'DELETE' && ++deleted > 1) throw new TypeError('Failed to fetch');
+      return notion.fetch(url, init);
+    });
+    expect((await syncA(edited, makeNote('b'))).success).toBe(false);
+    vi.stubGlobal('fetch', notion.fetch);
+    expect(quotes(notion.pages[0]!)).toHaveLength(3);
+
+    await editAgain();
+    expect(quotes(notion.pages[0]!)).toEqual(['text of b', 'text of a']);
+    expect([count('edited'), count('again')]).toEqual([0, 1]);
+  });
+
   test('is replaced when its link was taken off the page', async () => {
     for (const block of notion.pages[0]!.blocks as Record<string, unknown>[]) {
       const value = block[block['type'] as string] as { rich_text?: { text: object }[] };
