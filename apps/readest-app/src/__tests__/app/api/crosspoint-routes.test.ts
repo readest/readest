@@ -1606,6 +1606,7 @@ describe('vocabulary', () => {
       word,
       state: 'none',
       hint: null,
+      word_group: null,
       // The reader saves no sentence, so the looked-up text stands in for
       // it, as it does in Readest when no sentence is found.
       occurrences: [{ sentence: word, ...book, at }],
@@ -1645,6 +1646,7 @@ describe('vocabulary', () => {
   it('keeps the mark, hint and sentences of a word already in the Vocabulary', async () => {
     results['books.select'] = { data: [libraryBook], error: null };
     const earlier = { sentence: 'Curiouser and curiouser!', bookHash: BOOK, at: 1780000000000 };
+    const group = { parent: 'en:curious', at: 1 };
     results['vocabulary.select'] = {
       data: [
         {
@@ -1654,6 +1656,7 @@ describe('vocabulary', () => {
           word: 'curiouser',
           state: 'learning',
           hint: 'more curious',
+          word_group: group,
           occurrences: [earlier],
           created_at: 1780000000000,
           modified_at: 1785000000000,
@@ -1669,6 +1672,7 @@ describe('vocabulary', () => {
         word: 'curiouser',
         state: 'learning',
         hint: 'more curious',
+        word_group: group,
         created_at: 1780000000000,
         modified_at: 1785000000000,
         occurrences: [

@@ -132,6 +132,26 @@ describe('GET /api/sync/vocabulary', () => {
 });
 
 describe('POST /api/sync/vocabulary', () => {
+  it('keeps the group of a word an older app pushes, and takes its hint', async () => {
+    const group = { parent: 'en:run', at: 5 };
+    const { word_group: _none, ...older } = row({ hint: 'new', modified_at: 9 });
+    responses.push(
+      { data: [row({ hint: 'old', modified_at: 1, word_group: group })], error: null },
+      { data: [], error: null },
+    );
+    expect((await post({ rows: [older] })).status).toBe(200);
+    const saved = queries[1]!.find((c) => c.method === 'upsert')!;
+    expect(saved.args[0]).toMatchObject([{ hint: 'new', word_group: group }]);
+  });
+
+  it('skips a row whose group is malformed', async () => {
+    const bad = [{ parent: 'en:run' }, { at: 1 }, 'en:run'].map((g) =>
+      row({ word_group: g as unknown as VocabularyRow['word_group'] }),
+    );
+    const res = await post({ rows: bad });
+    expect(((await res.json()) as { rejected: string[] }).rejected).toHaveLength(3);
+  });
+
   it('merges sentences with the stored row and stamps updated_at', async () => {
     const stored = row({ occurrences: [{ sentence: 'Old.', at: 5 }], modified_at: 1 });
     const incoming = row({

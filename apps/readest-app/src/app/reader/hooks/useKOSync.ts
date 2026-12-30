@@ -582,6 +582,9 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       }
 
       setSyncState('checking');
+      // The server may have a newer position than the page a waiting upload would
+      // send. The auto-push effect sends that page once the answer is settled.
+      pushProgress.cancel();
       const pull = ++pullSeq.current;
       if (noLocalProgressRef.current)
         locationAtFirstPull.current ??= getProgress(bookKey)?.location;

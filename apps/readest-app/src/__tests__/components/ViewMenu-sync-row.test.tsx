@@ -162,6 +162,8 @@ describe('ViewMenu sync row (issue #5910)', () => {
 
     const events = mockDispatch.mock.calls.map((call) => call[0]);
     expect(events).toContain('sync-book-progress');
+    // Readest Cloud's highlights, which the event above doesn't fetch (#10084).
+    expect(mockDispatch).toHaveBeenCalledWith('sync-book-notes', { bookKey: 'book-1' });
     expect(events).toContain('push-file-sync');
     expect(events).toContain('pull-file-sync');
     expect(events).toContain('flush-kosync');

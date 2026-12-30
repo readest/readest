@@ -93,7 +93,11 @@ const setup = (version = '1.2.3') => {
   };
 };
 
-describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', () => {
+// Each test starts dozens of programs, some written just before, which macOS
+// checks first. That takes a second, and over ten on a busy machine.
+const options = { timeout: 60_000 };
+
+describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', options, () => {
   it('builds main under a later version, with a build number below the real release', () => {
     const { run, releases, repo } = setup();
     const result = run();

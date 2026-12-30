@@ -2152,6 +2152,59 @@ describe('useKOSync — an older position never goes out first (#9374)', () => {
     }
   });
 
+  describe('a page turned just before a pull', () => {
+    const NEXT = 'epubcfi(/6/4!/4/2/8)';
+
+    /** Turns a page, and pulls while its upload is still waiting. */
+    const pullAfterTurning = async (pull: () => void) => {
+      h.getProgressMock.mockResolvedValueOnce(null);
+      const { result, rerender } = renderHook(() => useKOSync('h1-view1'));
+      await settle();
+      await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+      h.updateProgressMock.mockClear();
+
+      moveTo(NEXT, rerender);
+      await advance(1000);
+      const answer = holdPull();
+      await act(async () => {
+        pull();
+        await flushMicrotasks();
+      });
+      expect(result.current.syncState).toBe('checking');
+      await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+      return { result, answer };
+    };
+    const menuPull = () => {
+      for (const listener of h.eventListeners.get('pull-kosync') ?? []) {
+        listener({ detail: { bookKey: 'h1-view1' } } as CustomEvent);
+      }
+    };
+    const comeBack = () => h.activeCallback?.(true);
+
+    test.each([
+      ['Pull Progress', menuPull],
+      ['coming back to the window', comeBack],
+    ])('is not sent while the answer to %s is on its way', async (_name, pull) => {
+      h.settings.kosync.strategy = 'silent';
+      const { result, answer } = await pullAfterTurning(pull);
+      expect(h.updateProgressMock).not.toHaveBeenCalled();
+
+      await answer(h.remote);
+      expect(h.goTo).toHaveBeenCalledWith(THERE);
+      expect(result.current.syncState).toBe('synced');
+      await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+      expect(h.updateProgressMock).not.toHaveBeenCalled();
+    });
+
+    test('goes out once the server turns out to have nothing newer', async () => {
+      h.settings.kosync.strategy = 'silent';
+      const { answer } = await pullAfterTurning(menuPull);
+      await answer(null);
+      await advance(KOSYNC_PUSH_DEBOUNCE_MS + 500);
+      expect(h.updateProgressMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   test('after a failed pull it asks the server again first', async () => {
     h.getProgressMock.mockImplementation(async () => {
       h.clientError = 'Connection error.';

@@ -20,6 +20,7 @@ import type { GrimmorySettings } from '@/types/settings';
 import { getIndexFromCfi } from '@/utils/cfi';
 import { eventDispatcher } from '@/utils/event';
 import { throttle } from '@/utils/throttle';
+import { isSectionLoaded } from '../utils/annotatorUtil';
 import { useWindowActiveChanged } from './useWindowActiveChanged';
 
 /**
@@ -91,7 +92,7 @@ export const useGrimmoryNotesSync = (bookKey: string) => {
       setConfig(bookKey, { booknotes: Array.from(byId.values()) });
       for (const note of applied) {
         if (note.type !== 'annotation' || note.deletedAt || !note.cfi) continue;
-        if (getIndexFromCfi(note.cfi) !== view?.renderer.primaryIndex) continue;
+        if (!isSectionLoaded(view, getIndexFromCfi(note.cfi))) continue;
         // Redraw it, so an edited color or style shows.
         view.addAnnotation(note, true);
         view.addAnnotation(note);

@@ -17,6 +17,8 @@ import {
   readVocabularyFile,
   writeVocabularyFile,
 } from '@/services/vocabulary/persistence';
+import { groupMembers, groupParent } from '@/services/vocabulary/groups';
+import type { VocabularyMarks } from '@/services/wordlens/types';
 
 const PERSIST_DELAY_MS = 500;
 
@@ -39,19 +41,27 @@ interface VocabularyStore {
   ensureEntry(word: string, lang: string): string;
   setState(id: string, state: VocabularyState): void;
   setHint(id: string, hint: string): void;
-  remove(id: string): void;
+  /** Put a word in another word's group, sharing that group's hint. */
+  groupWith(id: string, parentId: string): void;
+  /** Make a word its group's parent. */
+  promote(id: string): void;
+  /** Take a word out of its group with a copy of the hint; `successor` replaces a parent. */
+  ungroup(id: string, successor?: string): void;
+  remove(id: string, successor?: string): void;
   /** Create or update many words in one change, as edits (they sync). */
   importWords(items: VocabularyImport[]): void;
   /** Merge entries pulled from the server; the result isn't pushed back. */
   applyRemote(entries: VocabularyEntry[]): void;
+  /**
+   * An older app deletes a parent without moving its words. End their link, or
+   * looking the parent up again would bring it back with an empty hint.
+   */
+  leaveDeletedParents(): void;
   /** Write the list to the data file now instead of after the save delay. */
   flush(): Promise<void>;
   /** Clear `dirty` on entries unchanged since this snapshot was pushed. */
   markPushed(pushed: VocabularyEntry[]): void;
-  getLearningAndMastered(lang: string): {
-    learning: Map<string, string | undefined>;
-    mastered: Set<string>;
-  };
+  getLearningAndMastered(lang: string): VocabularyMarks;
 }
 
 const STATE_RANK: Record<VocabularyState, number> = { none: 0, learning: 1, mastered: 2 };
@@ -106,7 +116,31 @@ const freshEntry = (word: string, lang: string, key: string, now: number): Vocab
   deletedAt: null,
 });
 
+// modifiedAt moves only with the hint: a mark made on another device in the
+// meantime still wins over a word that only changed its group.
+const regroup = (
+  e: VocabularyEntry,
+  parent: string,
+  now: number,
+  hint: string | undefined,
+): VocabularyEntry => ({
+  ...e,
+  ...(hint === e.hint ? {} : { hint, modifiedAt: now }),
+  // Past the last change too, which a device with a faster clock may have made.
+  group: { parent, at: Math.max(now, (e.group?.at ?? 0) + 1) },
+  dirty: true,
+});
+
+/** The words that change when `parentId` leads the group and takes its hint. */
+const relink = (members: VocabularyEntry[], parentId: string, hint: string | undefined) =>
+  members.flatMap((e) => {
+    const [parent, own] = e.id === parentId ? ['', hint] : [parentId, e.hint];
+    const same = (e.group?.parent ?? '') === parent && e.hint === own;
+    return same ? [] : [regroup(e, parent, Date.now(), own)];
+  });
+
 export const useVocabularyStore = create<VocabularyStore>((set, get) => {
+  const marks = new WeakMap<VocabularyStore['entries'], { lang: string; value: VocabularyMarks }>();
   const put = (next: VocabularyEntry[]) => {
     set((s) => {
       const entries = { ...s.entries };
@@ -187,11 +221,39 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
         return trimmed ? { ...rest, hint: trimmed } : rest;
       }),
 
-    remove: (id) =>
+    groupWith: (id, parentId) => {
+      const { entries } = get();
+      const word = entries[id]!;
+      const parent = groupParent(entries, entries[parentId]!);
+      const now = Date.now();
+      const hint = parent.hint ?? word.hint;
+      if (hint !== parent.hint) update(parent.id, (e) => ({ ...e, hint }));
+      put([regroup(word, parent.id, now, hint)]);
+    },
+
+    promote: (id) => {
+      const { entries } = get();
+      const word = entries[id]!;
+      put(relink(groupMembers(entries, word), id, groupParent(entries, word).hint));
+    },
+
+    ungroup: (id, successor) => {
+      const { entries } = get();
+      const word = entries[id]!;
+      const parent = groupParent(entries, word);
+      const others = groupMembers(entries, word).filter((e) => e.id !== id);
+      if (!others.length) return;
+      const next = parent.id === id ? (successor ?? others[0]!.id) : parent.id;
+      put([regroup(word, '', Date.now(), parent.hint), ...relink(others, next, parent.hint)]);
+    },
+
+    remove: (id, successor) => {
+      if (get().entries[id]) get().ungroup(id, successor);
       update(id, (e) => {
         const { hint: _hint, ...rest } = e;
         return { ...rest, state: 'none', occurrences: [], deletedAt: Date.now() };
-      }),
+      });
+    },
 
     importWords: (items) => {
       const now = Date.now();
@@ -228,6 +290,15 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
       );
     },
 
+    leaveDeletedParents: () => {
+      const { entries } = get();
+      const left = Object.values(entries).filter(
+        (e) => !e.deletedAt && entries[e.group?.parent ?? '']?.deletedAt,
+      );
+      // Just past the old link, so a group chosen since on another device wins.
+      if (left.length) put(left.map((e) => regroup(e, '', 0, e.hint)));
+    },
+
     flush: () => {
       if (persistTimer) clearTimeout(persistTimer);
       persistTimer = null;
@@ -243,14 +314,23 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
     },
 
     getLearningAndMastered: (lang) => {
+      const { entries } = get();
+      const cached = marks.get(entries);
+      if (cached?.lang === lang) return cached.value;
       const learning = new Map<string, string | undefined>();
       const mastered = new Set<string>();
-      for (const e of Object.values(get().entries)) {
+      const grouped = new Set<string>();
+      for (const e of Object.values(entries)) {
         if (e.lang !== lang || e.deletedAt) continue;
-        if (e.state === 'learning') learning.set(e.key, e.hint);
+        const parent = groupParent(entries, e);
+        if (e.state === 'learning') learning.set(e.key, parent.hint);
         else if (e.state === 'mastered') mastered.add(e.key);
+        if (parent.id === e.id) continue;
+        for (const w of [e, parent]) if (w.state === 'learning') grouped.add(w.key);
       }
-      return { learning, mastered };
+      const value = { learning, mastered, grouped };
+      marks.set(entries, { lang, value });
+      return value;
     },
   };
 });

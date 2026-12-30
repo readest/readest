@@ -17,11 +17,14 @@ import {
   caretWindowPos,
   getCaretPointFromPoint,
   getWordRangeFromPoint,
+  isBackwardSelection,
   isHyphenHandleBugProneRange,
   isPointerInsideSelection,
+  isSteppedSelection,
   Point,
   rangeFromAnchorToPoint,
   repairJumpedSelectionRange,
+  reselectRange,
   splitsChineseByCharacter,
   trimSelectionToPage,
   TextSelection,
@@ -441,6 +444,7 @@ export const useTextSelector = (
     if (!win || !sel) return;
     sanitizedGestureRef.current = true;
     const range = sel.getRangeAt(0).cloneRange();
+    const backward = isBackwardSelection(sel);
     guardProgrammaticSelection();
     sel.removeAllRanges();
     await new Promise<void>((resolve) =>
@@ -451,7 +455,7 @@ export const useTextSelector = (
       releaseProgrammaticSelection();
       return;
     }
-    sel.addRange(range);
+    reselectRange(sel, range, backward);
     releaseProgrammaticSelection();
     await makeSelection(sel, index, false, true);
   };
@@ -486,6 +490,7 @@ export const useTextSelector = (
     const sel = doc.getSelection();
     if (!win || !sel) return;
     const range = sel.getRangeAt(0).cloneRange();
+    const backward = isBackwardSelection(sel);
     guardProgrammaticSelection();
     sel.removeAllRanges();
     await new Promise<void>((resolve) =>
@@ -497,7 +502,7 @@ export const useTextSelector = (
       releaseProgrammaticSelection();
       return;
     }
-    sel.addRange(range);
+    reselectRange(sel, range, backward);
     releaseProgrammaticSelection();
     if (publishIndex !== undefined) {
       await makeSelection(sel, publishIndex, false, true);
@@ -517,13 +522,12 @@ export const useTextSelector = (
   // echo is ignored. The published TextSelection is deliberately left untouched:
   // a new object there would read as a fresh selection in the Annotator and run
   // the quick action a second time.
-  const restoreSelectionRange = (range: Range) => {
+  const restoreSelectionRange = (range: Range, backward = false) => {
     const doc = range.startContainer.ownerDocument;
     const sel = doc?.getSelection();
     if (!sel || range.collapsed) return false;
     guardProgrammaticSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
+    reselectRange(sel, range, backward);
     releaseProgrammaticSelection();
     if (sel.rangeCount === 0) return false;
     isTextSelected.current = true;
@@ -607,9 +611,10 @@ export const useTextSelector = (
     } else {
       wordGestureRef.current = null;
     }
+    const backward = isBackwardSelection(sel);
     if (rebuildRange) {
-      sel.removeAllRanges();
-      sel.addRange(liveRange);
+      reselectRange(sel, liveRange, backward);
+      liveRange = sel.getRangeAt(0);
     }
     // One page holds the live selection: drop a stale one left on another page
     // (the far part of an earlier cross-page selection, or the last vim find
@@ -650,6 +655,7 @@ export const useTextSelector = (
       range,
       index,
       handlesSuppressed: handlesSuppressed || desktopTouch,
+      ...(backward && { backward }),
       ...(navigated && { quickActionHandled: true }),
     });
   };
@@ -1618,7 +1624,10 @@ export const useTextSelector = (
       }
       return true;
     }
-    publishSelectionChange(sel, index, touchWordGesture);
+    // Android draws no handles for a selection set from script, and takes away the
+    // ones it had, so the app's take over once a key moves the selection.
+    const handlesSuppressed = osPlatform === 'android' && isSteppedSelection(sel);
+    publishSelectionChange(sel, index, touchWordGesture, handlesSuppressed);
     return false;
   };
   const handleScroll = () => {

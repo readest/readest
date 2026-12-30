@@ -330,3 +330,41 @@ describe('FeedView list view (#8127)', () => {
     ]);
   });
 });
+
+describe('Add to Bookshelf (#8688)', () => {
+  afterEach(cleanup);
+  const renderList = (feed: Partial<OPDSFeed>, onAddToBookshelf = vi.fn(async () => {})) => {
+    render(
+      <FeedView
+        feed={{ metadata: { title: 'List' }, links: [], ...feed }}
+        baseURL='https://books.example/opds'
+        resolveURL={(url) => url}
+        onNavigate={vi.fn()}
+        onPublicationSelect={vi.fn()}
+        onGenerateCachedImageUrl={async (url) => url}
+        isOPDSCatalog={() => true}
+        onAddToBookshelf={onAddToBookshelf}
+      />,
+    );
+    return screen.queryByRole('button', { name: 'Add to Bookshelf' });
+  };
+  const navigation = [{ title: 'Link', href: '/link' }];
+
+  it('is offered for a list of books, and waits until the list is added', async () => {
+    let finish = () => {};
+    const add = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const button = renderList({ publications: [pub('A')] }, add) as HTMLButtonElement;
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    await act(async () => finish());
+    expect(add).toHaveBeenCalledOnce();
+    expect(button.disabled).toBe(false);
+  });
+
+  // Project Gutenberg lists its books as links too, in pages of 25.
+  it('is offered for links in pages, not for the start page of a catalog', () => {
+    expect(renderList({ navigation, links: [{ rel: 'next', href: '/2' }] })).not.toBeNull();
+    cleanup();
+    expect(renderList({ navigation })).toBeNull();
+  });
+});

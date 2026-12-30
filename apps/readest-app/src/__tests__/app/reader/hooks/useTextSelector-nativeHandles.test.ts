@@ -1,5 +1,5 @@
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 
 // A lookup popup can never stack above the platform's selection grabbers: iOS
@@ -73,7 +73,7 @@ vi.mock('@/utils/misc', async (importActual) => {
 });
 
 import { useTextSelector } from '@/app/reader/hooks/useTextSelector';
-import type { TextSelection } from '@/utils/sel';
+import { extendSelectionFromContents, type TextSelection } from '@/utils/sel';
 
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -198,6 +198,66 @@ describe('suppressNativeSelectionHandles', () => {
   });
 });
 
+// The keyboard moves the end a drag was at. `addRange` puts it at the range's end,
+// so after a drag to the left Shift+Left shrank the selection from the right.
+describe('a selection dragged backwards', () => {
+  const mouse = { pointerType: 'mouse', button: 0, clientX: 5, clientY: 5 } as PointerEvent;
+  type Selector = ReturnType<typeof setup>['result']['current'];
+  type Page = ReturnType<typeof makeSelectedPage>;
+  type Act = (selector: Selector, page: Page, published: () => TextSelection) => Promise<unknown>;
+  const release: Act = (selector, page) => selector.handlePointerUp(page.doc, page.index, mouse);
+
+  const openLookup: Act = (selector) => selector.suppressNativeSelectionHandles();
+  const BACKWARDS = [10, 2];
+  // Shift+Left and Shift+Right each pick their own end there.
+  const AS_ADDED = [2, 10];
+
+  test.each<[string, string, number[], Act]>([
+    ['the mouse is released', 'windows', BACKWARDS, release],
+    ['the mouse is released', 'android', BACKWARDS, release],
+    ['the mouse is released', 'macos', AS_ADDED, release],
+    ['the mouse is released in Firefox', 'macos', BACKWARDS, release],
+    ['a lookup popup opens', 'android', BACKWARDS, openLookup],
+    ['a lookup popup opens', 'ios', AS_ADDED, openLookup],
+    [
+      'the instant dictionary closes',
+      'linux',
+      BACKWARDS,
+      async (selector, page, published) => {
+        await release(selector, page, published);
+        await flush();
+        page.doc.getSelection()!.removeAllRanges();
+        const { range, backward } = published();
+        selector.restoreSelectionRange(range, backward);
+      },
+    ],
+  ])('when %s on %s, its anchor and focus are %j', async (when, osPlatform, ends, act) => {
+    h.osPlatform = osPlatform;
+    if (when.includes('Firefox')) {
+      const userAgent = vi.spyOn(navigator, 'userAgent', 'get');
+      userAgent.mockReturnValue('Gecko/20100101 Firefox/146.0');
+      onTestFinished(() => userAgent.mockRestore());
+    }
+    const isAndroidApp = osPlatform === 'android';
+    h.appService = { isAndroidApp, isMobile: isAndroidApp || osPlatform === 'ios' };
+    const page = makeSelectedPage('a selected phrase');
+    page.win.Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    page.win.Range.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 100, 20);
+    h.contents = [page];
+    const sel = page.doc.getSelection()!;
+    const text = page.doc.querySelector('span')!.firstChild!;
+    sel.removeAllRanges();
+    const { result, setSelection } = setup();
+    result.current.handlePointerDown(page.doc, page.index, mouse);
+    sel.setBaseAndExtent(text, 10, text, 2);
+    result.current.handleSelectionchange(page.doc, page.index);
+
+    await act(result.current, page, () => setSelection.mock.calls.at(-1)![0]);
+    await flush();
+    expect([sel.toString(), sel.anchorOffset, sel.focusOffset]).toEqual(['selected', ...ends]);
+  });
+});
+
 describe('Android endpoint handles', () => {
   test('an older asynchronous selection cannot replace the released PDF app handles', async () => {
     h.appService = { isAndroidApp: true, isMobile: true };
@@ -262,6 +322,59 @@ describe('Android endpoint handles', () => {
       text: 'a selected phrase',
       handlesSuppressed: true,
     });
+  });
+
+  // The WebView draws no handles for a selection set from script, and takes away the
+  // ones it had: a finger could not adjust the selection after a key moved it.
+  test.each([
+    ['', {}],
+    [
+      ', also from the native ones',
+      { enableAnnotationQuickActions: true, annotationQuickAction: 'systemdictionary' },
+    ],
+  ])('puts the selection on app handles when Shift+arrows move it%s', async (_, viewSettings) => {
+    h.appService = { isAndroidApp: true, isMobile: true };
+    h.osPlatform = 'android';
+    h.viewSettings = { scrolled: false, ...viewSettings };
+    const page = makeSelectedPage('a selected phrase', 3);
+    page.win.Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    page.win.Range.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 100, 20);
+    h.contents = [page];
+    const { result, setSelection } = setup();
+    const published = () => setSelection.mock.calls.at(-1)![0];
+    const press = () => {
+      result.current.handleTouchStart();
+      result.current.handleSelectionchange(page.doc, page.index);
+      result.current.handleTouchEnd();
+    };
+    press();
+    await result.current.handlePointerUp(page.doc, page.index);
+    // Past the time the app's own writes to the selection are told apart
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const text = page.doc.querySelector('span')!.firstChild!;
+    const sel = page.doc.getSelection()!;
+    // jsdom has no Selection.modify
+    sel.modify = () => sel.setBaseAndExtent(text, 0, text, 10);
+    extendSelectionFromContents([page], { key: 'ArrowLeft', shiftKey: true }, true);
+    result.current.handleSelectionchange(page.doc, page.index);
+    await flush();
+    expect(published()).toMatchObject({ text: 'a selected', handlesSuppressed: true });
+
+    // A finger's next selection comes with the WebView's handles again.
+    sel.setBaseAndExtent(text, 0, text, 1);
+    press();
+    await flush();
+    expect(published()).toMatchObject({ text: 'a', handlesSuppressed: false });
+  });
+
+  test('tolerates a page that has no selection', () => {
+    h.appService = { isAndroidApp: true, isMobile: true };
+    h.osPlatform = 'android';
+    const page = makeSelectedPage('a selected phrase', 3);
+    vi.spyOn(page.doc, 'getSelection').mockReturnValue(null);
+    const { result } = setup();
+    expect(() => result.current.handleSelectionchange(page.doc, page.index)).not.toThrow();
   });
 
   // A spread shows two pages, and the other page can still hold an older

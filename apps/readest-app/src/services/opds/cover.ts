@@ -3,11 +3,18 @@ import type { AppService } from '@/types/system';
 import type { OPDSGenericLink } from '@/types/opds';
 import { REL } from '@/types/opds';
 import { downloadFile } from '@/libs/storage';
-import { getProxiedURL, needsProxy, probeAuth } from '@/app/opds/utils/opdsReq';
+import { getOPDSCatalogAuth, type OPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
+import {
+  getProxiedURL,
+  needsNativeImageFetch,
+  needsProxy,
+  probeAuth,
+} from '@/app/opds/utils/opdsReq';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
 import { getCoverFilename } from '@/utils/book';
 import { md5, partialMD5FromBytes } from '@/utils/md5';
 import { uniqueId } from '@/utils/misc';
+import { allowsSelfSignedCertAt, type SelfSignedCertOption } from '@/utils/tls';
 
 /**
  * Exact-match a link's rel tokens. Substring matching is wrong here:
@@ -53,6 +60,76 @@ export const getOPDSCoverHref = (publication: {
  */
 export const getOPDSImageCacheFilename = (url: string, updated?: string): string =>
   `img_${md5(updated ? `${url}\n${updated}` : url)}.png`;
+
+interface OPDSImageParams {
+  appService: AppService;
+  url: string;
+  auth?: OPDSCatalogAuth;
+  certOwner?: SelfSignedCertOption & { url?: string };
+  cacheVersion?: string;
+  /**
+   * Downloads the image also when the page could load it: to show it offline, and
+   * because some sites refuse an image that is embedded in another site's page.
+   */
+  download?: boolean;
+}
+
+/** What an <img> shows for a catalog image: its address, or the copy downloaded for it. */
+export const getOPDSImageURL = async ({
+  appService,
+  url,
+  auth,
+  certOwner = {},
+  cacheVersion,
+  download = false,
+}: OPDSImageParams): Promise<string> => {
+  const { username, password, customHeaders } = getOPDSCatalogAuth(auth, url);
+  if (
+    !download &&
+    !username &&
+    !password &&
+    Object.keys(customHeaders).length === 0 &&
+    !needsNativeImageFetch(url)
+  ) {
+    return needsProxy(url) ? getProxiedURL(url, true) : url;
+  }
+
+  const cachedKey = getOPDSImageCacheFilename(url, cacheVersion);
+  const cachePrefix = await appService.resolveFilePath('', 'Cache');
+  const cachedPath = `${cachePrefix}/${cachedKey}`;
+  if (await appService.exists(cachedPath, 'None')) {
+    return await appService.getImageURL(cachedPath);
+  }
+  const useProxy = needsProxy(url);
+  const downloadUrl = useProxy ? getProxiedURL(url, true, customHeaders) : url;
+  const headers: Record<string, string> = {
+    ...(!useProxy ? customHeaders : {}),
+  };
+  const skipSslVerification = allowsSelfSignedCertAt(certOwner, url);
+  if (username || password) {
+    const authHeader = await probeAuth(
+      url,
+      username,
+      password,
+      useProxy,
+      customHeaders,
+      skipSslVerification,
+    );
+    if (authHeader) {
+      headers['Authorization'] = authHeader;
+    }
+  }
+  await downloadFile({
+    appService,
+    dst: cachedPath,
+    cfp: '',
+    url: downloadUrl,
+    singleThreaded: true,
+    skipSslVerification,
+    headers,
+  });
+  return await appService.getImageURL(cachedPath);
+};
 
 interface ApplyOPDSCoverParams {
   appService: AppService;

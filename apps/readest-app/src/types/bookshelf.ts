@@ -44,6 +44,15 @@ export interface BookshelfSort {
   thenBy: LibrarySecondarySortByType;
   thenAscending: boolean;
 }
+/** A list of an OPDS catalog shown as a bookshelf (#8688). */
+export interface BookshelfOPDSList {
+  /** The page of the catalog that lists the books. */
+  url: string;
+  title: string;
+  /** The saved catalog whose login it needs, the same on every device. */
+  catalogId?: string;
+  catalogName: string;
+}
 export interface BookshelfDefinition {
   id: string;
   /** Empty built-in names are translated at render time. */
@@ -79,6 +88,8 @@ export interface BookshelfDefinition {
   exclusive: boolean;
   includeExclusiveBooks: boolean;
   shareXRay?: boolean;
+  /** Shows this list instead of library books. */
+  opds?: BookshelfOPDSList;
 }
 export interface BookshelfReplicaRow extends ReplicaRow {
   /** Cache of a new anonymous shelf whose journal is authoritative until publication. */

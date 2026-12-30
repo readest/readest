@@ -50,7 +50,12 @@ const isAllowedOperation = (method: string, path: string[]): boolean => {
     return true;
   }
   if (method === 'POST' && path.length === 1 && path[0] === 'pages') return true;
-  if (method === 'PATCH' && path.length === 2 && path[0] === 'pages' && isId(path[1])) {
+  if (
+    method === 'PATCH' &&
+    path.length === 2 &&
+    (path[0] === 'pages' || path[0] === 'blocks') &&
+    isId(path[1])
+  ) {
     return true;
   }
   if (

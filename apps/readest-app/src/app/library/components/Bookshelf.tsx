@@ -16,6 +16,7 @@ import { useAutoFocus } from '@/hooks/useAutoFocus';
 import { useSettingsStore } from '@/store/settingsStore';
 import { isAbsBookOrphaned, useABSServerStore } from '@/store/absServerStore';
 import { useLibraryStore } from '@/store/libraryStore';
+import { useOPDSShelfStore } from '@/store/opdsShelfStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useMedianPageDurationsSecs } from '@/hooks/useMedianPageDurationSecs';
 import { useBookshelfDate } from '@/hooks/useBookshelfDate';
@@ -89,6 +90,7 @@ import DeleteConfirmAlert from '@/components/DeleteConfirmAlert';
 import Spinner from '@/components/Spinner';
 import ModalPortal from '@/components/ModalPortal';
 import BookshelfItem from './BookshelfItem';
+import OPDSShelfItem, { createOPDSShelfBooks, getOPDSShelfURL } from './OPDSShelfItem';
 import { BookshelfDragDrop, BookshelfDragItem, type BookshelfDrop } from './BookshelfDragDrop';
 import { useBookshelfSelectionBox } from '../hooks/useBookshelfSelectionBox';
 import SelectModeActions from './SelectModeActions';
@@ -450,14 +452,42 @@ const Bookshelf: React.FC<BookshelfProps> = ({
     manualGroupName,
     _,
   ]);
+  const opdsLists = useOPDSShelfStore((s) => s.lists);
+  // Catalog lists stand among the shelves. They stay out of `sections`: only
+  // library books are searched, selected and dragged.
+  const streamSections = useMemo<ShelfSection[]>(() => {
+    if (queryTerm || groupId) return sections;
+    return results.flatMap(({ definition }) => {
+      if (!definition.opds) return sections.filter((s) => s.definition.id === definition.id);
+      const entries = opdsLists[definition.id]?.entries;
+      if (!entries?.length) return [];
+      const list = definition.opds;
+      return {
+        definition: { ...definition, layout: resolveBookshelfLayout(definition, viewMode) },
+        items: createOPDSShelfBooks(entries, visibleBooks),
+        onViewAll: () => router.push(getOPDSShelfURL(list, settings.opdsCatalogs)),
+      };
+    });
+  }, [
+    queryTerm,
+    groupId,
+    sections,
+    results,
+    opdsLists,
+    visibleBooks,
+    viewMode,
+    router,
+    settings.opdsCatalogs,
+  ]);
+  const isEmpty = !visibleBooks.length && !streamSections.some((s) => s.definition.opds);
   const searchResultsActive = !!contentSearch?.query.trim() && !!appService;
   // An empty library or a shelf set with no rows renders no stream rows, so
   // signal readiness here as well; non-empty shelves signal from the stream.
   useEffect(() => {
-    if (!visibleBooks.length || sections.length === 0 || searchResultsActive) {
+    if (isEmpty || streamSections.length === 0 || searchResultsActive) {
       onRendered?.();
     }
-  }, [visibleBooks.length, sections.length, searchResultsActive, onRendered]);
+  }, [isEmpty, streamSections.length, searchResultsActive, onRendered]);
   const sortedBookshelfItems = useMemo(
     () => sections.flatMap((section) => section.items),
     [sections],
@@ -1296,48 +1326,69 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       : DEFAULT_FOOTER_HEIGHT;
 
   const renderBookshelfItem = useCallback(
-    (item: Book | BooksGroup, mode: LibraryViewModeType, shelf: BookshelfDefinition) => (
-      <BookshelfDragItem
-        item={item}
-        shelf={shelf}
-        disabled={dragDisabled || shelf.sort.by !== 'custom'}
-      >
-        <BookshelfItem
-          dragEnabled={!dragDisabled && shelf.sort.by === 'custom'}
+    (item: Book | BooksGroup, mode: LibraryViewModeType, shelf: BookshelfDefinition) => {
+      const list = shelf.opds;
+      if (list && 'hash' in item) {
+        const entry = opdsLists[shelf.id]?.entries.find((e) => `opds:${e.id}` === item.hash);
+        return (
+          entry && (
+            <OPDSShelfItem
+              book={item}
+              entry={entry}
+              shelf={shelf}
+              mode={mode}
+              disabled={isSelectMode}
+              onOpen={() => router.push(getOPDSShelfURL(list, settings.opdsCatalogs, entry))}
+            />
+          )
+        );
+      }
+      return (
+        <BookshelfDragItem
           item={item}
-          mode={mode}
-          masonry={shelf.layout === 'masonry'}
-          coverFit={shelf.coverFit || 'crop'}
-          skeuomorphicCovers={shelf.skeuomorphicCovers}
-          showPageCount={shelf.showPageCount}
-          coverOnly={!!shelf.coverOnly && mode === 'grid'}
-          isSelectMode={isSelectMode}
-          itemSelected={
-            'hash' in item
-              ? selectedBookSet.has(item.hash)
-              : item.books.every((book) => selectedBookSet.has(book.hash)) ||
-                selectedBookSet.has(item.id)
-          }
-          setLoading={setLoading}
-          toggleSelection={(_id, extend) => toggleSelection(item, shelf.id, extend)}
-          handleGroupBooks={groupSelectedBooks}
-          handleBookUpload={handleBookUpload}
-          handleBookDownload={handleBookDownload}
-          handleBookDelete={handleBookDelete}
-          handleSetSelectMode={handleSetSelectMode}
-          handleShowDetailsBook={handleShowDetailsBook}
-          handleLibraryNavigation={(group) => handleLibraryNavigation(group, shelf.id)}
-          handleUpdateReadingStatus={handleUpdateReadingStatus}
-          transferProgress={'hash' in item ? (booksTransferProgress[item.hash] ?? null) : null}
-          showTimeRemaining={
-            resolveBookshelfMetadataSort(shelf).by === 'timeRemaining' ||
-            resolveBookshelfMetadataSort(shelf).thenBy === 'timeRemaining'
-          }
-          showSeriesIndex={showSeriesIndex}
-        />
-      </BookshelfDragItem>
-    ),
+          shelf={shelf}
+          disabled={dragDisabled || shelf.sort.by !== 'custom'}
+        >
+          <BookshelfItem
+            dragEnabled={!dragDisabled && shelf.sort.by === 'custom'}
+            item={item}
+            mode={mode}
+            masonry={shelf.layout === 'masonry'}
+            coverFit={shelf.coverFit || 'crop'}
+            skeuomorphicCovers={shelf.skeuomorphicCovers}
+            showPageCount={shelf.showPageCount}
+            coverOnly={!!shelf.coverOnly && mode === 'grid'}
+            isSelectMode={isSelectMode}
+            itemSelected={
+              'hash' in item
+                ? selectedBookSet.has(item.hash)
+                : item.books.every((book) => selectedBookSet.has(book.hash)) ||
+                  selectedBookSet.has(item.id)
+            }
+            setLoading={setLoading}
+            toggleSelection={(_id, extend) => toggleSelection(item, shelf.id, extend)}
+            handleGroupBooks={groupSelectedBooks}
+            handleBookUpload={handleBookUpload}
+            handleBookDownload={handleBookDownload}
+            handleBookDelete={handleBookDelete}
+            handleSetSelectMode={handleSetSelectMode}
+            handleShowDetailsBook={handleShowDetailsBook}
+            handleLibraryNavigation={(group) => handleLibraryNavigation(group, shelf.id)}
+            handleUpdateReadingStatus={handleUpdateReadingStatus}
+            transferProgress={'hash' in item ? (booksTransferProgress[item.hash] ?? null) : null}
+            showTimeRemaining={
+              resolveBookshelfMetadataSort(shelf).by === 'timeRemaining' ||
+              resolveBookshelfMetadataSort(shelf).thenBy === 'timeRemaining'
+            }
+            showSeriesIndex={showSeriesIndex}
+          />
+        </BookshelfDragItem>
+      );
+    },
     [
+      opdsLists,
+      settings.opdsCatalogs,
+      router,
       isSelectMode,
       selectedBookSet,
       toggleSelection,
@@ -1354,10 +1405,12 @@ const Bookshelf: React.FC<BookshelfProps> = ({
       dragDisabled,
     ],
   );
-  const lastShelf = sections.at(-1)?.definition;
+  const lastShelf = streamSections.at(-1)?.definition;
   const coverOnly = !!lastShelf?.coverOnly;
   const importTile =
-    visibleBooks.length > 0 && (lastShelf?.layout === 'grid' || lastShelf?.layout === 'masonry') ? (
+    visibleBooks.length > 0 &&
+    !lastShelf?.opds &&
+    (lastShelf?.layout === 'grid' || lastShelf?.layout === 'masonry') ? (
       <div
         className='bookshelf-import-item mx-0 my-2 sm:mx-4 sm:my-4'
         style={
@@ -1411,7 +1464,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
           </button>
         </div>
       )}
-      {!visibleBooks.length ? (
+      {isEmpty ? (
         <div className='flex min-h-0 flex-1 items-center-safe justify-center overflow-y-auto p-6'>
           <LibraryEmptyState onImport={handleImportBooks} />
         </div>
@@ -1446,7 +1499,7 @@ const Bookshelf: React.FC<BookshelfProps> = ({
                 (appService?.hasSafeAreaInset ? (safeAreaInsets?.bottom || 0) * 0.33 : 0)
               }
               pageDurations={pageDurations}
-              sections={sections}
+              sections={streamSections}
               autoColumns={settings.libraryAutoColumns}
               fixedColumns={settings.libraryColumns}
               footerHeight={footerHeight}

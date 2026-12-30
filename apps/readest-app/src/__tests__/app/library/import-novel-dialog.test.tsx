@@ -378,6 +378,19 @@ it('uses the signed-in chapter list and its navigated URL', async () => {
   );
 });
 
+it('can be cancelled while the pages of a chapter list are fetched', async () => {
+  const { onClose } = setup();
+  fetchNovelTocMock.mockReturnValue(new Promise(() => {}));
+  fireEvent.change(screen.getByPlaceholderText('https://example.com/novel'), {
+    target: { value: 'https://n.example.org/toc' },
+  });
+  fireEvent.click(screen.getByText('Fetch Chapters'));
+  await waitFor(() => expect(fetchNovelTocMock).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(onClose).toHaveBeenCalled();
+  expect(fetchNovelTocMock.mock.calls[0]![1].signal.aborted).toBe(true);
+});
+
 it('closing the sign-in browser without capturing does not fetch chapters', async () => {
   setup();
   openWebBrowserMock.mockResolvedValue({});
