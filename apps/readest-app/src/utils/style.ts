@@ -364,13 +364,14 @@ const getDialogueHighlightStyles = (viewSettings: ViewSettings, themeCode: Theme
     viewSettings.dialogueHighlightCustomTextColor && viewSettings.dialogueHighlightTextColor
       ? `\n    color: ${viewSettings.dialogueHighlightTextColor} !important;`
       : '';
-  // A thin outline works even when the font has only regular/bold faces.
+  // A thin outline works even when the font has only regular/bold faces. It goes
+  // under the glyphs: over them, WebKit on a Mac draws the text lighter.
   const stroke = viewSettings.textThickness
     ? `calc(${getTextStrokeWidth(viewSettings.textThickness)} + 0.2px)`
     : '0.2px';
   const weight =
     viewSettings.dialogueHighlightWeight === 'slightly-heavier'
-      ? `\n    -webkit-text-stroke: ${stroke} currentColor !important;`
+      ? `\n    -webkit-text-stroke: ${stroke} currentColor !important;\n    paint-order: stroke !important;`
       : viewSettings.dialogueHighlightWeight === 'bold'
         ? '\n    font-weight: bold !important;'
         : '';

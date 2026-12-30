@@ -151,3 +151,22 @@ describe('Extra Thickness on book pages (#9014)', () => {
     expect(strokeWidth(style('.readest-dialogue'))).toBeCloseTo(0.6);
   });
 });
+
+describe('Slightly Heavier dialogue', () => {
+  // On a Mac, WebKit drew it lighter than the text around it.
+  it.each(['light', 'dark'])('is heavier than other text on a %s page', async (mode) => {
+    const colors =
+      mode === 'dark' ? 'background: #222; color: #ddd' : 'background: #fff; color: #222';
+    const inks: number[] = [];
+    for (const dialogueHighlightWeight of ['normal', 'slightly-heavier'] as const) {
+      const { frame } = render(
+        { dialogueHighlightWeight, serifFont: 'Georgia' },
+        `<p style="${colors}; margin: 0"><span class="readest-dialogue">“The quick brown fox jumps over it”</span></p>`,
+      );
+      inks.push(await inkOf(frame));
+      frame.remove();
+    }
+    expect(inks[0]).toBeGreaterThan(0);
+    expect(inks[1]).toBeGreaterThan(inks[0]!);
+  });
+});
