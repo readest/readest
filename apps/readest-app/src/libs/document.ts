@@ -437,6 +437,15 @@ const makeLegacyNameFinder = (entries: Entry[], text: Entry) => {
   };
 };
 
+// How far a stored entry's data is from the start of its local header, whose
+// name and extra field lengths can differ from the central directory's copy.
+const getStoredDataOffset = (localHeader: ArrayBuffer): number | null => {
+  if (localHeader.byteLength < 30) return null;
+  const header = new DataView(localHeader);
+  if (header.getUint32(0, true) !== 0x04034b50) return null;
+  return 30 + header.getUint16(26, true) + header.getUint16(28, true);
+};
+
 export class DocumentLoader {
   private file: File;
   private nativeFilePath?: string;
@@ -557,8 +566,6 @@ export class DocumentLoader {
     const zipLoadText = load((entry: Entry) =>
       !entry.directory ? entry.getData(new TextWriter()) : null,
     );
-    // A stored entry's data follows its local header, whose name and extra
-    // field lengths can differ from the central directory's copy.
     const getMediaSource = async (name: string, type: string): Promise<BookMediaSource | null> => {
       // a resolved href keeps `#` encoded (foliate's decodeURIPath), a ZIP name has it raw
       const entry = getEntry(name) ?? getEntry(name.replaceAll('%23', '#'));
@@ -576,11 +583,11 @@ export class DocumentLoader {
         }
         return null;
       }
-      const header = new DataView(
+      const offset = getStoredDataOffset(
         await this.file.slice(entry.offset, entry.offset + 30).arrayBuffer(),
       );
-      if (header.byteLength < 30 || header.getUint32(0, true) !== 0x04034b50) return null;
-      const start = entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
+      if (offset === null) return null;
+      const start = entry.offset + offset;
       const end = start + entry.uncompressedSize;
       // A plain File slices lazily; NativeFile and RemoteFile read the slice
       // into memory, so for them the app plays the entry from disk.
@@ -588,26 +595,37 @@ export class DocumentLoader {
       return this.nativeFilePath ? { path: this.nativeFilePath, start, end } : null;
     };
 
-    // A comic page stored without compression is read in one range after its
-    // local header, instead of zip.js's chunks (#8853).
+    // A comic page stored without compression is read in one range, instead of
+    // zip.js's chunks (#8853).
     const comic = this.isCBZ() || (!this.isFBZ() && isImageArchive(entries));
     const readBlob = async (entry: FileEntry, type = '') => {
       // A browser cannot decode an SVG comic page from an untyped blob.
       if (comic && !type && /\.svg$/i.test(entry.filename)) type = 'image/svg+xml';
-      // Native slices allocate the whole range. Keep large or remote pages on the chunked reader.
-      const direct =
-        !('open' in this.file) ||
-        (this.nativeFilePath && entry.uncompressedSize <= 8 * 1024 * 1024);
-      if (comic && direct && entry.compressionMethod === 0) {
-        const source = await getMediaSource(entry.filename, type);
-        // Snapshot the page before a replacement can invalidate its backing file.
-        if (source && 'blob' in source) {
-          const init = type ? { headers: { 'Content-Type': type } } : undefined;
-          return new Response(source.blob.stream(), init).blob();
-        }
-        if (source && 'start' in source) {
-          const bytes = await this.file.slice(source.start, source.end).arrayBuffer();
-          if (bytes.byteLength === entry.uncompressedSize) return new Blob([bytes], { type });
+      if (comic && entry.compressionMethod === 0 && !entry.encrypted) {
+        const size = entry.uncompressedSize;
+        if (!('open' in this.file)) {
+          const source = await getMediaSource(entry.filename, type);
+          // Snapshot the page before a replacement can invalidate its backing file.
+          if (source && 'blob' in source) {
+            const init = type ? { headers: { 'Content-Type': type } } : undefined;
+            return new Response(source.blob.stream(), init).blob();
+          }
+        } else if (this.nativeFilePath && size <= 8 * 1024 * 1024) {
+          // Native slices allocate the whole range, so a larger or a remote page
+          // stays on the chunked reader. The local header is read with the page:
+          // on its own it brings read-ahead along, and the page is read twice
+          // (#10138). Its extra field is often a few bytes longer than the central
+          // directory's, and rarely so long that the page has to be read again.
+          const { offset, rawFilename, rawExtraField } = entry;
+          const read = async (from: number, to: number) =>
+            new Uint8Array(await this.file.slice(offset + from, offset + to).arrayBuffer());
+          const bytes = await read(0, 30 + rawFilename.length + rawExtraField.length + 64 + size);
+          const start = getStoredDataOffset(bytes.buffer);
+          if (start !== null) {
+            let page = bytes.subarray(start, start + size);
+            if (page.length < size) page = await read(start, start + size);
+            if (page.length === size) return new Blob([page], { type });
+          }
         }
       }
       return entry.getData(new BlobWriter(type));
