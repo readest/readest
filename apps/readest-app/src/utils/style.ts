@@ -1796,7 +1796,7 @@ export const transformStylesheet = (
     block.includes('paint-order')
       ? block
       : block.replace(
-          /((?:^|;)(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*)(-webkit-text-stroke(?:-width)?\s*:)|\/\*(?:[^*]|\*(?!\/))*\*\/|"[^"\n]*"|'[^'\n]*'/g,
+          /((?:^|;)(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*)(-webkit-text-stroke(?:-width)?\s*:)|\/\*(?:[^*]|\*(?!\/))*\*\/|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'/g,
           (match, start, declaration) =>
             declaration ? `${start}paint-order: normal; ${declaration}` : match,
         ),
