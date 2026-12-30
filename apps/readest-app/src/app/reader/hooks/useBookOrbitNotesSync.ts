@@ -220,6 +220,11 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     const counts = { pushed: 0, pulled: 0 };
     // Finishing the book updates the library row, not bookData's copy of it.
     const status = useLibraryStore.getState().getBookByHash(book.hash) ?? book;
+    // The library sync brought it here or sent it already. The status may have
+    // changed on the server since, so it isn't sent again (#10103).
+    const seen = status.metadata?.bookOrbitSeen;
+    const isStatusOnServer =
+      seen?.status === status.readingStatus && seen?.statusAt === status.readingStatusUpdatedAt;
     try {
       await runBookOrbitNotesPass(
         {
@@ -241,7 +246,8 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
           populateXPointers,
           chapterForNote,
           syncNotes: bookorbit.syncNotes,
-          syncBookStates: bookorbit.syncBookStates,
+          syncBookStates:
+            bookorbit.syncBookStates && bookorbit.strategy !== 'receive' && !isStatusOnServer,
           now: () => Date.now(),
           onUnmatched: () => {
             if (unmatchedHinted.current) return;

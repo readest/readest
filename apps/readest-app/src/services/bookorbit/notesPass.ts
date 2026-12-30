@@ -393,13 +393,15 @@ export const runBookOrbitNotesPass = async (
 
   if (deps.syncBookStates) {
     const status = readingStatusToBookOrbit(book.readingStatus);
-    if (status) {
+    // BookOrbit keeps the status with the later date. One without a time isn't
+    // known to be newer than the server's, so it isn't sent.
+    if (status && book.readingStatusUpdatedAt) {
       try {
         await client.uploadBookStates([
           {
             hash,
             status,
-            statusModified: formatKoDate(book.readingStatusUpdatedAt ?? deps.now()),
+            statusModified: formatKoDate(book.readingStatusUpdatedAt),
           },
         ]);
       } catch (error) {
