@@ -3461,11 +3461,13 @@
   "Notebook page, in Markdown": "صفحه دفترچه یادداشت، به Markdown",
   "Drawing as an image URL (empty if none)": "طراحی به‌صورت نشانی اینترنتی تصویر (در صورت نبودن، خالی)",
   "Group with": "گروه‌بندی با",
+  "Group with {{word}}": "گروه‌بندی با {{word}}",
   "Group with…": "گروه‌بندی با…",
   "Choose a new parent": "واژهٔ اصلی جدید را انتخاب کنید",
   "Group words": "گروه‌بندی واژه‌ها",
   "Make parent": "انتخاب به‌عنوان واژهٔ اصلی",
   "Ungroup": "خروج از گروه",
+  "Mark group as Mastered": "علامت‌گذاری گروه به‌عنوان آموخته‌شده",
   "Variants: {{number}}": "صورت‌های دیگر: {{number}}",
   "Inherited from {{word}}": "راهنما از {{word}}",
   "This will replace your hint with “{{hint}}”.": "«{{hint}}» جایگزین راهنمای شما می‌شود."

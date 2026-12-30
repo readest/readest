@@ -3461,11 +3461,13 @@
   "Notebook page, in Markdown": "Notitieblokpagina, in Markdown",
   "Drawing as an image URL (empty if none)": "Tekening als afbeeldings-URL (leeg indien geen)",
   "Group with": "Groeperen met",
+  "Group with {{word}}": "Groeperen met {{word}}",
   "Group with…": "Groeperen met…",
   "Choose a new parent": "Kies een nieuw hoofdwoord",
   "Group words": "Woorden groeperen",
   "Make parent": "Als hoofdwoord instellen",
   "Ungroup": "Uit groep halen",
+  "Mark group as Mastered": "Groep als beheerst markeren",
   "Variants: {{number}}": "Varianten: {{number}}",
   "Inherited from {{word}}": "Overgenomen van {{word}}",
   "This will replace your hint with “{{hint}}”.": "Je hint wordt vervangen door ‘{{hint}}’."

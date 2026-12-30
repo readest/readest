@@ -5,11 +5,12 @@ import {
   MdArrowBack,
   MdChevronLeft,
   MdChevronRight,
+  MdClose,
   MdOutlinePushPin,
   MdSettings,
   MdVolumeUp,
 } from 'react-icons/md';
-import { LuSearch } from 'react-icons/lu';
+import { LuLink, LuSearch } from 'react-icons/lu';
 import clsx from 'clsx';
 import dynamic from 'next/dynamic';
 
@@ -53,9 +54,13 @@ import type {
 } from '@/services/dictionaries/types';
 import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import type { Insets } from '@/types/misc';
-import type { VocabularyOccurrence, VocabularyState } from '@/services/vocabulary/types';
+import type {
+  VocabularyEntry,
+  VocabularyOccurrence,
+  VocabularyState,
+} from '@/services/vocabulary/types';
 import { EDGE_PUNCT, entryId, normalizeWordKey } from '@/services/vocabulary/entry';
-import { groupParent } from '@/services/vocabulary/groups';
+import { groupMembers, groupParent, isBaseForm, relatedWord } from '@/services/vocabulary/groups';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 
 const XRayStatus = dynamic(() => import('./XRayStatus'), { ssr: false });
@@ -787,9 +792,14 @@ export const VocabularyChips: React.FC<{
   );
 };
 
+const fieldButtonClassName =
+  'eink-bordered touch-target not-eink:bg-base-content/10 not-eink:hover:bg-base-content/15 flex h-8 max-w-[60%] shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold';
+
 /**
  * The Word Lens hint for a Learning word, typed while its definition is in
  * view (#7325). Saves on Enter, on blur, and when the popup closes mid-edit.
+ * When another form of the word is saved, the field shows that form's hint and
+ * a button to share it as a group (#8089).
  */
 const LearningHintField: React.FC<{ word: string; lang: string }> = ({ word, lang }) => {
   const _ = useTranslation();
@@ -798,10 +808,15 @@ const LearningHintField: React.FC<{ word: string; lang: string }> = ({ word, lan
     const e = s.entries[id];
     return !!e && !e.deletedAt && e.state === 'learning';
   });
-  const parent = useVocabularyStore((s) => {
-    const e = s.entries[id];
-    return e && groupParent(s.entries, e);
-  });
+  const entries = useVocabularyStore((s) => s.entries);
+  const parent = entries[id] && groupParent(entries, entries[id]);
+  const [others, related] = useMemo(() => {
+    const entry = entries[id];
+    if (!learning || !entry) return [[]];
+    const others = groupMembers(entries, entry).filter((e) => e.id !== id);
+    const match = others.length ? undefined : relatedWord(entries, entry);
+    return [others, match && groupParent(entries, match)];
+  }, [entries, id, learning]);
   const savedHint = parent?.hint ?? '';
   const [value, setValue] = useState(savedHint);
   // What the reader typed and hasn't saved yet; null until they type, so a
@@ -816,38 +831,84 @@ const LearningHintField: React.FC<{ word: string; lang: string }> = ({ word, lan
     const typed = editRef.current;
     editRef.current = null;
     const store = useVocabularyStore.getState();
-    if (typed !== null && typed.trim() !== (store.entries[id]?.hint ?? '')) {
-      store.setHint(id, typed);
-    }
+    const entry = store.entries[id];
+    const target = entry && groupParent(store.entries, entry);
+    if (typed === null || !target) return;
+    // The first hint of a group is typed in any of its words. One it already
+    // has stays, also when a sync grouped the word while the reader typed.
+    if (target.id !== id && target.hint) return;
+    if (typed.trim() !== (target.hint ?? '')) store.setHint(target.id, typed);
   }, [id]);
   useEffect(() => (learning ? save : undefined), [learning, save]);
 
   if (!learning) return null;
-  if (parent && parent.id !== id)
-    return (
-      <div className='px-4 pb-1 text-sm break-words'>
-        <p>{savedHint || _('No hint saved')}</p>
-        {_('Inherited from {{word}}', { word: parent.word })}
-      </div>
-    );
+
+  const child = parent && parent.id !== id;
+  const own = value.trim();
+  // Only a hint both words can share: joining never replaces the reader's own.
+  const offer = related && (!own || !related.hint || own === related.hint) ? related : undefined;
+  const join = (group: VocabularyEntry) => {
+    // A tap can leave the field focused, with what was typed not saved yet.
+    save();
+    const store = useVocabularyStore.getState();
+    store.groupWith(id, group.id);
+    if (isBaseForm(store.entries[id]!, group)) store.promote(id);
+  };
+  // The word to name on the tag; a parent of several shows their number.
+  const partner = child ? parent : others.length === 1 ? others[0] : undefined;
+  const readOnly = child && !!savedHint;
   return (
-    <div className='px-4 pb-1'>
-      <input
-        aria-label={_('Hint')}
-        value={value}
-        maxLength={80}
-        onChange={(e) => {
-          setValue(e.target.value);
-          editRef.current = e.target.value;
-        }}
-        onBlur={save}
-        onKeyDown={(e) => {
-          // keyCode 229: WebKit's Enter that confirms an IME composition.
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) save();
-        }}
-        placeholder={_('Short hint shown above the word')}
-        className='eink-bordered input input-sm border-base-content/20 w-full'
-      />
+    <div className='px-4 pt-1 pb-2'>
+      <div
+        className={clsx(
+          'eink-bordered flex h-10 items-center gap-2 rounded-lg border ps-3 pe-1',
+          'has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-base-content/15',
+          readOnly
+            ? 'not-eink:bg-base-content/5 border-transparent'
+            : 'bg-base-100 border-base-content/20',
+        )}
+      >
+        <input
+          aria-label={_('Hint')}
+          value={readOnly ? savedHint : value}
+          maxLength={80}
+          readOnly={readOnly}
+          onChange={(e) => {
+            setValue(e.target.value);
+            editRef.current = e.target.value;
+          }}
+          onBlur={save}
+          onKeyDown={(e) => {
+            // keyCode 229: WebKit's Enter that confirms an IME composition.
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) save();
+          }}
+          placeholder={offer?.hint || _('Short hint shown above the word')}
+          className='min-w-0 flex-1 bg-transparent text-sm text-ellipsis focus:outline-hidden'
+        />
+        {offer && (
+          <button type='button' onClick={() => join(offer)} className={fieldButtonClassName}>
+            <span className='truncate'>{_('Group with {{word}}', { word: offer.word })}</span>
+          </button>
+        )}
+        {partner && (
+          <button
+            type='button'
+            aria-label={`${partner.word}: ${_('Ungroup')}`}
+            title={_('Ungroup')}
+            onClick={() => useVocabularyStore.getState().ungroup(id)}
+            className={fieldButtonClassName}
+          >
+            <LuLink aria-hidden='true' className='size-3.5 shrink-0' />
+            <bdi className='truncate'>{partner.word}</bdi>
+            <MdClose aria-hidden='true' className='size-3.5 shrink-0' />
+          </button>
+        )}
+        {others.length > 1 && !child && (
+          <span className='not-eink:opacity-60 shrink-0 pe-2 text-xs'>
+            {_('Variants: {{number}}', { number: others.length })}
+          </span>
+        )}
+      </div>
     </div>
   );
 };

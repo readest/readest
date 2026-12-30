@@ -3376,11 +3376,13 @@
   "Notebook page, in Markdown": "Halaman Buku Nota, dalam Markdown",
   "Drawing as an image URL (empty if none)": "Lukisan sebagai URL imej (kosong jika tiada)",
   "Group with": "Kumpulkan dengan",
+  "Group with {{word}}": "Kumpulkan dengan {{word}}",
   "Group with…": "Kumpulkan dengan…",
   "Choose a new parent": "Pilih kata utama baharu",
   "Group words": "Kumpulkan perkataan",
   "Make parent": "Jadikan kata utama",
   "Ungroup": "Keluarkan daripada kumpulan",
+  "Mark group as Mastered": "Tandakan kumpulan sebagai dikuasai",
   "Variants: {{number}}": "Variasi: {{number}}",
   "Inherited from {{word}}": "Petunjuk daripada {{word}}",
   "This will replace your hint with “{{hint}}”.": "Petunjuk anda akan digantikan dengan “{{hint}}”."

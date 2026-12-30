@@ -323,6 +323,20 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
                 >
                   {_('Ungroup')}
                 </button>
+                {!child && members.some((e) => e.state !== 'mastered') && (
+                  <button
+                    type='button'
+                    className='btn btn-ghost btn-sm eink-bordered not-eink:px-0 min-h-11'
+                    onClick={() =>
+                      useVocabularyStore.getState().setState(
+                        members.map((e) => e.id),
+                        'mastered',
+                      )
+                    }
+                  >
+                    {_('Mark group as Mastered')}
+                  </button>
+                )}
               </>
             ) : (
               <button
