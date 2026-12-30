@@ -77,8 +77,7 @@ const AnimatedParagraph: React.FC<{
   html: string;
   presentation: ParagraphPresentation;
   style: React.CSSProperties;
-  selectable: boolean;
-}> = ({ html, presentation, style, selectable }) => {
+}> = ({ html, presentation, style }) => {
   const [isReady, setIsReady] = useState(false);
   // React re-sets innerHTML whenever this object's identity changes, which
   // would rebuild the clone's DOM on every render — throwing away a selection
@@ -100,7 +99,7 @@ const AnimatedParagraph: React.FC<{
         'paragraph-content text-base-content transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
         // The reader page turns selection off; the clone turns it back on so
         // its text can be selected like the book page's (#6200).
-        selectable && 'cursor-text select-text',
+        'cursor-text select-text',
         presentation.vertical ? 'mx-auto w-auto max-w-none' : 'w-full',
         isReady ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
       )}
@@ -472,6 +471,27 @@ const ParagraphOverlay: React.FC<ParagraphOverlayProps> = ({
     if (!isVisible) return;
     containerRef.current?.focus({ preventScroll: true });
   }, [isVisible]);
+
+  // Long Press to Select Text turned off (#10174). iOS doesn't send this event
+  // for a long press: FoliateViewer turns it off natively there.
+  const isLongPressOff = !!appService?.isMobileApp && !!viewSettings?.disableLongPressSelect;
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!isVisible || !content || !isLongPressOff) return;
+    let pointerType = '';
+    const handlePointerDown = (e: PointerEvent) => {
+      pointerType = e.pointerType;
+    };
+    const handleSelectStart = (e: Event) => {
+      if (pointerType === 'touch') e.preventDefault();
+    };
+    content.addEventListener('pointerdown', handlePointerDown);
+    content.addEventListener('selectstart', handleSelectStart);
+    return () => {
+      content.removeEventListener('pointerdown', handlePointerDown);
+      content.removeEventListener('selectstart', handleSelectStart);
+    };
+  }, [isVisible, isLongPressOff]);
 
   // Keydown handler bound to the dialog element. Keeps every key inside the
   // overlay (stopPropagation) so the global shortcut handler never sees it — the
@@ -1030,8 +1050,6 @@ const ParagraphOverlay: React.FC<ParagraphOverlayProps> = ({
               html={activeParagraph.html}
               presentation={activeParagraph.presentation}
               style={contentStyle}
-              // iOS turns the long press off natively (FoliateViewer).
-              selectable={!appService?.isAndroidApp || !viewSettings?.disableLongPressSelect}
             />
           </div>
         ) : isChangingSection ? (

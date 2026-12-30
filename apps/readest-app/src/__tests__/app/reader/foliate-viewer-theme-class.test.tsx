@@ -1,10 +1,11 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
 import { readDocBg } from '@/utils/aheadMask';
 import { setSelectionSuppressed } from '@/utils/bridge';
+import { eventDispatcher } from '@/utils/event';
 
 const { readerState, bookDataState, themeState, rendererState, viewSettings, envState, fontState } =
   vi.hoisted(() => {
@@ -433,27 +434,60 @@ it('keeps the page color of a section that loads, and asks for the fonts it name
 });
 
 // iOS starts the long-press selection without asking the page (#10174).
-it('turns the iOS long press off natively while Long Press to Select Text is off', () => {
-  const props = {
-    bookKey: 'test-book',
-    bookDoc: { metadata: {} },
-    config: {},
-    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
-    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
-  } as unknown as ComponentProps<typeof FoliateViewer>;
-  const isSuppressed = () => vi.mocked(setSelectionSuppressed).mock.lastCall?.[0];
-  envState.appService = { isIOSApp: true };
-  try {
-    const { rerender, unmount } = render(<FoliateViewer {...props} />);
-    expect(isSuppressed()).toEqual({ target: 'gesture', suppressed: false });
-    viewSettings.disableLongPressSelect = true;
-    rerender(<FoliateViewer {...props} />);
-    expect(isSuppressed()).toEqual({ target: 'gesture', suppressed: true });
-    // The library has no such switch.
-    unmount();
-    expect(isSuppressed()).toEqual({ target: 'gesture', suppressed: false });
-  } finally {
+describe('the iOS long press', () => {
+  const viewer = (bookKey: string) => (
+    <FoliateViewer
+      {...({
+        bookKey,
+        bookDoc: { metadata: {} },
+        config: {},
+        gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+        contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+      } as unknown as ComponentProps<typeof FoliateViewer>)}
+    />
+  );
+  const isSuppressed = () => vi.mocked(setSelectionSuppressed).mock.lastCall?.[0].suppressed;
+
+  beforeEach(() => {
+    envState.appService = { isIOSApp: true };
+  });
+  afterEach(() => {
     viewSettings.disableLongPressSelect = false;
     envState.appService = undefined;
-  }
+  });
+
+  it('is turned off natively while Long Press to Select Text is off', () => {
+    const { rerender, unmount } = render(viewer('test-book'));
+    expect(isSuppressed()).toBe(false);
+    viewSettings.disableLongPressSelect = true;
+    rerender(viewer('test-book'));
+    expect(isSuppressed()).toBe(true);
+    // The library has no such switch.
+    unmount();
+    expect(isSuppressed()).toBe(false);
+  });
+
+  it('stays off when one of two books beside each other is closed', () => {
+    viewSettings.disableLongPressSelect = true;
+    const first = render(viewer('first'));
+    const second = render(viewer('second'));
+    second.unmount();
+    expect(isSuppressed()).toBe(true);
+    first.unmount();
+    expect(isSuppressed()).toBe(false);
+  });
+
+  it('works in the footnote of either book', async () => {
+    viewSettings.disableLongPressSelect = true;
+    render(viewer('first'));
+    render(viewer('second'));
+    await act(() =>
+      eventDispatcher.dispatch('footnote-popup-shown', { key: 'first', shown: true }),
+    );
+    expect(isSuppressed()).toBe(false);
+    await act(() =>
+      eventDispatcher.dispatch('footnote-popup-shown', { key: 'first', shown: false }),
+    );
+    expect(isSuppressed()).toBe(true);
+  });
 });

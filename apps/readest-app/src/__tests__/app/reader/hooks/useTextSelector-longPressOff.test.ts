@@ -133,6 +133,8 @@ describe('Long Press to Select Text turned off', () => {
     const { result } = setup();
     const doc = makeDoc();
     result.current.handlePointerDown(doc, 0, pointer('pointerdown', pointerType));
+    // A pen sends the touch events of a finger as well.
+    if (pointerType === 'pen') result.current.handleTouchStart();
     expect(select(result, doc)).toBe(true);
   });
 

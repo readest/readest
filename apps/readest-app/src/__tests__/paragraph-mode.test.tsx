@@ -62,7 +62,7 @@ vi.mock('@/store/bookDataStore', () => ({
   }),
 }));
 
-const platform = vi.hoisted(() => ({ isAndroidApp: false }));
+const platform = vi.hoisted(() => ({ isMobileApp: false }));
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig: {}, appService: { hasSafeAreaInset: false, ...platform } }),
 }));
@@ -660,19 +660,25 @@ describe('paragraph mode', () => {
     expect(dispatchSpy).not.toHaveBeenCalledWith('paragraph-prev', { bookKey: overlayBookKey });
   });
 
-  it('selects nothing on a long press in the Android app while that is off (#10174)', async () => {
-    const isSelectable = async (settings: object) => {
+  it('selects nothing under a resting finger while that is off (#10174)', async () => {
+    // Whether the page lets the webview select, as it asks before it does.
+    const selects = async (settings: object, pointerType: string) => {
       const { container } = await renderVisibleOverlay(vi.fn(), settings);
-      const { classList } = container.querySelector('.paragraph-content')!;
+      const paragraph = container.querySelector('.paragraph-content')!;
+      const down = new MouseEvent('pointerdown', { bubbles: true });
+      paragraph.dispatchEvent(Object.assign(down, { pointerType }));
+      const start = new Event('selectstart', { bubbles: true, cancelable: true });
+      paragraph.dispatchEvent(start);
       cleanup();
-      return classList.contains('select-text');
+      return !start.defaultPrevented;
     };
-    platform.isAndroidApp = true;
+    platform.isMobileApp = true;
     try {
-      expect(await isSelectable({ disableLongPressSelect: true })).toBe(false);
-      expect(await isSelectable({ disableLongPressSelect: false })).toBe(true);
+      expect(await selects({ disableLongPressSelect: true }, 'touch')).toBe(false);
+      expect(await selects({ disableLongPressSelect: true }, 'pen')).toBe(true);
+      expect(await selects({ disableLongPressSelect: false }, 'touch')).toBe(true);
     } finally {
-      platform.isAndroidApp = false;
+      platform.isMobileApp = false;
     }
   });
 
