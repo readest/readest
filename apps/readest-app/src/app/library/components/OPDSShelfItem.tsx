@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { findShelfCatalog } from '@/store/opdsShelfStore';
-import { isTauriAppPlatform } from '@/services/environment';
 import { getNormalizedTitle, normalizeTitle } from '@/app/opds/utils/findExistingBook';
 import { isSameOrigin } from '@/app/opds/utils/opdsAuth';
 import { getOPDSImageURL } from '@/services/opds/cover';
@@ -74,7 +73,7 @@ const OPDSShelfItem = ({ book, entry, shelf, mode, disabled, onOpen }: OPDSShelf
       auth,
       certOwner: catalog,
       cacheVersion: updated,
-      offline: isTauriAppPlatform(),
+      download: true,
     });
     cover.then(
       (url) => active && setCoverImageUrl(url),
@@ -82,7 +81,7 @@ const OPDSShelfItem = ({ book, entry, shelf, mode, disabled, onOpen }: OPDSShelf
     );
     return () => {
       active = false;
-      // The web app makes a blob of a cover that needs the login.
+      // The web app makes a blob of the copy.
       cover.then((url) => url.startsWith('blob:') && URL.revokeObjectURL(url), noop);
     };
   }, [appService, coverUrl, updated, catalog]);

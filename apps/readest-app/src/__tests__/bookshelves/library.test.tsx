@@ -336,7 +336,8 @@ describe('a catalog list on the bookshelf (#8688)', () => {
     expect(badge('Catalog 2')).not.toBeNull();
   });
 
-  it('lets go of the covers it loaded once they are off the screen', async () => {
+  // Standard Ebooks refuses a cover that is embedded in another site's page.
+  it('shows a downloaded copy of each cover, and lets go of it off the screen', async () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     let loaded = 0;
     mocks.appService = {
@@ -344,8 +345,13 @@ describe('a catalog list on the bookshelf (#8688)', () => {
       exists: async () => true,
       getImageURL: async () => `blob:cover-${++loaded}`,
     };
-    const { unmount } = show({}, { username: 'me' }, { coverUrl: 'https://books.example/1.jpg' });
-    await waitFor(() => expect(loaded).toBe(2));
+    const { container, unmount } = show({}, {}, { coverUrl: 'https://books.example/1.jpg' });
+    await waitFor(() =>
+      expect(Array.from(container.querySelectorAll('img'), (img) => img.src).sort()).toEqual([
+        'blob:cover-1',
+        'blob:cover-2',
+      ]),
+    );
     expect(revoke).not.toHaveBeenCalled();
     unmount();
     await waitFor(() =>

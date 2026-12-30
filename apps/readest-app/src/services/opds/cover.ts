@@ -68,8 +68,11 @@ interface OPDSImageParams {
   auth?: OPDSCatalogAuth;
   certOwner?: SelfSignedCertOption & { url?: string };
   cacheVersion?: string;
-  /** Downloads the image also when the webview could load it, to show it offline. */
-  offline?: boolean;
+  /**
+   * Downloads the image also when the page could load it: to show it offline, and
+   * because some sites refuse an image that is embedded in another site's page.
+   */
+  download?: boolean;
 }
 
 /** What an <img> shows for a catalog image: its address, or the copy downloaded for it. */
@@ -79,11 +82,11 @@ export const getOPDSImageURL = async ({
   auth,
   certOwner = {},
   cacheVersion,
-  offline = false,
+  download = false,
 }: OPDSImageParams): Promise<string> => {
   const { username, password, customHeaders } = getOPDSCatalogAuth(auth, url);
   if (
-    !offline &&
+    !download &&
     !username &&
     !password &&
     Object.keys(customHeaders).length === 0 &&
