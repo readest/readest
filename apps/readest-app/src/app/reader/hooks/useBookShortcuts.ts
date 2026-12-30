@@ -151,8 +151,12 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     const isNative = event instanceof KeyboardEvent;
     const src: KeyModifiers | undefined = isNative ? event : event?.data;
     if (!src?.key) return false;
-    const view = getView(sideBarBookKey ?? '');
-    const contents = view?.renderer?.getContents?.() ?? [];
+    const bookKey = (!isNative && event?.data?.bookKey) || sideBarBookKey || '';
+    const view = getView(bookKey);
+    // The page the key was pressed on comes first: another can hold an older selection.
+    const contents = [...(view?.renderer?.getContents?.() ?? [])].sort(
+      (a, b) => Number(b.doc.hasFocus()) - Number(a.doc.hasFocus()),
+    );
     const extended = extendSelectionFromContents(contents, src, event?.type !== 'message');
     // Keyboard turn-on-cross (#4741): when the extended selection's focus leaves
     // the visible page in paginated mode, turn the page so the growing selection

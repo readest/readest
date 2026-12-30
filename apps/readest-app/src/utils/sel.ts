@@ -527,6 +527,22 @@ const stepSelection = (sel: Selection, direction: string, granularity: string) =
   if (sel.isCollapsed) sel.modify('extend', direction, granularity);
 };
 
+// The selection each document had when Shift+arrows last moved it.
+const steppedSelections = new WeakMap<Document, Range>();
+
+/** Whether Shift+arrows left the selection as it is now. */
+export const isSteppedSelection = (sel: Selection): boolean => {
+  if (sel.rangeCount === 0) return false;
+  const range = sel.getRangeAt(0);
+  const stepped = steppedSelections.get(range.startContainer.ownerDocument!);
+  return (
+    range.startContainer === stepped?.startContainer &&
+    range.startOffset === stepped.startOffset &&
+    range.endContainer === stepped.endContainer &&
+    range.endOffset === stepped.endOffset
+  );
+};
+
 // Locate the active (non-collapsed) selection across the rendered section
 // documents (foliate's `renderer.getContents()`) and, in `extend` mode, grow or
 // shrink it per the keyboard adjustment (#4728). Returns whether a selection was
@@ -543,7 +559,10 @@ export const extendSelectionFromContents = (
   for (const { doc } of contents) {
     const sel = doc.defaultView?.getSelection();
     if (sel && !sel.isCollapsed) {
-      if (extend) stepSelection(sel, adjustment.direction, adjustment.granularity);
+      if (extend) {
+        stepSelection(sel, adjustment.direction, adjustment.granularity);
+        steppedSelections.set(doc, sel.getRangeAt(0).cloneRange());
+      }
       return true;
     }
   }

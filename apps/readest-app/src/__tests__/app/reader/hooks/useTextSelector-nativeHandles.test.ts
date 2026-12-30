@@ -73,7 +73,7 @@ vi.mock('@/utils/misc', async (importActual) => {
 });
 
 import { useTextSelector } from '@/app/reader/hooks/useTextSelector';
-import type { TextSelection } from '@/utils/sel';
+import { extendSelectionFromContents, type TextSelection } from '@/utils/sel';
 
 const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -262,6 +262,50 @@ describe('Android endpoint handles', () => {
       text: 'a selected phrase',
       handlesSuppressed: true,
     });
+  });
+
+  // The WebView draws no handles for a selection set from script, and takes away the
+  // ones it had: a finger could not adjust the selection after a key moved it.
+  test.each([
+    ['', {}],
+    [
+      ', also from the native ones',
+      { enableAnnotationQuickActions: true, annotationQuickAction: 'systemdictionary' },
+    ],
+  ])('puts the selection on app handles when Shift+arrows move it%s', async (_, viewSettings) => {
+    h.appService = { isAndroidApp: true, isMobile: true };
+    h.osPlatform = 'android';
+    h.viewSettings = { scrolled: false, ...viewSettings };
+    const page = makeSelectedPage('a selected phrase', 3);
+    page.win.Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    page.win.Range.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 100, 20);
+    h.contents = [page];
+    const { result, setSelection } = setup();
+    const published = () => setSelection.mock.calls.at(-1)![0];
+    const press = () => {
+      result.current.handleTouchStart();
+      result.current.handleSelectionchange(page.doc, page.index);
+      result.current.handleTouchEnd();
+    };
+    press();
+    await result.current.handlePointerUp(page.doc, page.index);
+    // Past the time the app's own writes to the selection are told apart
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const text = page.doc.querySelector('span')!.firstChild!;
+    const sel = page.doc.getSelection()!;
+    // jsdom has no Selection.modify
+    sel.modify = () => sel.setBaseAndExtent(text, 0, text, 10);
+    extendSelectionFromContents([page], { key: 'ArrowLeft', shiftKey: true }, true);
+    result.current.handleSelectionchange(page.doc, page.index);
+    await flush();
+    expect(published()).toMatchObject({ text: 'a selected', handlesSuppressed: true });
+
+    // A finger's next selection comes with the WebView's handles again.
+    sel.setBaseAndExtent(text, 0, text, 1);
+    press();
+    await flush();
+    expect(published()).toMatchObject({ text: 'a', handlesSuppressed: false });
   });
 
   // A spread shows two pages, and the other page can still hold an older

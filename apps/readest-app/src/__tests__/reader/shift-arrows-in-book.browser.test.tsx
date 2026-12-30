@@ -19,50 +19,59 @@ const { useReaderStore } = await import('@/store/readerStore');
 // selection (#5907), which was still left to the browser: Shift+arrows did nothing.
 
 const KEY = 'book-1';
+const OTHER = 'book-2';
 let view: FoliateView;
 
 const Harness = () => {
-  useBookShortcuts({ sideBarBookKey: KEY, bookKeys: [KEY] });
+  useBookShortcuts({ sideBarBookKey: KEY, bookKeys: [KEY, OTHER] });
   return null;
 };
 
-beforeEach(async () => {
-  view = document.createElement('foliate-view') as FoliateView;
-  Object.assign(view.style, { display: 'block', width: '600px', height: '400px' });
-  document.body.append(view);
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const openBook = async (key: string) => {
+  const el = document.createElement('foliate-view') as FoliateView;
+  Object.assign(el.style, { display: 'block', width: '600px', height: '400px' });
+  document.body.append(el);
   const text = 'It was a long conversation and nobody wanted it to end before dinner. ';
   const html = `<!doctype html><html lang="en"><body><p style="font: 20px/30px serif">${text.repeat(120)}</p></body></html>`;
   const src = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-  view.addEventListener('load', (event) => {
+  el.addEventListener('load', (event) => {
     const { doc } = (event as CustomEvent<{ doc: Document }>).detail;
-    doc.addEventListener('keydown', handleKeydown.bind(null, KEY));
-    doc.addEventListener('keyup', handleKeyup.bind(null, KEY));
+    doc.addEventListener('keydown', handleKeydown.bind(null, key));
+    doc.addEventListener('keyup', handleKeyup.bind(null, key));
   });
-  await view.open({
-    dir: 'ltr',
-    sections: [{ linear: 'yes', load: async () => src }],
-  } as unknown as Parameters<FoliateView['open']>[0]);
-  view.renderer.setAttribute('max-column-count', '1');
-  await view.goTo(0);
+  const section = { linear: 'yes', load: async () => src };
+  await el.open({ dir: 'ltr', sections: [section, { ...section }] } as unknown as Parameters<
+    FoliateView['open']
+  >[0]);
+  el.renderer.setAttribute('max-column-count', '1');
+  await el.goTo(0);
   await wait(300);
-  useReaderStore.setState({
-    viewStates: {
-      [KEY]: { view, viewSettings: { scrolled: false } as ViewSettings },
-    } as unknown as ReturnType<typeof useReaderStore.getState>['viewStates'],
-  });
+  const viewSettings = { scrolled: false } as ViewSettings;
+  useReaderStore.setState((state) => ({
+    viewStates: { ...state.viewStates, [key]: { view: el, viewSettings } } as unknown as ReturnType<
+      typeof useReaderStore.getState
+    >['viewStates'],
+  }));
+  return el;
+};
+
+beforeEach(async () => {
+  view = await openBook(KEY);
   render(<Harness />);
 });
 
 afterEach(() => {
   cleanup();
-  view.remove();
+  for (const el of document.querySelectorAll('foliate-view')) el.remove();
 });
 
 const page = () => Math.round(view.renderer.containerPosition / view.renderer.size);
 
 // Selects a word with the focus in the book. `last` takes the last one on the page.
-const select = (last = false) => {
-  const { doc } = view.renderer.getContents()[0]!;
+const select = (last = false, book = view, section = 0) => {
+  const { doc } = book.renderer.getContents().find(({ index }) => index === section)!;
   const win = doc.defaultView!;
   const node = doc.querySelector('p')!.firstChild as Text;
   const box = win.frameElement!.closest('#container')!.getBoundingClientRect();
@@ -84,8 +93,6 @@ const select = (last = false) => {
     after: node.data.slice(index + word.length),
   };
 };
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Holds each key for a moment, as a finger does: the paginator follows the selection
 // while a key is down.
@@ -125,6 +132,23 @@ it('follows the selection onto the next page and back, one page at a time', asyn
   await press(['Shift'], ...Array<string>(steps).fill('ArrowLeft'));
   expect(sel.toString()).toBe(word);
   expect(page()).toBe(0);
+});
+
+it('changes only the selection of the chapter the key is pressed in', async () => {
+  await view.goTo(1);
+  await wait(300);
+  const older = select();
+  const { sel, word } = select(false, view, 1);
+  await press(['Shift'], 'ArrowRight');
+  expect([older.sel.toString(), sel.toString()]).toEqual([older.word, `${word} `]);
+});
+
+it('changes only the selection of the book the key is pressed in', async () => {
+  const other = await openBook(OTHER);
+  const older = select();
+  const { sel, word } = select(false, other);
+  await press(['Shift'], 'ArrowRight');
+  expect([older.sel.toString(), sel.toString()]).toEqual([older.word, `${word} `]);
 });
 
 it('still turns the page when nothing is selected', async () => {
