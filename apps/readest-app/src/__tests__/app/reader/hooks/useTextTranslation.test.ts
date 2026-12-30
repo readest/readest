@@ -360,6 +360,25 @@ describe('useTextTranslation', () => {
     vi.unstubAllGlobals();
   });
 
+  it("leaves the reader's own page after the last one alone", () => {
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe(element: Element) {
+          observed.push(element);
+        }
+        disconnect() {}
+      },
+    );
+    const view = document.createElement('div');
+    view.innerHTML =
+      '<p>The end.</p><div slot="end-page"><h2>Title</h2><div><button>Finish</button></div></div>';
+    renderHook(() => useTextTranslation('book-1', view));
+    expect(observed.map((element) => element.textContent)).toEqual(['The end.']);
+    vi.unstubAllGlobals();
+  });
+
   // Draws one paragraph's translation and returns the drawn text.
   const drawTranslation = async (provider: string, reply: string) => {
     let onIntersect: IntersectionObserverCallback = () => {};
