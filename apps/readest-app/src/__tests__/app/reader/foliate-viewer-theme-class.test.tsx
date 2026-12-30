@@ -446,7 +446,11 @@ describe('the iOS long press', () => {
       } as unknown as ComponentProps<typeof FoliateViewer>)}
     />
   );
-  const isSuppressed = () => vi.mocked(setSelectionSuppressed).mock.lastCall?.[0].suppressed;
+  const isSuppressed = () => {
+    const { target, suppressed } = vi.mocked(setSelectionSuppressed).mock.lastCall![0];
+    expect(target).toBe('gesture');
+    return suppressed;
+  };
 
   beforeEach(() => {
     envState.appService = { isIOSApp: true };
@@ -480,10 +484,16 @@ describe('the iOS long press', () => {
   it('works in the footnote of either book', async () => {
     viewSettings.disableLongPressSelect = true;
     render(viewer('first'));
-    render(viewer('second'));
+    const second = render(viewer('second'));
     await act(() =>
       eventDispatcher.dispatch('footnote-popup-shown', { key: 'first', shown: true }),
     );
+    expect(isSuppressed()).toBe(false);
+    // The popup of a book that is closed announces that it is gone too.
+    await act(() =>
+      eventDispatcher.dispatch('footnote-popup-shown', { key: 'second', shown: false }),
+    );
+    second.unmount();
     expect(isSuppressed()).toBe(false);
     await act(() =>
       eventDispatcher.dispatch('footnote-popup-shown', { key: 'first', shown: false }),

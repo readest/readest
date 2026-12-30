@@ -667,10 +667,17 @@ describe('paragraph mode', () => {
       const paragraph = container.querySelector('.paragraph-content')!;
       const down = new MouseEvent('pointerdown', { bubbles: true });
       paragraph.dispatchEvent(Object.assign(down, { pointerType }));
-      const start = new Event('selectstart', { bubbles: true, cancelable: true });
-      paragraph.dispatchEvent(start);
+      const start = () => {
+        const event = new Event('selectstart', { bubbles: true, cancelable: true });
+        paragraph.dispatchEvent(event);
+        return !event.defaultPrevented;
+      };
+      const selected = start();
+      // Keys extend from the caret a tap leaves once the finger is up.
+      paragraph.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+      expect(start()).toBe(true);
       cleanup();
-      return !start.defaultPrevented;
+      return selected;
     };
     platform.isMobileApp = true;
     try {

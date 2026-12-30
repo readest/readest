@@ -228,9 +228,11 @@ const pageInfoAt = ({ current, next, total }: PageInfo, atLastPage: boolean): Pa
   total,
 });
 
-// The open books that need the iOS long press off. It is one switch for the whole
-// web view, so closing one of two books beside each other must not turn it on.
+// The open books that need the iOS long press off, and those with an open
+// footnote, which needs it on. It is one switch for the whole web view, so of two
+// books beside each other neither may set it for itself.
 const longPressSuppressors = new Set<string>();
+const openFootnotes = new Set<string>();
 
 const FoliateViewer: React.FC<{
   bookKey: string;
@@ -1607,16 +1609,16 @@ const FoliateViewer: React.FC<{
   // The suppression below covers the whole web view, footnote popup included,
   // where instant highlighting has no hold gesture: a popup selection is made
   // with the system long-press and highlighted by the quick action (#6804).
-  // The popup's overlay keeps touches off the book while it is open. A book
-  // beside this one gives way to it too.
+  // The popup's overlay keeps touches off the book while it is open.
   const [footnotePopupShown, setFootnotePopupShown] = useState(false);
   useEffect(() => {
     const onFootnotePopupShown = (event: CustomEvent) => {
-      setFootnotePopupShown(event.detail.shown);
+      const detail = event.detail as { key: string; shown: boolean };
+      if (detail.key === bookKey) setFootnotePopupShown(detail.shown);
     };
     eventDispatcher.on('footnote-popup-shown', onFootnotePopupShown);
     return () => eventDispatcher.off('footnote-popup-shown', onFootnotePopupShown);
-  }, []);
+  }, [bookKey]);
 
   // iOS: the system long-press selection would race the instant-highlight
   // hold — WebKit consults selectability before any touch handler runs, so
@@ -1625,20 +1627,23 @@ const FoliateViewer: React.FC<{
   // restore when the mode turns off, a footnote popup opens, or the reader closes.
   useEffect(() => {
     if (!appService?.isIOSApp) return;
-    const suppressed =
-      (viewSettings?.disableLongPressSelect ||
-        (!!viewSettings?.enableAnnotationQuickActions &&
-          viewSettings?.annotationQuickAction === 'highlight')) &&
-      !footnotePopupShown;
     const apply = () =>
       setSelectionSuppressed({
         target: 'gesture',
-        suppressed: longPressSuppressors.size > 0,
+        suppressed: longPressSuppressors.size > 0 && openFootnotes.size === 0,
       }).catch(() => {});
-    if (suppressed) longPressSuppressors.add(bookKey);
+    const instantHighlight =
+      !!viewSettings?.enableAnnotationQuickActions &&
+      viewSettings?.annotationQuickAction === 'highlight';
+    if (instantHighlight || viewSettings?.disableLongPressSelect) {
+      longPressSuppressors.add(bookKey);
+    }
+    if (footnotePopupShown) openFootnotes.add(bookKey);
     apply();
     return () => {
-      if (longPressSuppressors.delete(bookKey)) apply();
+      longPressSuppressors.delete(bookKey);
+      openFootnotes.delete(bookKey);
+      apply();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [

@@ -482,13 +482,20 @@ const ParagraphOverlay: React.FC<ParagraphOverlayProps> = ({
     const handlePointerDown = (e: PointerEvent) => {
       pointerType = e.pointerType;
     };
+    const handlePointerEnd = () => {
+      pointerType = '';
+    };
     const handleSelectStart = (e: Event) => {
       if (pointerType === 'touch') e.preventDefault();
     };
     content.addEventListener('pointerdown', handlePointerDown);
+    content.addEventListener('pointerup', handlePointerEnd);
+    content.addEventListener('pointercancel', handlePointerEnd);
     content.addEventListener('selectstart', handleSelectStart);
     return () => {
       content.removeEventListener('pointerdown', handlePointerDown);
+      content.removeEventListener('pointerup', handlePointerEnd);
+      content.removeEventListener('pointercancel', handlePointerEnd);
       content.removeEventListener('selectstart', handleSelectStart);
     };
   }, [isVisible, isLongPressOff]);
