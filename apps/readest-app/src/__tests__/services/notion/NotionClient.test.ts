@@ -1039,6 +1039,7 @@ describe('NotionClient note sync', () => {
   test('resumes after a later append batch fails without replaying an earlier successful batch', async () => {
     const { store } = makeStore();
     const appendBodies: string[] = [];
+    const onPage: { id: string }[] = [];
     let appendNumber = 0;
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === `/api/notion/data_sources/${TARGET_ID}/query`) {
@@ -1046,14 +1047,15 @@ describe('NotionClient note sync', () => {
       }
       if (url === '/api/notion/pages') return jsonResponse({ id: PAGE_ID });
       if (url === `/api/notion/pages/${PAGE_ID}`) return jsonResponse({ id: PAGE_ID });
+      if (init?.method === 'GET') return jsonResponse({ results: onPage, has_more: false });
       const body = init?.body as string;
       appendBodies.push(body);
       appendNumber += 1;
       if (appendNumber === 2) return jsonResponse({ message: 'interrupted' }, 500);
-      const children = JSON.parse(body).children as unknown[];
-      return jsonResponse({
-        results: children.map((_, i) => ({ id: `batch-${appendNumber}-${i}` })),
-      });
+      const children = JSON.parse(body).children as object[];
+      const results = children.map((child, i) => ({ ...child, id: `batch-${appendNumber}-${i}` }));
+      onPage.push(...results);
+      return jsonResponse({ results });
     });
     const client = new NotionClient(makeSettings(), store);
     const hugeNote = makeNote({ text: '🙂'.repeat(120_000), note: '' });

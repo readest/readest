@@ -1127,6 +1127,8 @@ export class NotionClient {
       // Another device may have replaced its blocks since they were noted here.
       const hasChanged = ({ existing, payloadHash }: NoteState) =>
         !!existing && ![payloadHash, `pending:${payloadHash}`].includes(existing.payloadHash);
+      const wasInterrupted = ({ existing, payloadHash }: NoteState) =>
+        existing?.payloadHash === `pending:${payloadHash}` && existing.blockIds.length > 0;
       const needsPage =
         hasActiveNotes && (needsActiveWrite || !pageMapping || pageMapping.title !== bookTitle);
       const bookPage =
@@ -1141,7 +1143,10 @@ export class NotionClient {
       const shouldScanRemote =
         !!bookPage &&
         (bookPage.children !== undefined || !bookPage.resetMappings) &&
-        (needsRemoteState || !pageMapping || bookPage.resetMappings || states.some(hasChanged));
+        (needsRemoteState ||
+          !pageMapping ||
+          bookPage.resetMappings ||
+          states.some((state) => hasChanged(state) || wasInterrupted(state)));
       if (shouldScanRemote) {
         const children = bookPage.children ?? (await this.listBlockChildren(bookPage.pageId));
         const remoteGroups = this.remoteNoteGroups(children);
@@ -1153,12 +1158,16 @@ export class NotionClient {
             ...(state.existing?.blockIds ?? []),
             ...(state.existing?.staleBlockIds ?? []),
           ];
-          const fromOthers = hasChanged(state)
-            ? (remoteGroups.get(state.note.id) ?? []).filter(
-                (group) => !group.blockIds.some((id) => known.includes(id)),
-              )
-            : [];
-          if (fromOthers.length > 0) {
+          // Another device takes a note that was only begun here off the page.
+          const wasRemoved =
+            wasInterrupted(state) && !state.existing!.blockIds.every((id) => onPage.has(id));
+          const fromOthers =
+            hasChanged(state) || wasRemoved
+              ? (remoteGroups.get(state.note.id) ?? []).filter(
+                  (group) => !group.blockIds.some((id) => known.includes(id)),
+                )
+              : [];
+          if (fromOthers.length > 0 || wasRemoved) {
             state.existing = await this.reconcileRemoteState(
               targetId,
               bookHash,

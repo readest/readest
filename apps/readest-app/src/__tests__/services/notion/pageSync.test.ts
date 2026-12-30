@@ -300,6 +300,55 @@ describe('a note that two devices have', () => {
     expect([count('edited'), count('again')]).toEqual([0, 1]);
   });
 
+  // Notion takes 100 blocks a request: a sync of many notes can break off inside one.
+  describe('after a sync that broke off inside it', () => {
+    const others = Array.from({ length: 24 }, (_, index) =>
+      makeNote(`n${index}`, { note: index < 2 ? 'long' : '' }),
+    );
+    const breakOff = async () => {
+      let appended = 0;
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+        if (init.method === 'PATCH' && ++appended > 1) throw new TypeError('Failed to fetch');
+        return notion.fetch(url, init);
+      });
+      expect((await syncA(...others, edited)).success).toBe(false);
+      vi.stubGlobal('fetch', notion.fetch);
+    };
+    /** The blocks of the note on the page, from its divider to the next one's. */
+    const blocksOfNote = () => {
+      const types = (notion.pages[0]!.blocks as unknown as { type: string }[]).map(
+        (block) => block.type,
+      );
+      const start = notion.pages[0]!.blocks.findIndex((block) =>
+        JSON.stringify(block).includes('text of a'),
+      );
+      return types.slice(types.lastIndexOf('divider', start));
+    };
+
+    const whole = ['divider', 'paragraph', 'heading_3', 'quote', 'callout'];
+    const times = () => quotes(notion.pages[0]!).filter((text) => text === 'text of a').length;
+
+    test('is finished', async () => {
+      await breakOff();
+      const begun = notion.pages[0]!.blocks.slice(-2);
+      await syncA(...others, edited);
+
+      expect([times(), count('edited'), blocksOfNote()]).toEqual([1, 1, whole]);
+      expect(notion.pages[0]!.blocks).toEqual(expect.arrayContaining(begun));
+    });
+
+    test.each([
+      ['the same edit was synced', () => syncB(edited, makeNote('b'))],
+      ['it was deleted', () => syncB(makeNote('a', { deletedAt: 1 }), makeNote('b'))],
+    ])('is there once and whole when on the other device %s', async (_name, syncOther) => {
+      await breakOff();
+      await syncOther();
+      await syncA(...others, edited);
+
+      expect([times(), count('edited'), blocksOfNote()]).toEqual([1, 1, whole]);
+    });
+  });
+
   test('is replaced when its link was taken off the page', async () => {
     for (const block of notion.pages[0]!.blocks as Record<string, unknown>[]) {
       const value = block[block['type'] as string] as { rich_text?: { text: object }[] };
