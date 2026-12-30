@@ -21,11 +21,12 @@ fn main() {
     propagate_sentry_dsn();
     propagate_app_version();
 
-    // Gradle invokes Cargo again after the CLI builds the first ABI. Generate
-    // the embedded assets before rustc starts so they aren't newer than the
-    // library when Cargo checks it a second time.
+    // Gradle invokes Cargo again after the CLI builds the first ABI, and Xcode
+    // runs it for the build and again for the archive. Generate the embedded
+    // assets before rustc starts so they aren't newer than the library when
+    // Cargo checks it a second time.
     let mut attributes = tauri_build::Attributes::new();
-    if target_os == "android" && !tauri_build::is_dev() {
+    if matches!(target_os.as_str(), "android" | "ios") && !tauri_build::is_dev() {
         attributes = attributes.codegen(tauri_build::CodegenContext::new());
     }
 
