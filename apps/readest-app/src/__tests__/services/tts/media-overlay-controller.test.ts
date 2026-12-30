@@ -1825,6 +1825,14 @@ describe('audio-stripped SMIL with BookOrbit and local paired audiobooks (#8658)
     expect(await play(BOOKORBIT_PAIRED_AUDIOBOOK, false)).toEqual([false, false]);
   });
 
+  test('does not count a pairing the book is not read with', async () => {
+    const controller = new TTSController({} as AppService, makeView([true]));
+    controller.pairedAudiobook = { ...BOOKORBIT_PAIRED_AUDIOBOOK, mappings: [] };
+    await controller.init();
+    await controller.initViewTTS(0);
+    expect([controller.narrationActive, controller.streamsBookOrbit]).toEqual([true, false]);
+  });
+
   test('prefers SMIL overlay recording over chapter-level local pairedAudiobook with text highlighting', async () => {
     mediaProxy.getLocalMediaUrl.mockResolvedValueOnce('http://127.0.0.1:5/s/file/local-m4b');
     const view = makeStrippedPairedView();

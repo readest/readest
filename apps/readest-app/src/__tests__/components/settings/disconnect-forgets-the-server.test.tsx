@@ -110,4 +110,25 @@ describe('Disconnect in BookOrbit', () => {
     await disconnect(BookOrbitForm);
     expect(session.stopActive.mock.calls).toEqual(stopped);
   });
+
+  it('stops and takes them back without waiting for the save', async () => {
+    saveSettings.mockReturnValueOnce(new Promise(() => {}));
+    session.getActiveSession.mockReturnValue({
+      bookHash: 'mine',
+      controller: { streamsBookOrbit: true },
+    });
+    await disconnect(BookOrbitForm);
+    expect(session.stopActive).toHaveBeenCalledTimes(1);
+    expect(revokeBookOrbitStream).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes them back while the player is still closing', async () => {
+    session.stopActive.mockReturnValueOnce(new Promise(() => {}));
+    session.getActiveSession.mockReturnValue({
+      bookHash: 'mine',
+      controller: { streamsBookOrbit: true },
+    });
+    await disconnect(BookOrbitForm);
+    expect(revokeBookOrbitStream).toHaveBeenCalledTimes(1);
+  });
 });

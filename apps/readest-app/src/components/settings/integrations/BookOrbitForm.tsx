@@ -272,17 +272,20 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
     setCustomHeadersInput('');
     setAllowSelfSignedCert(true);
     setHeaderError('');
-    await saveSettings(envConfig, newSettings);
     // A playing audiobook has a sign-in of its own, and would go on sending
     // its position to the server. A book it narrates would play to the end of
-    // the track.
+    // the track. Both stop before the first wait: the form is there to connect
+    // again, and what plays then is not this server's.
     const active = ttsSessionManager.getActiveSession();
     const playing =
       active && useLibraryStore.getState().library.find((book) => book.hash === active.bookHash);
-    if (isBookOrbitAudioFilePath(playing?.filePath) || active?.controller.streamsBookOrbit) {
-      await ttsSessionManager.stopActive('deleted');
-    }
-    await revokeBookOrbitStream();
+    const stopped =
+      isBookOrbitAudioFilePath(playing?.filePath) || active?.controller.streamsBookOrbit
+        ? ttsSessionManager.stopActive('deleted')
+        : undefined;
+    const revoked = revokeBookOrbitStream();
+    await saveSettings(envConfig, newSettings);
+    await Promise.all([stopped, revoked]);
     if (appService) await removeBookOrbitLibraryBooks(appService);
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
   };

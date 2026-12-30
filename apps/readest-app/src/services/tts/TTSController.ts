@@ -959,7 +959,8 @@ export class TTSController extends EventTarget {
   }
 
   get streamsBookOrbit(): boolean {
-    const { source } = this.#overlayRecording ?? this.#pairedAudiobook ?? {};
+    const paired = this.#pairedAudiobookAvailable(this.view?.book) ? this.#pairedAudiobook : null;
+    const { source } = this.#overlayRecording ?? paired ?? {};
     return this.narrationActive && source?.kind === 'bookorbit';
   }
 

@@ -27,7 +27,7 @@ import type { AppService } from '@/types/system';
 import { uniqueId } from '@/utils/misc';
 import { parseBookOrbitAudioFilePath } from './audiobookId';
 import { createBookOrbitClient } from './createClient';
-import { openBookOrbitMediaProxy } from './mediaProxy';
+import { bookOrbitRevocations, openBookOrbitMediaProxy } from './mediaProxy';
 import {
   assetPositionFromGlobal,
   globalFromAssetPosition,
@@ -112,6 +112,7 @@ export const openBookOrbitAudiobookSession = async (input: {
 
   const client = createBookOrbitClient();
   if (!client) return null;
+  const since = bookOrbitRevocations();
 
   const manifest = await client.getManifest(bookId);
   const tracks = manifestTracks(manifest);
@@ -186,9 +187,9 @@ export const openBookOrbitAudiobookSession = async (input: {
   // One clock plays the whole book, and the native player on Linux decodes MP3,
   // FLAC and OGG as well.
   const linuxNative = tracks.some(needsNativePlayer);
-  const streamUrl = linuxNative ? null : await openBookOrbitMediaProxy(client);
-  // The listener left while the server answered (#9199).
-  if (!isCurrent()) return null;
+  const streamUrl = linuxNative ? null : await openBookOrbitMediaProxy(client, since);
+  // While the server answered, the listener left (#9199) or disconnected it.
+  if (!isCurrent() || bookOrbitRevocations() !== since) return null;
   recordDuration(appService, book.hash, totalDuration);
   const saveProgress = makeProgressSaver(appService, book.hash, totalDuration);
 

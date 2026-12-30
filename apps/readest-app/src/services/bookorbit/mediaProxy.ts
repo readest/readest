@@ -48,6 +48,7 @@ let proxyOrigin: string | null = null;
 
 /** Counts Disconnects: what began before one gives no credentials after it. */
 let revocations = 0;
+export const bookOrbitRevocations = (): number => revocations;
 
 const IP_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/;
 
@@ -201,13 +202,16 @@ const refresh = async (): Promise<void> => {
  * null where nothing can stream it (see grantStream) and the caller must fall
  * back to fetching whole tracks. On iOS the URL is the server's own, which only
  * the native player can open.
+ *
+ * `since` is bookOrbitRevocations() from when `client` was made, for a caller
+ * that waited for the server before this.
  */
 export const openBookOrbitMediaProxy = async (
   client: BookOrbitClient,
+  since = revocations,
 ): Promise<((contentPath: string) => string) | null> => {
   const origin = originOf(client.serverUrl);
-  if (!origin) return null;
-  const before = revocations;
+  if (!origin || revocations !== since) return null;
   // Narration resolves tracks from a client that has issued no API call yet,
   // so there may be no bearer to register.
   if (!client.accessToken) {
@@ -216,10 +220,10 @@ export const openBookOrbitMediaProxy = async (
     } catch {
       return null;
     }
-    if (revocations !== before) return null;
+    if (revocations !== since) return null;
   }
   const streamUrl = await grantStream(client, origin).catch(() => null);
-  if (!streamUrl || revocations !== before) return null;
+  if (!streamUrl || revocations !== since) return null;
 
   // Kept for the life of the process rather than per session: a media element
   // can request bytes long after the track was loaded, and the timer is one

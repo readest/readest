@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   },
   mimeType: 'audio/mpeg',
   native: false,
+  revocations: 0,
 }));
 
 vi.mock('@/services/audiobook/trackDownload', async (importOriginal) => ({
@@ -38,7 +39,9 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
 
 vi.mock('@/services/bookorbit/createClient', () => ({ createBookOrbitClient: () => h.client }));
 vi.mock('@/services/bookorbit/mediaProxy', () => ({
-  openBookOrbitMediaProxy: async () => h.streamUrl,
+  openBookOrbitMediaProxy: async (_client: unknown, since: number) =>
+    since === h.revocations ? h.streamUrl : null,
+  bookOrbitRevocations: () => h.revocations,
 }));
 vi.mock('@/services/bookorbit/manifest', () => ({
   manifestTracks: () => [
@@ -120,6 +123,22 @@ describe('an open the listener has left', () => {
     const res = await openBookOrbitAudiobookSession({ appService, book, isCurrent: () => false });
 
     expect(res).toBeNull();
+    expect(h.claimed).toBe(0);
+  });
+});
+
+// #10135: the open keeps the sign-in it started with.
+describe('an open the server is disconnected during', () => {
+  it.each([
+    'getManifest',
+    'getPlaybackState',
+  ] as const)('drops out when that happens in %s', async (call) => {
+    const answer = h.client[call];
+    vi.spyOn(h.client, call).mockImplementationOnce(async () => {
+      h.revocations += 1;
+      return (await answer()) as never;
+    });
+    expect(await openBookOrbitAudiobookSession({ appService, book })).toBeNull();
     expect(h.claimed).toBe(0);
   });
 });
