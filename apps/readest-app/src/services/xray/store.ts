@@ -2,7 +2,7 @@ import * as CFI from 'foliate-js/epubcfi.js';
 import type { DatabaseRow, DatabaseService } from '@/types/database';
 import type { AppService } from '@/types/system';
 import { addSharedBatch } from './series';
-import { XRay } from './snapshot';
+import { XRay, xrayKey } from './snapshot';
 import type { XRayData, XRayQuote } from './types';
 
 export interface XRayBatch {
@@ -136,34 +136,39 @@ export const getXRayEnd = async (appService: AppService, bookHash: string) => {
 };
 
 /**
- * What a batch whose end is still ahead says of what was read: its items quoted
- * from before the page. A description, facts and other names were written from
- * the whole batch, so they wait for its end, as does a name not met yet.
+ * What a batch whose end is still ahead says of what was read: its people and
+ * things quoted from before the page, and the relationships and events quoted
+ * only from there. A description, facts and other names were written from the
+ * whole batch, so they wait for its end, as does what names someone not met yet.
  */
 const readSoFar = (
   { data }: XRayBatch,
   xray: XRay,
   isBefore: (quote: XRayQuote) => boolean,
 ): XRayData => {
-  const before = <T extends { quotes: XRayQuote[] }>(items: T[]) =>
-    items
-      .map((item) => ({ ...item, quotes: item.quotes.filter(isBefore) }))
-      .filter(({ quotes }) => quotes.length);
   const met = new Set<string>();
   const isMet = (name: string, quotes: XRayQuote[]) =>
     met.has(name) || !!xray.find(name) || quotes.some(({ text }) => text.includes(name));
-  const entities = before(data.entities)
-    .filter(({ name, quotes }) => isMet(name, quotes))
+  const entities = data.entities
+    .map((entity) => ({ ...entity, quotes: entity.quotes.filter(isBefore) }))
+    .filter(({ name, quotes }) => quotes.length && isMet(name, quotes))
     .map((entity) => ({ ...entity, aliases: [], description: '', facts: [] }));
   for (const { name } of entities) met.add(name);
+  const unmet = data.entities.filter(({ name }) => !met.has(name) && !xray.find(name));
+  const isRead = (text: string, quotes: XRayQuote[]) =>
+    quotes.every(isBefore) &&
+    unmet.every(({ name, aliases }) =>
+      [name, ...aliases].every(
+        (other) => !xrayKey(text).includes(xrayKey(other)) || isMet(other, quotes),
+      ),
+    );
   return {
     entities,
-    relationships: before(data.relationships).filter(
-      ({ source, target, quotes }) => isMet(source, quotes) && isMet(target, quotes),
+    relationships: data.relationships.filter(
+      ({ source, target, type, quotes }) =>
+        isRead(type, quotes) && isMet(source, quotes) && isMet(target, quotes),
     ),
-    events: before(data.events).filter(({ summary, quotes }) =>
-      data.entities.every(({ name }) => !summary.includes(name) || isMet(name, quotes)),
-    ),
+    events: data.events.filter(({ summary, quotes }) => isRead(summary, quotes)),
   };
 };
 

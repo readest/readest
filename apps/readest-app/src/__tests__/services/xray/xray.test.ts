@@ -1259,19 +1259,32 @@ describe('updateXRay', () => {
           entities: [
             { ...entity('Anna', MET, 0, ['the traitor']), gender: 'female' },
             // Named only later: the sentence quoted doesn't say who it is about.
-            entity('Count Orlov', MET),
+            entity('Count Orlov', MET, 0, ['the Count']),
             entity('Boris', BETRAYED),
           ],
           relationships: [
             { source: 'Anna', target: 'Boris', type: 'met', ...quoted(MET) },
             { source: 'Anna', target: 'Count Orlov', type: 'daughter of', ...quoted(MET) },
             { source: 'Boris', target: 'Anna', type: 'betrayed', ...quoted(BETRAYED) },
+            // Each tells what was not read: who else there is, and what comes of it.
+            { source: 'Anna', target: 'Boris', type: 'rival of the Count', ...quoted(MET) },
+            {
+              source: 'Anna',
+              target: 'Boris',
+              type: 'victim of',
+              quotes: [...quoted(MET).quotes, ...quoted(BETRAYED).quotes],
+            },
           ],
           events: [
             { summary: 'They meet', ...quoted(MET) },
             // Its quote doesn't name her, but she is shown from this batch.
             { summary: 'Anna arrives', ...quoted('in Kazan.') },
             { summary: 'Count Orlov meets Boris', ...quoted(MET) },
+            { summary: 'The Count looks on', ...quoted(MET) },
+            {
+              summary: 'A meeting ends badly',
+              quotes: [...quoted(MET).quotes, ...quoted(BETRAYED).quotes],
+            },
             { summary: 'He betrays her', ...quoted(BETRAYED) },
           ],
         }),
