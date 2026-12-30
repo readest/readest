@@ -822,6 +822,7 @@ describe('NotionClient note sync', () => {
         jsonResponse({ results: Array.from({ length: 5 }, (_, i) => ({ id: `block-${i}` })) }),
       )
       .mockResolvedValueOnce(jsonResponse({ id: PAGE_ID }))
+      .mockResolvedValueOnce(jsonResponse({ results: [], has_more: false }))
       .mockResolvedValueOnce(
         jsonResponse({ results: Array.from({ length: 3 }, (_, i) => ({ id: `new-${i}` })) }),
       )
@@ -850,6 +851,7 @@ describe('NotionClient note sync', () => {
         jsonResponse({ results: Array.from({ length: 4 }, (_, i) => ({ id: `block-${i}` })) }),
       )
       .mockResolvedValueOnce(jsonResponse({ id: PAGE_ID }))
+      .mockResolvedValueOnce(jsonResponse({ results: [], has_more: false }))
       .mockResolvedValueOnce(
         jsonResponse({ results: Array.from({ length: 4 }, (_, i) => ({ id: `new-${i}` })) }),
       )
@@ -885,6 +887,7 @@ describe('NotionClient note sync', () => {
     });
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ id: PAGE_ID }))
+      .mockResolvedValueOnce(jsonResponse({ results: [], has_more: false }))
       .mockResolvedValueOnce(
         jsonResponse({ results: Array.from({ length: 5 }, (_, i) => ({ id: `new-${i}` })) }),
       )
@@ -904,11 +907,11 @@ describe('NotionClient note sync', () => {
       expect.objectContaining({ blockIds: ['new-0', 'new-1', 'new-2', 'new-3', 'new-4'] }),
     );
     expect(replacementWrite!.staleBlockIds).toEqual(['old-1', 'old-2']);
-    expect(fetchMock.mock.calls.slice(2).map((call) => call[0])).toEqual([
+    expect(fetchMock.mock.calls.slice(3).map((call) => call[0])).toEqual([
       '/api/notion/blocks/old-1',
       '/api/notion/blocks/old-2',
     ]);
-    expect((fetchMock.mock.calls[2]![1] as RequestInit).method).toBe('DELETE');
+    expect((fetchMock.mock.calls[3]![1] as RequestInit).method).toBe('DELETE');
     expect(writes.at(-1)!.staleBlockIds).toEqual([]);
   });
 
@@ -930,6 +933,7 @@ describe('NotionClient note sync', () => {
     });
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ id: PAGE_ID }))
+      .mockResolvedValueOnce(jsonResponse({ results: [], has_more: false }))
       .mockResolvedValueOnce(
         jsonResponse({ results: Array.from({ length: 5 }, (_, i) => ({ id: `new-${i}` })) }),
       )
@@ -949,7 +953,10 @@ describe('NotionClient note sync', () => {
     expect(interrupted.success).toBe(false);
     expect(resumed).toEqual({ success: true, inserted: 0, updated: 0, deleted: 0, skipped: 1 });
     expect(
-      fetchMock.mock.calls.filter(([url]) => url === `/api/notion/blocks/${PAGE_ID}/children`),
+      fetchMock.mock.calls.filter(
+        ([url, init]) =>
+          url === `/api/notion/blocks/${PAGE_ID}/children` && init?.method === 'PATCH',
+      ),
     ).toHaveLength(1);
     expect(fetchMock.mock.calls.filter(([url]) => url === '/api/notion/blocks/old-1')).toHaveLength(
       2,
@@ -973,7 +980,10 @@ describe('NotionClient note sync', () => {
       blockIds: ['old-1'],
       staleBlockIds: [],
     });
-    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'old-1', archived: true }));
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ id: PAGE_ID }))
+      .mockResolvedValueOnce(jsonResponse({ results: [], has_more: false }))
+      .mockResolvedValueOnce(jsonResponse({ id: 'old-1', archived: true }));
 
     const result = await new NotionClient(makeSettings(), store).syncBookNotes(
       'book-hash',
@@ -983,8 +993,11 @@ describe('NotionClient note sync', () => {
     );
 
     expect(result).toEqual({ success: true, inserted: 0, updated: 0, deleted: 1, skipped: 0 });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect((fetchMock.mock.calls[0]![1] as RequestInit).method).toBe('DELETE');
+    expect(fetchMock.mock.calls.map(([, init]) => (init as RequestInit).method)).toEqual([
+      'GET',
+      'GET',
+      'DELETE',
+    ]);
   });
 
   test('splits rich text at 2,000 characters and keeps append batches under 100 blocks', async () => {
