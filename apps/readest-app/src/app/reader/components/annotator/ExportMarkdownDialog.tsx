@@ -19,6 +19,7 @@ import {
   stringifyAnnotationExport,
 } from '@/services/annotation/providers/readest';
 import { getAnnotationContexts } from '@/services/annotation/context';
+import { inkPreviewDataUrl } from '@/services/handwriting/inkPreview';
 import { DEFAULT_NOTE_EXPORT_CONFIG } from '@/services/constants';
 import { saveViewSettings } from '@/helpers/settings';
 import {
@@ -51,6 +52,8 @@ interface ExportMarkdownDialogProps {
   progress?: [number, number];
   location?: string;
   booknoteGroups: { [href: string]: BooknoteGroup };
+  // The book's Notebook page, in Markdown.
+  notebook?: string;
   onCancel: () => void;
   onExport: (
     content: string,
@@ -74,6 +77,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
   progress,
   location,
   booknoteGroups,
+  notebook = '',
   onCancel,
   onExport,
 }) => {
@@ -111,6 +115,9 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
 {% else %}
 - {{ annotation.text }}
 {% endif %}
+{% if annotation.drawing %}
+![${_('Drawing')}]({{ annotation.drawing }})
+{% endif %}
 {% if annotation.note %}
 **${_('Note:')}** {{ annotation.note }}
 {% endif %}
@@ -135,6 +142,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
       // Configs persisted before the cover option existed.
       includeCoverImage: noteExportConfig.includeCoverImage ?? false,
       includeContext: noteExportConfig.includeContext ?? false,
+      includeNotebook: noteExportConfig.includeNotebook ?? false,
       // Configs persisted before the format select existed only recorded the
       // markdown/plain-text toggle.
       exportFormat:
@@ -144,6 +152,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
 
   const isJson = exportConfig.exportFormat === 'json';
   const isPlainText = exportConfig.exportFormat === 'text';
+  const hasNotebook = notebook.trim() !== '';
 
   const [showSource, setShowSource] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -308,6 +317,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
         author: bookAuthor,
         exportDate: Date.now(),
         coverImageUrl: coverImageUrl ?? '',
+        notebook,
         chapters: sortedGroups.map((group) => ({
           title: group.label || _('Untitled'),
           annotations: group.booknotes.map((note) => ({
@@ -322,6 +332,7 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
             webLink: buildAnnotationWebUrl({ bookHash, noteId: note.id, cfi: note.cfi }),
             appLink: buildAnnotationAppUrl({ bookHash, noteId: note.id, cfi: note.cfi }),
             text: note.text || '',
+            drawing: (note.type === 'ink' && inkPreviewDataUrl(note)) || '',
             context: contexts?.[note.id] ?? '',
             note: note.note || '',
             style: note.style,
@@ -385,6 +396,12 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
             lines.push(formatBlockQuote(note.text));
           }
 
+          const drawing = note.type === 'ink' && inkPreviewDataUrl(note);
+          if (drawing) {
+            lines.push('');
+            lines.push(`![${_('Drawing')}](${drawing})`);
+          }
+
           // Add context
           const context = contexts?.[note.id];
           if (exportConfig.includeContext && context) {
@@ -431,6 +448,12 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
         }
       }
 
+      if (exportConfig.includeNotebook && hasNotebook) {
+        lines.push(`## ${_('Notebook')}`);
+        lines.push('');
+        lines.push(notebook);
+      }
+
       output = lines.join('\n');
     }
 
@@ -452,6 +475,8 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
     progress,
     location,
     coverImageUrl,
+    notebook,
+    hasNotebook,
     contexts,
     _,
   ]);
@@ -667,6 +692,19 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
                 />
                 <span className='text-sm'>{_('Note Date')}</span>
               </label>
+
+              {hasNotebook && (
+                <label className='flex cursor-pointer items-center gap-2'>
+                  <input
+                    type='checkbox'
+                    checked={exportConfig.includeNotebook}
+                    onChange={() => handleToggle('includeNotebook')}
+                    className='checkbox checkbox-sm'
+                    disabled={exportConfig.useCustomTemplate}
+                  />
+                  <span className='text-sm'>{_('Notebook')}</span>
+                </label>
+              )}
             </div>
 
             <div className='flex items-center justify-between gap-3'>
@@ -852,6 +890,10 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
                             {_('Public cover image URL (empty if unavailable)')}
                           </li>
                           <li>
+                            <code className='bg-base-300 rounded-sm px-1'>notebook</code> -{' '}
+                            {_('Notebook page, in Markdown')}
+                          </li>
+                          <li>
                             <code className='bg-base-300 rounded-sm px-1'>chapters</code> -{' '}
                             {_('Array of chapters')}
                           </li>
@@ -866,6 +908,10 @@ const ExportMarkdownDialog: React.FC<ExportMarkdownDialogProps> = ({
                           <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.text</code> -{' '}
                             {_('Highlighted text')}
+                          </li>
+                          <li className='ms-8'>
+                            <code className='bg-base-300 rounded-sm px-1'>annotation.drawing</code>{' '}
+                            - {_('Drawing as an image URL (empty if none)')}
                           </li>
                           <li className='ms-8'>
                             <code className='bg-base-300 rounded-sm px-1'>annotation.context</code>{' '}

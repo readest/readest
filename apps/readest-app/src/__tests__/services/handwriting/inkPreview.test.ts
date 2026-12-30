@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { inkPreviewOf } from '@/services/handwriting/inkPreview';
+import { inkPreviewDataUrl, inkPreviewOf } from '@/services/handwriting/inkPreview';
 import type { InkPoint, InkStroke } from '@/services/handwriting/model';
 
 const stroke = (id: string, points: InkPoint[], more: Partial<InkStroke> = {}): InkStroke => ({
@@ -61,5 +61,37 @@ describe('inkPreviewOf', () => {
     expect(inkPreviewOf({ ink: [stroke('a', LINE, mark)] })).toBeNull();
     expect(inkPreviewOf({ ink: [stroke('a', LINE)] })).toBeNull();
     expect(inkPreviewOf({ ink: [] })).toBeNull();
+  });
+});
+
+describe('inkPreviewDataUrl', () => {
+  const svgOf = (url: string) =>
+    new TextDecoder().decode(
+      Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0)),
+    );
+
+  it('draws the preview on white paper as an image that needs no other file', () => {
+    const url = inkPreviewDataUrl({ ink: [stroke('a', LINE, { page: 1 })] })!;
+    expect(url.startsWith('data:image/svg+xml;base64,')).toBe(true);
+
+    const svg = svgOf(url);
+    expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="56 80\.9 68 8" /);
+    // Paper, so dark ink stays readable in a dark-themed notes app.
+    expect(svg).toContain('<rect x="56" y="80.9" width="68" height="8" fill="#fff"/>');
+    expect(svg).toContain(
+      '<path d="M60 84.9L120 84.9" stroke="#1a1a1a" stroke-width="6" stroke-linecap="round"/>',
+    );
+  });
+
+  it('draws a marker see-through with square ends, as the sidebar does', () => {
+    const url = inkPreviewDataUrl({
+      ink: [stroke('a', LINE, { page: 1, tool: 'marker' })],
+    })!;
+    expect(svgOf(url)).toContain('stroke-linecap="butt" opacity="0.45"/>');
+  });
+
+  it('gives no image for marks on text', () => {
+    const mark = { anchor: 'epubcfi(/6/4!/4/2/1:5)', shape: 'flow' as const };
+    expect(inkPreviewDataUrl({ ink: [stroke('a', LINE, mark)] })).toBeNull();
   });
 });

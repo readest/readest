@@ -3449,5 +3449,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} වෙනුවට, පොතක් පරිවර්තනය කරන අතරතුර නොවෙනස්ව පවතින ID එකක් යෙදේ",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} වෙනුවට තෝරාගත් හඬේ ID එක යෙදේ",
   "Sign-in cancelled": "පුරනය වීම අවලංගු විය",
-  "Similar words": "සමාන වචන"
+  "Similar words": "සමාන වචන",
+  "Notebook page, in Markdown": "සටහන් පොතේ පිටුව, Markdown ලෙස",
+  "Drawing as an image URL (empty if none)": "රූප URL එකක් ලෙස ඇඳීම (නැත්නම් හිස්)"
 }

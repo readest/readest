@@ -3449,5 +3449,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} yerine, bir kitabı çevirdiğiniz sürece değişmeyen bir kimlik konur",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} yerine seçilen sesin kimliği konur",
   "Sign-in cancelled": "Giriş iptal edildi",
-  "Similar words": "Benzer kelimeler"
+  "Similar words": "Benzer kelimeler",
+  "Notebook page, in Markdown": "Not Defteri sayfası, Markdown biçiminde",
+  "Drawing as an image URL (empty if none)": "Görsel URL'si olarak çizim (yoksa boş)"
 }

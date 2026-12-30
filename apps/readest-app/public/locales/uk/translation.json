@@ -3619,5 +3619,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} замінюється ідентифікатором, який не змінюється, поки ви перекладаєте книгу",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} замінюється ідентифікатором вибраного голосу",
   "Sign-in cancelled": "Вхід скасовано",
-  "Similar words": "Схожі слова"
+  "Similar words": "Схожі слова",
+  "Notebook page, in Markdown": "Сторінка нотатника у форматі Markdown",
+  "Drawing as an image URL (empty if none)": "Малюнок як URL-адреса зображення (порожня, якщо його немає)"
 }

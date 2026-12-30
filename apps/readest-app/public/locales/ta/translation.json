@@ -3449,5 +3449,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} என்பதற்குப் பதிலாக, ஒரு புத்தகத்தை மொழிபெயர்க்கும் வரை மாறாத ID இடப்படும்",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} என்பதற்குப் பதிலாக, தேர்ந்தெடுத்த குரலின் ID இடப்படும்",
   "Sign-in cancelled": "உள்நுழைவு ரத்துசெய்யப்பட்டது",
-  "Similar words": "ஒத்த வார்த்தைகள்"
+  "Similar words": "ஒத்த வார்த்தைகள்",
+  "Notebook page, in Markdown": "குறிப்பேட்டுப் பக்கம், Markdown வடிவில்",
+  "Drawing as an image URL (empty if none)": "பட URL ஆக வரைபடம் (இல்லையெனில் காலி)"
 }

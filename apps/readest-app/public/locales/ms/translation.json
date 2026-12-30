@@ -3364,5 +3364,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} digantikan dengan ID yang kekal sama semasa anda menterjemah sebuah buku",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} digantikan dengan ID suara yang dipilih",
   "Sign-in cancelled": "Log masuk dibatalkan",
-  "Similar words": "Perkataan serupa"
+  "Similar words": "Perkataan serupa",
+  "Notebook page, in Markdown": "Halaman Buku Nota, dalam Markdown",
+  "Drawing as an image URL (empty if none)": "Lukisan sebagai URL imej (kosong jika tiada)"
 }

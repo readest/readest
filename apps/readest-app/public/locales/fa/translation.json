@@ -3449,5 +3449,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} با شناسه‌ای جایگزین می‌شود که هنگام ترجمهٔ یک کتاب ثابت می‌ماند",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} با شناسهٔ صدای انتخاب‌شده جایگزین می‌شود",
   "Sign-in cancelled": "ورود لغو شد",
-  "Similar words": "کلمات مشابه"
+  "Similar words": "کلمات مشابه",
+  "Notebook page, in Markdown": "صفحه دفترچه یادداشت، به Markdown",
+  "Drawing as an image URL (empty if none)": "طراحی به‌صورت نشانی اینترنتی تصویر (در صورت نبودن، خالی)"
 }

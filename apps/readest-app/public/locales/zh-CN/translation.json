@@ -3364,5 +3364,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} 会替换为一个 ID，在翻译同一本书期间保持不变",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 会替换为所选声音的 ID",
   "Sign-in cancelled": "登录已取消",
-  "Similar words": "相似单词"
+  "Similar words": "相似单词",
+  "Notebook page, in Markdown": "笔记本页面（Markdown 格式）",
+  "Drawing as an image URL (empty if none)": "绘图的图片 URL（没有时为空）"
 }

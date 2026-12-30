@@ -3364,5 +3364,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} จะถูกแทนที่ด้วย ID ที่คงเดิมตลอดการแปลหนังสือหนึ่งเล่ม",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} จะถูกแทนที่ด้วย ID ของเสียงที่เลือก",
   "Sign-in cancelled": "ยกเลิกการลงชื่อเข้าใช้แล้ว",
-  "Similar words": "คำที่คล้ายกัน"
+  "Similar words": "คำที่คล้ายกัน",
+  "Notebook page, in Markdown": "หน้าสมุดบันทึก ในรูปแบบ Markdown",
+  "Drawing as an image URL (empty if none)": "ภาพวาดเป็น URL รูปภาพ (ว่างหากไม่มี)"
 }

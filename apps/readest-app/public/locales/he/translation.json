@@ -3534,5 +3534,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} מוחלף במזהה שנשאר זהה כל עוד מתרגמים ספר",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} מוחלף במזהה של הקול שנבחר",
   "Sign-in cancelled": "ההתחברות בוטלה",
-  "Similar words": "מילים דומות"
+  "Similar words": "מילים דומות",
+  "Notebook page, in Markdown": "עמוד המחברת, ב-Markdown",
+  "Drawing as an image URL (empty if none)": "ציור ככתובת URL של תמונה (ריק אם אין)"
 }

@@ -3449,5 +3449,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} wordt vervangen door een ID dat gelijk blijft zolang u een boek vertaalt",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} wordt vervangen door de ID van de gekozen stem",
   "Sign-in cancelled": "Aanmelding geannuleerd",
-  "Similar words": "Vergelijkbare woorden"
+  "Similar words": "Vergelijkbare woorden",
+  "Notebook page, in Markdown": "Notitieblokpagina, in Markdown",
+  "Drawing as an image URL (empty if none)": "Tekening als afbeeldings-URL (leeg indien geen)"
 }

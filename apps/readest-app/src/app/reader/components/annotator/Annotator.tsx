@@ -114,6 +114,7 @@ import {
   selectLocationAnnotations,
 } from '../../utils/annotationIndex';
 import { findContentAtPoint } from '../../utils/crossDocSelection';
+import { findNotebookRecord } from '../../utils/notebookDocument';
 import { watchPenEraser } from '../../utils/penEraser';
 import { glossWordRange } from '../../utils/wordlensRuby';
 import {
@@ -383,6 +384,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const [clearAnnotationsCount, setClearAnnotationsCount] = useState(0);
   const [exportData, setExportData] = useState<{
     booknoteGroups: { [href: string]: BooknoteGroup };
+    notebook: string;
   } | null>(null);
 
   const [selectedStyle, setSelectedStyle] = useState<HighlightStyle>(
@@ -2994,7 +2996,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const booknotes = allNotes.filter(
       (note) => note.type !== 'notebook' && note.type !== 'form' && !note.deletedAt,
     );
-    if (booknotes.length === 0) {
+    // The Notebook page is an optional section of the export.
+    const notebook = findNotebookRecord(allNotes)?.note ?? '';
+    if (booknotes.length === 0 && !notebook.trim()) {
       eventDispatcher.dispatch('toast', {
         type: 'info',
         message: _('No annotations to export'),
@@ -3023,7 +3027,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       });
     });
 
-    setExportData({ booknoteGroups });
+    setExportData({ booknoteGroups, notebook });
     setShowExportDialog(true);
   };
 
@@ -3576,6 +3580,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           progress={getConfig(bookKey)?.progress}
           location={getConfig(bookKey)?.location}
           booknoteGroups={exportData.booknoteGroups}
+          notebook={exportData.notebook}
           onCancel={handleCancelExport}
           onExport={handleConfirmExport}
         />

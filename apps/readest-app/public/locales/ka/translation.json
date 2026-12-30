@@ -3449,5 +3449,7 @@
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} იცვლება ID-ით, რომელიც უცვლელი რჩება წიგნის თარგმნისას",
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} იცვლება არჩეული ხმის ID-ით",
   "Sign-in cancelled": "შესვლა გაუქმდა",
-  "Similar words": "მსგავსი სიტყვები"
+  "Similar words": "მსგავსი სიტყვები",
+  "Notebook page, in Markdown": "რვეულის გვერდი, Markdown-ში",
+  "Drawing as an image URL (empty if none)": "ნახატი სურათის URL-ის სახით (ცარიელი, თუ არ არის)"
 }

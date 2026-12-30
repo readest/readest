@@ -57,3 +57,25 @@ export const inkPreviewOf = ({
     })),
   };
 };
+
+/**
+ * The preview as an SVG image on white paper, in a data URL, so an exported
+ * notes file shows the drawing without a file of its own. Null when the
+ * drawing has no preview.
+ */
+export const inkPreviewDataUrl = (drawing: Pick<BookNote, 'ink' | 'inkMeta'>): string | null => {
+  const preview = inkPreviewOf(drawing);
+  if (!preview) return null;
+  const { viewBox, width, height, strokes } = preview;
+  const [x, y] = viewBox.split(' ');
+  const paths = strokes.map(
+    ({ d, color, width: strokeWidth, marker }) =>
+      `<path d="${d}" stroke="${color}" stroke-width="${strokeWidth}" stroke-linecap="${marker ? 'butt' : 'round'}"${marker ? ' opacity="0.45"' : ''}/>`,
+  );
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${width}" height="${height}" fill="none" stroke-linejoin="round">` +
+    `<rect x="${x}" y="${y}" width="${width}" height="${height}" fill="#fff"/>${paths.join('')}</svg>`;
+  let binary = '';
+  for (const byte of new TextEncoder().encode(svg)) binary += String.fromCharCode(byte);
+  return `data:image/svg+xml;base64,${btoa(binary)}`;
+};
