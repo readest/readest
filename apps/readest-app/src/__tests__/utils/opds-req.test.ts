@@ -204,6 +204,17 @@ describe('opdsReq', () => {
       expect(headers['Authorization']).toBe(`Basic ${btoa('alice:s3cret')}`);
     });
 
+    it('sends a username saved without a password', async () => {
+      // Standard Ebooks: "enter your email address and leave the password empty".
+      fetchMock.mockResolvedValue(makeResponse({ status: 200, body: '<feed/>' }));
+
+      await fetchWithAuth('https://opds.example.com/feed', 'patron@example.com', '', false);
+
+      const init = fetchMock.mock.calls[0]![1] as RequestInit;
+      const headers = init.headers as Record<string, string>;
+      expect(headers['Authorization']).toBe(`Basic ${btoa('patron@example.com:')}`);
+    });
+
     it('does not send an Authorization header when no credentials are provided', async () => {
       fetchMock.mockResolvedValue(makeResponse({ status: 200, body: '<feed/>' }));
 
@@ -455,6 +466,19 @@ describe('opdsReq', () => {
       const init = tauriFetchMock.mock.calls[0]![1] as RequestInit;
       const headers = init.headers as Record<string, string>;
       expect(headers['Origin']).toBe('');
+    });
+
+    it('gives a download the username saved without a password', async () => {
+      tauriFetchMock.mockResolvedValue(makeResponse({ status: 200 }));
+
+      const authHeader = await probeAuth(
+        'https://opds.example.com/book.epub',
+        'patron@example.com',
+        '',
+        false,
+      );
+
+      expect(authHeader).toBe(`Basic ${btoa('patron@example.com:')}`);
     });
 
     it('lets the caller cut the HEAD probe off, but only while it runs', async () => {

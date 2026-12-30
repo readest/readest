@@ -274,11 +274,12 @@ export const probeAuth = async (
   } = extractCredentialsFromURL(url);
 
   const finalUsername = username || urlUsername;
-  const finalPassword = password || urlPassword;
+  const finalPassword = password || urlPassword || '';
   const normalizedCustomHeaders = normalizeCustomHeaders(customHeaders);
 
-  // No credentials provided, can't generate auth header
-  if (!finalUsername || !finalPassword) {
+  // No username, can't generate auth header. A password is optional: Standard
+  // Ebooks asks for an email address with the password left empty.
+  if (!finalUsername) {
     return null;
   }
 
@@ -395,7 +396,7 @@ export const fetchWithAuth = async (
   } = extractCredentialsFromURL(url);
 
   const finalUsername = username || urlUsername;
-  const finalPassword = password || urlPassword;
+  const finalPassword = password || urlPassword || '';
   const normalizedCustomHeaders = normalizeCustomHeaders(customHeaders);
 
   // Send Basic auth preemptively when credentials are available. Servers that
@@ -403,8 +404,7 @@ export const fetchWithAuth = async (
   // so the user keeps seeing guest content unless the auth header is included
   // on the first request. Digest auth can't be sent preemptively (it needs the
   // server's nonce), so Digest servers still fall through to the retry below.
-  const preemptiveAuth =
-    finalUsername && finalPassword ? createBasicAuth(finalUsername, finalPassword) : null;
+  const preemptiveAuth = finalUsername ? createBasicAuth(finalUsername, finalPassword) : null;
 
   const proxied = useProxy && needsProxy(cleanUrl);
   const fetchURL = proxied ? getProxiedURL(cleanUrl, false, normalizedCustomHeaders) : cleanUrl;
@@ -440,7 +440,7 @@ export const fetchWithAuth = async (
   }
 
   // Handle authentication if needed
-  if (!res.ok && (res.status === 401 || res.status === 403) && finalUsername && finalPassword) {
+  if (!res.ok && (res.status === 401 || res.status === 403) && finalUsername) {
     const wwwAuthenticate = res.headers.get('WWW-Authenticate');
     if (wwwAuthenticate) {
       let authHeader: string | null = null;
