@@ -75,7 +75,7 @@ final class MPRemoteCommandCenter {
 }
 struct Log { func log(_: String) {} ; func error(_: String) {} }
 let keepAliveLog = Log()
-struct Cold { let isPlaying = false }
+struct Cold { var isPlaying = false }
 struct Synthesizer { let isSpeaking = false, isPaused = false ; func stopSpeaking(at: Boundary) {} }
 enum Boundary { case immediate }
 final class Player {
@@ -139,6 +139,7 @@ for step in CommandLine.arguments.dropFirst() {
     plugin.playoutCurrentIndex = 0
     plugin.playoutPlaying = true
     plugin.playoutStarted = true
+  case "play-carplay": plugin.coldReadAloud = Cold(isPlaying: true)
   case "sleep": plugin.isPageAsleep = true
   case "interrupt":
     plugin.playoutPlayer?.pause()
@@ -256,6 +257,11 @@ describe.skipIf(!hasSwiftc)('iOS media controls as Read Aloud claims the audio s
         ...['interruption-over-for-good', 'is-playing'],
       );
       expect(events).toEqual(['media-session-pause', 'playing']);
+    });
+
+    it("leaves CarPlay's own reader alone, which has a voice of its own", () => {
+      const events = run('interrupt', 'play-carplay', 'interruption-over-for-good');
+      expect(events).toEqual(['media-session-pause']);
     });
   });
 

@@ -1103,10 +1103,11 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       guard shouldResume else {
         // It stays stopped. The page was told when it began, but it may be
         // suspended (above), and the player would then still count as playing
-        // when the next interruption ends (#10104).
+        // when the next interruption ends (#10104). CarPlay's own reader needs
+        // no page and has paused itself.
         let isSounding =
           (playoutPlayer?.rate ?? 0) != 0 || (synthesizer.isSpeaking && !synthesizer.isPaused)
-        if isPlaybackActive && !isSounding { pauseForGood() }
+        if coldReadAloud == nil && isPlaybackActive && !isSounding { pauseForGood() }
         return
       }
       guard wasForwarded || resumeNatively else { return }
