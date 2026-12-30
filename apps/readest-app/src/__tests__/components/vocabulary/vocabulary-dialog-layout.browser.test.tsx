@@ -235,12 +235,14 @@ describe('vocabulary window layout', () => {
       modal.setAttribute('aria-modal', 'true');
       document.body.append(modal);
       await userEvent.keyboard('m{Delete}');
-      modal.remove();
       expect(useVocabularyStore.getState().entries['en:clove']).toMatchObject({
         state: 'none',
         deletedAt: null,
       });
+      // Paragraph Mode is modal over the page, but the window opens above it.
+      modal.dataset['readingSurface'] = 'paragraph';
       await userEvent.keyboard('m');
+      modal.remove();
       expect(stateOf('clove')).toBe('mastered');
     });
 
@@ -275,8 +277,6 @@ describe('vocabulary window layout', () => {
       await userEvent.click(screen.getByRole('searchbox'));
       await userEvent.keyboard('gin');
       expect(screen.getByRole('region', { name: 'clove' })).toBeTruthy();
-      // The list still takes a Tab.
-      expect(row('ginger').tabIndex).toBe(0);
     });
 
     it.each([
@@ -316,6 +316,8 @@ describe('vocabulary window layout', () => {
       });
       await userEvent.click(filterChip(/^Learning/));
       const group = screen.getByText('clove', { selector: 'bdi' });
+      // Tab still reaches the words outside the group.
+      expect(row('spice').tabIndex).toBe(0);
       const pressed = () =>
         within(screen.getByRole('list', { name: 'Words' }))
           .queryAllByRole('button', { pressed: true })

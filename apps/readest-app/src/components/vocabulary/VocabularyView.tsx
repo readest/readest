@@ -207,7 +207,6 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   }
   const detail = selected.length === 1 ? selected[0] : undefined;
   const currentId = selection.at(-1);
-  const tabStop = shown.some((e) => e.id === currentId) ? currentId : shown[0]?.id;
   const multiple = selected.length > 1;
   const countLabel = _('{{count}} selected', { count: selected.length });
 
@@ -292,8 +291,8 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
       // Closing a lookup or clicking plain text leaves focus on the window around the view.
       !(view.contains(target) || target.contains(view)) ||
       view.querySelector('dialog[open], .dropdown[open], [data-editing="true"]') ||
-      // The command palette or the app lock covers the window.
-      document.querySelector('[aria-modal="true"]') ||
+      // The command palette or the app lock covers the window. Paragraph Mode is under it.
+      document.querySelector('[aria-modal="true"]:not([data-reading-surface])') ||
       // useShortcuts prevents Backspace navigation during window capture.
       (event.defaultPrevented && event.key !== 'Backspace') ||
       event.isComposing ||
@@ -374,7 +373,6 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
         aria-label={e.word}
         data-word={e.key}
         value={e.id}
-        tabIndex={e.id === tabStop ? 0 : -1}
         aria-current={e.id === currentId}
         aria-pressed={selectedIds.has(e.id)}
         onClick={(event) => selectWord(event.currentTarget, event)}
