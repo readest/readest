@@ -1,5 +1,5 @@
 import { Point } from '@/utils/sel';
-import { measurePdfPage } from '@/utils/pdfLayout';
+import { measurePdfPage, pointToUpright, toUpright } from '@/utils/pdfLayout';
 import { getPdfCaretPosition, getTextNodes, type PdfDrag } from '@/utils/pdfText';
 
 // A selection that runs across section documents (#5809). Fixed-layout books
@@ -153,6 +153,8 @@ export const getCaretPositionInText = (
 ): DocPosition | null => {
   const bounds = getDocTextBounds(doc);
   if (!bounds) return null;
+  const layer = doc.querySelector('.textLayer');
+  const turn = layer ? measurePdfPage(layer).turn : 0;
   const probe = doc.createRange();
   let top = Infinity;
   let bottom = -Infinity;
@@ -165,11 +167,13 @@ export const getCaretPositionInText = (
     probe.selectNodeContents(node);
     const rect = probe.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) continue;
-    top = Math.min(top, rect.top);
-    bottom = Math.max(bottom, rect.bottom);
+    const box = toUpright(rect, turn);
+    top = Math.min(top, box.top);
+    bottom = Math.max(bottom, box.bottom);
   }
-  if (y < top) return bounds.start;
-  if (y > bottom) return bounds.end;
+  const point = pointToUpright(x, y, turn);
+  if (point.y < top) return bounds.start;
+  if (point.y > bottom) return bounds.end;
   return getPdfCaretPosition(doc, x, y, drag) ?? getCaretPosition(doc, x, y);
 };
 
