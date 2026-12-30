@@ -3459,5 +3459,14 @@
   "Sign-in cancelled": "Η σύνδεση ακυρώθηκε",
   "Similar words": "Παρόμοιες λέξεις",
   "Notebook page, in Markdown": "Σελίδα σημειωματαρίου, σε Markdown",
-  "Drawing as an image URL (empty if none)": "Σχέδιο ως URL εικόνας (κενό αν δεν υπάρχει)"
+  "Drawing as an image URL (empty if none)": "Σχέδιο ως URL εικόνας (κενό αν δεν υπάρχει)",
+  "Group with": "Ομαδοποίηση με",
+  "Group with…": "Ομαδοποίηση με…",
+  "Choose a new parent": "Επιλογή νέας κύριας λέξης",
+  "Group words": "Ομαδοποίηση λέξεων",
+  "Make parent": "Ορισμός ως κύρια λέξη",
+  "Ungroup": "Αφαίρεση από την ομάδα",
+  "Variants: {{number}}": "Παραλλαγές: {{number}}",
+  "Inherited from {{word}}": "Υπόδειξη από {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Η υπόδειξή σας θα αντικατασταθεί με «{{hint}}»."
 }

@@ -3629,5 +3629,14 @@
   "Sign-in cancelled": "Prijava preklicana",
   "Similar words": "Podobne besede",
   "Notebook page, in Markdown": "Stran beležnice v Markdownu",
-  "Drawing as an image URL (empty if none)": "Risba kot URL slike (prazno, če je ni)"
+  "Drawing as an image URL (empty if none)": "Risba kot URL slike (prazno, če je ni)",
+  "Group with": "Združi z",
+  "Group with…": "Združi z…",
+  "Choose a new parent": "Izberite novo glavno besedo",
+  "Group words": "Združi besede",
+  "Make parent": "Nastavi kot glavno besedo",
+  "Ungroup": "Odstrani iz skupine",
+  "Variants: {{number}}": "Različice: {{number}}",
+  "Inherited from {{word}}": "Namig iz besede {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Vaš namig bo nadomeščen z »{{hint}}«."
 }

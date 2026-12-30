@@ -29,6 +29,7 @@ import {
   planAnkiImport,
   withNoteLangs,
 } from '@/services/vocabulary/anki';
+import { withGroupHint } from '@/services/vocabulary/groups';
 import {
   type AnkiCardRow,
   type AnkiDeck,
@@ -365,7 +366,9 @@ export const useAnkiLink = () => {
       const existing = [...notes, ...known];
       // Words with no sentence came in from Anki, so they're already there.
       const learningOf = (all: Record<string, VocabularyEntry>) =>
-        Object.values(all).filter((e) => e.state === 'learning' && e.occurrences.length);
+        Object.values(all)
+          .filter((e) => e.state === 'learning' && e.occurrences.length)
+          .map((e) => withGroupHint(all, e));
       const learning = learningOf(useVocabularyStore.getState().entries);
       // Dictionary entries (#7728): the cards about to be added first, then
       // older cards without one, within the lookup budget.

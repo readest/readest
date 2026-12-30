@@ -3459,5 +3459,14 @@
   "Sign-in cancelled": "Kirish bekor qilindi",
   "Similar words": "Oʻxshash soʻzlar",
   "Notebook page, in Markdown": "Daftar sahifasi, Markdown formatida",
-  "Drawing as an image URL (empty if none)": "Chizma rasm URL manzili sifatida (bo'lmasa bo'sh)"
+  "Drawing as an image URL (empty if none)": "Chizma rasm URL manzili sifatida (bo'lmasa bo'sh)",
+  "Group with": "Birga guruhlash",
+  "Group with…": "Birga guruhlash…",
+  "Choose a new parent": "Yangi asosiy so‘zni tanlang",
+  "Group words": "So‘zlarni guruhlash",
+  "Make parent": "Asosiy so‘z qilish",
+  "Ungroup": "Guruhdan chiqarish",
+  "Variants: {{number}}": "Shakllar: {{number}}",
+  "Inherited from {{word}}": "Izoh manbasi: {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Izohingiz “{{hint}}” bilan almashtiriladi."
 }

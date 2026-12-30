@@ -3629,5 +3629,14 @@
   "Sign-in cancelled": "Вход отменён",
   "Similar words": "Похожие слова",
   "Notebook page, in Markdown": "Страница блокнота в формате Markdown",
-  "Drawing as an image URL (empty if none)": "Рисунок как URL изображения (пусто, если его нет)"
+  "Drawing as an image URL (empty if none)": "Рисунок как URL изображения (пусто, если его нет)",
+  "Group with": "Объединить с",
+  "Group with…": "Объединить с…",
+  "Choose a new parent": "Выберите новое главное слово",
+  "Group words": "Объединить слова",
+  "Make parent": "Сделать главным",
+  "Ungroup": "Убрать из группы",
+  "Variants: {{number}}": "Варианты: {{number}}",
+  "Inherited from {{word}}": "Подсказка от слова «{{word}}»",
+  "This will replace your hint with “{{hint}}”.": "Ваша подсказка будет заменена на «{{hint}}»."
 }

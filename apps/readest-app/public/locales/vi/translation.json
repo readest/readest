@@ -3374,5 +3374,14 @@
   "Sign-in cancelled": "Đã hủy đăng nhập",
   "Similar words": "Từ tương tự",
   "Notebook page, in Markdown": "Trang sổ ghi chép, ở dạng Markdown",
-  "Drawing as an image URL (empty if none)": "Bản vẽ dưới dạng URL hình ảnh (trống nếu không có)"
+  "Drawing as an image URL (empty if none)": "Bản vẽ dưới dạng URL hình ảnh (trống nếu không có)",
+  "Group with": "Nhóm với",
+  "Group with…": "Nhóm với…",
+  "Choose a new parent": "Chọn từ chính mới",
+  "Group words": "Nhóm các từ",
+  "Make parent": "Đặt làm từ chính",
+  "Ungroup": "Tách khỏi nhóm",
+  "Variants: {{number}}": "Biến thể: {{number}}",
+  "Inherited from {{word}}": "Gợi ý từ {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Gợi ý của bạn sẽ được thay bằng “{{hint}}”."
 }

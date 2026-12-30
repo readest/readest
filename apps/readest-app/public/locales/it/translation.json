@@ -3544,5 +3544,14 @@
   "Sign-in cancelled": "Accesso annullato",
   "Similar words": "Parole simili",
   "Notebook page, in Markdown": "Pagina del quaderno, in Markdown",
-  "Drawing as an image URL (empty if none)": "Disegno come URL di immagine (vuoto se assente)"
+  "Drawing as an image URL (empty if none)": "Disegno come URL di immagine (vuoto se assente)",
+  "Group with": "Raggruppa con",
+  "Group with…": "Raggruppa con…",
+  "Choose a new parent": "Scegli una nuova parola principale",
+  "Group words": "Raggruppa parole",
+  "Make parent": "Imposta come principale",
+  "Ungroup": "Rimuovi dal gruppo",
+  "Variants: {{number}}": "Varianti: {{number}}",
+  "Inherited from {{word}}": "Suggerimento da {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Il tuo suggerimento verrà sostituito con «{{hint}}»."
 }

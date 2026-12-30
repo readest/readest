@@ -3459,5 +3459,14 @@
   "Sign-in cancelled": "Inloggning avbruten",
   "Similar words": "Liknande ord",
   "Notebook page, in Markdown": "Anteckningsbokens sida, i Markdown",
-  "Drawing as an image URL (empty if none)": "Teckning som bild-URL (tom om ingen finns)"
+  "Drawing as an image URL (empty if none)": "Teckning som bild-URL (tom om ingen finns)",
+  "Group with": "Gruppera med",
+  "Group with…": "Gruppera med…",
+  "Choose a new parent": "Välj ett nytt huvudord",
+  "Group words": "Gruppera ord",
+  "Make parent": "Ange som huvudord",
+  "Ungroup": "Ta bort från gruppen",
+  "Variants: {{number}}": "Varianter: {{number}}",
+  "Inherited from {{word}}": "Ledtråd från {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Din ledtråd ersätts med ”{{hint}}”."
 }

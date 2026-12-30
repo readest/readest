@@ -3459,5 +3459,14 @@
   "Sign-in cancelled": "Anmeldung abgebrochen",
   "Similar words": "Ähnliche Wörter",
   "Notebook page, in Markdown": "Notizbuch-Seite, in Markdown",
-  "Drawing as an image URL (empty if none)": "Zeichnung als Bild-URL (leer, falls keine)"
+  "Drawing as an image URL (empty if none)": "Zeichnung als Bild-URL (leer, falls keine)",
+  "Group with": "Gruppieren mit",
+  "Group with…": "Gruppieren mit…",
+  "Choose a new parent": "Neues übergeordnetes Wort wählen",
+  "Group words": "Wörter gruppieren",
+  "Make parent": "Als übergeordnetes Wort festlegen",
+  "Ungroup": "Aus Gruppe lösen",
+  "Variants: {{number}}": "Varianten: {{number}}",
+  "Inherited from {{word}}": "Übernommen von {{word}}",
+  "This will replace your hint with “{{hint}}”.": "Dein Hinweis wird durch „{{hint}}“ ersetzt."
 }

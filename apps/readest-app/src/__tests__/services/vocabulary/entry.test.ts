@@ -121,6 +121,27 @@ describe('addOccurrence', () => {
 });
 
 describe('mergeEntries', () => {
+  it('merges three copies to one group and hint in any order', () => {
+    const copy = (parent: string, at: number, modifiedAt: number, hint: string) =>
+      entry({ hint, modifiedAt, group: { parent, at } });
+    const a = copy('en:go', 2, 2, 'other');
+    const b = copy('en:run', 3, 1, 'old');
+    const c = copy('en:run', 1, 4, 'late');
+    for (const [x, y, z] of [
+      [a, b, c],
+      [a, c, b],
+      [b, a, c],
+      [b, c, a],
+      [c, a, b],
+      [c, b, a],
+    ] as const) {
+      expect(mergeEntries(mergeEntries(x, y), z)).toMatchObject({
+        hint: 'late',
+        group: { parent: 'en:run', at: 3 },
+      });
+    }
+  });
+
   it('keeps the same display word whatever the argument order', () => {
     const a = entry({ word: 'Serendipity', modifiedAt: 0 });
     const b = entry({ word: 'serendipity', modifiedAt: 0 });

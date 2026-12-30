@@ -55,6 +55,7 @@ import { BUILTIN_PROVIDER_IDS } from '@/services/dictionaries/types';
 import type { Insets } from '@/types/misc';
 import type { VocabularyOccurrence, VocabularyState } from '@/services/vocabulary/types';
 import { EDGE_PUNCT, entryId, normalizeWordKey } from '@/services/vocabulary/entry';
+import { groupParent } from '@/services/vocabulary/groups';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 
 const XRayStatus = dynamic(() => import('./XRayStatus'), { ssr: false });
@@ -797,7 +798,11 @@ const LearningHintField: React.FC<{ word: string; lang: string }> = ({ word, lan
     const e = s.entries[id];
     return !!e && !e.deletedAt && e.state === 'learning';
   });
-  const savedHint = useVocabularyStore((s) => s.entries[id]?.hint ?? '');
+  const parent = useVocabularyStore((s) => {
+    const e = s.entries[id];
+    return e && groupParent(s.entries, e);
+  });
+  const savedHint = parent?.hint ?? '';
   const [value, setValue] = useState(savedHint);
   // What the reader typed and hasn't saved yet; null until they type, so a
   // hint synced in meanwhile isn't overwritten by the stale field.
@@ -818,6 +823,13 @@ const LearningHintField: React.FC<{ word: string; lang: string }> = ({ word, lan
   useEffect(() => (learning ? save : undefined), [learning, save]);
 
   if (!learning) return null;
+  if (parent && parent.id !== id)
+    return (
+      <div className='px-4 pb-1 text-sm break-words'>
+        <p>{savedHint || _('No hint saved')}</p>
+        {_('Inherited from {{word}}', { word: parent.word })}
+      </div>
+    );
   return (
     <div className='px-4 pb-1'>
       <input

@@ -3374,5 +3374,14 @@
   "Sign-in cancelled": "ยกเลิกการลงชื่อเข้าใช้แล้ว",
   "Similar words": "คำที่คล้ายกัน",
   "Notebook page, in Markdown": "หน้าสมุดบันทึก ในรูปแบบ Markdown",
-  "Drawing as an image URL (empty if none)": "ภาพวาดเป็น URL รูปภาพ (ว่างหากไม่มี)"
+  "Drawing as an image URL (empty if none)": "ภาพวาดเป็น URL รูปภาพ (ว่างหากไม่มี)",
+  "Group with": "จัดกลุ่มกับ",
+  "Group with…": "จัดกลุ่มกับ…",
+  "Choose a new parent": "เลือกคำหลักใหม่",
+  "Group words": "จัดกลุ่มคำ",
+  "Make parent": "ตั้งเป็นคำหลัก",
+  "Ungroup": "นำออกจากกลุ่ม",
+  "Variants: {{number}}": "รูปคำอื่น: {{number}}",
+  "Inherited from {{word}}": "ใช้คำใบ้จาก {{word}}",
+  "This will replace your hint with “{{hint}}”.": "คำใบ้ของคุณจะถูกแทนที่ด้วย “{{hint}}”"
 }

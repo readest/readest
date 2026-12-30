@@ -3459,5 +3459,14 @@
   "Sign-in cancelled": "Giriş iptal edildi",
   "Similar words": "Benzer kelimeler",
   "Notebook page, in Markdown": "Not Defteri sayfası, Markdown biçiminde",
-  "Drawing as an image URL (empty if none)": "Görsel URL'si olarak çizim (yoksa boş)"
+  "Drawing as an image URL (empty if none)": "Görsel URL'si olarak çizim (yoksa boş)",
+  "Group with": "Şununla grupla",
+  "Group with…": "Şununla grupla…",
+  "Choose a new parent": "Yeni bir ana sözcük seçin",
+  "Group words": "Sözcükleri grupla",
+  "Make parent": "Ana sözcük yap",
+  "Ungroup": "Gruptan çıkar",
+  "Variants: {{number}}": "Biçimler: {{number}}",
+  "Inherited from {{word}}": "İpucu kaynağı: {{word}}",
+  "This will replace your hint with “{{hint}}”.": "İpucunuz “{{hint}}” ile değiştirilecek."
 }

@@ -3459,5 +3459,14 @@
   "Sign-in cancelled": "உள்நுழைவு ரத்துசெய்யப்பட்டது",
   "Similar words": "ஒத்த வார்த்தைகள்",
   "Notebook page, in Markdown": "குறிப்பேட்டுப் பக்கம், Markdown வடிவில்",
-  "Drawing as an image URL (empty if none)": "பட URL ஆக வரைபடம் (இல்லையெனில் காலி)"
+  "Drawing as an image URL (empty if none)": "பட URL ஆக வரைபடம் (இல்லையெனில் காலி)",
+  "Group with": "இதனுடன் குழுவாக்கு",
+  "Group with…": "இதனுடன் குழுவாக்கு…",
+  "Choose a new parent": "புதிய முதன்மைச் சொல்லைத் தேர்ந்தெடுக்கவும்",
+  "Group words": "சொற்களைக் குழுவாக்கு",
+  "Make parent": "முதன்மைச் சொல்லாக்கு",
+  "Ungroup": "குழுவிலிருந்து நீக்கு",
+  "Variants: {{number}}": "சொல் வடிவங்கள்: {{number}}",
+  "Inherited from {{word}}": "குறிப்பு வந்த சொல்: {{word}}",
+  "This will replace your hint with “{{hint}}”.": "உங்கள் குறிப்புக்குப் பதிலாக “{{hint}}” பயன்படுத்தப்படும்."
 }

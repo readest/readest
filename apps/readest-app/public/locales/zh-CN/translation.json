@@ -3374,5 +3374,14 @@
   "Sign-in cancelled": "登录已取消",
   "Similar words": "相似单词",
   "Notebook page, in Markdown": "笔记本页面（Markdown 格式）",
-  "Drawing as an image URL (empty if none)": "绘图的图片 URL（没有时为空）"
+  "Drawing as an image URL (empty if none)": "绘图的图片 URL（没有时为空）",
+  "Group with": "与以下单词分组",
+  "Group with…": "与以下单词分组…",
+  "Choose a new parent": "选择新的主单词",
+  "Group words": "将单词分组",
+  "Make parent": "设为主单词",
+  "Ungroup": "移出分组",
+  "Variants: {{number}}": "变体：{{number}}",
+  "Inherited from {{word}}": "沿用「{{word}}」的提示",
+  "This will replace your hint with “{{hint}}”.": "你的提示将替换为「{{hint}}」。"
 }

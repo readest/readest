@@ -3544,5 +3544,14 @@
   "Sign-in cancelled": "ההתחברות בוטלה",
   "Similar words": "מילים דומות",
   "Notebook page, in Markdown": "עמוד המחברת, ב-Markdown",
-  "Drawing as an image URL (empty if none)": "ציור ככתובת URL של תמונה (ריק אם אין)"
+  "Drawing as an image URL (empty if none)": "ציור ככתובת URL של תמונה (ריק אם אין)",
+  "Group with": "קיבוץ עם",
+  "Group with…": "קיבוץ עם…",
+  "Choose a new parent": "בחירת מילה ראשית חדשה",
+  "Group words": "קיבוץ מילים",
+  "Make parent": "הגדרה כמילה ראשית",
+  "Ungroup": "הסרה מהקבוצה",
+  "Variants: {{number}}": "צורות נוספות: {{number}}",
+  "Inherited from {{word}}": "רמז מתוך {{word}}",
+  "This will replace your hint with “{{hint}}”.": "הרמז שלך יוחלף ב״{{hint}}״."
 }
