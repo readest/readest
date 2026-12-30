@@ -536,7 +536,8 @@
      `display: none`, which any display utility on the content (`inline`,
      `flex`) overrides, leaving an invisible but clickable menu in place. */
   :where(
-    .dropdown:not(details, .dropdown-open, .dropdown-hover:hover, :focus-within) .dropdown-content
+    .dropdown:not(details, .dropdown-open, .dropdown-hover:hover, :focus-within) .dropdown-content,
+    .dropdown-close .dropdown-content
   ) {
     visibility: hidden;
   }

@@ -7,7 +7,7 @@
  * Escape on its items. Real keys in the real Dialog, hence a browser test.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { userEvent } from 'vitest/browser';
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (value: string) => value }));
@@ -33,6 +33,11 @@ const { default: Menu } = await import('@/components/Menu');
 const { default: MenuItem } = await import('@/components/MenuItem');
 const { DropdownProvider } = await import('@/context/DropdownContext');
 const { default: SettingsSelect } = await import('@/components/settings/primitives/SettingsSelect');
+const { default: FontDropdown } = await import('@/components/settings/FontDropDown');
+const { default: HighlightColorsEditor } = await import(
+  '@/components/settings/theme/HighlightColorsEditor'
+);
+const { eventDispatcher } = await import('@/utils/event');
 await import('@/styles/globals.css');
 
 const toggle = () => screen.getByRole('button', { name: 'More actions' });
@@ -106,4 +111,155 @@ test('Escape in an open list inside a menu closes the list, then the menu', asyn
   await userEvent.keyboard('{Escape}');
   expect(toggle().getAttribute('aria-expanded')).toBe('false');
   cleanup();
+});
+
+// Menus that aren't built on Dropdown have to answer before the Dialog too.
+describe('Escape on a menu without Dropdown inside a Dialog', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  const openDialog = async (children: React.ReactNode) => {
+    const onClose = vi.fn();
+    render(
+      <Dialog isOpen title='Settings' onClose={onClose}>
+        <div style={{ paddingTop: 200 }}>{children}</div>
+      </Dialog>,
+    );
+    // Past the Dialog's own focus on open.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return onClose;
+  };
+  const pressEscape = () => userEvent.keyboard('{Escape}');
+  const pressBack = () =>
+    act(() => void eventDispatcher.dispatchSync('native-key-down', { keyName: 'Back' }));
+
+  const names = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ option: `Font ${i + 1}` }));
+  const fontMenu = (fonts: number, systemFonts: number) =>
+    openDialog(
+      <FontDropdown
+        selected='Font 1'
+        options={names(fonts)}
+        moreOptions={names(systemFonts).map(({ option }) => ({ option: `System ${option}` }))}
+        onSelect={() => {}}
+        onGetFontFamily={(option) => option}
+      />,
+    );
+  const fontButton = () => document.querySelector<HTMLElement>('.dropdown > button')!;
+  const menuShown = () => {
+    const menu = document.querySelector<HTMLElement>('.dropdown-content')!;
+    const { display, visibility } = getComputedStyle(menu);
+    return display !== 'none' && visibility === 'visible';
+  };
+
+  test.each([
+    // Font Category's menu is short, without the search field and the system fonts.
+    ['a click', 2, 0, () => userEvent.click(fontButton())],
+    ['a click, for a long list', 10, 5, () => userEvent.click(fontButton())],
+    [
+      'Tab',
+      10,
+      5,
+      async () => {
+        while (document.activeElement !== fontButton()) await userEvent.tab();
+      },
+    ],
+    [
+      'a click, then its search field',
+      10,
+      5,
+      async () => {
+        await userEvent.click(fontButton());
+        await userEvent.fill(screen.getByRole('searchbox'), 'font 1');
+      },
+    ],
+    [
+      'a click, then System Fonts',
+      10,
+      5,
+      async () => {
+        await userEvent.click(fontButton());
+        await userEvent.click(screen.getByText('System Fonts'));
+      },
+    ],
+  ])('closes a font menu opened by %s, then the Dialog', async (_how, fonts, systemFonts, open) => {
+    const onClose = await fontMenu(fonts, systemFonts);
+    await open();
+    expect(menuShown()).toBe(true);
+
+    await pressEscape();
+    expect(onClose, 'the Dialog stays open').not.toHaveBeenCalled();
+    expect(menuShown()).toBe(false);
+    expect(document.activeElement).toBe(fontButton());
+
+    await pressEscape();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('a font menu closed by Escape opens again', async () => {
+    await fontMenu(10, 5);
+    await userEvent.click(fontButton());
+    await pressEscape();
+    expect(menuShown()).toBe(false);
+    await userEvent.click(fontButton());
+    expect(menuShown()).toBe(true);
+
+    await pressEscape();
+    await userEvent.keyboard('{Enter}');
+    expect(menuShown()).toBe(true);
+
+    await pressEscape();
+    await userEvent.tab();
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(fontButton());
+    expect(menuShown()).toBe(true);
+  });
+
+  test('Back closes a font menu, then the Dialog', async () => {
+    const onClose = await fontMenu(10, 5);
+    await userEvent.click(fontButton());
+    pressBack();
+    expect(onClose, 'the Dialog stays open').not.toHaveBeenCalled();
+    expect(menuShown()).toBe(false);
+    pressBack();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    ['Escape', pressEscape],
+    ['Back', pressBack],
+  ])("%s closes the field for a highlight color's name, then the Dialog", async (_key, press) => {
+    const onLabels = vi.fn();
+    const onClose = await openDialog(
+      <HighlightColorsEditor
+        customHighlightColors={{
+          red: '#f00',
+          yellow: '#ff0',
+          green: '#0f0',
+          blue: '#00f',
+          violet: '#80f',
+        }}
+        userHighlightColors={[]}
+        defaultHighlightLabels={{}}
+        highlightOpacity={0.3}
+        onCustomHighlightColorsChange={() => {}}
+        onUserHighlightColorsChange={() => {}}
+        onDefaultHighlightLabelsChange={onLabels}
+        onOpacityChange={() => {}}
+      />,
+    );
+    const label = screen.getByRole('button', { name: 'Red' });
+    await userEvent.click(label);
+    await userEvent.fill(screen.getByPlaceholderText('Name'), 'Characters');
+
+    await press();
+    expect(onClose, 'the Dialog stays open').not.toHaveBeenCalled();
+    expect(screen.queryByPlaceholderText('Name')).toBeNull();
+    expect(onLabels).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(label);
+
+    await press();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

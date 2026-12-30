@@ -7,7 +7,7 @@
 
 import { describe, it, expect, afterEach, onTestFinished, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 vi.mock('@/context/EnvContext', () => ({
   useEnv: () => ({ envConfig: {}, appService: null }),
@@ -370,6 +370,16 @@ describe('FontDropdown in a scrolling panel', () => {
     await page.getByText('System Fonts').click();
     expect(visible(subMenu)).toBe(true);
     expectInside(subMenu, panel);
+  });
+
+  it('is placed anew when it opens again after Escape and a scroll', async () => {
+    const { menu, panel } = await openMenu(440, 520);
+    await userEvent.keyboard('{Escape}');
+    expect(visible(menu)).toBe(false);
+    document.querySelector('[data-testid=panel]')!.scrollTop = 400;
+    await page.elementLocator(document.querySelector('button.btn')!).click();
+    expect(visible(menu)).toBe(true);
+    expectInside(menu, panel);
   });
 
   it('stays inside while a search is typed', async () => {

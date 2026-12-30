@@ -1,10 +1,11 @@
 import clsx from 'clsx';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FixedSizeList as List } from 'react-window';
 import { FiChevronUp, FiChevronLeft } from 'react-icons/fi';
 import { IoMdCloseCircle } from 'react-icons/io';
 import { MdCheck, MdSearch } from 'react-icons/md';
 import { useEnv } from '@/context/EnvContext';
+import { useCloseOnEscape } from '@/hooks/useCloseOnEscape';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 
@@ -113,6 +114,10 @@ const FontDropdown: React.FC<DropdownProps> = ({
     allOptions.find((option) => option.option === selected) ??
     (placeholder ? { option: '', label: placeholder } : allOptions[0]!);
   const [query, setQuery] = useState('');
+  // The focus opens the menu, in CSS. Escape closes it with the focus still on its button.
+  const [menu, setMenu] = useState<'closed' | 'open' | 'dismissed'>('closed');
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -176,8 +181,9 @@ const FontDropdown: React.FC<DropdownProps> = ({
 
   // The menu opens upward, or downward when there is more room below. With too
   // little on both sides it covers the button, and in a low panel its list shrinks.
-  const placeMenu = (dropdown: HTMLElement) => {
-    if (!menuRef.current || !listRef.current) return;
+  const placeMenu = () => {
+    const dropdown = dropdownRef.current;
+    if (!dropdown || !menuRef.current || !listRef.current) return;
     const button = dropdown.getBoundingClientRect();
     const visible = getVisibleRange(dropdown);
     const above = button.top - visible.top - PANEL_MARGIN;
@@ -193,20 +199,43 @@ const FontDropdown: React.FC<DropdownProps> = ({
     setPlacement({ opensBelow, overlap, listRoom });
   };
 
+  useLayoutEffect(() => {
+    if (menu === 'open') placeMenu();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menu]);
+
+  useCloseOnEscape(menu === 'open', () => {
+    buttonRef.current?.focus();
+    setQuery('');
+    setMenu('dismissed');
+  });
+
   return (
     <div
-      className={clsx('dropdown', placement.opensBelow ? 'dropdown-bottom' : 'dropdown-top')}
-      onFocus={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) placeMenu(e.currentTarget);
+      ref={dropdownRef}
+      className={clsx(
+        'dropdown',
+        menu === 'dismissed' && 'dropdown-close',
+        placement.opensBelow ? 'dropdown-bottom' : 'dropdown-top',
+      )}
+      onFocus={() => {
+        if (menu === 'closed') setMenu('open');
       }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setQuery('');
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        setQuery('');
+        // The focus stays here while the window is in the background.
+        if (document.activeElement !== e.target) setMenu('closed');
       }}
     >
       <button
+        ref={buttonRef}
         tabIndex={0}
         className='btn btn-sm eink-bordered flex items-center px-[10px] font-normal normal-case sm:px-[20px]'
-        onClick={(e) => e.currentTarget.focus()}
+        onClick={(e) => {
+          e.currentTarget.focus();
+          setMenu('open');
+        }}
       >
         <div className='flex items-center gap-x-1'>
           <span
