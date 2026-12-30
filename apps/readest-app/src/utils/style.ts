@@ -1791,10 +1791,15 @@ export const transformStylesheet = (
 
   // Extra Thickness has the text inherit a stroke under its glyphs (#9014). Text
   // that the book outlines keeps the default order, unless the book sets one.
+  // Only where a declaration starts, not in a condition, a string or a comment.
   css = css.replace(/[^{}]+/g, (block) =>
     block.includes('paint-order')
       ? block
-      : block.replace(/(^|[;\s])(-webkit-text-stroke(?:-width)?\s*:)/, '$1paint-order: normal; $2'),
+      : block.replace(
+          /((?:^|;)(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*)(-webkit-text-stroke(?:-width)?\s*:)|\/\*(?:[^*]|\*(?!\/))*\*\/|"[^"\n]*"|'[^'\n]*'/g,
+          (match, start, declaration) =>
+            declaration ? `${start}paint-order: normal; ${declaration}` : match,
+        ),
   );
 
   // Clip nowrapped elements along the line, so a long line can't spill past
