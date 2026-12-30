@@ -234,6 +234,100 @@ describe('paginator loads the section before the page (browser)', () => {
     expect(el.start).toBe(0);
   });
 
+  // An iPad tells the end of a touch that dragged a selection handle only once
+  // the next one starts. The section before kept its old width until then, a
+  // broken number of pages, and the page stood between two.
+  it.each([
+    ['1', 'ltr', 800, 500],
+    ['1', 'ltr', 500, 800],
+    ['1', 'rtl', 500, 800],
+    ['2', 'ltr', 1000, 1300],
+  ])('stays on a page when the reader is resized under a finger (%s columns, %s, %i to %i px)', async (count, dir, from, to) => {
+    const direction = `<style>body { direction: ${dir}; }</style>`;
+    const { el } = open(
+      [text('a', 40), pages('b', 8)].map((body) => makeSection(direction + body)),
+    );
+    el.setAttribute('max-column-count', count);
+    el.style.width = `${from}px`;
+    await el.goTo({ index: 1 });
+    await vi.waitFor(() => expect(loaded(el)).toContain(0));
+    await el.next();
+    await el.next();
+    await sleep(500);
+    const columns = () => {
+      const { left, right, width } = el
+        .shadowRoot!.querySelector('#container')!
+        .getBoundingClientRect();
+      const column = width / el.columnCount!;
+      return { column, start: dir === 'rtl' ? right - column : left };
+    };
+    // How far each section starts from the page, in columns: whole ones
+    const offsets = () => {
+      const { column, start } = columns();
+      return el.getContents().map(({ doc }) => {
+        const frame = doc.defaultView!.frameElement!.getBoundingClientRect();
+        return (frame.left - start) / column;
+      });
+    };
+    // Each block of b has a page of its own, or in two columns a spread
+    const shown = () => {
+      const { column, start } = columns();
+      const { doc } = el.getContents().find(({ index }) => index === 1)!;
+      const frame = doc.defaultView!.frameElement!.getBoundingClientRect();
+      return [...doc.querySelectorAll('div')]
+        .filter((node) => {
+          const x = frame.left + node.getBoundingClientRect().left;
+          return x >= start && x < start + column;
+        })
+        .map((node) => node.textContent);
+    };
+    expect(shown()).toEqual(['b page 2']);
+
+    fireTouch(el, 'touchstart');
+    el.style.width = `${to}px`;
+    await sleep(500);
+    for (const offset of offsets()) expect(offset).toBeCloseTo(Math.round(offset), 1);
+    expect(shown()).toEqual(['b page 2']);
+
+    fireTouch(el, 'touchend');
+    await sleep(300);
+    for (const offset of offsets()) expect(offset).toBeCloseTo(Math.round(offset), 1);
+    expect(shown()).toEqual(['b page 2']);
+  });
+
+  // Counted with the root still at the old page's width, a section came out a
+  // page or two off, and was corrected a few frames later.
+  it.each([
+    ['1', 'ltr', 800, 500],
+    ['1', 'ltr', 500, 800],
+    ['1', 'rtl', 500, 800],
+    ['2', 'ltr', 800, 1300],
+    ['2', 'ltr', 1300, 800],
+  ])('counts the pages of a new size right the first time (%s columns, %s, %i to %i px)', async (count, dir, from, to) => {
+    const direction = `<style>body { direction: ${dir}; }</style>`;
+    const { el } = open(
+      [text('a', 150), text('b', 150)].map((body) => makeSection(direction + body)),
+    );
+    el.setAttribute('max-column-count', count);
+    el.style.width = `${from}px`;
+    await el.goTo({ index: 1 });
+    await vi.waitFor(() => expect(loaded(el)).toContain(0));
+    await el.next();
+    await el.next();
+    await sleep(500);
+    const layout = () => ({
+      position: Math.round(Math.abs(el.containerPosition) / el.size),
+      sizes: el
+        .getContents()
+        .map(({ doc }) => (doc.defaultView!.frameElement as HTMLElement).style.width),
+    });
+    let first: ReturnType<typeof layout> | undefined;
+    el.addEventListener('stabilized', () => (first ??= layout()));
+    el.style.width = `${to}px`;
+    await sleep(500);
+    expect(first).toEqual(layout());
+  });
+
   it('tries a section before the page that fails to load once', async () => {
     let loads = 0;
     const broken: Section = {
