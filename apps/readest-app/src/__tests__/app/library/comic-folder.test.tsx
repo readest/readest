@@ -42,7 +42,11 @@ configure({ asyncUtilTimeout: 5_000 });
 class TestAppService extends BaseAppService {
   files = new Map<string, File | string>();
   protected fs = {
-    openFile: async (path: string) => this.files.get(path) as File,
+    openFile: async (path: string) => {
+      const file = this.files.get(path)!;
+      // Covers are written as bytes.
+      return file instanceof File ? file : new File([file], path);
+    },
     readFile: async (path: string) => this.files.get(path) as string,
     writeFile: async (path: string, _base: string, content: File | string) => {
       this.files.set(path, content);
@@ -344,6 +348,9 @@ describe('From Image Folder in the desktop app', () => {
     expect(click).not.toHaveBeenCalled();
   };
 
+  // It stays open with an error when an import fails.
+  const expectClosed = () => expect(document.querySelector('dialog')?.open ?? false).toBe(false);
+
   it.each([
     ['/pics/Chapter 1', '/'],
     ['C:\\pics\\Chapter 1', '\\'],
@@ -375,6 +382,7 @@ describe('From Image Folder in the desktop app', () => {
     await pickInApp(folder);
     fireEvent.change(screen.getByLabelText('Reconnect Folder'), { target: { value: book.hash } });
     await importPicked();
+    expectClosed();
     expect(live()).toEqual([book]);
   });
 
@@ -384,6 +392,7 @@ describe('From Image Folder in the desktop app', () => {
     await pickInApp('/pics/Chapter 1');
     fireEvent.change(screen.getByLabelText('Reconnect Folder'), { target: { value: book.hash } });
     await importPicked();
+    expectClosed();
     expect(live()).toEqual([book]);
     const [first, again] = onImport.mock.calls.map(([archive]) => archive);
     expect(new Uint8Array(await again!.arrayBuffer())).toEqual(
@@ -393,7 +402,7 @@ describe('From Image Folder in the desktop app', () => {
 
   it('stays closed when the picker is cancelled', async () => {
     await pickInApp(null);
-    expect(document.querySelector('dialog')?.open ?? false).toBe(false);
+    expectClosed();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -410,7 +419,7 @@ describe('From Image Folder in the desktop app', () => {
       type: 'error',
       message: expect.stringContaining("Couldn't read this folder."),
     });
-    expect(document.querySelector('dialog')?.open ?? false).toBe(false);
+    expectClosed();
   });
 });
 
