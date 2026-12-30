@@ -611,7 +611,8 @@ export async function followListPages(
       if (number > 1) break;
       continue;
     }
-    if (repeated || ownLinks(links).every(({ place }) => places.get(place) === pages.length)) {
+    const before = new Set(pages[pages.length - 1]!.map(({ place }) => place));
+    if (repeated || ownLinks(links).every(({ place }) => before.has(place))) {
       throw new ConversionError(
         translate(_('Could not read page {{page}} of the chapter list. Try again in a moment.'), {
           // Opened at page 3, the next one is page 4. An offset isn't a page.

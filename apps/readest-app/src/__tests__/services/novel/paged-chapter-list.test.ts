@@ -455,6 +455,16 @@ describe('a chapter list split over several pages (#10076)', () => {
     );
   });
 
+  it('fails when the last page only has the latest box that page 1 lacks', async () => {
+    const pages = site({ total: 160, box: 'before' });
+    pages[LIST] = pages[LIST]!.replace(/<div class="latest">.*?<\/div>/s, '');
+    pages[`${LIST}/4`] = pages[`${LIST}/4`]!.replace(/<ul id="list">.*?<\/ul>/s, '');
+    const translate = (_key: string, options?: object) => JSON.stringify(options);
+    await expect(fetchNovelToc(LIST, { fetchPage: serve(pages), translate })).rejects.toThrow(
+      '{"page":4}',
+    );
+  });
+
   it('fails instead of returning a short list when a later page cannot be fetched', async () => {
     const pages = site({ total: 100 });
     delete pages[`${LIST}/3`];
