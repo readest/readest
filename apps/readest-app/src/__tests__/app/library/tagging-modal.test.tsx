@@ -34,13 +34,14 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  localStorage.clear();
 });
 
-const renderModal = () =>
+const renderModal = (bookHashes = ['a', 'b']) =>
   render(
     <TaggingModal
       libraryBooks={books}
-      bookHashes={['a', 'b']}
+      bookHashes={bookHashes}
       onCancel={onCancel}
       onConfirm={onConfirm}
     />,
@@ -48,15 +49,27 @@ const renderModal = () =>
 
 const tag = (name: string) => screen.getByRole('checkbox', { name });
 const confirm = () => screen.getByText('Confirm').closest('button') as HTMLButtonElement;
+const search = () => screen.getByPlaceholderText('Search or create a tag');
+const type = (value: string) => fireEvent.change(search(), { target: { value } });
+const press = (key: string) => fireEvent.keyDown(search(), { key });
+const listed = () => screen.getAllByRole('checkbox').map((el) => el.getAttribute('aria-label'));
+const sections = () =>
+  screen
+    .getAllByRole('heading', { level: 3 })
+    .map((el) => [
+      el.textContent,
+      ...[...el.closest('section')!.querySelectorAll('[role=checkbox]')].map((tag) =>
+        tag.getAttribute('aria-label'),
+      ),
+    ]);
 const savedBooks = () => setLibrary.mock.calls[0]![0] as Book[];
 
 describe('TaggingModal', () => {
   it('lists every tag in the library with its state for the selected books', () => {
     renderModal();
-    expect(screen.getAllByRole('checkbox').map((el) => el.getAttribute('aria-label'))).toEqual([
-      'Classic',
-      'Horror',
-      'Sci-Fi',
+    expect(sections()).toEqual([
+      ['Current Tags', 'Classic', 'Sci-Fi'],
+      ['Other Tags', 'Horror'],
     ]);
     expect(tag('Classic').getAttribute('aria-checked')).toBe('true');
     expect(tag('Sci-Fi').getAttribute('aria-checked')).toBe('mixed');
@@ -83,11 +96,11 @@ describe('TaggingModal', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it('creates a new tag checked for the selection', () => {
+  it('creates a tag that no search finds, checked for the selection', () => {
     renderModal();
+    type(' Favorites ');
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
     fireEvent.click(screen.getByText('Create New Tag'));
-    fireEvent.change(screen.getByPlaceholderText('Tag name'), { target: { value: ' Favorites ' } });
-    fireEvent.click(screen.getByText('Save'));
 
     expect(tag('Favorites').getAttribute('aria-checked')).toBe('true');
     fireEvent.click(confirm());
@@ -96,6 +109,101 @@ describe('TaggingModal', () => {
       ['Classic', 'Favorites'],
       ['Horror'],
     ]);
+  });
+
+  it('finds tags in any case, those that start with the search first', () => {
+    books.push(book('d', ['Dark Classic', 'classics', 'Class']));
+    renderModal();
+    type('CLASS');
+    expect(listed()).toEqual(['Class', 'Classic', 'classics', 'Dark Classic']);
+    expect(screen.getByText('Create New Tag')).toBeTruthy();
+    // A tag that exists isn't offered again.
+    type('Class');
+    expect(screen.queryByText('Create New Tag')).toBeNull();
+  });
+
+  it('shows a tag picked from a search where it can be seen', () => {
+    renderModal(['c']);
+    type('sci');
+    fireEvent.click(tag('Sci-Fi'));
+    expect((search() as HTMLInputElement).value).toBe('');
+    expect(sections()).toEqual([
+      ['Current Tags', 'Sci-Fi', 'Horror'],
+      ['Other Tags', 'Classic'],
+    ]);
+    expect(tag('Sci-Fi').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('picks the first match on Enter, and creates a tag only without one', () => {
+    renderModal(['c']);
+    type('cla');
+    press('Enter');
+    expect(tag('Classic').getAttribute('aria-checked')).toBe('true');
+    type('New');
+    press('Enter');
+    expect(tag('New').getAttribute('aria-checked')).toBe('true');
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.click(confirm());
+    expect(savedBooks()[2]!.tags).toEqual(['Horror', 'New', 'Classic']);
+  });
+
+  it('lists the tags added last before the others, as long as they exist', () => {
+    renderModal(['c']);
+    fireEvent.click(tag('Sci-Fi'));
+    fireEvent.click(tag('Horror'));
+    fireEvent.click(confirm());
+    cleanup();
+
+    // Horror was taken off, not added.
+    books = [book('a', ['Classic', 'Sci-Fi']), book('b', ['Horror']), book('c')];
+    renderModal(['c']);
+    expect(sections()).toEqual([
+      ['Recent', 'Sci-Fi'],
+      ['Other Tags', 'Classic', 'Horror'],
+    ]);
+    fireEvent.click(tag('Classic'));
+    fireEvent.click(confirm());
+    cleanup();
+
+    renderModal(['c']);
+    expect(sections()[0]).toEqual(['Recent', 'Classic', 'Sci-Fi']);
+    cleanup();
+
+    books = [book('b', ['Horror', 'Classic']), book('c')];
+    renderModal(['c']);
+    expect(sections()[0]).toEqual(['Recent', 'Classic']);
+  });
+
+  it('takes the tag typed in full before a longer one picked earlier', () => {
+    books.push(book('d', ['Classic Horror']));
+    renderModal(['c']);
+    type('classic h');
+    press('Enter');
+    type('classic');
+    expect(listed()).toEqual(['Classic', 'Classic Horror']);
+    press('Enter');
+    expect(tag('Classic').getAttribute('aria-checked')).toBe('true');
+    expect(tag('Classic Horror').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('keeps five recent tags', () => {
+    const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    books = [book('a', names), book('b')];
+    for (const name of names) {
+      renderModal(['b']);
+      fireEvent.click(tag(name));
+      fireEvent.click(confirm());
+      cleanup();
+    }
+    renderModal(['b']);
+    expect(sections()[0]).toEqual(['Recent', 'G', 'F', 'E', 'D', 'C']);
+  });
+
+  it('shows a plain list when no tag is in use or recent', () => {
+    books = [book('a', ['Classic', 'Sci-Fi']), book('b')];
+    renderModal(['b']);
+    expect(screen.queryAllByRole('heading', { level: 3 })).toEqual([]);
+    expect(listed()).toEqual(['Classic', 'Sci-Fi']);
   });
 
   it('offers no way to delete a tag from the whole library', () => {

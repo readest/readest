@@ -82,25 +82,50 @@ const renderTags = (tags = [alice.book.author]) => {
   return close;
 };
 
-it.each(['Enter', 'Escape'])('keeps tag edits in the dialog on %s', (key) => {
+it.each(['Enter', 'Escape'])('keeps %s in a search inside the dialog', (key) => {
   const close = renderTags();
   fireEvent.click(screen.getByText('Remove All Tags'));
-  fireEvent.click(screen.getByText('Create New Tag'));
-  const input = screen.getByPlaceholderText('Tag name');
+  const input = screen.getByPlaceholderText<HTMLInputElement>('Search or create a tag');
   fireEvent.change(input, { target: { value: 'Favorites' } });
   fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
   expect(screen.queryByLabelText('Favorites')).toBeNull();
   fireEvent.keyDown(input, { key });
-  expect(screen.queryByPlaceholderText('Tag name')).toBeNull();
+  expect(input.value).toBe('');
   const tag = screen.queryByLabelText('Favorites');
   if (key === 'Enter') expect(tag?.getAttribute('aria-checked')).toBe('true');
   else expect(tag).toBeNull();
+  // Held down, the key doesn't go on to confirm or cancel.
+  fireEvent.keyDown(input, { key, repeat: true });
   expect(close).not.toHaveBeenCalled();
+  // With nothing typed, the key is the dialog's again.
+  fireEvent.keyDown(input, { key });
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+it('shows long tag names in full', () => {
+  const name = 'Contemporary poetry from the Pacific Northwest and the islands beyond it';
+  renderTags([name]);
+  const text = screen.getByText(name).parentElement!;
+  expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+  expect(text.getBoundingClientRect().height).toBeGreaterThan(30);
+});
+
+it.each([12, 0])('stays in place while a search shortens a list of %i', (count) => {
+  renderTags(alice.annotations.flatMap(({ text }) => text.split(/\s+/)).slice(0, count));
+  const input = screen.getByPlaceholderText('Search or create a tag');
+  const place = () => {
+    const { top, bottom } = input.closest('.modal-box')!.getBoundingClientRect();
+    return [top, bottom];
+  };
+  const before = place();
+  fireEvent.change(input, { target: { value: 'zzz' } });
+  expect(screen.queryAllByRole('checkbox')).toEqual([]);
+  expect(place()).toEqual(before);
 });
 
 it('keeps Confirm visible when scrolling the tag list', () => {
   renderTags(alice.annotations.flatMap(({ text }) => text.split(/\s+/)).slice(0, 80));
-  const list = screen.getByRole('list');
+  const list = document.querySelector('.tags-list')!;
   const confirm = screen.getByRole('button', { name: 'Confirm' });
   const bottom = confirm.getBoundingClientRect().bottom;
   expect(bottom).toBeLessThanOrEqual(innerHeight);
