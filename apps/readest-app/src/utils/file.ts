@@ -63,7 +63,7 @@ class RangeCache {
     this.#chunks.clear();
   }
 
-  async read(start: number, end: number, readAheadEnd: number) {
+  async read(start: number, end: number, readAheadEnd?: number) {
     if (end <= start) return new ArrayBuffer(0);
     for (const [offset, chunk] of this.#chunks) {
       if (start < offset || end > chunk.end) continue;
@@ -75,8 +75,9 @@ class RangeCache {
       return data.slice(start - offset, end - offset);
     }
 
-    const from = Math.max(0, start - 1024);
-    const chunk = { end: readAheadEnd, data: this.load(from, readAheadEnd) };
+    const from = readAheadEnd === undefined ? start : Math.max(0, start - 1024);
+    const to = readAheadEnd ?? end;
+    const chunk = { end: to, data: this.load(from, to) };
     this.#chunks.delete(from);
     this.#chunks.set(from, chunk);
     if (this.#chunks.size > this.capacity) this.#chunks.delete(this.#chunks.keys().next().value!);
@@ -410,7 +411,7 @@ export class RemoteFile extends File implements ClosableFile {
   }
 
   // inclusive reading of the end: [start, end]
-  async fetchRange(start: number, end: number): Promise<ArrayBuffer> {
+  async fetchRange(start: number, end: number, readAhead = true): Promise<ArrayBuffer> {
     const rangeSize = end - start + 1;
 
     if (rangeSize > MAX_RANGE_LEN) {
@@ -451,6 +452,7 @@ export class RemoteFile extends File implements ClosableFile {
     if (rangeSize > RemoteFile.MAX_CACHE_CHUNK_SIZE) return this.fetchRangePart(start, end);
 
     // Convert the inclusive request to a half open range before sharing the read.
+    if (!readAhead) return this.#cache.read(start, end + 1);
     const readAheadEnd = Math.max(end + 1, start + RemoteFile.MAX_CACHE_CHUNK_SIZE - 1024);
     return this.#cache.read(start, end + 1, Math.min(this.size, readAheadEnd));
   }

@@ -1,3 +1,4 @@
+import { RemoteFile } from '@/utils/file';
 import { imageBlob } from '@/utils/image';
 import { BookFormat, ReadingStatus } from '@/types/book';
 import { Collection, Contributor, Identifier, LanguageMap } from '@/utils/book';
@@ -557,6 +558,7 @@ export class DocumentLoader {
     const zipLoadText = load((entry: Entry) =>
       !entry.directory ? entry.getData(new TextWriter()) : null,
     );
+    const comic = this.isCBZ() || (!this.isFBZ() && isImageArchive(entries));
     // A stored entry's data follows its local header, whose name and extra
     // field lengths can differ from the central directory's copy.
     const getMediaSource = async (name: string, type: string): Promise<BookMediaSource | null> => {
@@ -576,8 +578,14 @@ export class DocumentLoader {
         }
         return null;
       }
+      // A large comic page bypasses the range cache. Reading ahead here
+      // would fetch its first bytes twice.
       const header = new DataView(
-        await this.file.slice(entry.offset, entry.offset + 30).arrayBuffer(),
+        comic &&
+          this.file instanceof RemoteFile &&
+          entry.uncompressedSize > RemoteFile.MAX_CACHE_CHUNK_SIZE
+          ? await this.file.fetchRange(entry.offset, entry.offset + 29, false)
+          : await this.file.slice(entry.offset, entry.offset + 30).arrayBuffer(),
       );
       if (header.byteLength < 30 || header.getUint32(0, true) !== 0x04034b50) return null;
       const start = entry.offset + 30 + header.getUint16(26, true) + header.getUint16(28, true);
@@ -590,7 +598,6 @@ export class DocumentLoader {
 
     // A comic page stored without compression is read in one range after its
     // local header, instead of zip.js's chunks (#8853).
-    const comic = this.isCBZ() || (!this.isFBZ() && isImageArchive(entries));
     const readBlob = async (entry: FileEntry, type = '') => {
       // A browser cannot decode an SVG comic page from an untyped blob.
       if (comic && !type && /\.svg$/i.test(entry.filename)) type = 'image/svg+xml';
