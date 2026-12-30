@@ -86,46 +86,44 @@ const makeNotion = () => {
   return { pages, fetch };
 };
 
+let db: NodeDatabaseService;
+let otherDb: NodeDatabaseService;
+let notion: ReturnType<typeof makeNotion>;
+
+beforeEach(async () => {
+  db = await NodeDatabaseService.open(':memory:');
+  otherDb = await NodeDatabaseService.open(':memory:');
+  for (const each of [db, otherDb]) await migrate(each, getMigrations('notion-sync'));
+  notion = makeNotion();
+  vi.stubGlobal('fetch', notion.fetch);
+  vi.spyOn(NotionClient.prototype, 'resolveDataSourceId').mockResolvedValue({
+    success: true,
+    dataSourceId: TARGET_ID,
+  });
+});
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await db.close();
+  await otherDb.close();
+});
+
+const sync = (
+  hash: string,
+  title: string,
+  notes: BookNote[],
+  replacedHashes?: string[],
+  database = db,
+) => {
+  const appService = { openDatabase: async () => database } as unknown as AppService;
+  const client = new NotionClient(SETTINGS, new NotionSyncStore(appService));
+  return client.syncBookNotes(hash, title, notes, () => 'Chapter', replacedHashes);
+};
+const quotes = (page: Page) =>
+  [...JSON.stringify(page.blocks).matchAll(/"content":"(text of [^"]+)"/g)].map(([, text]) => text);
+
 describe('the Notion page of a book whose file was replaced', () => {
-  let db: NodeDatabaseService;
-  let otherDb: NodeDatabaseService;
-  let notion: ReturnType<typeof makeNotion>;
-
-  beforeEach(async () => {
-    db = await NodeDatabaseService.open(':memory:');
-    otherDb = await NodeDatabaseService.open(':memory:');
-    for (const each of [db, otherDb]) await migrate(each, getMigrations('notion-sync'));
-    notion = makeNotion();
-    vi.stubGlobal('fetch', notion.fetch);
-    vi.spyOn(NotionClient.prototype, 'resolveDataSourceId').mockResolvedValue({
-      success: true,
-      dataSourceId: TARGET_ID,
-    });
-  });
-
-  afterEach(async () => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-    await db.close();
-    await otherDb.close();
-  });
-
-  const sync = (
-    hash: string,
-    title: string,
-    notes: BookNote[],
-    replacedHashes?: string[],
-    database = db,
-  ) => {
-    const appService = { openDatabase: async () => database } as unknown as AppService;
-    const client = new NotionClient(SETTINGS, new NotionSyncStore(appService));
-    return client.syncBookNotes(hash, title, notes, () => 'Chapter', replacedHashes);
-  };
-  const quotes = (page: Page) =>
-    [...JSON.stringify(page.blocks).matchAll(/"content":"(text of [^"]+)"/g)].map(
-      ([, text]) => text,
-    );
-
   test('goes on with the notes of the new version', async () => {
     const notes = [makeNote('a'), makeNote('b')];
     await sync('v1', 'A Book', notes);
@@ -224,5 +222,149 @@ describe('the Notion page of a book whose file was replaced', () => {
 
     expect(notion.pages.map((page) => page.title)).toEqual(['A Book, revised']);
     expect(quotes(notion.pages[0]!)).toEqual(['text of a', 'text of b']);
+  });
+});
+
+describe('a note that two devices have', () => {
+  const note = makeNote('a');
+  const edited = makeNote('a', { note: 'edited', updatedAt: note.updatedAt + 1 });
+  const syncA = (...notes: BookNote[]) => sync('v1', 'A Book', notes);
+  const syncB = (...notes: BookNote[]) => sync('v1', 'A Book', notes, undefined, otherDb);
+  const count = (text: string) => JSON.stringify(notion.pages[0]!.blocks).split(text).length - 1;
+
+  beforeEach(async () => {
+    await syncA(note, makeNote('b'));
+    await syncB(note, makeNote('b'));
+  });
+
+  test('is on the page once after an edit on one of them', async () => {
+    await syncA(edited, makeNote('b'));
+    const result = await syncB(edited, makeNote('b'));
+
+    expect(quotes(notion.pages[0]!)).toEqual(['text of b', 'text of a']);
+    expect(count('edited')).toBe(1);
+    expect(result).toMatchObject({ success: true, updated: 0, skipped: 2 });
+  });
+
+  test('has the last edit after one on each', async () => {
+    await syncA(edited, makeNote('b'));
+    await syncB(makeNote('a', { note: 'again' }), makeNote('b'));
+
+    expect(quotes(notion.pages[0]!)).toEqual(['text of b', 'text of a']);
+    expect([count('edited'), count('again')]).toEqual([0, 1]);
+  });
+
+  test('leaves the page when one edits it and the other deletes it', async () => {
+    await syncA(edited, makeNote('b'));
+    await syncB(makeNote('a', { deletedAt: 1 }), makeNote('b'));
+
+    expect(quotes(notion.pages[0]!)).toEqual(['text of b']);
+  });
+
+  // The page doesn't say which blocks are a note's: a paragraph typed in one shifts the rest.
+  test('leaves a paragraph typed in it when it is edited', async () => {
+    const page = notion.pages[0]!;
+    const quote = page.blocks.findIndex((block) => JSON.stringify(block).includes('text of a'));
+    const content = 'typed by hand';
+    const typed = {
+      id: 'typed',
+      type: 'paragraph',
+      paragraph: { rich_text: [{ text: { content } }] },
+    };
+    page.blocks.splice(quote, 0, typed);
+
+    await syncA(edited, makeNote('b'));
+    expect(quotes(page)).toEqual(['text of b', 'text of a']);
+    expect(count('typed by hand')).toBe(1);
+
+    await syncB(edited, makeNote('b'));
+    expect(quotes(page)).toEqual(['text of b', 'text of a']);
+    expect(count('typed by hand')).toBe(1);
+  });
+
+  test.each([
+    ['here', () => syncA(makeNote('a', { note: 'again' }), makeNote('b'))],
+    ['on the other device', () => syncB(makeNote('a', { note: 'again' }), makeNote('b'))],
+  ])('leaves nothing behind when clean-up stopped before an edit %s', async (_name, editAgain) => {
+    let deleted = 0;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'DELETE' && ++deleted > 1) throw new TypeError('Failed to fetch');
+      return notion.fetch(url, init);
+    });
+    expect((await syncA(edited, makeNote('b'))).success).toBe(false);
+    vi.stubGlobal('fetch', notion.fetch);
+    expect(quotes(notion.pages[0]!)).toHaveLength(3);
+
+    await editAgain();
+    expect(quotes(notion.pages[0]!)).toEqual(['text of b', 'text of a']);
+    expect([count('edited'), count('again')]).toEqual([0, 1]);
+  });
+
+  // Notion takes 100 blocks a request: a sync of many notes can break off inside one.
+  describe('after a sync that broke off inside it', () => {
+    const others = Array.from({ length: 24 }, (_, index) =>
+      makeNote(`n${index}`, { note: index < 2 ? 'long' : '' }),
+    );
+    const breakOff = async () => {
+      let appended = 0;
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+        if (init.method === 'PATCH' && ++appended > 1) throw new TypeError('Failed to fetch');
+        return notion.fetch(url, init);
+      });
+      expect((await syncA(...others, edited)).success).toBe(false);
+      vi.stubGlobal('fetch', notion.fetch);
+    };
+    /** The blocks of the note on the page, from its divider to the next one's. */
+    const blocksOfNote = () => {
+      const types = (notion.pages[0]!.blocks as unknown as { type: string }[]).map(
+        (block) => block.type,
+      );
+      const start = notion.pages[0]!.blocks.findIndex((block) =>
+        JSON.stringify(block).includes('text of a'),
+      );
+      return types.slice(types.lastIndexOf('divider', start));
+    };
+
+    const whole = ['divider', 'paragraph', 'heading_3', 'quote', 'callout'];
+    const times = () => quotes(notion.pages[0]!).filter((text) => text === 'text of a').length;
+
+    test('is finished', async () => {
+      await breakOff();
+      const begun = notion.pages[0]!.blocks.slice(-2);
+      await syncA(...others, edited);
+
+      expect([times(), count('edited'), blocksOfNote()]).toEqual([1, 1, whole]);
+      expect(notion.pages[0]!.blocks).toEqual(expect.arrayContaining(begun));
+    });
+
+    test.each([
+      ['the same edit was synced', () => syncB(edited, makeNote('b'))],
+      ['it was deleted', () => syncB(makeNote('a', { deletedAt: 1 }), makeNote('b'))],
+    ])('is there once and whole when on the other device %s', async (_name, syncOther) => {
+      await breakOff();
+      await syncOther();
+      await syncA(...others, edited);
+
+      expect([times(), count('edited'), blocksOfNote()]).toEqual([1, 1, whole]);
+    });
+  });
+
+  test('is replaced when its link was taken off the page', async () => {
+    for (const block of notion.pages[0]!.blocks as Record<string, unknown>[]) {
+      const value = block[block['type'] as string] as { rich_text?: { text: object }[] };
+      if (JSON.stringify(value).includes('text of a')) continue;
+      for (const item of value.rich_text ?? []) item.text = { ...item.text, link: null };
+    }
+    await syncA(edited, makeNote('b'));
+
+    expect(quotes(notion.pages[0]!)).toEqual(['text of b', 'text of a']);
+  });
+
+  test('is not looked up on the page while nothing changed', async () => {
+    const fetch = vi.fn(notion.fetch);
+    vi.stubGlobal('fetch', fetch);
+    await syncB(note, makeNote('b'), makeNote('c', { deletedAt: 1 }));
+
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
