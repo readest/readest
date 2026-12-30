@@ -48,6 +48,7 @@ export const useObsidianSync = (bookKey: string) => {
           book,
           config.progress,
           toVaultHighlights(book.hash, notes, chapterForNote),
+          _('[Image]'),
         ),
       );
       recordFlow({ ...flow, count });
@@ -57,7 +58,7 @@ export const useObsidianSync = (bookKey: string) => {
       recordFlow({ ...flow, error: error instanceof Error ? error.message : String(error) });
       return false;
     }
-  }, [bookKey, envConfig, getBookData, getConfig]);
+  }, [bookKey, envConfig, getBookData, getConfig, _]);
 
   const debouncedPush = useMemo(
     () =>

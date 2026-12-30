@@ -10,6 +10,8 @@ import { useSidebarStore } from '@/store/sidebarStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { parseNoteMarkdown } from '../../utils/noteMarkdown';
+import { useNoteImageSrcs } from '../../hooks/useNoteImageSrcs';
+import { isNoteImageLocalOnly } from '@/services/noteImages';
 
 interface AnnotationNoteItemProps {
   bookKey: string;
@@ -51,7 +53,19 @@ const AnnotationNoteItem: React.FC<AnnotationNoteItemProps> = ({
   // Same parser (and sanitizer) as the sidebar so a note previews identically
   // in both places (#5785); cached because the popup re-renders on every
   // reposition and parsing long notes is not free.
-  const noteHtml = useMemo(() => (note.note ? parseNoteMarkdown(note.note) : ''), [note.note]);
+  const imageSrcs = useNoteImageSrcs(note.attachments);
+  const noteHtml = useMemo(
+    () =>
+      note.note || note.attachments?.length
+        ? parseNoteMarkdown(note.note, imageSrcs, (alt) =>
+            alt ? _('[Image: {{alt}}]', { alt }) : _('[Image]'),
+          )
+        : '',
+    [note.note, note.attachments, imageSrcs, _],
+  );
+  // A note with images but no text still has content to show.
+  const hasNoteContent = !!note.note || (note.attachments?.length ?? 0) > 0;
+  const hasLocalOnlyImages = (note.attachments ?? []).some(isNoteImageLocalOnly);
 
   const cardStyle = isVertical
     ? { minWidth: 'max-content', height: `${popupHeight}px`, maxHeight: `${popupHeight}px` }
@@ -89,7 +103,7 @@ const AnnotationNoteItem: React.FC<AnnotationNoteItemProps> = ({
       className={clsx(cardClassName, 'cursor-pointer transition-colors')}
       style={cardStyle}
     >
-      {note.note && (
+      {hasNoteContent && (
         <div
           dir='auto'
           className={clsx(
@@ -102,12 +116,13 @@ const AnnotationNoteItem: React.FC<AnnotationNoteItemProps> = ({
         >
           <div className='flex flex-col justify-between gap-2'>
             <div
-              className='prose prose-sm max-w-none'
+              className='prose prose-sm max-w-none [&_img]:max-w-full'
               dangerouslySetInnerHTML={{ __html: noteHtml }}
             />
             <div className='flex items-center justify-between gap-2'>
               <span className='text-base-content/50 text-sm sm:text-xs'>
                 {dayjs(note.createdAt).fromNow()}
+                {hasLocalOnlyImages && ` · ${_('Local only')}`}
               </span>
               {/* Always visible, not hover-gated: the popup is used on touch
                   devices, which have no hover state to reveal it. */}

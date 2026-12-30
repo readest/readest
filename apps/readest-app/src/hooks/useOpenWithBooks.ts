@@ -8,7 +8,7 @@ import { navigateToLibrary, navigateToReader, showLibraryWindow } from '@/utils/
 import { eventDispatcher } from '@/utils/event';
 import { releasePickedFile } from '@/utils/file';
 import { partialMD5 } from '@/utils/md5';
-import { decodeFileUrlPath, shouldOpenTransient } from '@/helpers/openWith';
+import { decodeFileUrlPath, isOpenWithFileTarget, shouldOpenTransient } from '@/helpers/openWith';
 
 /**
  * Handle "Open with Readest" file imports. Consumes the `app-incoming-url`
@@ -65,7 +65,7 @@ export function useOpenWithBooks() {
         if (url.startsWith('file://')) {
           url = appService?.isIOSApp ? url : decodeFileUrlPath(url);
         }
-        if (!/^(https?:|data:|blob:|readest:)/i.test(url)) {
+        if (isOpenWithFileTarget(url)) {
           filePaths.push(url);
         }
       }

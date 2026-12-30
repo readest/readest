@@ -12,6 +12,7 @@ import {
   HighlightColor,
   HighlightStyle,
   NoteExportFormat,
+  NoteImageAttachment,
 } from '@/types/book';
 import { FoliateView, NOTE_PREFIX } from '@/types/view';
 import { NativeTouchEventType } from '@/types/system';
@@ -58,6 +59,7 @@ import { useXRayNames } from '../../hooks/useXRayNames';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
 import KOSyncConflictResolver from '../KOSyncResolver';
 import { getPdfCfiRange } from '@/utils/pdfText';
+import { buildMarkdownExportWithImages } from '@/services/noteImages';
 import { placeToolbar, Point, Position, Rect, TextSelection } from '@/utils/sel';
 import {
   getPopupPosition,
@@ -2309,28 +2311,69 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // cleanup hangs off the target going away rather than off any one dismiss
   // path (the pre-#5928 Notebook did the same).
   const pendingNotePlaceholdersRef = useRef<string[]>([]);
+  // A save the editor started may still be waiting on an image import when
+  // a dismiss clears the target; until onSave lands, the placeholder must
+  // not be cleaned up and Cancel must not discard the draft.
+  const noteSavePendingRef = useRef(false);
+  const noteEditorTargetRef = useRef(noteEditorTarget);
   useEffect(() => {
     if (noteEditorTarget) {
       pendingNotePlaceholdersRef.current = noteEditorTarget.placeholderIds;
+      noteEditorTargetRef.current = noteEditorTarget;
       return;
     }
+    if (noteSavePendingRef.current) return;
     const placeholderIds = pendingNotePlaceholdersRef.current;
     pendingNotePlaceholdersRef.current = [];
     removeNotePlaceholders(placeholderIds);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteEditorTarget]);
 
-  const handleSaveNote = async (note: string) => {
-    if (!noteEditorTarget) return;
-    if (!(await saveBooknoteNoteText(noteEditorTarget.annotationId, note))) return;
+  // Blur auto-save starts the save before the click that dismisses the
+  // popup lands; that dismiss must not cancel (and clean up the new-note
+  // placeholder) while the save is in flight — the save dismisses itself.
+  const savingNoteRef = useRef(false);
+  const handleSaveNote = async (
+    note: string,
+    attachments?: NoteImageAttachment[],
+  ): Promise<boolean> => {
+    // The target may already be cleared by the dismiss that triggered this
+    // auto-save (it waited on an image import); the ref still names the
+    // note the draft belongs to.
+    const target = noteEditorTarget ?? noteEditorTargetRef.current;
+    if (!target || savingNoteRef.current) return false;
+    savingNoteRef.current = true;
+    noteSavePendingRef.current = true;
+    try {
+      return await saveNote(target, note, attachments);
+    } finally {
+      savingNoteRef.current = false;
+      noteSavePendingRef.current = false;
+    }
+  };
+
+  const saveNote = async (
+    target: NonNullable<typeof noteEditorTarget>,
+    note: string,
+    attachments?: NoteImageAttachment[],
+  ): Promise<boolean> => {
+    if (!(await saveBooknoteNoteText(target.annotationId, note, attachments))) return false;
+    // Image files of removed attachments are deliberately kept: storage is
+    // shared across books (the same image imported into two books is one
+    // file), and this save only sees the current book's notes, so deleting
+    // here could remove another book's image. Orphaned files stay until a
+    // library-wide reference check exists.
     // The placeholder carries a note now — a real annotation, not a leftover.
     pendingNotePlaceholdersRef.current = [];
+    noteEditorTargetRef.current = null;
     setNoteEditorTarget(null);
     handleDismissPopupAndSelection();
+    return true;
   };
 
   const handleCancelNote = () => {
-    if (!noteEditorTarget) return;
+    if (!noteEditorTarget || savingNoteRef.current || noteSavePendingRef.current) return;
+    noteEditorTargetRef.current = null;
     setNoteEditorTarget(null);
     handleDismissPopupAndSelection();
   };
@@ -3045,25 +3088,60 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const { book } = bookData;
     if (!book) return;
 
+    const safeTitle = makeSafeFilename(book.title);
+    // Markdown exports carry note images: references become relative
+    // `attachments/<file>` links and the files zip alongside the markdown
+    // (Obsidian-ready). Without referenced images this is a no-op and the
+    // single-file export below is unchanged. Text already strips image
+    // embeds in the dialog; JSON is left exactly as it was.
+    let exportContent = content;
+    let zip: Uint8Array | null = null;
+    if (format === 'markdown' && appService && content.includes('attachment:')) {
+      const attachments = (getConfig(bookKey)?.booknotes ?? []).flatMap(
+        (note) => note.attachments ?? [],
+      );
+      const prepared = await buildMarkdownExportWithImages(
+        appService,
+        content,
+        attachments,
+        `${safeTitle}.md`,
+        _('[Image]'),
+      );
+      exportContent = prepared.markdown;
+      zip = prepared.zip;
+    }
+
     // The JSON file is meant to be re-imported, not pasted somewhere, so it
     // doesn't hijack the clipboard the way the prose formats do.
     if (format !== 'json') {
       setTimeout(() => {
         // Delay to ensure it won't be overridden by system clipboard actions
-        void writeTextToClipboard(content);
+        void writeTextToClipboard(exportContent);
       }, 100);
     }
 
     const ext = format === 'json' ? 'json' : format === 'text' ? 'txt' : 'md';
-    const mimeType =
-      format === 'json' ? 'application/json' : format === 'text' ? 'text/plain' : 'text/markdown';
-    const safeTitle = makeSafeFilename(book.title);
-    const filename = format === 'json' ? `${safeTitle}-annotations.json` : `${safeTitle}.${ext}`;
-    const saved = await appService?.saveFile(filename, content, {
-      mimeType,
-      share,
-      sharePosition,
-    });
+    const mimeType = zip
+      ? 'application/zip'
+      : format === 'json'
+        ? 'application/json'
+        : format === 'text'
+          ? 'text/plain'
+          : 'text/markdown';
+    const filename = zip
+      ? `${safeTitle}.zip`
+      : format === 'json'
+        ? `${safeTitle}-annotations.json`
+        : `${safeTitle}.${ext}`;
+    const saved = await appService?.saveFile(
+      filename,
+      zip ? (zip.slice().buffer as ArrayBuffer) : exportContent,
+      {
+        mimeType,
+        share,
+        sharePosition,
+      },
+    );
 
     // The macOS share sheet gives its own feedback; the Save panel does not.
     if (share && appService?.isMacOSApp) return;
@@ -3364,6 +3442,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const editedNoteText =
     config.booknotes?.find((annotation) => annotation.id === noteEditorTarget?.annotationId)
       ?.note || '';
+  const editedNoteAttachments = config.booknotes?.find(
+    (annotation) => annotation.id === noteEditorTarget?.annotationId,
+  )?.attachments;
 
   return (
     <div ref={containerRef} role='toolbar' tabIndex={-1}>
@@ -3440,7 +3521,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       {noteEditorInSheet && (
         <NoteEditorSheet
           value={editedNoteText}
+          attachments={editedNoteAttachments}
           onSave={handleSaveNote}
+          onSaveStart={() => {
+            noteSavePendingRef.current = true;
+          }}
           onCancel={handleCancelNote}
         />
       )}
@@ -3472,7 +3557,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             onEditNote={handleEditNote}
             noteEditor={
               noteEditorInPopup
-                ? { value: editedNoteText, onSave: handleSaveNote, onCancel: handleCancelNote }
+                ? {
+                    value: editedNoteText,
+                    attachments: editedNoteAttachments,
+                    onSave: handleSaveNote,
+                    onSaveStart: () => {
+                      noteSavePendingRef.current = true;
+                    },
+                    onCancel: handleCancelNote,
+                  }
                 : null
             }
             position={annotPopupPosition}

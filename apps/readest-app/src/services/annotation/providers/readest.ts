@@ -7,6 +7,7 @@ import {
   BooknoteGroup,
   HighlightColor,
   HighlightStyle,
+  NoteImageAttachment,
 } from '@/types/book';
 import type { InkMeta, InkStroke } from '@/services/handwriting/model';
 
@@ -36,6 +37,8 @@ export interface ReadestAnnotationEntry {
   ink?: InkStroke[];
   /** How a margin note is wrapped and the shape of a drawing's page. */
   inkMeta?: Pick<InkMeta, 'wrap' | 'ratio'>;
+  /** Note image metadata; the files themselves stay on the device. */
+  attachments?: NoteImageAttachment[];
   createdAt: number;
   updatedAt: number;
 }
@@ -98,6 +101,7 @@ export const buildAnnotationExport = ({
         const { wrap, ratio } = note.inkMeta;
         entry.inkMeta = { ...(wrap && { wrap }), ...(ratio && { ratio }) };
       }
+      if (note.attachments?.length) entry.attachments = note.attachments.map((a) => ({ ...a }));
       annotations.push(entry);
     }
   }
@@ -172,6 +176,54 @@ const parseInkMeta = (value: unknown): ReadestAnnotationEntry['inkMeta'] => {
   };
 };
 
+// Mirrors NOTE_IMAGE_MAX_COUNT in services/noteImages.ts.
+const MAX_NOTE_ATTACHMENTS = 5;
+
+/**
+ * One attachment from an imported file. The metadata names a file on this
+ * device (`Images/note-images/<contentId>/<filename>`), so path segments
+ * are rejected outright: an imported file must not point the reader
+ * outside that directory.
+ */
+const parseAttachment = (value: unknown): NoteImageAttachment | null => {
+  if (!isRecord(value)) return null;
+  const id = asString(value['id']);
+  const contentId = asString(value['contentId']);
+  const filename = asString(value['filename']);
+  const mimeType = asString(value['mimeType']);
+  const isPathSegment = (part: string) => part !== '.' && part !== '..' && !/[\\/\0]/.test(part);
+  if (
+    !id ||
+    /[\s)]/.test(id) ||
+    !contentId ||
+    !isPathSegment(contentId) ||
+    !filename ||
+    !isPathSegment(filename) ||
+    !mimeType?.startsWith('image/') ||
+    !Number.isFinite(value['byteSize']) ||
+    Number(value['byteSize']) < 0 ||
+    !Number.isFinite(value['createdAt'])
+  ) {
+    return null;
+  }
+  const attachment: NoteImageAttachment = {
+    id,
+    contentId,
+    filename,
+    mimeType,
+    byteSize: Number(value['byteSize']),
+    createdAt: Number(value['createdAt']),
+  };
+  const isPositive = (n: unknown): n is number => Number.isFinite(n) && Number(n) > 0;
+  if (isPositive(value['width'])) attachment.width = value['width'];
+  if (isPositive(value['height'])) attachment.height = value['height'];
+  const alt = asString(value['alt']);
+  if (alt) attachment.alt = alt;
+  const remoteUrl = asString(value['remoteUrl']);
+  if (remoteUrl && /^https?:\/\//.test(remoteUrl)) attachment.remoteUrl = remoteUrl;
+  return attachment;
+};
+
 const parseEntry = (value: unknown): ReadestAnnotationEntry | null => {
   if (!isRecord(value)) return null;
   const id = asString(value['id']);
@@ -204,6 +256,13 @@ const parseEntry = (value: unknown): ReadestAnnotationEntry | null => {
     if (!entry.ink.length) return null;
     const inkMeta = parseInkMeta(value['inkMeta']);
     if (inkMeta) entry.inkMeta = inkMeta;
+  }
+  if (Array.isArray(value['attachments'])) {
+    const attachments = value['attachments']
+      .map(parseAttachment)
+      .filter((a): a is NoteImageAttachment => a !== null)
+      .slice(0, MAX_NOTE_ATTACHMENTS);
+    if (attachments.length) entry.attachments = attachments;
   }
   return entry;
 };
@@ -501,6 +560,7 @@ export const convertAnnotationExportToBookNotes = async (
     if (entry.global) note.global = true;
     if (ink) note.ink = ink;
     if (entry.inkMeta) note.inkMeta = entry.inkMeta;
+    if (entry.attachments?.length) note.attachments = entry.attachments.map((a) => ({ ...a }));
     // XPointers describe the *old* book's DOM; they're only still true when we
     // kept the original CFI.
     if (!moved) {

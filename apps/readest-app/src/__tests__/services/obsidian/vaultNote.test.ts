@@ -173,6 +173,29 @@ describe('mergeVaultNote', () => {
     expect(Object.keys(written)).toEqual(['a1']);
   });
 
+  it('adopts an unchanged legacy web-link block and rewrites it to the app link', () => {
+    const legacy = sync(createVaultNote(book), [hl('a1'), hl('a2')]);
+    const edited = legacy.text.replace('> text a2', '> text a2 (mine)');
+    const appLink = (id: string) => ({
+      url: `readest://book/bookhash1/annotation/${id}`,
+      legacyUrl: `https://web.readest.com/o/book/bookhash1/annotation/${id}`,
+    });
+    const { text, written, changed } = sync(
+      edited,
+      [hl('a1', appLink('a1')), hl('a2', appLink('a2'))],
+      {},
+    );
+    expect(text).toContain('[Chapter 1](readest://book/bookhash1/annotation/a1) · 2026-11-04');
+    // The user-edited block is not adopted and keeps its legacy link.
+    expect(text).toContain('https://web.readest.com/o/book/bookhash1/annotation/a2');
+    expect(text).toContain('> text a2 (mine)');
+    expect(Object.keys(written)).toEqual(['a1']);
+    expect(changed).toBe(1);
+    // Once adopted, later note edits sync again.
+    const updated = sync(text, [hl('a1', { ...appLink('a1'), note: 'later' })], written);
+    expect(updated.text).toContain('> > later');
+  });
+
   it('keeps the day of a block it owns when this device would date it differently', () => {
     // Same highlight, seen from a time zone where it falls on the day before.
     const elsewhere = { createdAt: new Date(2026, 10, 3, 23, 30).getTime() };

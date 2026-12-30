@@ -29,6 +29,9 @@ export interface VaultHighlight {
   color: string;
   chapter: string | null;
   url: string;
+  /** The link form older versions wrote; an unchanged block carrying it is
+   * adopted (and rewritten to `url`) on a device with no record of it. */
+  legacyUrl?: string;
   /** When the highlight was made, in ms; shown as its local day. */
   createdAt: number;
   deleted: boolean;
@@ -64,13 +67,14 @@ export const renderHighlight = (
   highlight: VaultHighlight,
   bookTitle: string,
   day = highlight.createdAt ? toDateKey(new Date(highlight.createdAt)) : '',
+  urlOverride?: string,
 ): string => {
   const color = highlight.color.toLowerCase().replace(/[^a-z0-9-]/g, '') || 'yellow';
   const label = (highlight.chapter || bookTitle)
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[\\[\]]/g, '\\$&');
-  const url = highlight.url.replace(
+  const url = (urlOverride ?? highlight.url).replace(
     /[()]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
@@ -176,14 +180,26 @@ export const mergeVaultNote = (
       unit && untouched(highlight.id, unit)
         ? SHOWN_DAY.exec(unit.callout.split('\n')[0]!)?.[1]
         : undefined;
-    const rendered = renderHighlight(highlight, book.title, shownDay);
+    let rendered = renderHighlight(highlight, book.title, shownDay);
     if (unit) {
       // A block written before highlights had dates is adopted like a matching one.
       const undated =
         !written[highlight.id] && unit.callout === renderHighlight(highlight, book.title, '');
+      // Same for a block written with the legacy web link: adopt it only
+      // while it is byte-for-byte the current highlight in that form (the
+      // day it shows may be another time zone's), never user-edited content.
+      const blockDay = SHOWN_DAY.exec(unit.callout.split('\n')[0]!)?.[1];
+      const legacy =
+        !written[highlight.id] &&
+        !!highlight.legacyUrl &&
+        [undefined, blockDay, ''].some(
+          (day) =>
+            unit.callout === renderHighlight(highlight, book.title, day, highlight.legacyUrl),
+        );
+      if (legacy) rendered = renderHighlight(highlight, book.title, blockDay);
       if (unit.callout === rendered) {
         written[highlight.id] = hash(rendered);
-      } else if (undated || untouched(highlight.id, unit)) {
+      } else if (undated || legacy || untouched(highlight.id, unit)) {
         const replacement = unitLines(rendered, highlight.id);
         lines.splice(unit.start, unit.idLine - unit.start + 1, ...replacement);
         written[highlight.id] = hash(rendered);
