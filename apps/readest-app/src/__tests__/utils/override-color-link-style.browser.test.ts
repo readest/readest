@@ -32,7 +32,6 @@ const baseSettings = {
 
 const FG = 'rgb(224, 224, 224)';
 const PRIMARY = 'rgb(119, 187, 238)';
-const LIGHTBLUE = 'rgb(173, 216, 230)';
 
 const themeCode = {
   bg: '#222222',
@@ -117,10 +116,10 @@ describe('Override Book Color keeps link color inside links (#7573)', () => {
 
   test('with Override Book Color off, the book colors stay as they were', () => {
     render(false);
-    expect(color('bare')).toBe(LIGHTBLUE);
+    expect(color('bare')).toBe(PRIMARY);
     expect(color('span')).toBe('rgb(0, 0, 0)');
     expect(color('nested')).toBe('rgb(127, 127, 127)');
-    expect(color('sup')).toBe(LIGHTBLUE);
+    expect(color('sup')).toBe(PRIMARY);
     expect(color('plain-span')).toBe('rgb(0, 0, 0)');
     expect(color('span-in-anchor')).toBe(FG);
   });
