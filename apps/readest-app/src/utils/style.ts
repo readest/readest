@@ -413,7 +413,7 @@ const getDialogueHighlightStyles = (viewSettings: ViewSettings, themeCode: Theme
   }`
       : viewSettings.dialogueHighlightWeight === 'slightly-heavier'
         ? `
-  ${defaultPaintOrder}`
+  :where(.readest-dialogue-block, .readest-dialogue${viewSettings.dialogueHighlightItalic ? ', i, em' : ''}) ${defaultPaintOrder}`
         : ''
   }
 `;

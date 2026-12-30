@@ -173,14 +173,18 @@ describe('Slightly Heavier dialogue', () => {
   it("leaves the book's drawings and outlined text in it alone", () => {
     const shape = '<circle r="9" stroke="red" stroke-width="6" />';
     const { style } = render(
-      { dialogueHighlightWeight: 'slightly-heavier' },
+      { dialogueHighlightWeight: 'slightly-heavier', dialogueHighlightItalic: true },
       `<p class="readest-dialogue-block">— Look: <svg id="plain">${shape}</svg>` +
         `<svg id="attribute" paint-order="stroke">${shape}</svg>` +
-        '<b style="-webkit-text-stroke: 2px red">here</b></p>',
+        '<b style="-webkit-text-stroke: 2px red">here</b></p>' +
+        `<div style="paint-order: stroke"><svg id="outside">${shape}</svg></div>` +
+        `<i><svg id="italic">${shape}</svg></i>`,
     );
     expect(style('p').paintOrder).toMatch(/^stroke/);
     expect(style('#plain circle').paintOrder).toBe('normal');
     expect(style('#attribute circle').paintOrder).toMatch(/^stroke/);
     expect(style('b').paintOrder).toBe('normal');
+    expect(style('#italic circle').paintOrder).toBe('normal');
+    expect(style('#outside circle').paintOrder).toMatch(/^stroke/);
   });
 });
