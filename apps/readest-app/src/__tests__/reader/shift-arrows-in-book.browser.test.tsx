@@ -143,6 +143,15 @@ it('changes only the selection of the chapter the key is pressed in', async () =
   expect([older.sel.toString(), sel.toString()]).toEqual([older.word, `${word} `]);
 });
 
+it('leaves a selection in another chapter alone when the chapter in use has none', async () => {
+  await view.goTo(1);
+  await wait(300);
+  const older = select();
+  select(false, view, 1).sel.removeAllRanges();
+  await press(['Shift'], 'ArrowRight');
+  expect(older.sel.toString()).toBe(older.word);
+});
+
 it('changes only the selection of the book the key is pressed in', async () => {
   const other = await openBook(OTHER);
   const older = select();

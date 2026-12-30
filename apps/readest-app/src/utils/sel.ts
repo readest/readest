@@ -531,8 +531,8 @@ const stepSelection = (sel: Selection, direction: string, granularity: string) =
 const steppedSelections = new WeakMap<Document, Range>();
 
 /** Whether Shift+arrows left the selection as it is now. */
-export const isSteppedSelection = (sel: Selection): boolean => {
-  if (sel.rangeCount === 0) return false;
+export const isSteppedSelection = (sel: Selection | null): boolean => {
+  if (!sel?.rangeCount) return false;
   const range = sel.getRangeAt(0);
   const stepped = steppedSelections.get(range.startContainer.ownerDocument!);
   return (

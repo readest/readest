@@ -308,6 +308,15 @@ describe('Android endpoint handles', () => {
     expect(published()).toMatchObject({ text: 'a', handlesSuppressed: false });
   });
 
+  test('tolerates a page that has no selection', () => {
+    h.appService = { isAndroidApp: true, isMobile: true };
+    h.osPlatform = 'android';
+    const page = makeSelectedPage('a selected phrase', 3);
+    vi.spyOn(page.doc, 'getSelection').mockReturnValue(null);
+    const { result } = setup();
+    expect(() => result.current.handleSelectionchange(page.doc, page.index)).not.toThrow();
+  });
+
   // A spread shows two pages, and the other page can still hold an older
   // selection when the finger lifts on this one.
   test('publishes the selection of the page the touch was released on', async () => {

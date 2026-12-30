@@ -153,9 +153,9 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     if (!src?.key) return false;
     const bookKey = (!isNative && event?.data?.bookKey) || sideBarBookKey || '';
     const view = getView(bookKey);
-    // The page the key was pressed on comes first: another can hold an older selection.
-    const contents = [...(view?.renderer?.getContents?.() ?? [])].sort(
-      (a, b) => Number(b.doc.hasFocus()) - Number(a.doc.hasFocus()),
+    // A key pressed in the book is for that page: another can hold an older selection.
+    const contents = (view?.renderer?.getContents?.() ?? []).filter(
+      ({ doc }) => event?.type !== 'iframe-keydown' || doc.hasFocus(),
     );
     const extended = extendSelectionFromContents(contents, src, event?.type !== 'message');
     // Keyboard turn-on-cross (#4741): when the extended selection's focus leaves
