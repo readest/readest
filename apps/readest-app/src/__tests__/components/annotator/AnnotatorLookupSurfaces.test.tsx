@@ -1643,7 +1643,7 @@ describe('the dictionary docked in the Notebook', () => {
     });
     h.viewSettings.annotationToolbarItems = ['dictionary'];
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
-    await selectText('serendipity');
+    const range = await selectWord('serendipity');
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Dictionary' }));
     });
@@ -1654,8 +1654,8 @@ describe('the dictionary docked in the Notebook', () => {
     });
 
     // The word on the page, not the one the popup went on to.
-    expect(h.followLookupThroughPin.mock.calls).toEqual(
-      follows ? [[expect.objectContaining({ text: 'serendipity' })]] : [],
+    expect(h.followLookupThroughPin.mock.calls.map(([{ range, popup }]) => [range, popup])).toEqual(
+      follows ? [[range, undefined]] : [],
     );
   });
 
