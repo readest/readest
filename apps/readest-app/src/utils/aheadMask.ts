@@ -20,12 +20,15 @@ export type AheadMaskRect = AheadMaskPageBounds & {
   width: number;
   height: number;
   page?: AheadMaskPageBounds | null;
+  // Degrees clockwise, of the text on a turned PDF page.
+  turn?: number;
 };
 // An element with an opacity of its own, which fades all that is in it as one.
 type Fade = { opacity: string; parent?: Fade };
 type ColoredBox = AheadMaskPageBounds & { color: string; order: number; fade?: Fade };
 type BoxesNear = (cover: AheadMaskPageBounds) => ColoredBox[];
-type Side = 'top' | 'right' | 'bottom' | 'left';
+const SIDES = ['top', 'right', 'bottom', 'left'] as const;
+type Side = (typeof SIDES)[number];
 export type AheadMaskDrawOptions = {
   color?: string;
   // The color behind a rect, where the page is not one color.
@@ -92,12 +95,14 @@ export const drawAheadMask = (
     // Glyph ink reaches past a text rect: descenders below it, an automatic
     // hyphen after it, antialiased edges around it. Grow the rect toward the
     // unread text that follows, and by a pixel elsewhere.
-    const line = vertical ? r.width : r.height;
+    const { turn = 0 } = r;
+    const line = vertical !== (turn % 180 === 90) ? r.width : r.height;
     const pad = { top: 1, right: 1, bottom: 1, left: 1 };
     if (grow) {
-      pad[grow.block] = Math.min(line * 0.3, 8);
+      const turned = (side: Side) => SIDES[(SIDES.indexOf(side) + turn / 90) % 4]!;
+      pad[turned(grow.block)] = Math.min(line * 0.3, 8);
       // Short of the next letter where covers meet, or it is dimmed twice.
-      pad[grow.inline] = r === end ? line * 0.15 : Math.min(line * 0.5, 12);
+      pad[turned(grow.inline)] = r === end ? line * 0.15 : Math.min(line * 0.5, 12);
     }
     const p = r.page;
     const x = Math.floor(p ? Math.max(r.left - pad.left, p.left) : r.left - pad.left);
