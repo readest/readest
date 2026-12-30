@@ -1,41 +1,55 @@
-Readest ist ein E-Book-Reader für Menschen, die viel lesen und ihre Bücher, Notizen und Leseposition auf dem Gerät haben möchten, das gerade am nächsten liegt.
+Ein Zuhause für Ihre eigenen Bücher, auf jedem Gerät, das Sie nutzen. Readest ist an keinen Shop gebunden: Öffnen Sie Ihre eigenen Dateien, lesen Sie auf dem Handy, machen Sie auf einem größeren Bildschirm auf derselben Seite weiter, und Ihre Markierungen und Notizen sind schon da.
 
-Auf dem Mac haben Sie Platz, sich auszubreiten. Öffnen Sie mehrere Bücher in eigenen Fenstern, behalten Sie Text und Notizen gleichzeitig im Blick und steuern Sie alles über die Tastatur.
+EPUB öffnet sich direkt, ohne vorheriges Umwandeln. Ebenso MOBI, AZW3, PDF, FB2, CBZ-Comics, TXT, Markdown, HTML und Word-Dateien. Fügen Sie Bücher von Ihrem Gerät, per E-Mail, aus kostenlosen Online-Katalogen oder aus Ihrer Calibre-Bibliothek hinzu.
 
-Gemacht für den Mac
-• Bücher in eigenen Fenstern öffnen und nebeneinander anordnen
-• Blättern, suchen, markieren und durch die Bibliothek navigieren, ohne zur Maus zu greifen
-• Jedes Wort in den bereits installierten macOS-Wörterbüchern nachschlagen
-• Bis zu vier Bücher gleichzeitig öffnen, mit flexiblen Layouts
+Weiterlesen, wo Sie aufgehört haben
+• Bücher, Seite, Markierungen, Lesezeichen und Notizen sind auf allen Geräten gleich
+• iPhone, iPad, Mac, andere Plattformen und das Web
+• Readest Cloud oder Ihr eigener Speicher: iCloud, Google Drive, OneDrive, Dropbox, WebDAV oder S3
+• Lesefortschritt und Markierungen im Gleichschritt mit KOReader
 
-Lesen
-• Seitenweise oder scrollend, mit eigenen Schriften, Themen, Abständen und Rändern
-• Vertikaler Text für CJK-Bücher
-• Kontrast und Bildaufbau für E-Ink-Displays abgestimmt
-• Volltextsuche im Buch
+Angenehm für die Augen
+• Eine Schrift wählen oder eine eigene hinzufügen, dann Größe, Stärke, Abstände, Ränder und Hintergrund einstellen, bis die Seite für Sie passt
+• Spalten auf breiten Bildschirmen, damit die Zeilen kurz und gut lesbar bleiben
+• Seiten, die sich wölben, umklappen oder gleiten, oder automatisches Scrollen für freie Hände
+• Vertikaler Text für Chinesisch und Japanisch sowie Bücher von rechts nach links
+• Zwei Bücher nebeneinander, zum Vergleichen oder Lernen
+
+Zuhören
+• Vorlesen mit natürlichen Stimmen, das weiterläuft, während Sie etwas anderes tun
+• Den Figuren einer Geschichte eigene Stimmen geben
+• Stimmen, die auf Ihrem Gerät laufen und keine Verbindung brauchen
+• Hörbücher abspielen oder mit dem passenden E-Book verbinden und im Text mitlesen
+
+Jede Seite verstehen
+• X-Ray, ein KI-Überblick über Personen, Orte und Begriffe, der nie über Ihre Seite hinausschaut
+• In zwei Sprachen lesen, mit der Übersetzung unter jedem Absatz, oder nur einen Satz übersetzen
+• Wörter in Wikipedia und in selbst hinzugefügten Wörterbüchern nachschlagen
+• Word Lens zeigt kurze Hinweise über schwierigen Wörtern. Speichern Sie, was Sie lernen möchten, und exportieren Sie es nach Anki
+
+Comics und PDF
+• Comics Panel für Panel lesen und direkt mit dem nächsten Band weitermachen
+• Weiße Ränder abschneiden und breite Seiten teilen
+• Eine PDF auf den Bereich zuschneiden, den Sie lesen möchten
+
+Notizen, die beim Buch bleiben
+• Markierungen, Lesezeichen und Notizen, dazu Handschrift und Zeichnungen direkt auf der Seite
+• Eine Textstelle als Bild teilen oder mit einem Link zurück zur Stelle kopieren
+• Notizen exportieren oder an Readwise oder Notion senden
 
 Ihre Bibliothek
-• EPUB, PDF, MOBI, AZW3, FB2, CBZ, TXT und Markdown öffnen
-• OPDS-Kataloge und öffentliche Bibliotheken durchsuchen und Bücher herunterladen
-• Mit Calibre oder Calibre-Web verbinden, samt Covern und Metadaten
-• Mit umbenennbaren Bücherregal-Gruppen ordnen
+• Bücherregale, Reihen, Tags und Lesestatistik
+• Bücher aus OPDS-Katalogen, Calibre und Audiobookshelf
+• Webseiten und Webromane als Bücher speichern
 
-Notizen
-• Markierungen, Lesezeichen und strukturierte Notizen
-• Eine Markierung samt Deep Link zurück zur Textstelle kopieren
-• Anmerkungen exportieren
+Gemacht für den Mac
+• Bücher in eigenen Fenstern öffnen, die sich Größe und Position merken
+• Blättern, suchen, markieren und die Bibliothek durchgehen, alles mit der Tastatur
+• Wörter in den Lexika nachschlagen, die schon auf Ihrem Mac sind
 
-Zuhören und Sprachen
-• Sprachausgabe mit herunterladbaren Offline-Stimmen
-• Einen Satz, eine Seite oder ein ganzes Buch übersetzen
-• Wikipedia und Wörterbuch nachschlagen, ohne die Seite zu verlassen
-
-Synchronisierung
-• Readest Cloud oder Ihr eigener Speicher: iCloud, Google Drive, OneDrive, WebDAV, S3
-• KOReader-Sync hält Ihren Lesefortschritt mit Ihrem E-Reader auf demselben Stand
-• Mac, iPhone, iPad, alle anderen Plattformen und das Web
-
-Readest ist Open Source.
+Gut zu wissen
+• Readest ist ein Reader, kein Buchladen. Anderswo gekaufte Bücher lassen sich nur ohne Kopierschutz (DRM) öffnen
+• Readest ist kostenlos und Open Source. Einige Funktionen erfordern ein Readest-Konto oder ein kostenpflichtiges Abo
 
 Support: support@readest.com
 Datenschutzerklärung: https://readest.com/privacy-policy

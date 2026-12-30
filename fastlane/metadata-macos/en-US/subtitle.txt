@@ -1,1 +1,1 @@
-EPUB & PDF reader for Mac
+../../metadata/en-US/subtitle.txt

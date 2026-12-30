@@ -1,34 +1,56 @@
-<b>Readest</b> é um leitor de ebooks moderno e de código aberto para quem lê muito e quer que seus livros, notas e progresso o acompanhem em todo lugar.
+Um lar para os livros que são seus, em todos os aparelhos que você usa. O Readest não é preso a nenhuma loja: abra seus próprios arquivos, leia no celular, continue na mesma página em uma tela maior e encontre lá seus destaques e notas.
 
-Abra EPUB, PDF, MOBI, AZW3, FB2, CBZ, TXT e Markdown e ajuste a leitura até o último detalhe.
+Os EPUBs abrem como estão, sem precisar converter nada antes. O mesmo vale para MOBI, AZW3, PDF, FB2, quadrinhos CBZ, TXT, Markdown, HTML e arquivos do Word. Adicione livros do seu aparelho, por e-mail, de catálogos on-line gratuitos ou da sua biblioteca do Calibre.
 
-<b>Leia do seu jeito</b>
-• Modo paginado ou rolagem, com animações de página suaves
-• Fontes, temas, espaçamento, margens e colunas personalizados
-• Texto vertical para livros CJK
-• Feito para e-ink, com contraste ajustado para telas de atualização lenta
-• Abra até quatro livros lado a lado para pesquisar e comparar
-
-<b>Toda a sua biblioteca</b>
-• Navegue e baixe de catálogos OPDS e bibliotecas públicas
-• Conecte ao Calibre e ao Calibre-Web, com capas e metadados
-• Organize com grupos de estantes personalizados
-• Busca no texto completo do livro
-
-<b>Notas que ficam</b>
-• Destaques, marcadores e notas estruturadas
-• Copie um destaque junto com um link direto para o trecho
-• Exporte suas anotações
-
-<b>Ouça e entenda</b>
-• Leitura em voz alta com vozes offline para baixar e suporte ao Android Auto
-• Traduza uma frase, uma página ou um livro inteiro
-• Consulte a Wikipédia e o dicionário sem sair da página
-
-<b>Sincronizado em todo lugar</b>
-• Readest Cloud, ou o seu próprio armazenamento: Google Drive, OneDrive, WebDAV, S3
-• A sincronização com o KOReader mantém seu progresso em dia com seu leitor de ebooks
+<b>Continue de onde parou</b>
+• Seus livros, página, destaques, marcadores e notas são os mesmos em todos os aparelhos
 • Android, iOS, macOS, Windows, Linux e a web
+• Readest Cloud, ou seu próprio armazenamento: Google Drive, OneDrive, Dropbox, WebDAV ou S3
+• Progresso e destaques em dia com o KOReader
 
-Readest é de código aberto. Dúvidas ou ideias: support@readest.com
+<b>Confortável para os olhos</b>
+• Escolha uma fonte ou adicione a sua, e ajuste o tamanho, o peso, o espaçamento, as margens e o fundo até a página ficar do seu jeito
+• Colunas em telas largas, para as linhas ficarem curtas e fáceis de acompanhar
+• Páginas que se curvam, viram ou deslizam, ou rolagem automática para deixar as mãos livres
+• Texto vertical para chinês e japonês, e livros da direita para a esquerda
+• Dois livros lado a lado, para comparar ou estudar
+
+<b>Ouça</b>
+• Leitura em voz alta com vozes naturais, que continua enquanto você faz outra coisa
+• Dê uma voz própria aos personagens de uma história
+• Use vozes que funcionam no seu aparelho, sem conexão
+• Ouça audiolivros, ou associe um ao ebook e acompanhe no texto
+
+<b>Entenda cada página</b>
+• X-Ray, um guia com IA dos personagens, lugares e termos do livro que nunca passa da sua página
+• Leia em dois idiomas, com a tradução abaixo de cada parágrafo, ou traduza só uma frase
+• Consulte palavras na Wikipédia e nos dicionários que você adicionar
+• Word Lens mostra uma dica curta acima das palavras difíceis. Salve as que quiser aprender e exporte para o Anki
+
+<b>Quadrinhos e PDF</b>
+• Leia quadrinhos quadro a quadro e siga direto para o próximo volume
+• Remova margens brancas e divida páginas largas
+• Recorte um PDF para a parte que você quer ler
+
+<b>Notas que ficam com o livro</b>
+• Destaques, marcadores e notas, além de escrita à mão e desenhos na própria página
+• Compartilhe um trecho como imagem, ou copie com um link de volta para o lugar dele
+• Exporte suas notas ou envie para o Readwise ou o Notion
+
+<b>Sua biblioteca</b>
+• Estantes, séries, etiquetas e estatísticas de leitura
+• Livros de catálogos OPDS, Calibre e Audiobookshelf
+• Páginas e novels da web salvas como livros
+
+<b>Feito para Android</b>
+• Android Auto, para continuar ouvindo na estrada
+• Widgets na tela inicial com o livro atual e suas estantes
+• Um modo para leitores e-ink, com contraste nítido, atualização da tela e suporte a caneta
+• Vire páginas com as teclas de volume
+
+<b>Bom saber</b>
+• Readest é um leitor, não uma livraria. Livros comprados em outros lugares só abrem se não tiverem proteção contra cópia (DRM)
+• Readest é gratuito e de código aberto. Alguns recursos exigem uma conta Readest ou um plano pago
+
+Dúvidas ou ideias: support@readest.com
 Política de privacidade: https://readest.com/privacy-policy

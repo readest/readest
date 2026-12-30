@@ -1,34 +1,56 @@
-<b>Readest</b> is a modern, open-source ebook reader for people who read a lot, and want their books, notes and progress to follow them everywhere.
+A home for the books you own, on every device you use. Readest isn't tied to a store: open your own files, read on your phone, carry on from the same page on a bigger screen, and find your highlights and notes already there.
 
-Open EPUB, PDF, MOBI, AZW3, FB2, CBZ, TXT and Markdown, and tune the reading experience down to the last detail.
+EPUB opens as it is, with nothing to convert first. So do MOBI, AZW3, PDF, FB2, CBZ comics, TXT, Markdown, HTML and Word files. Add books from your device, by email, from free online catalogs or from your Calibre library.
 
-<b>Read your way</b>
-• Paginated or scrolling modes with smooth page-turn animations
-• Custom fonts, themes, spacing, margins and columns
-• Vertical text for CJK books
-• Built for e-ink, with contrast tuned for slow-refresh screens
-• Open up to four books side by side for research and comparison
-
-<b>Your whole library</b>
-• Browse and download from OPDS catalogs and public libraries
-• Connect to Calibre and Calibre-Web, covers and metadata included
-• Organize with custom bookshelf groups
-• Full-text search inside a book
-
-<b>Notes that last</b>
-• Highlights, bookmarks and structured notes
-• Copy a highlight together with a deep link back to the passage
-• Export your annotations
-
-<b>Listen and understand</b>
-• Text-to-speech with downloadable offline voices and Android Auto support
-• Translate a sentence, a page, or an entire book
-• Wikipedia and dictionary lookup without leaving the page
-
-<b>Sync everywhere</b>
-• Readest Cloud, or bring your own: Google Drive, OneDrive, WebDAV, S3
-• KOReader sync keeps your progress in step with your e-reader
+<b>Pick up where you left off</b>
+• Your books, page, highlights, bookmarks and notes stay the same on every device
 • Android, iOS, macOS, Windows, Linux and the web
+• Readest Cloud, or your own Google Drive, OneDrive, Dropbox, WebDAV or S3 storage
+• Progress and highlights in step with KOReader
 
-Readest is open source. Questions or ideas: support@readest.com
+<b>Easy on your eyes</b>
+• Choose a font or add your own, then set size, weight, spacing, margins and background until the page feels right
+• Columns on wide screens, so lines stay short and easy to follow
+• Pages that curl, flip or slide, or Auto Scroll to keep your hands free
+• Vertical text for Chinese and Japanese, and right-to-left books
+• Two books side by side, to compare or to study
+
+<b>Listen</b>
+• Read Aloud in natural voices, which keeps going while you do something else
+• Give the characters in a story voices of their own
+• Use voices that run on your device and need no connection
+• Play audiobooks, or pair one with its ebook and follow along in the text
+
+<b>Understand every page</b>
+• X-Ray, an AI guide to a book's people, places and terms that never looks past your page
+• Read in two languages, with the translation under each paragraph, or translate just a sentence
+• Look words up in Wikipedia and in dictionaries you add yourself
+• Word Lens shows a short hint above difficult words. Save the ones you want to learn and export them to Anki
+
+<b>Comics and PDF</b>
+• Read comics panel by panel, and go straight on to the next volume
+• Trim white margins and split wide pages
+• Crop a PDF to the part you want to read
+
+<b>Notes that stay with the book</b>
+• Highlights, bookmarks and notes, plus handwriting and drawings right on the page
+• Share a passage as an image, or copy it with a link back to its place
+• Export your notes, or send them to Readwise or Notion
+
+<b>Your library</b>
+• Bookshelves, series, tags and reading statistics
+• Books from OPDS catalogs, Calibre and Audiobookshelf
+• Web pages and web novels saved as books
+
+<b>Made for Android</b>
+• Android Auto, so you can keep listening on the road
+• Home screen widgets for your current book and your shelves
+• A mode for e-ink readers, with crisp contrast, screen refreshes and pen support
+• Turn pages with the volume keys
+
+<b>Good to know</b>
+• Readest is a reader, not a bookstore. Books bought elsewhere open only if they have no copy protection (DRM)
+• Readest is free and open source. Some features need a Readest account or a paid plan
+
+Questions or ideas: support@readest.com
 Privacy policy: https://readest.com/privacy-policy

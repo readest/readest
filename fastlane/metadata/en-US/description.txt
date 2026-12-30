@@ -1,40 +1,56 @@
-Readest is an ebook reader for people who read a lot, and who want their books, notes and reading position on whatever device is nearest.
+A home for the books you own, on every device you use. Readest isn't tied to a store: open your own files, read on your phone, carry on from the same page on a bigger screen, and find your highlights and notes already there.
 
-Open EPUB, PDF, MOBI, AZW3, FB2, CBZ, TXT and Markdown in one library. Pull books from OPDS catalogs or from your own Calibre server. Read, annotate, listen, translate.
+EPUB opens as it is, with nothing to convert first. So do MOBI, AZW3, PDF, FB2, CBZ comics, TXT, Markdown, HTML and Word files. Add books from your device, by email, from free online catalogs or from your Calibre library.
 
-Made for iPhone and iPad
-• CarPlay, so you can keep listening on the road with playback controls on the dashboard
-• Download read-aloud voices per book and listen with no connection at all
-• Add books from Files, Mail or any share sheet, and read them in place instead of copying them into a second library
-• Open up to four books at once on iPad and arrange them how you like
+Pick up where you left off
+• Your books, page, highlights, bookmarks and notes stay the same on every device
+• iPhone, iPad, Mac, other platforms and the web
+• Readest Cloud, or your own iCloud, Google Drive, OneDrive, Dropbox, WebDAV or S3 storage
+• Progress and highlights in step with KOReader
 
-Reading
-• Paginated or scrolling, with custom fonts, themes, spacing and margins
-• Vertical text for CJK books
-• Contrast and refresh tuned for e-ink screens
-• Full-text search inside a book
+Easy on your eyes
+• Choose a font or add your own, then set size, weight, spacing, margins and background until the page feels right
+• Columns on wide screens, so lines stay short and easy to follow
+• Pages that curl, flip or slide, or Auto Scroll to keep your hands free
+• Vertical text for Chinese and Japanese, and right-to-left books
+• Two books side by side, to compare or to study
+
+Listen
+• Read Aloud in natural voices, which keeps going while you do something else
+• Give the characters in a story voices of their own
+• Use voices that run on your device and need no connection
+• Play audiobooks, or pair one with its ebook and follow along in the text
+
+Understand every page
+• X-Ray, an AI guide to a book's people, places and terms that never looks past your page
+• Read in two languages, with the translation under each paragraph, or translate just a sentence
+• Look words up in Wikipedia and in dictionaries you add yourself
+• Word Lens shows a short hint above difficult words. Save the ones you want to learn and export them to Anki
+
+Comics and PDF
+• Read comics panel by panel, and go straight on to the next volume
+• Trim white margins and split wide pages
+• Crop a PDF to the part you want to read
+
+Notes that stay with the book
+• Highlights, bookmarks and notes, plus handwriting and drawings right on the page
+• Share a passage as an image, or copy it with a link back to its place
+• Export your notes, or send them to Readwise or Notion
 
 Your library
-• Browse, search and download from OPDS catalogs and public libraries
-• Connect to Calibre or Calibre-Web, covers and metadata included
-• Organize with bookshelf groups you can rename
+• Bookshelves, series, tags and reading statistics
+• Books from OPDS catalogs, Calibre and Audiobookshelf
+• Web pages and web novels saved as books
 
-Notes
-• Highlights, bookmarks and structured notes
-• Copy a highlight together with a deep link back to the passage
-• Export your annotations
+Made for iPhone and iPad
+• CarPlay, so you can keep listening on the road
+• A Home Screen widget for what you're reading
+• Handwriting with Apple Pencil on iPad
+• Add books from Files, Mail or any share sheet, and read them in place
 
-Listening and languages
-• Text-to-speech with downloadable offline voices
-• Translate a sentence, a page, or an entire book
-• Wikipedia and dictionary lookup without leaving the page
-
-Sync
-• Readest Cloud, or bring your own: iCloud, Google Drive, OneDrive, WebDAV, S3
-• KOReader sync keeps your progress in step with your e-reader
-• iPhone, iPad, Mac, all other platforms and the web
-
-Readest is open source.
+Good to know
+• Readest is a reader, not a bookstore. Books bought elsewhere open only if they have no copy protection (DRM)
+• Readest is free and open source. Some features need a Readest account or a paid plan
 
 Support: support@readest.com
 Privacy Policy: https://readest.com/privacy-policy
