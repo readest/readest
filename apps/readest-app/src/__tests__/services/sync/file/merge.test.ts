@@ -699,6 +699,14 @@ describe('mergeBookMetadata metadataUpdatedAt clock (issue #5438)', () => {
     expect(m.updatedAt).toBe(90);
   });
 
+  test('keeps which cover was picked, whichever row is newer (#9772)', () => {
+    // A reader window saves the row it opened with, read further since the pick.
+    const stale = { hash: 'h', title: 'T', author: 'A', updatedAt: 90 } as Book;
+    const picked = { ...stale, updatedAt: 50, metadataUpdatedAt: 60, pickedCoverHash: 'custom' };
+    expect(mergeBookMetadata(stale, picked).pickedCoverHash).toBe('custom');
+    expect(mergeBookMetadata(picked, stale).pickedCoverHash).toBe('custom');
+  });
+
   test('unstamped sides keep whole-row semantics (legacy rows)', () => {
     const local = { hash: 'h', title: 'L', author: 'A', updatedAt: 9 } as Book;
     const remote = { hash: 'h', title: 'R', author: 'A', updatedAt: 1 } as Book;

@@ -216,6 +216,8 @@ export const mergeBookMetadata = (local: Book, remote: Book): Book => {
     merged.metadata = winner.metadata ?? merged.metadata;
     merged.primaryLanguage = winner.primaryLanguage ?? merged.primaryLanguage;
     merged.metadataUpdatedAt = winner.metadataUpdatedAt;
+    // Saved with such an edit. It names one picture, so an older one does no harm.
+    merged.pickedCoverHash = winner.pickedCoverHash ?? merged.pickedCoverHash;
   }
   // Group membership on its own clock (#5911), resolved after both row-level
   // branches so it is applied whichever side won the row.

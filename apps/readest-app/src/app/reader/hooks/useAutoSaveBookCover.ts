@@ -4,7 +4,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { throttle } from '@/utils/throttle';
-import { getCoverFilename, getLocalBookFilename, isPickedCover } from '@/utils/book';
+import { getCoverFilename, getLocalBookFilename } from '@/utils/book';
 import { renderFallbackCover } from '@/utils/cover';
 import { svg2png } from '@/utils/svg';
 import { eventDispatcher } from '@/utils/event';
@@ -26,8 +26,12 @@ export const useBookCoverAutoSave = (bookKey: string) => {
           const savedCoverPath = settings.savedBookCoverForLockScreenPath;
           if (appService && book && savedBookHash) {
             try {
+              // A cover the user picked sets `coverUpdatedAt`, but not if it failed
+              // to upload: then it only differs from the recorded hash (#9772).
               const coverHash = await appService.computeCoverHash(book);
-              const isPicked = isPickedCover(book, coverHash);
+              const isPicked =
+                !!coverHash &&
+                (!!book.coverUpdatedAt || (!!book.coverHash && book.coverHash !== coverHash));
               // A new picture is saved again, also for the last book. It can arrive
               // after the edit does, from another device.
               const coverId = isPicked ? `${book.hash}:${coverHash}` : book.hash;

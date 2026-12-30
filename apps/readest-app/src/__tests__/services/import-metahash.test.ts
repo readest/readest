@@ -2763,12 +2763,14 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
     expect(existingBook.coverImageUrl).toBe(await service.generateCoverImageUrl(existingBook));
   });
 
-  // A cover that failed to upload leaves the row as it was before the edit, so
-  // only its bytes tell that the user picked it (#9772).
+  // A cover that failed to upload has no `coverUpdatedAt` (#9772). Its recorded
+  // hash can't tell either: file sync also leaves it when it pulls a peer's copy.
   it.each([
-    ['carries a picked cover that failed to upload', 'picked-cover', true],
-    ['replaces a cover the row has the hash of', 'original-cover', false],
-  ])('%s', async (_name, stored, kept) => {
+    ['carries a picked cover that failed to upload', 'picked-cover', 'picked-cover', true],
+    ['replaces the original cover', 'original-cover', undefined, false],
+    ["replaces a peer's copy of the original cover", 'peer-cover', undefined, false],
+    ["replaces a peer's copy synced over a picked cover", 'peer-cover', 'picked-cover', false],
+  ])('%s', async (_name, stored, pickedCoverHash, kept) => {
     const existingBook = makeBook({
       hash: 'old-file-hash',
       title: AO3_TITLE,
@@ -2777,6 +2779,7 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
       metadata: OLD_METADATA,
       uploadedAt: Date.now() - 60000,
       coverHash: 'original-cover',
+      pickedCoverHash,
     });
     const fs = service.getFs();
     const covers = new Map([['old-file-hash/cover.png', stored]]);

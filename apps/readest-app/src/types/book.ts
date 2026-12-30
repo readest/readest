@@ -157,6 +157,9 @@ export interface Book {
   // a peer re-downloads the cover iff its synced value differs from the local
   // one (issue #4544). Invariant: coverHash === partialMD5(cover.png).
   coverHash?: string | null;
+  // Hash of a cover the user picked that had yet to be uploaded. Until it is,
+  // `coverUpdatedAt` doesn't tell that they picked one (#9772).
+  pickedCoverHash?: string;
 
   createdAt: number;
   updatedAt: number;
