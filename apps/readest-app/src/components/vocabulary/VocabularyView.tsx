@@ -226,7 +226,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
       setConfirmDelete(false);
     }
   };
-  React.useLayoutEffect(dropCollapsedWords, [shown]);
+  React.useLayoutEffect(dropCollapsedWords, [shown, selection]);
 
   const selectWord = (button?: HTMLButtonElement, event?: React.MouseEvent<HTMLButtonElement>) => {
     if (!button) return;

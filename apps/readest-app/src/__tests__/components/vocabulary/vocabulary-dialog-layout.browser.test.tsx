@@ -271,6 +271,30 @@ describe('vocabulary window layout', () => {
       expect(screen.getByRole('region', { name: 'mace' })).toBeTruthy();
     });
 
+    it('leaves a word in a collapsed group out of a selection of several', async () => {
+      await openWords();
+      const store = useVocabularyStore.getState();
+      act(() => {
+        store.setState(['en:clove', 'en:mace'], 'learning');
+        store.groupWith('en:mace', 'en:clove');
+      });
+      await userEvent.click(filterChip(/^Learning/));
+      const group = screen.getByText('clove', { selector: 'bdi' });
+      const pressed = () =>
+        within(screen.getByRole('list', { name: 'Words' }))
+          .queryAllByRole('button', { pressed: true })
+          .map((b) => b.getAttribute('aria-label'));
+      await userEvent.click(group);
+      await userEvent.click(row('mace'));
+      await userEvent.click(row('spice'), { modifiers: ['ControlOrMeta'] });
+      expect(pressed()).toEqual(['mace', 'spice']);
+      await userEvent.click(row('mace'));
+      await userEvent.click(group);
+      await userEvent.click(row('spice'), { modifiers: ['ControlOrMeta'] });
+      expect(screen.getByRole('region', { name: 'spice' })).toBeTruthy();
+      expect(pressed()).toEqual(['spice']);
+    });
+
     it('removes one word on a double-click', async () => {
       await openWords();
       await userEvent.click(row('clove'));
