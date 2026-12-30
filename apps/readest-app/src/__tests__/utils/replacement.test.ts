@@ -1149,6 +1149,84 @@ describe('proofreadTransformer', () => {
     });
   });
 
+  describe('apostrophes', () => {
+    const replace = async (over: Partial<ProofreadRule>, text: string) => {
+      const rule: ProofreadRule = {
+        id: '1',
+        scope: 'book',
+        pattern: '',
+        replacement: '',
+        enabled: true,
+        isRegex: false,
+        caseSensitive: true,
+        order: 1,
+        wholeWord: true,
+        ...over,
+      };
+      const result = await proofreadTransformer.transform(
+        createMockContext([rule], `<p>${text}</p>`, 'a.html', 'epubcfi(/6/14)'),
+      );
+      return new DOMParser().parseFromString(result, 'text/html').querySelector('p')?.textContent;
+    };
+
+    // Books print U+2019 where a keyboard types U+0027.
+    test.each([
+      ["isn't", 'is not', 'It isn’t so, isn’t it?', 'It is not so, is not it?'],
+      ['isn’t', 'is not', "It isn't so.", 'It is not so.'],
+      ["isn't", "ain't", "It isn’t, it isn't.", "It ain't, it ain't."],
+      ["goin'", 'going', 'He was goin’ home.', 'He was going home.'],
+      ["'tis", 'it is', 'And ’tis so.', 'And it is so.'],
+      ["'90s", 'nineties', 'In the ’90s.', 'In the nineties.'],
+      ["y'all'd", 'you would', 'If y’all’d go.', 'If you would go.'],
+      ["l'été", 'summer', 'Dans l’été.', 'Dans summer.'],
+    ])('replaces %s with %s in "%s"', async (pattern, replacement, text, expected) => {
+      expect(await replace({ pattern, replacement }, text)).toBe(expected);
+    });
+
+    test('keeps whole words and case', async () => {
+      const text = 'Isn’t it? It isn’ts.';
+      expect(await replace({ pattern: "isn't", replacement: 'is not' }, text)).toBe(text);
+    });
+
+    test.each([
+      ["o'", 'of', 'At five o’clock.'],
+      ["l'a", 'la', 'Dans l’aéroport.'],
+    ])('does not replace %s inside a longer word', async (pattern, replacement, text) => {
+      expect(await replace({ pattern, replacement }, text)).toBe(text);
+    });
+
+    test.each(["'cause", '’cause'])('does not take an opening quote for %s', async (pattern) => {
+      const text = 'The ‘cause’ of it.';
+      expect(await replace({ pattern, replacement: 'because' }, text)).toBe(text);
+    });
+
+    test('matches a quote mark that is not part of a word as it is', async () => {
+      expect(await replace({ pattern: '’', replacement: '”' }, "‘a’ 'b'")).toBe("‘a” 'b'");
+      expect(await replace({ pattern: '’ he', replacement: '” he' }, "‘No.’ he, 'No.' he")).toBe(
+        "‘No.” he, 'No.' he",
+      );
+      const rule = { pattern: '’ I don’t', replacement: '” I don’t' };
+      expect(await replace(rule, "'No.' I don't, ‘No.’ I don't")).toBe(
+        "'No.' I don't, ‘No.” I don’t",
+      );
+    });
+
+    test('leaves the apostrophe of a regex as written', async () => {
+      const rule = { pattern: "isn't", replacement: 'is not', isRegex: true };
+      expect(await replace(rule, "It isn’t, it isn't.")).toBe('It isn’t, it is not.');
+    });
+
+    test('replaces the selected word, not a like one just before it', async () => {
+      const rule: Partial<ProofreadRule> = {
+        scope: 'selection',
+        pattern: 'isn’t',
+        replacement: 'is not',
+        cfi: 'epubcfi(/6/14!/4/2,/1:10,/1:15)',
+      };
+      expect(await replace(rule, "It isn't, isn’t it?")).toBe("It isn't, is not it?");
+    });
+  });
+
   describe('unicode and special characters', () => {
     test('should handle unicode characters', async () => {
       const rules: ProofreadRule[] = [
