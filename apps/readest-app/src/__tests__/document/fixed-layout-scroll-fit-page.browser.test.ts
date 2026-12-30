@@ -121,6 +121,15 @@ const swipe = async (distance: number) => {
   await settle();
 };
 
+/**
+ * The page a swipe rests on, and at which end of it. On one zoomed taller than
+ * the view, Chrome rests up to 3 px off that end, more often on a slow machine.
+ */
+const restsAt = (end: number) => {
+  const { page, top } = shown()[0]!;
+  return [page, [0, end].find((stop) => Math.abs(stop - top) <= 3) ?? top];
+};
+
 const wholePage = (page: number) => [{ page, left: 30, top: 0, width: 240, height: 400 }];
 
 describe('Fit Page in vertical scrolling', () => {
@@ -286,8 +295,7 @@ describe('Fit Page in vertical scrolling', () => {
       const read = [];
       for (const distance of [300, 300, 300, 300, -300, -300, -300, -300]) {
         await swipe(distance);
-        const { page, top } = shown()[0]!;
-        read.push([page, top]);
+        read.push(restsAt(end));
       }
       expect(read).toEqual([
         [0, end],
@@ -313,7 +321,7 @@ describe('Fit Page in vertical scrolling', () => {
     expect(shown()[0]).toMatchObject({ page: 1, top: -40 });
   });
 
-  // Chrome 124 rests a swipe up to 3 px off its stop.
+  // See restsAt.
   it('swipes on from a zoomed page that rests just off its end', async () => {
     await mount({ 'scale-factor': '200' });
     await renderer.goTo({ index: 1 });
@@ -321,12 +329,12 @@ describe('Fit Page in vertical scrolling', () => {
     renderer.scrollTop += 3;
     await settle();
     await swipe(-300);
-    expect(shown()[0]).toMatchObject({ page: 0, top: -400 });
+    expect(restsAt(-400)).toEqual([0, -400]);
 
     renderer.scrollTop -= 3;
     await settle();
     await swipe(300);
-    expect(shown()[0]).toMatchObject({ page: 1, top: 0 });
+    expect(restsAt(-400)).toEqual([1, 0]);
   });
 
   it('stays where a slow swipe leaves a page zoomed taller than the view', async () => {
