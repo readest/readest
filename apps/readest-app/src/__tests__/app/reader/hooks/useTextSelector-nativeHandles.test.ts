@@ -204,21 +204,22 @@ describe('a selection dragged backwards', () => {
   const mouse = { pointerType: 'mouse', button: 0, clientX: 5, clientY: 5 } as PointerEvent;
   type Selector = ReturnType<typeof setup>['result']['current'];
   type Page = ReturnType<typeof makeSelectedPage>;
-  const release = (selector: Selector, page: Page) =>
-    selector.handlePointerUp(page.doc, page.index, mouse);
+  type Act = (selector: Selector, page: Page, published: () => TextSelection) => Promise<unknown>;
+  const release: Act = (selector, page) => selector.handlePointerUp(page.doc, page.index, mouse);
 
-  test.each<[string, string, (selector: Selector, page: Page) => Promise<unknown>]>([
+  test.each<[string, string, Act]>([
     ['the mouse is released', 'macos', release],
     ['the mouse is released on Android', 'android', release],
     ['a lookup popup opens', 'ios', (selector) => selector.suppressNativeSelectionHandles()],
     [
       'the instant dictionary closes',
       'macos',
-      async (selector, page) => {
-        await release(selector, page);
-        const range = page.doc.getSelection()!.getRangeAt(0).cloneRange();
+      async (selector, page, published) => {
+        await release(selector, page, published);
+        await flush();
         page.doc.getSelection()!.removeAllRanges();
-        selector.restoreSelectionRange(range);
+        const { range, backward } = published();
+        selector.restoreSelectionRange(range, backward);
       },
     ],
   ])('stays backwards when %s', async (_, osPlatform, act) => {
@@ -231,12 +232,12 @@ describe('a selection dragged backwards', () => {
     const sel = page.doc.getSelection()!;
     const text = page.doc.querySelector('span')!.firstChild!;
     sel.removeAllRanges();
-    const { result } = setup();
+    const { result, setSelection } = setup();
     result.current.handlePointerDown(page.doc, page.index, mouse);
     sel.setBaseAndExtent(text, 10, text, 2);
     result.current.handleSelectionchange(page.doc, page.index);
 
-    await act(result.current, page);
+    await act(result.current, page, () => setSelection.mock.calls.at(-1)![0]);
     await flush();
     expect([sel.toString(), sel.anchorOffset, sel.focusOffset]).toEqual(['selected', 10, 2]);
   });

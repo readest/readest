@@ -3325,7 +3325,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       if (
         viewSettings.keepSelectionAfterLookup &&
         selection &&
-        restoreSelectionRange(selection.range)
+        restoreSelectionRange(selection.range, selection.backward)
       ) {
         if (selection.popup) popupRestoredRangeRef.current = selection.range.cloneRange();
         isTextSelected.current = true;

@@ -511,9 +511,6 @@ export const useTextSelector = (
     }
   };
 
-  // Whether the last published selection was made backwards.
-  const isBackwardRef = useRef(false);
-
   // Put back a selection the app dropped itself (#6213). The instant dictionary
   // quick action deselects as it opens so no platform selection UI paints over
   // the popup; when the lookup closes the word has to be selectable again, or
@@ -525,12 +522,12 @@ export const useTextSelector = (
   // echo is ignored. The published TextSelection is deliberately left untouched:
   // a new object there would read as a fresh selection in the Annotator and run
   // the quick action a second time.
-  const restoreSelectionRange = (range: Range) => {
+  const restoreSelectionRange = (range: Range, backward = false) => {
     const doc = range.startContainer.ownerDocument;
     const sel = doc?.getSelection();
     if (!sel || range.collapsed) return false;
     guardProgrammaticSelection();
-    reselectRange(sel, range, isBackwardRef.current);
+    reselectRange(sel, range, backward);
     releaseProgrammaticSelection();
     if (sel.rangeCount === 0) return false;
     isTextSelected.current = true;
@@ -614,9 +611,9 @@ export const useTextSelector = (
     } else {
       wordGestureRef.current = null;
     }
-    isBackwardRef.current = isBackwardSelection(sel);
+    const backward = isBackwardSelection(sel);
     if (rebuildRange) {
-      reselectRange(sel, liveRange, isBackwardRef.current);
+      reselectRange(sel, liveRange, backward);
       liveRange = sel.getRangeAt(0);
     }
     // One page holds the live selection: drop a stale one left on another page
@@ -658,6 +655,7 @@ export const useTextSelector = (
       range,
       index,
       handlesSuppressed: handlesSuppressed || desktopTouch,
+      ...(backward && { backward }),
       ...(navigated && { quickActionHandled: true }),
     });
   };

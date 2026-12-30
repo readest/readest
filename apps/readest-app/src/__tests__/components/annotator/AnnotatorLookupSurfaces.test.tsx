@@ -448,7 +448,7 @@ const wordRange = (text: string) => {
   return range;
 };
 
-const selectWord = async (text = 'fortune') => {
+const selectWord = async (text = 'fortune', extra: Partial<TextSelection> = {}) => {
   const range = wordRange(text);
   await act(async () => {
     h.setSelection?.(() => ({
@@ -458,6 +458,7 @@ const selectWord = async (text = 'fortune') => {
       range,
       index: 0,
       page: 1,
+      ...extra,
     }));
   });
   return range;
@@ -1186,15 +1187,18 @@ describe('the instant dictionary hands the selection back when it closes', () =>
     }
   });
 
-  test('restores the selection and returns the toolbar on dismiss', async () => {
+  test.each([
+    true,
+    undefined,
+  ])('restores the selection and returns the toolbar on dismiss (backward: %s)', async (backward) => {
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
-    const range = await selectWord();
+    const range = await selectWord('fortune', { backward });
 
     await act(async () => {
       screen.getByTestId('dictionary-dismiss').click();
     });
 
-    expect(h.restoreSelectionRange).toHaveBeenCalledWith(range);
+    expect(h.restoreSelectionRange).toHaveBeenCalledWith(range, backward);
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
     expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
   });

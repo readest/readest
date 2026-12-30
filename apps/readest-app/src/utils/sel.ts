@@ -57,6 +57,8 @@ export interface TextSelection {
   // Native Android selection handles were suppressed for this selection
   // (Blink hyphen bounds bug, issue #1553) — the app draws its own handles.
   handlesSuppressed?: boolean;
+  // Made from its end to its start: Shift+arrows move the start.
+  backward?: boolean;
   // The instant quick action has already run on this selection (#6213): the
   // dictionary lookup consumed it and handed it back when it closed. Set so the
   // republishes that follow — a highlight stamping `annotated`, say — are not
