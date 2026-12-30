@@ -18,11 +18,12 @@ const isUnicodePunctuationOnly = (text: string): boolean =>
   /^\p{P}+$/u.test(text) && !isUnicodeWordChar(text);
 const hasUnicodeChars = (text: string): boolean => /[^\x00-\x7F]/.test(text);
 
-// Books print "isn’t" where a keyboard types "isn't", so a pattern with an
-// apostrophe in a word matches either. Quote marks on their own match as they are.
-const APOSTROPHES = /['‘’]/g;
-const hasWordApostrophe = (text: string): boolean => /\p{L}['‘’]|['‘’]\p{L}/u.test(text);
-const straightApostrophes = (text: string): string => text.replace(APOSTROPHES, "'");
+// Books print "isn’t" where a keyboard types "isn't", so an apostrophe that
+// touches a word in the pattern matches either. Other quote marks match as they
+// are. Runs on the regex source, which can have a `\b` between the two.
+const matchEitherApostrophe = (source: string): string =>
+  source.replace(/([\p{L}\p{N}])['’]|['’](?=(?:\\b)?[\p{L}\p{N}])/gu, "$1['’]");
+const straightApostrophes = (text: string): string => text.replace(/’/g, "'");
 
 // Scripts that don't use spaces between words (no word boundaries)
 // CJK: Chinese, Japanese, Korean
@@ -105,7 +106,7 @@ function isValidMatch(text: string, match: RegExpExecArray, rule: ProofreadRule)
   // Scripts without word boundaries (CJK, Thai, Lao, Khmer, Myanmar, Tibetan)
   // continue to use the existing adjacent-character exception below.
   if (
-    hasUnicodeChars(rule.pattern) &&
+    (hasUnicodeChars(rule.pattern) || (!rule.isRegex && hasUnicodeChars(match[0]))) &&
     !isUnicodePunctuationOnly(match[0]) &&
     !isPureNoWordBoundaryScript(rule.pattern)
   ) {
@@ -128,10 +129,9 @@ function applyReplacementMulti(
   maxLength: number,
 ): void {
   const { source, flags } = rule.normalizedPattern;
-  const eitherApostrophe = !rule.isRegex && hasWordApostrophe(rule.pattern);
   let regex: RegExp;
   try {
-    regex = new RegExp(eitherApostrophe ? source.replace(APOSTROPHES, "['‘’]") : source, flags);
+    regex = new RegExp(rule.isRegex ? source : matchEitherApostrophe(source), flags);
   } catch {
     return;
   }

@@ -1175,7 +1175,8 @@ describe('proofreadTransformer', () => {
       ['isn’t', 'is not', "It isn't so.", 'It is not so.'],
       ["isn't", "ain't", "It isn’t, it isn't.", "It ain't, it ain't."],
       ["goin'", 'going', 'He was goin’ home.', 'He was going home.'],
-      ["'tis", 'it is', 'And ’tis or ‘tis.', 'And it is or it is.'],
+      ["'tis", 'it is', 'And ’tis so.', 'And it is so.'],
+      ["'90s", 'nineties', 'In the ’90s.', 'In the nineties.'],
       ["y'all'd", 'you would', 'If y’all’d go.', 'If you would go.'],
       ["l'été", 'summer', 'Dans l’été.', 'Dans summer.'],
     ])('replaces %s with %s in "%s"', async (pattern, replacement, text, expected) => {
@@ -1187,10 +1188,26 @@ describe('proofreadTransformer', () => {
       expect(await replace({ pattern: "isn't", replacement: 'is not' }, text)).toBe(text);
     });
 
+    test.each([
+      ["o'", 'of', 'At five o’clock.'],
+      ["l'a", 'la', 'Dans l’aéroport.'],
+    ])('does not replace %s inside a longer word', async (pattern, replacement, text) => {
+      expect(await replace({ pattern, replacement }, text)).toBe(text);
+    });
+
+    test.each(["'cause", '’cause'])('does not take an opening quote for %s', async (pattern) => {
+      const text = 'The ‘cause’ of it.';
+      expect(await replace({ pattern, replacement: 'because' }, text)).toBe(text);
+    });
+
     test('matches a quote mark that is not part of a word as it is', async () => {
       expect(await replace({ pattern: '’', replacement: '”' }, "‘a’ 'b'")).toBe("‘a” 'b'");
       expect(await replace({ pattern: '’ he', replacement: '” he' }, "‘No.’ he, 'No.' he")).toBe(
         "‘No.” he, 'No.' he",
+      );
+      const rule = { pattern: '’ I don’t', replacement: '” I don’t' };
+      expect(await replace(rule, "'No.' I don't, ‘No.’ I don't")).toBe(
+        "'No.' I don't, ‘No.” I don’t",
       );
     });
 
