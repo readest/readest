@@ -4,7 +4,7 @@ import { MdFormatBold, MdFormatListBulleted, MdFormatUnderlined } from 'react-ic
 import { parseNoteMarkdown } from '../../utils/noteMarkdown';
 import { PiCaretDown, PiNotePencil } from 'react-icons/pi';
 import { getDirFromUILanguage } from '@/utils/rtl';
-import { openReadingLink } from '@/utils/open';
+import { followHtmlLink } from '@/utils/htmlLinks';
 import type { TextEditorRef } from '@/components/TextEditor';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useNotebookDocumentStore } from '@/store/notebookDocumentStore';
@@ -267,17 +267,10 @@ const NotebookEditor: React.FC<NotebookEditorProps> = ({
       </div>
       <div className='eink-bordered bg-base-100 min-h-0 flex-1 rounded-lg border p-3'>
         {preview && (
-          // Links open outside the app; the reader window must stay on Readest.
           <div
             className='prose prose-sm h-full max-w-none select-text overflow-y-auto'
             dir='auto'
-            onClick={(event) => {
-              const link = (event.target as Element).closest('a');
-              if (!link) return;
-              event.preventDefault();
-              const href = link.getAttribute('href') ?? '';
-              if (/^https?:\/\//i.test(href)) openReadingLink(href);
-            }}
+            onClick={followHtmlLink}
             dangerouslySetInnerHTML={{ __html: previewHtml }}
           />
         )}

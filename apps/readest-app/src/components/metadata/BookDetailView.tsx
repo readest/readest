@@ -15,6 +15,7 @@ import {
 import { Book } from '@/types/book';
 import { BookMetadata } from '@/libs/document';
 import { openExternalUrl } from '@/utils/open';
+import { followHtmlLink } from '@/utils/htmlLinks';
 import { sanitizeHtml } from '@/utils/sanitize';
 import { getTextZoom } from '@/utils/style';
 import { getBookGoodreadsQuery, getGoodreadsSearchUrl } from '@/utils/goodreads';
@@ -582,6 +583,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
             <div className='px-4 py-1'>
               <p
                 className='text-neutral-content prose prose-sm max-w-full whitespace-pre-line text-sm'
+                onClick={followHtmlLink}
                 dangerouslySetInnerHTML={{
                   __html: sanitizeHtml(metadata?.description || _('No description available')),
                 }}

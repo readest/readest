@@ -54,6 +54,7 @@ vi.mock('@/helpers/settings', () => ({
 
 vi.mock('@/utils/open', () => ({
   openExternalUrl: vi.fn(),
+  openReadingLink: vi.fn(),
 }));
 
 vi.mock('@/components/BookCover', () => ({

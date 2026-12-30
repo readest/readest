@@ -16,6 +16,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
 import { useLongPress } from '@/hooks/useLongPress';
 import { eventDispatcher } from '@/utils/event';
+import { followHtmlLink } from '@/utils/htmlLinks';
 import { isCfiInLocation } from '@/utils/cfi';
 import { buildAnnotationUrl } from '@/utils/deeplink';
 import { buildAnnotationCopyMarkdown } from '@/utils/note';
@@ -133,6 +134,7 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
       longPressedRef.current = false;
       return;
     }
+    if (followHtmlLink(event)) return;
     eventDispatcher.dispatch('navigate', { bookKey, cfi });
 
     onClick?.();
