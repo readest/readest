@@ -37,7 +37,7 @@ const buildState = (text: string, orpIndex: number, hasCJK = false): RsvpState =
   longWordDelay: false,
 });
 
-const renderWord = (text: string, orpIndex: number, hasCJK = false) => {
+const renderWord = (text: string, orpIndex: number, hasCJK = false, fontFamily?: string) => {
   const state = buildState(text, orpIndex, hasCJK);
   const controller = {
     get currentState() {
@@ -68,6 +68,7 @@ const renderWord = (text: string, orpIndex: number, hasCJK = false) => {
       controller={controller as unknown as RSVPController}
       chapters={[]}
       currentChapterHref={null}
+      fontFamily={fontFamily}
       onClose={vi.fn()}
       onChapterSelect={vi.fn()}
       onRequestNextPage={vi.fn()}
@@ -82,6 +83,15 @@ describe('RSVPOverlay — focus cluster (#7024)', () => {
   afterEach(() => {
     cleanup();
     localStorage.clear();
+  });
+
+  test.each(['remember', 'reissue'])('keeps %s flush around the centered focus', (word) => {
+    const { container } = renderWord(word, 2, false, 'serif');
+    const focus = rect(container, '.rsvp-word-orp');
+    const display = rect(container, '.rsvp-word');
+    expect((focus.left + focus.right) / 2).toBeCloseTo((display.left + display.right) / 2, 0);
+    expect(rect(container, '.rsvp-word-before').right).toBeCloseTo(focus.left, 0);
+    expect(rect(container, '.rsvp-word-after').left).toBeCloseTo(focus.right, 0);
   });
 
   test('keeps the text before and after clear of a Bengali conjunct focus', () => {
