@@ -148,6 +148,127 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('VocabularyView', () => {
+  const row = (name: string) => screen.getByRole('button', { name });
+  const words = () => useVocabularyStore.getState().entries;
+
+  it('lets the user choose a new parent when deleting a group parent by keyboard', () => {
+    const store = useVocabularyStore.getState();
+    store.groupWith('en:sandworm', 'en:spice');
+    store.groupWith('en:ball', 'en:spice');
+    render(<VocabularyView />);
+    fireEvent.click(row('spice'));
+    fireEvent.keyDown(row('spice'), { key: 'Delete' });
+    expect(screen.getByText('Choose a new parent')).toBeTruthy();
+    expect(words()['en:spice']!.deletedAt).toBeNull();
+    const detail = within(screen.getByRole('region', { name: 'spice' }));
+    fireEvent.click(detail.getByRole('button', { name: /^ball/ }));
+    fireEvent.click(row('Confirm'));
+    expect(words()['en:sandworm']!.group?.parent).toBe('en:ball');
+    expect(words()['en:spice']!.deletedAt).toBeTruthy();
+  });
+
+  it('moves through visible words, marks them and keeps the next word focused after deletion', () => {
+    render(<VocabularyView />);
+    fireEvent.click(row('sandworm'));
+    fireEvent.keyDown(row('sandworm'), { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(row('ball'));
+    fireEvent.keyDown(row('ball'), { key: 'l' });
+    expect(words()['en:ball']!.state).toBe('learning');
+    fireEvent.keyDown(row('ball'), { key: 'ArrowUp' });
+    fireEvent.keyDown(row('sandworm'), { key: 'm' });
+    expect(words()['en:sandworm']!.state).toBe('mastered');
+    fireEvent.keyDown(row('sandworm'), { key: 'Backspace' });
+    expect(listWords()).toEqual(['ball', 'spice']);
+    expect(document.activeElement).toBe(row('ball'));
+    fireEvent.keyDown(row('ball'), { key: 'Delete', repeat: true });
+    expect(listWords()).toEqual(['ball', 'spice']);
+  });
+
+  it('selects a range in displayed order and shrinks it from the original anchor', () => {
+    render(<VocabularyView />);
+    fireEvent.click(row('spice'));
+    fireEvent.click(row('sandworm'), { shiftKey: true });
+    fireEvent.keyDown(row('sandworm'), { key: 'm' });
+    expect(Object.values(words()).map((e) => e.state)).toEqual([
+      'mastered',
+      'mastered',
+      'mastered',
+    ]);
+    expect(useVocabularyStore.getState().version).toBe(2);
+    fireEvent.click(row('ball'), { shiftKey: true });
+    fireEvent.click(row('Learning'));
+    expect(words()['en:spice']!.state).toBe('learning');
+    expect(words()['en:ball']!.state).toBe('learning');
+    expect(words()['en:sandworm']!.state).toBe('mastered');
+    fireEvent.click(row('sandworm'));
+    expect(screen.getByRole('region', { name: 'sandworm' })).toBeTruthy();
+  });
+
+  it('continues review at the end of a range and when a mark hides the current word', () => {
+    render(<VocabularyView />);
+    fireEvent.click(row('sandworm'));
+    fireEvent.click(row('ball'), { shiftKey: true });
+    fireEvent.keyDown(row('ball'), { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(row('spice'));
+    fireEvent.click(screen.getByRole('button', { name: /^Looked Up/ }));
+    fireEvent.click(row('sandworm'));
+    fireEvent.keyDown(row('sandworm'), { key: 'l' });
+    expect(listWords()).toEqual(['ball']);
+    expect(document.activeElement).toBe(row('ball'));
+    fireEvent.keyDown(row('ball'), { key: 'm' });
+    expect(screen.getByText('No words match')).toBeTruthy();
+  });
+
+  it.each([
+    'ctrlKey',
+    'metaKey',
+  ])('toggles words with %s and confirms only bulk deletion', (modifier) => {
+    render(<VocabularyView />);
+    fireEvent.click(row('spice'));
+    for (const word of ['ball', 'sandworm', 'ball'])
+      fireEvent.click(row(word), { [modifier]: true });
+    fireEvent.click(row('Mastered'));
+    expect(words()['en:ball']!.state).toBe('none');
+    fireEvent.keyDown(row('sandworm'), { key: 'Delete' });
+    expect(listWords()).toHaveLength(3);
+    fireEvent.click(row('Cancel'));
+    expect(listWords()).toHaveLength(3);
+    fireEvent.click(row('Delete'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    expect(listWords()).toEqual(['ball']);
+    for (const id of ['en:spice', 'en:sandworm']) {
+      expect(words()[id]).toMatchObject({
+        dirty: true,
+        occurrences: [],
+        deletedAt: expect.any(Number),
+      });
+      expect(words()[id]!.hint).toBeUndefined();
+    }
+  });
+
+  it('leaves text editing, composition, system shortcuts and filtered-out words alone', () => {
+    render(<VocabularyView />);
+    fireEvent.click(row('sandworm'));
+    fireEvent.click(row('Edit Hint'));
+    for (const field of [
+      screen.getByRole('searchbox'),
+      screen.getByRole('textbox', { name: 'Hint' }),
+    ]) {
+      for (const key of ['m', 'l', 'Delete', 'Backspace', 'ArrowDown'])
+        fireEvent.keyDown(field, { key });
+    }
+    for (const modifier of ['metaKey', 'ctrlKey', 'altKey', 'isComposing']) {
+      fireEvent.keyDown(row('sandworm'), { key: 'm', [modifier]: true });
+    }
+    expect(useVocabularyStore.getState().version).toBe(1);
+    fireEvent.click(row('spice'), { shiftKey: true });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ball' } });
+    fireEvent.keyDown(row('ball'), { key: 'Delete' });
+    expect(words()['en:ball']!.deletedAt).toBeTruthy();
+    expect(words()['en:sandworm']!.deletedAt).toBeNull();
+    expect(words()['en:spice']!.deletedAt).toBeNull();
+  });
+
   it('sorts the visible vocabulary by saved sentences, date added, or word', () => {
     // Each choice gives a different order, so none can stand in for another.
     const saved = (n: number, at: number) =>

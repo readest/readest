@@ -150,6 +150,7 @@ const HintEditor: React.FC<{
 interface VocabularyDetailProps {
   entry: VocabularyEntry;
   dictionariesLoad: DictionariesLoad;
+  deleteButtonRef: React.Ref<HTMLButtonElement>;
   onBack: () => void;
   onOpenBook?: () => void;
 }
@@ -157,6 +158,7 @@ interface VocabularyDetailProps {
 const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
   entry,
   dictionariesLoad,
+  deleteButtonRef,
   onBack,
   onOpenBook,
 }) => {
@@ -226,6 +228,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
         </button>
         <button
           type='button'
+          ref={deleteButtonRef}
           aria-label={_('Delete')}
           title={_('Delete')}
           onClick={() => leave('delete')}

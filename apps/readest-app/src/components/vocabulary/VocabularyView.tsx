@@ -36,6 +36,8 @@ import type { VocabularyEntry, VocabularyState } from '@/services/vocabulary/typ
 import { eventDispatcher } from '@/utils/event';
 import { getLanguageName } from '@/utils/lang';
 import { getLocale } from '@/utils/misc';
+import { getShortcutFromKeyboardEvent } from '@/utils/shortcutKeys';
+import Dialog from '@/components/Dialog';
 import Dropdown from '@/components/Dropdown';
 import Menu from '@/components/Menu';
 import MenuItem from '@/components/MenuItem';
@@ -122,7 +124,11 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   const [profileId, setProfileId] = useState('');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<VocabularySort>('recent');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string[]>([]);
+  const anchor = useRef<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const anki = useAnkiLink();
   const ankiProfiles = useSettingsStore((s) => s.settings.ankiProfiles);
   // Profiles shape Sync's cards, so the filter shows only where Sync runs.
@@ -188,8 +194,123 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     () => (state ? byProfile.filter((e) => e.state === state) : byProfile),
     [byProfile, state],
   );
-  const selected = selectedId ? entries[selectedId] : undefined;
-  const detail = selected && !selected.deletedAt ? withGroupHint(entries, selected) : undefined;
+  // Never apply an action to words hidden by a filter or removed by sync.
+  const selectedIds = new Set(selection);
+  const selected = shown.filter((e) => selectedIds.has(e.id));
+  if (selected.length !== selection.length) {
+    setSelection(selected.map((e) => e.id));
+    setConfirmDelete(false);
+  }
+  const detail = selected.length === 1 ? selected[0] : undefined;
+  const currentId = selection.at(-1);
+  const multiple = selected.length > 1;
+  const countLabel = _('{{count}} selected', { count: selected.length });
+
+  const hasWords = all.some((e) => !e.deletedAt);
+  useEffect(() => {
+    if (hasWords) listRef.current?.focus({ preventScroll: true });
+  }, [hasWords]);
+
+  // The Learning filter nests words in collapsible groups in display order.
+  const wordButtons = () =>
+    Array.from(
+      listRef.current?.querySelectorAll<HTMLButtonElement>('button[data-word]') ?? [],
+    ).filter((button) => !button.closest('details:not([open])'));
+
+  // A group can start out closed when switching from All to Learning.
+  const dropCollapsedWords = () => {
+    if (state !== 'learning' || !selection.length || !listRef.current) return;
+    const visible = new Set(wordButtons().map((button) => button.value));
+    if (selection.some((id) => !visible.has(id))) {
+      setSelection(selection.filter((id) => visible.has(id)));
+      setConfirmDelete(false);
+    }
+  };
+  React.useLayoutEffect(dropCollapsedWords, [shown]);
+
+  const selectWord = (button?: HTMLButtonElement, event?: React.MouseEvent<HTMLButtonElement>) => {
+    if (!button) return;
+    // WebKit doesn't focus a clicked button. Keep keyboard review in the list.
+    button.focus();
+    const id = button.value;
+    if (event?.shiftKey && currentId) {
+      const buttons = wordButtons();
+      const start = buttons.findIndex((b) => b.value === anchor.current);
+      const end = buttons.indexOf(button);
+      if (start >= 0 && end >= 0) {
+        // Keep the clicked end last, so arrows continue from there in either direction.
+        const range = buttons.slice(Math.min(start, end), Math.max(start, end) + 1);
+        if (start > end) range.reverse();
+        setSelection(range.map((b) => b.value));
+        return;
+      }
+    }
+    anchor.current = id;
+    if (event?.ctrlKey || event?.metaKey) {
+      setSelection(
+        selectedIds.has(id) ? selection.filter((key) => key !== id) : [...selection, id],
+      );
+    } else {
+      setSelection([id]);
+    }
+  };
+
+  const selectNext = () => {
+    const buttons = wordButtons();
+    const first = buttons.findIndex((b) => selectedIds.has(b.value));
+    const next = buttons.find((b, i) => i > first && !selectedIds.has(b.value));
+    selectWord(next ?? buttons[first - 1]);
+  };
+
+  const applyAction = (action: 'learning' | 'mastered' | 'delete') => {
+    const store = useVocabularyStore.getState();
+    if (action === 'delete') {
+      selectNext();
+      setConfirmDelete(false);
+      store.remove(selection);
+    } else {
+      if (state && state !== action) selectNext();
+      store.setState(selection, action);
+    }
+  };
+
+  const deleteSelected = () => {
+    if (multiple) return setConfirmDelete(true);
+    // A group parent can require choosing a successor in the detail pane.
+    deleteButton.current?.click();
+    if (detail && useVocabularyStore.getState().entries[detail.id]?.deletedAt) selectNext();
+  };
+
+  const handleWordKey = (event: React.KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (
+      confirmDelete ||
+      // useShortcuts prevents Backspace navigation during window capture.
+      (event.defaultPrevented && event.key !== 'Backspace') ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229 ||
+      !event.currentTarget.contains(target) ||
+      target.closest('input, textarea, select, [contenteditable]')
+    ) {
+      return;
+    }
+    const key = getShortcutFromKeyboardEvent(event)?.toLowerCase();
+    if (key === 'arrowdown' || key === 'arrowup') {
+      event.preventDefault();
+      const down = key === 'arrowdown';
+      const buttons = wordButtons();
+      const current = buttons.findIndex((b) => b.value === currentId);
+      const next = current < 0 ? (down ? 0 : buttons.length - 1) : current + (down ? 1 : -1);
+      selectWord(buttons[next]);
+      return;
+    }
+    if (!currentId) return;
+    if (key !== 'l' && key !== 'm' && key !== 'delete' && key !== 'backspace') return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (key === 'delete' || key === 'backspace') deleteSelected();
+    else applyAction(key === 'l' ? 'learning' : 'mastered');
+  };
 
   const stateFilters: { state?: VocabularyState; label: string }[] = [
     { label: _('All') },
@@ -237,11 +358,16 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
         type='button'
         aria-label={e.word}
         data-word={e.key}
-        aria-current={e.id === detail?.id}
-        onClick={() => setSelectedId(e.id)}
+        value={e.id}
+        tabIndex={e.id === (currentId ?? shown[0]?.id) ? 0 : -1}
+        aria-current={e.id === currentId}
+        aria-pressed={selectedIds.has(e.id)}
+        onClick={(event) => selectWord(event.currentTarget, event)}
         className={clsx(
-          'border-base-content/5 flex w-full flex-col items-start border-b px-3 py-2 text-start',
-          e.id === detail?.id ? 'bg-base-200' : 'not-eink:hover:bg-base-200/60',
+          'border-base-content/5 focus-visible:ring-base-content/15 flex w-full select-none flex-col items-start border-b px-3 py-2 text-start focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-hidden',
+          selectedIds.has(e.id)
+            ? 'bg-base-200 border-s-base-content border-s-2 ps-2.5'
+            : 'not-eink:hover:bg-base-200/60',
         )}
       >
         <span className='flex w-full items-center gap-2'>
@@ -295,7 +421,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     )
   );
 
-  if (all.every((e) => e.deletedAt)) {
+  if (!hasWords) {
     return (
       <div className='flex h-full flex-col items-center justify-center gap-4 px-6 py-12 text-center'>
         {panel || (
@@ -538,14 +664,20 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
         )}
       </div>
 
-      <div className='border-base-content/10 flex min-h-0 flex-1 border-t'>
+      {/* Keep the list available for modifier clicks even in a narrow desktop window. */}
+      <div
+        className='border-base-content/10 flex min-h-0 flex-1 border-t max-sm:pointer-fine:flex-col'
+        onKeyDownCapture={panel ? undefined : handleWordKey}
+      >
         {panel || (
           <>
             <ul
+              ref={listRef}
+              tabIndex={-1}
               aria-label={_('Words')}
               className={clsx(
-                'min-h-0 w-full overflow-y-auto sm:w-2/5 sm:border-e sm:border-base-content/10',
-                detail ? 'hidden sm:block' : 'block',
+                'min-h-0 w-full overflow-y-auto max-sm:pointer-fine:flex-1 sm:w-2/5 sm:border-e sm:border-base-content/10',
+                detail ? 'hidden pointer-fine:block sm:block' : 'block',
               )}
             >
               {rows.map(([id, words]) =>
@@ -553,7 +685,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
                   wordRow(words[0]!)
                 ) : (
                   <li key={id}>
-                    <details open={!!query}>
+                    <details open={!!query} onToggle={dropCollapsedWords}>
                       <summary className='not-eink:hover:bg-base-200 min-h-11 cursor-pointer px-3 py-3 font-semibold break-words'>
                         <bdi>{entries[id]!.word}</bdi> (+{words.filter((e) => e.id !== id).length})
                       </summary>
@@ -568,12 +700,53 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
                 </li>
               )}
             </ul>
-            <div className={clsx('min-h-0 min-w-0 flex-1', detail ? 'flex' : 'hidden sm:flex')}>
-              {detail ? (
+            <div
+              // WebKit also drops focus when clicking a status button, so the
+              // next key would go to the page behind the dialog.
+              onClickCapture={(event) => {
+                const target = event.target as Element;
+                if (event.currentTarget.contains(target)) {
+                  target.closest('button')?.focus({ preventScroll: true });
+                }
+              }}
+              className={clsx(
+                'min-h-0 min-w-0 flex-1',
+                detail || multiple ? 'flex' : 'hidden sm:flex',
+              )}
+            >
+              {multiple ? (
+                <div className='m-auto flex flex-wrap items-center justify-center gap-2 p-4'>
+                  <p className='w-full text-center text-sm font-medium' aria-live='polite'>
+                    {countLabel}
+                  </p>
+                  <button
+                    type='button'
+                    className='btn btn-sm eink-bordered'
+                    onClick={() => applyAction('learning')}
+                  >
+                    {_('Learning')}
+                  </button>
+                  <button
+                    type='button'
+                    className='btn btn-sm eink-bordered'
+                    onClick={() => applyAction('mastered')}
+                  >
+                    {_('Mastered')}
+                  </button>
+                  <button
+                    type='button'
+                    className='btn btn-sm btn-ghost not-eink:text-error'
+                    onClick={deleteSelected}
+                  >
+                    {_('Delete')}
+                  </button>
+                </div>
+              ) : detail ? (
                 <VocabularyDetail
                   entry={detail}
+                  deleteButtonRef={deleteButton}
                   dictionariesLoad={dictionariesLoad}
-                  onBack={() => setSelectedId(null)}
+                  onBack={() => setSelection([])}
                   onOpenBook={onOpenBook}
                 />
               ) : (
@@ -583,6 +756,32 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
           </>
         )}
       </div>
+      {confirmDelete && (
+        <Dialog
+          isOpen
+          title={_('Confirm Deletion')}
+          onClose={() => setConfirmDelete(false)}
+          boxClassName='h-auto! sm:w-96!'
+        >
+          <p className='text-sm'>{countLabel}</p>
+          <div className='mt-4 flex justify-end gap-2'>
+            <button
+              type='button'
+              className='btn btn-ghost eink-bordered'
+              onClick={() => setConfirmDelete(false)}
+            >
+              {_('Cancel')}
+            </button>
+            <button
+              type='button'
+              className='btn btn-error eink-contrast'
+              onClick={() => applyAction('delete')}
+            >
+              {_('Delete')}
+            </button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 };
