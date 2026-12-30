@@ -285,8 +285,8 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
         : undefined;
     const revoked = revokeBookOrbitStream();
     await saveSettings(envConfig, newSettings);
-    await Promise.all([stopped, revoked]);
     if (appService) await removeBookOrbitLibraryBooks(appService);
+    await Promise.all([stopped, revoked]);
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
   };
 

@@ -8,14 +8,17 @@ import { makeBookOrbitAudioFilePath } from '@/services/bookorbit/audiobookId';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 
-const { revokeBookOrbitStream, session } = vi.hoisted(() => ({
+const { env, removeBookOrbitLibraryBooks, revokeBookOrbitStream, session } = vi.hoisted(() => ({
+  env: { envConfig: {}, appService: {} },
+  removeBookOrbitLibraryBooks: vi.fn(async () => {}),
   revokeBookOrbitStream: vi.fn(async () => {}),
   session: { getActiveSession: vi.fn(), stopActive: vi.fn(async () => {}) },
 }));
 vi.mock('@/services/bookorbit/mediaProxy', () => ({ revokeBookOrbitStream }));
+vi.mock('@/services/bookorbit/librarySync', () => ({ removeBookOrbitLibraryBooks }));
 vi.mock('@/services/tts/TTSSessionManager', () => ({ ttsSessionManager: session }));
 vi.mock('@tauri-apps/plugin-os', () => ({ type: vi.fn(async () => 'linux') }));
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {}, appService: null }) }));
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => env }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 
 import BookOrbitForm from '@/components/settings/integrations/BookOrbitForm';
@@ -122,6 +125,7 @@ describe('Disconnect in BookOrbit', () => {
     expect(revokeBookOrbitStream).toHaveBeenCalledTimes(1);
   });
 
+  // Its books too: a server connected meanwhile must not lose the ones it adds.
   it('takes them back while the player is still closing', async () => {
     session.stopActive.mockReturnValueOnce(new Promise(() => {}));
     session.getActiveSession.mockReturnValue({
@@ -130,5 +134,6 @@ describe('Disconnect in BookOrbit', () => {
     });
     await disconnect(BookOrbitForm);
     expect(revokeBookOrbitStream).toHaveBeenCalledTimes(1);
+    expect(removeBookOrbitLibraryBooks).toHaveBeenCalledTimes(1);
   });
 });
