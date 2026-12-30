@@ -6,7 +6,6 @@ import { downloadFile } from '@/libs/storage';
 import { getOPDSCatalogAuth, type OPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
 import {
   getProxiedURL,
-  needsImageProxy,
   needsNativeImageFetch,
   needsProxy,
   probeAuth,
@@ -92,7 +91,7 @@ export const getOPDSImageURL = async ({
     Object.keys(customHeaders).length === 0 &&
     !needsNativeImageFetch(url)
   ) {
-    return needsImageProxy(url) ? getProxiedURL(url, true) : url;
+    return needsProxy(url) ? getProxiedURL(url, true) : url;
   }
 
   const cachedKey = getOPDSImageCacheFilename(url, cacheVersion);
