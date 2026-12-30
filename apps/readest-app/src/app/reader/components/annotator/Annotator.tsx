@@ -811,6 +811,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     dragSelectionTo,
     suppressNativeSelectionHandles,
     restoreSelectionRange,
+    restoreNativeSelectionHandles,
     noteAutoTurnPoint,
     cancelAutoTurn,
     onAutoTurn,
@@ -3343,6 +3344,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       }
     }
     if (isTextSelected.current && toolButtons.length > 0) {
+      if (selection) restoreNativeSelectionHandles(selection);
       handleShowAnnotPopup();
     } else {
       handleDismissPopupAndSelection();

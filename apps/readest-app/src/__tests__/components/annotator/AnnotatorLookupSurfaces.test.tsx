@@ -60,6 +60,7 @@ const h = vi.hoisted(() => ({
         removeEventListener: () => void;
       },
   restoreSelectionRange: vi.fn(() => true),
+  restoreNativeSelectionHandles: vi.fn(),
   lookupSettings: {
     providerEnabled: {} as Record<string, boolean>,
     saveLookupsToVocabulary: true,
@@ -287,6 +288,7 @@ vi.mock('@/app/reader/hooks/useTextSelector', () => ({
       // drives that step itself so it can assert what the effect does with it.
       suppressNativeSelectionHandles: vi.fn(),
       restoreSelectionRange: h.restoreSelectionRange,
+      restoreNativeSelectionHandles: h.restoreNativeSelectionHandles,
       noteAutoTurnPoint: { current: null },
       cancelAutoTurn: vi.fn(),
       onAutoTurn: vi.fn(),
@@ -421,12 +423,14 @@ vi.mock('@/app/reader/components/annotator/DictionarySheet', () => ({
   ),
 }));
 vi.mock('@/app/reader/components/annotator/TranslatorPopup', () => ({
-  default: ({ text }: { text: string }) => (
-    <div data-testid='translator-surface' data-text={text.trim()} />
+  default: ({ text, onDismiss }: { text: string; onDismiss: () => void }) => (
+    <div data-testid='translator-surface' data-text={text.trim()} onClick={onDismiss} />
   ),
 }));
 vi.mock('@/app/reader/components/annotator/ProofreadPopup', () => ({
-  default: () => <div data-testid='proofread-surface' />,
+  default: ({ onDismiss }: { onDismiss: () => void }) => (
+    <div data-testid='proofread-surface' onClick={onDismiss} />
+  ),
 }));
 
 import Annotator from '@/app/reader/components/annotator/Annotator';
@@ -945,6 +949,27 @@ describe('a lookup surface survives the selection it is anchored to being republ
     expect(screen.queryByTestId(testId)).toBeTruthy();
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
   });
+
+  test.each([
+    ['onDictionarySelection', 'dictionary-dismiss'],
+    ['onTranslateSelection', 'translator-surface'],
+    ['onProofreadSelection', 'proofread-surface'],
+  ])('%s gives the native handles back when it closes', async (action, dismissId) => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    const range = await selectWord();
+    act(() => {
+      h.actions?.[action]?.();
+    });
+    expect(h.restoreNativeSelectionHandles).not.toHaveBeenCalled();
+
+    act(() => {
+      screen.getByTestId(dismissId).click();
+    });
+    expect(h.restoreNativeSelectionHandles).toHaveBeenCalledWith(
+      expect.objectContaining({ range }),
+    );
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+  });
 });
 
 /**
@@ -1199,6 +1224,9 @@ describe('the instant dictionary hands the selection back when it closes', () =>
     });
 
     expect(h.restoreSelectionRange).toHaveBeenCalledWith(range, backward);
+    expect(h.restoreNativeSelectionHandles).toHaveBeenCalledWith(
+      expect.objectContaining({ range }),
+    );
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
     expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
   });
