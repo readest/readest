@@ -15,6 +15,7 @@ const MIN_WIDTH = 0.1;
 const RIM = 0.012;
 // How far a gutter may slant over its length.
 const MAX_SLANT = 0.2;
+const MIN_GAIN = 0.01;
 // The share of a gutter that has one width between two drawings. Lettering and
 // balloons cross the rest. One with a drawing at an end needs more of it.
 const OPEN_GUTTER = 0.55;
@@ -160,24 +161,29 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
         const t = first + i * 3;
         return t * along + Math.round(at + slope * t) * beside;
       };
+      // Two drawn ends are those of a window or a door frame.
+      const nearEnd = Math.min(reach, (last - first) * 0.1) / 3;
+      let headOpen = true;
+      let tailOpen = true;
+      for (let i = 0; i < nearEnd; i++) {
+        if (headOpen && cells[cellAt(i)] === INK) headOpen = false;
+        if (tailOpen && cells[cellAt(n - 1 - i)] === INK) tailOpen = false;
+        if (!headOpen && !tailOpen) return 0;
+      }
+      // With one end drawn, even a uniform gap scores at most 1 / CLOSED_GUTTER.
+      if ((!headOpen || !tailOpen) && (best?.score ?? 0) + MIN_GAIN >= 1 / CLOSED_GUTTER) return 0;
       // Most lines run through a drawing, which a quarter of the points tells.
       let hits = 0;
       for (let i = 0; i < n; i += 4) hits += Number(!!gaps[cellAt(i)]);
       if (hits < n * 0.08) return 0;
       widths.fill(0);
-      const nearEnd = Math.min(reach, (last - first) * 0.1) / 3;
       let ink = 0;
-      let [headOpen, tailOpen] = [true, true];
       for (let i = 0; i < n; i++) {
         const cell = cellAt(i);
         widths[gaps[cell]!]!++;
         if (cells[cell] !== INK) continue;
         if (++ink > n * MAX_INK) return 0;
-        if (i < nearEnd) headOpen = false;
-        if (n - 1 - i < nearEnd) tailOpen = false;
       }
-      // Two drawn ends are those of a window or a door frame.
-      if (!headOpen && !tailOpen) return 0;
       let even = 0;
       for (let width = 2; width <= reach; width++) {
         const slack = Math.max(1, Math.round(width * 0.15));
@@ -203,7 +209,7 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
         const last = Math.floor(on(to, at + (slope * span) / 2)) - 1;
         if (!fits(origin + slope * first, first) || !fits(origin + slope * last, last)) continue;
         const score = measure(origin, slope, first, last);
-        if (score > (best?.score ?? 0) + 0.01) best = { at: origin, slope, score };
+        if (score > (best?.score ?? 0) + MIN_GAIN) best = { at: origin, slope, score };
       }
     }
     return best;
