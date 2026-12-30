@@ -20,7 +20,11 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { useCustomFontStore } from '@/store/customFontStore';
 import { useParallelViewStore } from '@/store/parallelViewStore';
 import { useMouseEvent, useTouchEvent, useOpenMediaEvent } from '../hooks/useIframeEvents';
-import { useCapturedTurn, applyPageTurnAttributes } from '../hooks/useCapturedTurn';
+import {
+  useCapturedTurn,
+  applyPageTurnAttributes,
+  isAutoScrolling,
+} from '../hooks/useCapturedTurn';
 import { useBrightnessGesture } from '../hooks/useBrightnessGesture';
 import { registerBookmarkPullDoc } from '../utils/bookmarkPullGesture';
 import { claimScrolledBook } from '../utils/scrolledSwipe';
@@ -1682,6 +1686,19 @@ const FoliateViewer: React.FC<{
     viewSettings?.isEink,
     viewSettings?.userStylesheet,
   ]);
+
+  // E-Ink Mode is also switched from another window, and from the Settings of a book beside this
+  // one (#8546).
+  useEffect(() => {
+    const view = viewRef.current;
+    const viewSettings = getViewSettings(bookKey);
+    if (!view?.renderer || !viewSettings) return;
+    const { animated, isEink } = viewSettings;
+    view.renderer.toggleAttribute('eink', !!isEink);
+    view.renderer.toggleAttribute('animated', animated && !isEink && !isAutoScrolling(view));
+    applyPageTurnAttributes(view, viewSettings, bookDoc.rendition?.layout === 'pre-paginated');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewSettings?.isEink]);
 
   // A finger on the margins around the pages scrolls the book too.
   useEffect(() => {

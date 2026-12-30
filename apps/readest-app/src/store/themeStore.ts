@@ -100,6 +100,8 @@ interface ThemeState {
   setScopedThemeColor: (scope: ThemeScope, color: string) => void;
   getScopedTheme: (scope: ThemeScope) => { themeMode: ThemeMode; themeColor: string };
   resetThemeScopes: () => void;
+  /** Paints the theme as it is stored, after another window changed it. */
+  loadStoredTheme: () => void;
   /** Paints the browser chrome in `color`; with no argument, re-resolves the last one. */
   updateAppTheme: (color?: keyof Palette) => void;
   saveCustomTheme: (
@@ -136,6 +138,15 @@ const recordScreenInsets = (
 
 const LIBRARY_THEME_MODE_KEY = 'libraryThemeMode';
 const LIBRARY_THEME_COLOR_KEY = 'libraryThemeColor';
+
+/** The keys of localStorage that `loadStoredTheme` reads. */
+export const STORED_THEME_KEYS = [
+  'themeMode',
+  'themeColor',
+  LIBRARY_THEME_MODE_KEY,
+  LIBRARY_THEME_COLOR_KEY,
+  'customThemes',
+];
 
 const getInitialThemeMode = (): ThemeMode => {
   if (typeof window !== 'undefined' && localStorage) {
@@ -440,6 +451,18 @@ export const useThemeStore = create<ThemeState>((set, get) => {
           libraryThemeColor: null,
         },
         true,
+      );
+      syncAmbientLightSubscription(activeMode);
+    },
+    loadStoredTheme: () => {
+      const activeMode = applyActiveScope(
+        {
+          readerThemeMode: getInitialThemeMode(),
+          readerThemeColor: getInitialThemeColor(),
+          libraryThemeMode: getInitialLibraryThemeMode(),
+          libraryThemeColor: getInitialLibraryThemeColor(),
+        },
+        JSON.stringify(getThemeCode()) !== JSON.stringify(get().themeCode),
       );
       syncAmbientLightSubscription(activeMode);
     },

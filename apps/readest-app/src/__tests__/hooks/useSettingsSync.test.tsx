@@ -29,6 +29,7 @@ vi.mock('@/services/sync/providers/dropbox/buildDropboxProvider', () => ({
   buildDropboxProvider: vi.fn(async () => ({ rootPath: '/' })),
 }));
 
+import i18n from '@/i18n/i18n';
 import { DEFAULT_SYSTEM_SETTINGS } from '@/services/constants';
 import { useSettingsSync } from '@/hooks/useSettingsSync';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -42,6 +43,7 @@ import { useCustomTTSStore } from '@/store/customTTSStore';
 import { useBookDataStore, type BookData } from '@/store/bookDataStore';
 import { useReaderStore, type ViewState } from '@/store/readerStore';
 import { createFileSyncProvider } from '@/services/sync/file/providerRegistry';
+import { useThemeStore } from '@/store/themeStore';
 
 const { loadCustomDictionaries, settings: defaultDictionarySettings } =
   useCustomDictionaryStore.getState();
@@ -325,5 +327,110 @@ describe('useSettingsSync (#8532)', () => {
     await receive();
 
     expect(useSettingsStore.getState().settings).toEqual({});
+  });
+
+  // The settings were taken over, but the window kept its look (#8546).
+  test('follows E-Ink Mode, also in its open books, and the language', async () => {
+    const book = { defaultFontSize: 20, isEink: false };
+    useReaderStore.setState({
+      bookKeys: ['book-1'],
+      viewStates: {
+        'book-1': { key: 'book-1', isPrimary: true, viewSettings: { ...book } } as ViewState,
+      },
+    });
+    useBookDataStore.setState({
+      booksData: { book: { id: 'book', config: { viewSettings: { ...book } } } as BookData },
+    });
+    const changeElsewhere = async (globalViewSettings: object) => {
+      loadSettings.mockResolvedValue({ ...onDisk, globalViewSettings } as SystemSettings);
+      await receive();
+    };
+    const changeLanguage = vi.spyOn(i18n, 'changeLanguage');
+    const look = () => ({
+      eink: document.documentElement.dataset['eink'],
+      book: useReaderStore.getState().getViewSettings('book-1'),
+      language: changeLanguage.mock.lastCall?.[0],
+    });
+    renderHook(() => useSettingsSync());
+
+    await changeElsewhere({ defaultFontSize: 16, isEink: true, uiLanguage: 'de' });
+    await waitFor(() =>
+      expect(look()).toEqual({ eink: 'true', book: { ...book, isEink: true }, language: 'de' }),
+    );
+    await changeElsewhere({ defaultFontSize: 16, isEink: false, uiLanguage: 'fr' });
+    await waitFor(() => expect(look()).toEqual({ eink: 'false', book, language: 'fr' }));
+    // Nothing is saved, which the other windows would follow in turn.
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  test("goes on when an open book's file can't be written", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const saveConfig = vi.fn().mockRejectedValue(new Error('disk full'));
+    const { saveConfig: savedConfig } = useBookDataStore.getState();
+    const view = (key: string) =>
+      ({ key, isPrimary: true, viewSettings: { isEink: false } }) as ViewState;
+    useReaderStore.setState({
+      bookKeys: ['one-1', 'two-1'],
+      viewStates: { 'one-1': view('one-1'), 'two-1': view('two-1') },
+    });
+    useBookDataStore.setState({
+      saveConfig,
+      booksData: Object.fromEntries(
+        ['one', 'two'].map((id) => [id, { id, config: { viewSettings: {} } } as BookData]),
+      ),
+    });
+    loadSettings.mockResolvedValue({
+      ...onDisk,
+      globalViewSettings: { defaultFontSize: 16, isEink: true },
+    } as SystemSettings);
+    renderHook(() => useSettingsSync());
+
+    await receive();
+    await waitFor(() => expect(reloads.dictionaries).toHaveBeenCalled());
+
+    const { getViewSettings } = useReaderStore.getState();
+    expect(['one-1', 'two-1'].map((key) => getViewSettings(key)?.isEink)).toEqual([true, true]);
+    expect(saveConfig).toHaveBeenCalledTimes(2);
+    useBookDataStore.setState({ saveConfig: savedConfig });
+  });
+
+  describe('the theme saved by another window', () => {
+    const saveElsewhere = (key: string, value: string | null) => {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }));
+    };
+    const painted = () => document.documentElement.dataset['theme'];
+
+    test('shows here, each page its own', () => {
+      useThemeStore.getState().setThemeScope('library');
+      renderHook(() => useSettingsSync());
+
+      saveElsewhere('themeMode', 'dark');
+      saveElsewhere('themeColor', 'sepia');
+      expect(painted()).toBe('sepia-dark');
+      saveElsewhere('libraryThemeMode', 'light');
+      expect(painted()).toBe('sepia-light');
+      saveElsewhere('themeMode', 'light');
+      saveElsewhere('libraryThemeMode', 'dark');
+      expect(painted()).toBe('sepia-dark');
+      saveElsewhere('libraryThemeMode', null);
+      expect(painted()).toBe('sepia-light');
+    });
+
+    test("leaves an open book alone when it is the library's", () => {
+      saveElsewhere('themeMode', 'light');
+      useThemeStore.getState().setThemeScope('reader');
+      renderHook(() => useSettingsSync());
+      saveElsewhere('themeMode', 'dark');
+      const { themeCode } = useThemeStore.getState();
+
+      saveElsewhere('libraryThemeMode', 'light');
+      saveElsewhere('libraryThemeColor', 'sepia');
+
+      expect(useThemeStore.getState().isDarkMode).toBe(true);
+      expect(useThemeStore.getState().getScopedTheme('library').themeMode).toBe('light');
+      expect(useThemeStore.getState().themeCode).toBe(themeCode);
+    });
   });
 });
