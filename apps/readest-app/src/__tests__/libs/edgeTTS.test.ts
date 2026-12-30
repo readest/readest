@@ -280,6 +280,50 @@ describe('EdgeSpeechTTS on Cloudflare Workers', () => {
     });
   });
 
+  describe('a connection Edge closes', () => {
+    const payload = { lang: 'en-US', text: 'hello', voice: 'en-US-AriaNeural', rate: 1, pitch: 1 };
+    // Edge's answer: the audio as a Blob, which takes a while to read, then what `end` sends.
+    const answer = async (end: (emit: (type: string, event?: unknown) => void) => void) => {
+      const listeners: Record<string, Array<(event: unknown) => void>> = {};
+      const emit = (type: string, event?: unknown) => listeners[type]?.forEach((cb) => cb(event));
+      const header = new TextEncoder().encode('Path:audio\r\n');
+      const length = new Uint8Array([0, header.byteLength]);
+      let sent = 0;
+      await mockWorkersSocket({
+        accept: vi.fn(),
+        send: vi.fn(() => {
+          if (++sent < 2) return;
+          queueMicrotask(() => {
+            emit('message', { data: new Blob([length, header, new Uint8Array([1, 2])]) });
+            end(emit);
+          });
+        }),
+        close: vi.fn(),
+        addEventListener: vi.fn((type: string, cb: (event: unknown) => void) => {
+          (listeners[type] ??= []).push(cb);
+        }),
+        removeEventListener: vi.fn(),
+      });
+      const { EdgeSpeechTTS } = await import('@/libs/edgeTTS');
+      return new EdgeSpeechTTS('wss').create(payload);
+    };
+
+    // #10122: what had come by then was returned as the whole sentence, and kept in the cache.
+    test('in the middle of the audio is a failure', async () => {
+      await expect(answer((emit) => emit('close'))).rejects.toThrow(
+        'WebSocket closed before audio completed.',
+      );
+    });
+
+    test('right after the end of the audio is not', async () => {
+      const response = await answer((emit) => {
+        emit('message', { data: 'Path:turn.end\r\n\r\n' });
+        emit('close');
+      });
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2]));
+    });
+  });
+
   test('captures word boundaries from audio.metadata frames', async () => {
     const listeners: Record<string, Array<(event: unknown) => void>> = {};
     const mockSocket = {

@@ -7,6 +7,7 @@ import {
 } from '@/utils/pdfText';
 import { findZhWord, isJiebaReady } from '@/utils/jieba';
 import { isCJKStr } from '@/utils/lang';
+import { getOSPlatform } from '@/utils/misc';
 
 export interface Frame {
   top: number;
@@ -57,6 +58,8 @@ export interface TextSelection {
   // Native Android selection handles were suppressed for this selection
   // (Blink hyphen bounds bug, issue #1553) — the app draws its own handles.
   handlesSuppressed?: boolean;
+  // Made from its end to its start: Shift+arrows move the start.
+  backward?: boolean;
   // The instant quick action has already run on this selection (#6213): the
   // dictionary lookup consumed it and handed it back when it closed. Set so the
   // republishes that follow — a highlight stamping `annotated`, say — are not
@@ -518,6 +521,27 @@ export const getKeyboardSelectionAdjustment = (ev: KeyModifiers): SelectionAdjus
   if (!direction) return null;
   const granularity = ev.ctrlKey || ev.altKey ? 'word' : 'character';
   return { direction, granularity };
+};
+
+/** Whether the moving end of a selection is its start, as after a drag backwards. */
+export const isBackwardSelection = (sel: Selection): boolean => {
+  const { collapsed, endContainer, endOffset } = sel.getRangeAt(0);
+  return !collapsed && sel.anchorNode === endContainer && sel.anchorOffset === endOffset;
+};
+
+/**
+ * Select a range again. `addRange` alone puts the moving end at the range's end, except
+ * on macOS and iOS outside Firefox: there Shift+Left moves the start and Shift+Right the
+ * end, until a direction is set.
+ */
+export const reselectRange = (sel: Selection, range: Range, backward: boolean) => {
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  const directed =
+    !['macos', 'ios'].includes(getOSPlatform()) || navigator.userAgent.includes('Firefox/');
+  sel.removeAllRanges();
+  if (backward && directed)
+    sel.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset);
+  else sel.addRange(range);
 };
 
 // Step the moving end of a selection. A step that would empty it goes on past the

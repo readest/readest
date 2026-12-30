@@ -60,6 +60,7 @@ const h = vi.hoisted(() => ({
         removeEventListener: () => void;
       },
   restoreSelectionRange: vi.fn(() => true),
+  restoreNativeSelectionHandles: vi.fn(),
   lookupSettings: {
     providerEnabled: {} as Record<string, boolean>,
     saveLookupsToVocabulary: true,
@@ -287,6 +288,7 @@ vi.mock('@/app/reader/hooks/useTextSelector', () => ({
       // drives that step itself so it can assert what the effect does with it.
       suppressNativeSelectionHandles: vi.fn(),
       restoreSelectionRange: h.restoreSelectionRange,
+      restoreNativeSelectionHandles: h.restoreNativeSelectionHandles,
       noteAutoTurnPoint: { current: null },
       cancelAutoTurn: vi.fn(),
       onAutoTurn: vi.fn(),
@@ -421,12 +423,14 @@ vi.mock('@/app/reader/components/annotator/DictionarySheet', () => ({
   ),
 }));
 vi.mock('@/app/reader/components/annotator/TranslatorPopup', () => ({
-  default: ({ text }: { text: string }) => (
-    <div data-testid='translator-surface' data-text={text.trim()} />
+  default: ({ text, onDismiss }: { text: string; onDismiss: () => void }) => (
+    <div data-testid='translator-surface' data-text={text.trim()} onClick={onDismiss} />
   ),
 }));
 vi.mock('@/app/reader/components/annotator/ProofreadPopup', () => ({
-  default: () => <div data-testid='proofread-surface' />,
+  default: ({ onDismiss }: { onDismiss: () => void }) => (
+    <div data-testid='proofread-surface' onClick={onDismiss} />
+  ),
 }));
 
 import Annotator from '@/app/reader/components/annotator/Annotator';
@@ -448,7 +452,7 @@ const wordRange = (text: string) => {
   return range;
 };
 
-const selectWord = async (text = 'fortune') => {
+const selectWord = async (text = 'fortune', extra: Partial<TextSelection> = {}) => {
   const range = wordRange(text);
   await act(async () => {
     h.setSelection?.(() => ({
@@ -458,6 +462,7 @@ const selectWord = async (text = 'fortune') => {
       range,
       index: 0,
       page: 1,
+      ...extra,
     }));
   });
   return range;
@@ -944,6 +949,27 @@ describe('a lookup surface survives the selection it is anchored to being republ
     expect(screen.queryByTestId(testId)).toBeTruthy();
     expect(screen.queryByTestId('annotation-toolbar')).toBeNull();
   });
+
+  test.each([
+    ['onDictionarySelection', 'dictionary-dismiss'],
+    ['onTranslateSelection', 'translator-surface'],
+    ['onProofreadSelection', 'proofread-surface'],
+  ])('%s gives the native handles back when it closes', async (action, dismissId) => {
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    const range = await selectWord();
+    act(() => {
+      h.actions?.[action]?.();
+    });
+    expect(h.restoreNativeSelectionHandles).not.toHaveBeenCalled();
+
+    act(() => {
+      screen.getByTestId(dismissId).click();
+    });
+    expect(h.restoreNativeSelectionHandles).toHaveBeenCalledWith(
+      expect.objectContaining({ range }),
+    );
+    expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
+  });
 });
 
 /**
@@ -1186,15 +1212,21 @@ describe('the instant dictionary hands the selection back when it closes', () =>
     }
   });
 
-  test('restores the selection and returns the toolbar on dismiss', async () => {
+  test.each([
+    true,
+    undefined,
+  ])('restores the selection and returns the toolbar on dismiss (backward: %s)', async (backward) => {
     render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
-    const range = await selectWord();
+    const range = await selectWord('fortune', { backward });
 
     await act(async () => {
       screen.getByTestId('dictionary-dismiss').click();
     });
 
-    expect(h.restoreSelectionRange).toHaveBeenCalledWith(range);
+    expect(h.restoreSelectionRange).toHaveBeenCalledWith(range, backward);
+    expect(h.restoreNativeSelectionHandles).toHaveBeenCalledWith(
+      expect.objectContaining({ range }),
+    );
     expect(screen.queryByTestId('dictionary-surface')).toBeNull();
     expect(screen.getByTestId('annotation-toolbar')).toBeTruthy();
   });
@@ -1302,7 +1334,11 @@ describe('the instant dictionary dismisses clean unless told to keep the selecti
 // `footnote-selection`, not the section listeners that latch isTextSelected, so
 // the quick action never ran there and only the toolbar opened.
 describe('quick actions run on a selection made in the footnote popup', () => {
-  const selectInPopup = async (detail: Record<string, unknown> = {}, word = 'fortune') => {
+  const selectInPopup = async (
+    detail: Record<string, unknown> = {},
+    word = 'fortune',
+    backward = false,
+  ) => {
     if (!document.querySelector('#gridcell-book-1')) {
       const gridCell = document.createElement('div');
       gridCell.id = 'gridcell-book-1';
@@ -1315,6 +1351,7 @@ describe('quick actions run on a selection made in the footnote popup', () => {
     range.selectNodeContents(paragraph);
     document.getSelection()?.removeAllRanges();
     document.getSelection()?.addRange(range);
+    if (backward) document.getSelection()?.setBaseAndExtent(paragraph, 1, paragraph, 0);
     await act(async () => {
       await eventDispatcher.dispatch('footnote-selection', {
         key: 'book-1',
@@ -1355,6 +1392,19 @@ describe('quick actions run on a selection made in the footnote popup', () => {
     });
 
     expect(screen.getByTestId('dictionary-surface').dataset['word']).toBe('fortune');
+  });
+
+  test.each([
+    true,
+    false,
+  ])('hands a popup selection back the way it was made (backward: %s)', async (backward) => {
+    h.viewSettings.keepSelectionAfterLookup = true;
+    render(<Annotator bookKey='book-1' contentInsets={{ top: 0, right: 0, bottom: 0, left: 0 }} />);
+    await selectInPopup({ quickAction: true }, 'fortune', backward);
+    await act(async () => {
+      screen.getByTestId('dictionary-dismiss').click();
+    });
+    expect(h.restoreSelectionRange).toHaveBeenCalledWith(expect.anything(), backward);
   });
 
   // The quick action runs once per gesture; a press in the popup must re-arm

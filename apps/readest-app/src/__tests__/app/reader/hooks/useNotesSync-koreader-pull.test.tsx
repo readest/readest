@@ -183,3 +183,87 @@ describe('useNotesSync with CrossPoint clippings', () => {
     expect(parses()).toEqual([1, 1]);
   });
 });
+
+// Issue #10121: placing a note in the book stamped it now, so an old one from another
+// app beat what was done here since.
+describe('useNotesSync pulling a note older than what was done here', () => {
+  const anchors = {
+    KOReader: {
+      xpointer0: '/body/DocFragment[1]/body/p[1]/text().0',
+      xpointer1: '/body/DocFragment[1]/body/p[1]/text().5',
+    },
+    CrossPoint: { crosspoint: { spine: 0, start_offset: 0, end_offset: 5 } },
+  };
+  const cfi = 'epubcfi(/6/2!/2/2,/1:0,/1:5)';
+  const pulled = (app: keyof typeof anchors) => ({
+    id: 'a',
+    type: 'annotation',
+    bookHash: 'r',
+    metaHash: 'm1',
+    cfi: '',
+    text: 'first',
+    note: 'from the other app',
+    createdAt: 1000,
+    updatedAt: 3000,
+    ...anchors[app],
+  });
+  const saved = () => {
+    const { booknotes } = h.setConfigMock.mock.calls.at(-1)![1] as { booknotes: BookNote[] };
+    return booknotes;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    h.state.syncedNotes = null;
+    h.state.config.booknotes = [];
+  });
+
+  afterEach(() => {
+    cleanup();
+    h.state.config.booknotes = [];
+  });
+
+  test.each([
+    'KOReader',
+    'CrossPoint',
+  ] as const)('a new one from %s keeps its date', async (app) => {
+    h.state.syncedNotes = [pulled(app)];
+    renderHook(() => useNotesSync('r-1'));
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalledTimes(1));
+    expect(saved()).toMatchObject([{ id: 'a', cfi, updatedAt: 3000 }]);
+  });
+
+  test.each(['KOReader', 'CrossPoint'] as const)('an edit here since stays, %s', async (app) => {
+    h.state.config.booknotes = [{ ...pulled(app), cfi, note: 'edited here', updatedAt: 5000 }];
+    h.state.syncedNotes = [pulled(app)];
+    renderHook(() => useNotesSync('r-1'));
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalledTimes(1));
+    expect(saved()).toMatchObject([{ id: 'a', note: 'edited here', updatedAt: 5000 }]);
+  });
+
+  test.each([
+    'KOReader',
+    'CrossPoint',
+  ] as const)('one deleted here since stays deleted, %s', async (app) => {
+    h.state.config.booknotes = [{ ...pulled(app), cfi, deletedAt: 5000 }];
+    h.state.syncedNotes = [pulled(app)];
+    renderHook(() => useNotesSync('r-1'));
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalledTimes(1));
+    expect(saved()).toMatchObject([{ id: 'a', deletedAt: 5000 }]);
+  });
+
+  // The server never gets the place worked out here, so each pull brings the note without it.
+  test('one placed here before is not looked up again', async () => {
+    const placed = { ...pulled('KOReader'), ...anchors.CrossPoint, cfi, page: 7, updatedAt: 2500 };
+    h.state.config.booknotes = [placed];
+    h.state.syncedNotes = [{ ...pulled('KOReader'), note: 'edited there' }];
+    renderHook(() => useNotesSync('r-1'));
+
+    await waitFor(() => expect(h.setConfigMock).toHaveBeenCalledTimes(1));
+    expect(saved()).toMatchObject([{ cfi, page: 7, note: 'edited there', updatedAt: 3000 }]);
+    expect(parses()).toEqual([0, 0]);
+  });
+});

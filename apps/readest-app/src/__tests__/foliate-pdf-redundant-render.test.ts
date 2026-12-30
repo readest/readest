@@ -275,6 +275,9 @@ describe('PDF re-render (#6071)', () => {
 
     // Shown, the page is drawn again at a new scale.
     layer.getBoundingClientRect = () => new DOMRect(0, 0, 1200, 1600);
+    // Chromium gives a <br> a box; without one, as in WebKit, it is left alone.
+    for (const br of layer.querySelectorAll('br'))
+      br.getBoundingClientRect = () => new DOMRect(0, 0, 0, 18);
     await onZoom({ doc, scale: 2 });
     await onZoom({ doc, scale: 1.5 });
 

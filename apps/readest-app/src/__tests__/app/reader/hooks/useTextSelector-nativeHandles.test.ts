@@ -1,5 +1,5 @@
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 
 // A lookup popup can never stack above the platform's selection grabbers: iOS
@@ -198,6 +198,66 @@ describe('suppressNativeSelectionHandles', () => {
   });
 });
 
+// The keyboard moves the end a drag was at. `addRange` puts it at the range's end,
+// so after a drag to the left Shift+Left shrank the selection from the right.
+describe('a selection dragged backwards', () => {
+  const mouse = { pointerType: 'mouse', button: 0, clientX: 5, clientY: 5 } as PointerEvent;
+  type Selector = ReturnType<typeof setup>['result']['current'];
+  type Page = ReturnType<typeof makeSelectedPage>;
+  type Act = (selector: Selector, page: Page, published: () => TextSelection) => Promise<unknown>;
+  const release: Act = (selector, page) => selector.handlePointerUp(page.doc, page.index, mouse);
+
+  const openLookup: Act = (selector) => selector.suppressNativeSelectionHandles();
+  const BACKWARDS = [10, 2];
+  // Shift+Left and Shift+Right each pick their own end there.
+  const AS_ADDED = [2, 10];
+
+  test.each<[string, string, number[], Act]>([
+    ['the mouse is released', 'windows', BACKWARDS, release],
+    ['the mouse is released', 'android', BACKWARDS, release],
+    ['the mouse is released', 'macos', AS_ADDED, release],
+    ['the mouse is released in Firefox', 'macos', BACKWARDS, release],
+    ['a lookup popup opens', 'android', BACKWARDS, openLookup],
+    ['a lookup popup opens', 'ios', AS_ADDED, openLookup],
+    [
+      'the instant dictionary closes',
+      'linux',
+      BACKWARDS,
+      async (selector, page, published) => {
+        await release(selector, page, published);
+        await flush();
+        page.doc.getSelection()!.removeAllRanges();
+        const { range, backward } = published();
+        selector.restoreSelectionRange(range, backward);
+      },
+    ],
+  ])('when %s on %s, its anchor and focus are %j', async (when, osPlatform, ends, act) => {
+    h.osPlatform = osPlatform;
+    if (when.includes('Firefox')) {
+      const userAgent = vi.spyOn(navigator, 'userAgent', 'get');
+      userAgent.mockReturnValue('Gecko/20100101 Firefox/146.0');
+      onTestFinished(() => userAgent.mockRestore());
+    }
+    const isAndroidApp = osPlatform === 'android';
+    h.appService = { isAndroidApp, isMobile: isAndroidApp || osPlatform === 'ios' };
+    const page = makeSelectedPage('a selected phrase');
+    page.win.Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    page.win.Range.prototype.getBoundingClientRect = () => new DOMRect(10, 10, 100, 20);
+    h.contents = [page];
+    const sel = page.doc.getSelection()!;
+    const text = page.doc.querySelector('span')!.firstChild!;
+    sel.removeAllRanges();
+    const { result, setSelection } = setup();
+    result.current.handlePointerDown(page.doc, page.index, mouse);
+    sel.setBaseAndExtent(text, 10, text, 2);
+    result.current.handleSelectionchange(page.doc, page.index);
+
+    await act(result.current, page, () => setSelection.mock.calls.at(-1)![0]);
+    await flush();
+    expect([sel.toString(), sel.anchorOffset, sel.focusOffset]).toEqual(['selected', ...ends]);
+  });
+});
+
 describe('Android endpoint handles', () => {
   test('an older asynchronous selection cannot replace the released PDF app handles', async () => {
     h.appService = { isAndroidApp: true, isMobile: true };
@@ -376,6 +436,49 @@ describe('Android endpoint handles', () => {
       .filter((value) => typeof value !== 'function');
     expect(published).toHaveLength(1);
     expect(published[0]).toMatchObject({ text: 'a selected phrase', handlesSuppressed: false });
+  });
+});
+
+// iOS draws neither highlight nor handles for a range put back while the focus is
+// outside the book, where the tap on the toolbar took it.
+describe('restoreNativeSelectionHandles', () => {
+  const closeLookup = async (page: ReturnType<typeof makeSelectedPage>, segments?: []) => {
+    page.win.focus = vi.fn();
+    h.contents = [page];
+    const { result, setSelection } = setup();
+    await result.current.suppressNativeSelectionHandles();
+    setSelection.mockClear();
+    const range = page.doc.getSelection()!.getRangeAt(0);
+    const selection = { text: 'a', range, segments, handlesSuppressed: true } as never;
+    result.current.restoreNativeSelectionHandles(selection);
+    return setSelection.mock.calls.map(([update]) => update(selection));
+  };
+
+  test.each([
+    ['iPhone in a browser', 'ios', { isMobile: true }],
+    ['iPad app, which reports a Mac', 'macos', { isMobile: true, isIOSApp: true }],
+  ])('gives focus and handles back to the page on %s', async (_, osPlatform, appService) => {
+    h.osPlatform = osPlatform;
+    h.appService = appService as typeof h.appService;
+    const page = makeSelectedPage('a selected phrase');
+    const [published] = await closeLookup(page);
+    expect(page.win.focus).toHaveBeenCalledOnce();
+    // Handled: with a quick action set, a new selection would run it.
+    expect(published).toMatchObject({ handlesSuppressed: false, quickActionHandled: true });
+  });
+
+  test('leaves the app handles on Android', async () => {
+    h.osPlatform = 'android';
+    h.appService = { isAndroidApp: true, isMobile: true };
+    const page = makeSelectedPage('a selected phrase');
+    expect(await closeLookup(page)).toEqual([]);
+    expect(page.win.focus).not.toHaveBeenCalled();
+  });
+
+  test('leaves the app handles on a selection over several pages', async () => {
+    const page = makeSelectedPage('a selected phrase');
+    expect(await closeLookup(page, [])).toEqual([]);
+    expect(page.win.focus).not.toHaveBeenCalled();
   });
 });
 
