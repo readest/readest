@@ -1248,6 +1248,25 @@ describe('updateXRay', () => {
     expect((await getBookXRay(BOOK))!.entities.map(({ name }) => name)).toEqual(['Anna']);
   });
 
+  // Batches are long: gone back into one, the reader missed all they had read of it.
+  // Gone back to before the X-Ray, the tab is empty and Update had no effect to see.
+  it('says when Update finds nothing to read up to the page', async () => {
+    const update = () => useXRayStore.getState().updates['hash'];
+    h.generateChatText.mockResolvedValueOnce(reply(entity('Anna', 'Anna met Boris in Kazan.')));
+    h.location = pageAt(1);
+    await updateXRay(BOOK);
+    expect(update()).toEqual({ running: false });
+
+    h.location = pageAt(0);
+    expect(await getBookXRay(BOOK)).toBeNull();
+    await updateXRay(BOOK);
+    expect(h.generateChatText).toHaveBeenCalledTimes(1);
+    expect(update()).toEqual({ running: false, nothingNewAt: pageAt(0) });
+    // Reading on while reading says nothing: the reader didn't ask.
+    await updateXRay(BOOK, { wholeBatches: true });
+    expect(update()).toEqual({ running: false });
+  });
+
   it('leaves a partial batch for later while reading', async () => {
     h.location = pageAt(1);
     await updateXRay(BOOK, { wholeBatches: true });

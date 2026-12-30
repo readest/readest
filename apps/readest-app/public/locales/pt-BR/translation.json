@@ -3556,5 +3556,6 @@
   "Mark group as Mastered": "Marcar o grupo como dominado",
   "Variants: {{number}}": "Variantes: {{number}}",
   "Inherited from {{word}}": "Dica herdada de {{word}}",
-  "This will replace your hint with “{{hint}}”.": "Sua dica será substituída por “{{hint}}”."
+  "This will replace your hint with “{{hint}}”.": "Sua dica será substituída por “{{hint}}”.",
+  "X-Ray has nothing new to read up to your page.": "O X-Ray não tem nada de novo para ler até a sua página."
 }

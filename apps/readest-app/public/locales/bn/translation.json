@@ -3471,5 +3471,6 @@
   "Mark group as Mastered": "পুরো দলকে আয়ত্ত হিসেবে চিহ্নিত করুন",
   "Variants: {{number}}": "শব্দরূপ: {{number}}",
   "Inherited from {{word}}": "ইঙ্গিতের উৎস: {{word}}",
-  "This will replace your hint with “{{hint}}”.": "আপনার ইঙ্গিতের বদলে “{{hint}}” ব্যবহার করা হবে।"
+  "This will replace your hint with “{{hint}}”.": "আপনার ইঙ্গিতের বদলে “{{hint}}” ব্যবহার করা হবে।",
+  "X-Ray has nothing new to read up to your page.": "আপনার পৃষ্ঠা পর্যন্ত X-Ray-এর পড়ার মতো নতুন কিছু নেই।"
 }

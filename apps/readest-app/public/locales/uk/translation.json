@@ -3641,5 +3641,6 @@
   "Mark group as Mastered": "Позначити групу як вивчену",
   "Variants: {{number}}": "Варіанти: {{number}}",
   "Inherited from {{word}}": "Підказка зі слова «{{word}}»",
-  "This will replace your hint with “{{hint}}”.": "Вашу підказку буде замінено на «{{hint}}»."
+  "This will replace your hint with “{{hint}}”.": "Вашу підказку буде замінено на «{{hint}}».",
+  "X-Ray has nothing new to read up to your page.": "До вашої сторінки X-Ray не має нічого нового для читання."
 }

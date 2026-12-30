@@ -3471,5 +3471,6 @@
   "Mark group as Mastered": "Markera gruppen som behärskad",
   "Variants: {{number}}": "Varianter: {{number}}",
   "Inherited from {{word}}": "Ledtråd från {{word}}",
-  "This will replace your hint with “{{hint}}”.": "Din ledtråd ersätts med ”{{hint}}”."
+  "This will replace your hint with “{{hint}}”.": "Din ledtråd ersätts med ”{{hint}}”.",
+  "X-Ray has nothing new to read up to your page.": "X-Ray har inget nytt att läsa fram till din sida."
 }

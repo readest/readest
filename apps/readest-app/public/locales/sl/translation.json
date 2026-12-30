@@ -3641,5 +3641,6 @@
   "Mark group as Mastered": "Označi skupino kot osvojeno",
   "Variants: {{number}}": "Različice: {{number}}",
   "Inherited from {{word}}": "Namig iz besede {{word}}",
-  "This will replace your hint with “{{hint}}”.": "Vaš namig bo nadomeščen z »{{hint}}«."
+  "This will replace your hint with “{{hint}}”.": "Vaš namig bo nadomeščen z »{{hint}}«.",
+  "X-Ray has nothing new to read up to your page.": "X-Ray do vaše strani nima ničesar novega za branje."
 }

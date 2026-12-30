@@ -3386,5 +3386,6 @@
   "Mark group as Mastered": "그룹 전체를 익힘으로 표시",
   "Variants: {{number}}": "변형: {{number}}",
   "Inherited from {{word}}": "{{word}}의 힌트 사용",
-  "This will replace your hint with “{{hint}}”.": "내 힌트가 “{{hint}}”(으)로 바뀝니다."
+  "This will replace your hint with “{{hint}}”.": "내 힌트가 “{{hint}}”(으)로 바뀝니다.",
+  "X-Ray has nothing new to read up to your page.": "현재 페이지까지 X-Ray가 새로 읽을 내용이 없습니다."
 }

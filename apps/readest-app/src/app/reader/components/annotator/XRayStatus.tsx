@@ -12,6 +12,7 @@ import {
   useXRayStore,
 } from '@/services/xray/xrayService';
 import { inQuotes, type XRayQuote } from '@/services/xray/types';
+import { useBookProgressValue } from '@/store/readerProgressStore';
 import { isSelfHosted } from '@/utils/access';
 import { useBookXRay } from '../../hooks/useBookXRay';
 
@@ -79,10 +80,11 @@ export const XRayMentionList: React.FC<{ bookKey: string; names: readonly string
 };
 
 /** Reads the book into its X-Ray, stops that, and says how the last one ended. */
-/** Why the last update failed, and a catch-up left to Update. */
+/** Why the last update failed or did nothing, and a catch-up left to Update. */
 export const XRayUpdateNotes: React.FC<{ bookKey: string }> = ({ bookKey }) => {
   const _ = useTranslation();
   const update = useXRayStore((s) => s.updates[bookKey.split('-')[0]!]);
+  const location = useBookProgressValue(bookKey, (progress) => progress.location);
   return (
     <>
       {update?.error && (
@@ -92,7 +94,11 @@ export const XRayUpdateNotes: React.FC<{ bookKey: string }> = ({ bookKey }) => {
       )}
       {/* There before its text, so that a screen reader announces it. */}
       <p role='status' className='not-eink:opacity-70 empty:sr-only text-center text-sm'>
-        {update?.behind && _('X-Ray is behind your page. Update X-Ray to catch up.')}
+        {update?.behind
+          ? _('X-Ray is behind your page. Update X-Ray to catch up.')
+          : update?.nothingNewAt &&
+            update.nothingNewAt === location &&
+            _('X-Ray has nothing new to read up to your page.')}
       </p>
     </>
   );

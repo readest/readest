@@ -3641,5 +3641,6 @@
   "Mark group as Mastered": "Oznacz grupę jako opanowaną",
   "Variants: {{number}}": "Warianty: {{number}}",
   "Inherited from {{word}}": "Wskazówka ze słowa {{word}}",
-  "This will replace your hint with “{{hint}}”.": "Twoja wskazówka zostanie zastąpiona tekstem „{{hint}}”."
+  "This will replace your hint with “{{hint}}”.": "Twoja wskazówka zostanie zastąpiona tekstem „{{hint}}”.",
+  "X-Ray has nothing new to read up to your page.": "X-Ray nie ma nic nowego do przeczytania do Twojej strony."
 }
