@@ -4,9 +4,14 @@ import { renderHook } from '@testing-library/react';
 
 const h = vi.hoisted(() => {
   const fallbackBytes = new ArrayBuffer(8);
+  // The hash of the cover.png on this device.
+  const cover = { stored: 'original' };
   const appService = {
     resolveFilePath: vi.fn(async (path: string, base: string) => `/${base}/${path}`),
     exists: vi.fn(async (_path: string, _base: string) => false),
+    computeCoverHash: vi.fn(async (_book: unknown) =>
+      (await appService.exists('abc123/cover.png', 'Books')) ? cover.stored : null,
+    ),
     copyFile: vi.fn(async (..._args: unknown[]) => {}),
     writeFile: vi.fn(async (..._args: unknown[]) => {}),
   };
@@ -19,6 +24,7 @@ const h = vi.hoisted(() => {
     format: 'TXT',
     title: 'A Book Without Cover',
     author: 'Jane Doe',
+    coverHash: 'original' as string | undefined,
     coverUpdatedAt: undefined as number | undefined,
     coverDownloadedAt: undefined as number | null | undefined,
   };
@@ -27,6 +33,7 @@ const h = vi.hoisted(() => {
     appService,
     settings,
     book,
+    cover,
     isTauri: false,
     renderFallbackCover: vi.fn(async (_book: unknown) => fallbackBytes),
     invoke: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined),
@@ -69,8 +76,10 @@ describe('useBookCoverAutoSave', () => {
     h.settings.savedBookCoverForLockScreenPath = '';
     h.isTauri = false;
     h.book.format = 'TXT';
+    h.book.coverHash = 'original';
     h.book.coverUpdatedAt = undefined;
     h.book.coverDownloadedAt = undefined;
+    h.cover.stored = 'original';
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -165,14 +174,63 @@ describe('useBookCoverAutoSave', () => {
 
   // Sync names the new cover also when its download failed, and tries again later.
   test('a cover that arrives after its download failed is saved too', async () => {
+    h.book.coverHash = 'picked';
     h.book.coverUpdatedAt = 1000;
     h.book.coverDownloadedAt = null;
     h.appService.exists.mockResolvedValue(true);
 
     await runAutoSave();
     expect(h.appService.copyFile).toHaveBeenCalledTimes(1);
+    h.cover.stored = 'picked';
     h.book.coverDownloadedAt = 2000;
     await runAutoSave();
     expect(h.appService.copyFile).toHaveBeenCalledTimes(2);
+  });
+
+  // An edit is only stamped once its cover is uploaded: offline, neither
+  // `coverHash` nor `coverUpdatedAt` changes.
+  test('a picked cover that failed to upload is saved, once', async () => {
+    h.isTauri = true;
+    h.book.format = 'EPUB';
+    h.settings.savedBookCoverForLockScreen = 'abc123';
+    h.cover.stored = 'picked';
+    h.appService.exists.mockResolvedValue(true);
+    h.invoke.mockResolvedValue({ bytes: [1, 2, 3], mime: 'image/png' });
+
+    await runAutoSave();
+    expect(h.appService.copyFile).toHaveBeenCalledTimes(1);
+    await runAutoSave();
+    expect(h.appService.copyFile).toHaveBeenCalledTimes(1);
+    expect(h.appService.writeFile).not.toHaveBeenCalled();
+  });
+
+  test('a second picked cover that failed to upload is saved too', async () => {
+    h.book.coverHash = 'picked';
+    h.book.coverUpdatedAt = 1000;
+    h.cover.stored = 'picked';
+    h.appService.exists.mockResolvedValue(true);
+
+    await runAutoSave();
+    expect(h.appService.copyFile).toHaveBeenCalledTimes(1);
+    h.cover.stored = 'picked again';
+    await runAutoSave();
+    expect(h.appService.copyFile).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    'original',
+    undefined,
+  ])('an original cover is still saved at full size from the file (coverHash %s)', async (coverHash) => {
+    h.isTauri = true;
+    h.book.format = 'EPUB';
+    h.book.coverHash = coverHash;
+    h.appService.exists.mockResolvedValue(true);
+    h.invoke.mockResolvedValue({ bytes: [1, 2, 3], mime: 'image/png' });
+
+    await runAutoSave();
+
+    expect(h.appService.writeFile).toHaveBeenCalledTimes(1);
+    expect(h.appService.copyFile).not.toHaveBeenCalled();
+    expect(h.settings.savedBookCoverForLockScreen).toBe('abc123');
   });
 });
