@@ -163,6 +163,26 @@ describe('EdgeSpeechTTS.createAudioData word boundaries (browser WebSocket path)
     }
   });
 
+  // #10122: only a close without any audio counted, so this one waited for the 30 s of silence.
+  test('fails as soon as the socket closes in the middle of the audio', async () => {
+    const { EdgeSpeechTTS } = await import('@/libs/edgeTTS');
+    const outcome = track(
+      new EdgeSpeechTTS('wss').createAudioData({
+        lang: 'en',
+        text: 'Cut off in the middle',
+        voice: 'en-US-AriaNeural',
+        rate: 1.0,
+        pitch: 1.0,
+      }),
+    );
+    await vi.waitFor(() => expect(wsState.instances).toHaveLength(1));
+    const ws = wsState.instances[0]!;
+    ws.emit('open');
+    ws.emit('message', { data: makeBinaryAudioFrame(new Uint8Array([1, 2])) });
+    ws.emit('close');
+    await vi.waitFor(() => expect(outcome.state).toBe('WebSocket closed before audio completed.'));
+  });
+
   test('resolves with empty boundaries when no metadata frames arrive', async () => {
     const { EdgeSpeechTTS } = await import('@/libs/edgeTTS');
     const tts = new EdgeSpeechTTS('wss');

@@ -135,7 +135,9 @@ let hasCurrentUser = false;
 // boot and republish the local default (e.g.
 // `dictionarySettings.providerOrder`) with a fresh HLC, clobbering
 // cross-device state under per-field LWW.
-let settingsBootPullPromise: Promise<void> | null = null;
+let settingsBootPullPromise: Promise<boolean> | null = null;
+// Whether a boot pull was tried yet: a trigger only makes up for one.
+let bootPullTried = false;
 
 /**
  * Per-kind config consumed by `buildReplicaPullDeps`. The factory fills
@@ -523,6 +525,9 @@ const triggerIncrementalPullAll = (): void => {
   if (!ctx) return;
   const { service, envConfig } = autoSyncContext;
 
+  // Kinds whose boot pull failed, or whose category was off then, get it now.
+  if (bootPullTried) void bootPull([...registeredKinds], service, envConfig);
+
   const kindsToPull: ReplicaKind[] = [];
   for (const kind of registeredKinds) {
     // Skip until the kind's boot pull has at least been initiated. Boot
@@ -604,22 +609,108 @@ const onPeriodicTick = (): void => {
  * subsequent caller (other kinds awaiting the seed, additional mounts)
  * receives the same promise. Settings is also added to
  * `registeredKinds` so the auto-pull triggers fan it out alongside the
- * caller's requested kinds.
+ * caller's requested kinds. Resolves false when it failed.
  */
-const ensureSettingsBootPulled = (service: AppService, envConfig: EnvConfigType): Promise<void> => {
+const ensureSettingsBootPulled = (
+  service: AppService,
+  envConfig: EnvConfigType,
+): Promise<boolean> => {
   if (settingsBootPullPromise) return settingsBootPullPromise;
   registeredKinds.add('settings');
   pulledKinds.add('settings');
   pullInFlight.add('settings');
   settingsBootPullPromise = runPullForKind('settings', service, envConfig, { since: null })
+    .then(() => true)
     .catch((err) => {
       console.warn('replica settings pull failed', err);
       pulledKinds.delete('settings');
+      // The next caller starts a new pull (#10120).
+      settingsBootPullPromise = null;
+      return false;
     })
     .finally(() => {
       pullInFlight.delete('settings');
     });
   return settingsBootPullPromise;
+};
+
+/**
+ * The first pull of `kinds` that haven't had one, settings before the rest.
+ * Whatever fails is left for the next call: another page, or a sync trigger.
+ */
+const bootPull = async (
+  kinds: readonly ReplicaKind[],
+  service: AppService,
+  envConfig: EnvConfigType,
+): Promise<void> => {
+  bootPullTried = true;
+  // Await the settings boot pull before dispatching the others, which wait for
+  // the next call if it failed: saving them would publish local defaults.
+  // Subsequent mounts share `settingsBootPullPromise` so the
+  // pull only happens once per session.
+  if (!(await ensureSettingsBootPulled(service, envConfig))) return;
+  // Boot path skips disabled kinds: enabling a category later
+  // re-fires `triggerIncrementalPullAll` from a focus event,
+  // which will fetch the missed rows. This keeps boot bandwidth
+  // proportional to what the user actually sync's.
+  const eligible = kinds.filter(
+    (k) => k !== 'settings' && !pulledKinds.has(k) && isSyncCategoryEnabled(k),
+  );
+  if (eligible.length === 0) return;
+  // Claim both slots up front so a concurrently-scheduled mount
+  // (e.g., library + reader mounting back-to-back) doesn't
+  // double-pull, and so a focus / online trigger landing
+  // mid-boot doesn't fire a second pull alongside this one.
+  // On failure we release `pulledKinds` so the next call
+  // can retry; `pullInFlight` is always cleared.
+  for (const kind of eligible) {
+    pulledKinds.add(kind);
+    pullInFlight.add(kind);
+  }
+  // ONE batched HTTP round-trip for all non-settings kinds at
+  // boot, with `since=null` so each kind does a full re-fetch
+  // (mirrors the old per-kind `runPullForKind(kind, …, {since: null})`
+  // semantics). Per-kind apply runs in parallel afterwards.
+  const ctx = getReplicaSync();
+  if (!ctx) {
+    for (const kind of eligible) {
+      pulledKinds.delete(kind);
+      pullInFlight.delete(kind);
+    }
+    return;
+  }
+  let rowsByKind: Map<string, ReplicaRow[]>;
+  try {
+    rowsByKind = await ctx.manager.pullMany(eligible, { since: null });
+  } catch (err) {
+    console.warn('replica boot batch pull failed', err);
+    for (const kind of eligible) {
+      pulledKinds.delete(kind);
+      pullInFlight.delete(kind);
+    }
+    return;
+  }
+  await Promise.allSettled(
+    eligible.map(async (kind) => {
+      try {
+        // Absent (as opposed to empty) means the backend answered
+        // nothing for this kind — see ReplicaSyncManager.pullMany.
+        // Release the dedup slot so a later mount retries instead of
+        // applying "no information" as an empty server state.
+        const rows = rowsByKind.get(kind);
+        if (!rows) {
+          pulledKinds.delete(kind);
+          return;
+        }
+        await runPullForKind(kind, service, envConfig, undefined, async () => rows);
+      } catch (err) {
+        console.warn(`replica ${kind} boot apply failed`, err);
+        pulledKinds.delete(kind);
+      } finally {
+        pullInFlight.delete(kind);
+      }
+    }),
+  );
 };
 
 /**
@@ -649,8 +740,8 @@ const installAutoSyncListeners = (service: AppService, envConfig: EnvConfigType)
  *
  * Two pull lifecycles share this hook:
  *
- *  1. Boot pull — one-shot per session (dedup'd by `pulledKinds`),
- *     fired `delayMs` after first mount. Uses `since=null` for a full
+ *  1. Boot pull — once per session (dedup'd by `pulledKinds`), or until
+ *     it gets through, fired `delayMs` after first mount. Uses `since=null` for a full
  *     re-fetch that recovers from any prior cursor-advanced-but-not-
  *     applied gaps. The `settings` kind is implicitly pulled FIRST
  *     (regardless of whether the caller requested it) so the rest of
@@ -706,74 +797,7 @@ export const useReplicaPull = ({
       const needsSettings = !pulledKinds.has('settings');
       if (otherPending.length === 0 && !needsSettings) return;
       timer = setTimeout(() => {
-        void (async () => {
-          // Await the settings boot pull before dispatching the others.
-          // Subsequent mounts share `settingsBootPullPromise` so the
-          // pull only happens once per session.
-          await ensureSettingsBootPulled(appService, envConfig);
-          // Boot path skips disabled kinds: enabling a category later
-          // re-fires `triggerIncrementalPullAll` from a focus event,
-          // which will fetch the missed rows. This keeps boot bandwidth
-          // proportional to what the user actually sync's.
-          const eligible = otherPending.filter(
-            (k) => !pulledKinds.has(k) && isSyncCategoryEnabled(k),
-          );
-          if (eligible.length === 0) return;
-          // Claim both slots up front so a concurrently-scheduled mount
-          // (e.g., library + reader mounting back-to-back) doesn't
-          // double-pull, and so a focus / online trigger landing
-          // mid-boot doesn't fire a second pull alongside this one.
-          // On failure we release `pulledKinds` so a subsequent
-          // navigation can retry; `pullInFlight` is always cleared.
-          for (const kind of eligible) {
-            pulledKinds.add(kind);
-            pullInFlight.add(kind);
-          }
-          // ONE batched HTTP round-trip for all non-settings kinds at
-          // boot, with `since=null` so each kind does a full re-fetch
-          // (mirrors the old per-kind `runPullForKind(kind, …, {since: null})`
-          // semantics). Per-kind apply runs in parallel afterwards.
-          const ctx = getReplicaSync();
-          if (!ctx) {
-            for (const kind of eligible) {
-              pulledKinds.delete(kind);
-              pullInFlight.delete(kind);
-            }
-            return;
-          }
-          let rowsByKind: Map<string, ReplicaRow[]>;
-          try {
-            rowsByKind = await ctx.manager.pullMany(eligible, { since: null });
-          } catch (err) {
-            console.warn('replica boot batch pull failed', err);
-            for (const kind of eligible) {
-              pulledKinds.delete(kind);
-              pullInFlight.delete(kind);
-            }
-            return;
-          }
-          await Promise.allSettled(
-            eligible.map(async (kind) => {
-              try {
-                // Absent (as opposed to empty) means the backend answered
-                // nothing for this kind — see ReplicaSyncManager.pullMany.
-                // Release the dedup slot so a later mount retries instead of
-                // applying "no information" as an empty server state.
-                const rows = rowsByKind.get(kind);
-                if (!rows) {
-                  pulledKinds.delete(kind);
-                  return;
-                }
-                await runPullForKind(kind, appService, envConfig, undefined, async () => rows);
-              } catch (err) {
-                console.warn(`replica ${kind} boot apply failed`, err);
-                pulledKinds.delete(kind);
-              } finally {
-                pullInFlight.delete(kind);
-              }
-            }),
-          );
-        })();
+        void bootPull(kinds, appService, envConfig);
       }, delayMs);
     };
 
@@ -815,5 +839,6 @@ export const __resetReplicaPullForTests = (): void => {
   autoSyncListenersInstalled = false;
   lastForegroundPullAt = 0;
   settingsBootPullPromise = null;
+  bootPullTried = false;
   hasCurrentUser = false;
 };

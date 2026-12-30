@@ -392,9 +392,9 @@ export function useSync(bookKey?: string) {
       let pushed: boolean | undefined;
       if ((op === 'push' || op === 'both') && bookNotes?.length) {
         pushed = await pushChanges({ notes: bookNotes });
-        if (pushed && bookId && bookKey) {
-          setConfig(bookKey, { lastPushedAtNotes: Date.now() });
-        }
+        // As for books: a pull would move the cursor past what was not sent (#10119).
+        if (!pushed) return pushed;
+        if (bookId && bookKey) setConfig(bookKey, { lastPushedAtNotes: Date.now() });
       }
       if (op === 'pull' || op === 'both') {
         await pullChanges(

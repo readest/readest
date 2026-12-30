@@ -439,6 +439,49 @@ describe('Android endpoint handles', () => {
   });
 });
 
+// iOS draws neither highlight nor handles for a range put back while the focus is
+// outside the book, where the tap on the toolbar took it.
+describe('restoreNativeSelectionHandles', () => {
+  const closeLookup = async (page: ReturnType<typeof makeSelectedPage>, segments?: []) => {
+    page.win.focus = vi.fn();
+    h.contents = [page];
+    const { result, setSelection } = setup();
+    await result.current.suppressNativeSelectionHandles();
+    setSelection.mockClear();
+    const range = page.doc.getSelection()!.getRangeAt(0);
+    const selection = { text: 'a', range, segments, handlesSuppressed: true } as never;
+    result.current.restoreNativeSelectionHandles(selection);
+    return setSelection.mock.calls.map(([update]) => update(selection));
+  };
+
+  test.each([
+    ['iPhone in a browser', 'ios', { isMobile: true }],
+    ['iPad app, which reports a Mac', 'macos', { isMobile: true, isIOSApp: true }],
+  ])('gives focus and handles back to the page on %s', async (_, osPlatform, appService) => {
+    h.osPlatform = osPlatform;
+    h.appService = appService as typeof h.appService;
+    const page = makeSelectedPage('a selected phrase');
+    const [published] = await closeLookup(page);
+    expect(page.win.focus).toHaveBeenCalledOnce();
+    // Handled: with a quick action set, a new selection would run it.
+    expect(published).toMatchObject({ handlesSuppressed: false, quickActionHandled: true });
+  });
+
+  test('leaves the app handles on Android', async () => {
+    h.osPlatform = 'android';
+    h.appService = { isAndroidApp: true, isMobile: true };
+    const page = makeSelectedPage('a selected phrase');
+    expect(await closeLookup(page)).toEqual([]);
+    expect(page.win.focus).not.toHaveBeenCalled();
+  });
+
+  test('leaves the app handles on a selection over several pages', async () => {
+    const page = makeSelectedPage('a selected phrase');
+    expect(await closeLookup(page, [])).toEqual([]);
+    expect(page.win.focus).not.toHaveBeenCalled();
+  });
+});
+
 // The other half of the same trick (#6213): the instant dictionary quick action
 // deselects as it opens, and hands the selection back when the lookup closes so
 // the word can still be highlighted or copied. The re-add is programmatic for

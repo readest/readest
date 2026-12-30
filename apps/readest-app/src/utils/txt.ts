@@ -1,4 +1,4 @@
-import { partialMD5 } from './md5';
+import { partialMD5, partialMD5FromBytes } from './md5';
 import { getBaseFilename } from './path';
 import { detectLanguage, LANGUAGE_SAMPLE_MAX_CHARS } from './lang';
 import { configureZip } from './zip';
@@ -232,11 +232,16 @@ export class TxtToEpubConverter {
 
   private async readChapters({ file, author, language }: Txt2EpubOptions) {
     let text: string | undefined;
+    let identifier: string | undefined;
     let encoding: string;
     if (file.size <= LARGE_TXT_THRESHOLD_BYTES) {
       const buffer = await file.arrayBuffer();
       encoding = this.resolveSupportedEncoding(this.detectEncoding(buffer));
       text = new TextDecoder(encoding).decode(buffer).trim();
+      // Keep the original identifier on servers that ignore Range requests.
+      if (buffer.byteLength === file.size && !('url' in file)) {
+        identifier = partialMD5FromBytes(buffer);
+      }
     } else {
       encoding = this.resolveSupportedEncoding(await this.detectEncodingFromFile(file));
     }
@@ -246,7 +251,7 @@ export class TxtToEpubConverter {
     const metadata = {
       bookTitle: filename.title,
       ...this.extractAuthorAndLanguage(header, filename.author || author, language),
-      identifier: await partialMD5(file),
+      identifier: identifier ?? (await partialMD5(file)),
     };
     const extract = (linesBetweenSegments: number) => {
       const option = { linesBetweenSegments, fallbackParagraphsPerChapter: 100 };
