@@ -28,6 +28,8 @@ import { md5Fingerprint } from '@/utils/md5';
 import { eventDispatcher } from '@/utils/event';
 import { Toast } from '@/components/Toast';
 import { useOPDSShelfStore } from '@/store/opdsShelfStore';
+import { useTransferStore } from '@/store/transferStore';
+import { transferManager } from '@/services/transferManager';
 const mocks = vi.hoisted(() => ({
   params: new URLSearchParams(),
   env: {},
@@ -303,8 +305,9 @@ describe('a catalog list on the bookshelf (#8688)', () => {
     show();
     const row = within(screen.getByTestId(shelf.id));
     const tile = row.getByRole('button', { name: 'Catalog 2' });
-    // The badge on the cover is not a button of its own.
-    expect(tile.querySelector('[title="Only in the cloud"]')!.closest('[inert]')).not.toBeNull();
+    fireEvent.click(tile.querySelector('.bookitem-main')!);
+    expect(opened()['entry']).toBe('urn:2');
+    mocks.router.push.mockClear();
     fireEvent.keyDown(tile, { key: 'Enter' });
     expect(opened()).toEqual({
       url: 'https://books.example/book/2',
@@ -314,6 +317,50 @@ describe('a catalog list on the bookshelf (#8688)', () => {
     });
     fireEvent.click(row.getByRole('button', { name: 'View All' }));
     expect(opened()).toEqual({ url: LIST, id: 'local', from: 'bookshelf' });
+  });
+
+  describe('the badge of a book', () => {
+    const item = {
+      entryId: 'urn:2',
+      title: 'Catalog 2',
+      acquisitionHref: '/2.epub',
+      mimeType: 'application/epub+zip',
+      baseURL: LIST,
+    };
+    const badge = () =>
+      within(screen.getByRole('button', { name: 'Catalog 2' })).getByTitle('Only in the cloud');
+    const queue = vi.spyOn(transferManager, 'queueDownload');
+    beforeEach(() => queue.mockReset().mockReturnValue('transfer'));
+    afterEach(() => useTransferStore.setState({ transfers: {} }));
+
+    it('queues the download without a Readest account, and stays on the bookshelf', () => {
+      show({}, {}, { item });
+      fireEvent.click(badge());
+      expect(queue.mock.calls.map(([book]) => book.hash)).toEqual(['opds:urn:2']);
+      fireEvent.keyDown(badge(), { key: 'Enter' });
+      expect(mocks.router.push).not.toHaveBeenCalled();
+    });
+
+    it('opens the details when the catalog has no file to download right away', () => {
+      show();
+      fireEvent.click(badge());
+      expect(queue).not.toHaveBeenCalled();
+      expect(opened()['entry']).toBe('urn:2');
+    });
+
+    it('makes way for the progress of the download', () => {
+      show({}, {}, { item });
+      act(() => {
+        const { addTransfer, setTransferStatus, updateTransferProgress } =
+          useTransferStore.getState();
+        const id = addTransfer('opds:urn:2', 'Catalog 2', 'download');
+        setTransferStatus(id, 'in_progress');
+        updateTransferProgress(id, 40, 4, 10, 1);
+      });
+      const tile = within(screen.getByRole('button', { name: 'Catalog 2' }));
+      expect(tile.getByRole('progressbar').textContent).toBe('40%');
+      expect(tile.queryByTitle('Only in the cloud')).toBeNull();
+    });
   });
 
   it('leaves its books out of selecting and of a search', () => {

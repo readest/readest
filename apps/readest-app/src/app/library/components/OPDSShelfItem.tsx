@@ -1,12 +1,17 @@
 import clsx from 'clsx';
 import { useEffect, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
+import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { findShelfCatalog } from '@/store/opdsShelfStore';
+import { selectBookDownloadProgress, useTransferStore } from '@/store/transferStore';
 import { getNormalizedTitle, normalizeTitle } from '@/app/opds/utils/findExistingBook';
 import { isSameOrigin } from '@/app/opds/utils/opdsAuth';
 import { getOPDSImageURL } from '@/services/opds/cover';
 import type { OPDSShelfEntry } from '@/services/opds/shelf';
+import { getShelfEntryHash } from '@/services/opds/types';
+import { transferManager } from '@/services/transferManager';
+import { eventDispatcher } from '@/utils/event';
 import type { Book } from '@/types/book';
 import type { BookshelfDefinition, BookshelfOPDSList } from '@/types/bookshelf';
 import type { OPDSCatalog } from '@/types/opds';
@@ -18,7 +23,7 @@ const noop = () => {};
 export const createOPDSShelfBooks = (entries: OPDSShelfEntry[], library: Book[]): Book[] => {
   const titles = new Set(library.map(getNormalizedTitle));
   return entries.map((entry) => ({
-    hash: `opds:${entry.id}`,
+    hash: getShelfEntryHash(entry),
     format: entry.format ?? 'EPUB',
     title: entry.title,
     author: entry.author,
@@ -57,7 +62,11 @@ interface OPDSShelfItemProps {
 
 /** A book of a catalog list on the bookshelf (#8688). */
 const OPDSShelfItem = ({ book, entry, shelf, mode, disabled, onOpen }: OPDSShelfItemProps) => {
+  const _ = useTranslation();
   const { appService } = useEnv();
+  const transferProgress = useTransferStore((s) =>
+    selectBookDownloadProgress(s.transfers, book.hash),
+  );
   const catalog = useSettingsStore((s) =>
     findShelfCatalog(s.settings.opdsCatalogs, shelf.opds?.catalogId),
   );
@@ -86,6 +95,17 @@ const OPDSShelfItem = ({ book, entry, shelf, mode, disabled, onOpen }: OPDSShelf
     };
   }, [appService, coverUrl, updated, catalog]);
   const { title, author } = entry;
+  const handleDownload = () => {
+    if (!entry.item) {
+      onOpen();
+    } else if (transferManager.queueDownload(book, 1)) {
+      eventDispatcher.dispatch('toast', {
+        type: 'info',
+        timeout: 2000,
+        message: _('Download queued: {{title}}', { title }),
+      });
+    }
+  };
   const metadata = coverImageUrl ? { title, author, language: '', coverImageUrl } : undefined;
 
   return (
@@ -102,15 +122,18 @@ const OPDSShelfItem = ({ book, entry, shelf, mode, disabled, onOpen }: OPDSShelf
           mode === 'list' && 'border-base-300 flex flex-col border-b py-2',
           disabled && 'opacity-50',
         )}
-        onClick={onOpen}
+        // In the capture phase: BookItem stops the clicks on it.
+        onClickCapture={(e) => {
+          if (!(e.target as Element).closest('button')) onOpen();
+        }}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
           if (e.key !== 'Enter' && e.key !== ' ') return;
           e.preventDefault();
           onOpen();
         }}
       >
         <div
-          inert
           className={clsx(
             'flex h-full flex-col justify-end',
             mode === 'grid' && 'max-sm:justify-start',
@@ -125,10 +148,10 @@ const OPDSShelfItem = ({ book, entry, shelf, mode, disabled, onOpen }: OPDSShelf
             coverOnly={!!shelf.coverOnly && mode === 'grid'}
             isSelectMode={false}
             bookSelected={false}
-            transferProgress={null}
+            transferProgress={transferProgress}
             handleBookUpload={noop}
-            handleBookDownload={noop}
-            showBookDetailsModal={noop}
+            handleBookDownload={handleDownload}
+            showBookDetailsModal={onOpen}
             showTimeRemaining={false}
           />
         </div>

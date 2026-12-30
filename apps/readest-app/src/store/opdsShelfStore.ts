@@ -21,6 +21,8 @@ interface OPDSShelfState {
   /** What the catalog last listed, by bookshelf id. Kept on this device to show offline. */
   lists: Record<string, OPDSShelfList>;
   loaded: boolean;
+  /** Reads what was kept on this device. */
+  load: (appService: AppService) => Promise<void>;
   /** Reads the lists last checked over an hour ago, or all of them. */
   refresh: (appService: AppService, force?: boolean) => Promise<void>;
   /** Keeps the books of a list just put on the bookshelf. */
@@ -74,6 +76,7 @@ export const useOPDSShelfStore = create<OPDSShelfState>((set, get) => {
   return {
     lists: {},
     loaded: false,
+    load,
     refresh: async (appService, force = false) => {
       // The running check may skip lists that this one is to read.
       if (force) await running;

@@ -9,6 +9,7 @@ import { getOPDSCatalogAuth } from '@/app/opds/utils/opdsAuth';
 import { allowsSelfSignedCertAt } from '@/utils/tls';
 import { recordFlow } from '@/services/sync/dataFlow/log';
 import { READEST_OPDS_USER_AGENT } from '@/services/constants';
+import { ImportError } from '@/services/errors';
 import { autoPairBookOrbitFromOPDS } from '@/services/bookorbit/autoPair';
 import { useSettingsStore } from '@/store/settingsStore';
 import { applyOPDSCover } from './cover';
@@ -30,6 +31,7 @@ import {
 import type { PendingItem, SyncResult, OPDSSubscriptionState } from './types';
 import { runWithConcurrency } from '@/utils/concurrency';
 import { uniqueId } from '@/utils/misc';
+import type { ProgressHandler } from '@/utils/transfer';
 
 const BOOK_PULL = { connector: 'opds', direction: 'pull', kind: 'books' } as const;
 
@@ -43,13 +45,14 @@ interface FlowFailure {
  * entry downloaded before whose `<updated>` date moved (#8864); it resolves
  * with no book when that book is no longer in the library.
  */
-async function downloadAndImport(
+export async function downloadAndImport(
   item: PendingItem,
   catalog: OPDSCatalog,
   appService: AppService,
   books: Book[],
   isUpdate: boolean,
   signal?: AbortSignal,
+  onProgress?: ProgressHandler,
 ): Promise<{ book?: Book; downloaded: boolean }> {
   signal?.throwIfAborted();
   const url = resolveURL(item.acquisitionHref, item.baseURL);
@@ -162,6 +165,7 @@ async function downloadAndImport(
     // servers where feed browsing and manual download work (#4988).
     skipSslVerification: allowSelfSignedCert,
     signal,
+    onProgress,
   });
 
   // A named file goes in a folder of its own: downloads run in parallel, and
@@ -177,7 +181,9 @@ async function downloadAndImport(
     dstFilePath = newFilePath;
   }
 
-  const book = await appService.importBook(dstFilePath, books);
+  const book = await appService.importBook(dstFilePath, books).catch((error) => {
+    throw new ImportError(error);
+  });
   if (!book) throw new Error(`importBook returned null for ${item.title}`);
   // The catalog's curated metadata wins over the file's embedded record
   // (#5270). Retry items rebuilt from FailedEntry carry none and skip.

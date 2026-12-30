@@ -21,6 +21,7 @@ import { navigateToLogin } from '@/utils/nav';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { isShelfEntryHash } from '@/services/opds/types';
 import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatDescription, formatSeries, printedNumber } from '@/utils/book';
 import { splitDuration } from '@/utils/time';
@@ -135,7 +136,8 @@ const BookItem: React.FC<BookItemProps> = ({
       : { label: _('Upload Book'), state: _('Only on this device'), Icon: LiaCloudUploadAltSolid };
 
   const handleCloudAction = () => {
-    if (isBookOrbitSyncedBook(book)) {
+    // Neither comes from Readest Cloud, which takes an account.
+    if (isBookOrbitSyncedBook(book) || isShelfEntryHash(book.hash)) {
       handleBookDownload(book, { queued: false });
       return;
     }
