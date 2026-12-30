@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import FoliateViewer from '@/app/reader/components/FoliateViewer';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
 import { readDocBg } from '@/utils/aheadMask';
+import { setSelectionSuppressed } from '@/utils/bridge';
 
 const { readerState, bookDataState, themeState, rendererState, viewSettings, envState, fontState } =
   vi.hoisted(() => {
@@ -14,6 +15,7 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
       fallbackFonts: [] as string[],
       animated: true,
       isEink: false,
+      disableLongPressSelect: false,
     };
     return {
       envState: {} as { appService?: object },
@@ -72,6 +74,10 @@ vi.mock('@/store/customFontStore', () => ({
   useCustomFontStore: () => ({ ...fontState }),
 }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => envState }));
+vi.mock('@/utils/bridge', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  setSelectionSuppressed: vi.fn(async () => {}),
+}));
 vi.mock('next/navigation', () => ({ useSearchParams: () => null }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
 vi.mock('@/libs/document', async (importOriginal) => ({
@@ -424,4 +430,30 @@ it('keeps the page color of a section that loads, and asks for the fonts it name
   // The section can name an imported font.
   expect(fontState.loadUsedFonts.mock.calls.map((call) => call[2])).toEqual([doc]);
   frame.remove();
+});
+
+// iOS starts the long-press selection without asking the page (#10174).
+it('turns the iOS long press off natively while Long Press to Select Text is off', () => {
+  const props = {
+    bookKey: 'test-book',
+    bookDoc: { metadata: {} },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  const isSuppressed = () => vi.mocked(setSelectionSuppressed).mock.lastCall?.[0];
+  envState.appService = { isIOSApp: true };
+  try {
+    const { rerender, unmount } = render(<FoliateViewer {...props} />);
+    expect(isSuppressed()).toEqual({ target: 'gesture', suppressed: false });
+    viewSettings.disableLongPressSelect = true;
+    rerender(<FoliateViewer {...props} />);
+    expect(isSuppressed()).toEqual({ target: 'gesture', suppressed: true });
+    // The library has no such switch.
+    unmount();
+    expect(isSuppressed()).toEqual({ target: 'gesture', suppressed: false });
+  } finally {
+    viewSettings.disableLongPressSelect = false;
+    envState.appService = undefined;
+  }
 });

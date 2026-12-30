@@ -808,6 +808,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     handleShowPopup,
     handleUpToPopup,
     handleContextmenu,
+    handleSelectStart,
     dragSelectionTo,
     suppressNativeSelectionHandles,
     restoreSelectionRange,
@@ -1091,6 +1092,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
     // Disable the default context menu on mobile devices (selection handles suffice)
     detail.doc?.addEventListener('contextmenu', (ev: Event) => handleContextmenu(ev));
+    detail.doc?.addEventListener('selectstart', (ev: Event) => handleSelectStart(ev));
 
     watchPenEraser(doc, {
       getContents: () => getView(bookKey)?.renderer.getContents() ?? [],

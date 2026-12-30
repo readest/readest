@@ -77,7 +77,8 @@ const AnimatedParagraph: React.FC<{
   html: string;
   presentation: ParagraphPresentation;
   style: React.CSSProperties;
-}> = ({ html, presentation, style }) => {
+  selectable: boolean;
+}> = ({ html, presentation, style, selectable }) => {
   const [isReady, setIsReady] = useState(false);
   // React re-sets innerHTML whenever this object's identity changes, which
   // would rebuild the clone's DOM on every render — throwing away a selection
@@ -99,7 +100,7 @@ const AnimatedParagraph: React.FC<{
         'paragraph-content text-base-content transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
         // The reader page turns selection off; the clone turns it back on so
         // its text can be selected like the book page's (#6200).
-        'cursor-text select-text',
+        selectable && 'cursor-text select-text',
         presentation.vertical ? 'mx-auto w-auto max-w-none' : 'w-full',
         isReady ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
       )}
@@ -1029,6 +1030,8 @@ const ParagraphOverlay: React.FC<ParagraphOverlayProps> = ({
               html={activeParagraph.html}
               presentation={activeParagraph.presentation}
               style={contentStyle}
+              // iOS turns the long press off natively (FoliateViewer).
+              selectable={!appService?.isAndroidApp || !viewSettings?.disableLongPressSelect}
             />
           </div>
         ) : isChangingSection ? (

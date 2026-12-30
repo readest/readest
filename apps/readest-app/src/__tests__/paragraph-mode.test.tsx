@@ -62,8 +62,9 @@ vi.mock('@/store/bookDataStore', () => ({
   }),
 }));
 
+const platform = vi.hoisted(() => ({ isAndroidApp: false }));
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: { hasSafeAreaInset: false } }),
+  useEnv: () => ({ envConfig: {}, appService: { hasSafeAreaInset: false, ...platform } }),
 }));
 
 // Highlight colours resolve through the read settings (custom colours first);
@@ -657,6 +658,22 @@ describe('paragraph mode', () => {
     });
     expect(dispatchSpy).not.toHaveBeenCalledWith('paragraph-next', { bookKey: overlayBookKey });
     expect(dispatchSpy).not.toHaveBeenCalledWith('paragraph-prev', { bookKey: overlayBookKey });
+  });
+
+  it('selects nothing on a long press in the Android app while that is off (#10174)', async () => {
+    const isSelectable = async (settings: object) => {
+      const { container } = await renderVisibleOverlay(vi.fn(), settings);
+      const { classList } = container.querySelector('.paragraph-content')!;
+      cleanup();
+      return classList.contains('select-text');
+    };
+    platform.isAndroidApp = true;
+    try {
+      expect(await isSelectable({ disableLongPressSelect: true })).toBe(false);
+      expect(await isSelectable({ disableLongPressSelect: false })).toBe(true);
+    } finally {
+      platform.isAndroidApp = false;
+    }
   });
 
   it('reveals the controls on an edge click while Click to Paginate is off (#9582)', async () => {

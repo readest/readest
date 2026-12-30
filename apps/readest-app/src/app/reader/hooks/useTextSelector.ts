@@ -943,6 +943,17 @@ export const useTextSelector = (
     imageHold.current = { timer, x: clientX, y: clientY };
   };
 
+  const isLongPressOff = (pointerType: string) =>
+    pointerType === 'touch' &&
+    !!appService?.isMobileApp &&
+    !!getViewSettings(bookKey)?.disableLongPressSelect;
+
+  // Chromium asks before a long press selects the word under it. iOS doesn't:
+  // FoliateViewer turns the gesture off natively there (#10174).
+  const handleSelectStart = (ev: Event) => {
+    if (isPointerDown.current && isLongPressOff(lastPointerType.current)) ev.preventDefault();
+  };
+
   const handlePointerDown = (doc: Document, index: number, ev: PointerEvent) => {
     navigatedSelectionRef.current = false;
     beginSelectionDrag();
@@ -975,7 +986,7 @@ export const useTextSelector = (
     dragAnchorRef.current = null;
     pdfDragRef.current = null;
 
-    if (isInstantAnnotationEnabled()) {
+    if (isInstantAnnotationEnabled() && !isLongPressOff(ev.pointerType)) {
       const eligible = handleInstantAnnotationPointerDown(doc, index, ev);
       if (!eligible) return;
       const isTouch = ev.pointerType === 'touch' || ev.pointerType === 'pen';
@@ -1798,6 +1809,7 @@ export const useTextSelector = (
     handleShowPopup,
     handleUpToPopup,
     handleContextmenu,
+    handleSelectStart,
     dragSelectionTo,
     suppressNativeSelectionHandles,
     restoreSelectionRange,

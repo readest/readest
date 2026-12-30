@@ -75,13 +75,15 @@ function createMockOptions(
 }
 
 describe('buildCommandRegistry', () => {
-  // #9518: the row is in the mobile apps only.
-  it('finds Open Links in App only in the mobile apps', () => {
+  // #9518, #10174: the rows are in the mobile apps only.
+  it.each([
+    ['Open Links in App', 'settings.control.openLinksInApp'],
+    ['Long Press to Select Text', 'settings.control.longPressToSelect'],
+  ])('finds %s only in the mobile apps', (label, id) => {
     const found = (isMobileApp: boolean) =>
-      searchCommands(
-        'Open Links in App',
-        buildCommandRegistry(createMockOptions({ isMobileApp })),
-      ).some(({ item }) => item.id === 'settings.control.openLinksInApp');
+      searchCommands(label, buildCommandRegistry(createMockOptions({ isMobileApp }))).some(
+        ({ item }) => item.id === id,
+      );
     expect(found(true)).toBe(true);
     expect(found(false)).toBe(false);
   });

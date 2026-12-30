@@ -1617,13 +1617,14 @@ const FoliateViewer: React.FC<{
   // iOS: the system long-press selection would race the instant-highlight
   // hold — WebKit consults selectability before any touch handler runs, so
   // JS-level suppression cannot win. Suppress it natively while the highlight
-  // quick action owns the gesture; restore when the mode turns off, a footnote
-  // popup opens, or the reader closes.
+  // quick action owns the gesture or Long Press to Select Text is off (#10174);
+  // restore when the mode turns off, a footnote popup opens, or the reader closes.
   useEffect(() => {
     if (!appService?.isIOSApp) return;
     const suppressed =
-      !!viewSettings?.enableAnnotationQuickActions &&
-      viewSettings?.annotationQuickAction === 'highlight' &&
+      (viewSettings?.disableLongPressSelect ||
+        (!!viewSettings?.enableAnnotationQuickActions &&
+          viewSettings?.annotationQuickAction === 'highlight')) &&
       !footnotePopupShown;
     setSelectionSuppressed({ target: 'gesture', suppressed }).catch(() => {});
     return () => {
@@ -1636,6 +1637,7 @@ const FoliateViewer: React.FC<{
     appService?.isIOSApp,
     viewSettings?.enableAnnotationQuickActions,
     viewSettings?.annotationQuickAction,
+    viewSettings?.disableLongPressSelect,
     footnotePopupShown,
   ]);
 
