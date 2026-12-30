@@ -298,6 +298,7 @@
   "Disable Translation": "翻訳を無効にする",
   "Scroll": "スクロール",
   "Overlap Pixels": "重なり幅(px)",
+  "Overlap Lines": "重なり行数",
   "System Language": "システム言語",
   "Security": "セキュリティ",
   "Allow JavaScript": "JavaScriptを許可",

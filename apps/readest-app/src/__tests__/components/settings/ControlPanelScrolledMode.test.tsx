@@ -12,6 +12,7 @@ import { render, cleanup, screen, fireEvent } from '@testing-library/react';
  */
 
 let currentIsFixedLayout = false;
+let currentScrolled = false;
 let savedPullDown: boolean | undefined;
 
 vi.mock('@/context/EnvContext', () => ({
@@ -36,7 +37,7 @@ vi.mock('@/store/readerStore', () => ({
     getView: () => stubView,
     getViews: () => [],
     getViewSettings: () => ({
-      scrolled: false,
+      scrolled: currentScrolled,
       noContinuousScroll: false,
       disablePullDownToBookmark: savedPullDown,
     }),
@@ -110,6 +111,7 @@ const scrolledModeSwitch = () =>
 afterEach(() => {
   cleanup();
   currentIsFixedLayout = false;
+  currentScrolled = false;
   savedPullDown = undefined;
   applyPageTurnAttributes.mockClear();
 });
@@ -154,17 +156,26 @@ describe('Settings > Behavior > Scroll', () => {
     expect(scrolledModeSwitch()?.disabled).toBe(false);
   });
 
-  // Reflowable scrolled turns snap to whole lines, which overrides any overlap,
-  // so the setting only exists for fixed-layout books.
-  it('shows Overlap Pixels only for a fixed-layout book', () => {
+  // Reflowable scrolled turns snap to whole lines, so their overlap is a number of lines.
+  it('measures the overlap in pixels for a fixed-layout book and in lines for others', () => {
     currentIsFixedLayout = true;
     render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
     expect(screen.queryByText('Overlap Pixels')).not.toBeNull();
+    expect(screen.queryByText('Overlap Lines')).toBeNull();
     cleanup();
 
     currentIsFixedLayout = false;
     render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
     expect(screen.queryByText('Overlap Pixels')).toBeNull();
+    expect(screen.queryByText('Overlap Lines')).not.toBeNull();
+  });
+
+  it('saves the number of overlap lines', () => {
+    currentScrolled = true;
+    const { container } = render(<ControlPanel bookKey='test' onRegisterReset={() => {}} />);
+    const row = container.querySelector('[data-setting-id="settings.control.overlapLines"]')!;
+    fireEvent.click(row.querySelector('button[aria-label="Increase"]')!);
+    expect(saveViewSettings).toHaveBeenLastCalledWith({}, 'test', 'overlapLines', 1, false, false);
   });
 });
 

@@ -58,6 +58,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
   const [isScrolledMode, setScrolledMode] = useState(viewSettings.scrolled);
   const [noContinuousScroll, setNoContinuousScroll] = useState(viewSettings.noContinuousScroll);
   const [scrollingOverlap, setScrollingOverlap] = useState(viewSettings.scrollingOverlap);
+  const [overlapLines, setOverlapLines] = useState(viewSettings.overlapLines ?? 0);
   const [hideScrollbar, setHideScrollbar] = useState(viewSettings.hideScrollbar || false);
   const [showPaginationButtons, setShowPaginationButtons] = useState(
     viewSettings.showPaginationButtons,
@@ -250,6 +251,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
       scrolled: setScrolledMode,
       noContinuousScroll: setNoContinuousScroll,
       scrollingOverlap: setScrollingOverlap,
+      overlapLines: setOverlapLines,
       hideScrollbar: setHideScrollbar,
       showPaginationButtons: setShowPaginationButtons,
       stablePageNumbers: setStablePageNumbers,
@@ -337,6 +339,12 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
     saveViewSettings(envConfig, bookKey, 'scrollingOverlap', scrollingOverlap, false, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollingOverlap]);
+
+  useEffect(() => {
+    if (overlapLines === (viewSettings.overlapLines ?? 0)) return;
+    saveViewSettings(envConfig, bookKey, 'overlapLines', overlapLines, false, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlapLines]);
 
   useEffect(() => {
     if (showPaginationButtons === viewSettings.showPaginationButtons) return;
@@ -694,7 +702,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           onChange={() => setNoContinuousScroll(!noContinuousScroll)}
           data-setting-id='settings.control.scroll.noContinuousScroll'
         />
-        {bookData?.isFixedLayout && (
+        {bookData?.isFixedLayout ? (
           <NumberInput
             label={_('Overlap Pixels')}
             value={scrollingOverlap}
@@ -704,6 +712,16 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
             max={200}
             step={10}
             data-setting-id='settings.control.overlapPixels'
+          />
+        ) : (
+          <NumberInput
+            label={_('Overlap Lines')}
+            value={overlapLines}
+            onChange={setOverlapLines}
+            disabled={!viewSettings.scrolled}
+            min={0}
+            max={3}
+            data-setting-id='settings.control.overlapLines'
           />
         )}
         <SettingsSwitchRow
