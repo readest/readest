@@ -9,6 +9,7 @@ type Entries = Record<string, VocabularyEntry>;
  * member still finds the same one.
  */
 export const groupParent = (entries: Entries, word: VocabularyEntry): VocabularyEntry => {
+  if (!word.group?.parent) return word;
   const path = [word];
   for (;;) {
     const last = path[path.length - 1]!;

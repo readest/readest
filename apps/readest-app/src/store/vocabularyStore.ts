@@ -140,6 +140,7 @@ const relink = (members: VocabularyEntry[], parentId: string, hint: string | und
   });
 
 export const useVocabularyStore = create<VocabularyStore>((set, get) => {
+  const marks = new WeakMap<VocabularyStore['entries'], { lang: string; value: VocabularyMarks }>();
   const put = (next: VocabularyEntry[]) => {
     set((s) => {
       const entries = { ...s.entries };
@@ -314,6 +315,8 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
 
     getLearningAndMastered: (lang) => {
       const { entries } = get();
+      const cached = marks.get(entries);
+      if (cached?.lang === lang) return cached.value;
       const learning = new Map<string, string | undefined>();
       const mastered = new Set<string>();
       const grouped = new Set<string>();
@@ -325,7 +328,9 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
         if (parent.id === e.id) continue;
         for (const w of [e, parent]) if (w.state === 'learning') grouped.add(w.key);
       }
-      return { learning, mastered, grouped };
+      const value = { learning, mastered, grouped };
+      marks.set(entries, { lang, value });
+      return value;
     },
   };
 });

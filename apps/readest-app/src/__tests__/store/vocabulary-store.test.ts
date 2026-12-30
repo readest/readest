@@ -117,6 +117,25 @@ describe('vocabularyStore', () => {
     expect(useVocabularyStore.getState().entries[ran!]!.group!.parent).toBe('');
   });
 
+  it('reuses marks across sections until the language or vocabulary changes', () => {
+    const store = useVocabularyStore.getState();
+    const parent = store.ensureEntry('curious', 'en');
+    const child = store.ensureEntry('curiouser', 'en');
+    store.setState(child, 'learning');
+    store.groupWith(child, parent);
+    store.setHint(parent, 'unusual');
+    const marks = store.getLearningAndMastered('en');
+    expect(store.getLearningAndMastered('en')).toBe(marks);
+    expect(store.getLearningAndMastered('fr').learning.size).toBe(0);
+    expect(store.getLearningAndMastered('en').learning.get('curiouser')).toBe('unusual');
+    const current = useVocabularyStore.getState().entries[parent]!;
+    store.applyRemote([{ ...current, modifiedAt: 2000, hint: 'strange' }]);
+    expect(store.getLearningAndMastered('en').learning.get('curiouser')).toBe('strange');
+    store.setState(child, 'mastered');
+    expect(store.getLearningAndMastered('en').mastered.has('curiouser')).toBe(true);
+    expect(marks.learning.get('curiouser')).toBe('unusual');
+  });
+
   it('hints a Learning word grouped with an unmarked form while another is Mastered', () => {
     const store = useVocabularyStore.getState();
     const [run, ran, running] = ['run', 'ran', 'running'].map((w) => store.ensureEntry(w, 'en'));
