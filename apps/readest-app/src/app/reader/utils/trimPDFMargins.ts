@@ -132,10 +132,12 @@ export const withTrimmedPDFMargins = (
   const trimmed = { ...book, sections };
   view.addEventListener('load', (event) => {
     const { doc, index } = (event as CustomEvent).detail;
-    const renderer = 'renderer' in view ? view.renderer : view;
+    // The renderer finds a page by its section in the book it opened, which can have been
+    // made from this one (withWidePagesAlone).
+    const [renderer, shown] = 'renderer' in view ? [view.renderer, view.book] : [view, trimmed];
     trimPage(
       doc,
-      pageMargins(trimmed, renderer, index, sections[index]?.margins),
+      pageMargins(shown, renderer, index, sections[index]?.margins),
       crop && insetsForPage(crop, index),
     );
   });

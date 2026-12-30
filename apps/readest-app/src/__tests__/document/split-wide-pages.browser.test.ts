@@ -672,6 +672,23 @@ describe('Split Wide Pages of a PDF in paged reading (#2611)', () => {
       expect(back).toEqual(pages);
     });
 
+    it('keeps two tall pages together at the spine when their margins are trimmed', async () => {
+      const url = new URL('../fixtures/data/sample-alice.pdf', import.meta.url);
+      const file = new File([await (await fetch(url)).blob()], 'a.pdf', {
+        type: 'application/pdf',
+      });
+      const r = await openBook(file, 'ltr', 'paginated', 'auto', 'auto');
+      await r.goTo({ index: 4 });
+      const [left, right] = r
+        .getContents()
+        .map(({ doc }) => doc.defaultView!.frameElement!)
+        .filter((frame) => frame.checkVisibility({ visibilityProperty: true }))
+        .map((frame) => originalPageRect(frame))
+        .sort((a, b) => a.left - b.left);
+      expect(Math.abs(left!.right - right!.left), 'gap at the spine').toBeLessThan(3);
+      expect(Math.abs(left!.top - right!.top), 'one page lower').toBeLessThan(1);
+    });
+
     it('leaves the book as it was, for when the pages are not split', async () => {
       const { book } = await new DocumentLoader(makePDF([200, 400])).open();
       const { sections } = withWidePagesAlone(book);
