@@ -25,6 +25,10 @@ const OPEN_DOUBT = 0.42;
 const CLOSED_DOUBT = 0.68;
 const OPEN_INK = 0.2;
 const MAX_INK = 0.28;
+// With wide margins the panels cover less than half of the page. So do a title and a
+// drawing, but those are only two, and a text, but its gaps score lower than gutters.
+const MIN_COVER = 0.3;
+const CLEAR_SCORE = 1.45;
 
 const on = (line: Line, t: number) => line.at + line.slope * t;
 const flat = (at: number): Line => ({ at, slope: 0 });
@@ -149,6 +153,8 @@ const inOrder = (regions: Region[], rtl: boolean, slack: number): Region[] | und
 const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
   const { width: w, height: h } = image;
   const { cells, reach, down, across } = readTones(image);
+  // Of the gutters the page is cut along.
+  const scores: number[] = [];
 
   /** The line that is most like a gutter, and how much: in doubt under 1. */
   const findGutter = ([top, bottom, left, right]: Region, rows: boolean) => {
@@ -347,6 +353,7 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
       const gutter = findGutter(drawn.edges, rows);
       if (!gutter) continue;
       if (gutter.score < 1) return;
+      scores.push(gutter.score);
       const first = split(rows ? [top, gutter, left, right] : [top, bottom, left, gutter]);
       const rest = split(rows ? [gutter, bottom, left, right] : [top, bottom, gutter, right]);
       return first && rest && [...first, ...rest];
@@ -358,7 +365,9 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
   const regions = (page && split(page.edges)) ?? [];
   const panels = inOrder(regions, rtl, h * 0.02)?.map(toPanel) ?? [];
   const area = panels.reduce((sum, { width, height }) => sum + width * height, 0);
-  return panels.length > 1 && area >= 0.5 ? panels : [];
+  const score = scores.reduce((sum, n) => sum + n, 0) / scores.length;
+  const isClear = panels.length > 2 && area >= MIN_COVER && score >= CLEAR_SCORE;
+  return isClear || (panels.length > 1 && area >= 0.5) ? panels : [];
 };
 
 type Request = { image: ImageData; rtl: boolean; port: MessagePort };
