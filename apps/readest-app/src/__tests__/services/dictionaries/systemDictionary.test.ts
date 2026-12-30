@@ -21,7 +21,8 @@ const appService = vi.hoisted(
 );
 const invokeMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/services/environment', () => ({
+vi.mock('@/services/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/environment')>()),
   isTauriAppPlatform: () => env.tauri,
   getInitializedAppService: () => appService.value,
 }));

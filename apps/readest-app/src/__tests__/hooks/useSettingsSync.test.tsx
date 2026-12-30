@@ -7,15 +7,18 @@ import type { SettingsSyncPayload } from '@/utils/settingsSync';
 let onBroadcast: ((event: { payload: SettingsSyncPayload }) => void) | undefined;
 vi.mock('@tauri-apps/api/event', () => ({
   emit: vi.fn().mockResolvedValue(undefined),
-  listen: vi.fn(async (_event: string, handler: typeof onBroadcast) => {
-    onBroadcast = handler;
+  listen: vi.fn(async (event: string, handler: typeof onBroadcast) => {
+    if (event === 'global-settings-window-sync') onBroadcast = handler;
     return () => {};
   }),
 }));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: vi.fn(() => ({ label: 'reader-1' })),
 }));
-vi.mock('@/services/environment', () => ({ isTauriAppPlatform: vi.fn(() => true) }));
+vi.mock('@/services/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/environment')>()),
+  isTauriAppPlatform: vi.fn(() => true),
+}));
 
 const loadSettings = vi.fn<() => Promise<SystemSettings>>();
 const saveSettings = vi.fn<(settings: SystemSettings) => Promise<void>>();
@@ -26,6 +29,7 @@ vi.mock('@/services/sync/providers/dropbox/buildDropboxProvider', () => ({
   buildDropboxProvider: vi.fn(async () => ({ rootPath: '/' })),
 }));
 
+import i18n from '@/i18n/i18n';
 import { DEFAULT_SYSTEM_SETTINGS } from '@/services/constants';
 import { useSettingsSync } from '@/hooks/useSettingsSync';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -36,7 +40,10 @@ import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useCustomTTSStore } from '@/store/customTTSStore';
+import { useBookDataStore, type BookData } from '@/store/bookDataStore';
+import { useReaderStore, type ViewState } from '@/store/readerStore';
 import { createFileSyncProvider } from '@/services/sync/file/providerRegistry';
+import { useThemeStore } from '@/store/themeStore';
 
 const { loadCustomDictionaries, settings: defaultDictionarySettings } =
   useCustomDictionaryStore.getState();
@@ -109,6 +116,42 @@ describe('useSettingsSync (#8532)', () => {
     useABSServerStore.setState({ loadABSServers: reloads.abs });
     useCustomTranslatorStore.setState({ loadCustomTranslators: reloads.translators });
     useCustomTTSStore.setState({ loadCustomTTSServices: reloads.tts });
+  });
+
+  // The book kept the old default as its own, and the new one never reached it (#8546).
+  test("an open book doesn't keep a default changed in another window as its own", async () => {
+    const viewSettings = { defaultFontSize: 16, lineHeight: 2 };
+    useReaderStore.setState({
+      viewStates: {
+        'book-1': {
+          key: 'book-1',
+          isPrimary: true,
+          viewSettings,
+          defaults: { ...readerWindow.globalViewSettings },
+        } as ViewState,
+      },
+    });
+    useBookDataStore.setState({
+      booksData: {
+        book: { id: 'book', book: { hash: 'book' }, config: { viewSettings } } as BookData,
+      },
+    });
+    loadSettings.mockResolvedValue({
+      ...onDisk,
+      globalViewSettings: { defaultFontSize: 23 },
+    } as SystemSettings);
+
+    renderHook(() => useSettingsSync());
+    await receive();
+
+    const adopted = () => useSettingsStore.getState().settings.globalViewSettings;
+    await waitFor(() => expect(adopted().defaultFontSize).toBe(23));
+    const { getViewSettings, setViewSettings } = useReaderStore.getState();
+    const own = () => useBookDataStore.getState().booksData['book']!.config?.viewSettings;
+    expect(getViewSettings('book-1')?.defaultFontSize).toBe(16);
+    expect(own()).toEqual({ lineHeight: 2 });
+    setViewSettings('book-1', getViewSettings('book-1')!);
+    expect(own()).toEqual({ lineHeight: 2 });
   });
 
   test("adopts another window's top-level settings from settings.json", async () => {
@@ -284,5 +327,110 @@ describe('useSettingsSync (#8532)', () => {
     await receive();
 
     expect(useSettingsStore.getState().settings).toEqual({});
+  });
+
+  // The settings were taken over, but the window kept its look (#8546).
+  test('follows E-Ink Mode, also in its open books, and the language', async () => {
+    const book = { defaultFontSize: 20, isEink: false };
+    useReaderStore.setState({
+      bookKeys: ['book-1'],
+      viewStates: {
+        'book-1': { key: 'book-1', isPrimary: true, viewSettings: { ...book } } as ViewState,
+      },
+    });
+    useBookDataStore.setState({
+      booksData: { book: { id: 'book', config: { viewSettings: { ...book } } } as BookData },
+    });
+    const changeElsewhere = async (globalViewSettings: object) => {
+      loadSettings.mockResolvedValue({ ...onDisk, globalViewSettings } as SystemSettings);
+      await receive();
+    };
+    const changeLanguage = vi.spyOn(i18n, 'changeLanguage');
+    const look = () => ({
+      eink: document.documentElement.dataset['eink'],
+      book: useReaderStore.getState().getViewSettings('book-1'),
+      language: changeLanguage.mock.lastCall?.[0],
+    });
+    renderHook(() => useSettingsSync());
+
+    await changeElsewhere({ defaultFontSize: 16, isEink: true, uiLanguage: 'de' });
+    await waitFor(() =>
+      expect(look()).toEqual({ eink: 'true', book: { ...book, isEink: true }, language: 'de' }),
+    );
+    await changeElsewhere({ defaultFontSize: 16, isEink: false, uiLanguage: 'fr' });
+    await waitFor(() => expect(look()).toEqual({ eink: 'false', book, language: 'fr' }));
+    // Nothing is saved, which the other windows would follow in turn.
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  test("goes on when an open book's file can't be written", async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const saveConfig = vi.fn().mockRejectedValue(new Error('disk full'));
+    const { saveConfig: savedConfig } = useBookDataStore.getState();
+    const view = (key: string) =>
+      ({ key, isPrimary: true, viewSettings: { isEink: false } }) as ViewState;
+    useReaderStore.setState({
+      bookKeys: ['one-1', 'two-1'],
+      viewStates: { 'one-1': view('one-1'), 'two-1': view('two-1') },
+    });
+    useBookDataStore.setState({
+      saveConfig,
+      booksData: Object.fromEntries(
+        ['one', 'two'].map((id) => [id, { id, config: { viewSettings: {} } } as BookData]),
+      ),
+    });
+    loadSettings.mockResolvedValue({
+      ...onDisk,
+      globalViewSettings: { defaultFontSize: 16, isEink: true },
+    } as SystemSettings);
+    renderHook(() => useSettingsSync());
+
+    await receive();
+    await waitFor(() => expect(reloads.dictionaries).toHaveBeenCalled());
+
+    const { getViewSettings } = useReaderStore.getState();
+    expect(['one-1', 'two-1'].map((key) => getViewSettings(key)?.isEink)).toEqual([true, true]);
+    expect(saveConfig).toHaveBeenCalledTimes(2);
+    useBookDataStore.setState({ saveConfig: savedConfig });
+  });
+
+  describe('the theme saved by another window', () => {
+    const saveElsewhere = (key: string, value: string | null) => {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }));
+    };
+    const painted = () => document.documentElement.dataset['theme'];
+
+    test('shows here, each page its own', () => {
+      useThemeStore.getState().setThemeScope('library');
+      renderHook(() => useSettingsSync());
+
+      saveElsewhere('themeMode', 'dark');
+      saveElsewhere('themeColor', 'sepia');
+      expect(painted()).toBe('sepia-dark');
+      saveElsewhere('libraryThemeMode', 'light');
+      expect(painted()).toBe('sepia-light');
+      saveElsewhere('themeMode', 'light');
+      saveElsewhere('libraryThemeMode', 'dark');
+      expect(painted()).toBe('sepia-dark');
+      saveElsewhere('libraryThemeMode', null);
+      expect(painted()).toBe('sepia-light');
+    });
+
+    test("leaves an open book alone when it is the library's", () => {
+      saveElsewhere('themeMode', 'light');
+      useThemeStore.getState().setThemeScope('reader');
+      renderHook(() => useSettingsSync());
+      saveElsewhere('themeMode', 'dark');
+      const { themeCode } = useThemeStore.getState();
+
+      saveElsewhere('libraryThemeMode', 'light');
+      saveElsewhere('libraryThemeColor', 'sepia');
+
+      expect(useThemeStore.getState().isDarkMode).toBe(true);
+      expect(useThemeStore.getState().getScopedTheme('library').themeMode).toBe('light');
+      expect(useThemeStore.getState().themeCode).toBe(themeCode);
+    });
   });
 });

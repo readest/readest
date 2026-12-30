@@ -12,6 +12,8 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
       userStylesheet: '',
       serifFont: 'Bitter',
       fallbackFonts: [] as string[],
+      animated: true,
+      isEink: false,
     };
     return {
       envState: {} as { appService?: object },
@@ -33,6 +35,7 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
         // Holds the pages of a fixed-layout book, when a test sets it.
         shadowRoot: null as Element | null,
         setStyles: vi.fn(),
+        toggleAttribute: vi.fn(),
       },
       viewSettings,
       readerState: {
@@ -88,6 +91,7 @@ vi.mock('@/types/view', () => ({
       renderer: new Proxy(() => anyCall, {
         get: (_, key) => {
           if (key === 'setStyles') return rendererState.setStyles;
+          if (key === 'toggleAttribute') return rendererState.toggleAttribute;
           if (key === 'shadowRoot') return rendererState.shadowRoot;
           if (key !== 'getContents' || !rendererState.contents) return anyCall;
           return () => rendererState.contents;
@@ -126,6 +130,7 @@ vi.mock('@/app/reader/hooks/useFormFields', () => ({ useFormFields: () => {} }))
 vi.mock('@/app/reader/hooks/useCapturedTurn', () => ({
   useCapturedTurn: () => {},
   applyPageTurnAttributes: () => {},
+  isAutoScrolling: () => false,
 }));
 vi.mock('@/app/reader/hooks/usePagination', () => ({ usePagination: () => ({}) }));
 vi.mock('@/app/reader/hooks/useProgressSync', () => ({ useProgressSync: () => {} }));
@@ -236,6 +241,28 @@ it('restyles the book when its CSS changes in the settings', async () => {
   viewSettings.userStylesheet = 'p { margin: 0 }';
   rerender(<FoliateViewer {...props} />);
   expect(rendererState.setStyles).toHaveBeenCalledExactlyOnceWith('p { margin: 0 }');
+});
+
+// E-Ink Mode can also be switched in another window, or in the Settings of a book beside this one.
+it('turns pages without animation once E-Ink Mode is on in its settings', async () => {
+  const props = {
+    bookKey: 'test-book',
+    bookDoc: { metadata: {} },
+    config: {},
+    gridInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+    contentInsets: { top: 0, right: 0, bottom: 0, left: 0 },
+  } as unknown as ComponentProps<typeof FoliateViewer>;
+  rendererState.toggleAttribute.mockClear();
+  const { rerender } = render(<FoliateViewer {...props} />);
+  await waitFor(() => expect(rendererState.toggleAttribute).toHaveBeenCalledWith('animated', true));
+  const attributes = () => Object.fromEntries(rendererState.toggleAttribute.mock.calls);
+
+  viewSettings.isEink = true;
+  rerender(<FoliateViewer {...props} />);
+  expect(attributes()).toMatchObject({ eink: true, animated: false });
+  viewSettings.isEink = false;
+  rerender(<FoliateViewer {...props} />);
+  expect(attributes()).toMatchObject({ eink: false, animated: true });
 });
 
 // Fonts of the shared folders are read when a book uses them (#7461). A scan can find the font

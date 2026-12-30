@@ -50,6 +50,7 @@ import { cryptoSession } from '@/libs/crypto/session';
 import { ensurePassphraseUnlocked } from '@/services/sync/passphraseGate';
 import { isCredentialsSyncEnabled, isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { useCustomDictionaryStore } from '@/store/customDictionaryStore';
+import { useReaderStore } from '@/store/readerStore';
 import {
   withConnectionForgotten,
   type ForgettableConnection,
@@ -518,6 +519,7 @@ export const applyRemoteSettings = (
   if (patch.dictionarySettings) {
     useCustomDictionaryStore.getState().applyRemoteDictionarySettings(patch.dictionarySettings);
   }
+  if (patch.globalViewSettings) useReaderStore.getState().leaveOldDefaults();
 };
 
 /**

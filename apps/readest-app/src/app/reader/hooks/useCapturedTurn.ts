@@ -66,7 +66,7 @@ const isPanningFixedLayout = (viewSettings: ViewSettings) =>
 
 // An Auto Scroll session turns the pages itself, without animation (#7575):
 // a curl, flip or slide would play over its wipe.
-const isAutoScrolling = (view: FoliateView) =>
+export const isAutoScrolling = (view: FoliateView) =>
   Object.values(useReaderStore.getState().viewStates).some(
     (state) => state?.view === view && state.autoScrollEnabled,
   );

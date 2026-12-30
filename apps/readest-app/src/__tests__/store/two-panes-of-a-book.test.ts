@@ -265,4 +265,39 @@ describe('two panes of a book', () => {
     await initViewState(envConfig, 'rain', SECOND, false);
     expect([FIRST, SECOND].map((key) => viewOf(key).defaultFontSize)).toEqual([16, 30]);
   });
+
+  describe('when the line height for all books changes elsewhere, from 1.5 to 2', () => {
+    const setLineHeight = (lineHeight: number) =>
+      useSettingsStore.setState({
+        settings: { globalViewSettings: { lineHeight } } as SystemSettings,
+      });
+    const changeElsewhere = () => {
+      setLineHeight(2);
+      useReaderStore.getState().leaveOldDefaults();
+    };
+    const { initViewState } = useReaderStore.getState();
+    const ofTheBook = () => useBookDataStore.getState().getConfig('rain')?.viewSettings;
+    beforeEach(async () => {
+      setLineHeight(1.5);
+      onDisk.viewSettings = { isGlobal: false, lineHeight: 1.5 } as ViewSettings;
+      await initViewState(envConfig, 'rain', FIRST, true, true);
+      await initViewState(envConfig, 'rain', SECOND, false, true);
+    });
+
+    test('the second, loaded again and then left alone, keeps 1.5 out of the book', async () => {
+      changeElsewhere();
+      await initViewState(envConfig, 'rain', SECOND, false, true);
+      useReaderStore.getState().clearViewState(FIRST);
+      expect(viewOf(SECOND).lineHeight).toBe(1.5);
+      expect(ofTheBook()).not.toHaveProperty('lineHeight');
+    });
+
+    test('a book that was loading keeps 1.5 out of it too', async () => {
+      onLookup = changeElsewhere;
+      await initViewState(envConfig, 'rain', FIRST, true, true);
+      onLookup = undefined;
+      expect(viewOf(FIRST).lineHeight).toBe(1.5);
+      expect(ofTheBook()).not.toHaveProperty('lineHeight');
+    });
+  });
 });

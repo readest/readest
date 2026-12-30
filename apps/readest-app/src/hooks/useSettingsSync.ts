@@ -7,8 +7,12 @@ import { useCustomOPDSStore } from '@/store/customOPDSStore';
 import { useCustomTextureStore } from '@/store/customTextureStore';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { useCustomTTSStore } from '@/store/customTTSStore';
+import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { STORED_THEME_KEYS, useThemeStore } from '@/store/themeStore';
 import { resetFileSyncProviderCache } from '@/services/sync/file/providerRegistry';
+import { saveViewSettings } from '@/helpers/settings';
+import { useEinkMode } from '@/hooks/useEinkMode';
 import type { SystemSettings } from '@/types/settings';
 import { mergeSyncedGlobalSettings, subscribeSettingsSync } from '@/utils/settingsSync';
 
@@ -19,6 +23,16 @@ import { mergeSyncedGlobalSettings, subscribeSettingsSync } from '@/utils/settin
  */
 export const useSettingsSync = () => {
   const { envConfig } = useEnv();
+  const { applyEinkMode } = useEinkMode();
+
+  // The theme is kept outside the settings. This event only comes from other windows.
+  useEffect(() => {
+    const handleStorage = ({ key }: StorageEvent) => {
+      if (key && STORED_THEME_KEYS.includes(key)) useThemeStore.getState().loadStoredTheme();
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
 
   useEffect(() => {
     // One re-read at a time, in arrival order, so an older read never lands last.
@@ -42,9 +56,26 @@ export const useSettingsSync = () => {
           // tokens, so build them again from the keychain.
           if (payload.cloudSyncProviders) resetFileSyncProviderCache();
           setSettings(merged);
+          // The language and E-Ink Mode show only once they are applied (#8546).
+          const { uiLanguage, isEink } = merged.globalViewSettings;
+          if (uiLanguage !== settings.globalViewSettings.uiLanguage) {
+            useSettingsStore.getState().applyUILanguage(uiLanguage);
+          }
+          if (isEink !== settings.globalViewSettings.isEink) applyEinkMode(!!isEink);
+          for (const key of ['isEink', 'isColorEink'] as const) {
+            const value = merged.globalViewSettings[key];
+            if (value === settings.globalViewSettings[key]) continue;
+            for (const bookKey of useReaderStore.getState().bookKeys) {
+              // In the book only: saving the settings again would go back and forth.
+              await saveViewSettings(envConfig, bookKey, key, value, true).catch((err) =>
+                console.warn("Failed to save an open book's E-Ink Mode", err),
+              );
+            }
+          }
           // These stores save their own copy of a list back whole: reload the
           // ones whose list changed (#8548). The merge keeps unchanged lists.
           const changed = (key: keyof SystemSettings) => merged[key] !== settings[key];
+          if (changed('globalViewSettings')) useReaderStore.getState().leaveOldDefaults();
           // First the stores that only copy their list, so none is left stale
           // while the font, texture and dictionary reloads read files.
           if (changed('opdsCatalogs')) {
@@ -71,5 +102,5 @@ export const useSettingsSync = () => {
     return () => {
       unlistenPromise.then((unlisten) => unlisten());
     };
-  }, [envConfig]);
+  }, [envConfig, applyEinkMode]);
 };

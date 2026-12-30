@@ -34,6 +34,8 @@ import {
   publishConnectionForget,
   publishSettingsIfChanged,
 } from '@/services/sync/replicaSettingsSync';
+import { useBookDataStore, type BookData } from '@/store/bookDataStore';
+import { useReaderStore, type ViewState } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { SystemSettings } from '@/types/settings';
 import type { EnvConfigType } from '@/services/environment';
@@ -761,6 +763,30 @@ describe('publishSettingsIfChanged', () => {
 });
 
 describe('applyRemoteSettings', () => {
+  // Saved as the book's own, the old CSS kept the new one from the book.
+  test('an open book leaves the CSS for all books that another device changed', () => {
+    const viewSettings = { userStylesheet: '', lineHeight: 2 };
+    const defaults = { userStylesheet: '', lineHeight: 1.4 };
+    useReaderStore.setState({
+      viewStates: {
+        'book-1': { key: 'book-1', isPrimary: true, viewSettings, defaults } as ViewState,
+      },
+    });
+    useBookDataStore.setState({
+      booksData: { book: { id: 'book', config: { viewSettings } } as BookData },
+    });
+    const globalViewSettings = defaults as SystemSettings['globalViewSettings'];
+    useSettingsStore.setState({ settings: makeSettings({ globalViewSettings }) });
+
+    applyRemoteSettings(makeEnvConfig(), {
+      name: 'singleton',
+      patch: { globalViewSettings: { userStylesheet: 'p { color: teal }' } },
+    } as unknown as Parameters<typeof applyRemoteSettings>[1]);
+
+    const { config } = useBookDataStore.getState().booksData['book']!;
+    expect(config?.viewSettings).toEqual({ lineHeight: 2 });
+  });
+
   test('merges patch into useSettingsStore and persists', () => {
     const env = makeEnvConfig();
     const userColors = [{ name: 'mint', color: '#a8e6cf' }];

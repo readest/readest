@@ -74,6 +74,9 @@ export const saveViewSettings = async <K extends keyof ViewSettings>(
       const viewSettings = getViewSettings(bookKey);
       if (!viewSettings || viewSettings[key] === value) continue;
       viewSettings[key] = value;
+      // Set here, it is no default the view took over before.
+      const defaults = getViewState(bookKey)?.defaults;
+      if (defaults) defaults[key] = useSettingsStore.getState().settings.globalViewSettings[key];
       setViewSettings(bookKey, viewSettings);
       if (applyStyles) {
         const view = getView(bookKey);

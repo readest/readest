@@ -5,6 +5,7 @@ import { MdCheck, MdClose, MdPlayArrow, MdStop } from 'react-icons/md';
 
 import { Toggle } from '@/components/primitives/toggle';
 import { SettingLabel } from '@/components/settings/primitives';
+import { useCloseOnEscape } from '@/hooks/useCloseOnEscape';
 import { useTranslation } from '@/hooks/useTranslation';
 import type { AudiobookChapter } from '@/types/book';
 import SearchInput from '@/components/SearchInput';
@@ -42,6 +43,7 @@ const AudiobookChapterPicker = ({
 }: AudiobookChapterPickerProps) => {
   const _ = useTranslation();
   const [query, setQuery] = useState('');
+  useCloseOnEscape(true, onClose);
   const filtered = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
     if (!normalized) return chapters;
