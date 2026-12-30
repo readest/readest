@@ -265,6 +265,26 @@ describe('Escape on a menu without Dropdown inside a Dialog', () => {
     expect(drafts()).toEqual([]);
   });
 
+  test.each([
+    ['Escape', pressEscape],
+    ['Back', pressBack],
+  ])('%s closes the color picker opened after a name field, then the field', async (_key, press) => {
+    const onClose = await openDialog(<Colors />);
+    await userEvent.click(screen.getByRole('button', { name: 'Yellow' }));
+    await userEvent.fill(screen.getByPlaceholderText('Name'), 'Places');
+    screen.getAllByRole('button', { name: 'Edit color' })[0]!.focus();
+    await userEvent.keyboard('{Enter}');
+    const picker = () => document.querySelector('.react-colorful');
+    expect(picker()).toBeTruthy();
+
+    await press();
+    expect(picker()).toBeNull();
+    expect(drafts()).toEqual(['Places']);
+    await press();
+    expect(drafts()).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   test('Escape in an open list beside a name field closes the list only', async () => {
     await openDialog(
       <>
