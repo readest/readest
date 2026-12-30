@@ -66,8 +66,8 @@
 			</array>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.amazon.azw3</string>
 				<string>com.amazon.azw</string>
+				<string>com.amazon.azw3</string>
 			</array>
 			<key>CFBundleTypeName</key>
 			<string>AZW Document</string>

@@ -888,9 +888,9 @@ pub fn run() {
             .build(),
     );
 
-    #[cfg(all(target_os = "android", not(dev)))]
+    #[cfg(all(any(target_os = "android", target_os = "ios"), not(dev)))]
     let context = tauri::tauri_build_context!();
-    #[cfg(not(all(target_os = "android", not(dev))))]
+    #[cfg(not(all(any(target_os = "android", target_os = "ios"), not(dev))))]
     let context = tauri::generate_context!();
 
     builder
