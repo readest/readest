@@ -832,11 +832,12 @@ const LearningHintField: React.FC<{ word: string; lang: string }> = ({ word, lan
     editRef.current = null;
     const store = useVocabularyStore.getState();
     const entry = store.entries[id];
-    // The first hint of a group is typed in any of its words.
     const target = entry && groupParent(store.entries, entry);
-    if (typed !== null && target && typed.trim() !== (target.hint ?? '')) {
-      store.setHint(target.id, typed);
-    }
+    if (typed === null || !target) return;
+    // The first hint of a group is typed in any of its words. One it already
+    // has stays, also when a sync grouped the word while the reader typed.
+    if (target.id !== id && target.hint) return;
+    if (typed.trim() !== (target.hint ?? '')) store.setHint(target.id, typed);
   }, [id]);
   useEffect(() => (learning ? save : undefined), [learning, save]);
 

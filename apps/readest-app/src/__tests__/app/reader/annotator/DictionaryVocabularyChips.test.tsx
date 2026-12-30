@@ -322,6 +322,17 @@ describe('group suggestion for a Learning word (#8089)', () => {
     expect(hint().readOnly).toBe(true);
   });
 
+  it('keeps the shared hint when a sync groups the word while a hint is being typed', () => {
+    save('run', 'move quickly');
+    open('ran');
+    type('fled');
+    act(() => useVocabularyStore.getState().groupWith('en:ran', 'en:run'));
+    expect(hint().value).toBe('move quickly');
+    fireEvent.blur(hint());
+    cleanup();
+    expect(words()['en:run']!.hint).toBe('move quickly');
+  });
+
   it('never offers to replace a hint of its own', () => {
     save('run', 'move quickly');
     open('ran');
