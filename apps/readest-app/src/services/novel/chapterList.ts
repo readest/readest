@@ -563,6 +563,9 @@ export async function followListPages(
   const inNovel = (url: URL): boolean =>
     !!novel && trimmedPath(url).split('/').slice(0, -1).includes(novel);
   const named = urls.filter(inNovel).length * 2 > urls.length;
+  // Beside the novel's folder are those of other novels (`/novel/harbor/`).
+  const novels = urls.find(inNovel)?.pathname.split(`/${novel}/`)[0];
+  const inOther = (url: URL): boolean => !inNovel(url) && url.pathname.startsWith(`${novels}/`);
   const ownLinks = (page: PageLink[]): PageLink[] =>
     named ? page.filter(({ entry }) => inNovel(entry.url)) : page;
 
@@ -640,7 +643,7 @@ export async function followListPages(
     }
     // A chapter's only link is in the list. "Start reading" and the latest
     // chapters are second links to chapters of the list. A link beside two of
-    // the only ones is in the list too, whatever its address.
+    // the only ones is in the list too, unless it is another novel's.
     const only = ownLinks(page).filter(({ entry }) => times.get(entry.url.href) === 1);
     const counts = countLinks(only.map(({ entry }) => entry));
     const groupOf = ({ entry }: PageLink): Element | null => {
@@ -650,7 +653,9 @@ export async function followListPages(
     };
     const groups = only.map(groupOf);
     const lists = new Set(groups.filter((group, i) => groups.indexOf(group) !== i));
-    return page.filter((link) => only.includes(link) || lists.has(groupOf(link)));
+    return page.filter(
+      (link) => only.includes(link) || (lists.has(groupOf(link)) && !inOther(link.entry.url)),
+    );
   };
 
   // Each chapter counts once, at the last of these: a link beside the list
@@ -662,7 +667,8 @@ export async function followListPages(
     [
       ...beside.filter(({ place }) => places.get(place)! < pages.length),
       ...beside.filter(isMoving),
-      ...inList.filter((link) => !isMoving(link)).reverse(),
+      // With pages left unread (`next`), these can be the latest chapters.
+      ...inList.filter((link) => !isMoving(link) && (named || !next)).reverse(),
       ...inList.filter(isMoving),
     ].map((link) => [link.entry.url.href, link]),
   );

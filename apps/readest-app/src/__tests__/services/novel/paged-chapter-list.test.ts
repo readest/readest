@@ -241,6 +241,21 @@ describe('a chapter list split over several pages (#10076)', () => {
     expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(100));
   });
 
+  it.each([
+    100, 82,
+  ])('leaves out another novel linked in the element with the %i chapters', async (total) => {
+    const pages = site({ total });
+    for (const [i, url] of Object.keys(pages).entries()) {
+      pages[url] = pages[url]!.replaceAll(/<(\/?)li>/g, '<$1p>')
+        .replace('<ul id="list">', '<div>')
+        .replace(
+          '</ul>',
+          `<div><a href="/novel/harbor/chapter-${900 + i}">Chapter ${900 + i}: Part ${i}</a></div></div>`,
+        );
+    }
+    expect(numbersOf(await fetchNovelToc(LIST, { fetchPage: serve(pages) }))).toEqual(upTo(total));
+  });
+
   it('keeps a short last volume whose chapters are all in the latest box', async () => {
     const pages = site({ total: 100, box: 'before' });
     pages[`${LIST}/3`] = pages[`${LIST}/3`]!.replace(
@@ -518,6 +533,26 @@ describe('a chapter list split over several pages (#10076)', () => {
           .map((k) => k + (n - 1) * 30)
           .map((k) => `<li><a href="/novel/lantern/chapter-${k}">Chapter ${k}: Part ${k}</a></li>`)
           .join('')}</ul><a href="${LIST}/${n + 1}">Next</a></body></html>`;
+    }
+    const toc = await fetchNovelToc(LIST, { fetchPage: serve(pages) });
+    expect(numbersOf(toc)).toEqual(upTo(MAX_NOVEL_CHAPTERS));
+  });
+
+  it('keeps the first chapters up to the limit, with a latest box in the same element', async () => {
+    const pages = site({
+      total: 2600,
+      perPage: 500,
+      box: 'before',
+      chapter: (n) => `/chapter/${n}.html`,
+    });
+    for (const url of Object.keys(pages)) {
+      // Two volumes on a page, so the list is the element around them and the box.
+      pages[url] = pages[url]!.replace(
+        /<li><a href="\/chapter\/[0-9]*[27]51\.html">/,
+        '</ul><ul>$&',
+      )
+        .replace('<div class="latest">', '<main>$&')
+        .replace('<div class="pages">', '</main>$&');
     }
     const toc = await fetchNovelToc(LIST, { fetchPage: serve(pages) });
     expect(numbersOf(toc)).toEqual(upTo(MAX_NOVEL_CHAPTERS));
