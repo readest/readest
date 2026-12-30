@@ -7,7 +7,8 @@ import { useSettingsStore } from '@/store/settingsStore';
 import type { SystemSettings } from '@/types/settings';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
-vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: null }) }));
+let isMobile = false;
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ appService: { isMobile } }) }));
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
 vi.mock('@/hooks/useMedianPageDurationSecs', () => ({
@@ -18,6 +19,7 @@ await import('@/styles/globals.css');
 
 afterEach(() => {
   cleanup();
+  isMobile = false;
   useSettingsStore.setState({ settings: {} as SystemSettings });
 });
 
@@ -85,6 +87,56 @@ describe("the actions under a book's title", () => {
     expect(details.right, 'details hit area ends before upload starts').toBeLessThanOrEqual(
       upload.left + 0.5,
     );
+  });
+
+  // Twelve automatic columns in a 1536px window leave a card 94px.
+  const renderFinished = async (props: Partial<Book> = {}) => {
+    await page.viewport(1536, 864);
+    render(
+      <div style={{ width: 94 }}>
+        <BookItem
+          book={{ ...book, readingStatus: 'finished', ...props }}
+          mode='grid'
+          coverFit='crop'
+          isSelectMode={false}
+          bookSelected={false}
+          transferProgress={null}
+          handleBookUpload={vi.fn()}
+          handleBookDownload={vi.fn()}
+          showBookDetailsModal={vi.fn()}
+          showTimeRemaining={false}
+        />
+      </div>,
+    );
+    return (name: string) =>
+      hitArea(document.querySelector<HTMLElement>(`button[aria-label="${name}"].touch-target`)!);
+  };
+
+  it('keeps the status of a finished book clear of both actions on a narrow card', async () => {
+    const target = await renderFinished();
+    const details = target('Show Book Details');
+    const upload = target('Upload Book');
+
+    expect(screen.getByRole('status').getBoundingClientRect().right).toBeLessThanOrEqual(
+      details.left,
+    );
+    expect(details.right, 'details hit area ends before upload starts').toBeLessThanOrEqual(
+      upload.left + 0.5,
+    );
+    expect(details.right, 'details hit area covers its icon').toBeGreaterThanOrEqual(
+      screen.getByRole('button', { name: 'Show Book Details' }).getBoundingClientRect().right,
+    );
+  });
+
+  it('keeps the 44px target of a finished book with one action on a narrow card', async () => {
+    let target = await renderFinished({ uploadedAt: 1, downloadedAt: 1 });
+    expect(target('Show Book Details').width).toBeGreaterThanOrEqual(44);
+
+    // The mobile apps have no Show Book Details here.
+    cleanup();
+    isMobile = true;
+    target = await renderFinished();
+    expect(target('Upload Book').width).toBeGreaterThanOrEqual(44);
   });
 
   it('keeps the whole 44px targets inside a list row on a phone', () => {
