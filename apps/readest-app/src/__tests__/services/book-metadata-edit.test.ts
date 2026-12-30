@@ -170,7 +170,11 @@ describe('saveBookMetadataEdit (#6584)', () => {
       await saveBookMetadataEdit(envConfig, makeBook(), edit(), [], true);
 
       const saved = useLibraryStore.getState().library[0]!;
-      expect(saved).toMatchObject({ title: 'New Title', coverHash: 'old' });
+      expect(saved).toMatchObject({
+        title: 'New Title',
+        coverHash: 'old',
+        pickedCoverHash: 'custom',
+      });
       expect(saved.coverUpdatedAt).toBeUndefined();
     });
   });

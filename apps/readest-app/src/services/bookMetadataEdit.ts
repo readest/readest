@@ -63,6 +63,7 @@ export const saveBookMetadataEdit = async (
     updatedBook.coverUpdatedAt = Date.now();
     if (feed) updatedBook.coverDownloadedAt = null;
   }
+  if (uploadCover) updatedBook.pickedCoverHash = coverHash!;
   if (isWebAppPlatform()) {
     // Clear HTTP cover image URL if cover is updated with a local file
     if (metadata.coverImageBlobUrl) {

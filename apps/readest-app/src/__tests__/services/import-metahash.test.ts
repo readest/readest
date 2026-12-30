@@ -2763,6 +2763,57 @@ describe('importBook volatile-identifier dedup (issue #5959)', () => {
     expect(existingBook.coverImageUrl).toBe(await service.generateCoverImageUrl(existingBook));
   });
 
+  // A cover that failed to upload has no `coverUpdatedAt` (#9772). Its recorded
+  // hash can't tell either: file sync also leaves it when it pulls a peer's copy.
+  it.each([
+    ['carries a picked cover that failed to upload', 'picked-cover', 'picked-cover', true],
+    ['replaces the original cover', 'original-cover', undefined, false],
+    ["replaces a peer's copy of the original cover", 'peer-cover', undefined, false],
+    ["replaces a peer's copy synced over a picked cover", 'peer-cover', 'picked-cover', false],
+  ])('%s', async (_name, stored, pickedCoverHash, kept) => {
+    const existingBook = makeBook({
+      hash: 'old-file-hash',
+      title: AO3_TITLE,
+      author: 'KicsterAsh',
+      metaHash: getMetadataHash(OLD_METADATA),
+      metadata: OLD_METADATA,
+      uploadedAt: Date.now() - 60000,
+      coverHash: 'original-cover',
+      pickedCoverHash,
+    });
+    const fs = service.getFs();
+    const covers = new Map([['old-file-hash/cover.png', stored]]);
+    fs.exists.mockImplementation(async (path: string) => covers.has(path));
+    fs.openFile.mockImplementation(async (path: string) => covers.get(path));
+    fs.copyFile.mockImplementation(async (src: string, _sb: string, dst: string) => {
+      covers.set(dst, covers.get(src)!);
+    });
+    fs.writeFile.mockImplementation(async (path: string) => {
+      covers.set(path, 'embedded-cover');
+    });
+
+    mockPartialMD5.mockImplementation(async (file: File | string) =>
+      typeof file === 'string' ? file : 'new-file-hash',
+    );
+    mockOpen.mockResolvedValue({
+      book: {
+        metadata: NEW_METADATA,
+        getCover: vi.fn().mockResolvedValue(new Blob(['embedded'], { type: 'image/png' })),
+      },
+      format: 'EPUB',
+    });
+
+    await service.importBook(
+      new File(['updated fic'], 'The_Amazing_Traveling.epub', { type: 'application/epub+zip' }),
+      [existingBook],
+    );
+
+    expect(existingBook.hash).toBe('new-file-hash');
+    expect(covers.get('new-file-hash/cover.png')).toBe(kept ? stored : 'embedded-cover');
+    // The recorded hash now matches the picked cover, so its clock has to tell.
+    expect(existingBook.coverUpdatedAt).toEqual(kept ? expect.any(Number) : undefined);
+  });
+
   it("lets the new file's own cover win when the user never chose one", async () => {
     const existingBook = makeBook({
       hash: 'old-file-hash',

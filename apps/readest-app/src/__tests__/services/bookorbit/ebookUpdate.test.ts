@@ -421,6 +421,20 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
     const custom = await shelve({ coverUpdatedAt: 150 });
     await service.writeFile(getCoverFilename(custom), 'Books', cover('custom'));
     expect(await read((await updateBookOrbitEbook(service, custom))!)).toBe('custom');
+
+    // One that failed to upload has no `coverUpdatedAt` (#9772).
+    await service.deleteDir(newHash, 'Books', true);
+    const failed = await shelve({
+      coverHash: partialMD5FromBytes(cover('original')),
+      pickedCoverHash: partialMD5FromBytes(cover('custom')),
+    });
+    await service.writeFile(getCoverFilename(failed), 'Books', cover('custom'));
+    const updated = await updateBookOrbitEbook(service, failed);
+    expect(await read(updated!)).toBe('custom');
+    expect(updated).toMatchObject({
+      coverHash: partialMD5FromBytes(cover('custom')),
+      coverUpdatedAt: expect.any(Number),
+    });
   });
 
   it('keeps the paired audiobook, and does not pair one that was unpaired', async () => {

@@ -1090,19 +1090,24 @@ export async function importBook(
     // and retires the old one further down. The cover step below only writes
     // the embedded cover when the target has none, so carry a cover the user
     // picked themselves across first — `coverUpdatedAt` is set by nothing but
-    // that edit. Without this, updating a book silently reverts its cover to
-    // whatever artwork the new file happens to embed (issue #5959).
+    // that edit, and `pickedCoverHash` names one that failed to upload (#9772).
+    // Without this, updating a book silently reverts its cover to whatever
+    // artwork the new file happens to embed (issue #5959).
     if (
       saveCover &&
       metaHashMatch &&
       oldBookDir &&
       oldBookDir !== getDir(book) &&
-      existingBook?.coverUpdatedAt
+      (existingBook?.coverUpdatedAt || existingBook?.pickedCoverHash)
     ) {
-      const oldCoverPath = `${oldBookDir}/cover.png`;
+      const oldBook = { ...existingBook, hash: oldBookDir };
       try {
-        if (await fs.exists(oldCoverPath, 'Books')) {
-          await fs.copyFile(oldCoverPath, 'Books', getCoverFilename(book), 'Books');
+        const oldCoverHash = await computeCoverHash(fs, oldBook);
+        // A sync can have put another cover over the one that failed to upload.
+        if (oldCoverHash && (oldBook.coverUpdatedAt || oldCoverHash === oldBook.pickedCoverHash)) {
+          await fs.copyFile(getCoverFilename(oldBook), 'Books', getCoverFilename(book), 'Books');
+          // The book's next upload includes the cover.
+          existingBook.coverUpdatedAt ??= Date.now();
         }
       } catch (error) {
         console.warn('Failed to carry the custom cover to the new book directory:', error);
