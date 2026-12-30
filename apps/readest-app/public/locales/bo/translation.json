@@ -1911,6 +1911,7 @@
   "Add Chapters ({{count}})_other": "ལེའུ་སྣོན་པ། ({{count}})",
   "Downloading chapters…": "ལེའུ་རྣམས་ཕབ་ལེན་བྱེད་བཞིན་པ…",
   "This chapter could not be downloaded.": "ལེའུ་འདི་ཕབ་ལེན་བྱེད་མ་ཐུབ།",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "ལེའུ་ཐོའི་ཤོག་ངོས་ {{page}} ཀློག་མ་ཐུབ། ཅུང་ཙམ་འགོར་རྗེས་ཡང་བསྐྱར་ཚོད་ལྟ་བྱེད་རོགས།",
   "Auto-hide Cursor": "འོད་རྟགས་རང་འགུལ་སྦས་པ།",
   "Ambient Mode": "ཁོར་ཡུག་འོད་ཀྱི་བརྗོད་བྱ།",
   "Search in book contents": "དཔེ་ཆའི་ནང་དོན་འཚོལ་བ།",

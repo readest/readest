@@ -1952,6 +1952,7 @@
   "Add Chapters ({{count}})_other": "افزودن فصل‌ها ({{count}})",
   "Downloading chapters…": "در حال دانلود فصل‌ها…",
   "This chapter could not be downloaded.": "این فصل دانلود نشد.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "صفحه‌ی {{page}} از فهرست فصل‌ها خوانده نشد. کمی بعد دوباره تلاش کنید.",
   "Auto-hide Cursor": "پنهان‌سازی خودکار نشانگر",
   "Ambient Mode": "حالت نور محیط",
   "Search in book contents": "جستجو در محتوای کتاب‌ها",

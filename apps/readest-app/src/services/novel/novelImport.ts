@@ -23,7 +23,7 @@ import {
 import { findSiteRule } from '@/services/send/conversion/siteRules';
 import { ConversionError } from '@/services/send/conversion/types';
 import type { ConvertedBook, EpubChapter, EpubImage } from '@/services/send/conversion/types';
-import { parseChapterList, parseWorkMetadata } from './chapterList';
+import { followListPages, parseChapterList, parseWorkMetadata } from './chapterList';
 import type { NovelChapterLink, NovelToc, WorkMetadata } from './chapterList';
 
 /** Hard cap — a runaway TOC heuristic must not schedule tens of thousands of
@@ -245,7 +245,9 @@ export interface FetchNovelTocOptions {
   /** The chapter list captured after the user signs in and navigates. */
   page?: FetchedPage;
   fetchPage?: FetchPage;
+  renderPage?: FetchPage;
   signal?: AbortSignal;
+  translate?: (key: string, options?: Record<string, number | string>) => string;
 }
 
 /** Fetch a TOC page and parse it into a capped, ordered chapter list. */
@@ -254,16 +256,35 @@ export async function fetchNovelToc(
   options: FetchNovelTocOptions = {},
 ): Promise<NovelToc> {
   const fetchPage = withTransientRetry(options.fetchPage ?? defaultFetchPage);
-  const { html, finalUrl } = options.page ?? (await fetchPage(url, options.signal));
-  assertNovelUrlAllowed(finalUrl);
-  const toc = parseChapterList(html, finalUrl);
+  const first = options.page ?? (await fetchPage(url, options.signal));
+  assertNovelUrlAllowed(first.finalUrl);
+  const toc = parseChapterList(first.html, first.finalUrl);
   if (!toc) {
     throw new ConversionError(
       'No chapter list found on this page. Open the novel’s table-of-contents page and try again.',
       'parse_failed',
     );
   }
-  const chapters = toc.chapters.slice(0, MAX_NOVEL_CHAPTERS);
+  // A list captured after sign-in may need the browser for its other pages too.
+  const renderPage =
+    options.renderPage ??
+    (options.fetchPage
+      ? fetchPage
+      : (url: string, signal?: AbortSignal) => renderNovelPage(url, signal, options.translate));
+  const readPage = async (pageUrl: string) => {
+    const page = await (options.page ? renderPage : fetchPage)(pageUrl, options.signal);
+    if (options.signal?.aborted) throw abortError();
+    assertNovelUrlAllowed(page.finalUrl);
+    return page;
+  };
+  const listed = await followListPages(
+    toc.chapters,
+    first,
+    readPage,
+    MAX_NOVEL_CHAPTERS,
+    options.translate ?? ((key) => key),
+  );
+  const chapters = listed.slice(0, MAX_NOVEL_CHAPTERS);
   return {
     ...toc,
     ...(await backfillMetadata(toc, chapters, fetchPage, options.signal)),

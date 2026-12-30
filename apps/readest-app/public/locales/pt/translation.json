@@ -1993,6 +1993,7 @@
   "Add Chapters ({{count}})_other": "Adicionar capítulos ({{count}})",
   "Downloading chapters…": "A transferir capítulos…",
   "This chapter could not be downloaded.": "Não foi possível transferir este capítulo.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Não foi possível ler a página {{page}} da lista de capítulos. Tente novamente dentro de momentos.",
   "Auto-hide Cursor": "Ocultar o cursor automaticamente",
   "Ambient Mode": "Modo de Luz Ambiente",
   "Search in book contents": "Pesquisar no conteúdo dos livros",

@@ -1913,6 +1913,7 @@
   "Add Chapters ({{count}})_other": "章を追加 ({{count}})",
   "Downloading chapters…": "章をダウンロード中…",
   "This chapter could not be downloaded.": "この章はダウンロードできませんでした。",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "章一覧の{{page}}ページ目を読み込めませんでした。しばらくしてからもう一度お試しください。",
   "Auto-hide Cursor": "カーソル自動非表示",
   "Ambient Mode": "環境光モード",
   "Search in book contents": "本の内容を検索",

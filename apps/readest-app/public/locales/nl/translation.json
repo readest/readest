@@ -1952,6 +1952,7 @@
   "Add Chapters ({{count}})_other": "Hoofdstukken toevoegen ({{count}})",
   "Downloading chapters…": "Hoofdstukken downloaden…",
   "This chapter could not be downloaded.": "Dit hoofdstuk kon niet worden gedownload.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Kan pagina {{page}} van de hoofdstukkenlijst niet lezen. Probeer het zo meteen opnieuw.",
   "Auto-hide Cursor": "Cursor automatisch verbergen",
   "Ambient Mode": "Omgevingslichtmodus",
   "Search in book contents": "Zoeken in boekinhoud",

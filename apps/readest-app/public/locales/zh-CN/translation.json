@@ -1926,6 +1926,7 @@
   "Add Chapters ({{count}})_other": "添加章节 ({{count}})",
   "Downloading chapters…": "正在下载章节…",
   "This chapter could not be downloaded.": "本章下载失败。",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "无法读取章节列表的第 {{page}} 页。请稍后重试。",
   "Auto-hide Cursor": "自动隐藏光标",
   "Ambient Mode": "环境光主题",
   "Search in book contents": "搜索图书内容",

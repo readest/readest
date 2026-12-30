@@ -2034,6 +2034,7 @@
   "Add Chapters ({{count}})_other": "Додати розділи ({{count}})",
   "Downloading chapters…": "Завантаження розділів…",
   "This chapter could not be downloaded.": "Не вдалося завантажити цей розділ.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Не вдалося прочитати сторінку {{page}} списку розділів. Спробуйте ще раз трохи згодом.",
   "Auto-hide Cursor": "Автоматично ховати курсор",
   "Ambient Mode": "Режим зовнішнього освітлення",
   "Search in book contents": "Пошук у вмісті книг",

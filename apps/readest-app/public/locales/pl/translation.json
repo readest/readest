@@ -2034,6 +2034,7 @@
   "Add Chapters ({{count}})_other": "Dodaj rozdziały ({{count}})",
   "Downloading chapters…": "Pobieranie rozdziałów…",
   "This chapter could not be downloaded.": "Nie udało się pobrać tego rozdziału.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Nie udało się odczytać strony {{page}} listy rozdziałów. Spróbuj ponownie za chwilę.",
   "Auto-hide Cursor": "Automatycznie ukrywaj kursor",
   "Ambient Mode": "Tryb światła otoczenia",
   "Search in book contents": "Szukaj w treści książek",

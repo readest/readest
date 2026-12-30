@@ -1911,6 +1911,7 @@
   "Add Chapters ({{count}})_other": "เพิ่มตอน ({{count}})",
   "Downloading chapters…": "กำลังดาวน์โหลดตอน…",
   "This chapter could not be downloaded.": "ไม่สามารถดาวน์โหลดตอนนี้ได้",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "ไม่สามารถอ่านหน้า {{page}} ของรายการบทได้ โปรดลองอีกครั้งในอีกสักครู่",
   "Auto-hide Cursor": "ซ่อนเคอร์เซอร์อัตโนมัติ",
   "Ambient Mode": "โหมดแสงรอบข้าง",
   "Search in book contents": "ค้นหาในเนื้อหาหนังสือ",

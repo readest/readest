@@ -1911,6 +1911,7 @@
   "Add Chapters ({{count}})_other": "Tambah Bab ({{count}})",
   "Downloading chapters…": "Mengunduh bab…",
   "This chapter could not be downloaded.": "Bab ini tidak dapat diunduh.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Tidak dapat membaca halaman {{page}} dari daftar bab. Coba lagi beberapa saat lagi.",
   "Auto-hide Cursor": "Sembunyikan kursor otomatis",
   "Ambient Mode": "Mode Cahaya Sekitar",
   "Search in book contents": "Cari di konten buku",

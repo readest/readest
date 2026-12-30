@@ -1993,6 +1993,7 @@
   "Add Chapters ({{count}})_other": "Adaugă capitolele ({{count}})",
   "Downloading chapters…": "Se descarcă capitolele…",
   "This chapter could not be downloaded.": "Acest capitol nu a putut fi descărcat.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Pagina {{page}} din lista de capitole nu a putut fi citită. Încercați din nou peste câteva momente.",
   "Auto-hide Cursor": "Ascunde automat cursorul",
   "Ambient Mode": "Modul lumină ambientală",
   "Search in book contents": "Căutare în conținutul cărților",

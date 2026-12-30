@@ -1993,6 +1993,7 @@
   "Add Chapters ({{count}})_other": "הוספת פרקים ({{count}})",
   "Downloading chapters…": "מוריד פרקים…",
   "This chapter could not be downloaded.": "לא ניתן היה להוריד את הפרק הזה.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "לא ניתן היה לקרוא את דף {{page}} של רשימת הפרקים. נסה שוב בעוד רגע.",
   "Auto-hide Cursor": "הסתרה אוטומטית של הסמן",
   "Ambient Mode": "מצב תאורת סביבה",
   "Search in book contents": "חיפוש בתוכן הספרים",

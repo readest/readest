@@ -2034,6 +2034,7 @@
   "Add Chapters ({{count}})_other": "Добавить главы ({{count}})",
   "Downloading chapters…": "Скачивание глав…",
   "This chapter could not be downloaded.": "Не удалось скачать эту главу.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "Не удалось прочитать страницу {{page}} списка глав. Попробуйте снова чуть позже.",
   "Auto-hide Cursor": "Автоматически скрывать курсор",
   "Ambient Mode": "Режим внешнего освещения",
   "Search in book contents": "Поиск по содержимому книг",

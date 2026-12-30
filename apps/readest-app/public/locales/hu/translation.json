@@ -1952,6 +1952,7 @@
   "Add Chapters ({{count}})_other": "Fejezetek hozzáadása ({{count}})",
   "Downloading chapters…": "Fejezetek letöltése…",
   "This chapter could not be downloaded.": "Ezt a fejezetet nem sikerült letölteni.",
+  "Could not read page {{page}} of the chapter list. Try again in a moment.": "A fejezetlista {{page}}. oldalát nem sikerült beolvasni. Próbálja újra egy kis idő múlva.",
   "Auto-hide Cursor": "Kurzor automatikus elrejtése",
   "Ambient Mode": "Környezeti fény mód",
   "Search in book contents": "Keresés a könyvek tartalmában",
