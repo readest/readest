@@ -80,9 +80,9 @@ const TaggingModal: React.FC<TaggingModalProps> = ({
   const search = name.toLowerCase();
   const found = visibleTags.filter((tag) => tag.toLowerCase().includes(search));
   const rank = (tag: string) => {
-    const at = tag.toLowerCase().indexOf(search);
-    if (at === 0) return tag.length === name.length ? 0 : 1;
-    return 2;
+    const lower = tag.toLowerCase();
+    if (lower === search) return 0;
+    return lower.startsWith(search) ? 1 : 2;
   };
   const matches = found.sort((a, b) => rank(a) - rank(b));
 
