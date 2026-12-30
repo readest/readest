@@ -6,7 +6,10 @@ import { userEvent } from 'vitest/browser';
 import '@/styles/globals.css';
 
 import Slider from '@/components/Slider';
-import { useSpatialNavigation } from '@/app/reader/hooks/useSpatialNavigation';
+import {
+  _resetLastKeyboardTime,
+  useSpatialNavigation,
+} from '@/app/reader/hooks/useSpatialNavigation';
 
 afterEach(cleanup);
 
@@ -162,6 +165,8 @@ describe('Slider with stepping ends (#9600)', () => {
   });
 
   it('stays out of the way of the arrow keys in a toolbar', async () => {
+    // A key pressed just before, as by the test above, lets the bar take the focus.
+    _resetLastKeyboardTime();
     const { getByText } = render(<Bar />);
     getByText('Before').focus();
     await userEvent.keyboard('{ArrowRight}');
