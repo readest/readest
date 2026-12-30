@@ -1911,6 +1911,27 @@ describe('the highlight on iOS when the book changes size', () => {
     field.remove();
   });
 
+  // A book is a frame in a shadow root, which jsdom doesn't load: one at a time
+  test.each([
+    ['leaves it in a form field of a book', 'iframe', 'input', 0],
+    ['leaves it in a field in a shadow root', 'div', 'input', 0],
+    ["takes it back from a book's page", 'iframe', 'p', 1],
+  ])('%s', async (_, host, tag, calls) => {
+    await select();
+    const outer = document.createElement(host);
+    document.body.append(outer);
+    const inner = (outer as HTMLIFrameElement).contentDocument;
+    const element = (inner ?? document).createElement(tag);
+    element.tabIndex = 0;
+    (inner?.body ?? outer.attachShadow({ mode: 'open' })).append(element);
+    if (inner) outer.focus();
+    element.focus();
+    expect(document.activeElement).toBe(outer);
+    resize();
+    expect(focus).toHaveBeenCalledTimes(calls);
+    outer.remove();
+  });
+
   test('leaves it while a lookup is open', async () => {
     await select();
     act(() => {

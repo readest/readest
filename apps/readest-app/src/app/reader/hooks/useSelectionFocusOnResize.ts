@@ -5,6 +5,17 @@ import type { TextSelection } from '@/utils/sel';
 
 const TEXT_FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
+/** The element with the focus, also when that is in a book. */
+const focusedElement = () => {
+  let element = document.activeElement;
+  for (let inner = element; inner; ) {
+    element = inner;
+    const { shadowRoot, contentDocument } = element as HTMLIFrameElement;
+    inner = (shadowRoot ?? contentDocument)?.activeElement ?? null;
+  }
+  return element;
+};
+
 /**
  * iOS moves a selection's highlight along when the book is laid out again, but only
  * while the focus is in the book, and a tap on a button takes it out. A Notebook that
@@ -30,7 +41,7 @@ export const useSelectionFocusOnResize = (bookKey: string, selection: TextSelect
         started = true;
         return;
       }
-      if (document.activeElement?.closest(TEXT_FIELD)) return;
+      if (focusedElement()?.closest(TEXT_FIELD)) return;
       const doc = range.startContainer.ownerDocument;
       if (doc?.getSelection()?.isCollapsed === false) doc.defaultView?.focus();
     });
