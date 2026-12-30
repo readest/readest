@@ -1527,6 +1527,7 @@
   "Default Font Size": "შრიფტის ნაგულისხმევი ზომა",
   "Minimum Font Size": "შრიფტის მინიმალური ზომა",
   "Font Weight": "შრიფტის სისქე",
+  "Extra Thickness": "დამატებითი სისქე",
   "CJK Font": "CJK შრიფტი",
   "Fallback Fonts": "სათადარიგო შრიფტები",
   "Used in this order for missing characters": "გამოიყენება ამ თანმიმდევრობით არარსებული სიმბოლოებისთვის",

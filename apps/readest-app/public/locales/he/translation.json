@@ -903,6 +903,7 @@
   "Default Font Size": "גודל גופן ברירת מחדל",
   "Minimum Font Size": "גודל גופן מינימלי",
   "Font Weight": "עובי גופן",
+  "Extra Thickness": "עובי נוסף",
   "CJK Font": "גופן CJK (סינית/יפנית/קוריאנית)",
   "Fallback Fonts": "גופנים חלופיים",
   "Used in this order for missing characters": "בשימוש לפי הסדר הזה עבור תווים חסרים",

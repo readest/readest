@@ -864,6 +864,7 @@ describe('paragraph mode display settings (#5246)', () => {
     defaultFontSize: 20,
     lineHeight: 1.6,
     fontWeight: 400,
+    textThickness: 4,
   } as never;
 
   const renderOverlayWithFonts = async (fontScale?: number) => {
@@ -913,6 +914,14 @@ describe('paragraph mode display settings (#5246)', () => {
     // grows with the text instead of squeezing bigger text into the same box.
     const frame = paragraphContent.parentElement as HTMLDivElement;
     expect(frame.style.fontSize).toBe('30px');
+  });
+
+  it('draws the paragraph with Extra Thickness (#9014)', async () => {
+    const paragraphContent = await renderOverlayWithFonts();
+
+    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
+    expect(paragraphContent.matches('.paragraph-content')).toBe(true);
+    expect(css).toMatch(/\.paragraph-content[^{}]*\{[^}]*-webkit-text-stroke-width: 0\.02em/);
   });
 });
 

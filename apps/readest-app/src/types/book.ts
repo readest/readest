@@ -430,6 +430,8 @@ export interface BookFont {
   defaultFontSize: number;
   minimumFontSize: number;
   fontWeight: number;
+  // 0 to 10. Thickens the text of any font, on top of fontWeight (#9014).
+  textThickness: number;
 }
 
 export type ConvertChineseVariant =

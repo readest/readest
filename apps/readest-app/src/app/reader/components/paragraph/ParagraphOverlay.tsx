@@ -21,7 +21,7 @@ import { getTextSubRange, rangeTextExcludingInert } from '@/services/tts/wordHig
 import { getSectionIndex } from '@/utils/cfi';
 import { isRangeLike } from '@/utils/range';
 import { getHighlightColorHex } from '../../utils/annotatorUtil';
-import { getBaseFontFamily } from '@/utils/style';
+import { getBaseFontFamily, getTextThicknessStyles } from '@/utils/style';
 import { loadShortcuts } from '@/helpers/shortcuts';
 import { matchesShortcut } from '@/utils/shortcutKeys';
 import TTSFollowIndicator, { TtsSyncStatus } from '../tts/TTSFollowIndicator';
@@ -993,6 +993,8 @@ const ParagraphOverlay: React.FC<ParagraphOverlayProps> = ({
           .paragraph-content > :last-child {
             margin-block-end: 0;
           }
+
+          ${getTextThicknessStyles('.paragraph-content', viewSettings?.textThickness)}
 
           ::highlight(${TTS_HIGHLIGHT_NAME}) {
             ${ttsHighlightCss}

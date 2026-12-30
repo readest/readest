@@ -150,6 +150,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     viewSettings.ignorePublisherFonts ?? [],
   );
   const [fontWeight, setFontWeight] = useState(viewSettings.fontWeight);
+  const [textThickness, setTextThickness] = useState(viewSettings.textThickness);
 
   const [customFonts, setCustomFonts] = useState<string[]>(getFontFamilies());
   const CJKFonts = useMemo(
@@ -181,6 +182,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
       monospaceFont: setMonospaceFont,
       ignorePublisherFonts: setIgnorePublisherFonts,
       fontWeight: setFontWeight,
+      textThickness: setTextThickness,
     });
   };
 
@@ -269,6 +271,11 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     saveViewSettings(envConfig, bookKey, 'fontWeight', fontWeight);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fontWeight]);
+
+  useEffect(() => {
+    saveViewSettings(envConfig, bookKey, 'textThickness', textThickness);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [textThickness]);
 
   useEffect(() => {
     saveViewSettings(envConfig, bookKey, 'serifFont', serifFont);
@@ -363,6 +370,14 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
           min={100}
           max={900}
           step={100}
+        />
+        <NumberInput
+          label={_('Extra Thickness')}
+          value={textThickness}
+          onChange={setTextThickness}
+          min={0}
+          max={10}
+          data-setting-id='settings.font.textThickness'
         />
       </BoxedList>
 

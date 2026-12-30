@@ -973,6 +973,7 @@
   "Default Font Size": "Alapértelmezett betűméret",
   "Minimum Font Size": "Minimális betűméret",
   "Font Weight": "Betűvastagság",
+  "Extra Thickness": "Extra vastagság",
   "CJK Font": "CJK betűtípus",
   "Fallback Fonts": "Tartalék betűtípusok",
   "Used in this order for missing characters": "Ebben a sorrendben használja a hiányzó karakterekhez",
