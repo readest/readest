@@ -3,6 +3,7 @@ import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { GrimmoryPassDeps } from '@/services/grimmory/notesPass';
+import type { BookNote } from '@/types/book';
 
 // An excerpt is never drawn, and overlays are keyed by CFI: removing one for
 // a deleted excerpt would erase the highlight made on the same selection.
@@ -28,9 +29,13 @@ const h = vi.hoisted(() => {
           { ...note, id: 'e1', type: 'excerpt' },
         ],
       },
+      upserts: [] as BookNote[],
       deleteIds: [] as string[],
     },
-    view: { renderer: { primaryIndex: 0 }, addAnnotation: vi.fn() },
+    view: {
+      renderer: { primaryIndex: 0, getContents: () => [{ index: 0 }, { index: 3 }] },
+      addAnnotation: vi.fn(),
+    },
   };
 });
 
@@ -77,7 +82,8 @@ vi.mock('@/services/grimmory/GrimmoryClient', () => ({
 vi.mock('@/services/grimmory/GrimmorySyncStore', () => ({ GrimmorySyncStore: class {} }));
 vi.mock('@/services/sync/dataFlow/log', () => ({ recordExchange: vi.fn() }));
 vi.mock('@/services/grimmory/notesPass', () => ({
-  runGrimmoryPass: async (deps: GrimmoryPassDeps) => deps.mergeNotes([], h.state.deleteIds),
+  runGrimmoryPass: async (deps: GrimmoryPassDeps) =>
+    deps.mergeNotes(h.state.upserts, h.state.deleteIds),
 }));
 
 import { useGrimmoryNotesSync } from '@/app/reader/hooks/useGrimmoryNotesSync';
@@ -101,5 +107,16 @@ describe('useGrimmoryNotesSync merging deletions', () => {
     renderHook(() => useGrimmoryNotesSync('b-1'));
     await waitFor(() => expect(tombstoned('h1').deletedAt).toBeTruthy());
     expect(h.view.addAnnotation).toHaveBeenCalledWith(expect.objectContaining({ id: 'h1' }), true);
+  });
+
+  // A page beside the primary one, as in a two-page spread (#10084).
+  test('a new highlight is drawn on any page shown', async () => {
+    h.view.addAnnotation.mockClear();
+    const [note] = h.state.config.booknotes;
+    h.state.deleteIds = [];
+    h.state.upserts = [{ ...(note as BookNote), id: 'h2', deletedAt: null }];
+    renderHook(() => useGrimmoryNotesSync('b-1'));
+    await waitFor(() => expect(h.state.config.booknotes.some(({ id }) => id === 'h2')).toBe(true));
+    expect(h.view.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'h2' }));
   });
 });
