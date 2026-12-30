@@ -202,7 +202,9 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     (e) => selectedIds.has(e.id) && !e.deletedAt,
   );
   if (selected.length !== selection.length) {
-    setSelection(selected.map((e) => e.id));
+    // Keep the order, so arrows still continue from the last word.
+    const kept = new Set(selected.map((e) => e.id));
+    setSelection(selection.filter((id) => kept.has(id)));
     setConfirmDelete(false);
   }
   const detail = selected.length === 1 ? selected[0] : undefined;

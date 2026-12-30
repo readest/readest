@@ -233,6 +233,23 @@ describe('VocabularyView', () => {
     expect(screen.getByText('No words match')).toBeTruthy();
   });
 
+  it('goes on from the end of a backward range after a filter drops a word in it', () => {
+    seed([
+      entry('ale', { state: 'learning', createdAt: 4 }),
+      entry('bun', { state: 'learning', createdAt: 3 }),
+      entry('cod', { createdAt: 2 }),
+      entry('dal', { state: 'learning', createdAt: 1 }),
+    ]);
+    render(<VocabularyView />);
+    expect(listWords()).toEqual(['ale', 'bun', 'cod', 'dal']);
+    fireEvent.click(row('dal'));
+    fireEvent.click(row('bun'), { shiftKey: true });
+    fireEvent.click(screen.getByRole('button', { name: /^Learning.*3/ }));
+    expect(listWords()).toEqual(['ale', 'bun', 'dal']);
+    fireEvent.keyDown(row('bun'), { key: 'ArrowDown' });
+    expect(screen.getByRole('region', { name: 'dal' })).toBeTruthy();
+  });
+
   it.each([
     'ctrlKey',
     'metaKey',
@@ -271,10 +288,14 @@ describe('VocabularyView', () => {
       for (const key of ['m', 'l', 'Delete', 'Backspace', 'ArrowDown'])
         fireEvent.keyDown(field, { key });
     }
+    // The editor holds every review key back, so close it before the rest.
+    fireEvent.click(row('Cancel'));
     for (const modifier of ['metaKey', 'ctrlKey', 'altKey', 'isComposing']) {
       fireEvent.keyDown(row('sandworm'), { key: 'm', [modifier]: true });
     }
     expect(useVocabularyStore.getState().version).toBe(1);
+    fireEvent.keyDown(row('sandworm'), { key: 'm' });
+    expect(words()['en:sandworm']!.state).toBe('mastered');
     fireEvent.click(row('spice'), { shiftKey: true });
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ball' } });
     fireEvent.keyDown(row('ball'), { key: 'Delete' });
