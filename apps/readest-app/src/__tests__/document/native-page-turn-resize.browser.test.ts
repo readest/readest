@@ -145,6 +145,26 @@ describe('a native page turn while the page changes size (browser)', () => {
     expect(off(el)).toBeLessThan(0.01);
   });
 
+  // As when hiding the toolbar changes the margins, or the first font size of a new book
+  it.each([
+    ['the margins change', 'margin-top', '90px'],
+    ['the gap changes', 'gap', '12%'],
+    ['nothing changes', 'margin-top', '48px'],
+  ])('turns one page when %s under a released finger', async (_, name, value) => {
+    const { el, controller } = await openAt({ from: 500, to: 500, start: 2 });
+    const goal = await firstWordAfter(el, 'next');
+    await controller.beginDrag(true, false, 'slide');
+    const ended = controller.endDrag(true);
+    await animating;
+    el.setAttribute(name, value);
+    await sleep(100);
+    settle();
+    await ended;
+    await sleep(500);
+    expect(shown(el)).toContain(goal);
+    expect(off(el)).toBeLessThan(0.01);
+  });
+
   it('turns one page when the size stays the same', async () => {
     const { el, controller } = await openAt({ from: 500, to: 500 });
     const goal = await firstWordAfter(el, 'next');
