@@ -245,11 +245,11 @@ describe('RemoteFile chunk cache', () => {
     };
     Object.defineProperty(f, 'size', { value: TOTAL, configurable: true });
 
-    // Seed a chunk: a small read caches [start - 1024, start - 1024 + 131071].
+    // Seed a chunk: a small read caches [start - 1024, start + 131071].
     const seedStart = 200_000;
     await f.slice(seedStart, seedStart + 4096).arrayBuffer();
     const chunkStart = seedStart - 1024;
-    const bufferSize = 1024 * 128;
+    const bufferSize = 1024 * 129;
 
     // Request a window whose last byte sits exactly one past the cached chunk.
     const start = chunkStart + 127_000;

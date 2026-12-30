@@ -238,21 +238,27 @@ describe.each(platforms)('stored comic pages on %s (#10138)', (_platform, openFi
     await expect(loadPage(book, 0)).rejects.toThrow('encrypted');
   });
 
-  it('keeps a page over 8 MiB on the chunked reader', async () => {
+  it('reads a page over 8 MiB in chunks, each byte about once', async () => {
     const size = 8 * MB + 4;
     const { book, layout, reads } = await openComic(openFile, [{ size }]);
     reads.length = 0;
-    expect((await loadPage(book, 0)).equals(layout[0]!.data)).toBe(true);
+    const { data, start } = layout[0]!;
+    expect((await loadPage(book, 0)).equals(data)).toBe(true);
     expect(Math.max(...reads.map(([from, to]) => to - from))).toBeLessThanOrEqual(MB + KB);
+    // A cached block starts a little before the chunk that asked for it.
+    expect(bytesRead(reads, start, start + size)).toBeLessThan(size * 1.01);
   });
 });
 
-it('keeps a comic read over the network on the chunked reader', async () => {
-  const { bytes, layout } = makeCbz([{ size: 2 * MB }]);
+it('reads a comic over the network in chunks, each byte about once', async () => {
+  const size = 2 * MB;
+  const { bytes, layout } = makeCbz([{ size }]);
   const reads: Range[] = [];
   const file = await openAssetFile(bytes, reads);
   const { book } = await new DocumentLoader(file).open();
   reads.length = 0;
-  expect((await loadPage(book, 0)).equals(layout[0]!.data)).toBe(true);
-  expect(Math.max(...reads.map(([from, to]) => to - from))).toBeLessThanOrEqual(128 * KB);
+  const { data, start } = layout[0]!;
+  expect((await loadPage(book, 0)).equals(data)).toBe(true);
+  expect(Math.max(...reads.map(([from, to]) => to - from))).toBeLessThanOrEqual(129 * KB);
+  expect(bytesRead(reads, start, start + size)).toBeLessThan(size * 1.01);
 });
