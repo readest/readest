@@ -137,15 +137,20 @@ const snapScrolledDistanceToLines = (
       const pictures = Array.from(doc.querySelectorAll('img, svg'), (el) =>
         el.getBoundingClientRect(),
       );
-      // Ruby has a box of its own beside its text: the two are one row.
-      const rubies = Array.from(doc.querySelectorAll('rt')).flatMap((rt) => {
-        const ruby = place(rt.getBoundingClientRect(), frame);
-        const text = Array.from(rt.closest('ruby')?.getClientRects() ?? [], (r) =>
-          place(r, frame),
-        ).find((r) => r.from < ruby.to && r.to > ruby.from);
-        if (!text) return [];
-        const start = Math.min(ruby.start, text.start);
-        return [{ ...ruby, start, end: Math.max(ruby.end, text.end) }];
+      // Ruby has a box of its own over or under its text: the two are one row. A `<ruby>`
+      // can go over several lines, where the box over a line is as near to the line before.
+      const rubies = Array.from(doc.querySelectorAll('ruby')).flatMap((ruby) => {
+        const boxes = (el: Element) => Array.from(el.getClientRects(), (r) => place(r, frame));
+        const texts = boxes(ruby);
+        const readings = Array.from(ruby.querySelectorAll('rt')).flatMap(boxes);
+        const isOver = readings.some((r) => r.start <= texts[0]!.start);
+        return readings.flatMap((r) => {
+          const text = isOver
+            ? texts.find((t) => t.start >= r.start)
+            : texts.filter((t) => t.start <= r.start).pop();
+          if (!text) return [];
+          return [{ ...r, start: Math.min(r.start, text.start), end: Math.max(r.end, text.end) }];
+        });
       });
       return [...Array.from(range.getClientRects()), ...pictures]
         .filter((r) => r.width > 2 && r.height > 2)
