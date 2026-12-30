@@ -169,6 +169,11 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     for (const key of without) if (hasFallback(key)) recreateViewer(envConfig, key);
   };
 
+  const handleTextThickness = (value: number) => {
+    setTextThickness(value);
+    saveViewSettings(envConfig, bookKey, 'textThickness', value);
+  };
+
   const handleReset = () => {
     resetToDefaults({
       defaultFont: setDefaultFont,
@@ -182,7 +187,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
       monospaceFont: setMonospaceFont,
       ignorePublisherFonts: setIgnorePublisherFonts,
       fontWeight: setFontWeight,
-      textThickness: setTextThickness,
+      textThickness: handleTextThickness,
     });
   };
 
@@ -271,11 +276,6 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
     saveViewSettings(envConfig, bookKey, 'fontWeight', fontWeight);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fontWeight]);
-
-  useEffect(() => {
-    saveViewSettings(envConfig, bookKey, 'textThickness', textThickness);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [textThickness]);
 
   useEffect(() => {
     saveViewSettings(envConfig, bookKey, 'serifFont', serifFont);
@@ -374,7 +374,7 @@ const FontPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterReset 
         <NumberInput
           label={_('Extra Thickness')}
           value={textThickness}
-          onChange={setTextThickness}
+          onChange={handleTextThickness}
           min={0}
           max={10}
           data-setting-id='settings.font.textThickness'

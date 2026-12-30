@@ -867,8 +867,11 @@ describe('paragraph mode display settings (#5246)', () => {
     textThickness: 4,
   } as never;
 
-  const renderOverlayWithFonts = async (fontScale?: number) => {
-    const overlayBookKey = 'overlay-book';
+  const renderOverlayWithFonts = async (
+    fontScale?: number,
+    overlayBookKey = 'overlay-book',
+    viewSettings = fontViewSettings,
+  ) => {
     const doc = createDoc('<p>你好，世界</p>');
     const range = doc.createRange();
     range.selectNodeContents(doc.querySelector('p')!);
@@ -876,7 +879,7 @@ describe('paragraph mode display settings (#5246)', () => {
     const { container } = render(
       <ParagraphOverlay
         bookKey={overlayBookKey}
-        viewSettings={fontViewSettings}
+        viewSettings={viewSettings}
         fontScale={fontScale}
       />,
     );
@@ -916,12 +919,17 @@ describe('paragraph mode display settings (#5246)', () => {
     expect(frame.style.fontSize).toBe('30px');
   });
 
-  it('draws the paragraph with Extra Thickness (#9014)', async () => {
-    const paragraphContent = await renderOverlayWithFonts();
+  it('draws the paragraph with the Extra Thickness of its own book (#9014)', async () => {
+    const thick = await renderOverlayWithFonts();
+    const plain = await renderOverlayWithFonts(undefined, 'other-book', {
+      ...(fontViewSettings as object),
+      textThickness: 0,
+    } as never);
 
-    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('\n');
-    expect(paragraphContent.matches('.paragraph-content')).toBe(true);
-    expect(css).toMatch(/\.paragraph-content[^{}]*\{[^}]*-webkit-text-stroke-width: 0\.02em/);
+    const strokeWidth = (element: Element) =>
+      getComputedStyle(element).getPropertyValue('-webkit-text-stroke-width');
+    expect(strokeWidth(thick)).toBe('0.02em');
+    expect(strokeWidth(plain)).toBe('');
   });
 });
 

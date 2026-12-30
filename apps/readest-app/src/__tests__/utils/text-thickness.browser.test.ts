@@ -2,7 +2,7 @@
 // weight gets thicker too (#9014).
 import { afterEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import { getStyles } from '@/utils/style';
+import { getStyles, transformStylesheet } from '@/utils/style';
 import {
   DEFAULT_BOOK_FONT,
   DEFAULT_BOOK_LAYOUT,
@@ -23,7 +23,7 @@ const render = (settings: Partial<ViewSettings>, body: string, bookCSS = '') => 
   frames.push(frame);
   const doc = frame.contentDocument!;
   const book = doc.createElement('style');
-  book.textContent = bookCSS;
+  book.textContent = transformStylesheet(bookCSS, 600, 60, false);
   const reader = doc.createElement('style');
   reader.textContent = getStyles({
     ...DEFAULT_BOOK_FONT,
@@ -116,14 +116,30 @@ describe('Extra Thickness on book pages (#9014)', () => {
     expect(strokeWidth(style('rt'))).toBeCloseTo(0.2);
   });
 
-  it("leaves the book's outlined text and its drawings alone", () => {
+  it("leaves the book's outlined text alone", () => {
     const { style } = render(
       { textThickness: 4 },
-      '<h1>Title</h1><svg><circle r="9" stroke="red" stroke-width="6" /></svg>',
-      'h1 { -webkit-text-stroke: 2px red; }',
+      '<h1>Title</h1><h2>Part</h2><h3 style="-webkit-text-stroke: 2px red">Chapter</h3>',
+      'h1 { -webkit-text-stroke: 2px red; } h2 { paint-order: stroke; -webkit-text-stroke: 2px red; }',
     );
     expect(strokeWidth(style('h1'))).toBe(2);
-    expect(style('circle').paintOrder).toBe('normal');
+    // Drawn first, the stroke would lose its inner half to the letters.
+    expect(style('h1').paintOrder).toBe('normal');
+    expect(style('h3').paintOrder).toBe('normal');
+    expect(style('h2').paintOrder).toMatch(/^stroke/);
+  });
+
+  it("leaves the book's drawings alone", () => {
+    const shape = '<circle r="9" stroke="red" stroke-width="6" />';
+    const { style } = render(
+      { textThickness: 4 },
+      `<svg id="plain">${shape}</svg><svg id="attribute" paint-order="stroke">${shape}</svg>` +
+        `<svg id="rule">${shape}</svg>`,
+      '#rule { paint-order: stroke; }',
+    );
+    expect(style('#plain circle').paintOrder).toBe('normal');
+    expect(style('#attribute circle').paintOrder).toMatch(/^stroke/);
+    expect(style('#rule circle').paintOrder).toMatch(/^stroke/);
   });
 
   it('comes on top of Slightly Heavier dialogue', () => {

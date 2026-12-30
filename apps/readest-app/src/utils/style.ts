@@ -252,8 +252,9 @@ export const getTextStrokeWidth = (textThickness: number) => `${textThickness / 
  * meant for the text under it, and gets one for its own size.
  *
  * The stroke goes under the glyphs. Over them, WebKit draws both without the
- * font smoothing of macOS, and the first steps came out thinner than none. The
- * drawings of a book keep their own order: theirs would lose half their outline.
+ * font smoothing of macOS, and the first steps came out thinner than none. A
+ * book's drawings and outlined text would lose half their outline that way, and
+ * keep their own order: here, and in transformStylesheet for its style sheets.
  */
 export const getTextThicknessStyles = (root: string, textThickness?: number) =>
   textThickness
@@ -262,7 +263,7 @@ export const getTextThicknessStyles = (root: string, textThickness?: number) =>
       -webkit-text-stroke-width: ${getTextStrokeWidth(textThickness)};
       paint-order: stroke;
     }
-    ${root} svg {
+    :where(${root}) :where(svg:not([paint-order]), [style*='text-stroke']:not([style*='paint-order'])) {
       paint-order: normal;
     }
   `
@@ -1787,6 +1788,14 @@ export const transformStylesheet = (
     }
     return match;
   });
+
+  // Extra Thickness has the text inherit a stroke under its glyphs (#9014). Text
+  // that the book outlines keeps the default order, unless the book sets one.
+  css = css.replace(/[^{}]+/g, (block) =>
+    block.includes('paint-order')
+      ? block
+      : block.replace(/(^|[;\s])(-webkit-text-stroke(?:-width)?\s*:)/, '$1paint-order: normal; $2'),
+  );
 
   // Clip nowrapped elements along the line, so a long line can't spill past
   // the column. The other axis stays visible: clipping it cut off whatever

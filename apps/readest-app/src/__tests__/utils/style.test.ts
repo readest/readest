@@ -983,6 +983,28 @@ describe('transformStylesheet', () => {
   });
 });
 
+describe('transformStylesheet for text the book outlines (#9014)', () => {
+  const transform = (css: string) => transformStylesheet(css, 800, 600, false);
+
+  it.each([
+    [
+      'h1 { -webkit-text-stroke: 1px red; }',
+      'h1 { paint-order: normal; -webkit-text-stroke: 1px red; }',
+    ],
+    ['h1{-webkit-text-stroke-width:1px}', 'h1{paint-order: normal; -webkit-text-stroke-width:1px}'],
+  ])('keeps the outline over the letters: %s', (css, expected) => {
+    expect(transform(css)).toBe(expected);
+  });
+
+  it.each([
+    'h1 { paint-order: stroke; -webkit-text-stroke: 1px red; }',
+    '@supports (-webkit-text-stroke: 1px red) { h1 { color: transparent; } }',
+    'h1 { -webkit-text-stroke-color: red; }',
+  ])('leaves this as it is: %s', (css) => {
+    expect(transform(css)).toBe(css);
+  });
+});
+
 describe('getFootnoteStyles', () => {
   it('returns a non-empty string', () => {
     const styles = getFootnoteStyles();

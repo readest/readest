@@ -994,7 +994,10 @@ const ParagraphOverlay: React.FC<ParagraphOverlayProps> = ({
             margin-block-end: 0;
           }
 
-          ${getTextThicknessStyles('.paragraph-content', viewSettings?.textThickness)}
+          ${getTextThicknessStyles(
+            `[data-book-key="${bookKey}"] .paragraph-content`,
+            viewSettings?.textThickness,
+          )}
 
           ::highlight(${TTS_HIGHLIGHT_NAME}) {
             ${ttsHighlightCss}

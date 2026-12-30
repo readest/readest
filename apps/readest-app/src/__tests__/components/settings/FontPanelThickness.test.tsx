@@ -43,6 +43,9 @@ it('changes and resets Extra Thickness (#9014)', () => {
   );
   expect(row.getByText('Extra Thickness')).toBeTruthy();
   expect(row.getByRole<HTMLInputElement>('textbox').value).toBe('0');
+  // Opening the panel alone would give one book's value to all of them.
+  const saved = h.saveViewSettings.mock.calls.map((call) => call[2]);
+  expect(saved).not.toContain('textThickness');
 
   fireEvent.click(row.getByRole('button', { name: 'Increase' }));
   expect(h.saveViewSettings).toHaveBeenLastCalledWith({}, 'book', 'textThickness', 1);
