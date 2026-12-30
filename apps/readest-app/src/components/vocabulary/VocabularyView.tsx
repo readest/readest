@@ -287,6 +287,8 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     if (
       !view ||
       !listRef.current ||
+      // The window keeps the view for a moment while it closes.
+      view.closest('dialog:not([open])') ||
       // Closing a lookup or clicking plain text leaves focus on the window around the view.
       !(view.contains(target) || target.contains(view)) ||
       view.querySelector('dialog[open], .dropdown[open], [data-editing="true"]') ||

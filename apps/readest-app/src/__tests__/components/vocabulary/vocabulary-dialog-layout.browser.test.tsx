@@ -216,6 +216,17 @@ describe('vocabulary window layout', () => {
       expect(pageBehind).not.toHaveBeenCalled();
     });
 
+    // The words stay mounted while the window fades out.
+    it('leaves the words alone as soon as the window closes', async () => {
+      await openWords();
+      await userEvent.click(row('clove'));
+      await userEvent.keyboard('{Escape}m{Delete}');
+      expect(useVocabularyStore.getState().entries['en:clove']).toMatchObject({
+        state: 'none',
+        deletedAt: null,
+      });
+    });
+
     it('leaves the words alone while a menu is open', async () => {
       await openWords();
       await userEvent.click(row('clove'));
