@@ -135,7 +135,7 @@ let hasCurrentUser = false;
 // boot and republish the local default (e.g.
 // `dictionarySettings.providerOrder`) with a fresh HLC, clobbering
 // cross-device state under per-field LWW.
-let settingsBootPullPromise: Promise<void> | null = null;
+let settingsBootPullPromise: Promise<boolean> | null = null;
 // Whether a boot pull was tried yet: a trigger only makes up for one.
 let bootPullTried = false;
 
@@ -609,19 +609,24 @@ const onPeriodicTick = (): void => {
  * subsequent caller (other kinds awaiting the seed, additional mounts)
  * receives the same promise. Settings is also added to
  * `registeredKinds` so the auto-pull triggers fan it out alongside the
- * caller's requested kinds.
+ * caller's requested kinds. Resolves false when it failed.
  */
-const ensureSettingsBootPulled = (service: AppService, envConfig: EnvConfigType): Promise<void> => {
+const ensureSettingsBootPulled = (
+  service: AppService,
+  envConfig: EnvConfigType,
+): Promise<boolean> => {
   if (settingsBootPullPromise) return settingsBootPullPromise;
   registeredKinds.add('settings');
   pulledKinds.add('settings');
   pullInFlight.add('settings');
   settingsBootPullPromise = runPullForKind('settings', service, envConfig, { since: null })
+    .then(() => true)
     .catch((err) => {
       console.warn('replica settings pull failed', err);
       pulledKinds.delete('settings');
       // The next caller starts a new pull (#10120).
       settingsBootPullPromise = null;
+      return false;
     })
     .finally(() => {
       pullInFlight.delete('settings');
@@ -639,10 +644,11 @@ const bootPull = async (
   envConfig: EnvConfigType,
 ): Promise<void> => {
   bootPullTried = true;
-  // Await the settings boot pull before dispatching the others.
+  // Await the settings boot pull before dispatching the others, which wait for
+  // the next call if it failed: saving them would publish local defaults.
   // Subsequent mounts share `settingsBootPullPromise` so the
   // pull only happens once per session.
-  await ensureSettingsBootPulled(service, envConfig);
+  if (!(await ensureSettingsBootPulled(service, envConfig))) return;
   // Boot path skips disabled kinds: enabling a category later
   // re-fires `triggerIncrementalPullAll` from a focus event,
   // which will fetch the missed rows. This keeps boot bandwidth

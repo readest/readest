@@ -946,6 +946,21 @@ describe('useReplicaPull — a first pull that failed', () => {
     expect(pulls('dictionary')).toBe(1);
   });
 
+  // A dictionary that comes without them would be saved, and published, as turned on.
+  test('holds the rest back until the settings are here', async () => {
+    const { manager } = await launchOffline(['settings', 'dictionary']);
+    expect(manager.pullMany).not.toHaveBeenCalled();
+    manager.pullMany.mockImplementation(async () => new Map([['dictionary', []]]));
+    window.dispatchEvent(new Event('online'));
+    await flush();
+    expect(pulls('settings')).toBe(2);
+    expect(pulls('dictionary')).toBe(0);
+    network.online = true;
+    window.dispatchEvent(new Event('online'));
+    await flush();
+    expect(pullSpy.mock.calls.slice(2).map(kindOf)).toEqual(['settings', 'dictionary']);
+  });
+
   test('two signals at once make one pull', async () => {
     await launchOffline(['settings', 'dictionary']);
     network.online = true;
