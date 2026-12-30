@@ -439,13 +439,14 @@ const parseNoteMarker = (
   return { bookHash: link.bookHash, noteId: link.noteId, payloadHash, blockCount };
 };
 
+// Whichever version of the book wrote it: a page holds one book's notes, and
+// they keep their ids when the book is updated.
 const noteMarker = (
   block: NotionBlock,
-  bookHash: string,
 ): { noteId: string; payloadHash: string; blockCount: number } | null => {
   for (const url of blockLinks(block)) {
     const marker = parseNoteMarker(url);
-    if (marker?.bookHash !== bookHash) continue;
+    if (!marker) continue;
     const blockCount = Number(marker.blockCount);
     if (!Number.isSafeInteger(blockCount) || blockCount < 2) continue;
     return { noteId: marker.noteId, payloadHash: marker.payloadHash, blockCount };
@@ -743,6 +744,48 @@ export class NotionClient {
     return page.id;
   }
 
+  private async hasPage(pageId: string): Promise<boolean> {
+    const response = await this.request(`/pages/${pageId}`);
+    if (response.status === 404) return false;
+    if (!response.ok) throw new Error(await responseMessage(response));
+    const page = (await response.json()) as { archived?: boolean; in_trash?: boolean };
+    return !page.archived && !page.in_trash;
+  }
+
+  /**
+   * Lets an updated book go on in the page of the newest version it replaced.
+   * The link on the page is turned to this version first: a device that doesn't
+   * know what was replaced finds the page by it. The old version keeps its
+   * mappings, for a window that still has it open.
+   */
+  private async adoptReplacedPage(
+    targetId: string,
+    bookHash: string,
+    replacedHashes: string[],
+  ): Promise<void> {
+    if (!replacedHashes.length || (await this.syncStore!.getPageMapping(targetId, bookHash))) {
+      return;
+    }
+    for (const hash of [...replacedHashes].reverse()) {
+      const mapping = await this.syncStore!.getPageMapping(targetId, hash);
+      if (!mapping) continue;
+      if (!(await this.hasPage(mapping.pageId))) return;
+      const children = await this.listBlockChildren(mapping.pageId);
+      const marker = children.find((block) =>
+        replacedHashes.some((replaced) => isBookMarker(block, replaced)),
+      );
+      if (marker) {
+        const response = await this.request(`/blocks/${marker.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ [marker.type]: this.bookMarker(bookHash)['paragraph'] }),
+        });
+        if (!response.ok) throw new Error(await responseMessage(response));
+      }
+      await this.syncStore!.copyBookMappings(targetId, hash, bookHash);
+      return;
+    }
+  }
+
   private async ensureBookPage(
     targetId: string,
     bookHash: string,
@@ -751,22 +794,16 @@ export class NotionClient {
   ): Promise<BookPage | null> {
     const mapping = await this.syncStore!.getPageMapping(targetId, bookHash);
     if (mapping) {
-      const response = await this.request(`/pages/${mapping.pageId}`);
-      if (response.ok) {
-        const page = (await response.json()) as { archived?: boolean; in_trash?: boolean };
-        if (!page.archived && !page.in_trash) {
-          if (mapping.title !== title) {
-            const update = await this.request(`/pages/${mapping.pageId}`, {
-              method: 'PATCH',
-              body: JSON.stringify({ properties: { title: this.titleProperty(title) } }),
-            });
-            if (!update.ok) throw new Error(await responseMessage(update));
-            await this.syncStore!.setPageMapping({ ...mapping, title });
-          }
-          return { pageId: mapping.pageId, resetMappings: false };
+      if (await this.hasPage(mapping.pageId)) {
+        if (mapping.title !== title) {
+          const update = await this.request(`/pages/${mapping.pageId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ properties: { title: this.titleProperty(title) } }),
+          });
+          if (!update.ok) throw new Error(await responseMessage(update));
+          await this.syncStore!.setPageMapping({ ...mapping, title });
         }
-      } else if (response.status !== 404) {
-        throw new Error(await responseMessage(response));
+        return { pageId: mapping.pageId, resetMappings: false };
       }
       await this.syncStore!.clearBookMappings(targetId, bookHash);
     }
@@ -871,10 +908,7 @@ export class NotionClient {
     }
   }
 
-  private remoteNoteGroups(
-    children: NotionBlock[],
-    bookHash: string,
-  ): Map<string, RemoteNoteGroup[]> {
+  private remoteNoteGroups(children: NotionBlock[]): Map<string, RemoteNoteGroup[]> {
     const groups = new Map<string, RemoteNoteGroup[]>();
     for (let index = 0; index < children.length; index += 1) {
       if (children[index]?.type !== 'divider') continue;
@@ -882,7 +916,7 @@ export class NotionClient {
       while (boundary < children.length && children[boundary]?.type !== 'divider') boundary += 1;
       let marker: ReturnType<typeof noteMarker> = null;
       for (let candidateIndex = index + 1; candidateIndex < boundary; candidateIndex += 1) {
-        marker = noteMarker(children[candidateIndex]!, bookHash);
+        marker = noteMarker(children[candidateIndex]!);
         if (marker) break;
       }
       if (!marker) continue;
@@ -1014,7 +1048,7 @@ export class NotionClient {
       if (eligible.length === 0) {
         return { success: true, inserted, updated, deleted, skipped };
       }
-      await this.syncStore.adoptBookMappings(targetId, bookHash, replacedHashes);
+      await this.adoptReplacedPage(targetId, bookHash, replacedHashes);
 
       const template =
         this.config.useCustomTemplate && this.config.customTemplate
@@ -1095,7 +1129,7 @@ export class NotionClient {
         (needsRemoteState || !pageMapping || bookPage.resetMappings);
       if (shouldScanRemote) {
         const children = bookPage.children ?? (await this.listBlockChildren(bookPage.pageId));
-        const remoteGroups = this.remoteNoteGroups(children, bookHash);
+        const remoteGroups = this.remoteNoteGroups(children);
         for (const state of states) {
           if (
             !pageMapping ||

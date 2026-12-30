@@ -20,7 +20,7 @@ export interface NotionSyncStoreLike {
   getPageMapping(targetId: string, bookHash: string): Promise<NotionPageMapping | null>;
   setPageMapping(mapping: NotionPageMapping): Promise<void>;
   clearBookMappings(targetId: string, bookHash: string): Promise<void>;
-  adoptBookMappings(targetId: string, bookHash: string, replacedHashes: string[]): Promise<void>;
+  copyBookMappings(targetId: string, fromHash: string, toHash: string): Promise<void>;
   getNoteMapping(
     targetId: string,
     bookHash: string,
@@ -127,39 +127,32 @@ export class NotionSyncStore implements NotionSyncStoreLike {
     });
   }
 
-  /**
-   * Hands the page of the newest version the book replaced, and its notes, over
-   * to this version. An updated book would get a second page otherwise.
-   */
-  async adoptBookMappings(
-    targetId: string,
-    bookHash: string,
-    replacedHashes: string[],
-  ): Promise<void> {
-    for (const hash of [bookHash, ...[...replacedHashes].reverse()]) {
-      if (!(await this.getPageMapping(targetId, hash))) continue;
-      if (hash === bookHash) return;
-      await this.clearBookMappings(targetId, bookHash);
-      await this.withDb(async (database) => {
-        const parameters = [bookHash, targetId, hash];
-        await database.execute('BEGIN');
-        try {
-          await database.execute(
-            'UPDATE notion_note_mappings SET book_hash = ? WHERE target_id = ? AND book_hash = ?',
-            parameters,
-          );
-          await database.execute(
-            'UPDATE notion_book_pages SET book_hash = ? WHERE target_id = ? AND book_hash = ?',
-            parameters,
-          );
-          await database.execute('COMMIT');
-        } catch (error) {
-          await database.execute('ROLLBACK').catch(() => {});
-          throw error;
-        }
-      });
-      return;
-    }
+  async copyBookMappings(targetId: string, fromHash: string, toHash: string): Promise<void> {
+    await this.withDb(async (database) => {
+      const parameters = [toHash, targetId, fromHash];
+      await database.execute('BEGIN');
+      try {
+        await database.execute(
+          `INSERT OR REPLACE INTO notion_note_mappings
+             (target_id, book_hash, note_id, payload_hash, block_ids, stale_block_ids, synced_at)
+           SELECT target_id, ?, note_id, payload_hash, block_ids, stale_block_ids, synced_at
+           FROM notion_note_mappings
+           WHERE target_id = ? AND book_hash = ?`,
+          parameters,
+        );
+        await database.execute(
+          `INSERT OR REPLACE INTO notion_book_pages (target_id, book_hash, page_id, title)
+           SELECT target_id, ?, page_id, title
+           FROM notion_book_pages
+           WHERE target_id = ? AND book_hash = ?`,
+          parameters,
+        );
+        await database.execute('COMMIT');
+      } catch (error) {
+        await database.execute('ROLLBACK').catch(() => {});
+        throw error;
+      }
+    });
   }
 
   async getNoteMapping(

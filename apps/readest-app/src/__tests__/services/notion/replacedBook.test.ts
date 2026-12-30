@@ -36,6 +36,7 @@ interface Page {
   id: string;
   title: string;
   blocks: { id: string }[];
+  in_trash?: boolean;
 }
 
 /** A Notion data source, as far as the note sync reads and writes one. */
@@ -53,12 +54,13 @@ const makeNotion = () => {
 
   const fetch = async (url: string, init: RequestInit = {}) => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
-    const [, kind, id] = /^\/api\/notion\/(\w+)\/?([^/?]*)/.exec(url)!;
+    const [, kind, id, part] = /^\/api\/notion\/(\w+)\/?([^/?]*)\/?(\w*)/.exec(url)!;
     const body = init.body ? JSON.parse(init.body as string) : undefined;
     const page = pages.find((entry) => entry.id === id);
     if (kind === 'data_sources') {
       const title = body.filter.title.equals;
-      return json({ results: pages.filter((entry) => entry.title === title), has_more: false });
+      const results = pages.filter((entry) => entry.title === title && !entry.in_trash);
+      return json({ results, has_more: false });
     }
     if (kind === 'pages' && init.method === 'POST') {
       const created: Page = { id: `page-${pages.length + 1}`, title: titleOf(body), blocks: [] };
@@ -68,6 +70,10 @@ const makeNotion = () => {
     }
     if (kind === 'pages') {
       if (init.method === 'PATCH') page!.title = titleOf(body);
+      return json(page);
+    }
+    if (init.method === 'PATCH' && !part) {
+      Object.assign(pages.flatMap((entry) => entry.blocks).find((block) => block.id === id)!, body);
       return json({ id });
     }
     if (init.method === 'PATCH') return json({ results: addBlocks(page!, body.children) });
@@ -82,11 +88,13 @@ const makeNotion = () => {
 
 describe('the Notion page of a book whose file was replaced', () => {
   let db: NodeDatabaseService;
+  let otherDb: NodeDatabaseService;
   let notion: ReturnType<typeof makeNotion>;
 
   beforeEach(async () => {
     db = await NodeDatabaseService.open(':memory:');
-    await migrate(db, getMigrations('notion-sync'));
+    otherDb = await NodeDatabaseService.open(':memory:');
+    for (const each of [db, otherDb]) await migrate(each, getMigrations('notion-sync'));
     notion = makeNotion();
     vi.stubGlobal('fetch', notion.fetch);
     vi.spyOn(NotionClient.prototype, 'resolveDataSourceId').mockResolvedValue({
@@ -99,10 +107,17 @@ describe('the Notion page of a book whose file was replaced', () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     await db.close();
+    await otherDb.close();
   });
 
-  const sync = (hash: string, title: string, notes: BookNote[], replacedHashes?: string[]) => {
-    const appService = { openDatabase: async () => db } as unknown as AppService;
+  const sync = (
+    hash: string,
+    title: string,
+    notes: BookNote[],
+    replacedHashes?: string[],
+    database = db,
+  ) => {
+    const appService = { openDatabase: async () => database } as unknown as AppService;
     const client = new NotionClient(SETTINGS, new NotionSyncStore(appService));
     return client.syncBookNotes(hash, title, notes, () => 'Chapter', replacedHashes);
   };
@@ -140,5 +155,60 @@ describe('the Notion page of a book whose file was replaced', () => {
     await sync('v2', 'A Book', [makeNote('b'), makeNote('c')], ['v1']);
 
     expect(notion.pages.map(quotes)).toEqual([['text of a'], ['text of b', 'text of c']]);
+  });
+
+  test('is not taken up again from the trash', async () => {
+    await sync('v1', 'A Book', [makeNote('a')]);
+    notion.pages[0]!.in_trash = true;
+
+    await sync('v2', 'A Book', [makeNote('a')], ['v1']);
+
+    expect(notion.pages.map((page) => !!page.in_trash)).toEqual([true, false]);
+    expect(quotes(notion.pages[1]!)).toEqual(['text of a']);
+  });
+
+  // Another device gets the new version from the library sync, which doesn't
+  // tell it what that one replaced. It finds the page by the link on it.
+  test('is found by a device that knows only the new version', async () => {
+    await sync('v1', 'A Book', [makeNote('a')]);
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'PATCH') throw new TypeError('Failed to fetch');
+      return notion.fetch(url, init);
+    });
+    expect((await sync('v3', 'A Book', [makeNote('a')], ['v1', 'v2'])).success).toBe(false);
+    vi.stubGlobal('fetch', notion.fetch);
+    await sync('v3', 'A Book', [makeNote('a')], ['v1', 'v2']);
+
+    await sync('v3', 'A Book', [makeNote('a'), makeNote('b')], undefined, otherDb);
+
+    expect(notion.pages).toHaveLength(1);
+    expect(quotes(notion.pages[0]!)).toEqual(['text of a', 'text of b']);
+  });
+
+  test('gets a note once when the answer to adding it was lost', async () => {
+    await sync('v1', 'A Book', [makeNote('a')]);
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      const response = await notion.fetch(url, init);
+      if (init.method === 'PATCH') throw new TypeError('Failed to fetch');
+      return response;
+    });
+    const notes = [makeNote('a'), makeNote('b')];
+    expect((await sync('v1', 'A Book', notes)).success).toBe(false);
+    vi.stubGlobal('fetch', notion.fetch);
+
+    await sync('v2', 'A Book', notes, ['v1']);
+
+    expect(quotes(notion.pages[0]!)).toEqual(['text of a', 'text of b']);
+  });
+
+  test('is still the page of a window left open on the old version', async () => {
+    await sync('v1', 'A Book', [makeNote('a')]);
+    await sync('v2', 'A Book, revised', [makeNote('a')], ['v1']);
+
+    await sync('v1', 'A Book', [makeNote('a'), makeNote('b')]);
+    await sync('v2', 'A Book, revised', [makeNote('a'), makeNote('b')], ['v1']);
+
+    expect(notion.pages.map((page) => page.title)).toEqual(['A Book, revised']);
+    expect(quotes(notion.pages[0]!)).toEqual(['text of a', 'text of b']);
   });
 });
