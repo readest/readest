@@ -582,6 +582,24 @@ describe('turning through panels', () => {
       expect(await isOpened).toBe(true);
     });
 
+    it('cancels queued turns when Panel View closes during detection', async () => {
+      const { r, read } = await openUnread();
+      const turns = [r.next(), r.next()];
+      await Promise.resolve();
+      unbind!();
+      unbind = undefined;
+      try {
+        const settled = await Promise.race([
+          Promise.all(turns).then(() => true),
+          new Promise((resolve) => setTimeout(() => resolve(false), 0)),
+        ]);
+        expect(settled).toBe(true);
+        expect(r.primaryIndex).toBe(0);
+      } finally {
+        read();
+      }
+    });
+
     it('does not turn after the reader has gone elsewhere', async () => {
       const { r, read } = await openUnread();
       const turned = r.next();
@@ -655,6 +673,9 @@ describe('turning through panels', () => {
     expectPanel(r, twoRows[1]!, 'tapped');
     // Taps on a panel turn the page.
     expect(tap(0.5, 0.6)).toBe(false);
+    unbind!();
+    unbind = undefined;
+    expect(tap(0.5, 0.8), 'Panel View turned off').toBe(false);
   });
 
   it('tells the reader when a panel shows and when the whole page does', async () => {

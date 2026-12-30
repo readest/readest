@@ -92,8 +92,10 @@ export const getNamedFonts = (document: Document) => {
   const readSheet = (sheet: CSSStyleSheet | CSSGroupingRule) => {
     try {
       for (const rule of Array.from(sheet.cssRules) as (CSSStyleRule & CSSImportRule)[]) {
-        // All of a rule: the name can be in a variable.
-        if (rule.selectorText) names.push(rule.style.cssText);
+        // All of a rule: the name can be in a variable. But the reader's own rule for
+        // them (getFontStyles) lists every font there is, used or not.
+        const isReaders = rule.style?.getPropertyValue('--min-font-size');
+        if (rule.selectorText && !isReaders) names.push(rule.style.cssText);
         if (rule.cssRules) readSheet(rule);
         if (rule.styleSheet) readSheet(rule.styleSheet);
       }

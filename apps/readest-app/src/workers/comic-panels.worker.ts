@@ -15,6 +15,7 @@ const MIN_WIDTH = 0.1;
 const RIM = 0.012;
 // How far a gutter may slant over its length.
 const MAX_SLANT = 0.2;
+const MIN_GAIN = 0.01;
 // The share of a gutter that has one width between two drawings. Lettering and
 // balloons cross the rest. One with a drawing at an end needs more of it.
 const OPEN_GUTTER = 0.55;
@@ -154,30 +155,35 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
     const widths = new Uint32Array(reach + 1);
     let best: (Line & { score: number }) | undefined;
 
-    const measure = (line: Line, first: number, last: number) => {
+    const measure = (at: number, slope: number, first: number, last: number) => {
       const n = Math.floor((last - first) / 3) + 1;
       const cellAt = (i: number) => {
         const t = first + i * 3;
-        return t * along + Math.round(on(line, t)) * beside;
+        return t * along + Math.round(at + slope * t) * beside;
       };
+      // Two drawn ends are those of a window or a door frame.
+      const nearEnd = Math.min(reach, (last - first) * 0.1) / 3;
+      let headOpen = true;
+      let tailOpen = true;
+      for (let i = 0; i < nearEnd; i++) {
+        if (headOpen && cells[cellAt(i)] === INK) headOpen = false;
+        if (tailOpen && cells[cellAt(n - 1 - i)] === INK) tailOpen = false;
+        if (!headOpen && !tailOpen) return 0;
+      }
+      // With one end drawn, even a uniform gap scores at most 1 / CLOSED_GUTTER.
+      if ((!headOpen || !tailOpen) && (best?.score ?? 0) + MIN_GAIN >= 1 / CLOSED_GUTTER) return 0;
       // Most lines run through a drawing, which a quarter of the points tells.
       let hits = 0;
-      for (let i = 0; i < n; i += 4) if (gaps[cellAt(i)]) hits++;
+      for (let i = 0; i < n; i += 4) hits += Number(!!gaps[cellAt(i)]);
       if (hits < n * 0.08) return 0;
       widths.fill(0);
-      const nearEnd = Math.min(reach, (last - first) * 0.1) / 3;
       let ink = 0;
-      let [headOpen, tailOpen] = [true, true];
       for (let i = 0; i < n; i++) {
         const cell = cellAt(i);
         widths[gaps[cell]!]!++;
         if (cells[cell] !== INK) continue;
         if (++ink > n * MAX_INK) return 0;
-        if (i < nearEnd) headOpen = false;
-        if (n - 1 - i < nearEnd) tailOpen = false;
       }
-      // Two drawn ends are those of a window or a door frame.
-      if (!headOpen && !tailOpen) return 0;
       let even = 0;
       for (let width = 2; width <= reach; width++) {
         const slack = Math.max(1, Math.round(width * 0.15));
@@ -191,19 +197,19 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
       return Math.max(open ? even / OPEN_GUTTER : 0, even / CLOSED_GUTTER);
     };
 
+    const fits = (value: number, t: number) =>
+      value - on(low, t) >= least && on(high, t) - value >= least;
     const steps = Math.floor((span * MAX_SLANT) / 3);
     for (let step = 0; step <= steps * 2; step++) {
       // Straight ones first: 0, 3, -3, 6, -6... pixels from end to end.
       const slope = ((step % 2 ? 3 : -3) * Math.ceil(step / 2)) / span;
       for (let at = start + least; at <= end - least; at += 2) {
-        const line = { at: at - slope * ((on(from, at) + on(to, at)) / 2), slope };
+        const origin = at - slope * ((on(from, at) + on(to, at)) / 2);
         const first = Math.ceil(on(from, at - (slope * span) / 2));
         const last = Math.floor(on(to, at + (slope * span) / 2)) - 1;
-        const fits = [first, last].every(
-          (t) => on(line, t) - on(low, t) >= least && on(high, t) - on(line, t) >= least,
-        );
-        const score = fits ? measure(line, first, last) : 0;
-        if (score > (best?.score ?? 0) + 0.01) best = { ...line, score };
+        if (!fits(origin + slope * first, first) || !fits(origin + slope * last, last)) continue;
+        const score = measure(origin, slope, first, last);
+        if (score > (best?.score ?? 0) + MIN_GAIN) best = { at: origin, slope, score };
       }
     }
     return best;
@@ -301,9 +307,10 @@ const findPanels = (image: ImageData, rtl: boolean): Panel[] => {
       return before?.length && after?.length && !before.some(meets);
     });
     if (!dividers.length) return;
-    const parts = [...dividers, right].map((end, i) =>
-      split([top, bottom, dividers[i - 1] ?? left, end]),
-    );
+    const parts =
+      dividers.length === strips.length
+        ? stacks
+        : [...dividers, right].map((end, i) => split([top, bottom, dividers[i - 1] ?? left, end]));
     return parts.some((part) => !part) ? undefined : parts.flatMap((part) => part!);
   };
 

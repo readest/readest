@@ -70,6 +70,9 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.browser.test.ts', 'src/**/*.browser.test.tsx'],
+    // A busy machine can take over a second to start a worker or lay out a page,
+    // and the default gives up after one. A poll that passes ends at once.
+    expect: { poll: { timeout: 5000 } },
     onConsoleLog(log, type) {
       if (type === 'stdout') return false;
       // Chromium reports the benign "ResizeObserver loop ..." notice as an

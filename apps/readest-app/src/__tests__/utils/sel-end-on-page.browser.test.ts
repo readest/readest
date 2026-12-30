@@ -37,9 +37,8 @@ const open = async (text: string, style = '', flow = 'paginated', width = 400) =
 };
 
 // The first and the last character that are drawn on the page
-const shown = (doc: Document, text: Text) => {
+const shown = (doc: Document, text: Text, page = view!.getBoundingClientRect()) => {
   const frame = doc.defaultView!.frameElement!.getBoundingClientRect();
-  const page = view!.getBoundingClientRect();
   const on: number[] = [];
   for (let i = 0; i < text.length; i++) {
     if (!text.data[i]!.trim()) continue;
@@ -98,6 +97,27 @@ describe('trimSelectionToPage', () => {
     });
     // Begun on the page before: only the end of the drag is on this one.
     expect(drag(doc, text, 4, last + 100)).toEqual({ cut: true, anchor: 4, focus: last + 1 });
+  });
+
+  it('ends on the page shown when a single column leaves room beside it', async () => {
+    // readest/readest#10068: the pages before and after are hidden there, not absent.
+    const { doc, text } = await open(ZH, '', 'paginated', 1600);
+    view!.renderer.setAttribute('max-column-count', '1');
+    await view!.next();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const page = view!.renderer.shadowRoot!.querySelector('#container')!.getBoundingClientRect();
+    expect(page.width).toBeLessThan(800);
+    const { first, last } = shown(doc, text, page);
+    expect(drag(doc, text, first + 4, last + 101)).toEqual({
+      cut: true,
+      anchor: first + 4,
+      focus: last + 1,
+    });
+    expect(drag(doc, text, last - 5, first - 40)).toEqual({
+      cut: true,
+      anchor: last - 5,
+      focus: first,
+    });
   });
 
   it('leaves scrolled mode alone', async () => {

@@ -650,7 +650,9 @@ const getPageRect = (doc: Document): DOMRect | null => {
   if (!frame || paginator?.localName !== 'foliate-paginator') return null;
   if (paginator.getAttribute('flow') === 'scrolled') return null;
   const { left, top } = frame.getBoundingClientRect();
-  const page = paginator.getBoundingClientRect();
+  // Not the paginator itself: a single column in a wide window leaves room on both
+  // sides, where the pages before and after are hidden (#10068).
+  const page = frame.closest('#container')!.getBoundingClientRect();
   return new DOMRect(page.left - left, page.top - top, page.width, page.height);
 };
 
