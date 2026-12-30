@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { useId, useState } from 'react';
 import SearchInput from '@/components/SearchInput';
 import { useTranslation } from '@/hooks/useTranslation';
+import { normalizeWordKey } from '@/services/vocabulary/entry';
 import type { VocabularyEntry } from '@/services/vocabulary/types';
 
 interface Props {
@@ -18,7 +19,7 @@ const WordGroupPicker = ({ word, choices, leaving, onChoose, onCancel }: Props) 
   const [query, setQuery] = useState('');
   const [id, setId] = useState('');
   const selected = choices.find((e) => e.id === id);
-  const search = query.trim().toLowerCase();
+  const search = normalizeWordKey(query);
   const matches = choices.filter((e) => e.key.includes(search));
   const exact = matches.findIndex((e) => e.key === search);
   if (exact > 0) matches.unshift(...matches.splice(exact, 1));
@@ -65,7 +66,7 @@ const WordGroupPicker = ({ word, choices, leaving, onChoose, onCancel }: Props) 
         </button>
         <button
           type='button'
-          className='btn btn-contrast btn-sm min-h-11'
+          className='btn btn-contrast btn-sm min-h-11 disabled:opacity-40'
           disabled={!selected}
           onClick={() => onChoose(id)}
         >

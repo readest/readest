@@ -18,7 +18,7 @@ import type { VocabularyEntry } from '@/services/vocabulary/types';
 import { eventDispatcher } from '@/utils/event';
 import { navigateToReader } from '@/utils/nav';
 import { getLocale } from '@/utils/misc';
-import { groupMembers, groupParent } from '@/services/vocabulary/groups';
+import { groupMembers, groupParent, withGroupHint } from '@/services/vocabulary/groups';
 import WordGroupPicker from './WordGroupPicker';
 import SourceLine from './SourceLine';
 
@@ -167,12 +167,12 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
   const [lookingUp, setLookingUp] = useState(false);
 
   const entries = useVocabularyStore((s) => s.entries);
-  const members = groupMembers(entries, entry);
-  const parent = groupParent(members);
-  const child = parent && parent !== entry;
+  const members = groupMembers(entries, entry).map((e) => withGroupHint(entries, e));
+  const parent = groupParent(entries, entry);
+  const child = parent.id !== entry.id;
   const [action, setAction] = useState<'join' | 'ungroup' | 'delete'>();
   const leave = (kind: 'ungroup' | 'delete', successor?: string) => {
-    if (parent === entry && members.length > 2 && !successor) {
+    if (!child && members.length > 2 && !successor) {
       setAction(kind);
       return;
     }
@@ -187,7 +187,7 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
   useEffect(() => {
     setEditing(false);
     setAction(undefined);
-  }, [entry.id, entry.group?.id, entry.group?.parent]);
+  }, [entry.id, entry.group?.parent]);
 
   const inLibrary = (hash?: string) =>
     !!hash && library.some((b) => b.hash === hash && !b.deletedAt);
@@ -276,9 +276,9 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
                     !e.deletedAt &&
                     e.lang === entry.lang &&
                     e.id !== entry.id &&
-                    (!e.group?.id || e.group.parent === e.id),
+                    groupParent(entries, e).id === e.id,
                 )
-              : members.filter((e) => e !== entry)
+              : members.filter((e) => e.id !== entry.id)
           }
           onCancel={() => setAction(undefined)}
           onChoose={(id) => {
@@ -289,12 +289,12 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
       ) : (
         !editing && (
           <div className='mt-2 flex flex-wrap items-center gap-2 text-sm'>
-            {parent ? (
+            {members.length > 1 ? (
               <>
                 <span className='min-w-0 break-words'>
                   {child
                     ? _('Inherited from {{word}}', { word: parent.word })
-                    : _('Variants: {{count}}', { count: members.length - 1 })}
+                    : _('Variants: {{number}}', { number: members.length - 1 })}
                 </span>
                 {child && (
                   <button

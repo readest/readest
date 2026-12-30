@@ -132,19 +132,24 @@ describe('GET /api/sync/vocabulary', () => {
 });
 
 describe('POST /api/sync/vocabulary', () => {
-  it('merges a shared hint again if another reader masters the word during the save', async () => {
-    const group = { id: 'g', parent: 'en:run', at: 1, hintAt: 1, parentAt: 1 };
-    const prior = row({ word_group: group, state: 'learning' });
-    const edit = { ...prior, hint: 'move quickly', word_group: { ...group, hintAt: 2 } };
+  it('keeps the group of a word an older app pushes, and takes its hint', async () => {
+    const group = { parent: 'en:run', at: 5 };
+    const { word_group: _none, ...older } = row({ hint: 'new', modified_at: 9 });
     responses.push(
-      { data: [prior], error: null },
-      { data: null, error: { code: '40001', message: 'Concurrent edit' } },
-      { data: [{ ...prior, state: 'mastered', modified_at: 3 }], error: null },
+      { data: [row({ hint: 'old', modified_at: 1, word_group: group })], error: null },
       { data: [], error: null },
     );
-    expect((await post({ rows: [edit] })).status).toBe(200);
-    const saved = queries[3]!.find((c) => c.method === 'upsert')!;
-    expect(saved.args[0]).toMatchObject([{ state: 'mastered', hint: 'move quickly' }]);
+    expect((await post({ rows: [older] })).status).toBe(200);
+    const saved = queries[1]!.find((c) => c.method === 'upsert')!;
+    expect(saved.args[0]).toMatchObject([{ hint: 'new', word_group: group }]);
+  });
+
+  it('skips a row whose group is malformed', async () => {
+    const bad = [{ parent: 'en:run' }, { at: 1 }, 'en:run'].map((g) =>
+      row({ word_group: g as unknown as VocabularyRow['word_group'] }),
+    );
+    const res = await post({ rows: bad });
+    expect(((await res.json()) as { rejected: string[] }).rejected).toHaveLength(3);
   });
 
   it('merges sentences with the stored row and stamps updated_at', async () => {

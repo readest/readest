@@ -170,14 +170,13 @@ export const planGlosses = (
     const entry = source.lookup(word);
     if (marks) {
       // A word saved from such a book is kept with its soft hyphens.
-      const keys = [normalizeWordKey(t.word), normalizeWordKey(word)];
-      const exact = keys.some((k) => vocabulary?.grouped?.has(k));
-      const active = exact ? vocabulary! : marks;
-      if (!exact) keys.push(source.lemma?.(word) ?? '');
-      if (keys.some((k) => k && active.mastered.has(k))) continue;
-      const key = keys.find((k) => k && active.learning.has(k));
+      const own = [normalizeWordKey(t.word), normalizeWordKey(word)];
+      const keys = [...own, source.lemma?.(word)];
+      const grouped = own.find((k) => vocabulary?.grouped?.has(k));
+      if (!grouped && keys.some((k) => k && marks.mastered.has(k))) continue;
+      const key = grouped ?? keys.find((k) => k && marks.learning.has(k));
       if (key) {
-        const gloss = learningGloss(active.learning.get(key), entry ?? source.lookup(key), opts);
+        const gloss = learningGloss(marks.learning.get(key), entry ?? source.lookup(key), opts);
         if (gloss) occurrences.push({ start: t.start, end: t.end, word: t.word, gloss });
         continue;
       }

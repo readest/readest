@@ -40,7 +40,6 @@ export const saveVocabularyRows = async (
   supabase: SupabaseClient,
   userId: string,
   incoming: VocabularyRow[],
-  retry = true,
 ): Promise<{ rows: VocabularyRow[]; rejected: string[]; error: string | null }> => {
   const stored = new Map<string, VocabularyRow>();
   for (const ids of lookupChunks(incoming.map((r) => r.id))) {
@@ -84,9 +83,6 @@ export const saveVocabularyRows = async (
         break;
       } else data.push(...(one.data ?? []));
     }
-  }
-  if (error?.code === '40001' && retry) {
-    return saveVocabularyRows(supabase, userId, incoming, false);
   }
   if (error) {
     console.error('upsert vocabulary failed', error);

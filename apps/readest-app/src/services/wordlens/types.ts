@@ -26,7 +26,7 @@ export interface VocabularyMarks {
   learning: Map<string, string | undefined>;
   /** Never hinted. */
   mastered: Set<string>;
-  /** Grouped forms share a hint, never their mastery. */
+  /** Learning words in a group: hinted even when another form of theirs is mastered. */
   grouped?: Set<string>;
 }
 

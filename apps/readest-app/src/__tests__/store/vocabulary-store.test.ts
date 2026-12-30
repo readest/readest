@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { groupParent } from '@/services/vocabulary/groups';
+import { planGlosses } from '@/services/wordlens/planner';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { VOCABULARY_FILENAME } from '@/services/vocabulary/persistence';
 import type { AppService } from '@/types/system';
@@ -52,15 +54,100 @@ describe('vocabularyStore', () => {
     store.setHint(ran, 'race');
     store.remove(ran, running);
     const words = () => useVocabularyStore.getState().entries;
-    expect(words()[run]).toMatchObject({
-      state: 'mastered',
-      hint: 'race',
-      group: { parent: running },
-    });
+    expect(words()[run]).toMatchObject({ state: 'mastered', group: { parent: running } });
+    expect(groupParent(words(), words()[run]!)).toMatchObject({ id: running, hint: 'race' });
     store.ungroup(run);
     store.setHint(running, 'hurry');
     expect(words()[run]!.hint).toBe('race');
-    expect(words()[running]!.group?.id).toBeFalsy();
+    expect(groupParent(words(), words()[running]!).id).toBe(running);
+  });
+
+  it('keeps the hint of an unmarked form once it joins its Learning word', () => {
+    const store = useVocabularyStore.getState();
+    const run = store.ensureEntry('run', 'en');
+    const running = store.ensureEntry('running', 'en');
+    store.setState(run, 'learning');
+    store.setHint(run, 'move quickly');
+    store.groupWith(running, run);
+    const source = {
+      lookup: () => null,
+      lemma: (w: string) => (w === 'running' ? 'run' : null),
+    };
+    const vocabulary = store.getLearningAndMastered('en');
+    const plan = planGlosses('they began running', source, {
+      sourceLang: 'en',
+      rankCutoff: 7000,
+      vocabulary,
+    });
+    expect(plan.map((o) => o.gloss)).toEqual(['move quickly']);
+  });
+
+  it('keeps a cleared hint cleared when the parent changes or a word leaves', () => {
+    const store = useVocabularyStore.getState();
+    const run = store.ensureEntry('run', 'en');
+    const ran = store.ensureEntry('ran', 'en');
+    store.setHint(run, 'move quickly');
+    store.groupWith(ran, run);
+    store.setHint(run, '');
+    store.promote(ran);
+    expect(useVocabularyStore.getState().entries[ran]!.hint).toBeUndefined();
+    store.promote(run);
+    store.ungroup(ran);
+    expect(useVocabularyStore.getState().entries[ran]!.hint).toBeUndefined();
+  });
+
+  it('takes the hint of the word that joins when the group has none', () => {
+    const store = useVocabularyStore.getState();
+    const run = store.ensureEntry('run', 'en');
+    const ran = store.ensureEntry('ran', 'en');
+    store.setHint(ran, 'moved quickly');
+    store.groupWith(ran, run);
+    expect(useVocabularyStore.getState().entries[run]!.hint).toBe('moved quickly');
+  });
+
+  it('takes only the chosen word out of a group two devices changed at once', () => {
+    const store = useVocabularyStore.getState();
+    const [run, ran, runs] = ['run', 'ran', 'runs'].map((w) => store.ensureEntry(w, 'en'));
+    const link = (links: Record<string, string>) =>
+      useVocabularyStore.setState((s) => ({
+        entries: Object.fromEntries(
+          Object.values(s.entries).map((e) => [
+            e.id,
+            { ...e, group: { parent: links[e.id] ?? '', at: 1 } },
+          ]),
+        ),
+      }));
+    const parents = () => {
+      const { entries } = useVocabularyStore.getState();
+      return [run, ran, runs].map((id) => groupParent(entries, entries[id!]!).id);
+    };
+    // ran follows run, which another device moved under runs.
+    link({ [ran!]: run!, [run!]: runs! });
+    store.ungroup(run!);
+    expect(parents()).toEqual([run, runs, runs]);
+    // run and ran were each put under the other.
+    link({ [ran!]: run!, [run!]: ran! });
+    store.ungroup(run!);
+    expect(parents()).toEqual([run, ran, runs]);
+  });
+
+  it('finds one parent for every member of a group two devices changed at once', () => {
+    const entry = (key: string, parent: string) => {
+      const id = useVocabularyStore.getState().ensureEntry(key, 'en');
+      return { ...useVocabularyStore.getState().entries[id]!, group: { parent, at: 1 } };
+    };
+    const at = (list: ReturnType<typeof entry>[]) => {
+      const words = Object.fromEntries(list.map((e) => [e.id, e]));
+      return list.map((e) => groupParent(words, e).id);
+    };
+    // Joined to a word that was itself moved under another.
+    expect(at([entry('a', 'en:b'), entry('b', 'en:c'), entry('c', '')])).toEqual(
+      Array(3).fill('en:c'),
+    );
+    // Each joined to the other.
+    expect(at([entry('a', 'en:b'), entry('b', 'en:a'), entry('c', 'en:b')])).toEqual(
+      Array(3).fill('en:a'),
+    );
   });
 
   it('folds case variants of a lookup into one entry with both sentences', () => {

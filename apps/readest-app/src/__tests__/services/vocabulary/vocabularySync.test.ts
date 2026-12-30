@@ -7,6 +7,8 @@ import {
   type VocabularyCursor,
   type VocabularySyncDeps,
 } from '@/services/vocabulary/vocabularySync';
+import { mergeEntries } from '@/services/vocabulary/entry';
+import { groupParent } from '@/services/vocabulary/groups';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { stripNul, type VocabularyRow } from '@/services/vocabulary/wire';
@@ -59,51 +61,75 @@ afterEach(() => {
 });
 
 describe('pullVocabulary', () => {
-  it('merges offline promotion, hint and word state across separate pulls', async () => {
+  it('keeps a new parent and a mark made at the same time on two devices', async () => {
     const store = useVocabularyStore.getState();
     const run = store.ensureEntry('run', 'en');
     const ran = store.ensureEntry('ran', 'en');
+    store.setHint(run, 'move quickly');
     store.groupWith(ran, run);
-    const group = useVocabularyStore.getState().entries[run]!.group!;
+    const group = useVocabularyStore.getState().entries[ran]!.group!;
+    vi.useFakeTimers({ now: Date.now() + 1000 });
+    const mark = { state: 'mastered' as const, modified_at: Date.now(), hint: 'move quickly' };
+    vi.advanceTimersByTime(1000);
     store.promote(ran);
-    store.setState(run, 'mastered');
-    const remote = { ...group, hintAt: group.hintAt + 10 };
-    for (const key of ['run', 'ran']) {
-      await pullVocabulary(
-        makeDeps({
-          pull: async () => [row(key, 't', { hint: 'move quickly', word_group: remote })],
-        }),
-      );
-    }
+    await pullVocabulary(makeDeps({ pull: async () => [row('run', 't', mark)] }));
+    await pullVocabulary(
+      makeDeps({ pull: async () => [row('ran', 't', { word_group: group, modified_at: 1 })] }),
+    );
     const words = useVocabularyStore.getState().entries;
-    expect(words[run]).toMatchObject({
-      hint: 'move quickly',
-      state: 'mastered',
-      group: { parent: ran },
-    });
-    expect(words[ran]).toMatchObject({
-      hint: 'move quickly',
-      state: 'learning',
-      group: { parent: ran },
-    });
-    await pushVocabulary(makeDeps());
-    expect(useVocabularyStore.getState().entries[run]!.dirty).toBeFalsy();
+    expect(words[run]).toMatchObject({ state: 'mastered', group: { parent: ran } });
+    expect(groupParent(words, words[run]!)).toMatchObject({ id: ran, hint: 'move quickly' });
   });
 
-  it('keeps the remaining hint editable if an older client deletes the parent', async () => {
+  it('gives each word its hint back when an older app deletes the parent', async () => {
     const store = useVocabularyStore.getState();
-    const run = store.ensureEntry('run', 'en');
-    const ran = store.ensureEntry('ran', 'en');
-    store.groupWith(ran, run);
+    const [run, ran, running] = ['run', 'ran', 'running'].map((w) => store.ensureEntry(w, 'en'));
+    store.setHint(run!, 'move quickly');
+    store.groupWith(ran!, run!);
+    store.groupWith(running!, run!);
     const now = Date.now() + 1;
     await pullVocabulary(
       makeDeps({ pull: async () => [row('run', 't', { modified_at: now, deleted_at: now })] }),
     );
-    store.setHint(ran, 'moved quickly');
-    expect(useVocabularyStore.getState().entries[ran]).toMatchObject({
-      hint: 'moved quickly',
-      group: { id: '' },
+    store.setHint(ran!, 'moved quickly');
+    const words = useVocabularyStore.getState().entries;
+    expect(groupParent(words, words[ran!]!)).toMatchObject({ id: ran, hint: 'moved quickly' });
+    expect(groupParent(words, words[running!]!)).toMatchObject({
+      id: running,
+      hint: 'move quickly',
     });
+    // Looking the deleted word up again doesn't bring its old group back.
+    store.recordLookup({
+      word: 'run',
+      lang: 'en',
+      occurrence: { sentence: 'Run!', at: now + 1 },
+    });
+    const { entries } = useVocabularyStore.getState();
+    expect(groupParent(entries, entries[running!]!)).toMatchObject({
+      id: running,
+      hint: 'move quickly',
+    });
+  });
+
+  it('keeps a hint typed after an older app deleted the grouped word', async () => {
+    vi.useFakeTimers({ now: 1000 });
+    const store = useVocabularyStore.getState();
+    const run = store.ensureEntry('run', 'en');
+    const ran = store.ensureEntry('ran', 'en');
+    store.setHint(run, 'move quickly');
+    store.groupWith(ran, run);
+    // The server merges the older app's delete into the row that has the group.
+    const older = { ...useVocabularyStore.getState().entries[ran]!, occurrences: [] };
+    const { group: _none, ...sent } = { ...older, modifiedAt: 2000, deletedAt: 2000 };
+    const saved = mergeEntries(older, sent);
+    store.applyRemote([saved]);
+    vi.setSystemTime(3000);
+    store.recordLookup({ word: 'ran', lang: 'en', occurrence: { sentence: 'He ran.', at: 3000 } });
+    vi.setSystemTime(4000);
+    store.setHint(ran, 'my own hint');
+    store.applyRemote([mergeEntries(saved, useVocabularyStore.getState().entries[ran]!)]);
+    const { entries } = useVocabularyStore.getState();
+    expect(groupParent(entries, entries[ran]!)).toMatchObject({ id: ran, hint: 'my own hint' });
   });
 
   it('pages until a short page, applies rows and keeps the last row as the cursor', async () => {
@@ -188,6 +214,23 @@ describe('pullVocabulary', () => {
 });
 
 describe('pushVocabulary', () => {
+  it('sends a hint typed after a grouped word was deleted and looked up again', async () => {
+    vi.useFakeTimers({ now: 1000 });
+    const store = useVocabularyStore.getState();
+    const run = store.ensureEntry('run', 'en');
+    const ran = store.ensureEntry('ran', 'en');
+    store.groupWith(ran, run);
+    vi.setSystemTime(2000);
+    store.remove(ran);
+    const tombstone = useVocabularyStore.getState().entries[ran]!;
+    vi.setSystemTime(3000);
+    store.recordLookup({ word: 'ran', lang: 'en', occurrence: { sentence: 'He ran.', at: 3000 } });
+    vi.setSystemTime(4000);
+    store.setHint(ran, 'moved fast');
+    const saved = mergeEntries(tombstone, useVocabularyStore.getState().entries[ran]!);
+    expect(saved).toMatchObject({ hint: 'moved fast', deletedAt: null, group: { parent: '' } });
+  });
+
   it('sends only dirty entries, in chunks, and clears dirty after', async () => {
     const s = useVocabularyStore.getState();
     for (const w of ['a', 'b', 'c']) s.ensureEntry(w, 'en');

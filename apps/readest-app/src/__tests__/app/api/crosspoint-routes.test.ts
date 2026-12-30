@@ -1646,7 +1646,7 @@ describe('vocabulary', () => {
   it('keeps the mark, hint and sentences of a word already in the Vocabulary', async () => {
     results['books.select'] = { data: [libraryBook], error: null };
     const earlier = { sentence: 'Curiouser and curiouser!', bookHash: BOOK, at: 1780000000000 };
-    const group = { id: 'g', parent: 'en:curious', at: 1, parentAt: 1, hintAt: 1 };
+    const group = { parent: 'en:curious', at: 1 };
     results['vocabulary.select'] = {
       data: [
         {

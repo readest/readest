@@ -31,6 +31,7 @@ import {
   type VocabularySort,
 } from '@/services/vocabulary/filter';
 import { toAnkiText, toCsv } from '@/services/vocabulary/export';
+import { groupParent, withGroupHint } from '@/services/vocabulary/groups';
 import type { VocabularyEntry, VocabularyState } from '@/services/vocabulary/types';
 import { eventDispatcher } from '@/utils/event';
 import { getLanguageName } from '@/utils/lang';
@@ -135,7 +136,10 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
       .loadCustomDictionaries(envConfig);
   }, [envConfig]);
 
-  const all = useMemo(() => Object.values(entries), [entries]);
+  const all = useMemo(
+    () => Object.values(entries).map((e) => withGroupHint(entries, e)),
+    [entries],
+  );
   const books = useMemo(() => listBooks(all), [all]);
   const bookGroups = useMemo(() => listBookGroups(books), [books]);
   // A lookup can fill in an edition's author and move it into a named group.
@@ -185,7 +189,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     [byProfile, state],
   );
   const selected = selectedId ? entries[selectedId] : undefined;
-  const detail = selected && !selected.deletedAt ? selected : undefined;
+  const detail = selected && !selected.deletedAt ? withGroupHint(entries, selected) : undefined;
 
   const stateFilters: { state?: VocabularyState; label: string }[] = [
     { label: _('All') },
@@ -217,26 +221,16 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     });
   };
 
+  // Under Learning a group is one row, at the place of its first word.
   const rows = useMemo(() => {
-    if (state !== 'learning') return shown;
     const groups = new Map<string, VocabularyEntry[]>();
-    const rows: (VocabularyEntry | VocabularyEntry[])[] = [];
     for (const word of shown) {
-      if (!word.group?.id) {
-        rows.push(word);
-        continue;
-      }
-      const key = word.lang + ':' + word.group.id;
-      const members = groups.get(key);
-      if (members) members.push(word);
-      else {
-        const group = [word];
-        groups.set(key, group);
-        rows.push(group);
-      }
+      const id = state === 'learning' ? groupParent(entries, word).id : word.id;
+      groups.set(id, [...(groups.get(id) ?? []), word]);
     }
-    return rows;
-  }, [shown, state]);
+    return [...groups];
+  }, [shown, state, entries]);
+
   const wordRow = (e: VocabularyEntry) => (
     <li key={e.id}>
       <button
@@ -554,28 +548,20 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
                 detail ? 'hidden sm:block' : 'block',
               )}
             >
-              {rows.map((row) => {
-                if (!Array.isArray(row)) return wordRow(row);
-                const first = row[0]!;
-                const parent = entries[first.group!.parent];
-                if (
-                  (row.length === 1 && parent === first) ||
-                  !parent ||
-                  parent.deletedAt ||
-                  parent.group?.id !== first.group?.id
-                )
-                  return row.map(wordRow);
-                return (
-                  <li key={first.group!.id}>
-                    <details>
-                      <summary className='hover:bg-base-200 min-h-11 cursor-pointer px-3 py-3 font-semibold break-words'>
-                        <bdi>{parent.word}</bdi> (+{row.length - Number(row.includes(parent))})
+              {rows.map(([id, words]) =>
+                words.length === 1 && words[0]!.id === id ? (
+                  wordRow(words[0]!)
+                ) : (
+                  <li key={id}>
+                    <details open={!!query}>
+                      <summary className='not-eink:hover:bg-base-200 min-h-11 cursor-pointer px-3 py-3 font-semibold break-words'>
+                        <bdi>{entries[id]!.word}</bdi> (+{words.filter((e) => e.id !== id).length})
                       </summary>
-                      <ul className='ps-3'>{row.map(wordRow)}</ul>
+                      <ul className='ps-3'>{words.map(wordRow)}</ul>
                     </details>
                   </li>
-                );
-              })}
+                ),
+              )}
               {!shown.length && (
                 <li className='not-eink:opacity-60 p-4 text-center text-sm'>
                   {_('No words match')}

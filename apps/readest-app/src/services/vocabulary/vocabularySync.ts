@@ -3,13 +3,15 @@ import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 import { getAccessToken, getUserID } from '@/utils/access';
 import { fetchWithTimeout } from '@/utils/fetch';
+import type { VocabularyEntry } from './types';
 import { MAX_PULL_ROWS, MAX_PUSH_ROWS, entryToRow, rowToEntry, type VocabularyRow } from './wire';
 
 // Client side of /api/sync/vocabulary (#789): push dirty entries, then pull
 // everything changed since this device's cursor, one keyset page at a time.
 
 const endpoint = () => `${getAPIBaseUrl()}/sync/vocabulary`;
-const CURSOR_KEY = 'readest_vocabulary_sync_cursor_v1';
+// v2: apps before word groups moved past rows whose group they dropped.
+const CURSOR_KEY = 'readest_vocabulary_sync_cursor_v2';
 // The server stamps updated_at before its write commits, so a slow write can
 // land behind a cursor already handed out. Re-reading the last minute catches
 // it; re-applying a row is a no-op merge.
@@ -62,6 +64,11 @@ export const pullVocabulary = async (deps: VocabularySyncDeps): Promise<void> =>
   if (!local) useVocabularyStore.setState({ loadedCount: 1 });
 };
 
+// Words an older server saved without their group stay dirty for the next sync,
+// but are not a reason to start one.
+const groupDropped = new Map<string, string>();
+const stamp = (e: VocabularyEntry) => `${e.modifiedAt}|${e.group?.at}`;
+
 export const pushVocabulary = async (deps: VocabularySyncDeps): Promise<void> => {
   // Half the server cap keeps a batch of full rows under the request body limit.
   const chunk = deps.pushChunk ?? MAX_PUSH_ROWS / 2;
@@ -73,11 +80,10 @@ export const pushVocabulary = async (deps: VocabularySyncDeps): Promise<void> =>
     // Clear dirty first (only on entries unchanged since the snapshot), then
     // fold in the server's merge so it can't re-mark them. Rows the server
     // rejected are cleared too: resending them would only fail again.
-    // An older server accepts the words but drops the group. Retry on the next sync.
-    const acknowledged = new Set(rows.filter((row) => row.word_group).map((row) => row.id));
-    store.markPushed(
-      batch.filter((e) => !e.group || acknowledged.has(e.id) || rejected.includes(e.id)),
-    );
+    const saved = new Set([...rejected, ...rows.filter((r) => r.word_group).map((r) => r.id)]);
+    const dropped = (e: VocabularyEntry) => !!e.group && !saved.has(e.id);
+    for (const e of batch) if (dropped(e)) groupDropped.set(e.id, stamp(e));
+    store.markPushed(batch.filter((e) => !dropped(e)));
     store.applyRemote(rows.map(rowToEntry));
   }
 };
@@ -195,8 +201,9 @@ export const initVocabularySync = (): void => {
   if (subscribed) return;
   subscribed = true;
   useVocabularyStore.subscribe((state, prev) => {
-    if (state.editVersion === prev.editVersion) return;
-    if (!Object.values(state.entries).some((e) => e.dirty)) return;
+    if (state.version === prev.version) return;
+    const unsent = (e: VocabularyEntry) => e.dirty && groupDropped.get(e.id) !== stamp(e);
+    if (!Object.values(state.entries).some(unsent)) return;
     if (pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
       pushTimer = null;
