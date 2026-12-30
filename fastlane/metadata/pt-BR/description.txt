@@ -1,40 +1,56 @@
-Readest é um leitor de ebooks para quem lê muito e quer ter seus livros, notas e posição de leitura no aparelho que estiver mais perto.
+Um lar para os livros que são seus, em todos os aparelhos que você usa. O Readest não é preso a nenhuma loja: abra seus próprios arquivos, leia no celular, continue na mesma página em uma tela maior e encontre lá seus destaques e notas.
 
-Abra EPUB, PDF, MOBI, AZW3, FB2, CBZ, TXT e Markdown em uma única biblioteca. Traga livros de catálogos OPDS ou do seu próprio servidor Calibre. Leia, anote, ouça, traduza.
+Os EPUBs abrem como estão, sem precisar converter nada antes. O mesmo vale para MOBI, AZW3, PDF, FB2, quadrinhos CBZ, TXT, Markdown, HTML e arquivos do Word. Adicione livros do seu aparelho, por e-mail, de catálogos on-line gratuitos ou da sua biblioteca do Calibre.
 
-Feito para iPhone e iPad
-• CarPlay, para continuar ouvindo na estrada com os controles de reprodução no painel
-• Baixe vozes de leitura por livro e ouça sem nenhuma conexão
-• Adicione livros pelo app Arquivos, pelo Mail ou por qualquer menu de compartilhamento e leia ali mesmo, sem copiá-los para uma segunda biblioteca
-• Abra até quatro livros ao mesmo tempo no iPad e organize-os como quiser
+Continue de onde parou
+• Seus livros, página, destaques, marcadores e notas são os mesmos em todos os aparelhos
+• iPhone, iPad, Mac, outras plataformas e a web
+• Readest Cloud, ou seu próprio armazenamento: iCloud, Google Drive, OneDrive, Dropbox, WebDAV ou S3
+• Progresso e destaques em dia com o KOReader
 
-Leitura
-• Modo paginado ou rolagem, com fontes, temas, espaçamento e margens personalizados
-• Texto vertical para livros CJK
-• Contraste e atualização ajustados para telas e-ink
-• Busca no texto completo do livro
+Confortável para os olhos
+• Escolha uma fonte ou adicione a sua, e ajuste o tamanho, o peso, o espaçamento, as margens e o fundo até a página ficar do seu jeito
+• Colunas em telas largas, para as linhas ficarem curtas e fáceis de acompanhar
+• Páginas que se curvam, viram ou deslizam, ou rolagem automática para deixar as mãos livres
+• Texto vertical para chinês e japonês, e livros da direita para a esquerda
+• Dois livros lado a lado, para comparar ou estudar
+
+Ouça
+• Leitura em voz alta com vozes naturais, que continua enquanto você faz outra coisa
+• Dê uma voz própria aos personagens de uma história
+• Use vozes que funcionam no seu aparelho, sem conexão
+• Ouça audiolivros, ou associe um ao ebook e acompanhe no texto
+
+Entenda cada página
+• X-Ray, um guia com IA dos personagens, lugares e termos do livro que nunca passa da sua página
+• Leia em dois idiomas, com a tradução abaixo de cada parágrafo, ou traduza só uma frase
+• Consulte palavras na Wikipédia e nos dicionários que você adicionar
+• Word Lens mostra uma dica curta acima das palavras difíceis. Salve as que quiser aprender e exporte para o Anki
+
+Quadrinhos e PDF
+• Leia quadrinhos quadro a quadro e siga direto para o próximo volume
+• Remova margens brancas e divida páginas largas
+• Recorte um PDF para a parte que você quer ler
+
+Notas que ficam com o livro
+• Destaques, marcadores e notas, além de escrita à mão e desenhos na própria página
+• Compartilhe um trecho como imagem, ou copie com um link de volta para o lugar dele
+• Exporte suas notas ou envie para o Readwise ou o Notion
 
 Sua biblioteca
-• Navegue, busque e baixe de catálogos OPDS e bibliotecas públicas
-• Conecte ao Calibre ou Calibre-Web, com capas e metadados
-• Organize com grupos de estantes que você pode renomear
+• Estantes, séries, etiquetas e estatísticas de leitura
+• Livros de catálogos OPDS, Calibre e Audiobookshelf
+• Páginas e novels da web salvas como livros
 
-Notas
-• Destaques, marcadores e notas estruturadas
-• Copie um destaque junto com um link direto para o trecho
-• Exporte suas anotações
+Feito para iPhone e iPad
+• CarPlay, para continuar ouvindo na estrada
+• Um widget na Tela de Início com o que você está lendo
+• Escrita à mão com o Apple Pencil no iPad
+• Adicione livros pelo app Arquivos, pelo Mail ou por qualquer menu de compartilhamento e leia ali mesmo
 
-Ouvir e idiomas
-• Leitura em voz alta com vozes offline para baixar
-• Traduza uma frase, uma página ou um livro inteiro
-• Consulte a Wikipédia e o dicionário sem sair da página
-
-Sincronização
-• Readest Cloud, ou o seu próprio armazenamento: iCloud, Google Drive, OneDrive, WebDAV, S3
-• A sincronização com o KOReader mantém seu progresso em dia com seu leitor de ebooks
-• iPhone, iPad, Mac, todas as outras plataformas e a web
-
-Readest é de código aberto.
+Bom saber
+• Readest é um leitor, não uma livraria. Livros comprados em outros lugares só abrem se não tiverem proteção contra cópia (DRM)
+• Readest é gratuito e de código aberto. Alguns recursos exigem uma conta Readest ou um plano pago
 
 Suporte: support@readest.com
 Política de privacidade: https://readest.com/privacy-policy

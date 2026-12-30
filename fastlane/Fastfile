@@ -116,8 +116,8 @@ end
 
 # App Store "Promotional Text" (editable without a review). Passed inline, so it
 # wins over any promotional_text.txt in the metadata folder.
-PROMOTIONAL_TEXT = "Experience the Ultimate Ebook Reader Across All Your Devices for Avid Readers"
-PROMOTIONAL_TEXT_MACOS = "Every Book You Own, Open on Your Mac. Read, Annotate, Listen and Sync Across Devices"
+PROMOTIONAL_TEXT = "Your books, not tied to a store or a device. New: hear a book's characters in voices of their own, and read comics panel by panel."
+PROMOTIONAL_TEXT_MACOS = "Your books, not tied to a store or a device. New: hear a book's characters in voices of their own, and crop a PDF to the part you read."
 
 # A new in-app purchase goes to review with an app version, and adding it in App
 # Store Connect leaves it in a draft review submission for the platform. deliver

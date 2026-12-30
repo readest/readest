@@ -1,34 +1,56 @@
-<b>Readest</b> est un lecteur d'ebooks moderne et open source, pour celles et ceux qui lisent beaucoup et veulent que leurs livres, leurs notes et leur progression les suivent partout.
+Un chez-soi pour les livres qui vous appartiennent, sur tous vos appareils. Readest n'est lié à aucune boutique : ouvrez vos propres fichiers, lisez sur votre téléphone, reprenez à la même page sur un écran plus grand, et retrouvez-y vos surlignages et vos notes.
 
-Ouvrez EPUB, PDF, MOBI, AZW3, FB2, CBZ, TXT et Markdown, et réglez votre lecture jusqu'au moindre détail.
+Les EPUB s'ouvrent tels quels, sans conversion préalable. Tout comme MOBI, AZW3, PDF, FB2, BD en CBZ, TXT, Markdown, HTML et fichiers Word. Ajoutez des livres depuis votre appareil, par e-mail, depuis des catalogues en ligne gratuits ou votre bibliothèque Calibre.
 
-<b>Lisez à votre façon</b>
-• Mode paginé ou défilement, avec des animations de page fluides
-• Polices, thèmes, espacements, marges et colonnes personnalisés
-• Texte vertical pour les livres CJK
-• Pensé pour l'e-ink, avec un contraste adapté aux écrans à rafraîchissement lent
-• Jusqu'à quatre livres côte à côte pour la recherche et la comparaison
-
-<b>Toute votre bibliothèque</b>
-• Parcourez et téléchargez depuis des catalogues OPDS et des bibliothèques publiques
-• Connectez-vous à Calibre et Calibre-Web, couvertures et métadonnées comprises
-• Rangez vos livres dans des groupes d'étagères personnalisés
-• Recherche plein texte dans un livre
-
-<b>Des notes qui durent</b>
-• Surlignages, signets et notes structurées
-• Copiez un surlignage avec un lien direct vers le passage
-• Exportez vos annotations
-
-<b>Écoutez et comprenez</b>
-• Synthèse vocale avec des voix hors ligne téléchargeables et prise en charge d'Android Auto
-• Traduisez une phrase, une page ou un livre entier
-• Consultez Wikipédia et le dictionnaire sans quitter la page
-
-<b>Synchronisé partout</b>
-• Readest Cloud, ou votre propre stockage : Google Drive, OneDrive, WebDAV, S3
-• La synchro KOReader garde votre progression alignée avec votre liseuse
+<b>Reprenez là où vous en étiez</b>
+• Vos livres, votre page, vos surlignages, signets et notes sont les mêmes sur tous vos appareils
 • Android, iOS, macOS, Windows, Linux et le Web
+• Readest Cloud, ou votre propre stockage : Google Drive, OneDrive, Dropbox, WebDAV ou S3
+• Progression et surlignages synchronisés avec KOReader
 
-Readest est open source. Questions ou idées : support@readest.com
+<b>Un vrai confort de lecture</b>
+• Choisissez une police ou ajoutez la vôtre, puis réglez la taille, la graisse, les espacements, les marges et le fond jusqu'à ce que la page vous convienne
+• Des colonnes sur les écrans larges, pour des lignes courtes et faciles à suivre
+• Des pages qui se courbent, se tournent ou glissent, ou le défilement automatique pour garder les mains libres
+• Texte vertical pour le chinois et le japonais, et livres de droite à gauche
+• Deux livres côte à côte, pour comparer ou étudier
+
+<b>Écoutez</b>
+• Lecture à voix haute avec des voix naturelles, qui continue pendant que vous faites autre chose
+• Donnez aux personnages d'une histoire leur propre voix
+• Des voix qui fonctionnent sur votre appareil, sans connexion
+• Écoutez des livres audio, ou associez-en un à son ebook et suivez dans le texte
+
+<b>Comprenez chaque page</b>
+• X-Ray, un guide par IA des personnages, lieux et termes du livre, qui ne va jamais au-delà de votre page
+• Lisez en deux langues, avec la traduction sous chaque paragraphe, ou traduisez une seule phrase
+• Cherchez un mot dans Wikipédia et dans les dictionnaires que vous ajoutez
+• Word Lens affiche un court indice au-dessus des mots difficiles. Enregistrez ceux que vous voulez apprendre et exportez-les vers Anki
+
+<b>BD et PDF</b>
+• Lisez les BD case par case et enchaînez directement avec le tome suivant
+• Rognez les marges blanches et divisez les pages larges
+• Recadrez un PDF sur la partie que vous voulez lire
+
+<b>Des notes qui restent avec le livre</b>
+• Surlignages, signets et notes, plus écriture manuscrite et dessins à même la page
+• Partagez un passage en image, ou copiez-le avec un lien vers son emplacement
+• Exportez vos notes, ou envoyez-les vers Readwise ou Notion
+
+<b>Votre bibliothèque</b>
+• Étagères, séries, étiquettes et statistiques de lecture
+• Des livres depuis les catalogues OPDS, Calibre et Audiobookshelf
+• Pages web et romans en ligne enregistrés comme des livres
+
+<b>Conçu pour Android</b>
+• Android Auto, pour continuer l'écoute sur la route
+• Des widgets d'écran d'accueil pour votre livre en cours et vos étagères
+• Un mode pour liseuses e-ink : contraste net, rafraîchissement de l'écran et prise en charge du stylet
+• Tournez les pages avec les touches de volume
+
+<b>Bon à savoir</b>
+• Readest est une appli de lecture, pas une librairie. Les livres achetés ailleurs ne s'ouvrent que s'ils n'ont pas de protection contre la copie (DRM)
+• Readest est gratuit et open source. Certaines fonctions nécessitent un compte Readest ou un abonnement payant
+
+Questions ou idées : support@readest.com
 Politique de confidentialité : https://readest.com/privacy-policy

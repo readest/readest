@@ -28,8 +28,8 @@ next release run. See "Uploads are ENABLED" below for exactly which lanes.
             tenInchScreenshots/       2-8 images
       metadata-macos/
         en-US/                        App Store text, macOS
-                                      differs: subtitle, keywords, description
-                                      symlinks: name.txt, *_url.txt
+                                      differs: keywords, description
+                                      symlinks: name, subtitle, *_url.txt
       metadata-play/
         android/en-US/                Google Play only (supply --metadata_path)
           title.txt                   Play ASO title; F-Droid keeps its own
@@ -60,7 +60,7 @@ the category word people search for in that language: 电子书阅读器, 電子
 - The descriptions are translations of the `en-US` text, not new copy: change
   `en-US` first, then carry the change into every language.
 - Name and subtitle belong to the App Store app record, which iOS and macOS
-  share, so `metadata-macos/<lang>/{name,subtitle}.txt` link to the iOS files
+  share, so every `metadata-macos/<lang>/{name,subtitle}.txt` links to the iOS file
   instead of carrying a Mac-only subtitle that the other lane would overwrite.
 - The URL files link to `en-US`; readest.com picks the visitor's language itself.
 - Play's localized short and full descriptions live under `metadata/android/<lang>/`

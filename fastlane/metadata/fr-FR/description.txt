@@ -1,40 +1,56 @@
-Readest est un lecteur d'ebooks pour celles et ceux qui lisent beaucoup et veulent retrouver leurs livres, leurs notes et leur position de lecture sur l'appareil le plus proche.
+Un chez-soi pour les livres qui vous appartiennent, sur tous vos appareils. Readest n'est lié à aucune boutique : ouvrez vos propres fichiers, lisez sur votre téléphone, reprenez à la même page sur un écran plus grand, et retrouvez-y vos surlignages et vos notes.
 
-Ouvrez EPUB, PDF, MOBI, AZW3, FB2, CBZ, TXT et Markdown dans une seule bibliothèque. Récupérez des livres depuis des catalogues OPDS ou votre propre serveur Calibre. Lisez, annotez, écoutez, traduisez.
+Les EPUB s'ouvrent tels quels, sans conversion préalable. Tout comme MOBI, AZW3, PDF, FB2, BD en CBZ, TXT, Markdown, HTML et fichiers Word. Ajoutez des livres depuis votre appareil, par e-mail, depuis des catalogues en ligne gratuits ou votre bibliothèque Calibre.
 
-Conçu pour iPhone et iPad
-• CarPlay, pour continuer l'écoute sur la route avec les commandes de lecture sur le tableau de bord
-• Téléchargez des voix de lecture par livre et écoutez sans aucune connexion
-• Ajoutez des livres depuis Fichiers, Mail ou n'importe quelle feuille de partage, et lisez-les sur place au lieu de les copier dans une seconde bibliothèque
-• Ouvrez jusqu'à quatre livres à la fois sur iPad et disposez-les comme vous le souhaitez
+Reprenez là où vous en étiez
+• Vos livres, votre page, vos surlignages, signets et notes sont les mêmes sur tous vos appareils
+• iPhone, iPad, Mac, d'autres plateformes et le Web
+• Readest Cloud, ou votre propre stockage : iCloud, Google Drive, OneDrive, Dropbox, WebDAV ou S3
+• Progression et surlignages synchronisés avec KOReader
 
-Lecture
-• Mode paginé ou défilement, avec polices, thèmes, espacements et marges personnalisés
-• Texte vertical pour les livres CJK
-• Contraste et rafraîchissement adaptés aux écrans e-ink
-• Recherche plein texte dans un livre
+Un vrai confort de lecture
+• Choisissez une police ou ajoutez la vôtre, puis réglez la taille, la graisse, les espacements, les marges et le fond jusqu'à ce que la page vous convienne
+• Des colonnes sur les écrans larges, pour des lignes courtes et faciles à suivre
+• Des pages qui se courbent, se tournent ou glissent, ou le défilement automatique pour garder les mains libres
+• Texte vertical pour le chinois et le japonais, et livres de droite à gauche
+• Deux livres côte à côte, pour comparer ou étudier
+
+Écoutez
+• Lecture à voix haute avec des voix naturelles, qui continue pendant que vous faites autre chose
+• Donnez aux personnages d'une histoire leur propre voix
+• Des voix qui fonctionnent sur votre appareil, sans connexion
+• Écoutez des livres audio, ou associez-en un à son ebook et suivez dans le texte
+
+Comprenez chaque page
+• X-Ray, un guide par IA des personnages, lieux et termes du livre, qui ne va jamais au-delà de votre page
+• Lisez en deux langues, avec la traduction sous chaque paragraphe, ou traduisez une seule phrase
+• Cherchez un mot dans Wikipédia et dans les dictionnaires que vous ajoutez
+• Word Lens affiche un court indice au-dessus des mots difficiles. Enregistrez ceux que vous voulez apprendre et exportez-les vers Anki
+
+BD et PDF
+• Lisez les BD case par case et enchaînez directement avec le tome suivant
+• Rognez les marges blanches et divisez les pages larges
+• Recadrez un PDF sur la partie que vous voulez lire
+
+Des notes qui restent avec le livre
+• Surlignages, signets et notes, plus écriture manuscrite et dessins à même la page
+• Partagez un passage en image, ou copiez-le avec un lien vers son emplacement
+• Exportez vos notes, ou envoyez-les vers Readwise ou Notion
 
 Votre bibliothèque
-• Parcourez, cherchez et téléchargez depuis des catalogues OPDS et des bibliothèques publiques
-• Connectez-vous à Calibre ou Calibre-Web, couvertures et métadonnées comprises
-• Rangez vos livres dans des groupes d'étagères renommables
+• Étagères, séries, étiquettes et statistiques de lecture
+• Des livres depuis les catalogues OPDS, Calibre et Audiobookshelf
+• Pages web et romans en ligne enregistrés comme des livres
 
-Notes
-• Surlignages, signets et notes structurées
-• Copiez un surlignage avec un lien direct vers le passage
-• Exportez vos annotations
+Conçu pour iPhone et iPad
+• CarPlay, pour continuer l'écoute sur la route
+• Un widget d'écran d'accueil pour votre lecture en cours
+• Écriture manuscrite avec l'Apple Pencil sur iPad
+• Ajoutez des livres depuis Fichiers, Mail ou n'importe quelle feuille de partage, et lisez-les sur place
 
-Écoute et langues
-• Synthèse vocale avec des voix hors ligne téléchargeables
-• Traduisez une phrase, une page ou un livre entier
-• Consultez Wikipédia et le dictionnaire sans quitter la page
-
-Synchronisation
-• Readest Cloud, ou votre propre stockage : iCloud, Google Drive, OneDrive, WebDAV, S3
-• La synchro KOReader garde votre progression alignée avec votre liseuse
-• iPhone, iPad, Mac, toutes les autres plateformes et le Web
-
-Readest est open source.
+Bon à savoir
+• Readest est une appli de lecture, pas une librairie. Les livres achetés ailleurs ne s'ouvrent que s'ils n'ont pas de protection contre la copie (DRM)
+• Readest est gratuit et open source. Certaines fonctions nécessitent un compte Readest ou un abonnement payant
 
 Assistance : support@readest.com
 Politique de confidentialité : https://readest.com/privacy-policy
