@@ -905,8 +905,13 @@ export const useTextSelector = (
   ): boolean => {
     const { clientX, clientY } = event;
     const doc = (event.target as Node).ownerDocument!;
+    const onText = isTextAtPoint(doc, clientX, clientY);
     // A long press on text selects it, PDF text over a scanned page included.
-    if (isTouch && isTextAtPoint(doc, clientX, clientY)) return false;
+    if (isTouch && onText) return false;
+    // A PDF page's image can lie under all of its text. Once some is selected, a
+    // right-click on text or a hold, as on a selection handle, is for the text.
+    if ('getImageAt' in doc && (isTouch || onText) && doc.getSelection()?.isCollapsed === false)
+      return false;
     // A book whose images and tables open on a long press opens the viewer
     // instead (#7145, #6872). PDF images have no file of their own to show, so
     // they keep the menu.
