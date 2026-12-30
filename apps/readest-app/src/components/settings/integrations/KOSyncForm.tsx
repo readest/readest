@@ -166,12 +166,22 @@ const KOSyncForm: React.FC<KOSyncFormProps> = ({ onBack }) => {
   };
 
   const handleDisconnect = async () => {
-    const kosync = { ...settings.kosync, userkey: '', enabled: false };
+    debouncedSaveCustomHeaders.cancel();
+    const kosync = {
+      ...settings.kosync,
+      userkey: '',
+      // They were for this server: the next one connected here must not get them.
+      customHeaders: undefined,
+      allowSelfSignedCert: undefined,
+      enabled: false,
+    };
     const newSettings = { ...settings, kosync };
     setSettings(newSettings);
-    await saveSettings(envConfig, newSettings);
     setUsername('');
+    setCustomHeadersInput('');
+    setAllowSelfSignedCert(true);
     setHeaderError('');
+    await saveSettings(envConfig, newSettings);
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
   };
 

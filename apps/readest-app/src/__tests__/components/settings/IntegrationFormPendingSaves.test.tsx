@@ -6,9 +6,9 @@ import type { SystemSettings } from '@/types/settings';
 import { useSettingsStore } from '@/store/settingsStore';
 
 vi.mock('@tauri-apps/plugin-os', () => ({ type: vi.fn(async () => 'linux') }));
-vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: null }),
-}));
+// The same objects on every render, as in the app: the pending save hangs on them.
+const env = vi.hoisted(() => ({ envConfig: {}, appService: null }));
+vi.mock('@/context/EnvContext', () => ({ useEnv: () => env }));
 vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
 }));
@@ -57,6 +57,7 @@ const edits = [
     edit: () =>
       fireEvent.change(screen.getByDisplayValue('Readest'), { target: { value: 'Desk' } }),
     kept: { deviceName: 'Desk' },
+    afterDisconnect: { deviceName: 'Desk' },
   },
   {
     what: 'the custom headers',
@@ -65,6 +66,8 @@ const edits = [
         target: { value: 'X-Token: abc' },
       }),
     kept: { customHeaders: { 'X-Token': 'abc' } },
+    // They belong to the server that was disconnected (#10135).
+    afterDisconnect: { customHeaders: undefined },
   },
 ];
 
@@ -72,13 +75,13 @@ const edits = [
 describe.each(forms)('$name settings changed while an edit waits to be saved', (form) => {
   const { key, Form, off } = form;
 
-  test.each(edits)('stays disconnected after editing $what', async ({ edit, kept }) => {
+  test.each(edits)('stays disconnected after editing $what', async ({ edit, afterDisconnect }) => {
     render(<Form onBack={vi.fn()} />);
     edit();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Disconnect' })));
     await act(async () => vi.advanceTimersByTimeAsync(1000));
 
-    const expected = { ...off, ...kept, enabled: false };
+    const expected = { ...off, ...afterDisconnect, enabled: false };
     expect(useSettingsStore.getState().settings[key]).toMatchObject(expected);
     expect(saveSettings.mock.lastCall![1][key]).toMatchObject(expected);
   });
