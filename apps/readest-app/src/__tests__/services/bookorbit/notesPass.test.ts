@@ -437,6 +437,15 @@ describe('runBookOrbitNotesPass', () => {
     expect(unread.client.uploadBookStates).not.toHaveBeenCalled();
   });
 
+  it('leaves out a reading status without a time, which would go under the date of today', async () => {
+    const deps = makeDeps({
+      syncBookStates: true,
+      book: { hash: HASH, title: 'A Book', readingStatus: 'reading' },
+    });
+    await runBookOrbitNotesPass(deps);
+    expect(deps.client.uploadBookStates).not.toHaveBeenCalled();
+  });
+
   it('uses stored identities for remote-born notes when building keys', async () => {
     const remoteBorn = makeNote({ id: 'remote', createdAt: Date.UTC(2026, 7, 1, 5, 0, 0) });
     const deps = makeDeps({ getNotes: () => [remoteBorn] });
@@ -1048,7 +1057,12 @@ describe('runBookOrbitNotesPass', () => {
     // As it does for a copy whose positions it can't place: nothing was taken.
     const deps = makeDeps({
       syncBookStates: true,
-      book: { hash: HASH, title: 'A Book', readingStatus: 'finished' },
+      book: {
+        hash: HASH,
+        title: 'A Book',
+        readingStatus: 'finished',
+        readingStatusUpdatedAt: NOW,
+      },
     });
     const { client } = deps;
     const leftOut = { results: [], unmatched: [] };

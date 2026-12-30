@@ -6,7 +6,8 @@ import { applyBookmarkResult } from '@/services/bookorbit/bookmarkExchange';
 import type { NotesPassDeps } from '@/services/bookorbit/notesPass';
 import { bookOrbitKey, bookOrbitNoteId } from '@/services/bookorbit/noteMapping';
 import { eventDispatcher } from '@/utils/event';
-import type { BookNote, ReadingStatus } from '@/types/book';
+import type { BookMetadata } from '@/libs/document';
+import type { Book, BookNote } from '@/types/book';
 
 const HASH = 'a'.repeat(32);
 const BOOK_KEY = `${HASH}-0`;
@@ -16,7 +17,9 @@ const POS_END = '/body/DocFragment[7]/body/p[1]/text().9';
 const h = vi.hoisted(() => ({
   config: null as { location: string; booknotes: BookNote[] } | null,
   libraryStatus: undefined as
-    | { readingStatus?: ReadingStatus; readingStatusUpdatedAt?: number }
+    | (Pick<Book, 'readingStatus' | 'readingStatusUpdatedAt'> & {
+        metadata?: Partial<BookMetadata>;
+      })
     | undefined,
   saveConfig: vi.fn(async (..._args: unknown[]) => {}),
   runPass: vi.fn(async (..._args: unknown[]) => {}),
@@ -34,6 +37,7 @@ const settings = {
     syncNotes: true,
     syncStats: false,
     syncBookStates: true,
+    strategy: 'prompt',
   },
 };
 const envConfig = { name: 'env' };
@@ -170,6 +174,7 @@ const live = (id: string) => h.config?.booknotes.find((note) => note.id === id &
 beforeEach(() => {
   h.config = { location: 'epubcfi(/6/4!/4/2/1:0)', booknotes: [] };
   h.libraryStatus = undefined;
+  settings.bookorbit.strategy = 'prompt';
   h.viewClosed = false;
   h.saveConfig.mockReset();
   h.saveConfig.mockResolvedValue(undefined);
@@ -277,6 +282,30 @@ describe('useBookOrbitNotesSync reading status', () => {
     const deps = await passDeps();
     expect(deps.book.readingStatus).toBe('finished');
     expect(deps.book.readingStatusUpdatedAt).toBe(1234);
+    expect(deps.syncBookStates).toBe(true);
+  });
+
+  test('sends none with Receive only', async () => {
+    settings.bookorbit.strategy = 'receive';
+    h.libraryStatus = { readingStatus: 'reading', readingStatusUpdatedAt: 1234 };
+    expect((await passDeps()).syncBookStates).toBe(false);
+  });
+
+  test('sends one changed here since the library sync, not the one it saw or took over', async () => {
+    const metadata = { bookOrbitSeen: { status: 'reading' as const, statusAt: 1234 } };
+    h.libraryStatus = { readingStatus: 'reading', readingStatusUpdatedAt: 1234, metadata };
+    expect((await passDeps()).syncBookStates).toBe(false);
+
+    cleanup();
+    h.runPass.mockClear();
+    h.libraryStatus = { readingStatus: 'finished', readingStatusUpdatedAt: 5678, metadata };
+    expect((await passDeps()).syncBookStates).toBe(true);
+  });
+
+  test('sends one from before the first library sync, which found another one there', async () => {
+    const metadata = { bookOrbitSeen: { status: 'reading' as const, statusAt: 1234 } };
+    h.libraryStatus = { readingStatus: 'finished', readingStatusUpdatedAt: 1234, metadata };
+    expect((await passDeps()).syncBookStates).toBe(true);
   });
 });
 
