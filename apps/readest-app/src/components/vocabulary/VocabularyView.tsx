@@ -126,6 +126,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   const [sort, setSort] = useState<VocabularySort>('recent');
   const [selection, setSelection] = useState<string[]>([]);
   const anchor = useRef<string | null>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -194,22 +195,21 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     () => (state ? byProfile.filter((e) => e.state === state) : byProfile),
     [byProfile, state],
   );
-  // Never apply an action to words hidden by a filter or removed by sync.
+  // An action on several words never reaches one hidden by a filter. A single
+  // word stays open: marking it in its pane, or in a lookup, can filter it out.
   const selectedIds = new Set(selection);
-  const selected = shown.filter((e) => selectedIds.has(e.id));
+  const selected = (selection.length > 1 ? shown : all).filter(
+    (e) => selectedIds.has(e.id) && !e.deletedAt,
+  );
   if (selected.length !== selection.length) {
     setSelection(selected.map((e) => e.id));
     setConfirmDelete(false);
   }
   const detail = selected.length === 1 ? selected[0] : undefined;
   const currentId = selection.at(-1);
+  const tabStop = shown.some((e) => e.id === currentId) ? currentId : shown[0]?.id;
   const multiple = selected.length > 1;
   const countLabel = _('{{count}} selected', { count: selected.length });
-
-  const hasWords = all.some((e) => !e.deletedAt);
-  useEffect(() => {
-    if (hasWords) listRef.current?.focus({ preventScroll: true });
-  }, [hasWords]);
 
   // The Learning filter nests words in collapsible groups in display order.
   const wordButtons = () =>
@@ -219,7 +219,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
 
   // A group can start out closed when switching from All to Learning.
   const dropCollapsedWords = () => {
-    if (state !== 'learning' || !selection.length || !listRef.current) return;
+    if (state !== 'learning' || !multiple || !listRef.current) return;
     const visible = new Set(wordButtons().map((button) => button.value));
     if (selection.some((id) => !visible.has(id))) {
       setSelection(selection.filter((id) => visible.has(id)));
@@ -230,7 +230,6 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
 
   const selectWord = (button?: HTMLButtonElement, event?: React.MouseEvent<HTMLButtonElement>) => {
     if (!button) return;
-    // WebKit doesn't focus a clicked button. Keep keyboard review in the list.
     button.focus();
     const id = button.value;
     if (event?.shiftKey && currentId) {
@@ -257,7 +256,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
 
   const selectNext = () => {
     // On a phone the detail pane replaces the list. Return to it after deletion.
-    if (listRef.current?.checkVisibility?.() === false) return;
+    if (getComputedStyle(listRef.current!).display === 'none') return;
     const buttons = wordButtons();
     const first = buttons.findIndex((b) => selectedIds.has(b.value));
     const next = buttons.find((b, i) => i > first && !selectedIds.has(b.value));
@@ -282,16 +281,19 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     deleteButton.current?.click();
   };
 
-  const handleWordKey = (event: React.KeyboardEvent) => {
-    const target = event.target as HTMLElement;
+  const handleWordKey = (event: KeyboardEvent) => {
+    const view = viewRef.current;
+    const target = event.target as Element;
     if (
-      confirmDelete ||
-      event.currentTarget.querySelector('dialog[open]') ||
+      !view ||
+      !listRef.current ||
+      // Closing a lookup or clicking plain text leaves focus on the window around the view.
+      !(view.contains(target) || target.contains(view)) ||
+      view.querySelector('dialog[open], .dropdown[open], [data-editing="true"]') ||
       // useShortcuts prevents Backspace navigation during window capture.
       (event.defaultPrevented && event.key !== 'Backspace') ||
-      event.nativeEvent.isComposing ||
+      event.isComposing ||
       event.keyCode === 229 ||
-      !event.currentTarget.contains(target) ||
       target.closest('input, textarea, select, [contenteditable]')
     ) {
       return;
@@ -299,6 +301,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     const key = getShortcutFromKeyboardEvent(event)?.toLowerCase();
     if (key === 'arrowdown' || key === 'arrowup') {
       event.preventDefault();
+      event.stopPropagation();
       const down = key === 'arrowdown';
       const buttons = wordButtons();
       const current = buttons.findIndex((b) => b.value === currentId);
@@ -309,10 +312,16 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     if (!currentId) return;
     if (key !== 'l' && key !== 'm' && key !== 'delete' && key !== 'backspace') return;
     event.preventDefault();
+    event.stopPropagation();
     if (event.repeat) return;
     if (key === 'delete' || key === 'backspace') deleteSelected();
     else applyAction(key === 'l' ? 'learning' : 'mastered');
   };
+  // In the capture phase, so a handled key never reaches the page behind the window.
+  useEffect(() => {
+    window.addEventListener('keydown', handleWordKey, true);
+    return () => window.removeEventListener('keydown', handleWordKey, true);
+  });
 
   const stateFilters: { state?: VocabularyState; label: string }[] = [
     { label: _('All') },
@@ -361,7 +370,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
         aria-label={e.word}
         data-word={e.key}
         value={e.id}
-        tabIndex={e.id === (currentId ?? shown[0]?.id) ? 0 : -1}
+        tabIndex={e.id === tabStop ? 0 : -1}
         aria-current={e.id === currentId}
         aria-pressed={selectedIds.has(e.id)}
         onClick={(event) => selectWord(event.currentTarget, event)}
@@ -423,7 +432,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
     )
   );
 
-  if (!hasWords) {
+  if (all.every((e) => e.deletedAt)) {
     return (
       <div className='flex h-full flex-col items-center justify-center gap-4 px-6 py-12 text-center'>
         {panel || (
@@ -450,7 +459,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
   }
 
   return (
-    <div className='flex h-full min-h-0 flex-col'>
+    <div ref={viewRef} className='flex h-full min-h-0 flex-col'>
       <div className='flex items-center gap-2 pb-3'>
         <label className='eink-bordered bg-base-200 not-eink:focus-within:bg-base-300/60 eink:focus-within:ring-2 eink:focus-within:ring-base-content flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full px-3.5'>
           <MdSearch aria-hidden='true' className='text-base-content/50 h-5 w-5 shrink-0' />
@@ -667,15 +676,11 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
       </div>
 
       {/* Keep the list available for modifier clicks even in a narrow desktop window. */}
-      <div
-        className='border-base-content/10 flex min-h-0 flex-1 border-t max-sm:pointer-fine:flex-col'
-        onKeyDownCapture={panel ? undefined : handleWordKey}
-      >
+      <div className='border-base-content/10 flex min-h-0 flex-1 border-t max-sm:pointer-fine:flex-col'>
         {panel || (
           <>
             <ul
               ref={listRef}
-              tabIndex={-1}
               aria-label={_('Words')}
               className={clsx(
                 'min-h-0 w-full overflow-y-auto max-sm:pointer-fine:flex-1 sm:w-2/5 sm:border-e sm:border-base-content/10',
@@ -703,16 +708,8 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
               )}
             </ul>
             <div
-              // WebKit also drops focus when clicking a status button, so the
-              // next key would go to the page behind the dialog.
-              onClickCapture={(event) => {
-                const target = event.target as Element;
-                if (event.currentTarget.contains(target)) {
-                  target.closest('button')?.focus({ preventScroll: true });
-                }
-              }}
               className={clsx(
-                'min-h-0 min-w-0 flex-1',
+                'border-base-content/10 min-h-0 min-w-0 flex-1 max-sm:pointer-fine:border-t',
                 detail || multiple ? 'flex' : 'hidden sm:flex',
               )}
             >

@@ -206,7 +206,12 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
   };
 
   return (
-    <section aria-label={entry.word} className='flex min-h-0 flex-1 flex-col overflow-y-auto p-4'>
+    <section
+      aria-label={entry.word}
+      // The review keys wait until the hint is saved or the group picked.
+      data-editing={editing || !!action}
+      className='flex min-h-0 flex-1 flex-col overflow-y-auto p-4'
+    >
       <div className='-ms-3 -me-3 flex items-center gap-1'>
         <button
           type='button'
@@ -233,7 +238,8 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({
           ref={deleteButtonRef}
           aria-label={_('Delete')}
           title={_('Delete')}
-          onClick={() => leave('delete')}
+          // The next word opens here, and a double-click would delete it too.
+          onClick={(e) => e.detail < 2 && leave('delete')}
           className='btn btn-ghost btn-circle h-11 min-h-11 w-11 shrink-0 p-0'
         >
           <LuTrash2 size={19} className='not-eink:text-error' />
