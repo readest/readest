@@ -81,7 +81,11 @@ import { classifyAndTagStandaloneDiagrams } from '@/utils/imageClassifier';
 import { mountAdditionalFonts, mountCustomFont, mountCustomFonts } from '@/styles/fonts';
 import { mountDarkMonochromeFilter, mountWhiteTransparencyFilter } from '@/utils/imageBackground';
 import { bindComicPanels } from '@/app/reader/utils/comicPanels';
-import { bindSplitPages, splitWidePage } from '@/app/reader/utils/splitWidePages';
+import {
+  bindSplitPages,
+  splitWidePage,
+  withWidePagesAlone,
+} from '@/app/reader/utils/splitWidePages';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
 import {
   getPDFPage,
@@ -1207,7 +1211,10 @@ const FoliateViewer: React.FC<{
       const trimPDF = isPDF && viewSettings.trimPDFMargins;
       if (crop && !trimPDF) withCustomPDFCrop(view, crop);
       const { sections } = bookDoc;
-      await view.open(trimPDF ? withTrimmedPDFMargins(bookDoc, view, crop) : bookDoc);
+      const shownBook = trimPDF ? withTrimmedPDFMargins(bookDoc, view, crop) : bookDoc;
+      await view.open(
+        isPDF && viewSettings.splitWidePages ? withWidePagesAlone(shownBook) : shownBook,
+      );
       // make sure we can listen renderer events after opening book
       if (cancelled) {
         view.close();
