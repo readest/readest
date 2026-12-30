@@ -40,6 +40,7 @@ fn page_sizes(
 ) -> zip::result::ZipResult<HashMap<String, [usize; 2]>> {
     let mut zip = open_zip(file)?;
     let mut sizes = HashMap::new();
+    let mut head = Vec::new();
     for i in 0..zip.len() {
         // Encrypted entries fail here; they stay unmeasured.
         let Ok(entry) = zip.by_index(i) else {
@@ -61,30 +62,30 @@ fn page_sizes(
             }
             _ => 0,
         };
-        if let Some(size) = read_image_size(entry, probe) {
+        if let Some(size) = read_image_size(entry, probe, &mut head) {
             sizes.insert(name, size);
         }
     }
     Ok(sizes)
 }
 
-fn read_image_size(reader: impl Read, probe: u64) -> Option<[usize; 2]> {
+fn read_image_size(reader: impl Read, probe: u64, head: &mut Vec<u8>) -> Option<[usize; 2]> {
     let mut reader = reader.take(HEAD_LIMIT);
-    let mut head = Vec::with_capacity(probe as usize);
+    head.clear();
     // PNG dimensions end at byte 24. A JPEG with little metadata also fits
     // in a short probe. Keep the bytes for larger headers and mislabeled files.
     if probe > 0 {
-        reader.by_ref().take(probe).read_to_end(&mut head).ok()?;
+        reader.by_ref().take(probe).read_to_end(head).ok()?;
         if head.starts_with(b"\x89PNG\r\n\x1a\n") || head.starts_with(b"\xff\xd8\xff") {
-            if let Ok(size) = imagesize::blob_size(&head) {
+            if let Ok(size) = imagesize::blob_size(head) {
                 return Some([size.width, size.height]);
             }
         }
     }
     loop {
         let step = HEAD_STEP - head.len() as u64 % HEAD_STEP;
-        let read = reader.by_ref().take(step).read_to_end(&mut head).ok()?;
-        match imagesize::blob_size(&head) {
+        let read = reader.by_ref().take(step).read_to_end(head).ok()?;
+        match imagesize::blob_size(head) {
             Ok(size) => return Some([size.width, size.height]),
             // The header runs past what has been read: read on, if there is more.
             Err(ImageError::IoError(_)) if read > 0 => continue,
