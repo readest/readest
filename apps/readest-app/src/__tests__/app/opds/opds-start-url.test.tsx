@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 // A result of a search across catalogs opens a saved catalog at the result's
@@ -54,13 +54,13 @@ const { fetchWithAuth } = await import('@/app/opds/utils/opdsReq');
 const { useLibraryStore } = await import('@/store/libraryStore');
 const { useSettingsStore } = await import('@/store/settingsStore');
 
+beforeEach(() => useLibraryStore.getState().setLibrary([]));
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
 });
 
 it('goes Home to the start of the saved catalog from a search result (#9251)', async () => {
-  useLibraryStore.getState().setLibrary([]);
   const { settings, setSettings } = useSettingsStore.getState();
   setSettings({ ...settings, opdsCatalogs: [{ id: 'cat-1', name: 'Books', url: HOME }] });
   render(<BrowserPage />);
