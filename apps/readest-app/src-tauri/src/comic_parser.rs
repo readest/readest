@@ -40,6 +40,7 @@ fn page_sizes(
 ) -> zip::result::ZipResult<HashMap<String, [usize; 2]>> {
     let mut zip = open_zip(file)?;
     let mut sizes = HashMap::new();
+    let mut head = Vec::new();
     for i in 0..zip.len() {
         // Encrypted entries fail here; they stay unmeasured.
         let Ok(entry) = zip.by_index(i) else {
@@ -51,33 +52,40 @@ fn page_sizes(
         let Ok(name) = entry.name().map(|name| name.into_owned()) else {
             continue;
         };
-        let probe_png = entry.size() > HEAD_STEP
-            && name
-                .as_bytes()
-                .last_chunk::<4>()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case(b".png"));
-        if let Some(size) = read_image_size(entry, probe_png) {
+        let probe = match name.rsplit_once('.') {
+            _ if entry.size() <= HEAD_STEP => 0,
+            Some((_, ext)) if ext.eq_ignore_ascii_case("png") => 24,
+            Some((_, ext))
+                if ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg") =>
+            {
+                512
+            }
+            _ => 0,
+        };
+        if let Some(size) = read_image_size(entry, probe, &mut head) {
             sizes.insert(name, size);
         }
     }
     Ok(sizes)
 }
 
-fn read_image_size(reader: impl Read, probe_png: bool) -> Option<[usize; 2]> {
+fn read_image_size(reader: impl Read, probe: u64, head: &mut Vec<u8>) -> Option<[usize; 2]> {
     let mut reader = reader.take(HEAD_LIMIT);
-    let mut head = Vec::new();
-    // PNG dimensions end at byte 24. Keep the normal probe for mislabeled images.
-    if probe_png {
-        reader.by_ref().take(24).read_to_end(&mut head).ok()?;
-        if head.starts_with(b"\x89PNG\r\n\x1a\n") {
-            let size = imagesize::blob_size(&head).ok()?;
-            return Some([size.width, size.height]);
+    head.clear();
+    // PNG dimensions end at byte 24. A JPEG with little metadata also fits
+    // in a short probe. Keep the bytes for larger headers and mislabeled files.
+    if probe > 0 {
+        reader.by_ref().take(probe).read_to_end(head).ok()?;
+        if head.starts_with(b"\x89PNG\r\n\x1a\n") || head.starts_with(b"\xff\xd8\xff") {
+            if let Ok(size) = imagesize::blob_size(head) {
+                return Some([size.width, size.height]);
+            }
         }
     }
     loop {
         let step = HEAD_STEP - head.len() as u64 % HEAD_STEP;
-        let read = reader.by_ref().take(step).read_to_end(&mut head).ok()?;
-        match imagesize::blob_size(&head) {
+        let read = reader.by_ref().take(step).read_to_end(head).ok()?;
+        match imagesize::blob_size(head) {
             Ok(size) => return Some([size.width, size.height]),
             // The header runs past what has been read: read on, if there is more.
             Err(ImageError::IoError(_)) if read > 0 => continue,
@@ -152,18 +160,22 @@ mod tests {
     }
 
     #[test]
-    fn measures_a_large_png_from_its_first_bytes() {
-        let mut page = png(1200, 1829);
-        page.resize(4 * HEAD_STEP as usize, 0);
-        let zip = archive(&[("01.PNG", page, CompressionMethod::Stored)]);
-        let file = CountedFile {
-            data: Cursor::new(zip.get_ref()),
-            read: Default::default(),
-        };
-        let sizes = page_sizes(file.clone()).unwrap();
-        assert_eq!(sizes["01.PNG"], [1200, 1829]);
-        let read = file.read.get() as u64;
-        assert!(read < HEAD_STEP, "read {read} bytes to measure one PNG");
+    fn measures_short_headers_without_reading_a_full_step() {
+        for (name, mut page) in [
+            ("01.PNG", png(1200, 1829)),
+            ("02.JPG", jpeg(1200, 1829, 150)),
+        ] {
+            page.resize(4 * HEAD_STEP as usize, 0);
+            let zip = archive(&[(name, page, CompressionMethod::Stored)]);
+            let file = CountedFile {
+                data: Cursor::new(zip.get_ref()),
+                read: Default::default(),
+            };
+            let sizes = page_sizes(file.clone()).unwrap();
+            assert_eq!(sizes[name], [1200, 1829]);
+            let read = file.read.get() as u64;
+            assert!(read < HEAD_STEP, "read {read} bytes to measure {name}");
+        }
     }
 
     #[test]
