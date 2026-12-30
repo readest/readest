@@ -14,6 +14,7 @@ import { CheckIcon, CopyIcon } from 'lucide-react';
 
 import { TooltipIconButton } from './TooltipIconButton';
 import { cn } from '@/utils/tailwind';
+import { followHtmlLink } from '@/utils/htmlLinks';
 
 const MarkdownTextImpl = () => {
   return (
@@ -91,10 +92,12 @@ const defaultComponents = memoizeMarkdownComponents({
   p: ({ className, ...props }) => (
     <p className={cn('mb-3 leading-7 first:mt-0 last:mb-0', className)} {...props} />
   ),
-  a: ({ className, ...props }) => (
+  a: ({ className, href, ...props }) => (
     // eslint-disable-next-line jsx-a11y/anchor-has-content
     <a
       className={cn('text-primary font-medium underline underline-offset-4', className)}
+      href={href}
+      onClick={followHtmlLink}
       {...props}
     />
   ),
