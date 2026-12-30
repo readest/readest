@@ -1100,7 +1100,17 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       keepAliveLog.log(
         "interruption ended shouldResume=\(shouldResume) forwarded=\(wasForwarded) native=\(resumeNatively)"
       )
-      guard shouldResume, wasForwarded || resumeNatively else { return }
+      guard shouldResume else {
+        // It stays stopped. The page was told when it began, but it may be
+        // suspended (above), and the player would then still count as playing
+        // when the next interruption ends (#10104). CarPlay's own reader needs
+        // no page and has paused itself.
+        let isSounding =
+          (playoutPlayer?.rate ?? 0) != 0 || (synthesizer.isSpeaking && !synthesizer.isPaused)
+        if coldReadAloud == nil && isPlaybackActive && !isSounding { pauseForGood() }
+        return
+      }
+      guard wasForwarded || resumeNatively else { return }
       // The interruption deactivated our session; reclaim before resuming.
       claimAudioSession()
       if resumeNatively {
@@ -1123,10 +1133,15 @@ class NativeTTSPlugin: Plugin, AVSpeechSynthesizerDelegate {
       let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw),
       reason == .oldDeviceUnavailable
     else { return }
-    // Headphones unplugged / Bluetooth dropped: pause natively right away
-    // because the WebView may be suspended while the screen is locked, and
-    // never auto-resume - otherwise spoken audio leaks through the speaker.
+    // Headphones unplugged / Bluetooth dropped: never auto-resume - otherwise
+    // spoken audio leaks through the speaker.
     keepAliveLog.log("route lost (oldDeviceUnavailable)")
+    pauseForGood()
+  }
+
+  // Pauses natively right away, because the WebView may be suspended while the
+  // screen is locked, and tells the page. Only a Play starts the sound again.
+  private func pauseForGood() {
     interruptionForwarded = false
     if coldReadAloud == nil {
       let wasPlayoutActive =
