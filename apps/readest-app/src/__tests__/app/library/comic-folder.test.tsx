@@ -43,7 +43,8 @@ class TestAppService extends BaseAppService {
   files = new Map<string, File | string>();
   protected fs = {
     openFile: async (path: string) => {
-      const file = this.files.get(path)!;
+      const file = this.files.get(path);
+      if (!file) throw new Error(`No file at ${path}`);
       // Covers are written as bytes.
       return file instanceof File ? file : new File([file], path);
     },
