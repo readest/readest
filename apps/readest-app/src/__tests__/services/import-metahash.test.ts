@@ -679,14 +679,16 @@ describe('importBook metaHash deduplication', () => {
 
   describe('the translations of the replaced version', () => {
     const file = '0123456789abcdef0123456789abcdef.json';
-    const replace = async () => {
+    const replace = async (existing = ['old-hash-123'], failList = false) => {
       setupMockBookDoc();
       mockPartialMD5.mockResolvedValue('new-hash-456');
       const fs = service.getFs();
-      fs.exists.mockImplementation(async (path: string) => path === 'old-hash-123');
-      fs.readDir.mockImplementation(async (path: string) =>
-        path === 'old-hash-123/translations' ? [{ path: file, size: 10 }] : [],
-      );
+      fs.exists.mockImplementation(async (path: string) => existing.includes(path));
+      fs.readDir.mockImplementation(async (path: string) => {
+        if (path !== 'old-hash-123/translations') return [];
+        if (failList) throw new Error('Cannot list');
+        return [{ path: file, size: 10 }];
+      });
       const books = [makeBook({ metaHash: getMetadataHash(TEST_METADATA as BookMetadata) })];
       await service.importBook(new File(['new'], 'test.epub'), books);
       return fs;
@@ -710,6 +712,17 @@ describe('importBook metaHash deduplication', () => {
       service.getFs().copyFile.mockRejectedValue(new Error('Disk full'));
       const fs = await replace();
       expect(fs.removeDir).not.toHaveBeenCalledWith('old-hash-123', 'Books', true);
+    });
+
+    it('stay in its folder when it cannot be listed', async () => {
+      const fs = await replace(['old-hash-123', 'old-hash-123/translations'], true);
+      expect(fs.removeDir).not.toHaveBeenCalledWith('old-hash-123', 'Books', true);
+    });
+
+    // Listing a missing folder fails in the apps.
+    it('do not keep the folder of a version that has none', async () => {
+      const fs = await replace(['old-hash-123'], true);
+      expect(fs.removeDir).toHaveBeenCalledWith('old-hash-123', 'Books', true);
     });
   });
 

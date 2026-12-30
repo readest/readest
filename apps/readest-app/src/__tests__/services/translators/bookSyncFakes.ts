@@ -28,6 +28,10 @@ export const device = () => {
       return files.has(path);
     },
     async createDir() {},
+    readDir: (dir: string) => app.readDirectory(dir),
+    async copyFile(from: string, _base: string, to: string) {
+      files.set(to, files.get(from)!);
+    },
   };
   return app;
 };

@@ -1,4 +1,5 @@
 import { md5 } from 'js-md5';
+import { getPurgeCount } from '@/services/deletedDownload';
 import {
   pullBookData,
   pushBookData,
@@ -59,6 +60,14 @@ export const createBookTranslations = (
     for (const [key, translation] of pairs) if (!synced.has(key)) synced.set(key, translation);
   };
 
+  // A purge, here or in another window, takes the folder: nothing brings it back.
+  const purges = getPurgeCount(bookHash);
+  const write = async (name: string, body: string | ArrayBuffer) => {
+    if (getPurgeCount(bookHash) !== purges) return;
+    await appService.createDir(dir, 'Books', true);
+    await appService.writeFile(`${dir}/${name}`, 'Books', body);
+  };
+
   const kind = {
     id: SYNC_BOOK_TRANSLATIONS_DIR,
     listLocal: async () =>
@@ -75,8 +84,7 @@ export const createBookTranslations = (
       const body = await read(unit);
       const pairs = parseBatch(body);
       if (!pairs) return false;
-      await appService.createDir(dir, 'Books', true);
-      await appService.writeFile(`${dir}/${unit}`, 'Books', body!);
+      await write(unit, body!);
       take(pairs);
       return true;
     },
@@ -116,10 +124,7 @@ export const createBookTranslations = (
   const savePending = () => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      void (async () => {
-        await appService.createDir(dir, 'Books', true);
-        await appService.writeFile(`${dir}/${PENDING_FILE}`, 'Books', JSON.stringify([...unsent]));
-      })().catch(() => {});
+      void write(PENDING_FILE, JSON.stringify([...unsent])).catch(() => {});
     }, TRANSLATION_PENDING_SAVE_MS);
   };
 
@@ -130,8 +135,7 @@ export const createBookTranslations = (
     try {
       if (pairs.length) {
         const body = JSON.stringify(pairs);
-        await appService.createDir(dir, 'Books', true);
-        await appService.writeFile(`${dir}/${md5(body)}.json`, 'Books', body);
+        await write(`${md5(body)}.json`, body);
         take(pairs);
       }
       for (const key of [...unsent.keys()]) if (synced.has(key)) unsent.delete(key);
@@ -148,10 +152,10 @@ export const createBookTranslations = (
   const flush = () => (flushing = flushing.then(flushOnce));
 
   return {
-    /** The synced translation for a cache key, once the open-time sync is in or timed out. */
+    /** The book's translation for a cache key, once the open-time sync is in or timed out. */
     async get(key: string): Promise<string | undefined> {
       await ready;
-      return synced.get(key);
+      return synced.get(key) ?? unsent.get(key);
     },
     /** A translation shown in the book; batched for sync. */
     add(key: string, translation: string) {
@@ -172,11 +176,24 @@ export type BookTranslations = ReturnType<typeof createBookTranslations>;
 export const copyBookTranslations = async (fs: FileSystem, fromHash: string, toHash: string) => {
   const from = getBookTranslationsDir(fromHash);
   const to = getBookTranslationsDir(toHash);
-  const files = await fs.readDir(from, 'Books').catch(() => []);
+  const files = await fs.readDir(from, 'Books').catch(async (err) => {
+    if (await fs.exists(from, 'Books')) throw err;
+    return [];
+  });
   if (!files.length) return;
   await fs.createDir(to, 'Books', true);
   for (const { path } of files) {
-    await fs.copyFile(`${from}/${path}`, 'Books', `${to}/${path}`, 'Books');
+    if (path !== PENDING_FILE) {
+      await fs.copyFile(`${from}/${path}`, 'Books', `${to}/${path}`, 'Books');
+      continue;
+    }
+    // As a batch, or it would replace what another version left in its own.
+    const pairs = parseBatch(
+      (await fs.readFile(`${from}/${path}`, 'Books', 'binary')) as ArrayBuffer,
+    );
+    if (!pairs?.length) continue;
+    const body = JSON.stringify(pairs);
+    await fs.writeFile(`${to}/${md5(body)}.json`, 'Books', body);
   }
 };
 

@@ -6,8 +6,10 @@ vi.mock('@/services/sync/bookData/destinationsFor', () => ({
   getBookDataDestinations: async () => h.destinations,
 }));
 
+import { recordPurge } from '@/services/deletedDownload';
 import type { BookDataDestination } from '@/services/sync/bookData/types';
 import {
+  copyBookTranslations,
   createBookTranslations,
   holdBookTranslations,
   openBookTranslations,
@@ -16,7 +18,7 @@ import {
   TRANSLATION_PENDING_SAVE_MS,
   TRANSLATION_SYNC_WAIT_MS,
 } from '@/services/translators/bookSync';
-import type { AppService } from '@/types/system';
+import type { AppService, FileSystem } from '@/types/system';
 import { cloud, device } from './bookSyncFakes';
 
 const BOOK = 'hash-1';
@@ -95,9 +97,33 @@ describe('book translation sync', () => {
     await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
     vi.useRealTimers();
 
-    const again = open(app, []);
-    await again.flush();
-    expect(await again.get(key('Hello'))).toBe('Bonjour');
+    expect(await open(app, []).get(key('Hello'))).toBe('Bonjour');
+  });
+
+  it('writes nothing back once the book is purged', async () => {
+    vi.useFakeTimers();
+    const app = device();
+    const a = open(app, []);
+    a.add(key('Hello'), 'Bonjour');
+    app.files.clear();
+    recordPurge(BOOK);
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+    await a.flush();
+    expect([...app.files.keys()]).toEqual([]);
+  });
+
+  it('keeps what two replaced versions of the book had in no batch yet', async () => {
+    const app = device();
+    app.files.set('v1/translations/pending.json', JSON.stringify([[key('Hello'), 'Bonjour']]));
+    app.files.set('v2/translations/pending.json', JSON.stringify([[key('Bye'), 'Au revoir']]));
+    app.files.set('v3/translations/pending.json', '[]');
+    for (const version of ['v1', 'v2', 'v3']) {
+      await copyBookTranslations(app as unknown as FileSystem, version, BOOK);
+    }
+    const a = open(app, []);
+    expect(await a.get(key('Hello'))).toBe('Bonjour');
+    expect(await a.get(key('Bye'))).toBe('Au revoir');
   });
 
   it('syncs what was translated before Book Data was turned on', async () => {
