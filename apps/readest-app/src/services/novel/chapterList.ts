@@ -10,6 +10,9 @@
  * a rendered page.
  */
 
+import { ConversionError } from '@/services/send/conversion/types';
+import type { FetchedPage } from './novelImport';
+
 export interface NovelChapterLink {
   title: string;
   url: string;
@@ -82,19 +85,21 @@ const hostnameOf = (pageUrl: string): string => {
   }
 };
 
+const resolveHref = (href: string, pageUrl: string): URL | null => {
+  if (!href || href.startsWith('#')) return null;
+  try {
+    const url = new URL(withSchemeRestored(href, hostnameOf(pageUrl)), pageUrl);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
+};
+
 const collectLinks = (doc: Document, pageUrl: string): LinkEntry[] => {
   const entries: LinkEntry[] = [];
-  const pageHost = hostnameOf(pageUrl);
   for (const el of doc.querySelectorAll('a[href]')) {
-    const href = el.getAttribute('href') || '';
-    if (!href || href.startsWith('#')) continue;
-    let url: URL;
-    try {
-      url = new URL(withSchemeRestored(href, pageHost), pageUrl);
-    } catch {
-      continue;
-    }
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+    const url = resolveHref(el.getAttribute('href') || '', pageUrl);
+    if (!url) continue;
     const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
     if (!text) continue;
     entries.push({ el, text, url, template: hrefTemplate(url) });
@@ -102,7 +107,9 @@ const collectLinks = (doc: Document, pageUrl: string): LinkEntry[] => {
   return entries;
 };
 
-const majorityTemplate = (entries: LinkEntry[]): { template: string; count: number } | null => {
+const majorityTemplate = (
+  entries: Pick<LinkEntry, 'template'>[],
+): { template: string; count: number } | null => {
   const counts = new Map<string, number>();
   for (const entry of entries) {
     counts.set(entry.template, (counts.get(entry.template) || 0) + 1);
@@ -131,7 +138,7 @@ const isDatedPost = (url: URL): boolean => !url.search && DATED_PERMALINK.test(u
  * chapters aren't blog posts. Needs `MIN_CHAPTER_LINKS` of them, so one dated
  * link on an ordinary novel site doesn't make every post on it a chapter.
  */
-const datedPostOrigin = (chapters: LinkEntry[]): string | null => {
+const datedPostOrigin = (chapters: Pick<LinkEntry, 'url'>[]): string | null => {
   const counts = new Map<string, number>();
   for (const { url } of chapters) {
     if (isDatedPost(url)) counts.set(url.origin, (counts.get(url.origin) || 0) + 1);
@@ -158,14 +165,17 @@ const elementDepth = (el: Element): number => {
  * chapter-like links — tight enough to exclude sidebars, wide enough to span
  * a list split across columns.
  */
-const findChapterContainer = (candidates: LinkEntry[]): Element | null => {
+const findChapterContainer = (
+  candidates: LinkEntry[],
+  minLinks = MIN_CHAPTER_LINKS,
+): Element | null => {
   const counts = new Map<Element, number>();
   for (const { el } of candidates) {
     for (let node = el.parentElement; node; node = node.parentElement) {
       counts.set(node, (counts.get(node) || 0) + 1);
     }
   }
-  const threshold = Math.max(MIN_CHAPTER_LINKS, Math.ceil(CONTAINER_COVERAGE * candidates.length));
+  const threshold = Math.max(minLinks, Math.ceil(CONTAINER_COVERAGE * candidates.length));
   let container: Element | null = null;
   let containerDepth = -1;
   for (const [el, count] of counts) {
@@ -448,4 +458,161 @@ export function parseChapterList(html: string, pageUrl: string): NovelToc | null
     ...extractMetadata(doc, pageUrl),
     chapters: ordered.map((entry) => ({ title: entry.text, url: entry.url.href })),
   };
+}
+
+const PAGE_PARAM =
+  /^(?:p|pg|paged?|page[-_]?(?:no|num|index)|(?:chapters?|list|toc)[-_]?page|offset|start)$/i;
+/** What a page's path adds to the list's: `/2`, `/page/2`, `/index_2`, or `_2` after an id. */
+const PAGE_PATH = /^(?:_|\/(?:(?:page|index|list|p)[-_/]?)?)([0-9]+)$/i;
+
+/** Without the trailing slash, `index.html` or extension. */
+const trimmedPath = (url: URL): string =>
+  url.pathname.replace(/\/(?:index\.[a-z]+)?$|\.[a-z]+$/i, '');
+
+const queryWithoutPage = (url: URL): string =>
+  [...url.searchParams]
+    .filter(([name]) => !PAGE_PARAM.test(name))
+    .map((param) => param.join('='))
+    .sort()
+    .join('&');
+
+/**
+ * Which page of the chapter list at `list` this address is: 0 for the bare
+ * list, null for anything else. Only the address is trusted. The words on a
+ * link ("Next", "2") can lead to the next chapter or to another novel.
+ */
+const listPageNumber = (url: URL, list: URL): number | null => {
+  if (url.host !== list.host || queryWithoutPage(url) !== queryWithoutPage(list)) return null;
+  // The list may be opened at one of its pages. A bare number is only read as
+  // one when it is a 1 after an id: `/novel/7` is a novel, not page 7.
+  const stem = trimmedPath(list)
+    .replace(/\/(?:page[-_/]?|index[-_])[0-9]+$/i, '')
+    .replace(/([0-9])[_/]1$/, '$1');
+  const path = trimmedPath(url);
+  if (!path.startsWith(stem)) return null;
+  const added = path.slice(stem.length);
+  const param = [...url.searchParams].find(([name]) => PAGE_PARAM.test(name));
+  if (!added && !param) return 0;
+  // At the root of a site, `/2` and `?p=2` are as likely a novel or a post.
+  if (!stem && !/page|index/i.test(added || param![0])) return null;
+  // `/12_2/` is page 2 of `/12/`, but `/lantern_2` may be a sequel.
+  if (added.startsWith('_') && !/[0-9]$/.test(stem)) return null;
+  const number = added ? PAGE_PATH.exec(added)?.[1] : /^[0-9]+$/.exec(param![1])?.[0];
+  return number ? parseInt(number, 10) : null;
+};
+
+/** The address up to its last part, which the chapters of one novel often share. */
+const folderOf = (url: URL): string => url.href.replace(/[^/]*\/?$/, '');
+
+/** Where a link sits in its page, as the index of each ancestor among its siblings. */
+const placeOf = (el: Element): string => {
+  const path: number[] = [];
+  for (let node = el; node.parentElement; node = node.parentElement) {
+    path.push(Array.prototype.indexOf.call(node.parentElement.children, node));
+  }
+  return path.join('/');
+};
+
+/**
+ * The chapters of the whole list when it is split over pages (#10076), given
+ * those `parseChapterList` found on the `first` one. Reads the further pages
+ * one after another, until there are none or `limit` chapters are known, and
+ * throws when one can't be read: the list would be short without a word.
+ */
+export async function followListPages(
+  chapters: NovelChapterLink[],
+  first: FetchedPage,
+  readPage: (url: string) => Promise<FetchedPage>,
+  limit: number,
+): Promise<NovelChapterLink[]> {
+  const list = new URL(first.finalUrl);
+  const urls = chapters.map(({ url }) => new URL(url));
+  const template = majorityTemplate(urls.map((url) => ({ template: hrefTemplate(url) })))?.template;
+  const blogOrigin = datedPostOrigin(urls.map((url) => ({ url })));
+  // Null when most chapters have a folder of their own, as blog posts do.
+  const shared = majorityTemplate(urls.map((url) => ({ template: folderOf(url) })));
+  const folder = !blogOrigin && shared && shared.count * 2 > urls.length ? shared.template : null;
+
+  // Chapters can be numbered like pages (`/novel/lantern/2`).
+  const pageNumber = (url: URL): number | null =>
+    url.pathname !== list.pathname && hrefTemplate(url) === template
+      ? null
+      : listPageNumber(url, list);
+
+  const read = ({ html, finalUrl }: FetchedPage, number: number) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    let next: { url: string; number: number } | null = null;
+    for (const el of doc.querySelectorAll('a[href], link[rel~="next"][href], option[value]')) {
+      const href = el.getAttribute(el.hasAttribute('href') ? 'href' : 'value') || '';
+      // A menu's value is often a bare number that only its script understands.
+      const url =
+        /[/?]/.test(href) || el.localName !== 'option' ? resolveHref(href, finalUrl) : null;
+      const linked = url && pageNumber(url);
+      if (!url || !linked || linked <= number || (next && linked >= next.number)) continue;
+      next = { url: url.href, number: linked };
+    }
+    const links = collectLinks(doc, finalUrl)
+      .filter(
+        ({ text, url, template: own }) =>
+          pageNumber(url) === null &&
+          (isChapterText(text) ||
+            own === template ||
+            (url.origin === blogOrigin && isDatedPost(url))),
+      )
+      .map((entry) => ({ entry, place: `${placeOf(entry.el)} ${entry.url}` }));
+    return { next, links };
+  };
+
+  let { next, links } = read(first, listPageNumber(list, list) ?? 0);
+  if (!next) return chapters;
+
+  const pages = [links];
+  const places = new Map(links.map(({ place }) => [place, 1]));
+  while (next && places.size < limit) {
+    const { url, number }: { url: string; number: number } = next;
+    ({ next, links } = read(await readPage(url), number));
+    const shown = new Set(links.map(({ place }) => place));
+    const repeated = pages.some((page) => {
+      const own = folder ? page.filter(({ entry }) => folderOf(entry.url) === folder) : page;
+      return own.filter(({ place }) => !shown.has(place)).length * 10 < own.length;
+    });
+    // The first page again: it has a second address, or the pages are those
+    // of its comments.
+    if (repeated && pages.length === 1) {
+      if (number > 1) break;
+      continue;
+    }
+    if (repeated || links.every(({ place }) => places.has(place))) {
+      throw new ConversionError(
+        `Could not read page ${pages.length + 1} of the chapter list. Try again in a moment.`,
+        'parse_failed',
+      );
+    }
+    pages.push(links);
+    for (const place of shown) places.set(place, (places.get(place) || 0) + 1);
+  }
+  if (pages.length === 1) return chapters;
+
+  // A link that stays in its place from page to page ("Start reading", a box
+  // of the latest chapters) isn't part of the list. A box that only the first
+  // page has comes before the list, so the last link to a chapter is the
+  // list's own.
+  const merged = new Map<string, LinkEntry>();
+  for (const page of pages) {
+    const own = page.filter(({ place }) => places.get(place) === 1).map(({ entry }) => entry);
+    // A page can end in a few chapters and many links to other novels.
+    const inFolder = own.filter(({ url }) => folderOf(url) === folder);
+    const container = findChapterContainer(inFolder.length ? inFolder : own, 1);
+    for (const entry of own) {
+      // A volume of a few chapters can sit beside the element with the rest.
+      if (!container?.contains(entry.el) && folderOf(entry.url) !== folder) continue;
+      merged.delete(entry.url.href);
+      merged.set(entry.url.href, entry);
+    }
+  }
+  const entries = [...merged.values()];
+  const datedOnly = new Set(
+    entries.filter((entry) => !isChapterText(entry.text) && entry.template !== template),
+  );
+  return orderChapters(entries, datedOnly).map(({ text, url }) => ({ title: text, url: url.href }));
 }
