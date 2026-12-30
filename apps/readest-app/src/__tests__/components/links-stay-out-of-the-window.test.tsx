@@ -149,6 +149,14 @@ describe('links in rendered text', () => {
     expect(openUrl.mock.calls).toEqual([[URL, undefined]]);
   });
 
+  it.each(surfaces)('open over Readest from %s with Open Links in App on', (_name, surface) => {
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({ settings: { ...settings, openLinksInApp: true } });
+    render(surface());
+    expect(fireEvent.click(screen.getByRole('link', { name: 'the source' }))).toBe(false);
+    expect(openUrl.mock.calls).toEqual([[URL, 'inAppBrowser']]);
+  });
+
   it.each(surfaces)('that lead nowhere outside do nothing in %s', (_name, surface) => {
     render(surface());
     expect(fireEvent.click(screen.getByRole('link', { name: 'this' }))).toBe(false);
