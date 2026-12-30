@@ -5,6 +5,8 @@ import VocabularyDialog, {
   setVocabularyDialogVisible,
 } from '@/components/vocabulary/VocabularyDialog';
 import { useVocabularyStore } from '@/store/vocabularyStore';
+import useShortcuts from '@/hooks/useShortcuts';
+import { DropdownProvider } from '@/context/DropdownContext';
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (s: string) => s }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {}, appService: null }) }));
@@ -25,6 +27,17 @@ afterEach(() => {
   localStorage.removeItem('i18nextLng');
 });
 
+// The command palette's capturing shortcut listener prevents browser Back
+// before the Vocabulary dialog gets Backspace.
+const WindowWithShortcuts = () => {
+  useShortcuts({}, [], { capture: true, allowInInputs: true, requireModifierInInputs: true });
+  return (
+    <DropdownProvider>
+      <VocabularyDialog />
+    </DropdownProvider>
+  );
+};
+
 const openWindow = async (width: number, bookTitle?: string) => {
   await page.viewport(width, 800);
   useVocabularyStore.setState({
@@ -43,10 +56,13 @@ const openWindow = async (width: number, bookTitle?: string) => {
     },
     loaded: true,
   });
-  render(<VocabularyDialog />);
+  render(<WindowWithShortcuts />);
   act(() => setVocabularyDialogVisible(true));
   return (await screen.findByRole('group', { name: 'Filter' })).closest('.modal-box')!;
 };
+
+const filterChip = (name: RegExp) =>
+  within(screen.getByRole('group', { name: 'Filter' })).getByRole('button', { name });
 
 const size = (el: Element) => {
   const r = el.getBoundingClientRect();
@@ -54,6 +70,282 @@ const size = (el: Element) => {
 };
 
 describe('vocabulary window layout', () => {
+  it('keeps keyboard review inside the dialog after clicking a word and cancelling bulk deletion', async () => {
+    await openWindow(1100);
+    act(() =>
+      useVocabularyStore.getState().importWords([
+        { word: 'clove', lang: 'en' },
+        { word: 'ginger', lang: 'en' },
+      ]),
+    );
+    const list = screen.getByRole('list', { name: 'Words' });
+    const [first, second, last] = within(list).getAllByRole('button');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(first);
+    await userEvent.click(second!);
+    await userEvent.keyboard('m{ArrowDown}');
+    expect(second!.textContent).toContain('Mastered');
+    expect(document.activeElement).toBe(last);
+    await userEvent.click(first!, { modifiers: ['Shift'] });
+    expect(within(list).getAllByRole('button', { pressed: true })).toHaveLength(3);
+    await userEvent.click(screen.getByRole('button', { name: 'Learning' }));
+    await userEvent.keyboard('m');
+    expect(within(list).getAllByText('Mastered')).toHaveLength(3);
+    await userEvent.keyboard('{Backspace}');
+    const dialog = screen.getByRole('dialog', { name: 'Confirm Deletion' });
+    await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    await userEvent.keyboard('{Escape}');
+    expect(dialog.isConnected).toBe(false);
+    expect(list.isConnected).toBe(true);
+    await userEvent.keyboard('l');
+    expect(within(list).getAllByText('Learning')).toHaveLength(3);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const confirmation = screen.getByRole('dialog', { name: 'Confirm Deletion' });
+    await userEvent.click(within(confirmation).getByRole('button', { name: 'Delete' }));
+    expect(screen.getByText('Words you look up while reading appear here.')).toBeTruthy();
+  });
+
+  it('moves and selects in visible order across a collapsed group', async () => {
+    await openWindow(1100);
+    act(() => {
+      const store = useVocabularyStore.getState();
+      store.importWords(
+        ['clove', 'run', 'ran'].map((word) => ({ word, lang: 'en', state: 'learning' as const })),
+      );
+      store.groupWith('en:ran', 'en:run');
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'ran' }));
+    await userEvent.click(screen.getByRole('button', { name: 'run' }), {
+      modifiers: ['ControlOrMeta'],
+    });
+    await userEvent.click(filterChip(/^Learning/));
+    const list = within(screen.getByRole('list', { name: 'Words' }));
+    expect(list.queryAllByRole('button', { pressed: true })).toHaveLength(0);
+    const clove = list.getByRole('button', { name: 'clove' });
+    const spice = list.getByRole('button', { name: 'spice' });
+    await userEvent.click(clove);
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(spice);
+    await userEvent.click(clove, { modifiers: ['Shift'] });
+    expect(list.getAllByRole('button', { pressed: true })).toHaveLength(2);
+    await userEvent.click(list.getByText('run', { selector: 'bdi' }));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(list.getByRole('button', { name: 'run' }));
+  });
+
+  it('keeps the list usable with a mouse in a narrow desktop window', async () => {
+    await openWindow(540);
+    act(() => useVocabularyStore.getState().importWords([{ word: 'clove', lang: 'en' }]));
+    await userEvent.click(screen.getByRole('button', { name: 'clove' }));
+    const list = screen.getByRole('list', { name: 'Words' });
+    expect(list.clientHeight).toBeGreaterThan(0);
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('region', { name: 'spice' })).toBeTruthy();
+  });
+
+  it('lets search and hint editing use the review keys as text', async () => {
+    await openWindow(1100);
+    const word = screen.getByRole('button', { name: 'spice' });
+    await userEvent.click(word);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Hint' }));
+    const hint = screen.getByRole<HTMLInputElement>('textbox', { name: 'Hint' });
+    await userEvent.click(hint);
+    await userEvent.keyboard('ml{Backspace}');
+    expect(hint.value).toBe('m');
+    const search = screen.getByRole<HTMLInputElement>('searchbox');
+    await userEvent.click(search);
+    await userEvent.keyboard('lm{Backspace}');
+    expect(search.value).toBe('l');
+    await userEvent.keyboard('{Backspace}');
+    expect(screen.getByRole('button', { name: 'spice' }).textContent).toContain('Learning');
+  });
+
+  describe('reviewing a list of words', () => {
+    const row = (name: string) =>
+      within(screen.getByRole('list', { name: 'Words' })).getByRole('button', { name });
+    const stateOf = (word: string) => useVocabularyStore.getState().entries[`en:${word}`]!.state;
+    const openWords = async () => {
+      await openWindow(1100);
+      act(() =>
+        useVocabularyStore
+          .getState()
+          .importWords(['clove', 'ginger', 'mace'].map((word) => ({ word, lang: 'en' }))),
+      );
+    };
+    // The Dialog takes focus 100 ms after it opens.
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+    const lookUp = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Look up' }));
+      await settle();
+      return document.querySelector<HTMLElement>('dialog dialog[open]')!;
+    };
+
+    const leaveFocus: [string, () => Promise<void>][] = [
+      [
+        'closing a lookup',
+        async () => {
+          await lookUp();
+          await userEvent.keyboard('{Escape}');
+        },
+      ],
+      [
+        'cancelling a bulk deletion with the mouse',
+        async () => {
+          await userEvent.click(row('ginger'), { modifiers: ['Shift'] });
+          await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+          await settle();
+          await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        },
+      ],
+      [
+        'clicking text in the detail pane',
+        () => userEvent.click(screen.getByRole('heading', { name: 'clove' })),
+      ],
+      ['choosing a filter', () => userEvent.click(filterChip(/^Looked Up/))],
+    ];
+    it.each(leaveFocus)('takes the review keys after %s', async (_name, leave) => {
+      const pageBehind = vi.fn();
+      window.addEventListener('keydown', pageBehind);
+      await openWords();
+      await userEvent.click(row('clove'));
+      await leave();
+      pageBehind.mockClear();
+      await userEvent.keyboard('m');
+      window.removeEventListener('keydown', pageBehind);
+      expect(stateOf('clove')).toBe('mastered');
+      expect(pageBehind).not.toHaveBeenCalled();
+    });
+
+    // The words stay mounted while the window fades out.
+    it('leaves the words alone as soon as the window closes', async () => {
+      await openWords();
+      await userEvent.click(row('clove'));
+      await userEvent.keyboard('{Escape}m{Delete}');
+      expect(useVocabularyStore.getState().entries['en:clove']).toMatchObject({
+        state: 'none',
+        deletedAt: null,
+      });
+    });
+
+    // The command palette takes focus 50 ms after it opens; the app lock is one too.
+    it('leaves the words alone while a modal covers the window', async () => {
+      await openWords();
+      await userEvent.click(row('clove'));
+      const modal = document.createElement('div');
+      modal.setAttribute('aria-modal', 'true');
+      document.body.append(modal);
+      await userEvent.keyboard('m{Delete}');
+      expect(useVocabularyStore.getState().entries['en:clove']).toMatchObject({
+        state: 'none',
+        deletedAt: null,
+      });
+      // Paragraph Mode is modal over the page, but the window opens above it.
+      modal.dataset['readingSurface'] = 'paragraph';
+      await userEvent.keyboard('m');
+      modal.remove();
+      expect(stateOf('clove')).toBe('mastered');
+    });
+
+    it('moves on from a word that was just deselected', async () => {
+      await openWords();
+      await userEvent.click(row('mace'));
+      await userEvent.click(row('mace'), { modifiers: ['ControlOrMeta'] });
+      await userEvent.keyboard('{ArrowUp}');
+      expect(document.activeElement).toBe(row('ginger'));
+    });
+
+    it('leaves the words alone while a menu is open', async () => {
+      await openWords();
+      await userEvent.click(row('clove'));
+      await userEvent.click(screen.getByRole('button', { name: 'Sort by' }));
+      await userEvent.keyboard('m{Delete}{ArrowDown}');
+      expect(stateOf('clove')).toBe('none');
+      expect(screen.getByRole('region', { name: 'clove' })).toBeTruthy();
+    });
+
+    it('keeps a word open when its own buttons, its lookup or a search filter it out', async () => {
+      await openWords();
+      await userEvent.click(filterChip(/^Looked Up/));
+      await userEvent.click(row('clove'));
+      const sheet = await lookUp();
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Learning' }));
+      expect(stateOf('clove')).toBe('learning');
+      expect(sheet.isConnected).toBe(true);
+      await userEvent.keyboard('{Escape}');
+      const detail = within(screen.getByRole('region', { name: 'clove' }));
+      await userEvent.click(detail.getByRole('button', { name: 'Mastered' }));
+      await userEvent.click(screen.getByRole('searchbox'));
+      await userEvent.keyboard('gin');
+      expect(screen.getByRole('region', { name: 'clove' })).toBeTruthy();
+    });
+
+    it.each([
+      ['a hint is edited', 'Edit Hint', 'From Dictionary'],
+      ['a group is picked', 'Group with…', 'ginger'],
+    ])('leaves the words alone while %s', async (_name, open, focused) => {
+      await openWords();
+      await userEvent.click(row('clove'));
+      await userEvent.click(screen.getByRole('button', { name: open }));
+      const detail = within(screen.getByRole('region', { name: 'clove' }));
+      act(() => detail.getByRole('button', { name: focused }).focus());
+      await userEvent.keyboard('m{Backspace}{ArrowDown}');
+      expect(stateOf('clove')).toBe('none');
+      expect(row('clove').getAttribute('aria-current')).toBe('true');
+    });
+
+    it('keeps a word open when it becomes the parent of a collapsed group', async () => {
+      await openWords();
+      const store = useVocabularyStore.getState();
+      act(() => {
+        store.setState(['en:clove', 'en:mace'], 'learning');
+        store.groupWith('en:mace', 'en:clove');
+      });
+      await userEvent.click(filterChip(/^Learning/));
+      await userEvent.click(screen.getByText('clove', { selector: 'bdi' }));
+      await userEvent.click(row('mace'));
+      await userEvent.click(screen.getByRole('button', { name: 'Make parent' }));
+      expect(screen.getByRole('region', { name: 'mace' })).toBeTruthy();
+    });
+
+    it('leaves a word in a collapsed group out of a selection of several', async () => {
+      await openWords();
+      const store = useVocabularyStore.getState();
+      act(() => {
+        store.setState(['en:clove', 'en:mace'], 'learning');
+        store.groupWith('en:mace', 'en:clove');
+      });
+      await userEvent.click(filterChip(/^Learning/));
+      const group = screen.getByText('clove', { selector: 'bdi' });
+      // Tab still reaches the words outside the group.
+      expect(row('spice').tabIndex).toBe(0);
+      const pressed = () =>
+        within(screen.getByRole('list', { name: 'Words' }))
+          .queryAllByRole('button', { pressed: true })
+          .map((b) => b.getAttribute('aria-label'));
+      await userEvent.click(group);
+      await userEvent.click(row('mace'));
+      await userEvent.click(row('spice'), { modifiers: ['ControlOrMeta'] });
+      expect(pressed()).toEqual(['mace', 'spice']);
+      await userEvent.click(row('mace'));
+      await userEvent.click(group);
+      await userEvent.click(row('spice'), { modifiers: ['ControlOrMeta'] });
+      expect(screen.getByRole('region', { name: 'spice' })).toBeTruthy();
+      expect(pressed()).toEqual(['spice']);
+    });
+
+    it('removes one word on a double-click', async () => {
+      await openWords();
+      await userEvent.click(row('clove'));
+      await userEvent.dblClick(screen.getByRole('button', { name: 'Delete' }));
+      const list = within(screen.getByRole('list', { name: 'Words' }));
+      expect(list.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+        'ginger',
+        'mace',
+        'spice',
+      ]);
+    });
+  });
+
   // 640-760px is where the box used to keep its fixed 760px desktop width.
   for (const width of [390, 640, 666, 720, 1100]) {
     it(`keeps the window inside a ${width}px screen`, async () => {
@@ -176,7 +468,7 @@ describe('vocabulary window layout', () => {
   // run with an English title it was split around it: "2026/12/Wonder One · 10".
   it('keeps the book and the date apart in an Arabic UI', async () => {
     document.documentElement.dir = 'rtl';
-    localStorage.setItem('i18nextLng', 'ar');
+    localStorage.setItem('i18nextLng', 'ar-u-nu-arab');
     await openWindow(1100, 'Wonder One');
     const sourceLines = () =>
       screen.getAllByText(
@@ -189,7 +481,7 @@ describe('vocabulary window layout', () => {
       while (walker.nextNode()) {
         const node = walker.currentNode as Text;
         for (let i = 0; i < node.length; i++) {
-          if (!/[\w·]/.test(node.data[i]!)) continue;
+          if (!/[\p{L}\p{N}·]/u.test(node.data[i]!)) continue;
           const range = document.createRange();
           range.setStart(node, i);
           range.setEnd(node, i + 1);

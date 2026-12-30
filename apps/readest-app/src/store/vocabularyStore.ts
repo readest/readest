@@ -39,7 +39,7 @@ interface VocabularyStore {
   isMarked(word: string, lang: string): boolean;
   /** The entry id for a word, creating an empty live entry if needed; '' for no letters. */
   ensureEntry(word: string, lang: string): string;
-  setState(id: string, state: VocabularyState): void;
+  setState(ids: string | string[], state: VocabularyState): void;
   setHint(id: string, hint: string): void;
   /** Put a word in another word's group, sharing that group's hint. */
   groupWith(id: string, parentId: string): void;
@@ -47,7 +47,7 @@ interface VocabularyStore {
   promote(id: string): void;
   /** Take a word out of its group with a copy of the hint; `successor` replaces a parent. */
   ungroup(id: string, successor?: string): void;
-  remove(id: string, successor?: string): void;
+  remove(ids: string | string[], successor?: string): void;
   /** Create or update many words in one change, as edits (they sync). */
   importWords(items: VocabularyImport[]): void;
   /** Merge entries pulled from the server; the result isn't pushed back. */
@@ -149,9 +149,15 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
     });
     schedulePersist();
   };
-  const update = (id: string, patch: (e: VocabularyEntry) => VocabularyEntry) => {
-    const current = get().entries[id];
-    if (current) put([{ ...patch(current), modifiedAt: Date.now(), dirty: true }]);
+  const update = (ids: string | string[], patch: (e: VocabularyEntry) => VocabularyEntry) => {
+    const { entries } = get();
+    const modifiedAt = Date.now();
+    const next: VocabularyEntry[] = [];
+    for (const id of typeof ids === 'string' ? [ids] : ids) {
+      const current = entries[id];
+      if (current) next.push({ ...patch(current), modifiedAt, dirty: true });
+    }
+    if (next.length) put(next);
   };
 
   return {
@@ -212,7 +218,7 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
       return id;
     },
 
-    setState: (id, state) => update(id, (e) => ({ ...e, state })),
+    setState: (ids, state) => update(ids, (e) => ({ ...e, state })),
 
     setHint: (id, hint) =>
       update(id, (e) => {
@@ -247,12 +253,43 @@ export const useVocabularyStore = create<VocabularyStore>((set, get) => {
       put([regroup(word, '', Date.now(), parent.hint), ...relink(others, next, parent.hint)]);
     },
 
-    remove: (id, successor) => {
-      if (get().entries[id]) get().ungroup(id, successor);
-      update(id, (e) => {
-        const { hint: _hint, ...rest } = e;
-        return { ...rest, state: 'none', occurrences: [], deletedAt: Date.now() };
-      });
+    remove: (ids, successor) => {
+      const { entries } = get();
+      const removed = new Set(typeof ids === 'string' ? [ids] : ids);
+      // Collect each affected group once, before choosing a surviving parent.
+      const groups = new Map<string, VocabularyEntry[]>();
+      for (const id of removed) {
+        const word = entries[id];
+        if (word) groups.set(groupParent(entries, word).id, []);
+      }
+      for (const word of Object.values(entries)) {
+        if (word.deletedAt && !removed.has(word.id)) continue;
+        groups.get(groupParent(entries, word).id)?.push(word);
+      }
+      const now = Date.now();
+      const next: VocabularyEntry[] = [];
+      for (const [id, members] of groups) {
+        const { hint } = entries[id]!;
+        const remaining = members.filter((e) => !removed.has(e.id));
+        if (remaining.length) {
+          const parent = removed.has(id) ? (successor ?? remaining[0]!.id) : id;
+          next.push(...relink(remaining, parent, hint));
+        }
+        for (const word of members) {
+          if (!removed.has(word.id)) continue;
+          const entry = members.length > 1 ? regroup(word, '', now, hint) : word;
+          const { hint: _hint, ...rest } = entry;
+          next.push({
+            ...rest,
+            state: 'none',
+            occurrences: [],
+            deletedAt: now,
+            modifiedAt: now,
+            dirty: true,
+          });
+        }
+      }
+      if (next.length) put(next);
     },
 
     importWords: (items) => {

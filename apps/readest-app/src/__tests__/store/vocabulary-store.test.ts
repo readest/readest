@@ -255,6 +255,36 @@ describe('vocabularyStore', () => {
     expect(e.occurrences.map((o) => o.sentence)).toEqual(['New.']);
   });
 
+  it('marks and removes several words in one change per action', () => {
+    const store = useVocabularyStore.getState();
+    const ids = ['sing', 'sang'].map((word) => store.ensureEntry(word, 'en'));
+    const before = useVocabularyStore.getState().version;
+    store.setState(ids, 'mastered');
+    expect(useVocabularyStore.getState().version).toBe(before + 1);
+    for (const id of ids) expect(useVocabularyStore.getState().entries[id]!.state).toBe('mastered');
+    store.remove(ids);
+    expect(useVocabularyStore.getState().version).toBe(before + 2);
+    for (const id of ids) expect(useVocabularyStore.getState().entries[id]!.deletedAt).toBeTruthy();
+  });
+
+  it('keeps the shared hint on the remaining word when removing a parent and another form', () => {
+    const store = useVocabularyStore.getState();
+    const run = store.ensureEntry('run', 'en');
+    const ran = store.ensureEntry('ran', 'en');
+    const runs = store.ensureEntry('runs', 'en');
+    store.groupWith(ran, run);
+    store.groupWith(runs, run);
+    store.setHint(run, 'move quickly');
+    const before = useVocabularyStore.getState().version;
+    store.remove([run, ran]);
+    expect(useVocabularyStore.getState().version).toBe(before + 1);
+    expect(useVocabularyStore.getState().entries[runs]).toMatchObject({
+      hint: 'move quickly',
+      group: { parent: '' },
+      deletedAt: null,
+    });
+  });
+
   it('bumps version on every change', () => {
     const s = useVocabularyStore.getState();
     const before = useVocabularyStore.getState().version;

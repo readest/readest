@@ -30,6 +30,8 @@ export default defineConfig({
       'src/__tests__/app/reader/translation-scrolled-position.browser.test.ts',
       // WebKit doesn't focus a pressed button, so the field blurs to nothing (#8494)
       'src/__tests__/app/library/library-search-history-tap.browser.test.tsx',
+      // Keyboard review needs focus on the word after a click (#10055).
+      'src/__tests__/components/vocabulary/vocabulary-dialog-layout.browser.test.tsx',
       // WebKit places a highlight's underline by the text's style, not the highlight's
       'src/__tests__/app/reader/utils/xrayNames.browser.test.ts',
       // WebKit doesn't keep a vertical page in place when a section behind is released (#8732)
