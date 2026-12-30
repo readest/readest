@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, renderHook } from '@testing-library/react';
 
 import 'foliate-js/fixed-layout.js';
+import { useOcrSession } from '@/app/reader/hooks/useOcrSession';
+import { OcrPluginEngine } from '@/app/reader/services/ocr/ocrPluginEngine';
+import { OCR_TEXT_LAYER_SELECTOR } from '@/app/reader/utils/ocrTextLayer';
 import { trimComicMargins } from '@/app/reader/utils/trimComicMargins';
 import { getFixedLayoutDocs } from '@/app/reader/utils/fixedLayoutDocs';
 import { getImageMargins } from '@/app/reader/utils/imageMargins';
@@ -75,6 +79,51 @@ it('lists the hidden neighbour pages getContents leaves out', async () => {
 
   expect(renderer.getContents().map(({ doc }) => doc)).toEqual([loaded.get(1)]);
   expect(new Set(getFixedLayoutDocs(renderer))).toEqual(new Set(loaded.values()));
+});
+
+it('resumes OCR only on the visible PDF page after a turn while disabled', async () => {
+  const url = new URL('../fixtures/data/sample-metadata.pdf', import.meta.url);
+  const file = new File([await (await fetch(url)).blob()], 'scan.pdf');
+  const { book } = await new DocumentLoader(file).open();
+  const r = document.createElement('foliate-fxl') as unknown as NonNullable<typeof renderer>;
+  renderer = r;
+  r.setAttribute('zoom', '0.5');
+  document.body.append(r);
+  const scan = Promise.withResolvers<void>();
+  const recognize = vi
+    .spyOn(OcrPluginEngine.prototype, 'recognize')
+    .mockImplementation(async (_source, page) => {
+      await scan.promise;
+      return { ...page, blocks: [] };
+    });
+  const getDocuments = () => r.getContents();
+  const { rerender } = renderHook(
+    (enabled: boolean) =>
+      useOcrSession({ enabled, getDocuments, renderPdfPage: book.getPageThumbnail }),
+    { initialProps: false },
+  );
+  try {
+    book.rendition.spread = 'none';
+    await r.open({ ...book, sections: book.sections.slice(0, 2) });
+    await r.goTo({ index: 0 });
+    const first = getDocuments()[0]!.doc;
+    rerender(true);
+    await waitFor(() => recognize.mock.calls.length > 0);
+    rerender(false);
+    expect(recognize.mock.calls[0]![2]?.aborted).toBe(true);
+    scan.resolve();
+
+    await r.goTo({ index: 1 });
+    expect(getFixedLayoutDocs(r)).toContain(first);
+    rerender(true);
+    await waitFor(() => !!getDocuments()[0]?.doc.querySelector(OCR_TEXT_LAYER_SELECTOR));
+    expect(recognize.mock.calls.map(([, page]) => page.pageIndex)).toEqual([0, 1]);
+  } finally {
+    scan.resolve();
+    cleanup();
+    recognize.mockRestore();
+    await book.destroy?.();
+  }
 });
 
 it('trims the border of a preloaded JPEG page without resampling the comic', async () => {

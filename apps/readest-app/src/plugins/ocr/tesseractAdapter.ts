@@ -1,0 +1,43 @@
+import type { Bbox, Block, Page } from 'tesseract.js';
+import type { OcrImagePage, OcrPage, OcrTextBlock } from '@/services/plugins/ocr';
+
+const isValidBox = ({ x0, y0, x1, y1 }: Bbox) =>
+  [x0, y0, x1, y1].every(Number.isFinite) && x1 > x0 && y1 > y0;
+
+const isVerticalLine = (block: Block, box: Bbox) => {
+  if (typeof block.blocktype === 'string' && block.blocktype.toLowerCase().includes('vertical')) {
+    return true;
+  }
+  return box.y1 - box.y0 > (box.x1 - box.x0) * 1.5;
+};
+
+export const adaptTesseractPage = (
+  data: Page,
+  { pageIndex, width, height }: OcrImagePage,
+  minimumConfidence: number,
+): OcrPage => {
+  const blocks: OcrTextBlock[] = [];
+  for (const [blockIndex, block] of (data.blocks ?? []).entries()) {
+    for (const [paragraphIndex, paragraph] of (block.paragraphs ?? []).entries()) {
+      for (const [lineIndex, line] of (paragraph.lines ?? []).entries()) {
+        const text = line.text.trim();
+        if (!text || !isValidBox(line.bbox)) continue;
+
+        const confidence = Number.isFinite(line.confidence) ? line.confidence : undefined;
+        if (minimumConfidence > 0 && (confidence === undefined || confidence < minimumConfidence)) {
+          continue;
+        }
+        const { x0, y0, x1, y1 } = line.bbox;
+        blocks.push({
+          id: `tesseract-${blockIndex}-${paragraphIndex}-${lineIndex}`,
+          text,
+          ...(confidence === undefined ? {} : { confidence }),
+          box: { xMin: x0, yMin: y0, xMax: x1, yMax: y1 },
+          writingMode: isVerticalLine(block, line.bbox) ? 'vertical-rl' : 'horizontal-tb',
+        });
+      }
+    }
+  }
+
+  return { pageIndex, width, height, blocks };
+};

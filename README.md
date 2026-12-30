@@ -261,6 +261,11 @@ The following libraries and frameworks are used in this software:
 - [react-icons](https://github.com/react-icons/react-icons), which has various open-source licenses.
 - [react](https://github.com/facebook/react), which is MIT licensed.
 - [tauri](https://github.com/tauri-apps/tauri), which is MIT licensed.
+- [ONNX Runtime Web](https://github.com/microsoft/onnxruntime), which is licensed under the MIT License with Microsoft Corporation copyright.
+- [Tesseract.js](https://github.com/naptha/tesseract.js) and [tesseract.js-core](https://github.com/naptha/tesseract.js-core), which are licensed under the Apache License 2.0.
+- [PP-OCRv6 manga](https://huggingface.co/Kellenok/PP-OCRv6_manga) and [PP-OCRv5](https://github.com/PaddlePaddle/PaddleOCR), which are licensed under the Apache License 2.0.
+
+See the [OCR third-party notices](apps/readest-app/vendor-notices/THIRD_PARTY_NOTICES.md) for pinned model revisions and license texts.
 
 The On-Device Voices of the desktop and phone apps are [NeuTTS](https://github.com/neuphonic/neutts) by Neuphonic, licensed under the [NeuTTS Open License 1.1](https://cdn.readest.com/neutts/2.0.1/LICENSE). They aren't in this repository, and Readest downloads them only when the reader asks for them, together with their license, the [notices of the libraries in the engine](https://cdn.readest.com/neutts/2.0.1/THIRD_PARTY_NOTICES.md) and the credits of the voice recordings. Only on Android and iOS is their engine part of the app, with the same license and notices, in the builds that ran `scripts/fetch-neutts-android.sh` or `scripts/fetch-neutts-ios.sh`. A build without it doesn't offer these voices.
 

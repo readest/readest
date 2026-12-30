@@ -36,6 +36,7 @@ const { readerState, bookDataState, themeState, rendererState, viewSettings, env
       },
       viewSettings,
       readerState: {
+        viewStates: {},
         setProgress: vi.fn(),
         getViewState: () => ({}),
         getViewSettings: () => ({ ...viewSettings }),
@@ -70,6 +71,9 @@ vi.mock('@/store/customFontStore', () => ({
 }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => envState }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => null }));
+vi.mock('@/app/reader/hooks/useOcrSession', () => ({
+  useOcrSession: () => vi.fn().mockResolvedValue(null),
+}));
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (text: string) => text }));
 vi.mock('@/libs/document', async (importOriginal) => ({
   ...(await importOriginal<object>()),

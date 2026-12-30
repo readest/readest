@@ -15,7 +15,7 @@ import {
 } from '@/types/book';
 import { FoliateView, NOTE_PREFIX } from '@/types/view';
 import { NativeTouchEventType } from '@/types/system';
-import { getLocale, getOSPlatform, makeSafeFilename, uniqueId } from '@/utils/misc';
+import { getLocale, makeSafeFilename, uniqueId } from '@/utils/misc';
 import { useThemeStore } from '@/store/themeStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { getBookProgress, useBookProgress } from '@/store/readerProgressStore';
@@ -62,14 +62,18 @@ import { placeToolbar, Point, Position, Rect, TextSelection } from '@/utils/sel'
 import {
   getPopupPosition,
   getPosition,
+  getOcrRangeLanguage,
   getRangeRectInWebview,
   getRangeTextStyleInWebview,
   getTextFromRange,
+  isOcrNode,
+  isOcrRange,
   getRenderedRunsFromRange,
 } from '@/utils/sel';
 import { getBoundsInCell, getPopupBounds, offsetPosition } from '@/utils/insets';
 import { getTTSMiniPlayerClearance } from '../../utils/ttsMiniPlayerPosition';
 import { eventDispatcher } from '@/utils/event';
+import { getPrimaryLanguage } from '@/utils/book';
 import { findTocItemBS } from '@/services/nav';
 import { throttle } from '@/utils/throttle';
 import {
@@ -91,6 +95,7 @@ import { canShareText, shareSelectedText } from '@/utils/share';
 import {
   getToolbarItems,
   getToolbarToolTypes,
+  DEFAULT_ANNOTATION_TOOLBAR_ITEMS,
   getToolbarGroupStarts,
   getMoreToolTypes,
   getToolbarGrid,
@@ -288,7 +293,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const osPlatform = getOSPlatform();
   const config = getConfig(bookKey)!;
   const bookData = getBookData(bookKey)!;
   const view = getView(bookKey);
@@ -323,6 +327,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     },
     [],
   );
+  // A selection across pages is recognised text if any of its parts is.
+  const selectionIsOcr =
+    !!selection && (selection.segments ?? [selection]).some(({ range }) => isOcrRange(range));
   const [contentEpoch, setContentEpoch] = useState(0);
   const [showAnnotPopup, setShowAnnotPopup] = useState(false);
   // The toolbar as the page listeners see it: they outlive the render that added them.
@@ -430,6 +437,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
   const popupPadding = useResponsiveSize(10);
   const trianglePadding = popupPadding * 2 + 6;
+  const handleGap = useResponsiveSize(16);
   const maxWidth = window.innerWidth - 2 * popupPadding;
   // While the Read Aloud band is kept clear, a popup gets only the room above
   // it in the book cell: sized to the window, a tall one was pushed past the
@@ -480,21 +488,28 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     !!selection?.text &&
     selection.text.trim().length > 0;
   const globalToggleActive = !!currentAnnotation?.global;
-  const annotPopupToolSize = useResponsiveSize(44);
+  const annotPopupToolSize = useResponsiveSize(selectionIsOcr ? 46 : 44);
   const annotPopupSeparatorSize = useResponsiveSize(12);
+  const supportsOcr = (item: string) =>
+    !['copylink', 'highlight', 'annotate', 'search', 'tts', 'proofread'].includes(item);
+  const toolbarItems = selectionIsOcr
+    ? (viewSettings.annotationToolbarItems ?? DEFAULT_ANNOTATION_TOOLBAR_ITEMS).filter(supportsOcr)
+    : viewSettings.annotationToolbarItems;
   const toolbarToolTypes = getToolbarToolTypes(
-    viewSettings.annotationToolbarItems,
+    toolbarItems,
     canShare,
     isSystemDictionarySupported(),
   );
   const toolbarGroupStarts = getToolbarGroupStarts(
-    viewSettings.annotationToolbarItems,
+    toolbarItems,
     canShare,
     isSystemDictionarySupported(),
   );
   const moreToolTypes = getMoreToolTypes(
-    viewSettings.annotationToolbarMoreItems,
-    viewSettings.annotationToolbarItems,
+    selectionIsOcr
+      ? viewSettings.annotationToolbarMoreItems?.filter(supportsOcr)
+      : viewSettings.annotationToolbarMoreItems,
+    toolbarItems,
     canShare,
     isSystemDictionarySupported(),
   );
@@ -503,11 +518,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const moreGroupStart =
     hasMoreTools &&
     toolbarToolTypes.length > 0 &&
-    getToolbarItems(
-      viewSettings.annotationToolbarItems,
-      canShare,
-      isSystemDictionarySupported(),
-    ).at(-1) === 'separator';
+    getToolbarItems(toolbarItems, canShare, isSystemDictionarySupported()).at(-1) === 'separator';
   const toolbarButtonCount = toolbarToolTypes.length + (hasMoreTools ? 1 : 0);
   // With More, a row holds one tool more: the eight default tools keep to one.
   const annotPopupMaxWidth = Math.min(useResponsiveSize(hasMoreTools ? 306 : 300), maxWidth);
@@ -521,12 +532,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       3 * highlightOptionsGap +
       (globalToggleAvailable ? 30 + highlightOptionsGap : 0),
   );
-  const highlightOptionsAvailable = shouldShowHighlightOptions(toolbarToolTypes, selection ?? null);
+  const highlightOptionsAvailable =
+    !selectionIsOcr && shouldShowHighlightOptions(toolbarToolTypes, selection ?? null);
   const showsNotes = annotationNotes.length > 0 || !!noteEditorTarget;
   // The tools that don't fit wrap onto more rows (#8013).
   const toolbarGrid = showsNotes
     ? { rows: 1, columns: 0 }
-    : getToolbarGrid(toolbarButtonCount, annotPopupMaxWidth);
+    : getToolbarGrid(toolbarButtonCount, annotPopupMaxWidth, selectionIsOcr ? 44 : 32);
   // One row gives each separator a slot of its own; wrapped rows draw it on
   // the grid line between two tools.
   const toolbarSeparatorsWidth =
@@ -542,7 +554,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         ),
         annotPopupMaxWidth,
       );
-  const annotPopupHeight = useResponsiveSize(44) * toolbarGrid.rows;
+  const annotPopupHeight = annotPopupToolSize * toolbarGrid.rows;
   // The style/color strip that rides on the toolbar's far side, with its gap.
   const highlightOptionsBlock = useResponsiveSize(28 + 16);
   // Set while the toolbar shares its side with the footnote popup because the
@@ -571,7 +583,6 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // keep clear, such as the Read Aloud player (#8829).
   const getAnnotPopupBlock = (dir: Position['dir']) =>
     annotPopupHeight + (highlightOptionsAvailable && dir === 'down' ? highlightOptionsBlock : 0);
-  const androidSelectionHandlerHeight = 0;
 
   // The keyboard a popup's text field raises can shorten the window, and the
   // popup stays a popup (#7570): place it again against the new size. A pinned
@@ -610,46 +621,27 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // #6307, #7389). The points come back relative to that region; they are
     // shifted to cell coordinates below.
     const { rect, origin } = getPopupBounds(gridFrame.getBoundingClientRect(), popupInsets);
-    const triangPos = getToolbarPosition(selection, rect);
-    const annotPopupPos = getPopupPosition(
-      triangPos,
-      rect,
-      viewSettings.vertical ? annotPopupHeight : annotPopupWidth,
-      viewSettings.vertical ? annotPopupWidth : getAnnotPopupBlock(triangPos.dir),
-      popupPadding,
-    );
-    if (annotPopupPos.dir === 'down' && osPlatform === 'android') {
-      triangPos.point.y += androidSelectionHandlerHeight;
-      annotPopupPos.point.y += androidSelectionHandlerHeight;
+    const anchor = getToolbarPosition(selection, rect);
+    const { point, dir } = anchor;
+    if (!point.x || !point.y) return;
+    // Keep the touch handles clear of the first and last OCR actions.
+    if (selectionIsOcr && selection.handlesSuppressed) {
+      if (viewSettings.vertical) point.x += dir === 'left' ? -handleGap : handleGap;
+      else point.y += dir === 'up' ? -handleGap : handleGap;
     }
-    const dictPopupPos = getPopupPosition(
-      triangPos,
-      rect,
-      dictPopupWidth,
-      dictPopupHeight,
-      popupPadding,
+    const place = (width: number, height: number) =>
+      offsetPosition(getPopupPosition(anchor, rect, width, height, popupPadding), origin);
+    setAnnotPopupPosition(
+      viewSettings.vertical
+        ? place(annotPopupHeight, annotPopupWidth)
+        : place(annotPopupWidth, getAnnotPopupBlock(dir)),
     );
-    const transPopupPos = getPopupPosition(
-      triangPos,
-      rect,
-      transPopupWidth,
-      transPopupHeight,
-      popupPadding,
-    );
-    const proofreadPopupPos = getPopupPosition(
-      triangPos,
-      rect,
-      proofreadPopupWidth,
-      proofreadPopupHeight,
-      popupPadding,
-    );
-    if (triangPos.point.x == 0 || triangPos.point.y == 0) return;
-    setAnnotPopupPosition(offsetPosition(annotPopupPos, origin));
     setAnnotPopupBounds(getBoundsInCell(rect, origin));
-    setDictPopupPosition(offsetPosition(dictPopupPos, origin));
-    setTranslatorPopupPosition(offsetPosition(transPopupPos, origin));
-    setProofreadPopupPosition(offsetPosition(proofreadPopupPos, origin));
-    setTrianglePosition(offsetPosition(triangPos, origin));
+    setDictPopupPosition(place(dictPopupWidth, dictPopupHeight));
+    setTranslatorPopupPosition(place(transPopupWidth, transPopupHeight));
+    setProofreadPopupPosition(place(proofreadPopupWidth, proofreadPopupHeight));
+    setTrianglePosition(offsetPosition(anchor, origin));
+    return true;
     // Re-clamp when the cell's insets change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -657,8 +649,12 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     bookKey,
     popupInsets,
     viewSettings.vertical,
+    handleGap,
+    selectionIsOcr,
     annotPopupWidth,
     annotPopupHeight,
+    highlightOptionsAvailable,
+    highlightOptionsBlock,
     footnotePopupDir,
     resizes,
   ]);
@@ -679,16 +675,21 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     });
   }, [bookKey, showAnnotPopup, toolbarBlock]);
 
-  // The footnote popup renders after the tap's selection has placed the
-  // toolbar, so move the toolbar off its side once it is known.
+  // A new selection places its toolbar before the quick action runs. Keep
+  // existing selections aligned when the cell or a footnote changes.
   useEffect(() => {
     repositionPopups();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [footnotePopupDir]);
-
-  useEffect(() => {
-    repositionPopups();
-  }, [repositionPopups]);
+  }, [
+    popupInsets,
+    viewSettings.vertical,
+    annotPopupWidth,
+    annotPopupHeight,
+    highlightOptionsAvailable,
+    highlightOptionsBlock,
+    footnotePopupDir,
+    resizes,
+  ]);
 
   useEffect(() => {
     const highlightStyle = settings.globalReadSettings.highlightStyle;
@@ -711,6 +712,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     [],
   );
 
+  // Recognized text names its own language; a scanned book often has none.
+  const metadataLanguage = bookData.bookDoc?.metadata.language;
+  const dictionaryLanguage =
+    selection && selectionIsOcr
+      ? getOcrRangeLanguage(selection.range, getPrimaryLanguage(metadataLanguage))
+      : Array.isArray(metadataLanguage)
+        ? metadataLanguage[0]
+        : metadataLanguage;
+
   // The passage around the looked-up text, for the AI context dictionary (#5544).
   const getDictionarySelection = (): DictionarySelectionContext | undefined =>
     selection?.range
@@ -732,7 +742,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   const getDictionaryCapture = (): VocabularyCapture | undefined =>
     selection?.text
       ? {
-          lang: vocabularyLang(bookData.book?.primaryLanguage),
+          lang: vocabularyLang(
+            selectionIsOcr ? dictionaryLanguage : bookData.book?.primaryLanguage,
+          ),
           occurrence: {
             sentence: (selection.range && sentenceAt(selection.range)) || selection.text,
             bookHash: bookData.book?.hash,
@@ -834,6 +846,45 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     }
     isTextSelected.current = false;
   };
+
+  useEffect(() => {
+    if (!selectionIsOcr) return;
+    const docs = [document, ...(view?.renderer?.getContents() ?? []).map(({ doc }) => doc)];
+    let startedInOcr = false;
+    const handlePointerDown = (event: PointerEvent) => {
+      startedInOcr = isOcrNode(event.target as Node);
+    };
+    const handleOutsideClick = (event: MouseEvent) => {
+      const draggedFromOcr = startedInOcr;
+      startedInOcr = false;
+      const target = event.target as Node;
+      if (draggedFromOcr || isOcrNode(target) || containerRef.current?.contains(target)) return;
+      const hostControl =
+        event.currentTarget === document &&
+        target instanceof Element &&
+        target.closest(
+          '.header-bar, .footer-bar, button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="slider"]',
+        );
+      if (!hostControl) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      isTextSelected.current = false;
+      handleDismissPopup();
+      view?.deselect();
+    };
+    // Page images live in iframes; their clicks never reach the reader margins.
+    for (const doc of docs) {
+      doc.addEventListener('pointerdown', handlePointerDown, true);
+      doc.addEventListener('click', handleOutsideClick, true);
+    }
+    return () => {
+      for (const doc of docs) {
+        doc.removeEventListener('pointerdown', handlePointerDown, true);
+        doc.removeEventListener('click', handleOutsideClick, true);
+      }
+    };
+  }, [selectionIsOcr, handleDismissPopup, view, isTextSelected]);
 
   // Whether the currently shown selection came from the footnote popup, for
   // event handlers that only know the incoming event, not the selection state.
@@ -1597,6 +1648,10 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     }
     const action = viewSettings.annotationQuickAction;
     const runAction = () => {
+      if (selectionIsOcr && action && ['highlight', 'search', 'tts'].includes(action)) {
+        handleShowAnnotPopup();
+        return;
+      }
       switch (action) {
         case 'copy':
           handleCopy(false);
@@ -1699,53 +1754,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       pendingWordLensDictRef.current = false;
       const wantXRayName = pendingXRayNameRef.current;
       pendingXRayNameRef.current = false;
-      const gridFrame = document.querySelector(`#gridcell-${bookKey}`);
-      if (!gridFrame) return;
-      // Clamp to the safe region, not the physical cell (the Dynamic Island, a
-      // cutout or iPhone Duo's status strip can otherwise sit under a popup,
-      // #6307, #7389). The points come back relative to that region; they are
-      // shifted to cell coordinates below.
-      const { rect, origin } = getPopupBounds(gridFrame.getBoundingClientRect(), popupInsets);
-      const triangPos = getToolbarPosition(selection, rect);
-      const annotPopupPos = getPopupPosition(
-        triangPos,
-        rect,
-        viewSettings.vertical ? annotPopupHeight : annotPopupWidth,
-        viewSettings.vertical ? annotPopupWidth : getAnnotPopupBlock(triangPos.dir),
-        popupPadding,
-      );
-      if (annotPopupPos.dir === 'down' && osPlatform === 'android') {
-        triangPos.point.y += androidSelectionHandlerHeight;
-        annotPopupPos.point.y += androidSelectionHandlerHeight;
-      }
-      const dictPopupPos = getPopupPosition(
-        triangPos,
-        rect,
-        dictPopupWidth,
-        dictPopupHeight,
-        popupPadding,
-      );
-      const transPopupPos = getPopupPosition(
-        triangPos,
-        rect,
-        transPopupWidth,
-        transPopupHeight,
-        popupPadding,
-      );
-      const proofreadPopupPos = getPopupPosition(
-        triangPos,
-        rect,
-        proofreadPopupWidth,
-        proofreadPopupHeight,
-        popupPadding,
-      );
-      if (triangPos.point.x == 0 || triangPos.point.y == 0) return;
-      setAnnotPopupPosition(offsetPosition(annotPopupPos, origin));
-      setAnnotPopupBounds(getBoundsInCell(rect, origin));
-      setDictPopupPosition(offsetPosition(dictPopupPos, origin));
-      setTranslatorPopupPosition(offsetPosition(transPopupPos, origin));
-      setProofreadPopupPosition(offsetPosition(proofreadPopupPos, origin));
-      setTrianglePosition(offsetPosition(triangPos, origin));
+      if (!repositionPopups()) return;
 
       // A lookup surface republishes the very selection it is anchored to:
       // `suppressNativeSelectionHandles` empties the selection for a frame to
@@ -1880,7 +1889,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       handleDismissPopupAndSelection();
     }
 
-    if (!viewSettings?.copyToNotebook) return;
+    if (!viewSettings?.copyToNotebook || selectionIsOcr) return;
 
     // A popup-window range is not in a main view document; use the CFI the
     // popup mapped into the pristine section (absent for data-attribute
@@ -1940,7 +1949,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // A link to the selected passage, or null for a selection without a CFI
   // (synthesized footnote text).
   const getSelectionLink = (linkType: AnnotationLinkType): string | null => {
-    if (!selection) return null;
+    if (!selection || selectionIsOcr) return null;
     const cfi =
       selection.cfi ||
       (selection.popup ? null : view?.getCFI(selection.index, getPdfCfiRange(selection.range)));
@@ -2059,7 +2068,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     highlightStyle?: HighlightStyle,
     keepExisting = false,
   ): BookNote[] => {
-    if (!selection || !selection.text) return [];
+    if (!selection || !selection.text || selectionIsOcr) return [];
     setHighlightOptionsVisible(true);
     const { booknotes: annotations = [] } = config;
     const style = highlightStyle || settings.globalReadSettings.highlightStyle;
@@ -2239,7 +2248,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   };
 
   const handleAnnotate = () => {
-    if (!selection || !selection.text) return;
+    if (!selection || !selection.text || selectionIsOcr) return;
     // A popup selection without a CFI has nothing to anchor a note to (the
     // toolbar button is disabled, this guards the keyboard shortcut).
     if (selection.popup && !selection.cfi) return;
@@ -2425,7 +2434,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     const { isDocked, setLookup } = useDictionaryDockStore.getState();
     setLookup({
       word: selection.text,
-      lang: bookData.bookDoc?.metadata.language as string,
+      lang: dictionaryLanguage,
       selection: getDictionarySelection(),
       capture: getDictionaryCapture(),
       contextOnly,
@@ -2493,7 +2502,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // entry point here means the former. Defaulting it silently turned Ctrl/Cmd+R
   // into "start the book from this paragraph" (#5011).
   const handleSpeakText = async (oneTime: boolean) => {
-    if (!selection || !selection.text) return;
+    if (!selection || !selection.text || selectionIsOcr) return;
     // TTS walks the main view's documents; a popup-window range can't seed it
     // (the toolbar button is disabled, this guards the keyboard shortcut).
     if (selection.popup) return;
@@ -2519,6 +2528,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       setProofreadRulesVisibility(true);
       return;
     }
+    if (selectionIsOcr) return;
     // Proofread rules anchor to a CFI; a popup selection without one (data-
     // attribute footnotes) has nothing to attach to.
     if (selection.popup && !selection.cfi) return;
@@ -2540,26 +2550,28 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     setShowAnnotPopup(false);
   }, []);
 
+  const canAnnotateSelection =
+    selection?.text && !selectionIsOcr && !(selection.popup && !selection.cfi);
   // Keyboard shortcuts: trigger actions only if there's an active selection and popup hidden
   useShortcuts(
     {
       onHighlightSelection: () => {
-        if (!selection?.text || (selection.popup && !selection.cfi)) return false;
+        if (!canAnnotateSelection) return false;
         handleHighlight(false, 'highlight');
         return true;
       },
       onUnderlineSelection: () => {
-        if (!selection?.text || (selection.popup && !selection.cfi)) return false;
+        if (!canAnnotateSelection) return false;
         handleHighlight(false, 'underline');
         return true;
       },
       onAnnotateSelection: () => {
-        if (!selection?.text || (selection.popup && !selection.cfi)) return false;
+        if (!canAnnotateSelection) return false;
         handleAnnotate();
         return true;
       },
       onSearchSelection: () => {
-        if (!selection?.text) return false;
+        if (!selection?.text || selectionIsOcr) return false;
         handleSearch();
         return true;
       },
@@ -2579,17 +2591,17 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         return true;
       },
       onReadAloudSelection: () => {
-        if (!selection?.text || selection.popup) return false;
+        if (!selection?.text || selectionIsOcr || selection.popup) return false;
         handleSpeakText(true);
         return true;
       },
       onProofreadSelection: () => {
-        if (selection?.popup && !selection.cfi) return false;
+        if (selectionIsOcr || (selection?.popup && !selection.cfi)) return false;
         handleProofread();
         return true;
       },
     },
-    [selection?.text, selection?.cfi, selection?.popup],
+    [selection?.text, selection?.cfi, selection?.popup, selectionIsOcr],
   );
 
   const handleImportAnnotations = (event: CustomEvent) => {
@@ -3393,7 +3405,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             return (
               <DictionarySheet
                 word={selection?.text as string}
-                lang={bookData.bookDoc?.metadata.language as string}
+                lang={dictionaryLanguage}
                 selection={dictionarySelection}
                 capture={dictionaryCapture}
                 contextOnly={dictionaryContextOnly}
@@ -3410,7 +3422,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           return (
             <DictionaryPopup
               word={selection?.text as string}
-              lang={bookData.bookDoc?.metadata.language as string}
+              lang={dictionaryLanguage}
               selection={dictionarySelection}
               capture={dictionaryCapture}
               position={dictPopupPosition}
@@ -3483,6 +3495,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
             popupWidth={annotPopupWidth}
             popupHeight={annotPopupHeight}
             toolbarColumns={toolbarGrid.rows > 1 ? toolbarGrid.columns : undefined}
+            isOcr={selectionIsOcr}
             globalToggleAvailable={globalToggleAvailable}
             globalToggleActive={globalToggleActive}
             onToggleGlobal={handleToggleGlobal}

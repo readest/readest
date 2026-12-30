@@ -641,7 +641,7 @@ test.each([
 });
 
 describe('the More button', () => {
-  const open = () => {
+  const open = (ocr = false) => {
     const gridCell = document.createElement('div');
     gridCell.id = 'gridcell-book-1';
     gridCell.getBoundingClientRect = () =>
@@ -656,6 +656,7 @@ describe('the More button', () => {
     );
     const doc = document.implementation.createHTMLDocument('page');
     doc.body.innerHTML = '<p>a passage</p>';
+    if (ocr) doc.body.firstElementChild!.setAttribute('data-readest-ocr-layer', '');
     const range = doc.createRange();
     range.selectNodeContents(doc.body.firstChild!);
     const select = (cfi: string) =>
@@ -696,6 +697,15 @@ describe('the More button', () => {
 
     tapMore();
     expect(h.more).toBeNull();
+  });
+
+  test('keeps unsupported actions out of both rows for recognized text', () => {
+    h.viewSettings.annotationToolbarItems = ['copy', 'highlight'];
+    h.viewSettings.annotationToolbarMoreItems = ['dictionary', 'search'];
+    open(true);
+    expect(names()).toEqual(['Copy', 'More']);
+    tapMore();
+    expect(h.more!.buttons.map((button) => button.tooltipText)).toEqual(['Dictionary']);
   });
 
   test('is all of a toolbar with no other tool', () => {

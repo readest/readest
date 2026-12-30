@@ -61,6 +61,23 @@ const showToast = async (detail: Record<string, unknown>) => {
 };
 
 describe('Toast layout', () => {
+  it('keeps progress in place as the percentage changes', async () => {
+    const detail = { id: 'ocr', timeout: 0, message: 'Preparing OCR' };
+    const toast = await showToast(detail);
+    const before = toast.getBoundingClientRect();
+    expect(before.top).toBeCloseTo(TOP_BAR + TOAST_GAP, 0);
+    await act(() =>
+      eventDispatcher.dispatch('toast', {
+        ...detail,
+        message: 'Recognizing text: 80%',
+        progress: 80,
+      }),
+    );
+    expect(screen.getByRole('progressbar')).toHaveProperty('value', 80);
+    expect(toast.getBoundingClientRect().left).toBeCloseTo(before.left, 0);
+    expect(toast.getBoundingClientRect().height).toBeCloseTo(before.height, 0);
+  });
+
   it('sizes an info toast to its message', async () => {
     const toast = await showToast({ type: 'info', message: 'Copied to clipboard' });
     const message = screen.getByText('Copied to clipboard');

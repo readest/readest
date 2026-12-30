@@ -30,6 +30,7 @@ interface ToolbarButton {
 
 interface AnnotationPopupProps {
   bookKey: string;
+  isOcr?: boolean;
   isVertical: boolean;
   buttons: ToolbarButton[];
   /** Set while the More panel is open. It takes the style/color strip's place. */
@@ -66,6 +67,7 @@ interface AnnotationPopupProps {
 
 const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
   bookKey,
+  isOcr,
   isVertical,
   buttons,
   moreTools,
@@ -130,7 +132,8 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
         <div className={clsx('flex h-full gap-4', isVertical ? 'flex-row' : 'flex-col')}>
           <div
             className={clsx(
-              'selection-buttons h-full w-full p-2',
+              'selection-buttons h-full w-full',
+              isOcr ? '[&_button]:size-11 [&_button]:focus-visible:-outline-offset-2' : 'p-2',
               toolbarColumns
                 ? 'grid place-content-evenly place-items-center'
                 : [

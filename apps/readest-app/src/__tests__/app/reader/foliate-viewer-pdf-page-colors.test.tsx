@@ -32,6 +32,7 @@ const { readerState, bookDataState, themeState, rendererState, settingsState } =
         invertImgColorInDark: false,
       } as Record<string, unknown>,
       setProgress: vi.fn(),
+      viewStates: {},
       getViewState: () => ({}),
       getViewSettings: () => readerState.viewSettings,
       setView: () => {},

@@ -14,6 +14,7 @@ const { readerState, themeState, settings, device, setSpeed, shown } = vi.hoiste
     themeCode: { bg: '#ffffff', fg: '#171717', primary: '#0066cc', isDarkMode: false },
   },
   readerState: {
+    viewStates: {},
     viewSettings: { writingMode: 'auto', scrolled: true, zoomMode: 'fit-width', zoomLevel: 100 },
     setProgress: () => {},
     getView: () => ({ renderer: shown.renderer }),

@@ -1,0 +1,248 @@
+import { loadModelAsset } from './modelAssets';
+import type { LineReader } from './lineReaders';
+import { LazyModel } from './lazyModel';
+import { createOnnxSession, hasGpu, loadOnnxRuntime, type OnnxRuntime } from './onnxRuntime';
+import type { MangaTextCrop } from './mangaTextCrop';
+import {
+  getLineWidth,
+  readLines,
+  type LineModel,
+  type MangaRecognition,
+  type MangaRecognitionOptions,
+} from './paddleLines';
+
+interface Model extends LineModel {
+  helper?: LineHelper;
+}
+
+// Without a graphics card or the threads of a cross-origin isolated page, a helper
+// worker reads half of each page's lines with its own model: 1.55 times faster for
+// about 100 MB. A second helper took 1.9 GB more, and phones keep the memory.
+const wantsHelper = ({ env }: OnnxRuntime): boolean => {
+  const { hardwareConcurrency = 1, userAgent } = navigator;
+  const { deviceMemory } = navigator as Navigator & { deviceMemory?: number };
+  // WebKit and Firefox don't tell the memory: there, only larger machines get a helper.
+  const roomy = deviceMemory === undefined ? hardwareConcurrency >= 8 : deviceMemory >= 4;
+  return (
+    !env.wasm.proxy &&
+    env.wasm.numThreads === 1 &&
+    hardwareConcurrency >= 4 &&
+    roomy &&
+    !/Mobi|Android|iPhone|iPad/u.test(userAgent)
+  );
+};
+
+// A helper that starts or reads no line for this long is stopped, and its lines read here.
+const HELPER_TIMEOUT = 60_000;
+
+type HelperReply =
+  | { ready: true }
+  | { failed: string }
+  | { id: number; progress: number }
+  | { id: number; lines: Array<MangaRecognition | null> }
+  | { id: number; error: string };
+
+interface HelperJob {
+  resolve: (lines: Array<MangaRecognition | null>) => void;
+  reject: (error: unknown) => void;
+  onProgress?: (count: number) => void;
+}
+
+/** A single-thread worker that reads lines with its own copy of a model. */
+class LineHelper {
+  readonly #worker: Worker;
+  state: 'starting' | 'ready' | 'stopped' = 'starting';
+  readonly #jobs = new Map<number, HelperJob>();
+  #lastJob = 0;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(model: ArrayBuffer, characters: string[]) {
+    this.#worker = new Worker(new URL('./paddleWorker.ts', import.meta.url), { type: 'module' });
+    this.#worker.addEventListener('message', ({ data }: MessageEvent<HelperReply>) => {
+      if (this.state === 'stopped') return;
+      if ('failed' in data) return this.stop(new Error(data.failed));
+      if ('ready' in data) {
+        this.state = 'ready';
+        return this.#watch();
+      }
+      const job = this.#jobs.get(data.id);
+      // A cancelled job's last message doesn't give the other jobs more time.
+      if (!job) return;
+      if (!('progress' in data)) this.#jobs.delete(data.id);
+      this.#watch();
+      if ('error' in data) job.reject(new Error(data.error));
+      else if ('lines' in data) job.resolve(data.lines);
+      else job.onProgress?.(data.progress);
+    });
+    // A script that fails to load reports only this event, perhaps before any job.
+    this.#worker.addEventListener('error', (event) => {
+      event.preventDefault();
+      this.stop(new Error(event.message || 'OCR helper failed'));
+    });
+    this.#watch();
+    this.#worker.postMessage({ model, characters }, [model]);
+  }
+
+  read(
+    crops: readonly MangaTextCrop[],
+    spaced: boolean | undefined,
+    { signal, onProgress }: MangaRecognitionOptions,
+  ): Promise<Array<MangaRecognition | null>> {
+    signal?.throwIfAborted();
+    const id = (this.#lastJob += 1);
+    let cancel: () => void;
+    return new Promise<Array<MangaRecognition | null>>((resolve, reject) => {
+      // A cancelled job stops between two lines and reports nothing more.
+      cancel = () => {
+        if (!this.#jobs.delete(id)) return;
+        this.#watch();
+        this.#worker.postMessage({ cancel: id });
+        reject(signal!.reason);
+      };
+      signal?.addEventListener('abort', cancel, { once: true });
+      this.#jobs.set(id, { resolve, reject, onProgress });
+      this.#watch();
+      this.#worker.postMessage({ id, crops, spaced });
+    }).finally(() => signal?.removeEventListener('abort', cancel));
+  }
+
+  /** Stops the helper unless it starts, or reads a line while it has work, in time. */
+  #watch(): void {
+    clearTimeout(this.#timer);
+    if (this.state === 'starting' || this.#jobs.size)
+      this.#timer = setTimeout(
+        () => this.stop(new Error('OCR helper stopped responding')),
+        HELPER_TIMEOUT,
+      );
+  }
+
+  stop(error = new Error('OCR helper stopped')): void {
+    if (this.state === 'stopped') return;
+    this.state = 'stopped';
+    clearTimeout(this.#timer);
+    this.#worker.terminate();
+    for (const job of this.#jobs.values()) job.reject(error);
+    this.#jobs.clear();
+  }
+}
+
+/** Splits crops in two shares of about the same work, by the width each is read at. */
+const halve = (crops: readonly MangaTextCrop[], start: number): [number[], number[]] => {
+  const shares: [number[], number[]] = [[], []];
+  const work = [0, 0];
+  const widths = crops.map(getLineWidth);
+  const pending = Array.from(crops.keys()).slice(start);
+  for (const index of pending.sort((a, b) => widths[b]! - widths[a]!)) {
+    const share = work[0]! <= work[1]! ? 0 : 1;
+    shares[share].push(index);
+    work[share]! += widths[index]!;
+  }
+  return shares;
+};
+
+const loadModel = async (
+  reader: LineReader,
+  signal: AbortSignal,
+  onProgress?: () => void,
+): Promise<Model> => {
+  const [runtime, model, dictionary] = await Promise.all([
+    loadOnnxRuntime(),
+    loadModelAsset(reader.model, { signal, onProgress }),
+    loadModelAsset(reader.dictionary, { signal }),
+  ]);
+  signal.throwIfAborted();
+  const characters = new TextDecoder().decode(dictionary).trimEnd().split(/\r?\n/u);
+  characters.push(' ');
+  const session = await createOnnxSession(runtime, model);
+  const gpu = await hasGpu();
+  let helper: LineHelper | undefined;
+  try {
+    // The local WASM session has copied the weights. Transfer the original buffer.
+    if (!signal.aborted && !gpu && wantsHelper(runtime)) helper = new LineHelper(model, characters);
+  } catch {
+    // Workers can't start workers here: the reader reads alone.
+  }
+  return { runtime, session, characters, gpu, helper };
+};
+
+/** Reads lines of one script with a PP-OCR reader. */
+export class PaddleRecognizer {
+  readonly #model: LazyModel<Model>;
+  readonly #reader: LineReader;
+
+  constructor(reader: LineReader, onDownloadProgress: () => void) {
+    this.#reader = reader;
+    this.#model = new LazyModel(
+      (signal) => loadModel(reader, signal, onDownloadProgress),
+      ({ session, helper }) => {
+        helper?.stop();
+        return session.release();
+      },
+    );
+  }
+
+  /** Loads what the first lines need, so that they don't wait for it. */
+  prepare(): void {
+    this.#model.load().catch(() => undefined);
+  }
+
+  /** Reads each crop, `null` where it finds no text. */
+  recognize(
+    crops: readonly MangaTextCrop[],
+    options: MangaRecognitionOptions = {},
+  ): Promise<Array<MangaRecognition | null>> {
+    return this.#model.use(async (model) => {
+      const { helper } = model;
+      const { signal, onProgress } = options;
+      const local = (lines: readonly MangaTextCrop[], report?: typeof onProgress) =>
+        readLines(model, lines, this.#reader.spaced, { signal, onProgress: report }, () =>
+          this.#model.throwIfTerminated(),
+        );
+      if (!helper || helper.state === 'stopped' || crops.length < 2)
+        return local(crops, onProgress);
+
+      // If the helper starts mid-page, split only the lines that are still unread.
+      const results: Array<MangaRecognition | null> = [];
+      while (helper.state !== 'ready' && results.length < crops.length) {
+        results.push(...(await local([crops[results.length]!])));
+        onProgress?.(results.length);
+      }
+      const done = results.length;
+      if (done === crops.length) return results;
+
+      const counts = [0, 0];
+      const read = async (indexes: number[], share: number, reader?: LineHelper) => {
+        if (!indexes.length) return;
+        const lines = indexes.map((index) => crops[index]!);
+        const report = (count: number) => {
+          counts[share] = Math.max(counts[share]!, count);
+          onProgress?.(done + counts[0]! + counts[1]!);
+        };
+        const found = await (reader
+          ? reader.read(lines, this.#reader.spaced, { signal, onProgress: report })
+          : local(lines, report));
+        for (const [position, index] of indexes.entries()) results[index] = found[position]!;
+      };
+      const [mine, theirs] = halve(crops, done);
+      // The model isn't released before both shares end.
+      const [own, helped] = await Promise.allSettled([
+        read(mine, 0).catch((error: unknown) => {
+          if (!signal?.aborted) helper.stop();
+          throw error;
+        }),
+        read(theirs, 1, helper),
+      ]);
+      if (own.status === 'rejected') throw own.reason;
+      if (helped.status === 'rejected') {
+        signal?.throwIfAborted();
+        console.warn('OCR helper failed', helped.reason);
+        await read(theirs, 1);
+      }
+      return results;
+    });
+  }
+
+  terminate(): Promise<void> {
+    return this.#model.terminate();
+  }
+}

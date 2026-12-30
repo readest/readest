@@ -84,19 +84,10 @@ vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn() }));
 vi.mock('@/components/vocabulary/VocabularyDialog', () => ({
   setVocabularyDialogVisible: vi.fn(),
 }));
-vi.mock('@/services/constants', () => ({
-  MAX_ZOOM_LEVEL: 200,
-  MIN_ZOOM_LEVEL: 50,
-  ZOOM_STEP: 10,
-  MAX_CONTRAST: 200,
-  MIN_CONTRAST: 50,
-  CONTRAST_STEP: 10,
-}));
 vi.mock('@/utils/style', () => ({ getStyles: vi.fn() }));
 vi.mock('@/utils/nav', () => ({ navigateToLogin: (...a: unknown[]) => mockNavigateToLogin(...a) }));
 vi.mock('@/utils/webtoon', () => ({ getScrollGapAttr: vi.fn() }));
 vi.mock('@/app/reader/hooks/useCapturedTurn', () => ({ applyPageTurnAttributes: vi.fn() }));
-vi.mock('@/utils/config', () => ({ getMaxInlineSize: () => 720 }));
 vi.mock('@/utils/ambientLight', () => ({ nextThemeMode: (mode: string) => mode }));
 vi.mock('@/utils/window', () => ({ canToggleFullScreen: () => false, toggleFullScreen: vi.fn() }));
 vi.mock('@/utils/event', () => ({
