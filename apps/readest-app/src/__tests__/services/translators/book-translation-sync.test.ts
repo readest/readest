@@ -100,6 +100,42 @@ describe('book translation sync', () => {
     expect(await open(app, []).get(key('Hello'))).toBe('Bonjour');
   });
 
+  it('keeps what an earlier session left when it is read late', async () => {
+    vi.useFakeTimers();
+    const app = device();
+    app.files.set(`${BOOK}/translations/pending.json`, JSON.stringify([[key('Hello'), 'Bonjour']]));
+    const { readFile } = app;
+    app.readFile = async (path) => {
+      await new Promise((resolve) => setTimeout(resolve, 2 * TRANSLATION_PENDING_SAVE_MS));
+      return readFile(path);
+    };
+    open(app, []).add(key('Goodbye'), 'Au revoir');
+    await vi.advanceTimersByTimeAsync(3 * TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+    app.readFile = readFile;
+    const again = open(app, []);
+    expect(await again.get(key('Hello'))).toBe('Bonjour');
+    expect(await again.get(key('Goodbye'))).toBe('Au revoir');
+  });
+
+  it('keeps the newest translations when saving is slow', async () => {
+    vi.useFakeTimers();
+    const app = device();
+    let slow = 2 * TRANSLATION_PENDING_SAVE_MS;
+    app.createDir = async () => {
+      const wait = slow;
+      slow = 0;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    };
+    const a = open(app, []);
+    a.add(key('Hello'), 'Bonjour');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    a.add(key('Goodbye'), 'Au revoir');
+    await vi.advanceTimersByTimeAsync(3 * TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+    expect(await open(app, []).get(key('Goodbye'))).toBe('Au revoir');
+  });
+
   it('writes nothing back once the book is purged', async () => {
     vi.useFakeTimers();
     const app = device();

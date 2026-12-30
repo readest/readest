@@ -121,10 +121,12 @@ export const createBookTranslations = (
   );
 
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  // Once an earlier session's are in, and one at a time, so no save drops any.
+  let saving: Promise<unknown> = loaded;
   const savePending = () => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      void write(PENDING_FILE, JSON.stringify([...unsent])).catch(() => {});
+      saving = saving.then(() => write(PENDING_FILE, JSON.stringify([...unsent]))).catch(() => {});
     }, TRANSLATION_PENDING_SAVE_MS);
   };
 
