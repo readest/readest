@@ -41,31 +41,27 @@ import Dialog from '@/components/Dialog';
 
 /**
  * Moves the Notebook page's headings two levels down, so they sit under the
- * export's "## Notebook". Lines in fenced code blocks are not headings.
+ * export's "## Notebook". The headings are the ones the Markdown parser finds
+ * at the top level; everything else is kept as written.
  */
 const demoteHeadings = (markdown: string) => {
-  let fence = '';
-  return markdown
-    .split('\n')
-    .map((line) => {
-      const [, marker = '', rest = ''] = /^ {0,3}(`{3,}|~{3,})(.*)/.exec(line) ?? [];
-      if (marker && !fence) {
-        fence = marker;
-        return line;
-      }
-      if (fence) {
-        // A fence closes on a line of its own character, at least as long,
-        // with nothing after it.
-        if (marker.startsWith(fence) && !rest.trim()) fence = '';
-        return line;
-      }
-      return line.replace(
-        /^( {0,3})(#{1,6})(?=\s|$)/,
-        (_match, indent: string, hashes: string) =>
-          indent + '#'.repeat(Math.min(hashes.length + 2, 6)),
-      );
-    })
-    .join('\n');
+  const source = markdown.replace(/\r\n?/g, '\n');
+  let out = '';
+  let copied = 0;
+  let scanned = 0;
+  for (const token of marked.lexer(source)) {
+    // Each token is a slice of the source, in order; link reference
+    // definitions have none, so tokens are found rather than added up.
+    const at = source.indexOf(token.raw, scanned);
+    if (at < 0) continue;
+    scanned = at + token.raw.length;
+    if (token.type !== 'heading') continue;
+    const hashes = '#'.repeat(Math.min(token.depth + 2, 6));
+    const lineEnd = token.raw.slice(token.raw.trimEnd().length);
+    out += `${source.slice(copied, at)}${hashes} ${token.text.replace(/\n/g, ' ')}${lineEnd}`;
+    copied = scanned;
+  }
+  return out + source.slice(copied);
 };
 
 interface ExportMarkdownDialogProps {

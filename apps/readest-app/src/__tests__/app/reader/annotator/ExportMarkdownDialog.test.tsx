@@ -329,13 +329,38 @@ describe('ExportMarkdownDialog Notebook page', () => {
 
   // The page's own headings sit under the export's "## Notebook", the way
   // chapter titles sit under "## Highlights & Annotations".
-  it('moves the page headings two levels down, leaving code blocks alone', () => {
-    const onExport = renderDialog({
-      notebook: '# One\n## Two\n##### Five\n#tag\n```sh\n# a comment\n```\n### Three',
-    });
+  const notebookSection = (page: string) => {
+    const onExport = renderDialog({ notebook: page });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Notebook' }));
-    expect(exported(onExport)).toContain(
-      '## Notebook\n\n### One\n#### Two\n###### Five\n#tag\n```sh\n# a comment\n```\n##### Three',
+    const markdown = exported(onExport);
+    cleanup();
+    return markdown.slice(markdown.indexOf('## Notebook\n\n') + '## Notebook\n\n'.length);
+  };
+
+  it('moves the page headings two levels down, leaving code blocks alone', () => {
+    expect(
+      notebookSection('# One\n## Two\n##### Five\n#tag\n```sh\n# a comment\n```\n### Three'),
+    ).toBe('### One\n#### Two\n###### Five\n#tag\n```sh\n# a comment\n```\n##### Three');
+  });
+
+  // Headings and code blocks are found the way the preview's Markdown parser
+  // finds them.
+  it('reads headings and code blocks as Markdown does', () => {
+    // A fence line with text after it doesn't close the block.
+    expect(notebookSection('```md\r\n```js\r\n# code\r\n```\r\n# heading')).toBe(
+      '```md\n```js\n# code\n```\n### heading',
+    );
+    // A code block inside a list item.
+    expect(notebookSection('- ```js\n  # code\n  ```\n\n# heading')).toBe(
+      '- ```js\n  # code\n  ```\n\n### heading',
+    );
+    // A backtick fence whose info string has a backtick opens no block.
+    expect(notebookSection('```foo`bar\n\n# Heading')).toBe('```foo`bar\n\n### Heading');
+    // Underlined headings.
+    expect(notebookSection('Title\n=====\n\nSub\n---\n')).toBe('### Title\n\n#### Sub\n');
+    // Link reference definitions stay.
+    expect(notebookSection('# A\n\n[x][r]\n\n[r]: https://example.com')).toBe(
+      '### A\n\n[x][r]\n\n[r]: https://example.com',
     );
   });
 
@@ -357,16 +382,6 @@ describe('ExportMarkdownDialog Notebook page', () => {
     useTemplate('[{{ notebook }}]');
     expect(screen.getByRole('button', { name: 'Export' })).toHaveProperty('disabled', false);
     expect(exported(onExport)).toBe(`[${notebook}]`);
-  });
-
-  // A fence closes only on a line of its own character, at least as long, and
-  // nothing after it, as in CommonMark.
-  it('keeps a fence line with text after it inside the code block', () => {
-    const onExport = renderDialog({
-      notebook: '```md\r\n```js\r\n# code\r\n```\r\n# heading',
-    });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Notebook' }));
-    expect(exported(onExport)).toContain('```md\r\n```js\r\n# code\r\n```\r\n### heading');
   });
 
   it('offers no Notebook option when the page is empty', () => {
