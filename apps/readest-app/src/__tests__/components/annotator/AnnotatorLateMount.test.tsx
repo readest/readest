@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
     vertical: false,
   },
   onLoad: null as null | ((event: Event) => void),
+  onRelocate: null as null | ((event: Event) => void),
   contents: [] as { doc: Document; index: number }[],
   addAnnotation: vi.fn(),
   handleTouchStart: vi.fn(),
@@ -142,8 +143,12 @@ vi.mock('@/app/reader/hooks/useHardcoverSync', () => ({ useHardcoverSync: () => 
 vi.mock('@/app/reader/hooks/usePageboundSync', () => ({ usePageboundSync: () => {} }));
 vi.mock('@/app/reader/hooks/useNotionSync', () => ({ useNotionSync: () => {} }));
 vi.mock('@/app/reader/hooks/useFoliateEvents', () => ({
-  useFoliateEvents: (_view: unknown, handlers: { onLoad: (event: Event) => void }) => {
+  useFoliateEvents: (
+    _view: unknown,
+    handlers: { onLoad: (event: Event) => void; onRelocate: (event: Event) => void },
+  ) => {
     h.onLoad = handlers.onLoad;
+    h.onRelocate = handlers.onRelocate;
   },
 }));
 vi.mock('@/app/reader/hooks/useRendererInputListeners', () => ({
@@ -245,6 +250,30 @@ describe('Annotator mounted after the first page', () => {
 
     expect(h.handleContextmenu).toHaveBeenCalledTimes(1);
     expect(h.handleMouseDown).toHaveBeenCalledTimes(1);
+  });
+
+  // A PDF lists only the pages it shows: the next one, preloaded by then, comes
+  // up without a `load` of its own.
+  test('handles selection on a page of a PDF preloaded before it mounted', () => {
+    const [shown, next, later] = ['shown', 'next', 'later'].map((title) =>
+      document.implementation.createHTMLDocument(title),
+    ) as [Document, Document, Document];
+    const turnTo = (doc: Document, index: number) => {
+      h.contents = [{ doc, index }];
+      act(() => h.onRelocate!(new CustomEvent('relocate', { detail: {} })));
+    };
+    h.contents = [{ doc: shown, index: 0 }];
+    renderAnnotator();
+    act(() => h.onLoad!(new CustomEvent('load', { detail: { doc: later, index: 2 } })));
+    turnTo(next, 1);
+    turnTo(later, 2);
+    turnTo(next, 1);
+    turnTo(shown, 0);
+
+    for (const [i, doc] of [shown, next, later].entries()) {
+      doc.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+      expect(h.handleContextmenu, doc.title).toHaveBeenCalledTimes(i + 1);
+    }
   });
 
   test('draws the highlights on the pages loaded before it mounted', () => {

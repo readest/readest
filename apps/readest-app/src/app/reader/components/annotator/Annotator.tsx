@@ -993,9 +993,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKey]);
 
+  const readyDocsRef = useRef(new WeakSet<Document>());
   const onLoad = (event: Event) => {
     const detail = (event as CustomEvent).detail;
     const { doc, index } = detail;
+    if (doc) readyDocsRef.current.add(doc);
 
     const handleTouchmove = (ev: TouchEvent) => {
       // Available on iOS, on Android not fired
@@ -1208,6 +1210,13 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
   const lastRelocateStartRef = useRef<string | null>(null);
   const onRelocate = (event: Event) => {
+    // A fixed-layout book lists only the pages it shows. One preloaded before
+    // this mounted is not set up until then.
+    for (const { doc, index } of view?.renderer?.getContents?.() ?? []) {
+      if (!doc || readyDocsRef.current.has(doc)) continue;
+      onLoad(new CustomEvent('load', { detail: { doc, index } }));
+    }
+
     // A page turn or scroll moves the anchor out from under any open popup
     // (including the note popup), so dismiss instead of leaving it floating
     // over unrelated text. Same-position settle relocates (e.g. fractional
