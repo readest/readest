@@ -285,6 +285,13 @@ describe('turnForFocusBeyondPage (keyboard turn-on-cross geometry)', () => {
     expect(turnForFocusBeyondPage({ x: 500, y: -5 }, fullArea)).toBe('prev');
   });
 
+  test('a right-to-left book has its next page on the left', () => {
+    expect(turnForFocusBeyondPage({ x: -5, y: 500 }, fullArea, true)).toBe('next');
+    expect(turnForFocusBeyondPage({ x: VW + 5, y: 500 }, fullArea, true)).toBe('prev');
+    expect(turnForFocusBeyondPage({ x: 500, y: VW + 5 }, fullArea, true)).toBe('next');
+    expect(turnForFocusBeyondPage({ x: 500, y: -5 }, fullArea, true)).toBe('prev');
+  });
+
   test('a point still on the page does not turn', () => {
     expect(turnForFocusBeyondPage({ x: 500, y: 500 }, fullArea)).toBe(null);
     expect(turnForFocusBeyondPage({ x: 999, y: 999 }, fullArea)).toBe(null);
@@ -308,7 +315,7 @@ describe('keyboardTurnDirection (extended selection focus)', () => {
     const doc = {
       defaultView: {
         getSelection: () => sel,
-        frameElement: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+        frameElement: { getBoundingClientRect: () => ({ left: 0, top: 0 }), closest: () => null },
       },
       createRange: () => ({
         setStart: () => {},

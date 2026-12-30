@@ -157,8 +157,10 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     // the visible page in paginated mode, turn the page so the growing selection
     // stays in view. Only for keys we extended ourselves (the native parent
     // path); the focused-iframe path lets the browser scroll the focus in.
-    if (extended && isNative && !getViewSettings(sideBarBookKey ?? '')?.scrolled) {
-      const dir = keyboardTurnDirection(contents, getReadingAreaRect(sideBarBookKey ?? ''));
+    const viewSettings = getViewSettings(sideBarBookKey ?? '');
+    if (extended && isNative && !viewSettings?.scrolled) {
+      const area = getReadingAreaRect(sideBarBookKey ?? '');
+      const dir = keyboardTurnDirection(contents, area, viewSettings?.rtl);
       if (dir === 'next') view?.next();
       else if (dir === 'prev') view?.prev();
     }
@@ -195,8 +197,10 @@ const useBookShortcuts = ({ sideBarBookKey, bookKeys }: UseBookShortcutsProps) =
     const sel = contents.map(({ doc }) => doc.getSelection()).find((s) => s && !s.isCollapsed);
     if (!sel || !key || !applyVimMotion(sel, key)) return false;
     // Turn the page when the moving end leaves it, as Shift+←/→ does (#4741).
-    if (!getViewSettings(sideBarBookKey ?? '')?.scrolled) {
-      const dir = keyboardTurnDirection(contents, getReadingAreaRect(sideBarBookKey ?? ''));
+    const viewSettings = getViewSettings(sideBarBookKey ?? '');
+    if (!viewSettings?.scrolled) {
+      const area = getReadingAreaRect(sideBarBookKey ?? '');
+      const dir = keyboardTurnDirection(contents, area, viewSettings?.rtl);
       if (dir === 'next') view?.next();
       else if (dir === 'prev') view?.prev();
     }
