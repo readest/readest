@@ -1,5 +1,20 @@
 {
   "releases": {
+    "0.12.36": {
+      "date": "2026-12-31",
+      "notes": [
+        "Text-to-Speech: You can now hear a book's characters in their own voices, and download natural voices that work without an internet connection",
+        "Comics: You can now read comics panel by panel, trim white margins, split wide pages, and go straight on to the next book in a series",
+        "PDF: You can now crop pages to the area you want to read, and zooming, scrolling and selecting text are smoother and more accurate",
+        "X-Ray: Names are now underlined in the text so you can tap to look them up, X-Ray syncs across your devices",
+        "Reading: You can now change the look of a book from a new Appearance menu, add fallback fonts for missing characters",
+        "Annotations: You can now edit several highlights at once, write margin notes with redesigned drawing tools, and erase highlights with your pen's eraser",
+        "Library: You can now merge EPUBs into one book, add new chapters to saved web novels, and show an online catalog as a bookshelf",
+        "Sync: You can now sync with Dropbox, keep AniList and NeoDB up to date as you read",
+        "Statistics: Every book now has its own statistics page, and you can share a reading session or your week as an image",
+        "More: Books open faster, the dictionary suggests similar words, and Readest app for Kindles, Kobo and reMarkable devices is available"
+      ]
+    },
     "0.12.26": {
       "date": "2026-11-27",
       "notes": [
