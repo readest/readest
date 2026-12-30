@@ -54,7 +54,7 @@ class TestAppService extends BaseAppService {
     writeFile: vi.fn(),
     copyFile: vi.fn(),
     removeFile: vi.fn(),
-    readDir: vi.fn(),
+    readDir: vi.fn().mockResolvedValue([]),
     createDir: vi.fn(),
     removeDir: vi.fn(),
     exists: vi.fn(),
@@ -674,6 +674,42 @@ describe('importBook metaHash deduplication', () => {
       });
       expect(removed).toEqual(hashes.filter((hash) => hash !== 'old-hash-123'));
       warn.mockRestore();
+    });
+  });
+
+  describe('the translations of the replaced version', () => {
+    const file = '0123456789abcdef0123456789abcdef.json';
+    const replace = async () => {
+      setupMockBookDoc();
+      mockPartialMD5.mockResolvedValue('new-hash-456');
+      const fs = service.getFs();
+      fs.exists.mockImplementation(async (path: string) => path === 'old-hash-123');
+      fs.readDir.mockImplementation(async (path: string) =>
+        path === 'old-hash-123/translations' ? [{ path: file, size: 10 }] : [],
+      );
+      const books = [makeBook({ metaHash: getMetadataHash(TEST_METADATA as BookMetadata) })];
+      await service.importBook(new File(['new'], 'test.epub'), books);
+      return fs;
+    };
+    const order = (mock: ReturnType<typeof vi.fn>, path: string) =>
+      mock.mock.invocationCallOrder[mock.mock.calls.findIndex(([p]) => p === path)];
+
+    it('come along before its folder goes', async () => {
+      const fs = await replace();
+      const from = `old-hash-123/translations/${file}`;
+      expect(fs.copyFile).toHaveBeenCalledWith(
+        from,
+        'Books',
+        `new-hash-456/translations/${file}`,
+        'Books',
+      );
+      expect(order(fs.copyFile, from)).toBeLessThan(order(fs.removeDir, 'old-hash-123')!);
+    });
+
+    it('stay in its folder when they cannot be copied', async () => {
+      service.getFs().copyFile.mockRejectedValue(new Error('Disk full'));
+      const fs = await replace();
+      expect(fs.removeDir).not.toHaveBeenCalledWith('old-hash-123', 'Books', true);
     });
   });
 

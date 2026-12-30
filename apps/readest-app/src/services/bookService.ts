@@ -35,6 +35,7 @@ import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
 import { BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
+import { copyBookTranslations } from '@/services/translators/bookSync';
 import { isAudiobook } from '@/utils/audiobook';
 import { tryNativeParseEpub } from '@/utils/tauriEpubBridge';
 import { tryNativeParseMobi } from '@/utils/tauriMobiBridge';
@@ -1262,6 +1263,13 @@ export async function importBook(
     }
     cleanupDirectories.delete(getDir(book));
     for (const directory of cleanupDirectories) {
+      try {
+        await copyBookTranslations(fs, directory, hash);
+      } catch (error) {
+        // This folder has the only copy.
+        console.warn('Failed to keep the translations of a replaced book:', directory, error);
+        continue;
+      }
       // Drawings nothing could be made of didn't come along: this is the only copy.
       if (hasUnreadInk(fs, { hash: directory })) continue;
       if (options.retireAfterSave) {

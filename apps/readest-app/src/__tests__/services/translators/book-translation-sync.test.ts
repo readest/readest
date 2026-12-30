@@ -77,12 +77,39 @@ describe('book translation sync', () => {
     expect(dest.files.size).toBe(1);
   });
 
-  it('keeps translations on the device when Book Data has nowhere to sync them', async () => {
+  it('keeps translations with the book when Book Data has nowhere to sync them', async () => {
     const app = device();
     const a = open(app, []);
     a.add(key('Hello'), 'Bonjour');
     await a.flush();
-    expect(app.files.size).toBe(0);
+    expect([...app.files.keys()].every((path) => path.startsWith(`${BOOK}/translations/`))).toBe(
+      true,
+    );
+    expect(await open(app, []).get(key('Hello'))).toBe('Bonjour');
+  });
+
+  it('loses none without Book Data when the app is killed', async () => {
+    vi.useFakeTimers();
+    const app = device();
+    open(app, []).add(key('Hello'), 'Bonjour');
+    await vi.advanceTimersByTimeAsync(TRANSLATION_PENDING_SAVE_MS);
+    vi.useRealTimers();
+
+    const again = open(app, []);
+    await again.flush();
+    expect(await again.get(key('Hello'))).toBe('Bonjour');
+  });
+
+  it('syncs what was translated before Book Data was turned on', async () => {
+    const dest = cloud();
+    const app = device();
+    const before = open(app, []);
+    before.add(key('Hello'), 'Bonjour');
+    await before.flush();
+
+    open(app, [dest]);
+    await vi.waitFor(() => expect(dest.files.size).toBe(1));
+    expect(await open(device(), [dest]).get(key('Hello'))).toBe('Bonjour');
   });
 
   it('sends a batch a failed upload left behind when the book opens again', async () => {
