@@ -61,6 +61,7 @@ const makeStore = () => {
         if (key.startsWith(`${targetId}:${bookHash}:`)) notes.delete(key);
       }
     }),
+    adoptBookMappings: vi.fn(async () => {}),
     getNoteMapping: vi.fn(
       async (targetId, bookHash, noteId) => notes.get(`${targetId}:${bookHash}:${noteId}`) ?? null,
     ),

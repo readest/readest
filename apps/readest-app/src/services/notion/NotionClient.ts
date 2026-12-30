@@ -987,6 +987,7 @@ export class NotionClient {
     bookTitle: string,
     notes: BookNote[],
     chapterForNote: (note: BookNote) => string | null,
+    replacedHashes: string[] = [],
   ): Promise<SyncResult> {
     const configuredTargetId = this.config.databaseId.trim();
     if (!configuredTargetId) return { success: false, message: 'No Notion data source configured' };
@@ -1013,6 +1014,7 @@ export class NotionClient {
       if (eligible.length === 0) {
         return { success: true, inserted, updated, deleted, skipped };
       }
+      await this.syncStore.adoptBookMappings(targetId, bookHash, replacedHashes);
 
       const template =
         this.config.useCustomTemplate && this.config.customTemplate
