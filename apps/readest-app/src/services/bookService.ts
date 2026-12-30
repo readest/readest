@@ -15,6 +15,7 @@ import {
   getDir,
   getLocalBookFilename,
   getCoverFilename,
+  isPickedCover,
   getConfigFilename,
   getBookNavFilename,
   INIT_BOOK_CONFIG,
@@ -1089,20 +1090,17 @@ export async function importBook(
     // A metaHash match re-keys the book to the incoming file's hash directory
     // and retires the old one further down. The cover step below only writes
     // the embedded cover when the target has none, so carry a cover the user
-    // picked themselves across first — `coverUpdatedAt` is set by nothing but
-    // that edit. Without this, updating a book silently reverts its cover to
-    // whatever artwork the new file happens to embed (issue #5959).
-    if (
-      saveCover &&
-      metaHashMatch &&
-      oldBookDir &&
-      oldBookDir !== getDir(book) &&
-      existingBook?.coverUpdatedAt
-    ) {
-      const oldCoverPath = `${oldBookDir}/cover.png`;
+    // picked themselves across first. Without this, updating a book silently
+    // reverts its cover to whatever artwork the new file happens to embed
+    // (issue #5959).
+    if (saveCover && metaHashMatch && oldBookDir && oldBookDir !== getDir(book) && existingBook) {
+      const oldBook = { ...existingBook, hash: oldBookDir };
       try {
-        if (await fs.exists(oldCoverPath, 'Books')) {
-          await fs.copyFile(oldCoverPath, 'Books', getCoverFilename(book), 'Books');
+        if (isPickedCover(oldBook, await computeCoverHash(fs, oldBook))) {
+          await fs.copyFile(getCoverFilename(oldBook), 'Books', getCoverFilename(book), 'Books');
+          // The hash recorded below is this cover's, so only the clock still
+          // tells that it was picked. The book's next upload includes it.
+          existingBook.coverUpdatedAt ??= Date.now();
         }
       } catch (error) {
         console.warn('Failed to carry the custom cover to the new book directory:', error);

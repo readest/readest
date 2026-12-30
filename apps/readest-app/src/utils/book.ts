@@ -85,6 +85,15 @@ export const getLocalBookFilename = (book: Book) => {
 export const getCoverFilename = (book: Pick<Book, 'hash'>) => {
   return `${book.hash}/cover.png`;
 };
+/**
+ * Whether the user picked the stored cover, given its hash. Picking one sets
+ * `coverUpdatedAt`, but not if it failed to upload: then it only differs from
+ * the recorded hash (#9772).
+ */
+export const isPickedCover = (
+  book: Pick<Book, 'coverHash' | 'coverUpdatedAt'>,
+  storedHash: string | null,
+) => !!storedHash && (!!book.coverUpdatedAt || (!!book.coverHash && book.coverHash !== storedHash));
 export const getConfigFilename = (book: Pick<Book, 'hash'>) => {
   return `${book.hash}/config.json`;
 };
