@@ -22,6 +22,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { formatDate, formatLanguage } from '@/utils/book';
 import { getImportErrorMessage, ImportError } from '@/services/errors';
 import { eventDispatcher } from '@/utils/event';
+import { followHtmlLink } from '@/utils/htmlLinks';
 import { navigateToReader } from '@/utils/nav';
 import { CachedImage } from '@/components/CachedImage';
 import { groupByArray, getOPDSNavLink, formatContributorName } from '../utils/opdsUtils';
@@ -523,7 +524,7 @@ export function PublicationView({
         {(descriptionHtml || description) && (
           <div className='prose prose-sm max-w-none'>
             {descriptionHtml ? (
-              <div dangerouslySetInnerHTML={{ __html: descriptionHtml }} />
+              <div onClick={followHtmlLink} dangerouslySetInnerHTML={{ __html: descriptionHtml }} />
             ) : (
               <p>{description}</p>
             )}

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   appService: { isAndroidApp: true, isMobile: true },
   config: { booknotes: [] as object[], viewSettings: {} },
+  progress: { page: 1, sectionHref: 'chapter.xhtml', location: '' },
   viewSettings: {
     annotationToolbarItems: [] as string[],
     noteExportConfig: {},
@@ -103,7 +104,7 @@ vi.mock('@/store/readerStore', () => {
 
 vi.mock('@/store/readerProgressStore', () => ({
   getBookProgress: () => ({ page: 1 }),
-  useBookProgress: () => ({ page: 1, sectionHref: 'chapter.xhtml' }),
+  useBookProgress: () => h.progress,
 }));
 
 vi.mock('@/store/notebookStore', () => ({
@@ -202,6 +203,7 @@ vi.mock('@/app/reader/components/annotator/ImportAnnotationsDialog', () => ({
 import Annotator from '@/app/reader/components/annotator/Annotator';
 import type { useTextSelector } from '@/app/reader/hooks/useTextSelector';
 import { transformContent } from '@/services/transformService';
+import { NOTE_PREFIX } from '@/types/view';
 
 const highlight = (id: string, cfi: string) => ({
   id,
@@ -222,6 +224,7 @@ describe('Annotator mounted after the first page', () => {
   beforeEach(() => {
     h.contents = [];
     h.config.booknotes = [];
+    h.progress.location = '';
   });
   afterEach(() => {
     cleanup();
@@ -253,6 +256,18 @@ describe('Annotator mounted after the first page', () => {
 
     expect(h.addAnnotation).toHaveBeenCalledWith(onPage);
     expect(h.addAnnotation).not.toHaveBeenCalledWith(elsewhere);
+  });
+
+  // A tap goes to what was drawn last, and an icon covers part of its words.
+  test('draws the icon of a note over the highlights', () => {
+    const cfis = ['epubcfi(/6/8!/4/2,/1:0,/1:4)', 'epubcfi(/6/8!/4/2,/1:5,/1:9)'];
+    h.config.booknotes = cfis.map((cfi) => ({ ...highlight(cfi, cfi), note: 'a thought' }));
+    h.progress.location = 'epubcfi(/6/8!/4,/2/1:0,/8/1:4)';
+    h.contents = [{ doc: document.implementation.createHTMLDocument('shown'), index: 3 }];
+    renderAnnotator();
+
+    const drawn = h.addAnnotation.mock.calls.map(([note]) => note.value ?? note.cfi);
+    expect(drawn.slice(-2)).toEqual(cfis.map((cfi) => `${NOTE_PREFIX}${cfi}`));
   });
 
   test('sets up a page loaded after it mounted once', () => {

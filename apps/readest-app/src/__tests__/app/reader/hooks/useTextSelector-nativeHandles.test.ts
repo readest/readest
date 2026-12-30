@@ -557,3 +557,79 @@ test('a touch that clears the selection drops a text extraction still pending', 
   await flush();
   expect(setSelection).not.toHaveBeenCalled();
 });
+
+describe('followLookupThroughPin', () => {
+  const pin = async ({
+    scrolled = false,
+    wordTop = 0,
+    selected = true,
+    ...selection
+  }: {
+    scrolled?: boolean;
+    wordTop?: number;
+    selected?: boolean;
+  } & Partial<TextSelection> = {}) => {
+    const page = makeSelectedPage('a selected phrase');
+    const sel = page.doc.getSelection()!;
+    const range = sel.getRangeAt(0).cloneRange();
+    range.getBoundingClientRect = () => new DOMRect(20, wordTop, 60, 20);
+    const renderer = Object.assign(document.createElement('div'), {
+      scrolled,
+      containerPosition: 0,
+      scrollLocked: false,
+      getContents: () => h.contents,
+      // As foliate does: the page's selection is put back forwards.
+      scrollToAnchor: vi.fn((anchor: Range, select?: string) => {
+        sel.removeAllRanges();
+        if (select) sel.addRange(anchor);
+      }),
+    });
+    renderer.getBoundingClientRect = () => new DOMRect(0, 0, 400, 600);
+    const { renderer: before } = h.view;
+    h.view.renderer = renderer;
+    onTestFinished(() => void (h.view.renderer = before));
+    h.contents = [page];
+    const { result } = setup();
+    if (selected) result.current.restoreSelectionRange(range);
+    else sel.removeAllRanges();
+    result.current.followLookupThroughPin({ text: 'a', range, ...selection } as TextSelection);
+    expect(renderer.scrollToAnchor).not.toHaveBeenCalled();
+    const layOut = () => renderer.dispatchEvent(new Event('stabilized'));
+    layOut();
+    return { range, sel, renderer, layOut };
+  };
+
+  test('goes to the word once the narrower pages are laid out, and only then', async () => {
+    const { range, sel, renderer, layOut } = await pin();
+    expect(renderer.scrollToAnchor).toHaveBeenCalledWith(range, 'selection');
+    expect(sel.toString()).toBe('a selected phrase');
+    layOut();
+    expect(renderer.scrollToAnchor).toHaveBeenCalledOnce();
+  });
+
+  test('keeps the direction the word was selected in', async () => {
+    h.osPlatform = 'windows';
+    const { range, sel } = await pin({ backward: true });
+    expect([sel.focusNode, sel.focusOffset]).toEqual([range.startContainer, range.startOffset]);
+  });
+
+  test('selects nothing when the lookup left nothing selected', async () => {
+    const { range, sel, renderer } = await pin({ selected: false });
+    expect(renderer.scrollToAnchor).toHaveBeenCalledWith(range, undefined);
+    expect(sel.toString()).toBe('');
+  });
+
+  test.each([
+    ['stays put while the word is on screen', 300, 0],
+    ['goes to a word pushed below the screen', 590, 1],
+    ['goes to a word left above the screen', -10, 1],
+  ])('scrolled, %s', async (_, wordTop, times) => {
+    const { renderer } = await pin({ scrolled: true, wordTop });
+    expect(renderer.scrollToAnchor).toHaveBeenCalledTimes(times);
+  });
+
+  test('stays put for a word in a footnote popup', async () => {
+    const { renderer } = await pin({ popup: true } as Partial<TextSelection>);
+    expect(renderer.scrollToAnchor).not.toHaveBeenCalled();
+  });
+});

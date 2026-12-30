@@ -3,6 +3,7 @@
 import { memo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { followHtmlLink } from '@/utils/htmlLinks';
 
 /**
  * User-message text rendering. Bare react-markdown with GFM but no
@@ -22,7 +23,7 @@ export const UserTextPart = memo(function UserTextPart({ text }: { text: string 
         components={{
           p: ({ children }) => <span className='inline'>{children}</span>,
           a: ({ href, children }) => (
-            <a href={href} target='_blank' rel='noopener noreferrer'>
+            <a href={href} onClick={followHtmlLink}>
               {children}
             </a>
           ),
@@ -62,7 +63,7 @@ export const AssistantTextPart = memo(function AssistantTextPart({ text }: { tex
         remarkPlugins={[remarkGfm]}
         components={{
           a: ({ href, children }) => (
-            <a href={href} target='_blank' rel='noopener noreferrer'>
+            <a href={href} onClick={followHtmlLink}>
               {children}
             </a>
           ),

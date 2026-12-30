@@ -93,6 +93,7 @@ export interface MediaProxyGrant {
    * `Authorization` header to send there, for a server that authenticates by
    * header rather than by a token in the URL. Held proxy-side, so it never
    * reaches the DOM and a refreshed token leaves the track URL untouched.
+   * `''` clears the one registered before.
    */
   authorization?: string;
   /**
@@ -162,7 +163,8 @@ export const getMediaProxyBase = async (grant?: MediaProxyGrant): Promise<string
       await allowNativeSelfSigned(bases, selfSigned);
       return null;
     }
-    const auth = grant?.authorization ? { [grant.origin]: grant.authorization } : undefined;
+    const auth =
+      grant?.authorization !== undefined ? { [grant.origin]: grant.authorization } : undefined;
     const headers = grant?.headers ? { [grant.origin]: grant.headers } : undefined;
     return await invoke<string>('get_media_proxy_base', {
       origins: [...origins],

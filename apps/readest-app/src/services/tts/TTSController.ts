@@ -958,6 +958,12 @@ export class TTSController extends EventTarget {
     return this.ttsClient === this.ttsMediaOverlayClient;
   }
 
+  get streamsBookOrbit(): boolean {
+    const paired = this.#pairedAudiobookAvailable(this.view?.book) ? this.#pairedAudiobook : null;
+    const { source } = this.#overlayRecording ?? paired ?? {};
+    return this.narrationActive && source?.kind === 'bookorbit';
+  }
+
   // Per-book opt-in, defaulting on: only an explicit synthetic-voice choice for
   // this book turns narration off.
   set useNarration(value: boolean) {

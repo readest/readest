@@ -84,8 +84,8 @@ struct Grant {
 /// The upstream origins (`scheme://host:port`) the proxy is allowed to reach,
 /// each mapped to how to reach it. Shared between the command (which extends
 /// it) and every connection (which reads it). Grows as servers are added
-/// mid-session; never shrinks, which is harmless - a removed server's token
-/// stops working anyway.
+/// mid-session; never shrinks, but a server the user disconnects loses its
+/// credentials here.
 ///
 /// Holding the credential here rather than in the loopback URL is deliberate:
 /// Audiobookshelf carries its token in the upstream URL's own query, but
@@ -214,7 +214,8 @@ fn register_file(
 }
 
 /// Merge one call's origins into the allowlist. Every listed origin's
-/// certificate choice is replaced, so turning the option off takes effect.
+/// certificate choice is replaced, so turning the option off takes effect. An
+/// empty `Authorization` clears the one held.
 fn register(
     allow: &mut HashMap<String, Grant>,
     origins: Vec<String>,
@@ -227,7 +228,7 @@ fn register(
         allow.entry(origin).or_default().self_signed = lenient;
     }
     for (origin, header) in auth {
-        allow.entry(origin).or_default().auth = Some(header);
+        allow.entry(origin).or_default().auth = Some(header).filter(|h| !h.is_empty());
     }
     for (origin, set) in headers {
         allow.entry(origin).or_default().headers = set;
@@ -1485,5 +1486,16 @@ mod tests {
             vec![],
         );
         assert!(allow[&home].headers.is_empty());
+        assert_eq!(allow[&home].auth.as_deref(), Some("Bearer t"));
+
+        // A server the user disconnects.
+        register(
+            &mut allow,
+            vec![home.clone()],
+            HashMap::from([(home.clone(), String::new())]),
+            HashMap::new(),
+            vec![],
+        );
+        assert_eq!(allow[&home], Grant::default());
     }
 }

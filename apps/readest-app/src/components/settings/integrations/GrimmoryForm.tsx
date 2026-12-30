@@ -149,9 +149,19 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
         return;
       }
     }
-    await save({ password: '', oidc: undefined, enabled: false });
+    saveCustomHeaders.cancel();
     setUsername('');
+    setCustomHeadersInput('');
+    setAllowSelfSignedCert(true);
     setHeaderError('');
+    await save({
+      password: '',
+      oidc: undefined,
+      // They were for this server: the next one connected here must not get them.
+      customHeaders: undefined,
+      allowSelfSignedCert: undefined,
+      enabled: false,
+    });
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
   };
 

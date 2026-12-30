@@ -173,6 +173,19 @@ describe('getMediaProxyBase (#6216)', () => {
     expect(mocks.invoke.mock.calls[1]![1]).toMatchObject({ selfSigned: [] });
   });
 
+  // The proxy takes the empty bearer as "forget the one you have" (#10135).
+  it('passes an empty bearer on, and none when the grant has none', async () => {
+    mocks.invoke.mockResolvedValue('http://127.0.0.1:41234/s3cret');
+    const { getMediaProxyBase: fresh } = await import('@/services/audiobook/mediaProxy');
+
+    await fresh({ origin: 'https://home.example', authorization: '' });
+    await fresh({ origin: 'https://home.example' });
+    expect(mocks.invoke.mock.calls.map((call) => call[1].auth)).toEqual([
+      { 'https://home.example': '' },
+      undefined,
+    ]);
+  });
+
   // Keyed by origin like the bearer. An empty set still goes, so headers the
   // user removed stop being sent; a call without any keeps the registered set.
   it("passes a grant's headers keyed by its origin, an empty set included", async () => {

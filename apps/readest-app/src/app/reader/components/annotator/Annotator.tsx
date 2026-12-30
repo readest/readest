@@ -812,6 +812,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     suppressNativeSelectionHandles,
     restoreSelectionRange,
     restoreNativeSelectionHandles,
+    followLookupThroughPin,
     noteAutoTurnPoint,
     cancelAutoTurn,
     onAutoTurn,
@@ -1109,15 +1110,20 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
     // 1. Draw native overlays only for notes whose anchor (cfi) lives
     //    inside this section — same as before.
-    activeAnnotations
-      .filter((booknote) => getSectionIndex(view?.book, booknote.cfi) === detail.index)
-      .map((annotation) => {
-        try {
-          view?.addAnnotation(annotation);
-        } catch (err) {
-          console.warn('Failed to add annotation', { annotation, error: err });
-        }
-      });
+    //    The icons of notes come last: a tap goes to what was drawn last.
+    const ownAnnotations = activeAnnotations.filter(
+      (booknote) => getSectionIndex(view?.book, booknote.cfi) === detail.index,
+    );
+    const noteIcons = ownAnnotations
+      .filter(({ note }) => note?.trim())
+      .map((note) => ({ ...note, value: `${NOTE_PREFIX}${note.cfi}` }));
+    [...ownAnnotations, ...noteIcons].forEach((annotation) => {
+      try {
+        view?.addAnnotation(annotation);
+      } catch (err) {
+        console.warn('Failed to add annotation', { annotation, error: err });
+      }
+    });
 
     // 2. Fan out every `global` annotation in this newly-rendered
     //    section, regardless of which section originally anchored it.
@@ -2473,8 +2479,14 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     else useDictionaryDockStore.getState().setLookup(lookup);
     // The Notebook shows the book the sidebar is on.
     useSidebarStore.getState().setSideBarBookKey(bookKey);
-    const { setNotebookActiveTab, setNotebookPin, setNotebookVisible } =
-      useNotebookStore.getState();
+    const {
+      isNotebookVisible,
+      isNotebookPinned,
+      setNotebookActiveTab,
+      setNotebookPin,
+      setNotebookVisible,
+    } = useNotebookStore.getState();
+    if (selection && !(isNotebookVisible && isNotebookPinned)) followLookupThroughPin(selection);
     setNotebookActiveTab(tab);
     setNotebookPin(true);
     setNotebookVisible(true);

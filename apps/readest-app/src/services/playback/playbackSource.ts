@@ -62,6 +62,8 @@ export interface PlaybackSource extends EventTarget {
    * media service can then pause and resume while this page is frozen.
    */
   readonly nativePlayout?: boolean;
+  /** Read Aloud plays a recording streamed from the BookOrbit server. */
+  readonly streamsBookOrbit?: boolean;
   /** Current playback speed multiplier (unscaled audiobook clock). */
   readonly rate?: number;
   /** Whether small skips step by recording seconds (15s/30s) instead of sentences. */
