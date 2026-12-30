@@ -3535,6 +3535,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} מוחלף במזהה של הקול שנבחר",
   "Sign-in cancelled": "ההתחברות בוטלה",
   "Similar words": "מילים דומות",
+  "Notebook page, in Markdown": "עמוד המחברת, ב-Markdown",
+  "Drawing as an image URL (empty if none)": "ציור ככתובת URL של תמונה (ריק אם אין)",
   "Group with": "קיבוץ עם",
   "Group with…": "קיבוץ עם…",
   "Choose a new parent": "בחירת מילה ראשית חדשה",

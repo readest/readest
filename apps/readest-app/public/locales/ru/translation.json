@@ -3620,6 +3620,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} заменяется идентификатором выбранного голоса",
   "Sign-in cancelled": "Вход отменён",
   "Similar words": "Похожие слова",
+  "Notebook page, in Markdown": "Страница блокнота в формате Markdown",
+  "Drawing as an image URL (empty if none)": "Рисунок как URL изображения (пусто, если его нет)",
   "Group with": "Объединить с",
   "Group with…": "Объединить с…",
   "Choose a new parent": "Выберите новое главное слово",

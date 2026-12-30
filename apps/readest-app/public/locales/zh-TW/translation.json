@@ -3365,6 +3365,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 會替換為所選聲音的 ID",
   "Sign-in cancelled": "登入已取消",
   "Similar words": "相似單字",
+  "Notebook page, in Markdown": "筆記本頁面（Markdown 格式）",
+  "Drawing as an image URL (empty if none)": "繪圖的圖片 URL（沒有時為空）",
   "Group with": "與以下單字分組",
   "Group with…": "與以下單字分組…",
   "Choose a new parent": "選擇新的主要單字",

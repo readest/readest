@@ -590,6 +590,9 @@ export interface NoteExportConfig {
   includePageNumber: boolean;
   includeTimestamp: boolean;
   includeChapterSeparator: boolean;
+  // The book's Notebook page, after the highlights. Off by default: the page
+  // is a private workspace (#5928).
+  includeNotebook: boolean;
   linkType: AnnotationLinkType;
   noteSeparator: string;
   useCustomTemplate: boolean;

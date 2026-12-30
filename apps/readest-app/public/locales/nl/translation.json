@@ -3450,6 +3450,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} wordt vervangen door de ID van de gekozen stem",
   "Sign-in cancelled": "Aanmelding geannuleerd",
   "Similar words": "Vergelijkbare woorden",
+  "Notebook page, in Markdown": "Notitieblokpagina, in Markdown",
+  "Drawing as an image URL (empty if none)": "Tekening als afbeeldings-URL (leeg indien geen)",
   "Group with": "Groeperen met",
   "Group with…": "Groeperen met…",
   "Choose a new parent": "Kies een nieuw hoofdwoord",

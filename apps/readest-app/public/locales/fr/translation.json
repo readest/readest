@@ -3535,6 +3535,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} est remplacé par l’identifiant de la voix sélectionnée",
   "Sign-in cancelled": "Connexion annulée",
   "Similar words": "Mots similaires",
+  "Notebook page, in Markdown": "Page du carnet de notes, en Markdown",
+  "Drawing as an image URL (empty if none)": "Dessin sous forme d'URL d'image (vide s'il n'y en a pas)",
   "Group with": "Grouper avec",
   "Group with…": "Grouper avec…",
   "Choose a new parent": "Choisir un nouveau mot principal",

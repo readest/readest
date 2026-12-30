@@ -3450,6 +3450,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} এর জায়গায় নির্বাচিত কণ্ঠস্বরের ID বসে",
   "Sign-in cancelled": "সাইন-ইন বাতিল করা হয়েছে",
   "Similar words": "অনুরূপ শব্দ",
+  "Notebook page, in Markdown": "নোটবুক পৃষ্ঠা, Markdown-এ",
+  "Drawing as an image URL (empty if none)": "ছবির URL হিসেবে অঙ্কন (না থাকলে খালি)",
   "Group with": "যার সঙ্গে গোষ্ঠীভুক্ত করবেন",
   "Group with…": "যার সঙ্গে গোষ্ঠীভুক্ত করবেন…",
   "Choose a new parent": "নতুন মূল শব্দ বেছে নিন",

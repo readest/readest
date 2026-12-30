@@ -3790,6 +3790,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "يُستبدل {{placeholder}} بمعرّف الصوت المحدد",
   "Sign-in cancelled": "تم إلغاء تسجيل الدخول",
   "Similar words": "كلمات مشابهة",
+  "Notebook page, in Markdown": "صفحة المفكرة، بتنسيق Markdown",
+  "Drawing as an image URL (empty if none)": "الرسم كرابط صورة (فارغ إذا لم يوجد)",
   "Group with": "تجميع مع",
   "Group with…": "تجميع مع…",
   "Choose a new parent": "اختر كلمة رئيسية جديدة",

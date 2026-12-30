@@ -3620,6 +3620,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} jest zastępowane identyfikatorem wybranego głosu",
   "Sign-in cancelled": "Logowanie anulowane",
   "Similar words": "Podobne słowa",
+  "Notebook page, in Markdown": "Strona notatnika w formacie Markdown",
+  "Drawing as an image URL (empty if none)": "Rysunek jako adres URL obrazu (pusty, jeśli brak)",
   "Group with": "Grupuj z",
   "Group with…": "Grupuj z…",
   "Choose a new parent": "Wybierz nowe słowo główne",

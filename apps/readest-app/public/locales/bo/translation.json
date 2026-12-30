@@ -3365,6 +3365,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} ནི་བདམས་པའི་སྐད་གདངས་ཀྱི་ ID ཡིས་བརྗེ་ངེས།",
   "Sign-in cancelled": "ནང་འཛུལ་ཕྱིར་འཐེན་སོང་།",
   "Similar words": "འདྲ་མཚུངས་ཀྱི་ཚིག",
+  "Notebook page, in Markdown": "ཟིན་དེབ་ཀྱི་ཤོག་ངོས། Markdown ནང་།",
+  "Drawing as an image URL (empty if none)": "པར་རིས་ URL གི་རྣམ་པའི་རི་མོ། （མེད་ན་སྟོང་པ།）",
   "Group with": "འདི་དང་ཚོ་ཁག་གཅིག་ཏུ་སྒྲིག",
   "Group with…": "འདི་དང་ཚོ་ཁག་གཅིག་ཏུ་སྒྲིག…",
   "Choose a new parent": "རྩ་ཚིག་གསར་པ་འདེམས།",

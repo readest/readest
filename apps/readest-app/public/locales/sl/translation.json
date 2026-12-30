@@ -3620,6 +3620,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} se nadomesti z ID-jem izbranega glasu",
   "Sign-in cancelled": "Prijava preklicana",
   "Similar words": "Podobne besede",
+  "Notebook page, in Markdown": "Stran beležnice v Markdownu",
+  "Drawing as an image URL (empty if none)": "Risba kot URL slike (prazno, če je ni)",
   "Group with": "Združi z",
   "Group with…": "Združi z…",
   "Choose a new parent": "Izberite novo glavno besedo",

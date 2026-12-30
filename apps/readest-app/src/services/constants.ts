@@ -669,6 +669,7 @@ export const DEFAULT_NOTE_EXPORT_CONFIG: NoteExportConfig = {
   includePageNumber: true,
   includeTimestamp: false,
   includeChapterSeparator: false,
+  includeNotebook: false,
   // Default to the app deeplink in the native app and the universal web link on
   // the web. Inlined platform check avoids a circular import with
   // environment.ts, which imports from this module.

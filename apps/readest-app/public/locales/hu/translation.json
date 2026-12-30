@@ -3450,6 +3450,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "A {{placeholder}} helyére a kiválasztott hang azonosítója kerül",
   "Sign-in cancelled": "Bejelentkezés megszakítva",
   "Similar words": "Hasonló szavak",
+  "Notebook page, in Markdown": "Jegyzetfüzet-oldal, Markdown formátumban",
+  "Drawing as an image URL (empty if none)": "Rajz kép-URL-ként (üres, ha nincs)",
   "Group with": "Csoportosítás ezzel",
   "Group with…": "Csoportosítás ezzel…",
   "Choose a new parent": "Új fő szó kiválasztása",

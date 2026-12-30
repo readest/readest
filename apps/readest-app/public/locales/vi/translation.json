@@ -3365,6 +3365,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} được thay bằng ID của giọng nói đã chọn",
   "Sign-in cancelled": "Đã hủy đăng nhập",
   "Similar words": "Từ tương tự",
+  "Notebook page, in Markdown": "Trang sổ ghi chép, ở dạng Markdown",
+  "Drawing as an image URL (empty if none)": "Bản vẽ dưới dạng URL hình ảnh (trống nếu không có)",
   "Group with": "Nhóm với",
   "Group with…": "Nhóm với…",
   "Choose a new parent": "Chọn từ chính mới",

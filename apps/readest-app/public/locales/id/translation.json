@@ -3365,6 +3365,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} diganti dengan ID suara yang dipilih",
   "Sign-in cancelled": "Proses masuk dibatalkan",
   "Similar words": "Kata serupa",
+  "Notebook page, in Markdown": "Halaman Buku Catatan, dalam Markdown",
+  "Drawing as an image URL (empty if none)": "Gambar sebagai URL gambar (kosong jika tidak ada)",
   "Group with": "Kelompokkan dengan",
   "Group with…": "Kelompokkan dengan…",
   "Choose a new parent": "Pilih kata utama baru",

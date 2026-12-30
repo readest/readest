@@ -3450,6 +3450,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} yerine seçilen sesin kimliği konur",
   "Sign-in cancelled": "Giriş iptal edildi",
   "Similar words": "Benzer kelimeler",
+  "Notebook page, in Markdown": "Not Defteri sayfası, Markdown biçiminde",
+  "Drawing as an image URL (empty if none)": "Görsel URL'si olarak çizim (yoksa boş)",
   "Group with": "Şununla grupla",
   "Group with…": "Şununla grupla…",
   "Choose a new parent": "Yeni bir ana sözcük seçin",

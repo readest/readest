@@ -3367,6 +3367,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} は、選択した音声のIDに置き換えられます",
   "Sign-in cancelled": "サインインをキャンセルしました",
   "Similar words": "似た単語",
+  "Notebook page, in Markdown": "ノートのページ（Markdown）",
+  "Drawing as an image URL (empty if none)": "画像URLとしての描画（なければ空）",
   "Group with": "グループ化する単語",
   "Group with…": "グループ化する単語…",
   "Choose a new parent": "新しい親単語を選択",

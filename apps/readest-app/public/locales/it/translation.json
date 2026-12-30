@@ -3535,6 +3535,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} viene sostituito dall’ID della voce selezionata",
   "Sign-in cancelled": "Accesso annullato",
   "Similar words": "Parole simili",
+  "Notebook page, in Markdown": "Pagina del quaderno, in Markdown",
+  "Drawing as an image URL (empty if none)": "Disegno come URL di immagine (vuoto se assente)",
   "Group with": "Raggruppa con",
   "Group with…": "Raggruppa con…",
   "Choose a new parent": "Scegli una nuova parola principale",

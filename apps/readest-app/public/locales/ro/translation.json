@@ -3535,6 +3535,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} este înlocuit cu ID-ul vocii selectate",
   "Sign-in cancelled": "Autentificare anulată",
   "Similar words": "Cuvinte similare",
+  "Notebook page, in Markdown": "Pagina din carnețel, în Markdown",
+  "Drawing as an image URL (empty if none)": "Desen ca URL de imagine (gol dacă nu există)",
   "Group with": "Grupează cu",
   "Group with…": "Grupează cu…",
   "Choose a new parent": "Alege un nou cuvânt principal",

@@ -3450,6 +3450,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} की जगह चुनी गई आवाज़ की ID आती है",
   "Sign-in cancelled": "साइन-इन रद्द किया गया",
   "Similar words": "मिलते-जुलते शब्द",
+  "Notebook page, in Markdown": "नोटबुक पृष्ठ, Markdown में",
+  "Drawing as an image URL (empty if none)": "छवि URL के रूप में चित्र (न हो तो खाली)",
   "Group with": "इसके साथ समूह बनाएँ",
   "Group with…": "इसके साथ समूह बनाएँ…",
   "Choose a new parent": "नया मुख्य शब्द चुनें",

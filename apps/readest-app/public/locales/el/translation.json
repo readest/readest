@@ -3450,6 +3450,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "Το {{placeholder}} αντικαθίσταται από το αναγνωριστικό της επιλεγμένης φωνής",
   "Sign-in cancelled": "Η σύνδεση ακυρώθηκε",
   "Similar words": "Παρόμοιες λέξεις",
+  "Notebook page, in Markdown": "Σελίδα σημειωματαρίου, σε Markdown",
+  "Drawing as an image URL (empty if none)": "Σχέδιο ως URL εικόνας (κενό αν δεν υπάρχει)",
   "Group with": "Ομαδοποίηση με",
   "Group with…": "Ομαδοποίηση με…",
   "Choose a new parent": "Επιλογή νέας κύριας λέξης",

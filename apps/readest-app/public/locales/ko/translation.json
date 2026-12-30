@@ -3365,6 +3365,8 @@
   "{{placeholder}} becomes the ID of the selected voice": "{{placeholder}} 자리에는 선택한 음성의 ID가 들어갑니다",
   "Sign-in cancelled": "로그인이 취소되었습니다",
   "Similar words": "비슷한 단어",
+  "Notebook page, in Markdown": "노트북 페이지(Markdown)",
+  "Drawing as an image URL (empty if none)": "이미지 URL로 된 그림 (없으면 비어 있음)",
   "Group with": "함께 묶을 단어",
   "Group with…": "함께 묶을 단어…",
   "Choose a new parent": "새 대표 단어 선택",
