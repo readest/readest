@@ -292,6 +292,8 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
       // Closing a lookup or clicking plain text leaves focus on the window around the view.
       !(view.contains(target) || target.contains(view)) ||
       view.querySelector('dialog[open], .dropdown[open], [data-editing="true"]') ||
+      // The command palette or the app lock covers the window.
+      document.querySelector('[aria-modal="true"]') ||
       // useShortcuts prevents Backspace navigation during window capture.
       (event.defaultPrevented && event.key !== 'Backspace') ||
       event.isComposing ||
@@ -306,7 +308,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
       event.stopPropagation();
       const down = key === 'arrowdown';
       const buttons = wordButtons();
-      const current = buttons.findIndex((b) => b.value === currentId);
+      const current = buttons.findIndex((b) => b.value === (currentId ?? anchor.current));
       const next = current < 0 ? (down ? 0 : buttons.length - 1) : current + (down ? 1 : -1);
       selectWord(buttons[next]);
       return;

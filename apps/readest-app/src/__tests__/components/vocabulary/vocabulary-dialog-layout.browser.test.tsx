@@ -227,6 +227,31 @@ describe('vocabulary window layout', () => {
       });
     });
 
+    // The command palette takes focus 50 ms after it opens; the app lock is one too.
+    it('leaves the words alone while a modal covers the window', async () => {
+      await openWords();
+      await userEvent.click(row('clove'));
+      const modal = document.createElement('div');
+      modal.setAttribute('aria-modal', 'true');
+      document.body.append(modal);
+      await userEvent.keyboard('m{Delete}');
+      modal.remove();
+      expect(useVocabularyStore.getState().entries['en:clove']).toMatchObject({
+        state: 'none',
+        deletedAt: null,
+      });
+      await userEvent.keyboard('m');
+      expect(stateOf('clove')).toBe('mastered');
+    });
+
+    it('moves on from a word that was just deselected', async () => {
+      await openWords();
+      await userEvent.click(row('mace'));
+      await userEvent.click(row('mace'), { modifiers: ['ControlOrMeta'] });
+      await userEvent.keyboard('{ArrowUp}');
+      expect(document.activeElement).toBe(row('ginger'));
+    });
+
     it('leaves the words alone while a menu is open', async () => {
       await openWords();
       await userEvent.click(row('clove'));
