@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TTS } from 'foliate-js/tts.js';
 import { textWalker } from 'foliate-js/text-walker.js';
 import { cutMP3 } from '@/services/tts/mp3';
@@ -126,6 +126,14 @@ describe('segmentPassages', () => {
     expect(marksOf('<p>It <em>rained</em>. We stayed in. <b>Then</b> it stopped.</p>')).toEqual([
       ['0', 'It rained. We stayed in. Then it stopped.'],
     ]);
+  });
+
+  // It looks at them for what is between two texts, such as a line break.
+  it('gives the segmenter the nodes of the text, when it is given them', () => {
+    const nodes = [document.createTextNode('It rained.')];
+    const segment = vi.fn(() => []);
+    expect([...segmentPassages(segment)(['It rained.'], vi.fn(), nodes)]).toEqual([]);
+    expect(segment).toHaveBeenCalledWith(['It rained.'], expect.any(Function), nodes);
   });
 
   it('marks a paragraph longer than a request in parts of whole sentences', () => {

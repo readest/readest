@@ -41,6 +41,7 @@ type TextPosition = [startIndex: number, startOffset: number, endIndex: number, 
 type Segmenter = <T>(
   strs: string[],
   makeRange: (...at: TextPosition) => T,
+  nodes?: Node[],
 ) => Iterable<[name: string, range: T]>;
 
 const textAt = (strs: string[], [from, start, to, end]: TextPosition) =>
@@ -59,9 +60,10 @@ export const segmentPassages = (segment: Segmenter) =>
   function* (
     strs: string[],
     makeRange: (...at: TextPosition) => Range,
+    nodes?: Node[],
   ): Generator<[string, Range]> {
     let open: { name: string; range: Range; texts: string[] } | null = null;
-    for (const [name, at] of segment(strs, (...at) => at)) {
+    for (const [name, at] of segment(strs, (...at) => at, nodes)) {
       const text = textAt(strs, at);
       const range = makeRange(...at);
       if (
