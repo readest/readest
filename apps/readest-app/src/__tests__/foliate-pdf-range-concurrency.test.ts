@@ -132,7 +132,7 @@ describe('makePDF range-read concurrency (#3470)', () => {
         return {
           async arrayBuffer() {
             reads.push(end - begin);
-            await new Promise((r) => setTimeout(r, 1));
+            await new Promise((r) => setImmediate(r));
             return bytes.slice(begin, Math.min(end, begin + limit)).buffer;
           },
         };

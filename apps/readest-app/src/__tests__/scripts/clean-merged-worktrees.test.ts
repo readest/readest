@@ -35,29 +35,42 @@ const SCRIPT = path.resolve(
   '../../../.claude/skills/triage-github/clean-merged-worktrees.py',
 );
 
-// A temp repo with one worktree. The stand-in `gh` reports its PR as merged.
+// Runs the script with a stand-in `gh` that prints the first argument. Not a `gh`
+// on the PATH: Windows skips a shell script there and starts the real one.
+const RUNNER = `
+import runpy, subprocess, sys
+real, gh = subprocess.run, sys.argv[1]
+def run(args, **options):
+    return subprocess.CompletedProcess(args, 0, gh, '') if args[0] == 'gh' else real(args, **options)
+subprocess.run = run
+sys.stdout.reconfigure(newline='\\n')
+sys.argv = sys.argv[2:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+`;
+
+// A temp repo with one worktree, whose PR `gh` reports as merged.
 const sweep = (args: string[] = [], prepare?: (main: string) => void) => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'clean-merged-')));
   dirs.push(root);
   const main = path.join(root, 'readest');
-  const bin = path.join(root, 'bin');
   const worktree = path.join(root, 'readest-fix-x');
   fs.mkdirSync(main);
-  fs.mkdirSync(bin);
   git(main, 'init -q -b main');
   fs.writeFileSync(path.join(main, 'file.txt'), 'committed');
   git(main, 'add file.txt');
   git(main, 'commit -q -m first');
   git(main, 'worktree add -q -b fix/x ../readest-fix-x');
   const pr = JSON.stringify([{ merged_at: '2026-01-01', sha: git(main, 'rev-parse HEAD') }]);
-  fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho '${pr}'\n`, { mode: 0o755 });
   prepare?.(main);
 
-  const { status, stdout, stderr } = spawnSync('python3', ['-I', SCRIPT, ...args], {
-    cwd: main,
-    encoding: 'utf8',
-    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env['PATH']}` },
-  });
+  const { status, stdout, stderr } = spawnSync(
+    'python3',
+    ['-I', '-c', RUNNER, pr, SCRIPT, ...args],
+    {
+      cwd: main,
+      encoding: 'utf8',
+    },
+  );
   return { status, stdout, stderr, kept: fs.existsSync(worktree) };
 };
 
