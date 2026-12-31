@@ -16,6 +16,7 @@ import {
   GRIMMORY_OIDC_REDIRECT_URI,
   loadGrimmorySession,
 } from '@/services/grimmory/grimmoryOidc';
+import { removeGrimmoryLibraryBooks } from '@/services/grimmory/librarySync';
 import type { GrimmorySettings, KOSyncStrategy, SystemSettings } from '@/types/settings';
 import { debounce } from '@/utils/debounce';
 import {
@@ -33,6 +34,7 @@ import {
   SettingsSwitchRow,
   Tips,
 } from '../primitives';
+import LibrariesToSync from './LibrariesToSync';
 import SelfSignedCertSwitch from './SelfSignedCertSwitch';
 
 interface GrimmoryFormProps {
@@ -45,7 +47,7 @@ type GrimmoryToggleField = 'syncProgress' | 'syncNotes' | 'syncStats' | 'syncBoo
 const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
   const _ = useTranslation();
   const { settings, setSettings, saveSettings } = useSettingsStore();
-  const { envConfig } = useEnv();
+  const { envConfig, appService } = useEnv();
   const grimmory = settings.grimmory;
 
   const [url, setUrl] = useState(grimmory.oidc?.serverUrl || grimmory.serverUrl || '');
@@ -161,12 +163,25 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
       customHeaders: undefined,
       allowSelfSignedCert: undefined,
       enabled: false,
+      syncLibrary: false,
+      libraryIds: undefined,
+      lastLibrarySyncAt: undefined,
     });
+    if (appService) await removeGrimmoryLibraryBooks(appService);
     eventDispatcher.dispatch('toast', { message: _('Disconnected'), type: 'info' });
   };
 
   const toggle = (field: GrimmoryToggleField | 'enabled') => () =>
     save({ [field]: !grimmory[field] });
+
+  const syncLibraryNow = () => void eventDispatcher.dispatch('sync-grimmory-library', {});
+
+  const handleToggleSyncLibrary = async () => {
+    const syncLibrary = !grimmory.syncLibrary;
+    await save({ syncLibrary });
+    if (syncLibrary) syncLibraryNow();
+    else if (appService) await removeGrimmoryLibraryBooks(appService);
+  };
 
   const customHeadersField = (onChange: (value: string) => void) => (
     <div className='space-y-1.5'>
@@ -271,7 +286,24 @@ const GrimmoryForm: React.FC<GrimmoryFormProps> = ({ onBack }) => {
               checked={grimmory.syncBookStates}
               onChange={toggle('syncBookStates')}
             />
+            <SettingsSwitchRow
+              label={_('Libraries to Sync')}
+              checked={!!grimmory.syncLibrary}
+              onChange={handleToggleSyncLibrary}
+            />
           </BoxedList>
+
+          {grimmory.syncLibrary && (
+            <LibrariesToSync
+              // The settings sync can bring another server or account while this is open.
+              key={JSON.stringify(account)}
+              loadLibraries={() => new GrimmoryClient(account).getLibraries()}
+              selectedIds={grimmory.libraryIds}
+              lastSyncedAt={grimmory.lastLibrarySyncAt}
+              onSelect={(libraryIds) => void save({ libraryIds }).then(syncLibraryNow)}
+              onSyncNow={syncLibraryNow}
+            />
+          )}
 
           <SelfSignedCertSwitch
             checked={allowsSelfSignedCert(grimmory)}

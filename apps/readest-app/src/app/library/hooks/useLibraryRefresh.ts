@@ -1,10 +1,10 @@
 import { useAuth } from '@/context/AuthContext';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { useABSSync } from '@/hooks/useABSSync';
-import { useBookOrbitLibrarySync } from '@/hooks/useServerLibrarySync';
 import { useOPDSShelves } from '@/hooks/useOPDSShelves';
 import { useOPDSSubscriptions } from '@/hooks/useOPDSSubscriptions';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
+import { useBookOrbitLibrarySync, useGrimmoryLibrarySync } from '@/hooks/useServerLibrarySync';
 import { useSettingsStore } from '@/store/settingsStore';
 import { readBookshelves } from '@/services/bookshelves/state';
 import { getActiveFileSyncBackends } from '@/services/sync/cloudSyncProvider';
@@ -20,6 +20,7 @@ export function useLibraryRefresh(
   const refreshOPDSShelves = useOPDSShelves();
   const { checkABSServers } = useABSSync();
   const { checkBookOrbitLibrary } = useBookOrbitLibrarySync();
+  const { checkGrimmoryLibrary } = useGrimmoryLibrarySync();
 
   const refresh = async (fullRefresh: boolean) => {
     const { settings } = useSettingsStore.getState();
@@ -29,7 +30,8 @@ export function useLibraryRefresh(
       readBookshelves(settings).some((shelf) => shelf.enabled && shelf.opds) ||
       settings.absServers?.some((s) => !s.disabled && !s.deletedAt) ||
       settings.kosync?.enabled ||
-      settings.bookorbit?.enabled;
+      settings.bookorbit?.enabled ||
+      settings.grimmory?.enabled;
     if (!user && !hasExternalSources) {
       navigateToLogin(router);
       return;
@@ -39,6 +41,7 @@ export function useLibraryRefresh(
     await refreshOPDSShelves();
     await checkABSServers();
     await checkBookOrbitLibrary();
+    await checkGrimmoryLibrary();
   };
 
   usePullToRefresh(

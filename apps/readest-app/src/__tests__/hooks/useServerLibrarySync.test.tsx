@@ -6,9 +6,11 @@ import type { SystemSettings } from '@/types/settings';
 const env = vi.hoisted(() => ({ appService: {} }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => env }));
 vi.mock('@/services/bookorbit/librarySync', () => ({ syncBookOrbitLibrary: vi.fn() }));
+vi.mock('@/services/grimmory/librarySync', () => ({ syncGrimmoryLibrary: vi.fn() }));
 
-import { useBookOrbitLibrarySync } from '@/hooks/useServerLibrarySync';
+import { useBookOrbitLibrarySync, useGrimmoryLibrarySync } from '@/hooks/useServerLibrarySync';
 import { syncBookOrbitLibrary } from '@/services/bookorbit/librarySync';
+import { syncGrimmoryLibrary } from '@/services/grimmory/librarySync';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { eventDispatcher } from '@/utils/event';
@@ -76,4 +78,22 @@ test.each([
 
   await act(async () => finish());
   expect(syncBookOrbitLibrary).toHaveBeenCalledTimes(2);
+});
+
+test('syncs Grimmory by itself, and only while its libraries are on the shelf (#10187)', async () => {
+  const configure = (syncLibrary: boolean) =>
+    useSettingsStore.setState({
+      settings: { grimmory: { enabled: true, syncLibrary } } as SystemSettings,
+    });
+  configure(false);
+  renderHook(() => useGrimmoryLibrarySync());
+  await act(async () => useLibraryStore.setState({ libraryLoaded: true }));
+  expect(syncGrimmoryLibrary).not.toHaveBeenCalled();
+
+  configure(true);
+  await act(async () => eventDispatcher.dispatch('sync-bookorbit-library', {}));
+  expect(syncGrimmoryLibrary).not.toHaveBeenCalled();
+  await act(async () => eventDispatcher.dispatch('sync-grimmory-library', {}));
+  expect(syncGrimmoryLibrary).toHaveBeenCalledTimes(1);
+  expect(syncBookOrbitLibrary).not.toHaveBeenCalled();
 });

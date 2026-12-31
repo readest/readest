@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   opds: vi.fn(async (_verbose?: boolean) => {}),
   abs: vi.fn(async () => {}),
   bookorbit: vi.fn(async () => {}),
+  grimmory: vi.fn(async () => {}),
   pull: vi.fn(async (_full?: boolean, _verbose?: boolean) => {}),
   shelves: vi.fn(async () => {}),
   stages: [] as (() => Promise<void>)[],
@@ -25,6 +26,7 @@ vi.mock('@/hooks/useOPDSShelves', () => ({ useOPDSShelves: () => h.shelves }));
 vi.mock('@/hooks/useABSSync', () => ({ useABSSync: () => ({ checkABSServers: h.abs }) }));
 vi.mock('@/hooks/useServerLibrarySync', () => ({
   useBookOrbitLibrarySync: () => ({ checkBookOrbitLibrary: h.bookorbit }),
+  useGrimmoryLibrarySync: () => ({ checkGrimmoryLibrary: h.grimmory }),
 }));
 vi.mock('@/hooks/usePullToRefresh', () => ({
   usePullToRefresh: (_scroller: unknown, ...stages: (() => Promise<void>)[]) => {
@@ -91,6 +93,7 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
       expect(h.login).not.toHaveBeenCalled();
       expect(h.opds).toHaveBeenCalledWith(true);
       expect(h.bookorbit).toHaveBeenCalledTimes(1);
+      expect(h.grimmory).toHaveBeenCalledTimes(1);
       expect(h.pull).toHaveBeenCalledWith(fullRefresh, true);
     });
 
@@ -102,6 +105,7 @@ for (const [stage, fullRefresh] of [false, true].entries()) {
       'icloud',
       'kosync',
       'bookorbit',
+      'grimmory',
     ] as const)('does not require a Readest account when %s is enabled', async (provider) => {
       const settings = useSettingsStore.getState().settings;
       useSettingsStore.setState({

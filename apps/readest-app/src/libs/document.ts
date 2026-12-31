@@ -141,6 +141,11 @@ export type BookMetadata = {
   bookOrbitUpdate?: boolean;
   // Grimmory bookshelf sync identity, made and read in src/services/serverBooks.ts.
   grimmorySource?: string;
+  /**
+   * What was read of the listed file to compare it with the books already here: its
+   * size in bytes, and its hash if that was needed. `kb` is the size it was listed with.
+   */
+  grimmorySeen?: { kb?: number | null; size: number; hash?: string };
   // What the OPDS catalog said about the book when it was downloaded. Its
   // values are merged into the fields above; Refresh Metadata reads the file
   // again and merges these over it.

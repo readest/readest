@@ -28,7 +28,7 @@ export const remotePartialMD5 = async (
   return hasher.hex();
 };
 
-const normalizeTitle = (title: string | null | undefined) =>
+export const normalizeTitle = (title: string | null | undefined) =>
   (title ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 export const findGrimmoryBook = async (

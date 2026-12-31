@@ -30,6 +30,7 @@ import type {
   GrimmoryBookNoteV2,
   GrimmoryBookNoteV2Create,
   GrimmoryBookType,
+  GrimmoryLibrary,
   GrimmoryProgressUpdate,
   GrimmoryProxyPayload,
   GrimmoryPublicSettings,
@@ -313,12 +314,34 @@ export class GrimmoryClient {
     }
   }
 
+  getLibraries(): Promise<GrimmoryLibrary[]> {
+    return this.json<GrimmoryLibrary[]>('/api/v1/libraries');
+  }
+
   listBooks(): Promise<GrimmoryBook[]> {
     return this.json<GrimmoryBook[]>('/api/v1/books');
   }
 
   getBook(bookId: number): Promise<GrimmoryBook> {
     return this.json<GrimmoryBook>(`/api/v1/books/${bookId}`);
+  }
+
+  fetchCover(bookId: number): Promise<Response> {
+    return this.authorized(`/api/v1/media/book/${bookId}/cover`, {
+      headers: { Accept: 'image/*' },
+    });
+  }
+
+  /** A book's main file, or with `fileId` another format of it. */
+  async downloadFile(bookId: number, fileId?: number): Promise<ArrayBuffer> {
+    const file = fileId ? `/files/${fileId}` : '';
+    const response = await this.authorized(`/api/v1/books/${bookId}${file}/download`, {
+      headers: { Accept: '*/*' },
+    });
+    if (!response.ok) {
+      throw new GrimmoryRequestError(response.status, await errorMessage(response));
+    }
+    return response.arrayBuffer();
   }
 
   private async content(
