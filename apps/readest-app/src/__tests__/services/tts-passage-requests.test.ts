@@ -253,6 +253,7 @@ describe('how much text a custom service is sent', () => {
     const asEver = JSON.stringify([baseUrl, model, null]);
     expect(setUp(name).cacheScope(req)).toBe(asEver);
     expect(setUp(name, 'sentence').cacheScope(req)).toBe(asEver);
-    expect(setUp(name, 'paragraph').cacheScope(req)).not.toBe(asEver);
+    const inParagraph = name === 'OpenAI' ? req : { ...req, passage: [req.text] };
+    expect(setUp(name, 'paragraph').cacheScope(inParagraph)).not.toBe(asEver);
   });
 });

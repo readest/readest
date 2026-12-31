@@ -242,6 +242,31 @@ describe('a custom voice that is sent a paragraph per request and times its word
     expect(requested()).toEqual([FIRST.join(''), SECOND.join('')]);
   });
 
+  it('keeps the audio of both apart when the service is set back while it reads', async () => {
+    const answer = fetchMock.getMockImplementation()!;
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    fetchMock.mockImplementation(async (url: string, init: { body: string }) => {
+      if (init.body.includes(SECOND[0]!)) await arrived;
+      return answer(url, init);
+    });
+    play();
+    await settled(FIRST[0]!);
+    // The second paragraph is on its way, all of its sentences wanted.
+    service = { ...service, requestText: 'sentence' };
+    arrive();
+    await vi.waitFor(() => expect(cache.size).toBe(5));
+    expect(requested()).toEqual([FIRST.join(''), SECOND.join('')]);
+    await controller.stop();
+    fetchMock.mockClear();
+
+    // None of them is taken for a sentence read alone.
+    play();
+    await vi.waitFor(() => expect(requested()).toEqual([...FIRST, ...SECOND]));
+  });
+
   it('downloads a chapter with a request per paragraph', async () => {
     await controller.getTTSDownloader()!.download([0]);
     expect(requested()).toEqual([FIRST.join(''), SECOND.join('')]);

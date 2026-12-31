@@ -530,8 +530,9 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
       service?.instructions,
       ...(format && format !== 'mp3' ? [format] : []),
       ...(service?.extraBody ? [service.extraBody] : []),
-      // A sentence read as part of its paragraph is not the one read alone.
-      ...(service?.requestText === 'paragraph' ? ['paragraph'] : []),
+      // A sentence read as part of its paragraph is not the one read alone. The
+      // request says which it is: the setting can have changed since it was made.
+      ...(req.passage || this.paragraphRequests(req.voice) === 'whole' ? ['paragraph'] : []),
     ]);
   }
 
