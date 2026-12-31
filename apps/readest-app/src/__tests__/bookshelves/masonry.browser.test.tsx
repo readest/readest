@@ -88,6 +88,17 @@ const cells = (root: HTMLElement) =>
     book: Number(el.dataset['book']),
     rect: el.parentElement!.getBoundingClientRect(),
   }));
+/** Waits until the shelf shows covers and none has moved for two frames. */
+const settled = async (root: HTMLElement) => {
+  for (let last = ''; ; ) {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const now = cells(root)
+      .map(({ book, rect }) => `${book} ${rect.top} ${rect.height}`)
+      .join();
+    if (now && now === last) return;
+    last = now;
+  }
+};
 
 describe('masonry bookshelf stream in Chromium (#8264)', () => {
   for (const dir of ['ltr', 'rtl']) {
@@ -248,6 +259,8 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
         if (rect.top >= top - 1 && rect.bottom <= bottom + 1) seen.add(book);
     };
     await waitFor(() => expect(next.hasAttribute('disabled')).toBe(false));
+    // The button can work before the first cover is measured
+    await settled(container);
     collect();
     for (let i = 0; i < 20 && !next.hasAttribute('disabled'); i++) {
       const before = scroller.scrollTop;
@@ -260,6 +273,7 @@ describe('masonry bookshelf stream in Chromium (#8264)', () => {
           scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1,
         ),
       );
+      await settled(container);
       collect();
     }
     expect(next.hasAttribute('disabled')).toBe(true);
