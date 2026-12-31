@@ -245,7 +245,12 @@
     WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "DisplayName" "Readest Preview Handler"
     WriteRegStr SHCTX "${PREVIEW_HANDLERS_KEY}" "${CLSID_READEST_THUMBNAIL}" "Readest Preview Handler"
 
-    ; Register the handlers directly on each extension (this is what Windows Shell uses)
+    !insertmacro REGISTER_OPEN_WITH "txt" "TXT file" "Text File" "txtfile"
+    !insertmacro REGISTER_OPEN_WITH "md" "Markdown file" "Markdown Document" ""
+    !insertmacro REGISTER_OPEN_WITH "pdf" "PDF file" "PDF Document" ""
+    !insertmacro REGISTER_OPEN_WITH "cbz" "CBZ file" "CBZ Archive" ""
+
+    ; Register the handlers directly on each extension after restoring Open with defaults
     !insertmacro REGISTER_EXT ".epub"
     !insertmacro REGISTER_EXT ".mobi"
     !insertmacro REGISTER_EXT ".azw"
@@ -257,11 +262,6 @@
     !insertmacro REGISTER_EXT ".pdf"
 
     DetailPrint "Thumbnail provider registered successfully."
-
-    !insertmacro REGISTER_OPEN_WITH "txt" "TXT file" "Text File" "txtfile"
-    !insertmacro REGISTER_OPEN_WITH "md" "Markdown file" "Markdown Document" ""
-    !insertmacro REGISTER_OPEN_WITH "pdf" "PDF file" "PDF Document" ""
-    !insertmacro REGISTER_OPEN_WITH "cbz" "CBZ file" "CBZ Archive" ""
 
     ; Refresh shell to apply changes - SHCNE_ASSOCCHANGED
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'

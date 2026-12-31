@@ -35,8 +35,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::Shell::{
     AssocQueryStringW, IInitializeWithItem, IInitializeWithItem_Impl, IPreviewHandler,
     IPreviewHandlerFrame, IPreviewHandler_Impl, IShellItem, IThumbnailProvider,
-    IThumbnailProvider_Impl, ASSOCF_NONE, ASSOCSTR_EXECUTABLE, SIGDN_FILESYSPATH, WTSAT_ARGB,
-    WTS_ALPHATYPE,
+    IThumbnailProvider_Impl, ASSOCF_NONE, ASSOCSTR, ASSOCSTR_EXECUTABLE, ASSOCSTR_PROGID,
+    SIGDN_FILESYSPATH, WTSAT_ARGB, WTS_ALPHATYPE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     SetParent, SetWindowPos, MSG, SWP_NOACTIVATE, SWP_NOZORDER,
@@ -98,8 +98,7 @@ fn dll_instance() -> HINSTANCE {
 // File Association Check
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Check if Readest.exe is the default application for a given file extension.
-fn is_readest_default_for_extension(ext: &str) -> bool {
+fn assoc_query_string(ext: &str, query: ASSOCSTR) -> Option<String> {
     let ext_wide: Vec<u16> = ext.encode_utf16().chain(std::iter::once(0)).collect();
     let mut buffer = [0u16; 260];
     let mut buffer_size = buffer.len() as u32;
@@ -107,7 +106,7 @@ fn is_readest_default_for_extension(ext: &str) -> bool {
     unsafe {
         let result = AssocQueryStringW(
             ASSOCF_NONE,
-            ASSOCSTR_EXECUTABLE,
+            query,
             PCWSTR(ext_wide.as_ptr()),
             None,
             Some(PWSTR(buffer.as_mut_ptr())),
@@ -116,12 +115,20 @@ fn is_readest_default_for_extension(ext: &str) -> bool {
 
         if result.is_ok() {
             let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
-            let path = String::from_utf16_lossy(&buffer[..len]).to_lowercase();
-            return path.contains("readest");
+            let value = String::from_utf16_lossy(&buffer[..len]);
+            if !value.is_empty() {
+                return Some(value);
+            }
         }
     }
 
-    false
+    None
+}
+
+/// Check if Readest.exe is the default application for a given file extension.
+fn is_readest_default_for_extension(ext: &str) -> bool {
+    assoc_query_string(ext, ASSOCSTR_EXECUTABLE)
+        .is_some_and(|path| path.to_lowercase().contains("readest"))
 }
 
 /// Check if Readest is the default app for a specific file path.
@@ -706,7 +713,8 @@ unsafe fn may_claim_thumbnail_for_ext(ext: &str, clsid: &str) -> bool {
         "SystemFileAssociations\\{}\\ShellEx\\{}",
         ext, SHELLEX_EXTRACT_IMAGE_HANDLER
     ));
-    let prog_id = read_reg_default(ext).filter(|v| !v.is_empty());
+    let prog_id = assoc_query_string(ext, ASSOCSTR_PROGID)
+        .or_else(|| read_reg_default(ext).filter(|v| !v.is_empty()));
     let prog_thumb = prog_id
         .as_deref()
         .and_then(|p| read_reg_default(&format!("{}\\ShellEx\\{}", p, SHELLEX_THUMBNAIL_HANDLER)));
