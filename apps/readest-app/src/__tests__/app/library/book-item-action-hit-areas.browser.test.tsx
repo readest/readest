@@ -90,12 +90,12 @@ describe("the actions under a book's title", () => {
   });
 
   // Twelve automatic columns in a 1536px window leave a card 94px.
-  const renderFinished = async (props: Partial<Book> = {}) => {
+  const renderNarrow = async (props: Partial<Book>) => {
     await page.viewport(1536, 864);
     render(
       <div style={{ width: 94 }}>
         <BookItem
-          book={{ ...book, readingStatus: 'finished', ...props }}
+          book={{ ...book, ...props }}
           mode='grid'
           coverFit='crop'
           isSelectMode={false}
@@ -113,7 +113,7 @@ describe("the actions under a book's title", () => {
   };
 
   it('keeps the status of a finished book clear of both actions on a narrow card', async () => {
-    const target = await renderFinished();
+    const target = await renderNarrow({ readingStatus: 'finished' });
     const details = target('Show Book Details');
     const upload = target('Upload Book');
 
@@ -129,14 +129,29 @@ describe("the actions under a book's title", () => {
   });
 
   it('keeps the 44px target of a finished book with one action on a narrow card', async () => {
-    let target = await renderFinished({ uploadedAt: 1, downloadedAt: 1 });
+    let target = await renderNarrow({
+      readingStatus: 'finished',
+      uploadedAt: 1,
+      downloadedAt: 1,
+    });
     expect(target('Show Book Details').width).toBeGreaterThanOrEqual(44);
 
     // The mobile apps have no Show Book Details here.
     cleanup();
     isMobile = true;
-    target = await renderFinished();
+    target = await renderNarrow({ readingStatus: 'finished' });
     expect(target('Upload Book').width).toBeGreaterThanOrEqual(44);
+  });
+
+  it('keeps On hold on one line and drops a percent that does not fit beside it', async () => {
+    await renderNarrow({ readingStatus: 'abandoned', progress: [45, 100] });
+    const percent = screen.getByText('45%');
+    const line = percent.parentElement!.getBoundingClientRect();
+    const icon = screen.getByRole('button', { name: 'Show Book Details' }).getBoundingClientRect();
+
+    expect(screen.getByText('On hold').getBoundingClientRect().height, 'one line').toBeLessThan(10);
+    expect(line.right, 'ends before the icon').toBeLessThanOrEqual(icon.left);
+    expect(percent.getBoundingClientRect().top, 'out of sight').toBeGreaterThanOrEqual(line.bottom);
   });
 
   it('keeps the whole 44px targets inside a list row on a phone', () => {
