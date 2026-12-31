@@ -252,12 +252,14 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     if (!ttsController || ttsController.narrationActive) return;
     if (!isSameLang(lang, ttsController.ttsTargetLang || ttsController.ttsLang)) return;
     const pick = ++voicePickRef.current;
+    // Not for a preview that starts while this pick is on its way.
+    const resume = ttsController.suspended;
     const voice = (await ttsController.getVoices(lang))
       .flatMap((group) => group.voices)
       .find((v) => v.id === voiceId && !v.disabled);
     // Another voice picked meanwhile, or Read Aloud stopped, comes first.
     if (pick !== voicePickRef.current || ttsControllerRef.current !== ttsController) return;
-    if (voice) handleSetVoice(voice.id, voice.lang, true, true);
+    if (voice) handleSetVoice(voice.id, voice.lang, resume, true);
   };
 
   const toggleStart = () => {

@@ -699,6 +699,23 @@ describe('useTTSControl changing the voice', () => {
       await waitFor(() => expect(controller.start).toHaveBeenCalledOnce());
     });
 
+    it('does not read over a preview started while the pick was on its way', async () => {
+      const controller = await pickInSettings({ lang: 'fr' });
+      let answer = (_groups: unknown) => {};
+      controller.getVoices.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await act(async () => {
+        const picked = eventDispatcher.dispatch('tts-default-voice', {
+          lang: 'en',
+          voiceId: 'svc:nova',
+        });
+        Object.assign(controller, { state: 'stop-paused', suspended: true });
+        answer([{ voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] }]);
+        await picked;
+      });
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      expect(controller.start).not.toHaveBeenCalled();
+    });
+
     it('stays paused when the reader paused it while the pick waited', async () => {
       throttling.real = true;
       const controller = await pickInSettings();
