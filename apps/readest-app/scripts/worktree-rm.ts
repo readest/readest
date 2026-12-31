@@ -21,9 +21,10 @@ if (/^\d+$/.test(arg)) {
 }
 const worktreePath = path.join(path.dirname(repoRoot), dirName);
 
-// Check the worktree exists
+// Check the worktree exists. The first entry is the main checkout.
 const worktrees = execSync('git worktree list --porcelain', { encoding: 'utf8', cwd: repoRoot });
-const found = worktrees.split('\n').some((line) => line === `worktree ${worktreePath}`);
+const [, ...entries] = worktrees.split('\n\n');
+const found = entries.find((entry) => entry.startsWith(`worktree ${worktreePath}\n`));
 if (!found) {
   console.error(`error: no worktree found at ${worktreePath}`);
   process.exit(1);
@@ -32,7 +33,7 @@ if (!found) {
 console.error(`Removing worktree: ${worktreePath}`);
 
 // On Windows, git deletes through a junction. The ones `worktree:new` makes lead
-// into the main checkout, so unlink every link first.
+// into the main checkout, so unlink every link first. Git refuses a locked worktree.
 const unlinkAll = (dir: string) => {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const file = path.join(dir, entry.name);
@@ -40,7 +41,9 @@ const unlinkAll = (dir: string) => {
     else if (entry.isDirectory()) unlinkAll(file);
   }
 };
-if (process.platform === 'win32' && fs.existsSync(worktreePath)) unlinkAll(worktreePath);
+if (process.platform === 'win32' && fs.existsSync(worktreePath) && !/^locked/m.test(found)) {
+  unlinkAll(worktreePath);
+}
 
 // --force also removes a worktree with submodules. Never `git submodule deinit`
 // first: it unregisters them in the config that all worktrees share.

@@ -60,11 +60,18 @@ describe('worktree:rm', () => {
     fs.mkdirSync(path.dirname(built));
     fs.writeFileSync(built, 'kept');
     fs.symlinkSync(path.dirname(built), path.join(worktree, 'target'), 'junction');
+    const remove = () =>
+      execFileSync(process.execPath, ['--import', TSX, SCRIPT, 'fix/x'], {
+        cwd: main,
+        stdio: 'pipe',
+      });
 
-    execFileSync(process.execPath, ['--import', TSX, SCRIPT, 'fix/x'], {
-      cwd: main,
-      stdio: 'pipe',
-    });
+    git(main, 'worktree lock ../readest-fix-x');
+    expect(remove).toThrow('locked');
+    expect(fs.existsSync(path.join(worktree, 'target/built.txt'))).toBe(true);
+
+    git(main, 'worktree unlock ../readest-fix-x');
+    remove();
 
     expect(fs.existsSync(worktree)).toBe(false);
     expect(fs.existsSync(built)).toBe(true);
