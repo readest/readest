@@ -29,6 +29,8 @@ const open = async (writingMode: string) => {
     ...DEFAULT_VIEW_CONFIG,
     vertical: writingMode !== 'horizontal-tb',
     writingMode,
+    // On CI another font is taken for kanji, which gives them no length in vertical text
+    defaultCJKFont: 'IPAGothic',
   } as unknown as ViewSettings;
   const html = await warichuTransformer.transform({
     content: `<p>ここには専門用語<span class="warichu">${NOTE}</span>が登場します。</p>`,
