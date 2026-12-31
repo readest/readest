@@ -193,28 +193,22 @@ function applyReplacementSingle(
         const textNode = startContainer as Text;
         const text = textNode.textContent || '';
         const startOffset = range.startOffset;
-        const endOffset = range.endOffset;
 
-        // Add 32-char tolerance buffer around the selection
-        const bufferSize = 32;
-        const bufferStart = Math.max(0, startOffset - bufferSize);
-        const bufferEnd = Math.min(text.length, endOffset + bufferSize);
-
-        const bufferedText = text.slice(bufferStart, bufferEnd);
-        const selectedText = text.slice(startOffset, endOffset);
-
-        const match = regex.exec(bufferedText);
-        if (match && isValidMatch(selectedText, match, rule)) {
-          const matchStartInBuffer = match.index;
-          const matchStartInText = bufferStart + matchStartInBuffer;
-          const matchEnd = matchStartInText + match[0].length;
-
-          if (matchEnd >= startOffset - bufferSize && matchStartInText <= endOffset + bufferSize) {
-            const newText =
-              text.slice(0, matchStartInText) + rule.replacement + text.slice(matchEnd);
-            textNode.textContent = newText;
-            return;
-          }
+        // The same text can be there more than once, so the saved place comes
+        // first. Other rules can have moved the text: then take the nearest copy.
+        const atPlace = new RegExp(regex, `${regex.flags}y`);
+        atPlace.lastIndex = startOffset;
+        const distance = (match: RegExpExecArray) => Math.abs(match.index - startOffset);
+        const match =
+          atPlace.exec(text) ??
+          [...text.matchAll(regex)]
+            .filter((m) => distance(m) <= 32 && isValidMatch(text, m, rule))
+            .sort((a, b) => distance(a) - distance(b))[0];
+        if (match?.[0]) {
+          textNode.textContent =
+            text.slice(0, match.index) +
+            rule.replacement +
+            text.slice(match.index + match[0].length);
         }
       }
     }
