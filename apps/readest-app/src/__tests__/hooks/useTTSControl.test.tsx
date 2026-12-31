@@ -647,6 +647,95 @@ describe('useTTSControl changing the voice', () => {
     await waitFor(() => expect(controller.start).toHaveBeenCalled());
   });
 
+  describe('in Settings', () => {
+    const pickInSettings = async (
+      { lang = 'en', voiceId = 'svc:nova', state = 'playing', resume = false } = {},
+      narrating = false,
+    ) => {
+      render(<ApiHarness />);
+      await act(async () => {
+        const started = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+        while (pendingInitResolvers.length > 0) pendingInitResolvers.shift()!();
+        await started;
+      });
+      const controller = ttsControllerInstances.at(-1) as {
+        state: string;
+        narrationActive: boolean;
+        start: ReturnType<typeof vi.fn>;
+        setVoice: ReturnType<typeof vi.fn>;
+        getVoices: ReturnType<typeof vi.fn>;
+      };
+      controller.state = state;
+      controller.narrationActive = narrating;
+      controller.getVoices.mockResolvedValue([
+        { id: 'custom', name: 'Custom', voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] },
+      ]);
+      controller.start.mockClear();
+      await act(async () => {
+        await eventDispatcher.dispatch('tts-default-voice', { lang, voiceId, resume });
+      });
+      return controller;
+    };
+
+    it('reads on with the voice picked for the language being read', async () => {
+      const controller = await pickInSettings({ lang: 'en-US' });
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      await waitFor(() => expect(controller.start).toHaveBeenCalledOnce());
+    });
+
+    it('stays paused, and Play reads with the voice picked', async () => {
+      const controller = await pickInSettings({ state: 'paused' });
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      expect(controller.start).not.toHaveBeenCalled();
+    });
+
+    it('reads on after a preview there paused it', async () => {
+      const controller = await pickInSettings({ state: 'stop-paused', resume: true });
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      await waitFor(() => expect(controller.start).toHaveBeenCalledOnce());
+    });
+
+    it('gives way to a voice picked in the player before its own was looked up', async () => {
+      const controller = await pickInSettings({ lang: 'fr' });
+      let answer = (_groups: unknown) => {};
+      controller.getVoices.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      await act(async () => {
+        const picked = eventDispatcher.dispatch('tts-default-voice', {
+          lang: 'en',
+          voiceId: 'svc:nova',
+          resume: false,
+        });
+        await hookApi!.handleSetVoice('en-US-AvaNeural', 'en');
+        answer([{ voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] }]);
+        await picked;
+      });
+      expect(controller.setVoice.mock.calls).toEqual([['en-US-AvaNeural', 'en']]);
+    });
+
+    it('stays paused when the reader paused it after the preview', async () => {
+      const controller = await pickInSettings({ state: 'paused', resume: true });
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      expect(controller.start).not.toHaveBeenCalled();
+    });
+
+    it("keeps reading as it was for another language's voice", async () => {
+      const controller = await pickInSettings({ lang: 'fr' });
+      expect(controller.setVoice).not.toHaveBeenCalled();
+    });
+
+    it("keeps the book's own narration", async () => {
+      const controller = await pickInSettings({}, true);
+      expect(controller.setVoice).not.toHaveBeenCalled();
+    });
+
+    // A service added while reading: the session learns of it when it next starts.
+    it('keeps reading as it was for a voice the session does not have', async () => {
+      const controller = await pickInSettings({ voiceId: 'added:later' });
+      expect(controller.setVoice).not.toHaveBeenCalled();
+    });
+  });
+
   it('plays the silent audio inside the tap, before stopping to switch voices', async () => {
     render(<ApiHarness />);
     await act(async () => {

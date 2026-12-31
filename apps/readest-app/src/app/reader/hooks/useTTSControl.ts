@@ -30,7 +30,7 @@ import { throttle } from '@/utils/throttle';
 import { isCfiInLocation, startInNextText } from '@/utils/cfi';
 import { getLocale } from '@/utils/misc';
 import { isBookLanguageSet } from '@/utils/book';
-import { getPDFSpeechLang } from '@/utils/lang';
+import { getPDFSpeechLang, isSameLang } from '@/utils/lang';
 import { estimateTTSTime } from '@/utils/ttsTime';
 import { pageAxisOffset, pageBreakFraction } from '@/utils/ttsPageFollow';
 import { getTextSubRange, rangeTextExcludingInert } from '@/services/tts/wordHighlight';
@@ -244,6 +244,28 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     handleSetRate(detail.rate);
   };
 
+  // A voice picked in Settings for the language being read. Settings has saved
+  // it: one this session doesn't have is used when Read Aloud next starts.
+  const handleTTSDefaultVoice = async (event: CustomEvent) => {
+    const { lang, voiceId, resume } = event.detail as {
+      lang: string;
+      voiceId: string;
+      resume: boolean;
+    };
+    const ttsController = ttsControllerRef.current;
+    if (!ttsController || ttsController.narrationActive) return;
+    if (!isSameLang(lang, ttsController.ttsLang)) return;
+    const pick = ++voicePickRef.current;
+    const voice = (await ttsController.getVoices(lang))
+      .flatMap((group) => group.voices)
+      .find((v) => v.id === voiceId && !v.disabled);
+    // Another voice picked meanwhile, or Read Aloud stopped, comes first.
+    if (pick !== voicePickRef.current || ttsControllerRef.current !== ttsController) return;
+    if (!voice) return;
+    // A preview stops reading; one paused since then stays paused.
+    handleSetVoice(voice.id, voice.lang, resume && ttsController.state === 'stop-paused', true);
+  };
+
   const toggleStart = () => {
     const wasPaused = pausedStartRef.current;
     if (wasPaused === null) return false;
@@ -284,6 +306,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     eventDispatcher.on('tts-backward', handleTTSBackward);
     eventDispatcher.on('tts-toggle-play', handleTTSTogglePlay);
     eventDispatcher.on('tts-set-rate', handleTTSSetRate);
+    eventDispatcher.on('tts-default-voice', handleTTSDefaultVoice);
     eventDispatcher.on('tts-highlight', handleTTSHighlight);
     eventDispatcher.on('tts-sync-request', handleTTSSyncRequest);
     return () => {
@@ -294,6 +317,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       eventDispatcher.off('tts-backward', handleTTSBackward);
       eventDispatcher.off('tts-toggle-play', handleTTSTogglePlay);
       eventDispatcher.off('tts-set-rate', handleTTSSetRate);
+      eventDispatcher.off('tts-default-voice', handleTTSDefaultVoice);
       eventDispatcher.off('tts-highlight', handleTTSHighlight);
       eventDispatcher.off('tts-sync-request', handleTTSSyncRequest);
       if (ttsControllerRef.current) {
@@ -1679,9 +1703,11 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // `resume`: read on with the new voice even though reading is stopped (a
   // voice preview stopped it).
   const applyVoice = useCallback(
-    throttle(async (voice: string, lang: string, resume?: boolean) => {
+    throttle(async (voice: string, lang: string, resume?: boolean, saved?: boolean) => {
       const ttsController = ttsControllerRef.current;
       if (ttsController) {
+        const setVoice = () =>
+          saved ? ttsController.setVoice(voice, lang, true) : ttsController.setVoice(voice, lang);
         if (ttsController.state === 'playing' || resume) {
           // In the browser on iOS the silent element is released while Web
           // Speech reads, and the start() below, after these awaits, may be
@@ -1690,10 +1716,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           // releases it again if the new voice is Web Speech.
           ttsController.unblockSilentAudio();
           await ttsController.stop();
-          await ttsController.setVoice(voice, lang);
+          await setVoice();
           await ttsController.start();
         } else {
-          await ttsController.setVoice(voice, lang);
+          await setVoice();
         }
         syncClientCapabilities();
         // Audio is cached per voice: a running download of this book starts
@@ -1704,10 +1730,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     [],
   );
 
-  const handleSetVoice = (voice: string, lang: string, resume?: boolean) => {
+  const handleSetVoice = (voice: string, lang: string, resume?: boolean, saved?: boolean) => {
     // Counted now: the throttle may hold the change back for up to 3 s.
     voicePickRef.current++;
-    applyVoice(voice, lang, resume);
+    applyVoice(voice, lang, resume, saved);
   };
 
   const handleGetVoices = async (

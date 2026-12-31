@@ -3594,7 +3594,8 @@ export class TTSController extends EventTarget {
     return voicesGroups;
   }
 
-  async setVoice(voiceId: string, lang: string) {
+  // `saved`: Settings has saved the choice already, for its language only.
+  async setVoice(voiceId: string, lang: string, saved = false) {
     this.state = 'setvoice-paused';
     this.#withdrawPreloads();
 
@@ -3661,13 +3662,15 @@ export class TTSController extends EventTarget {
       this.ttsClient = this.ttsWebClient;
       await this.ttsClient.setRate(this.ttsRate);
     }
-    // Remembered for the book's language too, so it reads that language next time.
-    TTSUtils.setPreferredClient(this.ttsClient.name, this.ttsLang);
-    TTSUtils.setPreferredVoice(this.ttsClient.name, lang, voiceId);
-    // A multilingual voice reads any language, but a voice picked earlier for
-    // the book's language comes first: replace that one too (#7430).
-    if (lang === MULTILINGUAL_LANG) {
-      TTSUtils.setPreferredVoice(this.ttsClient.name, this.ttsLang, voiceId);
+    if (!saved) {
+      // Remembered for the book's language too, so it reads that language next time.
+      TTSUtils.setPreferredClient(this.ttsClient.name, this.ttsLang);
+      TTSUtils.setPreferredVoice(this.ttsClient.name, lang, voiceId);
+      // A multilingual voice reads any language, but a voice picked earlier for
+      // the book's language comes first: replace that one too (#7430).
+      if (lang === MULTILINGUAL_LANG) {
+        TTSUtils.setPreferredVoice(this.ttsClient.name, this.ttsLang, voiceId);
+      }
     }
     await this.ttsClient.setVoice(voiceId);
     // A different voice speaks at a different pace: re-estimate the timeline

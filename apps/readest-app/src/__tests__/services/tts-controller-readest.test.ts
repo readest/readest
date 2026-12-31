@@ -369,6 +369,19 @@ describe('setVoice', () => {
   });
 });
 
+describe('a voice picked in Settings, which saved it for its language only', () => {
+  test('is read with, and nothing more is saved', async () => {
+    await controller.init();
+    await controller.setLang('en');
+    expect(controller.ttsClient.name).toBe('edge-tts');
+    await controller.setVoice('kokoro:af_heart', 'en-US', true);
+    expect(controller.ttsClient).toBe(readest());
+    expect(readest().setVoice).toHaveBeenCalledWith('kokoro:af_heart');
+    expect(TTSUtils.setPreferredClient).not.toHaveBeenCalled();
+    expect(TTSUtils.setPreferredVoice).not.toHaveBeenCalled();
+  });
+});
+
 describe('settings fan out to the Readest client', () => {
   test('primary language, gaps and shutdown', async () => {
     await controller.init();
