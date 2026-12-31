@@ -188,14 +188,15 @@ describe('TTSVoicesPage', () => {
       expect(heard).toEqual([oliver]);
     });
 
-    it('ends a preview that paused it', async () => {
-      state.suspend.mockResolvedValue(true);
-      state.play.mockReturnValue(new Promise(() => {}));
+    it('ends a preview, even one that is still pausing it', async () => {
+      let paused = (_: boolean) => {};
+      state.suspend.mockReturnValue(new Promise((resolve) => (paused = resolve)));
       renderPage();
       fireEvent.click(await screen.findByRole('button', { name: 'Preview Oliver' }));
-      await waitFor(() => expect(state.play).toHaveBeenCalled());
       fireEvent.click(screen.getByText('Oliver').closest('button')!);
       expect(heard).toEqual([oliver]);
+      paused(true);
+      await waitFor(() => expect(state.play).toHaveBeenCalled());
       expect(state.play.mock.calls[0]![1].aborted).toBe(true);
     });
   });
