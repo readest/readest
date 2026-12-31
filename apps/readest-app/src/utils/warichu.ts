@@ -147,6 +147,27 @@ const KINSOKU_NO_START = new Set([
   '・',
 ]);
 
+/**
+ * Where the next two small lines of a note end, with at most `max` characters in each and no
+ * closing punctuation at the start of one. When the note goes on, one of them is full: with
+ * room for another piece, the rest would start in the same line.
+ */
+function splitLines(chars: string[], max: number): [mid: number, end: number] {
+  const canStart = (at: number) => !KINSOKU_NO_START.has(chars[at]!);
+  const { length } = chars;
+  if (length <= max * 2) {
+    const half = Math.ceil(length / 2);
+    const mid = [half, half + 1, half - 1].find(
+      (at) => at > 0 && at < length && at <= max && length - at <= max && canStart(at),
+    );
+    if (mid) return [mid, length];
+    if (length <= max) return [length, length];
+  }
+  for (let end = Math.min(max * 2, length - 1); end > max; end--)
+    for (const mid of [max, end - max]) if (canStart(mid) && canStart(end)) return [mid, end];
+  return [max, Math.min(max * 2, length)];
+}
+
 function buildNodes(
   doc: Document,
   wid: string,
@@ -158,7 +179,9 @@ function buildNodes(
   fullLineChars: number,
 ): Node[] {
   const nodes: Node[] = [];
-  const totalChars = text.length;
+  // Not by code units, which would cut a rare kanji in half
+  const chars = Array.from(text);
+  const totalChars = chars.length;
   const useHtml = html.length > 0;
 
   // Open paren
@@ -168,89 +191,35 @@ function buildNodes(
     nodes.push(op);
   }
 
-  // ── Phase 1: generate (t1, t2) pairs grouped by segment (= column) ──
+  // ── Phase 1: generate (t1, t2) pairs, line by line ──
   // Track both plain text positions and corresponding HTML slices.
   const allPairs: { t1: string; t2: string; h1: string; h2: string }[] = [];
-  const segBounds: { start: number; end: number }[] = [];
 
   let off = 0;
-  let isFirstSeg = true;
   while (off < totalChars) {
-    const maxPerLine = isFirstSeg ? firstChunkChars : fullLineChars;
-    isFirstSeg = false;
-    const remaining = totalChars - off;
-    const segLen = remaining <= maxPerLine * 2 ? remaining : maxPerLine * 2;
-    const segText = text.slice(off, off + segLen);
-
-    const mid = Math.ceil(segText.length / 2);
-    const topLine = segText.slice(0, mid);
-    const botLine = segText.slice(mid);
+    const [mid, end] = splitLines(chars.slice(off), off ? fullLineChars : firstChunkChars);
+    const topLine = chars.slice(off, off + mid);
+    const botLine = chars.slice(off + mid, off + end);
 
     // Get corresponding HTML slices
     const topHtml = useHtml ? sliceHtml(html, off, off + mid) : '';
-    const botHtml = useHtml ? sliceHtml(html, off + mid, off + segLen) : '';
+    const botHtml = useHtml ? sliceHtml(html, off + mid, off + end) : '';
 
-    off += segLen;
+    off += end;
 
-    const segStart = allPairs.length;
     const pairCount = Math.max(topLine.length, botLine.length);
     for (let ci = 0; ci < pairCount; ci += CHARS_PER_CHUNK) {
-      const t1 = topLine.slice(ci, ci + CHARS_PER_CHUNK);
-      const t2 = botLine.slice(ci, ci + CHARS_PER_CHUNK);
+      const t1 = topLine.slice(ci, ci + CHARS_PER_CHUNK).join('');
+      const t2 = botLine.slice(ci, ci + CHARS_PER_CHUNK).join('');
       const h1 = useHtml ? sliceHtmlRelative(topHtml, topLine, ci, ci + CHARS_PER_CHUNK) : '';
       const h2 = useHtml ? sliceHtmlRelative(botHtml, botLine, ci, ci + CHARS_PER_CHUNK) : '';
-      if (t1 || t2) {
-        allPairs.push({ t1, t2, h1, h2 });
-      }
-    }
-    segBounds.push({ start: segStart, end: allPairs.length - 1 });
-  }
-
-  // ── Phase 2: kinsoku at column (segment) boundaries ──
-  for (let si = 0; si < segBounds.length; si++) {
-    const { start, end } = segBounds[si]!;
-    const first = allPairs[start];
-    if (!first) continue;
-
-    if (first.t1.length > 0 && KINSOKU_NO_START.has(first.t1[0]!) && si > 0) {
-      const prevEnd = segBounds[si - 1]!.end;
-      const ch = first.t1[0]!;
-      allPairs[prevEnd]!.t2 += ch;
-      allPairs[prevEnd]!.h2 += ch;
-      first.t1 = first.t1.slice(1);
-      first.h1 = removeFirstVisibleChar(first.h1);
-    }
-
-    if (first.t2.length > 0 && KINSOKU_NO_START.has(first.t2[0]!)) {
-      if (start === end && first.t1.length > 1) {
-        // Single-chunk segment: moving the kinsoku char to the end of t1
-        // would leave t2 empty (e.g. "長東"/"。" → "長東。"/"").
-        // Instead pull the last char of t1 down so the kinsoku char is
-        // no longer at the start of t2.  e.g. "長東"/"。" → "長"/"東。".
-        const lastChar = first.t1[first.t1.length - 1]!;
-        first.t1 = first.t1.slice(0, -1);
-        first.t2 = lastChar + first.t2;
-        if (first.h1) {
-          first.h1 = removeLastVisibleChar(first.h1);
-        }
-        first.h2 = lastChar + first.h2;
-      } else {
-        // Multi-chunk segment or t1 has only 1 char: push the kinsoku
-        // char to the end of the last chunk's top line.
-        const ch = first.t2[0]!;
-        allPairs[end]!.t1 += ch;
-        allPairs[end]!.h1 += ch;
-        first.t2 = first.t2.slice(1);
-        first.h2 = removeFirstVisibleChar(first.h2);
-      }
+      allPairs.push({ t1, t2, h1, h2 });
     }
   }
 
-  // ── Phase 3: create DOM nodes ──
+  // ── Phase 2: create DOM nodes ──
   let isFirstHead = true;
   for (const { t1, t2, h1, h2 } of allPairs) {
-    if (!t1 && !t2) continue;
-
     const chunk = doc.createElement('span');
     chunk.className = 'warichu-chunk';
     chunk.dataset['warichuId'] = wid;
@@ -397,11 +366,11 @@ export function sliceHtml(html: string, start: number, end: number): string {
 }
 
 /**
- * Length of the visible character starting at `i` — 1 for normal chars,
+ * Length of the visible character starting at `i` — 1 for normal chars, 2 for rare kanji,
  * or the entity length (e.g. 5 for `&amp;`) when an entity starts here.
  */
 function entityLengthAt(html: string, i: number): number {
-  if (html[i] !== '&') return 1;
+  if (html[i] !== '&') return html.codePointAt(i)! > 0xffff ? 2 : 1;
   const semi = html.indexOf(';', i + 1);
   if (semi === -1 || semi - i >= 10) return 1;
   // Validate entity body to avoid swallowing arbitrary `&...;` text
@@ -414,60 +383,14 @@ function entityLengthAt(html: string, i: number): number {
  * `lineHtml` is the HTML for the full line, `lineText` is the plain text.
  * Returns the HTML corresponding to lineText[start:end].
  */
-function sliceHtmlRelative(lineHtml: string, lineText: string, start: number, end: number): string {
-  if (!lineHtml) return lineText.slice(start, end);
+function sliceHtmlRelative(
+  lineHtml: string,
+  lineText: string[],
+  start: number,
+  end: number,
+): string {
+  if (!lineHtml) return lineText.slice(start, end).join('');
   // Map from the line's text positions to the full HTML
   const actualEnd = Math.min(end, lineText.length);
   return sliceHtml(lineHtml, start, actualEnd);
-}
-
-/**
- * Remove the first visible (non-tag) character from an HTML string.
- * HTML entities (e.g. `&amp;`) are treated as one visible character and
- * removed in their entirety.
- */
-export function removeFirstVisibleChar(html: string): string {
-  let i = 0;
-  while (i < html.length) {
-    if (html[i] === '<') {
-      const end = html.indexOf('>', i);
-      if (end === -1) break;
-      i = end + 1;
-    } else {
-      // Found first visible char — remove it (full entity if applicable)
-      const charLen = entityLengthAt(html, i);
-      return html.slice(0, i) + html.slice(i + charLen);
-    }
-  }
-  return html;
-}
-
-/**
- * Remove the last visible (non-tag) character from an HTML string.
- * HTML entities (e.g. `&amp;`) are treated as one visible character and
- * removed in their entirety.
- */
-export function removeLastVisibleChar(html: string): string {
-  let i = html.length - 1;
-  while (i >= 0) {
-    if (html[i] === '>') {
-      const start = html.lastIndexOf('<', i);
-      if (start === -1) break;
-      i = start - 1;
-    } else if (html[i] === ';') {
-      // Possible entity end — look back for `&` and validate the body.
-      const amp = html.lastIndexOf('&', i);
-      if (amp !== -1 && i - amp < 10) {
-        const body = html.slice(amp + 1, i);
-        if (/^#?[a-zA-Z0-9]+$/.test(body)) {
-          return html.slice(0, amp) + html.slice(i + 1);
-        }
-      }
-      return html.slice(0, i) + html.slice(i + 1);
-    } else {
-      // Found last visible char — remove it
-      return html.slice(0, i) + html.slice(i + 1);
-    }
-  }
-  return html;
 }
