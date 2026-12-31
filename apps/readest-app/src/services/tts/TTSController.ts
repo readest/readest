@@ -29,6 +29,7 @@ import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
 import { getRangeWritingMode, isVerticalWritingMode } from '@/app/reader/utils/annotatorUtil';
 import { adjacentChunkAnchor } from 'foliate-js/section-chunks.js';
+import { BREAK, isSpaceAtBreak } from 'foliate-js/line-breaks.js';
 import {
   MULTILINGUAL_LANG,
   TTSGranularity,
@@ -144,22 +145,25 @@ const isSpeakable = (text: string) => {
   return trimmed.length > 0 && !/^[\p{P}\p{S}\s]+$/u.test(trimmed);
 };
 
-// A sentence's text, with what `shown` makes of each Word Lens gloss in it, and
-// with `lineBreak` for each <br>.
-const textWithGlosses = (range: Range, shown: (gloss: string) => string, lineBreak = '') => {
+// A sentence's text as it is spoken where a <br> breaks it, with what `shown`
+// makes of each Word Lens gloss in it.
+const textWithGlosses = (range: Range, shown: (gloss: string) => string) => {
   const root = range.commonAncestorContainer;
   if (
     root.nodeType !== Node.ELEMENT_NODE ||
-    !(root as Element).querySelector('ruby.wl-gloss, br')
+    !(root as Element).querySelector(`ruby.wl-gloss, ${BREAK}`)
   ) {
     return range.toString();
   }
   const fragment = range.cloneContents();
-  for (const br of fragment.querySelectorAll('br')) br.replaceWith(lineBreak);
   for (const gloss of fragment.querySelectorAll('ruby.wl-gloss > rt')) {
     gloss.textContent = shown(gloss.textContent ?? '');
   }
-  return fragment.textContent ?? '';
+  // A Unicode noncharacter, which no text can hold, stands for the breaks.
+  for (const br of fragment.querySelectorAll(BREAK)) br.replaceWith('\uFDD1');
+  return (fragment.textContent ?? '').replace(/\uFDD1+/g, (breaks, at: number, text: string) =>
+    isSpaceAtBreak(text.slice(0, at), text.slice(at + breaks.length)) ? ' ' : '',
+  );
 };
 
 // Without them: only the view holds glosses, and a download's copy of the
@@ -170,14 +174,10 @@ const bookText = (range: Range) => textWithGlosses(range, () => '');
 // code point no text can hold (a Unicode noncharacter) stands for each.
 const lyricText = (range: Range, skipReadings: boolean) => {
   const glosses: string[] = [];
-  const text = textWithGlosses(
-    range,
-    (gloss) => {
-      glosses.push(gloss);
-      return '\uFDD0';
-    },
-    ' ',
-  );
+  const text = textWithGlosses(range, (gloss) => {
+    glosses.push(gloss);
+    return '\uFDD0';
+  });
   const read = skipReadings ? stripInlineReadingAnnotations(text) : text;
   return read.replaceAll('\uFDD0', () => ` (${glosses.shift()})`);
 };
@@ -1594,7 +1594,7 @@ export class TTSController extends EventTarget {
         this.#ttsNodeFilter,
         this.#ttsGranularity,
       )) {
-        const text = entry.range.toString();
+        const text = textWithGlosses(entry.range, (gloss) => gloss);
         sentences.push({
           ...entry,
           text: this.#skipInlineAnnotations ? stripInlineReadingAnnotations(text) : text,
