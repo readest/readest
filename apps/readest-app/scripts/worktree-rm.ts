@@ -1,7 +1,6 @@
 import { execSync, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
-// Git prints forward slashes on Windows too, so build the path the same way.
-import path from 'node:path/posix';
+import path from 'node:path';
 
 const arg = process.argv[2];
 if (!arg) {
@@ -19,7 +18,8 @@ if (/^\d+$/.test(arg)) {
 } else {
   dirName = `readest-${arg.replace(/\//g, '-')}`;
 }
-const worktreePath = path.join(path.dirname(repoRoot), dirName);
+// Git prints forward slashes on Windows too.
+const worktreePath = path.join(path.dirname(repoRoot), dirName).replaceAll(path.sep, '/');
 
 // Check the worktree exists. The first entry is the main checkout.
 const worktrees = execSync('git worktree list --porcelain', { encoding: 'utf8', cwd: repoRoot });

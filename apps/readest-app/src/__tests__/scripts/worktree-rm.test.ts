@@ -37,7 +37,10 @@ const SCRIPT = path.resolve(__dirname, '../../../scripts/worktree-rm.ts');
 const TSX = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 
 describe('worktree:rm', () => {
-  it('removes a worktree and keeps the submodules of the main checkout registered', () => {
+  // About 20 processes, slow to start on Windows.
+  it('removes a worktree and keeps the submodules of the main checkout registered', {
+    timeout: 60_000,
+  }, () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'worktree-rm-')));
     dirs.push(root);
     const lib = path.join(root, 'lib');
