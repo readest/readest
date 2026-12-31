@@ -717,7 +717,7 @@ const ControlPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRes
           <NumberInput
             label={_('Overlap Lines')}
             value={overlapLines}
-            onChange={setOverlapLines}
+            onChange={(lines) => setOverlapLines(Math.round(lines))}
             disabled={!viewSettings.scrolled}
             min={0}
             max={3}

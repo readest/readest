@@ -176,6 +176,11 @@ describe('Settings > Behavior > Scroll', () => {
     const row = container.querySelector('[data-setting-id="settings.control.overlapLines"]')!;
     fireEvent.click(row.querySelector('button[aria-label="Increase"]')!);
     expect(saveViewSettings).toHaveBeenLastCalledWith({}, 'test', 'overlapLines', 1, false, false);
+    // Half a line can't be repeated.
+    const input = row.querySelector('input')!;
+    fireEvent.change(input, { target: { value: '2.4' } });
+    fireEvent.blur(input);
+    expect(saveViewSettings).toHaveBeenLastCalledWith({}, 'test', 'overlapLines', 2, false, false);
   });
 });
 

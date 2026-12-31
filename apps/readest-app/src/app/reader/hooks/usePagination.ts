@@ -166,14 +166,13 @@ const snapScrolledDistanceToLines = (
     const maxLine = Math.min(thicknesses[Math.floor(thicknesses.length / 2)]! * 1.8, size / 2);
     const lines = rects.filter((r) => thickness(r) <= maxLine);
     // A thicker box is a row too where it holds no lines (a heading, a picture with or without text
-    // beside it). Only those at the edge matter.
-    const edge = forward ? size : 0;
+    // beside it).
     const blocks = rects.filter(
       (r) =>
         thickness(r) > maxLine &&
         thickness(r) < size / 2 &&
-        r.start < edge &&
-        r.end > edge &&
+        r.start < size &&
+        r.end > 0 &&
         !lines.some(
           (l) =>
             l.start > r.start - 1 && l.end < r.end + 1 && l.from > r.from - 1 && l.to < r.to + 1,
@@ -197,7 +196,7 @@ const snapScrolledDistanceToLines = (
     if (!overlapLines) return snapped;
     // Boxes of neighboring lines can touch, so a line is where its middle is. At least
     // half a screen is new.
-    const whole = mergeLineSpans(lines);
+    const whole = mergeLineSpans(rows);
     const middle = (r: { start: number; end: number }) => (r.start + r.end) / 2;
     const repeated = forward
       ? whole.filter((r) => middle(r) < snapped && r.start >= size / 2).slice(-overlapLines)

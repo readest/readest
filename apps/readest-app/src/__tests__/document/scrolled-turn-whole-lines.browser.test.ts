@@ -200,6 +200,24 @@ describe('turning a scrolled book with lines repeated', () => {
     expect(await repeated(mode, 3)).toEqual([3, 3, 3, 3, 3]);
   }, 40000);
 
+  // A heading and a small picture are rows too: with one line, only the last row comes back.
+  it.each([
+    ['a heading', 15, '<h1>last</h1>'],
+    ['a picture', 14, picture('last', 130)],
+  ])('repeats %s at the end of a screen alone', async (_, count, last) => {
+    const lines = (from: number, n: number) =>
+      Array.from({ length: n }, (_, k) => `<p>${from + k}</p>`).join('');
+    await open('horizontal-tb', [`${lines(0, count)}${last}${lines(count, 60)}`]);
+    const before = wholeLines();
+    expect(before.at(-1)).toBe('last');
+    await turn('down', 'horizontal-tb', 1);
+    const after = wholeLines();
+    expect(after.slice(0, 2)).toEqual(['last', `${count}`]);
+    // Back: it is the first row, so it ends the screen before.
+    await turn('up', 'horizontal-tb', 1);
+    expect(wholeLines().at(-1)).toBe('last');
+  });
+
   it('counts a line of several pieces once', async () => {
     const pieces = (k: number) =>
       `<b>${k}</b> a<sup>2</sup> <ruby>漢<rt>かん</rt></ruby> <i>b</i><small>c</small>`;
