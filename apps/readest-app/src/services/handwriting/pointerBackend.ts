@@ -53,7 +53,7 @@ export class PointerHandwritingBackend {
     el.addEventListener('pointerup', this.onUp);
     el.addEventListener('pointercancel', this.onCancel);
     el.addEventListener('pointerover', this.onHover);
-    el.addEventListener('lostpointercapture', this.onCancel);
+    el.addEventListener('lostpointercapture', this.onLostCapture);
     el.addEventListener('touchstart', this.claimTouch, { passive: false });
     el.addEventListener('touchmove', this.claimTouch, { passive: false });
   }
@@ -65,7 +65,7 @@ export class PointerHandwritingBackend {
     this.el.removeEventListener('pointerup', this.onUp);
     this.el.removeEventListener('pointercancel', this.onCancel);
     this.el.removeEventListener('pointerover', this.onHover);
-    this.el.removeEventListener('lostpointercapture', this.onCancel);
+    this.el.removeEventListener('lostpointercapture', this.onLostCapture);
     this.cancelStroke();
     this.touches.clear();
     this.el.removeEventListener('touchstart', this.claimTouch);
@@ -165,16 +165,33 @@ export class PointerHandwritingBackend {
         if (this.touchCount === 3) this.gestureListener?.({ action: 'redo' });
       }
     }
-    if (e.pointerId !== this.activePointerId) return;
-    this.flush('end');
-    this.activePointerId = null;
-    this.activePointerType = null;
+    if (e.pointerId === this.activePointerId) this.endStroke();
   };
 
   private onCancel = (e: PointerEvent) => {
     if (this.touches.delete(e.pointerId)) this.touchBlocked = true;
     if (e.pointerId === this.activePointerId) this.cancelStroke();
   };
+
+  /**
+   * Ends the stroke, and doesn't drop it: what the browser cancels sends
+   * `pointercancel` first. On macOS, Chrome gives a move the buttons held when
+   * it handles the move, so after a quick release the last moves have none, and
+   * the first of them takes the capture away before `pointerup` (#10212).
+   */
+  private onLostCapture = (e: PointerEvent) => {
+    if (this.touches.delete(e.pointerId)) this.touchBlocked = true;
+    if (e.pointerId !== this.activePointerId) return;
+    // WebKit's event has no position.
+    if (e.clientX || e.clientY) this.pending.push(this.samplePoint(e));
+    this.endStroke();
+  };
+
+  private endStroke() {
+    this.flush('end');
+    this.activePointerId = null;
+    this.activePointerType = null;
+  }
 
   private cancelStroke() {
     const active = this.activePointerId;

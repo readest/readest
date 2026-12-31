@@ -177,6 +177,67 @@ describe('PointerHandwritingBackend', () => {
     expect(onBatch).toHaveBeenCalledExactlyOnceWith([], 'cancel', false);
   });
 
+  describe('when its capture is lost', () => {
+    const draw = (lost: { type: string; clientX?: number; clientY?: number }[]) => {
+      const el = new FakeElement();
+      const backend = new PointerHandwritingBackend();
+      const batches: [string, number[][]][] = [];
+      backend.onBatch((points, kind) => batches.push([kind, points]));
+      backend.attach(el as unknown as HTMLElement, identity);
+      const mouse = { pointerType: 'mouse' };
+      dispatch(el, 'pointerdown', { ...mouse, clientX: 1, clientY: 1, buttons: 1 });
+      dispatch(el, 'pointermove', { ...mouse, clientX: 2, clientY: 2, buttons: 1 });
+      for (const { type, ...at } of lost) dispatch(el, type, { ...mouse, ...at });
+      return { el, batches };
+    };
+
+    // Chrome on macOS after a quick release: the last move already has no
+    // button, and takes the capture away before `pointerup` (#10212).
+    it('keeps a stroke whose release comes later', () => {
+      const { batches } = draw([
+        { type: 'lostpointercapture', clientX: 3, clientY: 3 },
+        { type: 'pointermove', clientX: 3, clientY: 3 },
+        { type: 'pointerup', clientX: 3, clientY: 3 },
+      ]);
+      expect(batches).toEqual([
+        [
+          'end',
+          [
+            [1, 1],
+            [2, 2],
+            [3, 3],
+          ],
+        ],
+      ]);
+    });
+
+    it('ends the stroke at its last point when the event has no position, as in WebKit', () => {
+      const { batches } = draw([{ type: 'lostpointercapture', clientX: 0, clientY: 0 }]);
+      expect(batches).toEqual([
+        [
+          'end',
+          [
+            [1, 1],
+            [2, 2],
+          ],
+        ],
+      ]);
+    });
+
+    it('takes the next stroke', () => {
+      const { el, batches } = draw([{ type: 'lostpointercapture', clientX: 3, clientY: 3 }]);
+      dispatch(el, 'pointerdown', { pointerType: 'mouse', clientX: 7, clientY: 7, buttons: 1 });
+      dispatch(el, 'pointerup', { pointerType: 'mouse', clientX: 7, clientY: 7 });
+      expect(batches.map(([kind]) => kind)).toEqual(['end', 'end']);
+      expect(batches[1]![1]).toEqual([[7, 7]]);
+    });
+
+    it('still drops a stroke the browser cancels', () => {
+      const { batches } = draw([{ type: 'pointercancel' }, { type: 'lostpointercapture' }]);
+      expect(batches).toEqual([['cancel', []]]);
+    });
+  });
+
   it('detects eraser via button 5 and omits pressure for mouse', async () => {
     const el = new FakeElement();
     const backend = new PointerHandwritingBackend();
