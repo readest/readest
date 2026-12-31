@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
@@ -19,6 +19,7 @@ vi.mock('@/hooks/useTranslation', () => ({
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
 
 import CustomTTSServiceEditor from '@/components/settings/CustomTTSServiceEditor';
+import { useSettingsStore } from '@/store/settingsStore';
 import type { CustomTTSService } from '@/types/customTTS';
 
 const service: CustomTTSService = {
@@ -31,6 +32,9 @@ const service: CustomTTSService = {
   updatedAt: 1,
 };
 
+beforeEach(() => {
+  useSettingsStore.setState({ settings: { globalViewSettings: { ttsRate: 1 } } } as never);
+});
 afterEach(cleanup);
 
 describe('CustomTTSServiceEditor', () => {
@@ -107,6 +111,57 @@ describe('CustomTTSServiceEditor', () => {
     render(<CustomTTSServiceEditor service={eleven} onBack={vi.fn()} />);
     expect(screen.queryByLabelText('Format')).toBeNull();
     expect(screen.queryByLabelText('Instructions')).toBeNull();
+  });
+
+  describe('leaving the page during a test', () => {
+    let answer: ((response: Response) => void) | undefined;
+    let sounds: string[];
+
+    beforeEach(() => {
+      sounds = [];
+      answer = undefined;
+      fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (answer = resolve)));
+      vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) =>
+        (blob as Blob).size === 4 ? 'blob:sample' : 'blob:silence',
+      );
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async function (
+        this: HTMLMediaElement,
+      ) {
+        sounds.push(this.src);
+        this.onplaying?.(new Event('playing'));
+      });
+      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {
+        sounds.push('stopped');
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    const startTest = async () => {
+      const { unmount } = render(
+        <CustomTTSServiceEditor service={{ ...service, voices: 'one' }} onBack={vi.fn()} />,
+      );
+      fireEvent.click(screen.getByText('Test'));
+      await vi.waitFor(() => expect(answer).toBeDefined());
+      return unmount;
+    };
+    const sample = () => new Response(new Uint8Array([1, 2, 3, 4]));
+
+    it('keeps a late answer silent', async () => {
+      const unmount = await startTest();
+      unmount();
+      answer!(sample());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(sounds).not.toContain('blob:sample');
+    });
+
+    it('stops the sample', async () => {
+      const unmount = await startTest();
+      answer!(sample());
+      await vi.waitFor(() => expect(sounds).toContain('blob:sample'));
+      expect(await screen.findByText('Test')).toBeTruthy();
+      unmount();
+      expect(sounds.at(-1)).toBe('stopped');
+    });
   });
 
   it('names the URL it tried when the test fails', async () => {
