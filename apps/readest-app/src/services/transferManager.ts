@@ -18,7 +18,7 @@ import { createProgressThrottle, ProgressHandler, ProgressPayload } from '@/util
 import { eventDispatcher } from '@/utils/event';
 import { isAbsOfflineCapable, isAudiobook } from '@/utils/audiobook';
 import { isMetered } from '@/utils/network';
-import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { isServerSyncedBook } from '@/services/serverBooks';
 import { discardDeletedDownload, getPurgeCount } from '@/services/deletedDownload';
 import { ImportError } from '@/services/errors';
 import { isShelfEntryHash } from '@/services/opds/types';
@@ -214,8 +214,8 @@ class TransferManager {
     }
 
     // ABS books stream from the server; there is no local file to upload.
-    // A BookOrbit book stays out of cloud storage: the server holds the file.
-    if (isAudiobook(book) || isBookOrbitSyncedBook(book)) return null;
+    // A book server's book stays out of cloud storage: the server holds the file.
+    if (isAudiobook(book) || isServerSyncedBook(book)) return null;
 
     // Readest Cloud storage is not written to while a third-party
     // provider is selected. Before settings hydrate the entry is queued

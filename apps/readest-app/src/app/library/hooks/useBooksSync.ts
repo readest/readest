@@ -16,10 +16,8 @@ import {
 } from '@/services/sync/cloudSyncProvider';
 import { isDemoBook } from '@/services/demoBooks';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
-import {
-  isBookOrbitSyncedAudiobook,
-  isBookOrbitSyncedBook,
-} from '@/services/bookorbit/librarySync';
+import { isBookOrbitSyncedAudiobook } from '@/services/bookorbit/librarySync';
+import { isServerSyncedBook } from '@/services/serverBooks';
 import { ensureFeedBookCover } from '@/services/rss/feedBook';
 import { fetchAbsBookCover } from '@/services/audiobookshelf/librarySync';
 import { mergeBookMetadata, shouldApplyRemoteBookMetadata } from '@/services/sync/file/merge';
@@ -75,7 +73,7 @@ export const useBooksSync = () => {
         (book) =>
           !isDemoBook(book) &&
           !isBookOrbitSyncedAudiobook(book) &&
-          !(isBookOrbitSyncedBook(book) && !book.syncedAt && !book.uploadedAt),
+          !(isServerSyncedBook(book) && !book.syncedAt && !book.uploadedAt),
       )
       .filter(
         (book) =>

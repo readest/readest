@@ -216,6 +216,11 @@ export interface GrimmorySettings {
   syncNotes: boolean;
   syncStats: boolean;
   syncBookStates: boolean;
+  /** List the server's libraries on the bookshelf (#10187). */
+  syncLibrary?: boolean;
+  /** Unset means all of them. */
+  libraryIds?: number[];
+  lastLibrarySyncAt?: number;
   customHeaders?: Record<string, string>;
   /** Unset means accepted, as for the other servers; see `allowsSelfSignedCert`. */
   allowSelfSignedCert?: boolean;
