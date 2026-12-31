@@ -11,7 +11,7 @@ SilentInstall silent
 
 !macro ASSERT_VALUE ROOT KEY NAME EXPECTED MESSAGE
     ReadRegStr $9 ${ROOT} "${KEY}" "${NAME}"
-    ${If} $9 != "${EXPECTED}"
+    ${If} $9 != `${EXPECTED}`
         FileWrite $8 "FAIL: ${MESSAGE}: got '$9'$\r$\n"
         FileClose $8
         SetErrorLevel 1
@@ -65,13 +65,28 @@ Section
     !insertmacro ASSERT_VALUE HKCR ".epub\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "Unrelated" "keep-value" "upgrade preserves unrelated values"
     !insertmacro ASSERT_VALUE HKCR ".epub\ShellEx\${SHELL_THUMBNAIL_HANDLER}\Unrelated" "" "keep-subkey" "upgrade preserves unrelated subkeys"
     FileWrite $8 "PASS: upgrade$\r$\n"
-    ; Explicit preference survives reinstall and never overwrites another handler.
+    ; Opt-in goes on the classes that open files in Readest, never on an extension,
+    ; where it would hide the handlers of whichever app is the default (#10210).
     WriteRegDWORD HKCU "Software\Readest" "ExplorerThumbnails" 1
+    WriteRegStr HKLM "Software\Classes\EPUB Document\shell\open\command" "" '$INSTDIR\${MAINBINARYNAME}.exe "%1"'
+    WriteRegStr HKLM "Software\Classes\MOBI Document\shell\open\command" "" '"C:\Other\reader.exe" "%1"'
+    ; CBX Shell on .cbz, and what an earlier version's opt-in left there.
+    WriteRegStr HKLM "Software\Classes\.cbz\ShellEx\${SHELL_EXTRACT_IMAGE_HANDLER}" "" "{9E6ECB90-5A61-42BD-B851-D3297D9C7F39}"
+    WriteRegStr HKCU "Software\Classes\.cbz\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}"
     !insertmacro NSIS_HOOK_POSTINSTALL
-    !insertmacro ASSERT_VALUE HKCU "Software\Classes\.epub\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}" "opt-in enables user thumbnails"
+    !insertmacro ASSERT_VALUE HKCR ".cbz\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "opt-in must not hide CBX Shell"
+    !insertmacro ASSERT_VALUE HKCU "Software\Classes\EPUB Document\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}" "opt-in enables user thumbnails"
+    !insertmacro ASSERT_VALUE HKCR "EPUB Document\shell\open\command" "" '$INSTDIR\${MAINBINARYNAME}.exe "%1"' "opt-in keeps the class's command"
+    !insertmacro ASSERT_VALUE HKCR "MOBI Document\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "opt-in skips another app's class"
+    !insertmacro ASSERT_VALUE HKCR "Readest.cbz\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "opt-in leaves .cbz to CBX Shell"
+    !insertmacro ASSERT_VALUE HKCR "Readest.pdf\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "opt-in leaves .pdf to its thumbnail provider"
     !insertmacro ASSERT_VALUE HKCR ".pdf\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "third-party-thumbnail" "opt-in preserves another provider"
+    !insertmacro CHECK_EXTENSION ".epub"
+    !insertmacro CHECK_EXTENSION ".cbr"
+    DeleteRegKey HKLM "Software\Classes\.cbz\ShellEx\${SHELL_EXTRACT_IMAGE_HANDLER}"
     !insertmacro NSIS_HOOK_POSTINSTALL
-    !insertmacro ASSERT_VALUE HKCU "Software\Classes\.epub\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}" "opt-in survives reinstall"
+    !insertmacro ASSERT_VALUE HKCU "Software\Classes\EPUB Document\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}" "opt-in survives reinstall"
+    !insertmacro ASSERT_VALUE HKCU "Software\Classes\Readest.cbz\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}" "opt-in covers .cbz once CBX Shell is gone"
 
     ; Disable persists across updates, including removal of per-user opt-in slots.
     WriteRegDWORD HKCU "Software\Readest" "ExplorerThumbnails" 0
@@ -81,16 +96,19 @@ Section
     !insertmacro ASSERT_VALUE HKLM "Software\Classes\.epub\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "upgrade removes hidden legacy machine slot"
     !insertmacro CHECK_EXTENSION ".epub"
     !insertmacro ASSERT_VALUE HKCR ".pdf\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "third-party-thumbnail" "opt-out preserves another provider"
+    !insertmacro ASSERT_VALUE HKCR "EPUB Document\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "opt-out removes thumbnails"
+    !insertmacro ASSERT_VALUE HKCR "Readest.cbz\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "opt-out removes .cbz thumbnails"
 
     ; Uninstall also removes an opted-in per-user slot for a machine install.
     WriteRegDWORD HKCU "Software\Readest" "ExplorerThumbnails" 1
     !insertmacro NSIS_HOOK_POSTINSTALL
-    WriteRegStr HKCU "Software\Classes\.epub\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "UserMetadata" "keep-user-value"
-    WriteRegStr HKCU "Software\Classes\.epub\ShellEx\${SHELL_THUMBNAIL_HANDLER}\UserMetadata" "" "keep-user-subkey"
+    WriteRegStr HKCU "Software\Classes\EPUB Document\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "UserMetadata" "keep-user-value"
+    WriteRegStr HKCU "Software\Classes\EPUB Document\ShellEx\${SHELL_THUMBNAIL_HANDLER}\UserMetadata" "" "keep-user-subkey"
     !insertmacro NSIS_HOOK_PREUNINSTALL
-    !insertmacro ASSERT_VALUE HKCU "Software\Classes\.epub\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "UserMetadata" "keep-user-value" "uninstall preserves unrelated user values"
-    !insertmacro ASSERT_VALUE HKCU "Software\Classes\.epub\ShellEx\${SHELL_THUMBNAIL_HANDLER}\UserMetadata" "" "keep-user-subkey" "uninstall preserves unrelated user subkeys"
-    !insertmacro ASSERT_VALUE HKCU "Software\Classes\.epub\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "uninstall removes opted-in thumbnails"
+    !insertmacro ASSERT_VALUE HKCU "Software\Classes\EPUB Document\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "UserMetadata" "keep-user-value" "uninstall preserves unrelated user values"
+    !insertmacro ASSERT_VALUE HKCU "Software\Classes\EPUB Document\ShellEx\${SHELL_THUMBNAIL_HANDLER}\UserMetadata" "" "keep-user-subkey" "uninstall preserves unrelated user subkeys"
+    !insertmacro ASSERT_VALUE HKCU "Software\Classes\EPUB Document\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "uninstall removes opted-in thumbnails"
+    !insertmacro ASSERT_VALUE HKCU "Software\Classes\Readest.cbz\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "uninstall removes .cbz thumbnails"
     !insertmacro ASSERT_VALUE HKCR ".epub\ShellEx\${SHELL_PREVIEW_HANDLER}" "" "" "uninstall removes own preview"
     !insertmacro ASSERT_VALUE HKCR ".pdf\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "third-party-thumbnail" "uninstall preserves third-party thumbnail"
     !insertmacro ASSERT_VALUE HKCR ".pdf\ShellEx\${SHELL_PREVIEW_HANDLER}" "" "third-party-preview" "uninstall preserves third-party preview"
