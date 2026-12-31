@@ -85,6 +85,9 @@ export interface TTSClient {
   getSectionDurations?(section: number, roleVoices: string[]): Promise<Map<number, number>>;
   getVoiceId(): string;
   getSpeakingLang(): string;
+  // Inter-paragraph pause (wall-clock seconds at the current rate) for the
+  // active voice, when the engine overrides the controller's default.
+  getParagraphGapSec?(): number;
   // Playback position within the currently audible sentence, in trimmed media
   // seconds at rate 1.0, clamped to [0, sentenceDuration]. Only meaningful
   // when capabilities.mediaClock is true; the section timeline treats absence

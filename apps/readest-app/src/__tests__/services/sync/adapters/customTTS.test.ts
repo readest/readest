@@ -17,6 +17,7 @@ const service: CustomTTSService = {
   instructions: 'Calm.',
   responseFormat: 'none',
   requestText: 'paragraph',
+  paragraphPauseMs: 750,
   voices: 'Kore, Puck',
   customHeaders: { 'X-Tenant': 'books' },
   extraBody: '{"voice_id": "{{voice}}"}',
@@ -81,6 +82,7 @@ describe('customTTSAdapter', () => {
     'instructions',
     'responseFormat',
     'requestText',
+    'paragraphPauseMs',
     'voices',
     'extraBody',
     'disabled',
@@ -91,6 +93,26 @@ describe('customTTSAdapter', () => {
     expect(after[key]).toBe(key === 'disabled' ? false : null);
     const unpacked = customTTSAdapter.unpackRow(row({ ...before, ...after }), '');
     expect(unpacked).not.toHaveProperty(key);
+  });
+
+  test('preserves an explicit 0 ms paragraph pause and ignores invalid values', () => {
+    const zeroPacked = customTTSAdapter.pack({ ...service, paragraphPauseMs: 0 });
+    expect(zeroPacked['paragraphPauseMs']).toBe(0);
+    expect(
+      customTTSAdapter.unpackRow(row(zeroPacked, { replica_id: 's-1' }), '')!.paragraphPauseMs,
+    ).toBe(0);
+
+    const invalid = customTTSAdapter.unpackRow(
+      row({ ...zeroPacked, paragraphPauseMs: -50 }, { replica_id: 's-1' }),
+      '',
+    );
+    expect(invalid).not.toHaveProperty('paragraphPauseMs');
+
+    const clamped = customTTSAdapter.unpackRow(
+      row({ ...zeroPacked, paragraphPauseMs: 2500 }, { replica_id: 's-1' }),
+      '',
+    );
+    expect(clamped!.paragraphPauseMs).toBe(1000);
   });
 
   test('rejects rows without a name, base URL or model', () => {

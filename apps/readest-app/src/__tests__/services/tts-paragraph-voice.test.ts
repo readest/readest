@@ -320,3 +320,141 @@ describe('a custom voice that is sent a paragraph per request and times its word
     expect(requested()).toEqual([]);
   });
 });
+
+describe('custom inter-paragraph pause on a custom TTS service', () => {
+  const finishParagraph = async (ctx: FakeAudioContext, expectedSources: number) => {
+    for (let i = 0; i < 30; i++) {
+      if (ctx.sources.length >= expectedSources) break;
+      const pending = ctx.sources.filter((s) => !s.endedFired && !s.stopped);
+      if (pending.length) {
+        await ctx.advanceTo(Math.max(ctx.currentTime, ...pending.map((s) => s.endTime)));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    await vi.waitFor(() => expect(ctx.sources.length).toBeGreaterThanOrEqual(expectedSources));
+  };
+
+  it('schedules the service pause between paragraphs, both by paragraph and by sentence', async () => {
+    service = { ...service, requestText: 'paragraph', paragraphPauseMs: 900 };
+    const before = FakeAudioContext.instances.at(-1)?.sources.length ?? 0;
+    play();
+    await settled(FIRST.join(''));
+    const ctx = FakeAudioContext.instances.at(-1)!;
+    const firstEnd = ctx.sources[before]!.endTime;
+    await finishParagraph(ctx, before + 2);
+    expect(ctx.sources[before + 1]!.startedAt! - firstEnd).toBeCloseTo(0.9, 2);
+    await controller.stop();
+
+    service = { ...service, requestText: 'sentence', paragraphPauseMs: 750 };
+    const startCount = ctx.sources.length;
+    play(view.tts!.start()!);
+    await settled(FIRST[0]!);
+    // All 3 sentences of the first paragraph, then the first sentence of the second.
+    await finishParagraph(ctx, startCount + 4);
+    const para1End = ctx.sources[startCount + 2]!.endTime;
+    const para2Start = ctx.sources[startCount + 3]!.startedAt!;
+    expect(para2Start - para1End).toBeCloseTo(0.75, 2);
+  });
+
+  it('supports an explicit 0 ms pause and falls back to the default when unset', async () => {
+    service = { ...service, paragraphPauseMs: 0 };
+    const before = FakeAudioContext.instances.at(-1)?.sources.length ?? 0;
+    play();
+    await settled(FIRST.join(''));
+    const ctx = FakeAudioContext.instances.at(-1)!;
+    const firstEnd = ctx.sources[before]!.endTime;
+    await finishParagraph(ctx, before + 2);
+    // Scheduled at carryOver + 0 (at most SCHEDULE_SAFETY_SEC = 0.03s ahead of now).
+    expect(ctx.sources[before + 1]!.startedAt! - firstEnd).toBeGreaterThanOrEqual(0);
+    expect(ctx.sources[before + 1]!.startedAt! - firstEnd).toBeLessThanOrEqual(0.05);
+    expect(controller.ttsCustomClient.getParagraphGapSec()).toBe(0);
+    await controller.stop();
+
+    service = { ...service, paragraphPauseMs: undefined };
+    const startCount = ctx.sources.length;
+    play(view.tts!.start()!);
+    await settled(FIRST.join(''));
+    const p1End = ctx.sources[startCount]!.endTime;
+    await finishParagraph(ctx, startCount + 2);
+    expect(ctx.sources[startCount + 1]!.startedAt! - p1End).toBeCloseTo(0.3, 2);
+    expect(controller.ttsCustomClient.getParagraphGapSec()).toBe(0.3);
+  });
+
+  it('scales the custom pause with playback rate and applies edits live without refetching', async () => {
+    body = `<p>First paragraph.</p><p>Second paragraph.</p><p>Third paragraph.</p>`;
+    await controller.shutdown();
+    service = { ...service, paragraphPauseMs: 900 };
+    await openBook();
+    await controller.setRate(1.5);
+    const before = FakeAudioContext.instances.at(-1)?.sources.length ?? 0;
+    // Warm all three paragraphs into cache.
+    play();
+    await vi.waitFor(() => expect(cache.size).toBe(3));
+    const ctx = FakeAudioContext.instances.at(-1)!;
+    const requestsBeforeEdit = fetchMock.mock.calls.length;
+
+    // 900ms at 1.5x -> scaleGapForRate(0.9, 1.5) = 0.71s.
+    const firstEnd = ctx.sources[before]!.endTime;
+    await finishParagraph(ctx, before + 2);
+    expect(ctx.sources[before + 1]!.startedAt! - firstEnd).toBeCloseTo(0.71, 2);
+    expect(controller.ttsCustomClient.getParagraphGapSec()).toBe(0.71);
+
+    // Edit the pause live before paragraph 2 finishes: paragraph 3 uses it immediately
+    // with zero additional synthesis requests.
+    service = { ...service, paragraphPauseMs: 1000 };
+    const secondEnd = ctx.sources[before + 1]!.endTime;
+    await finishParagraph(ctx, before + 3);
+    // 1000ms at 1.5x -> scaleGapForRate(1.0, 1.5) = 0.78s.
+    expect(ctx.sources[before + 2]!.startedAt! - secondEnd).toBeCloseTo(0.78, 2);
+    expect(controller.ttsCustomClient.getParagraphGapSec()).toBe(0.78);
+    expect(fetchMock.mock.calls.length).toBe(requestsBeforeEdit);
+  });
+
+  it('honors the service pause across a chapter/section boundary', async () => {
+    const sections = [
+      {
+        createDocument: async () =>
+          new DOMParser().parseFromString(
+            '<html lang="en"><body><p>End of chapter one.</p></body></html>',
+            'text/html',
+          ),
+      },
+      {
+        createDocument: async () =>
+          new DOMParser().parseFromString(
+            '<html lang="en"><body><p>Start of chapter two.</p></body></html>',
+            'text/html',
+          ),
+      },
+    ];
+    await controller.shutdown();
+    service = { ...service, paragraphPauseMs: 1000 };
+    const page0 = {
+      doc: await sections[0]!.createDocument(),
+      index: 0,
+      overlayer: { add: vi.fn(), remove: vi.fn() },
+    };
+    view = {
+      book: { sections },
+      renderer: { getContents: () => [page0], primaryIndex: 0 },
+      language: { isCJK: false, canonical: 'en' },
+      getCFI: () => 'epubcfi(/6/2!/4/2)',
+      resolveCFI: () => ({ anchor: (doc: Document) => doc.createRange() }),
+      tts: null,
+    } as unknown as FoliateView;
+    controller = new TTSController(null, view, true);
+    controller.setCustomTTSServices(() => [service]);
+    await controller.init();
+    await controller.initViewTTS(0);
+    await controller.setLang('en');
+    await controller.setVoice('svc:alloy', 'mul');
+
+    const before = FakeAudioContext.instances.at(-1)?.sources.length ?? 0;
+    play();
+    await vi.waitFor(() => expect(highlighted()).toBe('End of chapter one.'));
+    const ctx = FakeAudioContext.instances.at(-1)!;
+    const ch1End = ctx.sources[before]!.endTime;
+    await finishParagraph(ctx, before + 2);
+    expect(ctx.sources[before + 1]!.startedAt! - ch1End).toBeCloseTo(1.0, 2);
+  });
+});

@@ -17,6 +17,8 @@ export interface CustomTTSService {
   responseFormat?: 'mp3' | 'wav' | 'none';
   /** How much text a request carries; unset means a sentence. */
   requestText?: 'sentence' | 'paragraph';
+  /** Pause between paragraphs in milliseconds (at 1.0x rate); unset uses the default. */
+  paragraphPauseMs?: number;
   /** Comma-separated voice names, used instead of asking the service, for
    * services that can't list their voices (e.g. Gemini behind a gateway). */
   voices?: string;

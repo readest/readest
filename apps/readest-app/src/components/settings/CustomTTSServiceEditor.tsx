@@ -10,6 +10,7 @@ import {
   OpenAICompatibleSpeechProvider,
   speechEndpoint,
 } from '@/services/tts/providers/openaiCompatible';
+import { DEFAULT_PARAGRAPH_PAUSE_MS, MAX_PARAGRAPH_PAUSE_MS } from '@/services/tts/gap';
 import type { CustomTTSService } from '@/types/customTTS';
 import {
   BoxedList,
@@ -58,6 +59,10 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState('');
   const [voiceCount, setVoiceCount] = useState<number | null>(null);
+  const [paragraphPauseInput, setParagraphPauseInput] = useState(() =>
+    service?.paragraphPauseMs !== undefined ? String(service.paragraphPauseMs) : '',
+  );
+  const [paragraphPauseError, setParagraphPauseError] = useState('');
   const requestOptions = useRequestOptions(service);
 
   const canSave = !!draft.name.trim() && !!draft.baseUrl.trim() && !!draft.model.trim();
@@ -68,21 +73,38 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
     setVoiceCount(null);
   };
 
-  // Null when an advanced field can't be used; it says why itself.
+  // Null when a field can't be used; it says why itself.
   const cleaned = (): Draft | null => {
     const options = requestOptions.read();
-    return (
-      options && {
-        ...draft,
-        ...options,
-        name: draft.name.trim(),
-        baseUrl: draft.baseUrl.trim(),
-        model: draft.model.trim(),
-        instructions: draft.instructions?.trim() || undefined,
-        // A cleared list stays '' rather than undefined, so it syncs.
-        voices: draft.voices?.trim(),
+    const rawPause = paragraphPauseInput.trim();
+    let paragraphPauseMs: number | undefined;
+    let pauseInvalid = false;
+    if (rawPause !== '') {
+      const parsed = Number(rawPause);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_PARAGRAPH_PAUSE_MS) {
+        setParagraphPauseError(
+          _('Paragraph pause must be between 0 and {{max}} ms', { max: MAX_PARAGRAPH_PAUSE_MS }),
+        );
+        pauseInvalid = true;
+      } else {
+        paragraphPauseMs = Math.round(parsed);
+        setParagraphPauseError('');
       }
-    );
+    } else {
+      setParagraphPauseError('');
+    }
+    if (pauseInvalid || !options) return null;
+    return {
+      ...draft,
+      ...options,
+      name: draft.name.trim(),
+      baseUrl: draft.baseUrl.trim(),
+      model: draft.model.trim(),
+      instructions: draft.instructions?.trim() || undefined,
+      paragraphPauseMs,
+      // A cleared list stays '' rather than undefined, so it syncs.
+      voices: draft.voices?.trim(),
+    };
   };
 
   // Lists the service's voices and speaks a short sample with the first one,
@@ -145,6 +167,10 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
   };
 
   const inputClass = 'input input-sm eink-bordered w-full';
+  const parsedPause = paragraphPauseInput.trim() === '' ? NaN : Number(paragraphPauseInput);
+  const sliderPauseMs = Number.isFinite(parsedPause)
+    ? Math.min(MAX_PARAGRAPH_PAUSE_MS, Math.max(0, Math.round(parsedPause)))
+    : DEFAULT_PARAGRAPH_PAUSE_MS;
 
   return (
     <div className='my-4 w-full space-y-6'>
@@ -273,6 +299,47 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
             ]}
           />
         </SettingsRow>
+        <div>
+          <SettingsRow
+            label={_('Paragraph Pause (ms)')}
+            description={_('Silence between paragraphs')}
+          >
+            <div className='flex shrink-0 items-center gap-2'>
+              <input
+                type='range'
+                className='range range-sm eink-bordered w-28 sm:w-36'
+                min={0}
+                max={MAX_PARAGRAPH_PAUSE_MS}
+                step={50}
+                value={sliderPauseMs}
+                aria-label={_('Paragraph Pause (ms)')}
+                onChange={(e) => {
+                  setParagraphPauseInput(e.target.value);
+                  setParagraphPauseError('');
+                  update({});
+                }}
+              />
+              <input
+                id='tts-paragraph-pause'
+                type='text'
+                inputMode='numeric'
+                aria-label={_('Paragraph Pause (ms)')}
+                className='settings-content border-base-300/60 eink-bordered hover:bg-base-200/60 focus:bg-base-200/60 focus:border-base-content/40 h-8 w-14 shrink-0 rounded-md border bg-transparent px-1.5 text-center tabular-nums focus:outline-hidden'
+                value={paragraphPauseInput}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => {
+                  setParagraphPauseInput(e.target.value);
+                  setParagraphPauseError('');
+                  update({});
+                }}
+                placeholder={String(DEFAULT_PARAGRAPH_PAUSE_MS)}
+              />
+            </div>
+          </SettingsRow>
+          {paragraphPauseError && (
+            <p className='text-error pb-3 pe-4 text-[0.85em]'>{paragraphPauseError}</p>
+          )}
+        </div>
         <SettingsSwitchRow
           label={_('Enabled')}
           checked={!draft.disabled}

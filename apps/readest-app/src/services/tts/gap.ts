@@ -20,6 +20,15 @@ export const DEFAULT_SENTENCE_GAP_SEC = 0.15;
 // start-up time per utterance is already a pause (#8037).
 export const DEFAULT_PARAGRAPH_GAP_SEC = 0.3;
 
+// Millisecond bounds for a custom TTS service's inter-paragraph pause (at 1.0x).
+export const DEFAULT_PARAGRAPH_PAUSE_MS = Math.round(DEFAULT_PARAGRAPH_GAP_SEC * 1000);
+export const MAX_PARAGRAPH_PAUSE_MS = 1000;
+
+export const normalizeParagraphPauseMs = (value: unknown): number | undefined => {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return undefined;
+  return Math.min(MAX_PARAGRAPH_PAUSE_MS, Math.round(value));
+};
+
 // The one place a TTS pause is scaled for the playback rate.
 //
 // Pauses have to shrink as the voice speeds up or they dominate the reading,
@@ -34,7 +43,7 @@ export const DEFAULT_PARAGRAPH_GAP_SEC = 0.3;
 const RATE_EXPONENT = 0.6;
 
 export const scaleGapForRate = (baseGapSec: number, rate: number): number => {
-  if (!(rate > 0)) return baseGapSec;
+  if (!(rate > 0) || rate === 1) return baseGapSec;
   // Two decimals: the gaps are sub-second by design, so rounding to a whole
   // number floors every one of them to 0 and silently removes the pauses along
   // with any way to get them back (#5414).

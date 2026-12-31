@@ -12,6 +12,7 @@ import { getAIFetch } from '@/services/ai/utils/httpFetch';
 import type { CustomTTSService } from '@/types/customTTS';
 import { withCustomHeaders } from '@/utils/customHeaders';
 import { withExtraBody } from '@/utils/extraBody';
+import { normalizeParagraphPauseMs } from '../gap';
 import { mp3Sound } from '../mp3';
 import { joinTexts, splitSpeech } from '../passages';
 import { MULTILINGUAL_LANG, type TTSVoice, type TTSVoicesGroup } from '../types';
@@ -547,6 +548,11 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     if (service?.requestText !== 'paragraph') return undefined;
     if (isFishService(service) || isElevenLabsService(service)) return 'timed';
     return unjoined.has(unjoinedKey(service)) ? undefined : 'whole';
+  }
+
+  paragraphPauseMs(voiceId: string): number | undefined {
+    const service = this.#resolve(voiceId)?.service;
+    return normalizeParagraphPauseMs(service?.paragraphPauseMs);
   }
 
   // The last passages requested, each with the audio of its sentences, or null

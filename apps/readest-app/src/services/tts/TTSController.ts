@@ -2123,7 +2123,7 @@ export class TTSController extends EventTarget {
     // next paragraph's synthesis and decode running inside it. Sleeping here
     // too would play the pause twice and put that latency back on top (#5750).
     if (capabilities.scheduledGaps) return;
-    const ms = this.#paragraphGapSec * 1000;
+    const ms = (this.ttsClient.getParagraphGapSec?.() ?? this.#paragraphGapSec) * 1000;
     if (ms <= 0 || signal.aborted) return;
     await new Promise<void>((resolve) => {
       const onAbort = () => {

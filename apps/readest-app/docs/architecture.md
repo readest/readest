@@ -465,7 +465,9 @@ build, and the app loads it from there without another check. A build without it
 as for F-Droid, does not offer the voices.
 
 A custom service can be sent a paragraph per request instead of a sentence
-(`requestText`, `tts/passages.ts`), up to 1500 bytes. Fish Audio and ElevenLabs
+(`requestText`, `tts/passages.ts`), up to 1500 bytes, and can override the
+inter-paragraph pause in milliseconds (`paragraphPauseMs`, rate-scaled at
+schedule time without invalidating cached audio). Fish Audio and ElevenLabs
 time the words they say, so the provider cuts the MP3 back into its sentences
 (`tts/mp3.ts`) and the cache, downloads, highlight and skips work by sentence as
 with any voice. A service that returns audio only gets text marked by paragraph

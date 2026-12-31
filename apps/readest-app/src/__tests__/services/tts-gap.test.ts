@@ -1,12 +1,19 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
 
-import { gapAfterSentence, scaleGapForRate } from '@/services/tts/gap';
+import {
+  gapAfterSentence,
+  MAX_PARAGRAPH_PAUSE_MS,
+  normalizeParagraphPauseMs,
+  scaleGapForRate,
+} from '@/services/tts/gap';
 
 describe('scaleGapForRate', () => {
   test('leaves the base gap untouched at 1.0x', () => {
     expect(scaleGapForRate(0.15, 1)).toBe(0.15);
     expect(scaleGapForRate(0.3, 1)).toBe(0.3);
+    expect(scaleGapForRate(0.375, 1)).toBe(0.375);
+    expect(scaleGapForRate(0, 1)).toBe(0);
   });
 
   test('shortens pauses as the voice speeds up, more gently than 1/rate', () => {
@@ -33,6 +40,24 @@ describe('scaleGapForRate', () => {
   test('a non-positive rate falls back to the base gap', () => {
     expect(scaleGapForRate(0.15, 0)).toBe(0.15);
     expect(scaleGapForRate(0.15, -1)).toBe(0.15);
+  });
+});
+
+describe('normalizeParagraphPauseMs', () => {
+  test('accepts zero and positive millisecond values, rounded and clamped', () => {
+    expect(normalizeParagraphPauseMs(0)).toBe(0);
+    expect(normalizeParagraphPauseMs(750)).toBe(750);
+    expect(normalizeParagraphPauseMs(325.6)).toBe(326);
+    expect(normalizeParagraphPauseMs(MAX_PARAGRAPH_PAUSE_MS + 500)).toBe(MAX_PARAGRAPH_PAUSE_MS);
+  });
+
+  test('ignores negative, non-finite, and non-numeric values', () => {
+    expect(normalizeParagraphPauseMs(-1)).toBeUndefined();
+    expect(normalizeParagraphPauseMs(Number.NaN)).toBeUndefined();
+    expect(normalizeParagraphPauseMs(Number.POSITIVE_INFINITY)).toBeUndefined();
+    expect(normalizeParagraphPauseMs('500')).toBeUndefined();
+    expect(normalizeParagraphPauseMs(null)).toBeUndefined();
+    expect(normalizeParagraphPauseMs(undefined)).toBeUndefined();
   });
 });
 

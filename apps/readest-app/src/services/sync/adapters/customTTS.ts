@@ -1,6 +1,7 @@
 import type { ReplicaAdapter } from '@/services/sync/replicaRegistry';
 import type { ReplicaRow } from '@/types/replica';
 import type { CustomTTSService } from '@/types/customTTS';
+import { normalizeParagraphPauseMs } from '@/services/tts/gap';
 import { deserializeCustomHeaders, serializeCustomHeaders } from '@/utils/customHeaders';
 import { defaultComputeId, unwrap } from './helpers';
 
@@ -38,6 +39,8 @@ const toService = (id: string, get: (key: string) => unknown): CustomTTSService 
   }
   const requestText = get('requestText');
   if (requestText === 'sentence' || requestText === 'paragraph') service.requestText = requestText;
+  const paragraphPauseMs = normalizeParagraphPauseMs(get('paragraphPauseMs'));
+  if (paragraphPauseMs !== undefined) service.paragraphPauseMs = paragraphPauseMs;
   if (get('disabled') === true) service.disabled = true;
   return service;
 };
@@ -59,6 +62,7 @@ export const customTTSAdapter: ReplicaAdapter<CustomTTSService> = {
     fields['instructions'] = s.instructions ?? null;
     fields['responseFormat'] = s.responseFormat ?? null;
     fields['requestText'] = s.requestText ?? null;
+    fields['paragraphPauseMs'] = s.paragraphPauseMs ?? null;
     fields['voices'] = s.voices ?? null;
     fields['extraBody'] = s.extraBody ?? null;
     fields['disabled'] = s.disabled ?? false;

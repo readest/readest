@@ -125,6 +125,7 @@ export class CachingProvider implements SpeechProvider {
   readonly groupVoices?: SpeechProvider['groupVoices'];
   readonly compareVoices?: SpeechProvider['compareVoices'];
   readonly paragraphRequests?: SpeechProvider['paragraphRequests'];
+  readonly paragraphPauseMs?: SpeechProvider['paragraphPauseMs'];
 
   constructor(inner: SpeechProvider, store: TTSCacheStore) {
     this.#inner = inner;
@@ -133,6 +134,7 @@ export class CachingProvider implements SpeechProvider {
     if (inner.groupVoices) this.groupVoices = inner.groupVoices.bind(inner);
     if (inner.compareVoices) this.compareVoices = inner.compareVoices.bind(inner);
     this.paragraphRequests = inner.paragraphRequests?.bind(inner);
+    this.paragraphPauseMs = inner.paragraphPauseMs?.bind(inner);
     store.onImported?.((keys) => this.#onImported(keys));
   }
 

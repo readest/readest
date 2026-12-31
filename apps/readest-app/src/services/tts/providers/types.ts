@@ -117,6 +117,9 @@ export interface SpeechProvider {
   // when the times of the words let each sentence have audio of its own (a
   // request then names its passage), 'whole' when one recording holds it all.
   paragraphRequests?(voiceId: string): 'timed' | 'whole' | undefined;
+  // Pause between paragraphs for this voice, in milliseconds (at 1.0x rate).
+  // Undefined uses the client's default paragraph gap.
+  paragraphPauseMs?(voiceId: string): number | undefined;
   // Release provider resources (network handles, cache databases) when the
   // owning client shuts down.
   shutdown?(): Promise<void>;

@@ -85,6 +85,78 @@ describe('CustomTTSServiceEditor', () => {
     expect(screen.queryByText('Highlights by paragraph')).toBeNull();
   });
 
+  it('saves custom, zero, and cleared paragraph pauses via slider or manual input', () => {
+    render(<CustomTTSServiceEditor service={service} onBack={vi.fn()} />);
+    const slider = screen.getByRole('slider', { name: 'Paragraph Pause (ms)' }) as HTMLInputElement;
+    const input = screen.getByRole('textbox', { name: 'Paragraph Pause (ms)' }) as HTMLInputElement;
+    expect(slider.value).toBe('300');
+    expect(slider.max).toBe('1000');
+    expect(input.type).toBe('text');
+    expect(input.value).toBe('');
+    expect(input.placeholder).toBe('300');
+
+    fireEvent.change(slider, { target: { value: '650' } });
+    expect(input.value).toBe('650');
+
+    fireEvent.change(input, { target: { value: '850' } });
+    expect(slider.value).toBe('850');
+    fireEvent.click(screen.getByText('Save'));
+    expect(store.updateService).toHaveBeenLastCalledWith(
+      's1',
+      expect.objectContaining({ paragraphPauseMs: 850 }),
+    );
+
+    cleanup();
+    render(
+      <CustomTTSServiceEditor service={{ ...service, paragraphPauseMs: 0 }} onBack={vi.fn()} />,
+    );
+    const zeroSlider = screen.getByRole('slider', {
+      name: 'Paragraph Pause (ms)',
+    }) as HTMLInputElement;
+    const zeroInput = screen.getByRole('textbox', {
+      name: 'Paragraph Pause (ms)',
+    }) as HTMLInputElement;
+    expect(zeroSlider.value).toBe('0');
+    expect(zeroInput.value).toBe('0');
+    fireEvent.click(screen.getByText('Save'));
+    expect(store.updateService).toHaveBeenLastCalledWith(
+      's1',
+      expect.objectContaining({ paragraphPauseMs: 0 }),
+    );
+
+    fireEvent.change(zeroInput, { target: { value: '' } });
+    expect(zeroSlider.value).toBe('300');
+    fireEvent.click(screen.getByText('Save'));
+    expect(store.updateService).toHaveBeenLastCalledWith(
+      's1',
+      expect.objectContaining({ paragraphPauseMs: undefined }),
+    );
+  });
+
+  it('rejects out-of-range paragraph pauses instead of saving', () => {
+    store.updateService.mockClear();
+    render(<CustomTTSServiceEditor service={service} onBack={vi.fn()} />);
+    const input = screen.getByRole('textbox', { name: 'Paragraph Pause (ms)' }) as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: '-50' } });
+    fireEvent.click(screen.getByText('Save'));
+    expect(screen.getByText('Paragraph pause must be between 0 and {{max}} ms')).toBeTruthy();
+    expect(store.updateService).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '1500' } });
+    fireEvent.click(screen.getByText('Save'));
+    expect(screen.getByText('Paragraph pause must be between 0 and {{max}} ms')).toBeTruthy();
+    expect(store.updateService).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '600' } });
+    fireEvent.click(screen.getByText('Save'));
+    expect(screen.queryByText('Paragraph pause must be between 0 and {{max}} ms')).toBeNull();
+    expect(store.updateService).toHaveBeenLastCalledWith(
+      's1',
+      expect.objectContaining({ paragraphPauseMs: 600 }),
+    );
+  });
+
   it('offers no format for MiMo, which always answers in MP3', () => {
     const mimo = { ...service, baseUrl: 'https://api.xiaomimimo.com', model: 'mimo-v2.5-tts' };
     render(<CustomTTSServiceEditor service={mimo} onBack={vi.fn()} />);

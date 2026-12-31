@@ -12,7 +12,12 @@ import { groupProviderVoices, offersVoice } from './voiceGroups';
 import { alignBoundariesToSpeech, findBoundaryIndexAtTime } from './wordHighlight';
 import { applyEdgeFade, findSpeechBounds } from './pcm';
 import { timeStretchInWorker } from './timeStretchWorker';
-import { DEFAULT_PARAGRAPH_GAP_SEC, DEFAULT_SENTENCE_GAP_SEC, gapAfterSentence } from './gap';
+import {
+  DEFAULT_PARAGRAPH_GAP_SEC,
+  DEFAULT_SENTENCE_GAP_SEC,
+  gapAfterSentence,
+  scaleGapForRate,
+} from './gap';
 import {
   calibrateVoiceRate,
   estimateSentenceSeconds,
@@ -116,6 +121,7 @@ export class BufferedTTSClient implements TTSClient {
   #primaryLang = 'en';
   #speakingLang = '';
   #currentVoiceId = '';
+  #lastVoiceId = '';
   #downloadVoice?: { lang: string; id: string };
   // Whether the reading voice's recordings hold paragraphs that can't be told
   // apart into sentences (see settleCapabilities).
@@ -312,6 +318,20 @@ export class BufferedTTSClient implements TTSClient {
       return;
     }
 
+    let paragraphGapSec = this.#paragraphGapSec;
+    if (this.provider.paragraphPauseMs) {
+      const firstMark = marks[0];
+      const voiceId = firstMark
+        ? await this.#voiceFor(firstMark.language, firstMark.voice)
+        : this.#currentVoiceId;
+      if (signal.aborted) {
+        yield { code: 'error', message: 'Aborted' } as TTSMessageEvent;
+        return;
+      }
+      if (voiceId) this.#lastVoiceId = voiceId;
+      paragraphGapSec = this.#paragraphGapForVoice(voiceId);
+    }
+
     await this.stopInternal();
 
     const queue = new AsyncQueue<SpeakQueueEvent>();
@@ -359,7 +379,7 @@ export class BufferedTTSClient implements TTSClient {
       // sample is the inter-paragraph pause. Scheduling it against the previous
       // session's end is what hides synthesis and decode inside the pause; when
       // they overrun it the player just starts as soon as it can (#5750).
-      { startAfterPreviousSec: this.#paragraphGapSec },
+      { startAfterPreviousSec: paragraphGapSec },
     );
     this.#activeGeneration = generation;
     // Before the context wakes, which takes a moment: a Pause meanwhile must
@@ -899,6 +919,7 @@ export class BufferedTTSClient implements TTSClient {
     const selectedVoice = this.voices.find((v) => v.id === voice);
     if (selectedVoice) {
       this.#currentVoiceId = selectedVoice.id;
+      this.#lastVoiceId = '';
     }
   }
 
@@ -908,6 +929,18 @@ export class BufferedTTSClient implements TTSClient {
 
   setParagraphGap(sec: number): void {
     this.#paragraphGapSec = sec;
+  }
+
+  #paragraphGapForVoice(voiceId: string): number {
+    const customMs = this.provider.paragraphPauseMs?.(voiceId);
+    if (customMs !== undefined) {
+      return scaleGapForRate(customMs / 1000, this.#rate);
+    }
+    return this.#paragraphGapSec;
+  }
+
+  getParagraphGapSec(): number {
+    return this.#paragraphGapForVoice(this.#lastVoiceId || this.#currentVoiceId);
   }
 
   registerSectionManifest(section: number, marks: SectionMark[]): Promise<void> | void {
