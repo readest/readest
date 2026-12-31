@@ -634,13 +634,13 @@ describe('useTTSControl changing the voice', () => {
     });
     const controller = ttsControllerInstances.at(-1) as {
       state: string;
-      suspended: boolean;
+      suspension: object | null;
       start: ReturnType<typeof vi.fn>;
       setVoice: ReturnType<typeof vi.fn>;
     };
     // A voice preview stopped reading.
     controller.state = 'stop-paused';
-    controller.suspended = true;
+    controller.suspension = {};
     controller.start.mockClear();
     await act(async () => {
       await hookApi!.handleSetVoice('edge:en-US-GuyNeural', 'en', true);
@@ -664,7 +664,7 @@ describe('useTTSControl changing the voice', () => {
       });
       const controller = ttsControllerInstances.at(-1) as {
         state: string;
-        suspended: boolean;
+        suspension: object | null;
         start: ReturnType<typeof vi.fn>;
         setVoice: ReturnType<typeof vi.fn>;
         getVoices: ReturnType<typeof vi.fn>;
@@ -694,13 +694,16 @@ describe('useTTSControl changing the voice', () => {
 
     // 'setvoice-paused': an earlier pick was still on its way when the preview started.
     it.each(['stop-paused', 'setvoice-paused'])('reads on after a preview (%s)', async (state) => {
-      const controller = await pickInSettings({ state, suspended: true });
+      const controller = await pickInSettings({ state, suspension: {} });
       expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
       await waitFor(() => expect(controller.start).toHaveBeenCalledOnce());
     });
 
-    it('does not read over a preview started while the pick was on its way', async () => {
-      const controller = await pickInSettings({ lang: 'fr' });
+    it.each([
+      ['while reading', null],
+      ['after another preview', {}],
+    ])('does not read over a preview started while a pick made %s was on its way', async (_, suspension) => {
+      const controller = await pickInSettings({ lang: 'fr', suspension });
       let answer = (_groups: unknown) => {};
       controller.getVoices.mockReturnValue(new Promise((resolve) => (answer = resolve)));
       await act(async () => {
@@ -708,7 +711,7 @@ describe('useTTSControl changing the voice', () => {
           lang: 'en',
           voiceId: 'svc:nova',
         });
-        Object.assign(controller, { state: 'stop-paused', suspended: true });
+        Object.assign(controller, { state: 'stop-paused', suspension: {} });
         answer([{ voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] }]);
         await picked;
       });
@@ -722,12 +725,42 @@ describe('useTTSControl changing the voice', () => {
       await waitFor(() => expect(controller.start).toHaveBeenCalledOnce());
       vi.useFakeTimers();
       try {
-        Object.assign(controller, { state: 'stop-paused', suspended: true });
+        Object.assign(controller, { state: 'stop-paused', suspension: {} });
         await act(async () => {
           await eventDispatcher.dispatch('tts-default-voice', { lang: 'en', voiceId: 'svc:nova' });
         });
         expect(controller.setVoice, 'the second pick waits').toHaveBeenCalledOnce();
-        Object.assign(controller, { state: 'paused', suspended: false });
+        Object.assign(controller, { state: 'paused', suspension: null });
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(controller.setVoice).toHaveBeenCalledTimes(2);
+        expect(controller.start, 'only by the first pick').toHaveBeenCalledOnce();
+      } finally {
+        throttling.real = false;
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([
+      'Settings',
+      'the player',
+    ])('does not read over a preview started while a pick in %s waited', async (place) => {
+      throttling.real = true;
+      const controller = await pickInSettings();
+      await waitFor(() => expect(controller.start).toHaveBeenCalledOnce());
+      vi.useFakeTimers();
+      try {
+        Object.assign(controller, { state: 'stop-paused', suspension: {} });
+        await act(async () => {
+          if (place === 'Settings') {
+            await eventDispatcher.dispatch('tts-default-voice', {
+              lang: 'en',
+              voiceId: 'svc:nova',
+            });
+          } else {
+            await hookApi!.handleSetVoice('en-US-AvaNeural', 'en', true);
+          }
+        });
+        controller.suspension = {};
         await vi.advanceTimersByTimeAsync(3000);
         expect(controller.setVoice).toHaveBeenCalledTimes(2);
         expect(controller.start, 'only by the first pick').toHaveBeenCalledOnce();
@@ -756,6 +789,11 @@ describe('useTTSControl changing the voice', () => {
     it("keeps reading as it was for another language's voice", async () => {
       const controller = await pickInSettings({ lang: 'fr' });
       expect(controller.setVoice).not.toHaveBeenCalled();
+    });
+
+    it('reads on with a Tagalog voice in a part marked as Filipino', async () => {
+      const controller = await pickInSettings({ lang: 'tl', ttsLang: 'fil-PH' });
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
     });
 
     it('goes by the language of the translation when only that is read', async () => {

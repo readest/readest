@@ -30,7 +30,7 @@ import { throttle } from '@/utils/throttle';
 import { isCfiInLocation, startInNextText } from '@/utils/cfi';
 import { getLocale } from '@/utils/misc';
 import { isBookLanguageSet } from '@/utils/book';
-import { getPDFSpeechLang, isSameLang } from '@/utils/lang';
+import { getPDFSpeechLang, speechLangCode } from '@/utils/lang';
 import { estimateTTSTime } from '@/utils/ttsTime';
 import { pageAxisOffset, pageBreakFraction } from '@/utils/ttsPageFollow';
 import { getTextSubRange, rangeTextExcludingInert } from '@/services/tts/wordHighlight';
@@ -250,16 +250,17 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     const { lang, voiceId } = event.detail as { lang: string; voiceId: string };
     const ttsController = ttsControllerRef.current;
     if (!ttsController || ttsController.narrationActive) return;
-    if (!isSameLang(lang, ttsController.ttsTargetLang || ttsController.ttsLang)) return;
+    const readingLang = ttsController.ttsTargetLang || ttsController.ttsLang;
+    if (speechLangCode(lang) !== speechLangCode(readingLang)) return;
     const pick = ++voicePickRef.current;
     // Not for a preview that starts while this pick is on its way.
-    const resume = ttsController.suspended;
+    const { suspension } = ttsController;
     const voice = (await ttsController.getVoices(lang))
       .flatMap((group) => group.voices)
       .find((v) => v.id === voiceId && !v.disabled);
     // Another voice picked meanwhile, or Read Aloud stopped, comes first.
     if (pick !== voicePickRef.current || ttsControllerRef.current !== ttsController) return;
-    if (voice) handleSetVoice(voice.id, voice.lang, resume, true);
+    if (voice) handleSetVoice(voice.id, voice.lang, suspension === ttsController.suspension, true);
   };
 
   const toggleStart = () => {
@@ -1696,14 +1697,18 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   );
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  // `resume`: read on with the new voice if a voice preview stopped reading.
+  // `suspension`: read on with the new voice if the preview that stopped reading
+  // is still the latest.
   const applyVoice = useCallback(
-    throttle(async (voice: string, lang: string, resume?: boolean, saved?: boolean) => {
+    throttle(async (voice: string, lang: string, suspension?: object | null, saved?: boolean) => {
       const ttsController = ttsControllerRef.current;
       if (ttsController) {
         const setVoice = () =>
           saved ? ttsController.setVoice(voice, lang, true) : ttsController.setVoice(voice, lang);
-        if (ttsController.state === 'playing' || (resume && ttsController.suspended)) {
+        if (
+          ttsController.state === 'playing' ||
+          (suspension && suspension === ttsController.suspension)
+        ) {
           // In the browser on iOS the silent element is released while Web
           // Speech reads, and the start() below, after these awaits, may be
           // too late for the browser to let a new one play. Play it now, still
@@ -1728,7 +1733,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   const handleSetVoice = (voice: string, lang: string, resume?: boolean, saved?: boolean) => {
     // Counted now: the throttle may hold the change back for up to 3 s.
     voicePickRef.current++;
-    applyVoice(voice, lang, resume, saved);
+    applyVoice(voice, lang, resume ? ttsControllerRef.current?.suspension : null, saved);
   };
 
   const handleGetVoices = async (
