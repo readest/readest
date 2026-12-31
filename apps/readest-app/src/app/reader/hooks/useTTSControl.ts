@@ -247,23 +247,17 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // A voice picked in Settings for the language being read. Settings has saved
   // it: one this session doesn't have is used when Read Aloud next starts.
   const handleTTSDefaultVoice = async (event: CustomEvent) => {
-    const { lang, voiceId, resume } = event.detail as {
-      lang: string;
-      voiceId: string;
-      resume: boolean;
-    };
+    const { lang, voiceId } = event.detail as { lang: string; voiceId: string };
     const ttsController = ttsControllerRef.current;
     if (!ttsController || ttsController.narrationActive) return;
-    if (!isSameLang(lang, ttsController.ttsLang)) return;
+    if (!isSameLang(lang, ttsController.ttsTargetLang || ttsController.ttsLang)) return;
     const pick = ++voicePickRef.current;
     const voice = (await ttsController.getVoices(lang))
       .flatMap((group) => group.voices)
       .find((v) => v.id === voiceId && !v.disabled);
     // Another voice picked meanwhile, or Read Aloud stopped, comes first.
     if (pick !== voicePickRef.current || ttsControllerRef.current !== ttsController) return;
-    if (!voice) return;
-    // A preview stops reading; one paused since then stays paused.
-    handleSetVoice(voice.id, voice.lang, resume && ttsController.state === 'stop-paused', true);
+    if (voice) handleSetVoice(voice.id, voice.lang, true, true);
   };
 
   const toggleStart = () => {
@@ -1700,15 +1694,14 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   );
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  // `resume`: read on with the new voice even though reading is stopped (a
-  // voice preview stopped it).
+  // `resume`: read on with the new voice if a voice preview stopped reading.
   const applyVoice = useCallback(
     throttle(async (voice: string, lang: string, resume?: boolean, saved?: boolean) => {
       const ttsController = ttsControllerRef.current;
       if (ttsController) {
         const setVoice = () =>
           saved ? ttsController.setVoice(voice, lang, true) : ttsController.setVoice(voice, lang);
-        if (ttsController.state === 'playing' || resume) {
+        if (ttsController.state === 'playing' || (resume && ttsController.suspended)) {
           // In the browser on iOS the silent element is released while Web
           // Speech reads, and the start() below, after these awaits, may be
           // too late for the browser to let a new one play. Play it now, still

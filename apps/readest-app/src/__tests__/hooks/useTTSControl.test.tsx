@@ -634,11 +634,13 @@ describe('useTTSControl changing the voice', () => {
     });
     const controller = ttsControllerInstances.at(-1) as {
       state: string;
+      suspended: boolean;
       start: ReturnType<typeof vi.fn>;
       setVoice: ReturnType<typeof vi.fn>;
     };
     // A voice preview stopped reading.
     controller.state = 'stop-paused';
+    controller.suspended = true;
     controller.start.mockClear();
     await act(async () => {
       await hookApi!.handleSetVoice('edge:en-US-GuyNeural', 'en', true);
@@ -648,10 +650,11 @@ describe('useTTSControl changing the voice', () => {
   });
 
   describe('in Settings', () => {
-    const pickInSettings = async (
-      { lang = 'en', voiceId = 'svc:nova', state = 'playing', resume = false } = {},
-      narrating = false,
-    ) => {
+    const pickInSettings = async ({
+      lang = 'en',
+      voiceId = 'svc:nova',
+      ...session
+    }: Record<string, unknown> = {}) => {
       render(<ApiHarness />);
       await act(async () => {
         const started = eventDispatcher.dispatch('tts-speak', { bookKey: 'book-1' });
@@ -661,19 +664,18 @@ describe('useTTSControl changing the voice', () => {
       });
       const controller = ttsControllerInstances.at(-1) as {
         state: string;
-        narrationActive: boolean;
+        suspended: boolean;
         start: ReturnType<typeof vi.fn>;
         setVoice: ReturnType<typeof vi.fn>;
         getVoices: ReturnType<typeof vi.fn>;
       };
-      controller.state = state;
-      controller.narrationActive = narrating;
+      Object.assign(controller, { state: 'playing', ...session });
       controller.getVoices.mockResolvedValue([
         { id: 'custom', name: 'Custom', voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] },
       ]);
       controller.start.mockClear();
       await act(async () => {
-        await eventDispatcher.dispatch('tts-default-voice', { lang, voiceId, resume });
+        await eventDispatcher.dispatch('tts-default-voice', { lang, voiceId });
       });
       return controller;
     };
@@ -690,10 +692,32 @@ describe('useTTSControl changing the voice', () => {
       expect(controller.start).not.toHaveBeenCalled();
     });
 
-    it('reads on after a preview there paused it', async () => {
-      const controller = await pickInSettings({ state: 'stop-paused', resume: true });
+    // 'setvoice-paused': an earlier pick was still on its way when the preview started.
+    it.each(['stop-paused', 'setvoice-paused'])('reads on after a preview (%s)', async (state) => {
+      const controller = await pickInSettings({ state, suspended: true });
       expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
       await waitFor(() => expect(controller.start).toHaveBeenCalledOnce());
+    });
+
+    it('stays paused when the reader paused it while the pick waited', async () => {
+      throttling.real = true;
+      const controller = await pickInSettings();
+      await waitFor(() => expect(controller.start).toHaveBeenCalledOnce());
+      vi.useFakeTimers();
+      try {
+        Object.assign(controller, { state: 'stop-paused', suspended: true });
+        await act(async () => {
+          await eventDispatcher.dispatch('tts-default-voice', { lang: 'en', voiceId: 'svc:nova' });
+        });
+        expect(controller.setVoice, 'the second pick waits').toHaveBeenCalledOnce();
+        Object.assign(controller, { state: 'paused', suspended: false });
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(controller.setVoice).toHaveBeenCalledTimes(2);
+        expect(controller.start, 'only by the first pick').toHaveBeenCalledOnce();
+      } finally {
+        throttling.real = false;
+        vi.useRealTimers();
+      }
     });
 
     it('gives way to a voice picked in the player before its own was looked up', async () => {
@@ -704,7 +728,6 @@ describe('useTTSControl changing the voice', () => {
         const picked = eventDispatcher.dispatch('tts-default-voice', {
           lang: 'en',
           voiceId: 'svc:nova',
-          resume: false,
         });
         await hookApi!.handleSetVoice('en-US-AvaNeural', 'en');
         answer([{ voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] }]);
@@ -713,19 +736,22 @@ describe('useTTSControl changing the voice', () => {
       expect(controller.setVoice.mock.calls).toEqual([['en-US-AvaNeural', 'en']]);
     });
 
-    it('stays paused when the reader paused it after the preview', async () => {
-      const controller = await pickInSettings({ state: 'paused', resume: true });
-      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
-      expect(controller.start).not.toHaveBeenCalled();
-    });
-
     it("keeps reading as it was for another language's voice", async () => {
       const controller = await pickInSettings({ lang: 'fr' });
       expect(controller.setVoice).not.toHaveBeenCalled();
     });
 
+    it('goes by the language of the translation when only that is read', async () => {
+      const controller = await pickInSettings({ ttsTargetLang: 'fr' });
+      expect(controller.setVoice).not.toHaveBeenCalled();
+      await act(async () => {
+        await eventDispatcher.dispatch('tts-default-voice', { lang: 'fr', voiceId: 'svc:nova' });
+      });
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+    });
+
     it("keeps the book's own narration", async () => {
-      const controller = await pickInSettings({}, true);
+      const controller = await pickInSettings({ narrationActive: true });
       expect(controller.setVoice).not.toHaveBeenCalled();
     });
 

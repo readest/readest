@@ -471,6 +471,8 @@ export class TTSController extends EventTarget {
   ttsNeuTTSVoices: TTSVoice[] = [];
   ttsNativeVoices: TTSVoice[] = [];
   ttsTargetLang: string = '';
+  // Stopped by suspend(), and not played or paused by the reader since.
+  suspended = false;
   // The clients whose init succeeded, in priority order.
   #availableClients: TTSClient[] = [];
   // Resolves once every engine has answered, or run out of time.
@@ -3281,6 +3283,7 @@ export class TTSController extends EventTarget {
   }
 
   async start() {
+    this.suspended = false;
     this.#syncSilentAudio();
     // A page step reads its page once it is there: Play only says to play it.
     if (this.#loadingPage) {
@@ -3306,6 +3309,7 @@ export class TTSController extends EventTarget {
   }
 
   async pause() {
+    this.suspended = false;
     this.state = 'paused';
     this.#syncAudioKeepAlive();
     if (!(await this.ttsClient.pause().catch((e) => this.error(e)))) {
@@ -3322,6 +3326,7 @@ export class TTSController extends EventTarget {
   async suspend() {
     if (this.state !== 'playing') return;
     const pausedPosition = this.#currentChunkPosition();
+    this.suspended = true;
     this.state = 'paused';
     this.#syncAudioKeepAlive();
     await this.stop();
@@ -3330,6 +3335,7 @@ export class TTSController extends EventTarget {
   }
 
   async resume() {
+    this.suspended = false;
     this.state = 'playing';
     this.#syncAudioKeepAlive();
     await this.ttsClient.resume().catch((e) => this.error(e));
