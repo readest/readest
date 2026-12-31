@@ -100,9 +100,9 @@
             gst_all_1.gst-plugins-bad
           ] ++ (optionals (!isDarwin) (
             [ webkitgtk_4_1 ]
-              # Expose CEF and dynamically loaded X11 libraries through the
+              # Expose CEF and dynamically loaded X11/audio libraries through the
               # shell's LD_LIBRARY_PATH, using the same lists as the package.
-              ++ lib.unique (linuxDependencies.cef ++ linuxDependencies.x11)
+              ++ lib.unique (linuxDependencies.cef ++ linuxDependencies.x11 ++ linuxDependencies.audio)
           )) ++ (optionals isDarwin [
             darwin.libiconv
           ]);

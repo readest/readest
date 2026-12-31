@@ -136,17 +136,18 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # Rust unit tests run in the pull-request workflow (`pnpm test:rust`).
   doCheck = false;
 
-  # The shared X11 list includes dlopen dependencies that autoPatchelf cannot
-  # discover; put them on the RUNPATH so they are available at run time.
-  runtimeDependencies = linuxDependencies.x11;
+  # The shared X11 and audio lists include dlopen dependencies that autoPatchelf
+  # cannot discover; put them on the RUNPATH so they are available at run time.
+  runtimeDependencies = linuxDependencies.x11 ++ linuxDependencies.audio;
 
   # runtimeDependencies only reaches the RUNPATH of the readest binary itself.
-  # ANGLE dlopens libGL.so.1 from CEF's own libraries, whose RUNPATH does not
-  # include it, so without a search path the GPU process has no OpenGL and
-  # Chromium falls back to software compositing.
+  # CEF's own libraries dlopen libGL.so.1 (ANGLE/GPU process) and
+  # libpulse.so.0 (AudioService), whose RUNPATH does not include them, so
+  # without a search path GPU falls back to software compositing and audio
+  # falls back to ALSA/silence.
   preFixup = ''
     gappsWrapperArgs+=(
-      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath [ libglvnd ]}"
+      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath ([ libglvnd ] ++ linuxDependencies.audio)}"
     )
   '';
 

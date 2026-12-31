@@ -18,6 +18,7 @@
 , libxcursor
 , libxi
 , libglvnd
+, libpulseaudio
 }:
 {
   # Libraries named in libcef.so's DT_NEEDED entries. Declare them explicitly
@@ -54,5 +55,12 @@
     libxkbcommon
     # Chromium's GPU process dlopens libGL.so.1.
     libglvnd
+  ];
+
+  # Audio runtime libraries dlopened by Chromium's AudioService (libpulse.so.0).
+  # Without this, CEF falls back to ALSA (which has no Pulse/PipeWire plugin
+  # under Nix) and then to a silent audio clock.
+  audio = [
+    libpulseaudio
   ];
 }
