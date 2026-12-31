@@ -100,6 +100,7 @@ function isValidMatch(text: string, match: RegExpExecArray, rule: ProofreadRule)
       ? matched === pattern
       : matched.toLowerCase() === pattern.toLowerCase();
     if (!isExactMatch) return false;
+    if (rule.wholeWord === false) return true;
   }
 
   // Unicode punctuation has no word boundary of its own. Inspect the matched
@@ -293,8 +294,7 @@ export const proofreadTransformer: Transformer = {
           r.pattern,
           r.isRegex,
           r.caseSensitive !== false,
-          // Part of a word can be selected, with Whole word off.
-          r.scope !== 'selection' || r.wholeWord !== false,
+          r.wholeWord !== false,
         ),
       }));
 
