@@ -16,7 +16,7 @@ export function layoutWarichu(doc: Document): void {
   const pending = Array.from(doc.querySelectorAll<HTMLElement>('.warichu-pending'));
   if (!pending.length) return;
 
-  const line = getLine(doc);
+  const line = getLine(doc, pending[0]!);
   if (!line) return;
   lineKeys.set(doc, line.key);
   const fullLineChars = measureFullLine(doc, line);
@@ -72,7 +72,7 @@ export function relayoutWarichu(doc: Document): void {
   const heads = Array.from(doc.querySelectorAll<HTMLElement>('.warichu-head'));
   if (!heads.length) return;
 
-  const line = getLine(doc);
+  const line = getLine(doc, heads[0]!);
   if (!line || line.key === lineKeys.get(doc)) return;
 
   for (const head of heads) {
@@ -114,18 +114,13 @@ function countFirstLine(chunks: HTMLElement[], isVertical: boolean): number {
   return Math.max(2, (next < 0 ? places.length : next) * CHARS_PER_CHUNK);
 }
 
-function measureFullLine(doc: Document, { isVertical, size }: Line): number {
+function measureFullLine(doc: Document, { isVertical, size, fontSize }: Line): number {
   const block = doc.createElement('div');
   block.style.visibility = 'hidden';
-  const char = doc.createElement('span');
-  char.style.cssText =
-    'font-size: 0.5em; line-height: 1.1; position: absolute; white-space: nowrap';
-  char.textContent = '国';
-  block.append(char);
+  // A character is as long as the font is large
+  const chunks = createProbes(doc, size / fontSize);
+  block.append(...chunks);
   doc.body.append(block);
-  const { width, height } = char.getBoundingClientRect();
-  const chunks = createProbes(doc, size / (isVertical ? height : width));
-  char.replaceWith(...chunks);
   const chars = countFirstLine(chunks, isVertical);
   block.remove();
   return chars;
@@ -322,6 +317,8 @@ function buildNodes(
 interface Line {
   isVertical: boolean;
   size: number;
+  /** The font size of the notes. */
+  fontSize: number;
   /** Changes with what a line of a note holds. */
   key: string;
 }
@@ -342,11 +339,11 @@ function getData(el: HTMLElement) {
   };
 }
 
-/** The length of the book's lines, read without laying anything out. */
-function getLine(doc: Document): Line | null {
+/** The length of the book's lines and the size of `note`, read without laying anything out. */
+function getLine(doc: Document, note: HTMLElement): Line | null {
   const win = doc.defaultView;
   if (!win) return null;
-  const { writingMode, fontSize } = win.getComputedStyle(doc.body);
+  const { writingMode, fontSize } = win.getComputedStyle(note);
   const isVertical = writingMode.includes('vertical');
   // Not the root's column width: in a vertical spread WebKit's columns are as wide as the page
   const size = parseFloat(
@@ -354,7 +351,9 @@ function getLine(doc: Document): Line | null {
       .getComputedStyle(doc.documentElement)
       .getPropertyValue(isVertical ? '--available-height' : '--available-width'),
   );
-  return size > 0 ? { isVertical, size, key: `${size} ${fontSize}` } : null;
+  return size > 0
+    ? { isVertical, size, fontSize: parseFloat(fontSize), key: `${size} ${fontSize}` }
+    : null;
 }
 
 // ── HTML slicing helpers ──────────────────────────────────────────────

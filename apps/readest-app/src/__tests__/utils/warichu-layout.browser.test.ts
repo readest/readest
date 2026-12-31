@@ -31,6 +31,8 @@ const settings = {
   ...DEFAULT_VIEW_CONFIG,
   vertical: true,
   writingMode: 'vertical-rl',
+  // On CI another font is taken for kanji, which gives them no length in vertical text
+  defaultCJKFont: 'IPAGothic',
 } as unknown as ViewSettings;
 
 let paginator: Renderer | undefined;
@@ -138,6 +140,16 @@ describe('warichu layout', () => {
     const { doc } = await open(paragraph(NOTE), [600, 800]);
     layoutWarichu(doc);
     expect(countLayouts(doc, () => relayoutWarichu(doc))).toBe(0);
+  });
+
+  it('keeps a note whose characters have no length', async () => {
+    const { doc } = await open(paragraph(NOTE), [600, 800]);
+    // As in a font without measures for vertical text
+    const style = doc.createElement('style');
+    style.textContent = '* { letter-spacing: -1em !important }';
+    doc.head.append(style);
+    layoutWarichu(doc);
+    expect(readNotes(doc.querySelector('p')!)).toEqual([NOTE]);
   });
 
   it('starts a second note of a paragraph where the first one leaves it', async () => {
