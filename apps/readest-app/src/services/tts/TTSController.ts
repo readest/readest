@@ -2961,6 +2961,9 @@ export class TTSController extends EventTarget {
             }
           }
           await this.preloadSSML(ssml, signal);
+          // Which can have shown that its voice has to be sent sentences.
+          const marked = await this.#markForVoice(ssml, signal);
+          if (marked !== ssml) ssml = (await this.#preprocessSSML(marked)) ?? ssml;
         }
         if (signal.aborted) return;
         // Paused while the utterance loaded: the engine had nothing to pause

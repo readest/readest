@@ -397,6 +397,11 @@ const MAX_UNCUT = 2;
 // By voice and scope, how many in a row couldn't be. Kept while the app runs:
 // each book that is opened has a provider of its own.
 const uncut = new Map<string, number>();
+// Services without word times that refused a paragraph and answer in a format
+// that can't be joined: they are sent sentences, also while the app runs. An
+// edited service is tried again.
+const unjoined = new Set<string>();
+const unjoinedKey = ({ id, updatedAt }: CustomTTSService) => `${id}:${updatedAt}`;
 
 const abortError = () => new DOMException('Aborted', 'AbortError');
 
@@ -431,8 +436,10 @@ const unwrapNestedWav = (audio: ArrayBuffer): ArrayBuffer => {
   return inner.slice(0, innerLength).buffer;
 };
 
-// Recordings one after another as one. Null when they aren't all WAV or MP3.
-const joinRecordings = (recordings: ArrayBuffer[]): Promise<ArrayBuffer> | null => {
+const canJoin = (audio: ArrayBuffer) => !!(wavSamples(audio) ?? mp3Sound(audio));
+
+// Recordings that can be joined, all WAV or all MP3, one after another as one.
+const joinRecordings = (recordings: ArrayBuffer[]): Promise<ArrayBuffer> => {
   const samples = recordings.map(wavSamples);
   if (samples.every((each) => each !== null)) {
     const length = samples.reduce((sum, each) => sum + each.length, 0);
@@ -442,8 +449,7 @@ const joinRecordings = (recordings: ArrayBuffer[]): Promise<ArrayBuffer> | null 
     view.setUint32(header.byteLength - 4, length, true);
     return new Blob([header, ...samples]).arrayBuffer();
   }
-  const sounds = recordings.map(mp3Sound);
-  return sounds.every((sound) => sound !== null) ? new Blob(sounds).arrayBuffer() : null;
+  return new Blob(recordings.map((audio) => mp3Sound(audio)!)).arrayBuffer();
 };
 
 export class OpenAICompatibleSpeechProvider implements SpeechProvider {
@@ -539,7 +545,8 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
   paragraphRequests(voiceId: string): 'timed' | 'whole' | undefined {
     const service = this.#resolve(voiceId)?.service;
     if (service?.requestText !== 'paragraph') return undefined;
-    return isFishService(service) || isElevenLabsService(service) ? 'timed' : 'whole';
+    if (isFishService(service) || isElevenLabsService(service)) return 'timed';
+    return unjoined.has(unjoinedKey(service)) ? undefined : 'whole';
   }
 
   // The last passages requested, each with the audio of its sentences, or null
@@ -567,7 +574,8 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
   }
 
   // A paragraph that was refused, as one longer than the service takes is, in
-  // one recording of its sentences: those that aren't refused as well.
+  // one recording of its sentences: those that aren't refused as well. Null
+  // when it has to be read by sentence.
   async #requestSentences(
     req: SpeechSynthesisRequest,
     signal: AbortSignal,
@@ -579,7 +587,12 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     const recordings: ArrayBuffer[] = [];
     for (const { segment: text } of sentences) {
       try {
-        recordings.push((await this.#request({ ...req, text }, signal)).audio);
+        const { audio } = await this.#request({ ...req, text }, signal);
+        if (!canJoin(audio)) {
+          unjoined.add(unjoinedKey(this.#resolve(req.voice)!.service));
+          return null;
+        }
+        recordings.push(audio);
       } catch (err) {
         if (!(err instanceof SpeechSynthesisPermanentError)) throw err;
       }

@@ -202,6 +202,22 @@ describe('a custom voice that is sent a paragraph per request and times no words
     ]);
   });
 
+  it('goes by sentence once a paragraph is refused whose sentences can’t be joined', async () => {
+    // Neither WAV nor MP3, from a service that takes 20 characters.
+    service = { ...service, updatedAt: 2 };
+    fetchMock.mockImplementation(async (_url: string, init: { body: string }) =>
+      JSON.parse(init.body).input.length > 20
+        ? new Response('too long', { status: 400 })
+        : new Response(new ArrayBuffer(24000)),
+    );
+    play();
+    await settled(FIRST[0]!);
+    // The first sentence shows the format. No other paragraph goes out.
+    expect(requested().slice(0, 2)).toEqual([FIRST.join(''), FIRST[0]]);
+    expect(requested().slice(2).sort()).toEqual([...FIRST, ...SECOND].sort());
+    expect((await controller.ensureTimeline())!.length).toBe(5);
+  });
+
   it('goes by sentence again once the service is set back, and plays no paragraph for one', async () => {
     play();
     await settled(FIRST.join(''));
