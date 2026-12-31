@@ -22,6 +22,8 @@ const AFTER = 'が登場し、その直後から通常の文章が続けて配�
 const NOTE = '（テスト用の割注です。行内での折り返しの計算を確かめます）';
 const LONG_NOTE = `（${'割注の長い補足説明をここに入れます'.repeat(24)}）`;
 
+const NOTE_SPAN = `<span class="warichu">${NOTE}</span>`;
+
 const paragraph = (note: string) => `<p>${BEFORE}<span class="warichu">${note}</span>${AFTER}</p>`;
 
 const settings = {
@@ -159,6 +161,20 @@ describe('warichu layout', () => {
     expect(readNotes(doc.querySelector('p')!)).toEqual([LONG_NOTE, LONG_NOTE]);
   });
 
+  /** Whether a long note reads in order, with full lines from its second line on. */
+  const checkLines = (doc: Document) => {
+    const p = doc.querySelector('p')!;
+    expect(readNotes(p)).toEqual([LONG_NOTE]);
+    const lines = readLines(findNotes(p)[0]!);
+    expect(lines.length).toBeGreaterThan(2);
+    // The paragraph may go on in another column of the page
+    const lineLength = p.getClientRects()[0]!.height;
+    // A piece of a note is two small characters long
+    const piece = p.querySelector('.warichu-chunk')!.getBoundingClientRect().height;
+    for (const line of lines.slice(1, -1))
+      expect(line.length).toBeGreaterThan(lineLength - piece * 2);
+  };
+
   for (const [name, size] of [
     ['a page', [600, 800]],
     ['a spread', [1000, 900]],
@@ -166,15 +182,19 @@ describe('warichu layout', () => {
     it(`fills the lines of ${name}`, async () => {
       const { doc } = await open(paragraph(LONG_NOTE), size);
       layoutWarichu(doc);
-      const p = doc.querySelector('p')!;
-      const lineLength = p.getBoundingClientRect().height;
-      const lines = readLines(findNotes(p)[0]!);
-      expect(readNotes(p)).toEqual([LONG_NOTE]);
-      expect(lines.length).toBeGreaterThan(2);
-      // A piece of a note is two small characters long
-      const piece = doc.querySelector('.warichu-chunk')!.getBoundingClientRect().height;
-      for (const line of lines.slice(1, -1))
-        expect(line.length).toBeGreaterThan(lineLength - piece * 2);
+      checkLines(doc);
+    });
+
+  for (const [name, before, style] of [
+    ['after a note in a large heading', `<h1 style="font-size: 2em">${NOTE_SPAN}</h1>`, ''],
+    ['in smaller text', '', 'font-size: 0.7em'],
+    ['in an indented quote', '', 'margin: 5em 0'],
+  ] as const)
+    it(`fills the lines ${name}`, async () => {
+      const quote = `<blockquote style="${style}">${paragraph(LONG_NOTE)}</blockquote>`;
+      const { doc } = await open(before + quote, [600, 800]);
+      layoutWarichu(doc);
+      checkLines(doc);
     });
 
   it('keeps a note in its place when the page changes size', async () => {

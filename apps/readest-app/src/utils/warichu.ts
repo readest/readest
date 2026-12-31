@@ -16,10 +16,9 @@ export function layoutWarichu(doc: Document): void {
   const pending = Array.from(doc.querySelectorAll<HTMLElement>('.warichu-pending'));
   if (!pending.length) return;
 
-  const line = getLine(doc, pending[0]!);
+  const line = getLine(doc);
   if (!line) return;
   lineKeys.set(doc, line.key);
-  const fullLineChars = measureFullLine(doc, line);
 
   // Each measurement after a change lays the whole chapter out again, over 10 ms in WebKit.
   // Only the notes before it in its block move a note along its line, so take the first note
@@ -37,11 +36,11 @@ export function layoutWarichu(doc: Document): void {
 
     const probes = notes.map((note) => {
       const open = createParen(doc, 'open', note.dataset['open'] || '');
-      const chunks = createProbes(doc, fullLineChars);
+      const chunks = createProbes(doc, getData(note).text.length);
       note.before(open, ...chunks);
       return { open, chunks };
     });
-    const firstLineChars = probes.map(({ chunks }) => countFirstLine(chunks, line.isVertical));
+    const lineChars = probes.map(({ chunks }) => countLines(chunks, line.isVertical));
     for (const { open, chunks } of probes) for (const el of [open, ...chunks]) el.remove();
 
     notes.forEach((note, k) => {
@@ -49,16 +48,7 @@ export function layoutWarichu(doc: Document): void {
       if (!text) return;
       const wid = 'w' + warichuIdCounter++;
       note.replaceWith(
-        ...buildNodes(
-          doc,
-          wid,
-          text,
-          html,
-          openParen,
-          closeParen,
-          firstLineChars[k]!,
-          fullLineChars,
-        ),
+        ...buildNodes(doc, wid, text, html, openParen, closeParen, ...lineChars[k]!),
       );
     });
   }
@@ -72,7 +62,7 @@ export function relayoutWarichu(doc: Document): void {
   const heads = Array.from(doc.querySelectorAll<HTMLElement>('.warichu-head'));
   if (!heads.length) return;
 
-  const line = getLine(doc, heads[0]!);
+  const line = getLine(doc);
   if (!line || line.key === lineKeys.get(doc)) return;
 
   for (const head of heads) {
@@ -89,9 +79,9 @@ export function relayoutWarichu(doc: Document): void {
 
 // ── Core measurement ──────────────────────────────────────────────────
 
-/** Pieces of a note to measure with, enough to run over the end of a line of `lineChars`. */
-function createProbes(doc: Document, lineChars: number): HTMLElement[] {
-  return Array.from({ length: Math.ceil(lineChars / CHARS_PER_CHUNK) + 2 }, () => {
+/** Pieces to measure a note of `length` characters with: two more than it needs. */
+function createProbes(doc: Document, length: number): HTMLElement[] {
+  return Array.from({ length: Math.ceil(length / (CHARS_PER_CHUNK * 2)) + 2 }, () => {
     const chunk = doc.createElement('span');
     chunk.className = 'warichu-chunk';
     chunk.style.visibility = 'hidden';
@@ -106,24 +96,18 @@ function createProbes(doc: Document, lineChars: number): HTMLElement[] {
   });
 }
 
-/** The characters in each small line of the probes, up to where they go on in the next line. */
-function countFirstLine(chunks: HTMLElement[], isVertical: boolean): number {
+/** The characters in each small line of the probes: in the line they start in, and in the next. */
+function countLines(chunks: HTMLElement[], isVertical: boolean): [first: number, next: number] {
   // Lines of vertical text are side by side, so the next one is to the side
   const places = chunks.map((chunk) => chunk.getBoundingClientRect()[isVertical ? 'left' : 'top']);
-  const next = places.findIndex((place) => Math.abs(place - places[0]!) > 2);
-  return Math.max(2, (next < 0 ? places.length : next) * CHARS_PER_CHUNK);
-}
-
-function measureFullLine(doc: Document, { isVertical, size, fontSize }: Line): number {
-  const block = doc.createElement('div');
-  block.style.visibility = 'hidden';
-  // A character is as long as the font is large
-  const chunks = createProbes(doc, size / fontSize);
-  block.append(...chunks);
-  doc.body.append(block);
-  const chars = countFirstLine(chunks, isVertical);
-  block.remove();
-  return chars;
+  const countFrom = (start: number) => {
+    const end = places.findIndex((place, i) => i > start && Math.abs(place - places[start]!) > 2);
+    return (end < 0 ? places.length : end) - start;
+  };
+  const first = countFrom(0);
+  // Without a next line the note ends in the first one
+  const next = first < places.length ? countFrom(first) : first;
+  return [first * CHARS_PER_CHUNK, next * CHARS_PER_CHUNK];
 }
 
 /** The block whose lines the note is in. */
@@ -316,9 +300,6 @@ function buildNodes(
 
 interface Line {
   isVertical: boolean;
-  size: number;
-  /** The font size of the notes. */
-  fontSize: number;
   /** Changes with what a line of a note holds. */
   key: string;
 }
@@ -339,11 +320,11 @@ function getData(el: HTMLElement) {
   };
 }
 
-/** The length of the book's lines and the size of `note`, read without laying anything out. */
-function getLine(doc: Document, note: HTMLElement): Line | null {
+/** The direction, length and font size of the book's lines, read without laying anything out. */
+function getLine(doc: Document): Line | null {
   const win = doc.defaultView;
   if (!win) return null;
-  const { writingMode, fontSize } = win.getComputedStyle(note);
+  const { writingMode, fontSize } = win.getComputedStyle(doc.body);
   const isVertical = writingMode.includes('vertical');
   // Not the root's column width: in a vertical spread WebKit's columns are as wide as the page
   const size = parseFloat(
@@ -351,9 +332,7 @@ function getLine(doc: Document, note: HTMLElement): Line | null {
       .getComputedStyle(doc.documentElement)
       .getPropertyValue(isVertical ? '--available-height' : '--available-width'),
   );
-  return size > 0
-    ? { isVertical, size, fontSize: parseFloat(fontSize), key: `${size} ${fontSize}` }
-    : null;
+  return size > 0 ? { isVertical, key: `${size} ${fontSize}` } : null;
 }
 
 // ── HTML slicing helpers ──────────────────────────────────────────────
