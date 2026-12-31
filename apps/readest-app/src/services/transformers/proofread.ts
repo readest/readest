@@ -195,23 +195,27 @@ function applyReplacementSingle(
         const text = textNode.textContent || '';
         const startOffset = range.startOffset;
 
-        // The same text can be there more than once, so the saved place comes
-        // first. Other rules can have moved the text: then take the nearest copy.
-        const matchAt = (index: number) => {
-          regex.lastIndex = index;
-          const match = regex.exec(text);
-          return match?.[0] && (index === startOffset || isValidMatch(text, match, rule))
-            ? match
-            : null;
-        };
-        for (let distance = 0; distance <= 32; distance++) {
-          const match = matchAt(startOffset - distance) ?? matchAt(startOffset + distance);
-          if (!match) continue;
+        const replace = (index: number, length: number) => {
           textNode.textContent =
-            text.slice(0, match.index) +
-            rule.replacement +
-            text.slice(match.index + match[0].length);
+            text.slice(0, index) + rule.replacement + text.slice(index + length);
+        };
+
+        // The same text can be there more than once, so the saved place comes
+        // first, also when the selection starts or ends inside a word.
+        if (!rule.isRegex && text.startsWith(rule.pattern, startOffset)) {
+          replace(startOffset, rule.pattern.length);
           return;
+        }
+        // Other rules can have moved the text: then take the nearest copy.
+        for (let distance = 0; distance <= 32; distance++) {
+          for (const index of [startOffset - distance, startOffset + distance]) {
+            regex.lastIndex = index;
+            const match = regex.exec(text);
+            if (!match?.[0]) continue;
+            if (rule.wholeWord !== false && !isValidMatch(text, match, rule)) continue;
+            replace(match.index, match[0].length);
+            return;
+          }
         }
       }
     }

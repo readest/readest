@@ -71,8 +71,17 @@ describe('a Proofread rule for the current selection', () => {
     expect(text).toBe(expected);
   });
 
-  test('changes the nearest part of a word when the text moved', async () => {
-    const [text, expected] = await reopen('mo|rn|ing corner', { moved: 4, wholeWord: false });
+  // Whole word lets any phrase through.
+  test('changes a phrase that starts inside a word', async () => {
+    const [text, expected] = await reopen('mo|rn corner| of the barn corner');
+    expect(text).toBe(expected);
+  });
+
+  test.each([
+    ['mo|rn|ing corner', 4],
+    ['d|été|, été', 1],
+  ])('changes the nearest part of a word when the text moved: %s', async (marked, moved) => {
+    const [text, expected] = await reopen(marked, { moved, wholeWord: false });
     expect(text).toBe(expected);
   });
 
