@@ -13,7 +13,7 @@ const NOTE_EDITOR_ACTIONS = new Set<keyof ShortcutConfig>(['onSaveNote', 'onEsca
 
 const isInteractiveTarget = (target: EventTarget | null): boolean => {
   const element = target as HTMLElement | null;
-  return !!element?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element?.tagName ?? '');
+  return !!element?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(element?.tagName ?? '');
 };
 
 // Enter and Space activate a button or link, native or ARIA (a sidebar row is
@@ -21,7 +21,7 @@ const isInteractiveTarget = (target: EventTarget | null): boolean => {
 const isNativeActivation = (event: KeyboardEvent): boolean => {
   const target = event.target as HTMLElement | null;
   const isButton =
-    /^(A|BUTTON)$/.test(target?.tagName ?? '') || target?.getAttribute?.('role') === 'button';
+    /^(A|BUTTON)$/i.test(target?.tagName ?? '') || target?.getAttribute?.('role') === 'button';
   return isButton && (event.key === 'Enter' || event.key === ' ');
 };
 

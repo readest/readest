@@ -238,6 +238,25 @@ describe('useShortcuts input handling', () => {
     expect(onOpenCommandPalette).toHaveBeenCalledOnce();
   });
 
+  // #10220: a fixed-layout page loads as XHTML, where a tag name is lowercase.
+  it('leaves a key typed in a text field of an XHTML page to the field', () => {
+    const onGoRight = vi.fn(() => true);
+    render(<ShortcutHarness actions={{ onGoRight }} />);
+    const press = (target: HTMLElement) =>
+      eventDispatcher.dispatchSync('iframe-shortcut-keydown', {
+        bookKey: 'book-1',
+        event: keyboardEventFor(target, { key: 'l' }),
+      });
+    // happy-dom has the name in capitals, whatever the type of the document.
+    const field = document.createElement('textarea');
+    Object.defineProperty(field, 'tagName', { value: 'textarea' });
+
+    expect(press(field)).toBe(false);
+    expect(onGoRight).not.toHaveBeenCalled();
+    expect(press(document.createElement('p'))).toBe(true);
+    expect(onGoRight).toHaveBeenCalledOnce();
+  });
+
   // Enter on a sidebar row (a bookmark, a search result) both opened the row
   // and toggled the toolbar, which then took focus from the destination.
   it.each(['Enter', ' '])('leaves %j on a role="button" element to the element', (key) => {
