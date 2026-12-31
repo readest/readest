@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { OverlayScrollbars } from 'overlayscrollbars';
 import 'overlayscrollbars/overlayscrollbars.css';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
@@ -30,6 +30,7 @@ await import('@/styles/globals.css');
 afterEach(async () => {
   cleanup();
   document.documentElement.removeAttribute('data-eink');
+  await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await page.viewport(1280, 900);
 });
 const books = (count: number): Book[] =>
@@ -517,7 +518,8 @@ describe('mixed bookshelf stream in Chromium', () => {
   });
   for (const width of [640, 768, 1440]) {
     for (const narrated of [false, true]) {
-      it(`keeps 44px book action targets apart in an auto grid at ${width}px${narrated ? ', narrated' : ''}`, async () => {
+      it(`keeps 44px book action targets apart in an auto grid at ${width}px on a touch screen${narrated ? ', narrated' : ''}`, async () => {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true });
         await page.viewport(width, 900);
         const grid: ShelfSection = {
           definition: { ...createBookshelf('books', 'books'), layout: 'grid' },

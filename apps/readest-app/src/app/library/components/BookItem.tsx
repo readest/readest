@@ -135,11 +135,6 @@ const BookItem: React.FC<BookItemProps> = ({
       ? { label: _('Download Book'), state: _('Only in the cloud'), Icon: LiaCloudDownloadAltSolid }
       : { label: _('Upload Book'), state: _('Only on this device'), Icon: LiaCloudUploadAltSolid };
 
-  const badgeMeetsActions =
-    !appService?.isMobile &&
-    hasCloudAction &&
-    (book.readingStatus === 'finished' || book.readingStatus === 'abandoned');
-
   const handleCloudAction = () => {
     // Neither comes from Readest Cloud, which takes an account.
     if (isBookOrbitSyncedBook(book) || isShelfEntryHash(book.hash)) {
@@ -348,7 +343,7 @@ const BookItem: React.FC<BookItemProps> = ({
           )}
           <div
             className={clsx(
-              '@container flex items-center',
+              'flex items-center',
               book.progress || book.readingStatus || isAbsBook || pageCount
                 ? 'justify-between'
                 : 'justify-end',
@@ -414,11 +409,17 @@ const BookItem: React.FC<BookItemProps> = ({
             )}
             {/* Badges keep an 8px gap. Two buttons side by side sit 44px
                 center to center, so their 44px hit areas meet and don't overlap.
-                On a narrow card that puts the first one on a status badge, so there
-                a mouse gets the 8px gap too, with 32px hit areas set outward to meet. */}
+                On a narrow card that puts the first one on a status badge, so a
+                mouse gets the 8px gap here too, with 32px hit areas moved outward
+                until they meet. */}
             <div
               className='flex shrink-0 items-center justify-center gap-x-2'
-              style={{ '--action-gap': `${36 - iconSize15}px` } as React.CSSProperties}
+              style={
+                {
+                  '--action-gap': `${36 - iconSize15}px`,
+                  '--action-shift': `calc(${16 - iconSize15 / 2}px - 0.25rem)`,
+                } as React.CSSProperties
+              }
             >
               {!appService?.isMobile && (
                 <button
@@ -426,8 +427,7 @@ const BookItem: React.FC<BookItemProps> = ({
                   className={clsx(
                     'show-detail-button touch-target sm:opacity-0 sm:group-hover:opacity-100',
                     mode === 'grid' && 'max-sm:hidden',
-                    badgeMeetsActions &&
-                      'pointer-fine:@max-[9rem]:before:w-[32px]! pointer-fine:@max-[9rem]:before:-translate-x-[4.5px] pointer-fine:@max-[9rem]:rtl:before:translate-x-[4.5px]',
+                    'pointer-fine:has-[+.show-cloud-button]:before:w-[32px]! pointer-fine:has-[+.show-cloud-button]:before:-translate-x-(--action-shift) pointer-fine:has-[+.show-cloud-button]:rtl:before:translate-x-(--action-shift)',
                   )}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => {
@@ -464,8 +464,7 @@ const BookItem: React.FC<BookItemProps> = ({
                   className={clsx(
                     'show-cloud-button touch-target [.show-detail-button+&]:ms-(--action-gap)',
                     mode === 'grid' && 'max-sm:hidden',
-                    badgeMeetsActions &&
-                      'pointer-fine:@max-[9rem]:before:w-[32px]! pointer-fine:@max-[9rem]:before:translate-x-[4.5px] pointer-fine:@max-[9rem]:rtl:before:-translate-x-[4.5px] pointer-fine:@max-[9rem]:[.show-detail-button+&]:ms-0',
+                    'pointer-fine:[.show-detail-button+&]:ms-0 pointer-fine:[.show-detail-button+&]:before:w-[32px]! pointer-fine:[.show-detail-button+&]:before:translate-x-(--action-shift) pointer-fine:[.show-detail-button+&]:rtl:before:-translate-x-(--action-shift)',
                   )}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={handleCloudAction}

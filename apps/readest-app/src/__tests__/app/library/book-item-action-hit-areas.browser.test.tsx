@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import { page } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import type { Book } from '@/types/book';
 import BookItem from '@/app/library/components/BookItem';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -17,9 +17,14 @@ vi.mock('@/hooks/useMedianPageDurationSecs', () => ({
 vi.mock('@/components/BookCover', () => ({ default: () => null }));
 await import('@/styles/globals.css');
 
-afterEach(() => {
+// The tests run with a mouse; this makes touch the main input.
+const setTouch = (enabled: boolean) =>
+  cdp().send('Emulation.setTouchEmulationEnabled', { enabled });
+
+afterEach(async () => {
   cleanup();
   isMobile = false;
+  await setTouch(false);
   document.documentElement.style.fontSize = '';
   useSettingsStore.setState({ settings: {} as SystemSettings });
 });
@@ -75,7 +80,8 @@ describe("the actions under a book's title", () => {
     expect(screen.getByRole('button', { name: 'Show Book Details' })).toBeTruthy();
   });
 
-  it('give each action a 44px hit area that does not reach into the next one', async () => {
+  it('give each action a 44px hit area that does not reach into the next one on a touch screen', async () => {
+    await setTouch(true);
     await page.viewport(1024, 768);
     renderBook();
     const details = hitArea(screen.getByRole('button', { name: 'Show Book Details' }));
@@ -88,6 +94,27 @@ describe("the actions under a book's title", () => {
     expect(details.right, 'details hit area ends before upload starts').toBeLessThanOrEqual(
       upload.left + 0.5,
     );
+  });
+
+  // The icons are larger in a window up to 1024px wide.
+  it.each([
+    ['grid', 1024],
+    ['grid', 1536],
+    ['list', 1024],
+    ['list', 1536],
+  ] as const)('sit 8px apart for a mouse, with hit areas that meet (%s, %ipx)', async (mode, width) => {
+    await page.viewport(width, 768);
+    renderBook(mode);
+    const buttons = ['Show Book Details', 'Upload Book'].map((name) =>
+      screen.getByRole('button', { name }),
+    );
+    const [details, upload] = buttons.map((button) => button.getBoundingClientRect());
+    const [detailsArea, uploadArea] = buttons.map(hitArea);
+
+    expect(upload!.left - details!.right).toBeCloseTo(8, 1);
+    expect(detailsArea!.right, 'the areas meet').toBeCloseTo(uploadArea!.left, 1);
+    expect(detailsArea!.right, 'halfway').toBeCloseTo((details!.right + upload!.left) / 2, 1);
+    expect(Math.min(detailsArea!.width, uploadArea!.width)).toBeGreaterThanOrEqual(32);
   });
 
   // Twelve automatic columns in a 1536px window leave a card 94px.
@@ -160,7 +187,8 @@ describe("the actions under a book's title", () => {
     expect(percent.getBoundingClientRect().top, 'out of sight').toBeGreaterThanOrEqual(line.bottom);
   });
 
-  it('keeps the whole 44px targets inside a list row on a phone', () => {
+  it('keeps the whole 44px targets inside a list row on a phone', async () => {
+    await setTouch(true);
     renderBook('list');
     for (const name of ['Show Book Details', 'Upload Book']) {
       const button = screen.getByRole('button', { name });
