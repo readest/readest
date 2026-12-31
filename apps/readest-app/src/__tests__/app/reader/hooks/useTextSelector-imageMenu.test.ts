@@ -217,6 +217,26 @@ describe('useTextSelector image context menu (#6558)', () => {
   });
 });
 
+// readest/readest#10221: Cut, Copy, Paste and Select All are only in the system's menu.
+describe('useTextSelector menu of a text field in the book (#10221)', () => {
+  const page = '<p>plain text</p><textarea></textarea><input type="text"><input type="checkbox">';
+
+  test.each([
+    ['the desktop app', { isDesktopApp: true, isMobile: false }, 'mouse'],
+    ['Android', { isAndroidApp: true, isMobile: true }, 'touch'],
+  ])('leaves the system menu to it on %s', (_, appService, pointerType) => {
+    h.appService = appService;
+    listen();
+    document.body.innerHTML = page;
+    const shown = (selector: string) =>
+      !rightClick(document.querySelector(selector)!, 50, 50, pointerType).defaultPrevented;
+    expect(shown('textarea')).toBe(true);
+    expect(shown('input[type="text"]')).toBe(true);
+    expect(shown('input[type="checkbox"]')).toBe(false);
+    expect(shown('p')).toBe(false);
+  });
+});
+
 // readest/readest#6574: on iOS and Android a long press on an image opens the
 // same menu. Android's WebView reports the long press as a contextmenu event,
 // iOS WebKit fires none, so a touch held still on an image opens it there.
