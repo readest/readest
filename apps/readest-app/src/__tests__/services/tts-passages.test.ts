@@ -86,6 +86,7 @@ describe('cutMP3', () => {
     expect(cutMP3(join(second, second), [1.5])).toHaveLength(2);
     // A tag at the end holds no sound.
     expect(cutMP3(join(second, second, text('TAG'.padEnd(128))), [1.5])).toHaveLength(2);
+    expect(cutMP3(join(second, second, text('TAG'.padEnd(200))), [1.5])).toBeNull();
     // Another file after the first.
     expect(cutMP3(join(second, text('ID3\x04\0\0\0\0\0\0'), second), [1.5])).toBeNull();
     // Broken off.

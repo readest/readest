@@ -22,6 +22,7 @@ vi.mock('@/services/tts/providers/bookCacheStore', () => ({
   createBookTTSCacheStore: () => ({
     get: async (key: string) => cache.get(key) ?? null,
     put: async (key: string, audio: unknown) => void cache.set(key, audio),
+    cachedKeys: async (keys: string[]) => new Set(keys.filter((key) => cache.has(key))),
     recordMarkKey: async () => {},
     recordMarkKeys: async () => {},
     registerSection: async () => {},
@@ -283,10 +284,39 @@ describe('a custom voice that is sent a paragraph per request and times its word
     await vi.waitFor(() => expect(requested()).toEqual([...FIRST, ...SECOND]));
   });
 
+  it('plays the sentence read alone once set back, not the one prepared before', async () => {
+    play();
+    await settled(FIRST[0]!);
+    await vi.waitFor(() => expect(cache.size).toBe(5));
+    const { sources } = FakeAudioContext.instances.at(-1)!;
+    const played = sources.length;
+    service = { ...service, requestText: 'sentence' };
+    await controller.forward();
+    await vi.waitFor(() => expect(sources.length).toBeGreaterThan(played));
+    // Cut from its paragraph, it is a little shorter.
+    expect(sources[played]!.buffer!.length).toBe(fakeSpeech(SECOND[0]!).audio.length);
+  });
+
   it('downloads a chapter with a request per paragraph', async () => {
     await controller.getTTSDownloader()!.download([0]);
     expect(requested()).toEqual([FIRST.join(''), SECOND.join('')]);
     // Each sentence is kept by itself.
     expect(cache.size).toBe(5);
+  });
+
+  it('downloads by paragraph a chapter that is there by sentence, and only once', async () => {
+    service = { ...service, requestText: 'sentence' };
+    await controller.getTTSDownloader()!.download([0]);
+    expect(requested()).toEqual([...FIRST, ...SECOND]);
+
+    service = { ...service, requestText: 'paragraph' };
+    fetchMock.mockClear();
+    const { completed } = await controller.getTTSDownloader()!.download([0]);
+    expect(requested()).toEqual([FIRST.join(''), SECOND.join('')]);
+    expect(completed).toEqual([0]);
+
+    fetchMock.mockClear();
+    await controller.getTTSDownloader()!.download([0]);
+    expect(requested()).toEqual([]);
   });
 });

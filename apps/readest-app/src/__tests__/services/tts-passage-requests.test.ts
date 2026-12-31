@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { getEventListeners } from 'node:events';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
@@ -139,6 +140,12 @@ describe.each(['Fish Audio', 'ElevenLabs'])('a paragraph per request to %s', (na
     fetchMock.mockClear();
     await ask('Part 4. ', ['Part 4. ', 'It rained.']);
     expect(requested()).toEqual(['Part 4. ']);
+  });
+
+  it('leaves nothing on the signal, which the preloads share', async () => {
+    const { signal } = new AbortController();
+    for (const text of PARAGRAPH) await ask(text, PARAGRAPH, signal);
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0);
   });
 
   it('asks for the paragraph again after a failure', async () => {

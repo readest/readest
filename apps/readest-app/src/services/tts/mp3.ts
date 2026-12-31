@@ -45,8 +45,9 @@ const readFrames = (bytes: Uint8Array): Frame[] => {
     frames.push(frame);
     at += frame.length;
   }
-  // What follows them can only be a tag.
-  if (at < bytes.length && String.fromCharCode(...bytes.subarray(at, at + 3)) !== 'TAG') return [];
+  // What follows them can only be a tag, which has 128 bytes.
+  const tag = String.fromCharCode(...bytes.subarray(at, at + 3));
+  if (at < bytes.length && (tag !== 'TAG' || at + 128 !== bytes.length)) return [];
   // The first can be a header for the whole file (Xing or Info): no sound.
   const [first] = frames;
   const head = first && new TextDecoder('latin1').decode(bytes.subarray(first.at, first.at + 40));

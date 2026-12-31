@@ -452,14 +452,17 @@ export class BufferedTTSClient implements TTSClient {
     return { lang, text, voice, pitch: this.#pitch, ...(passage && { passage }) };
   }
 
-  // Requests for marks, voices resolved exactly as playback does.
-  async #requestsFor(marks: TTSMark[]): Promise<SpeechSynthesisRequest[]> {
+  // Requests with their voices resolved exactly as playback does.
+  async #requestsOf(parts: SentencePart[]): Promise<SpeechSynthesisRequest[]> {
     const reqs: SpeechSynthesisRequest[] = [];
-    for (const mark of marks) {
-      const voice = await this.#voiceFor(mark.language, mark.voice);
-      reqs.push(this.#request({ ...mark, lang: mark.language }, voice));
+    for (const part of parts) {
+      reqs.push(this.#request(part, await this.#voiceFor(part.lang, part.voice)));
     }
     return reqs;
+  }
+
+  #requestsFor(marks: TTSMark[]): Promise<SpeechSynthesisRequest[]> {
+    return this.#requestsOf(marks.map((mark) => ({ ...mark, lang: mark.language })));
   }
 
   // The marks from `from` within `horizonSec` of estimated audio (at least the
@@ -685,7 +688,7 @@ export class BufferedTTSClient implements TTSClient {
   }
 
   #preparedKey(req: SpeechSynthesisRequest, rate: number): string {
-    return JSON.stringify([req.lang, req.voice, req.pitch, req.text, rate]);
+    return JSON.stringify([req.lang, req.voice, req.pitch, req.text, !!req.passage, rate]);
   }
 
   // Prepare a preloaded paragraph's first sentence now, so the paragraph
@@ -932,11 +935,7 @@ export class BufferedTTSClient implements TTSClient {
   // Whether it did: its sentences then arrive in windows, in any order.
   async prefetchSentences(sentences: SentencePart[], signal?: AbortSignal): Promise<boolean> {
     if (!this.provider.prefetch) return false;
-    const reqs: SpeechSynthesisRequest[] = [];
-    for (const { lang, text, voice: roleVoice } of sentences) {
-      const voice = await this.#voiceFor(lang, roleVoice);
-      reqs.push({ lang, text, voice, pitch: this.#pitch });
-    }
+    const reqs = await this.#requestsOf(sentences);
     this.provider.prefetch(reqs, 'download', signal ?? new AbortController().signal);
     return true;
   }
@@ -951,12 +950,7 @@ export class BufferedTTSClient implements TTSClient {
     if (!(this.provider instanceof CachingProvider)) return new Set();
     const keyed = [];
     for (const { ordinal, parts } of sentences) {
-      const reqs: SpeechSynthesisRequest[] = [];
-      for (const { lang, text, voice: roleVoice } of parts) {
-        const voice = await this.#voiceFor(lang, roleVoice);
-        reqs.push({ lang, text, voice, pitch: this.#pitch });
-      }
-      keyed.push({ ordinal, reqs });
+      keyed.push({ ordinal, reqs: await this.#requestsOf(parts) });
     }
     return this.provider.cachedSentences(section, keyed);
   }

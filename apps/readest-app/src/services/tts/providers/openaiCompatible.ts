@@ -623,11 +623,17 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     }
     // Stopping, or going on to the next sentence, doesn't cancel the request:
     // the rest of the paragraph is in it.
+    let onAbort = () => {};
     const aborted = new Promise<never>((_, reject) => {
-      signal.addEventListener('abort', () => reject(abortError()), { once: true });
+      onAbort = () => reject(abortError());
+      signal.addEventListener('abort', onAbort, { once: true });
     });
-    const speech = await Promise.race([passage.speech, aborted]);
-    return speech?.[passage.texts.indexOf(req.text)];
+    try {
+      const speech = await Promise.race([passage.speech, aborted]);
+      return speech?.[passage.texts.indexOf(req.text)];
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
   }
 
   async #requestPassage(
