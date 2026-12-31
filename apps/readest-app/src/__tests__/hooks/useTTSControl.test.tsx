@@ -810,6 +810,18 @@ describe('useTTSControl changing the voice', () => {
       expect(controller.setVoice).not.toHaveBeenCalled();
     });
 
+    // The system engine of Android lists its voices though it started too late.
+    it('keeps reading as it was for a voice of an engine that is not ready', async () => {
+      const controller = await pickInSettings({ lang: 'fr' });
+      controller.getVoices.mockResolvedValue([
+        { id: 'default', disabled: true, voices: [{ id: 'system', name: 'System', lang: 'en' }] },
+      ]);
+      await act(async () => {
+        await eventDispatcher.dispatch('tts-default-voice', { lang: 'en', voiceId: 'system' });
+      });
+      expect(controller.setVoice).not.toHaveBeenCalled();
+    });
+
     // A service added while reading: the session learns of it when it next starts.
     it('keeps reading as it was for a voice the session does not have', async () => {
       const controller = await pickInSettings({ voiceId: 'added:later' });

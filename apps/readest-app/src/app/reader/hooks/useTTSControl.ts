@@ -256,7 +256,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     // Not for a preview that starts while this pick is on its way.
     const { suspension } = ttsController;
     const voice = (await ttsController.getVoices(lang))
-      .flatMap((group) => group.voices)
+      .flatMap((group) => (group.disabled ? [] : group.voices))
       .find((v) => v.id === voiceId && !v.disabled);
     // Another voice picked meanwhile, or Read Aloud stopped, comes first.
     if (pick !== voicePickRef.current || ttsControllerRef.current !== ttsController) return;
