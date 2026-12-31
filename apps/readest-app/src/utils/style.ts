@@ -1328,6 +1328,8 @@ const getWarichuStyles = () => `
     text-indent: 0;
     vertical-align: middle !important;
     width: 1lh !important;
+    /* In horizontal text that width is one character: keep room for all */
+    min-inline-size: max-content !important;
     text-align: center !important;
   }
   .warichu-chunk .warichu-line {
