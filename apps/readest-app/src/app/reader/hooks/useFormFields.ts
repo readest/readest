@@ -115,7 +115,9 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
     // An answer synced while the reader was in the field.
     const onFocusOut = (event: Event) => {
       const field = event.target as FormField;
-      if (cfis.has(field)) show(field, stored());
+      if (!cfis.has(field)) return;
+      show(field, stored());
+      grow(field);
     };
     // A reset button clears its form with no event for the fields. The save
     // reads them once the reset is done.

@@ -292,6 +292,19 @@ describe('useFormFields', () => {
       expect(grown()).toEqual(['t1', 't2']);
     });
 
+    test('when the reader leaves a field whose answer was synced meanwhile', () => {
+      renderHook(() => useFormFields('h1-key', view));
+      const field = $<HTMLTextAreaElement>('#t1');
+      vi.spyOn(doc, 'hasFocus').mockReturnValue(true);
+      field.focus();
+      act(() => seed(withFormValue([], cfiOf(field), 'Cold War', 1)));
+      expect(field.value).toBe('');
+      vi.mocked(growToText).mockClear();
+      vi.mocked(growToText).mockImplementationOnce((f) => expect(f.value).toBe('Cold War'));
+      field.blur();
+      expect(grown()).toEqual(['t1']);
+    });
+
     test('but not in a fixed-layout book, where it would cover the page', () => {
       seed([], true);
       renderHook(() => useFormFields('h1-key', view));
