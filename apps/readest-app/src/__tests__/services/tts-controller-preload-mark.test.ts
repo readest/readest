@@ -418,3 +418,106 @@ describe('while the speakers still play the end of the last utterance', () => {
     expect(controller.state).toBe('forward-paused');
   });
 });
+
+describe('while the voice service cannot be reached', () => {
+  // Reads "One." on, as the buffered client does, and returns every place shown.
+  const readFrom = async (
+    html: string,
+    answers: Record<string, 'heard' | 'late' | 'error'>,
+    nextChapter?: string,
+  ) => {
+    const { controller, tts } = await startOn(html);
+    controller.view.getCFI = (_index, range) => range!.toString().trim();
+    const shown: string[] = [];
+    if (nextChapter) controller.view.book.sections!.push(makeView(nextChapter).book.sections![0]!);
+    controller.onSectionChange = async () => {
+      shown.push('next chapter');
+    };
+    controller.addEventListener('tts-highlight-mark', (e) => {
+      shown.push((e as CustomEvent<{ cfi: string }>).detail.cfi);
+    });
+    vi.mocked(controller.ttsClient.speak).mockImplementation(
+      async function* (ssml, signal, preload) {
+        if (preload) return;
+        const { marks } = parseSSMLMarks(ssml);
+        // One that is heard late is fetched, but still waits for its turn.
+        const isLate = (mark: { text: string }) => answers[mark.text.trim()] === 'late';
+        for (const mark of [...marks.filter((m) => !isLate(m)), ...marks.filter(isLate)]) {
+          const answer = answers[mark.text.trim()];
+          if (answer === 'heard' || answer === 'late') {
+            controller.dispatchSpeakMark(mark);
+            yield { code: 'boundary', mark: mark.name };
+          } else if (answer === 'error') {
+            yield { code: 'error', message: 'offline' };
+            return;
+          } else {
+            yield { code: 'end', mark: mark.name, skipped: true };
+          }
+          if (signal.aborted) return;
+        }
+        yield { code: 'end' };
+      },
+    );
+    const ended = new Promise((resolve) =>
+      controller.addEventListener('tts-session-ended', resolve),
+    );
+    void controller.speak(tts.start()!);
+    await ended;
+    return shown;
+  };
+
+  test('stops at the first sentence that was not heard', async () => {
+    const html = '<p>One. Two.</p><p>Three.</p><p>Four.</p><p>Five.</p><p>Six.</p>';
+    const shown = await readFrom(html, { 'One.': 'heard', 'Two.': 'heard', 'Six.': 'error' });
+    expect([...new Set(shown)]).toEqual(['One.', 'Two.', 'Three.']);
+    expect(shown.at(-1)).toBe('Three.');
+  });
+
+  test('stays at the sentence heard last when the rest of its paragraph is not', async () => {
+    const html = '<p>One. Two. Three.</p><p>Four.</p><p>Five.</p>';
+    const shown = await readFrom(html, { 'One.': 'heard', 'Five.': 'error' });
+    expect([...new Set(shown)]).toEqual(['One.']);
+  });
+
+  test('stays there also when one before the skipped ones is heard after them', async () => {
+    const html = '<p>One. Two. Three.</p><p>Four.</p><p>Five.</p>';
+    const answers = { 'One.': 'heard', 'Two.': 'late', 'Five.': 'error' } as const;
+    const shown = await readFrom(html, answers);
+    expect([...new Set(shown)]).toEqual(['One.', 'Two.']);
+  });
+
+  test('comes back from the next chapter', async () => {
+    const answers = { 'One.': 'heard', 'Two.': 'heard', 'Six.': 'error' } as const;
+    const next = '<p>Four.</p><p>Five.</p><p>Six.</p>';
+    const shown = await readFrom('<p>One. Two.</p><p>Three.</p>', answers, next);
+    expect(shown.slice(-3)).toEqual(['Three.', 'next chapter', 'Three.']);
+  });
+
+  test('goes on from the next sentence that is heard', async () => {
+    const html = '<p>One. Two.</p><p>Three.</p><p>Four.</p><p>Five.</p>';
+    const shown = await readFrom(html, { 'One.': 'heard', 'Four.': 'heard', 'Five.': 'error' });
+    expect([...new Set(shown)]).toEqual(['One.', 'Four.', 'Five.']);
+  });
+
+  test('Next then goes to the next sentence, not the next paragraph', async () => {
+    const { controller, tts } = await startOn(
+      '<p>One. Two.</p><p>Three. Four. Five.</p><p>Six.</p>',
+    );
+    let asked = 0;
+    vi.mocked(controller.ttsClient.speak).mockImplementation(
+      async function* (_ssml, signal, preload) {
+        if (preload) return;
+        asked++;
+        yield { code: 'end', mark: '0', skipped: true };
+        if (asked === 2) await new Promise((resolve) => signal.addEventListener('abort', resolve));
+        yield { code: 'end' };
+      },
+    );
+    void controller.speak(tts.start()!);
+    await vi.waitFor(() => expect(asked).toBe(2));
+    await controller.preloadNextSSML();
+    await controller.forward(true);
+    expect(tts.getLastRange()?.toString().trim()).toBe('Four.');
+    await controller.stop();
+  });
+});

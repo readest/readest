@@ -7,6 +7,8 @@ export interface TTSMessageEvent {
   code: TTSMessageCode;
   message?: string;
   mark?: string;
+  // An 'end' for a sentence that was not heard.
+  skipped?: boolean;
 }
 
 // What the active engine can actually do, so the controller and UI degrade

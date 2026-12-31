@@ -411,6 +411,8 @@ export class BufferedTTSClient implements TTSClient {
           yield {
             code: 'end',
             message: `Chunk skipped: ${event.markName}`,
+            mark: event.markName,
+            skipped: true,
           } as TTSMessageEvent;
         } else if (event.kind === 'session-end') {
           yield { code: 'end', message: 'Speak finished' } as TTSMessageEvent;
