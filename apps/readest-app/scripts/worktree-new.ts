@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { copyAppleGen } from './worktree-apple-gen';
 import { mergeMainIntoPr } from './worktree-merge-main';
+import { removeWorktree } from './worktree-remove';
 import { shareCargoTargets } from './worktree-share-target';
 
 // Submodules skipped during worktree setup (shared via symlinks or pre-built)
@@ -93,9 +94,7 @@ if (isPr) {
 
   if (fs.existsSync(worktreePath)) {
     console.error(`Worktree path already exists: ${worktreePath}`);
-    console.error('Removing existing worktree...');
-    // No `git submodule deinit` first, see worktree-rm.ts
-    execSync(`git worktree remove --force "${worktreePath}"`, { stdio: gitStdio, cwd: repoRoot });
+    removeWorktree(worktreePath, gitStdio, repoRoot);
   }
 
   // Check if the branch already exists

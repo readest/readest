@@ -2,9 +2,14 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { readFileSync } from 'fs';
 import { resolve, join } from 'path';
 import { textWalker } from 'foliate-js/text-walker.js';
-import { TTS } from 'foliate-js/tts.js';
+import { TTS, getSentences } from 'foliate-js/tts.js';
 import { createRejectFilter } from '@/utils/node';
 import { createTTSNodeFilter } from '@/services/tts/nodeFilter';
+import {
+  computeWordOffsets,
+  getTextSubRange,
+  rangeTextExcludingInert,
+} from '@/services/tts/wordHighlight';
 import { DocumentLoader } from '@/libs/document';
 import type { BookDoc } from '@/libs/document';
 
@@ -339,6 +344,20 @@ describe('PDF TTS', () => {
       expect(stripTags(ssml!)).toContain('is explanatorily primary');
       // One word mark for the whole word, so it is highlighted as one.
       expect(ssml).toMatch(/<mark name="\d+"\/>explanatorily/);
+    });
+
+    it('finds the spoken words around and across a line-end hyphen on the page', () => {
+      const doc = createWrappedPDFDoc([
+        ['the ideality of a language is explanator-'],
+        ['ily primary; an expression is natural.'],
+      ]);
+      const { range } = [...getSentences(doc, textWalker, createTTSNodeFilter())][0]!;
+      const words = ['is', 'explanatorily', 'primary'];
+      const found = computeWordOffsets(rangeTextExcludingInert(range), words).map(
+        (word) => word && getTextSubRange(range, word.start, word.end)?.toString(),
+      );
+      // The highlight covers the hyphen, which the voice does not say.
+      expect(found).toEqual(['is', 'explanator-ily', 'primary']);
     });
 
     it('keeps the hyphen before a capitalised continuation', () => {
