@@ -25,10 +25,12 @@
 , runCommand
 , libglvnd
 , libayatana-appindicator
+, libiconv
 ,
 }:
 let
-  linuxDependencies = callPackage ./dependencies.nix { };
+  inherit (stdenv.hostPlatform) isLinux isDarwin;
+  linuxDependencies = lib.optionalAttrs isLinux (callPackage ./dependencies.nix { });
 in
 rustPlatform.buildRustPackage (finalAttrs: {
   inherit version;
@@ -59,19 +61,24 @@ rustPlatform.buildRustPackage (finalAttrs: {
           ]);
       };
     in
+    if isLinux then
     # Linux builds on the CEF runtime, like `pnpm tauri build` on Linux
-      # (apps/readest-app/scripts/tauri.mjs): the CEF dependency graph is pinned
-      # in Cargo.cef.lock, and src-tauri/.cargo/cef.toml holds the Linux-only
-      # `[patch.crates-io]` that takes tauri and its plugins from the feat/cef
-      # branches. Cargo only reads a file named config.toml, so both are put in
-      # place here, where cargoDeps (fetchCargoVendor) and the build see them.
-    runCommand "readest-source" { } ''
-      cp -r ${tree} $out
-      chmod -R u+w $out
-      cp $out/Cargo.cef.lock $out/Cargo.lock
-      cp $out/apps/readest-app/src-tauri/.cargo/cef.toml \
-        $out/apps/readest-app/src-tauri/.cargo/config.toml
-    '';
+    # (apps/readest-app/scripts/tauri.mjs): the CEF dependency graph is pinned
+    # in Cargo.cef.lock, and src-tauri/.cargo/cef.toml holds the Linux-only
+    # `[patch.crates-io]` that takes tauri and its plugins from the feat/cef
+    # branches. Cargo only reads a file named config.toml, so both are put in
+    # place here, where cargoDeps (fetchCargoVendor) and the build see them.
+      runCommand "readest-source" { } ''
+        cp -r ${tree} $out
+        chmod -R u+w $out
+        cp $out/Cargo.cef.lock $out/Cargo.lock
+        cp $out/apps/readest-app/src-tauri/.cargo/cef.toml \
+          $out/apps/readest-app/src-tauri/.cargo/config.toml
+      ''
+    else
+    # macOS builds on the default wry (WKWebView) runtime using the root
+    # Cargo.lock and the vendored packages/tauri fork.
+      tree;
 
   # The CEF binary distribution the `cef` crate would otherwise download at
   # build time. Its version has to match cef-dll-sys in Cargo.cef.lock.
@@ -122,13 +129,18 @@ rustPlatform.buildRustPackage (finalAttrs: {
   };
 
   cargoRoot = "../..";
-  cargoHash = "sha256-iq8I6cYZcAz3fo7iNRhOgnomMZ9GG+iSebIbxvzBUNs=";
+  cargoHash =
+    if isLinux then
+      "sha256-iq8I6cYZcAz3fo7iNRhOgnomMZ9GG+iSebIbxvzBUNs="
+    else
+      "sha256-IaIY2ejJgbE/ixdLZf/IfqZmgDYMxnzIDECo5HlUdA8=";
 
   buildAndTestSubdir = "src-tauri";
 
-  # The CEF runtime instead of wry (see src-tauri/Cargo.toml).
-  buildFeatures = [ "cef" ];
-  buildNoDefaultFeatures = true;
+  # Linux builds on the CEF runtime instead of wry; macOS uses the default wry
+  # (WKWebView) runtime (see src-tauri/Cargo.toml).
+  buildFeatures = lib.optionals isLinux [ "cef" ];
+  buildNoDefaultFeatures = isLinux;
   # Tauri starts in src-tauri here and takes the turso plugin for the frontend
   # folder, so it compares that plugin's @tauri-apps/api with our tauri crate.
   tauriBuildFlags = [ "--ignore-version-mismatches" ];
@@ -138,14 +150,14 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   # The shared X11 and audio lists include dlopen dependencies that autoPatchelf
   # cannot discover; put them on the RUNPATH so they are available at run time.
-  runtimeDependencies = linuxDependencies.x11 ++ linuxDependencies.audio;
+  runtimeDependencies = lib.optionals isLinux (linuxDependencies.x11 ++ linuxDependencies.audio);
 
   # runtimeDependencies only reaches the RUNPATH of the readest binary itself.
   # CEF's own libraries dlopen libGL.so.1 (ANGLE/GPU process) and
   # libpulse.so.0 (AudioService), whose RUNPATH does not include them, so
   # without a search path GPU falls back to software compositing and audio
   # falls back to ALSA/silence.
-  preFixup = ''
+  preFixup = lib.optionalString isLinux ''
     gappsWrapperArgs+=(
       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath ([ libglvnd ] ++ linuxDependencies.audio)}"
     )
@@ -156,9 +168,12 @@ rustPlatform.buildRustPackage (finalAttrs: {
       --replace-fail \
         '"beforeBuildCommand": "pnpm build && pnpm upload-sourcemaps"' \
         '"beforeBuildCommand": "pnpm build"' \
-      --replace-fail '"createUpdaterArtifacts": true' '"createUpdaterArtifacts": false' \
+      --replace-fail '"createUpdaterArtifacts": true' '"createUpdaterArtifacts": false'
+  '' + lib.optionalString isLinux ''
+    substituteInPlace src-tauri/tauri.conf.json \
       --replace-fail '"productName": "Readest"' '"productName": "readest"'
     jq 'del(.plugins."deep-link")' src-tauri/tauri.conf.json | sponge src-tauri/tauri.conf.json
+  '' + ''
     substituteInPlace src/services/constants.ts \
       --replace-fail "autoCheckUpdates: true" "autoCheckUpdates: false" \
       --replace-fail "telemetryEnabled: true" "telemetryEnabled: false"
@@ -178,23 +193,25 @@ rustPlatform.buildRustPackage (finalAttrs: {
     pnpmConfigHook
     pnpm_11
     pkg-config
-    # Builds the bundled libopus (opusic-sys).
+    # Builds aws-lc-sys (and on Linux, bundled libopus / opusic-sys).
     cmake
     rustPlatform.bindgenHook
+    moreutils
+    jq
+  ] ++ lib.optionals isLinux [
     wrapGAppsHook3
     autoPatchelfHook
     # Chromium's GPU process dlopens the system GL/Vulkan drivers; on NixOS
     # they live in /run/opengl-driver/lib, which this adds to the RUNPATHs.
     autoAddDriverRunpath
-    moreutils
-    jq
   ];
 
   buildInputs = [
+    openssl
+  ] ++ lib.optionals isLinux ([
     webkitgtk_4_1
     gtk3
     librsvg
-    openssl
     glib-networking
     # Tauri 2.13 also counts the tray icon of the Windows build here, and stops
     # without this library.
@@ -205,6 +222,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
     gst_all_1.gst-plugins-base
     gst_all_1.gst-plugins-good
     gst_all_1.gst-plugins-bad
+  ]) ++ lib.optionals isDarwin [
+    libiconv
   ];
 
   # ld resolves the DT_NEEDED entries of a library it links against through
@@ -215,7 +234,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # reference to `PK11_SignatureLen@NSS_3.2'" and friends. Nix libraries carry
   # a RUNPATH and resolve on their own; point the linker at the buildInputs
   # for the ones libcef.so needs.
-  NIX_LDFLAGS = "-rpath-link=${lib.makeLibraryPath finalAttrs.buildInputs}";
+  NIX_LDFLAGS = lib.optionalString isLinux "-rpath-link=${lib.makeLibraryPath finalAttrs.buildInputs}";
 
   preBuild = lib.optionalString stdenv.hostPlatform.isLinux ''
     # Lay the CEF distribution out the way download-cef caches it (Release/
@@ -248,7 +267,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # The deb the nixpkgs tauri CLI bundles carries only the executable; ship
   # the CEF runtime next to it the way the CEF tauri CLI does for the deb
   # (usr/share/Readest), since libcef.so is found through $ORIGIN.
-  postInstall = ''
+  # On macOS, cargo-tauri.hook installs Readest.app into $out/Applications;
+  # expose the binary under $out/bin so `nix run` works via meta.mainProgram.
+  postInstall = lib.optionalString isLinux ''
     # Several plugins still enable tauri's default `wry` feature, so the wry
     # runtime is compiled in even though nothing uses it under CEF. Distro
     # toolchains link with --as-needed and drop the unreferenced WebKitGTK
@@ -272,6 +293,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
       cp "$CEF_PATH/$file" $out/lib/readest/
     done
     cp -r "$CEF_PATH/locales" $out/lib/readest/
+  '' + lib.optionalString isDarwin ''
+    mkdir -p "$out/bin"
+    ln -s ../Applications/Readest.app/Contents/MacOS/readest "$out/bin/readest"
   '';
 
   tursoPluginDeps = fetchPnpmDeps {
@@ -307,6 +331,6 @@ rustPlatform.buildRustPackage (finalAttrs: {
     homepage = "https://github.com/readest/readest";
     mainProgram = "readest";
     license = lib.licenses.agpl3Plus;
-    platforms = lib.platforms.linux;
+    platforms = lib.platforms.linux ++ lib.platforms.darwin;
   };
 })
