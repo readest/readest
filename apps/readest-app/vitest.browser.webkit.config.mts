@@ -48,6 +48,8 @@ export default defineConfig({
       'src/__tests__/document/paginator-late-font-page.browser.test.ts',
       // WebKit on a Mac drops the font smoothing of stroked text (#9014)
       'src/__tests__/utils/text-thickness.browser.test.ts',
+      // WebKit's columns are as wide as the page in a vertical spread (#10202)
+      'src/__tests__/utils/warichu-layout.browser.test.ts',
     ],
     browser: { ...base.test?.browser, instances: [{ browser: 'webkit' }] },
   },

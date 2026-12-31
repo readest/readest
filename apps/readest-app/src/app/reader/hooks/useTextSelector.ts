@@ -35,6 +35,7 @@ import {
 } from '@/utils/sel';
 import { paintPdfSelection } from '@/utils/pdfSelection';
 import { getPdfCaretPosition, getPdfCfiRange } from '@/utils/pdfText';
+import { asTextField } from '@/utils/textField';
 import { useAutoPageTurn } from './useAutoPageTurn';
 import { useInstantAnnotation } from './useInstantAnnotation';
 import {
@@ -594,8 +595,10 @@ export const useTextSelector = (
     setExternalDragPoint,
   });
 
+  // Chromium gives the text selected inside a text field as the page's selection
+  // too, but a collapsed one. It is the field's, not book text (#10221).
   const isValidSelection = (sel: Selection) => {
-    return sel && sel.toString().trim().length > 0 && sel.rangeCount > 0;
+    return sel && !sel.isCollapsed && sel.toString().trim().length > 0 && sel.rangeCount > 0;
   };
 
   const isSameRange = (a: Range, b: Range) =>
@@ -1725,6 +1728,8 @@ export const useTextSelector = (
   };
 
   const handleContextmenu = (event: Event) => {
+    // Cut, Copy, Paste and Select All are in the system's menu (#10221).
+    if (asTextField(event.target)) return;
     const pointerType = (event as PointerEvent).pointerType || lastPointerType.current;
     const isTouch = pointerType === 'touch' || pointerType === 'pen';
     // Images get Readest's own menu, from a right-click or, on Android, a long

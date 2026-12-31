@@ -9,165 +9,112 @@
 
 let warichuIdCounter = 0;
 
-// Per-document cache: skip relayout when column-width hasn't changed.
-const envCache = new WeakMap<Document, { columnSize: number; columnStride: number }>();
+// What the notes of a document were laid out for: see getLineKey.
+const lineKeys = new WeakMap<Document, string>();
 
 export function layoutWarichu(doc: Document): void {
-  const pendingElements = Array.from(doc.querySelectorAll('.warichu-pending'));
-  if (!pendingElements.length) return;
+  const pending = Array.from(doc.querySelectorAll<HTMLElement>('.warichu-pending'));
+  if (!pending.length) return;
 
-  const env = getEnv(doc);
-  if (!env) return;
+  const line = getLine(doc);
+  if (!line) return;
+  lineKeys.set(doc, line.key);
 
-  // Update cache so subsequent relayout calls can detect changes
-  envCache.set(doc, { columnSize: env.columnSize, columnStride: env.columnStride });
+  // Each measurement after a change lays the whole chapter out again, over 10 ms in WebKit.
+  // Only the notes before it in its block move a note along its line, so take the first note
+  // of every block at once, then the second ones.
+  const blocks = new Map<Element, HTMLElement[]>();
+  for (const note of pending) {
+    const block = getBlock(note);
+    const notes = blocks.get(block);
+    if (notes) notes.push(note);
+    else blocks.set(block, [note]);
+  }
+  for (let i = 0; ; i++) {
+    const notes = [...blocks.values()].flatMap((inBlock) => inBlock[i] ?? []);
+    if (!notes.length) break;
 
-  for (const el of pendingElements) {
-    const span = el as HTMLElement;
-    const { text, html, openParen, closeParen } = getData(span);
-    if (!text) continue;
+    const probes = notes.map((note) => {
+      const open = createParen(doc, 'open', note.dataset['open'] || '');
+      const chunks = createProbes(doc, getData(note).text.length);
+      note.before(open, ...chunks);
+      return { open, chunks };
+    });
+    const lineChars = probes.map(({ chunks }) => countLines(chunks, line.isVertical));
+    for (const { open, chunks } of probes) for (const el of [open, ...chunks]) el.remove();
 
-    const wid = 'w' + warichuIdCounter++;
-
-    // Measure at the pending span's current visible position
-    const firstChunkChars = measureFirstChunk(span, env, openParen);
-
-    // Build nodes
-    const nodes = buildNodes(
-      doc,
-      wid,
-      text,
-      html,
-      openParen,
-      closeParen,
-      firstChunkChars,
-      env.fullLineChars,
-    );
-
-    // Replace the pending span with the array of nodes
-    span.replaceWith(...nodes);
+    notes.forEach((note, k) => {
+      const { text, html, openParen, closeParen } = getData(note);
+      if (!text) return;
+      const wid = 'w' + warichuIdCounter++;
+      note.replaceWith(
+        ...buildNodes(doc, wid, text, html, openParen, closeParen, ...lineChars[k]!),
+      );
+    });
   }
 }
 
 /**
- * Re-layout warichu after resize — but only if column-width actually changed.
+ * Lay the notes out again for lines of another length or font size: put each back as it was
+ * before its first layout, and start over.
  */
 export function relayoutWarichu(doc: Document): void {
-  const heads = Array.from(doc.querySelectorAll('.warichu-head'));
+  const heads = Array.from(doc.querySelectorAll<HTMLElement>('.warichu-head'));
   if (!heads.length) return;
 
-  const env = getEnv(doc);
-  if (!env) return;
+  const line = getLine(doc);
+  if (!line || line.key === lineKeys.get(doc)) return;
 
-  // Skip relayout if column-width hasn't changed since last layout
-  const cached = envCache.get(doc);
-  if (cached && cached.columnSize === env.columnSize && cached.columnStride === env.columnStride) {
-    return;
+  for (const head of heads) {
+    const { text, html, openParen, closeParen } = getData(head);
+    const note = doc.createElement('span');
+    note.className = 'warichu-pending';
+    Object.assign(note.dataset, { text, html, open: openParen, close: closeParen });
+    const nodes = doc.querySelectorAll(`[data-warichu-id="${head.dataset['warichuId']}"]`);
+    nodes[0]!.before(note);
+    for (const node of nodes) node.remove();
   }
-  envCache.set(doc, { columnSize: env.columnSize, columnStride: env.columnStride });
-
-  for (const h of heads) {
-    const head = h as HTMLElement;
-    const wid = head.dataset['warichuId'] || '';
-    const text = head.dataset['text'] || '';
-    const html = head.dataset['html'] || '';
-    const openParen = head.dataset['open'] || '';
-    const closeParen = head.dataset['close'] || '';
-    if (!wid || !text) continue;
-
-    const parentEl = head.parentElement;
-    if (!parentEl) continue;
-
-    // Find all nodes with this warichu id
-    const allNodes = Array.from(parentEl.querySelectorAll(`[data-warichu-id="${wid}"]`));
-
-    // Keep the head node, remove the rest. We'll re-insert after the head.
-    for (let i = 1; i < allNodes.length; i++) {
-      allNodes[i]!.remove();
-    }
-
-    // Clear head content to make it a tiny inline probe for measurement
-    head.className = 'warichu-head';
-    head.removeAttribute('style');
-    head.textContent = '\u200B';
-    head.style.display = 'inline';
-    head.style.fontSize = '0.5em';
-    head.style.lineHeight = '1.1';
-
-    const firstChunkChars = measureFirstChunk(head, env, openParen);
-
-    // Build new nodes (the first will replace the head)
-    const nodes = buildNodes(
-      doc,
-      wid,
-      text,
-      html,
-      openParen,
-      closeParen,
-      firstChunkChars,
-      env.fullLineChars,
-    );
-
-    // Insert all new nodes after the head, then remove the head
-    const refNode = head.nextSibling;
-    for (const node of nodes) {
-      parentEl.insertBefore(node, refNode);
-    }
-    head.remove();
-  }
+  layoutWarichu(doc);
 }
 
 // ── Core measurement ──────────────────────────────────────────────────
 
-function measureFirstChunk(el: HTMLElement, env: LayoutEnv, _openParen: string): number {
-  const { isVertical } = env;
-  const doc = el.ownerDocument;
-  const parent = el.parentNode;
-  if (!parent) return env.fullLineChars;
-
-  // Insert warichu-chunk probes one by one before the warichu element.
-  // When a chunk lands in a different column (its cross-axis position shifts),
-  // we know the previous chunk was the last that fit in the current column.
-  const testChunks: HTMLElement[] = [];
-  let fitChars = 0;
-  let firstCrossPos: number | null = null;
-
-  for (let n = 1; n <= Math.ceil(env.fullLineChars / CHARS_PER_CHUNK) + 2; n++) {
+/** Pieces to measure a note of `length` characters with: two more than it needs. */
+function createProbes(doc: Document, length: number): HTMLElement[] {
+  return Array.from({ length: Math.ceil(length / (CHARS_PER_CHUNK * 2)) + 2 }, () => {
     const chunk = doc.createElement('span');
     chunk.className = 'warichu-chunk';
     chunk.style.visibility = 'hidden';
-    const l1 = doc.createElement('span');
-    l1.className = 'warichu-line';
-    l1.textContent = '国'.repeat(CHARS_PER_CHUNK);
-    chunk.appendChild(l1);
-    chunk.appendChild(doc.createElement('br'));
-    const l2 = doc.createElement('span');
-    l2.className = 'warichu-line';
-    l2.textContent = '国'.repeat(CHARS_PER_CHUNK);
-    chunk.appendChild(l2);
+    const createLine = () => {
+      const line = doc.createElement('span');
+      line.className = 'warichu-line';
+      line.textContent = '国'.repeat(CHARS_PER_CHUNK);
+      return line;
+    };
+    chunk.append(createLine(), doc.createElement('br'), createLine());
+    return chunk;
+  });
+}
 
-    parent.insertBefore(chunk, el);
-    testChunks.push(chunk);
+/** The characters in each small line of the probes: in the line they start in, and in the next. */
+function countLines(chunks: HTMLElement[], isVertical: boolean): [first: number, next: number] {
+  // Lines of vertical text are side by side, so the next one is to the side
+  const places = chunks.map((chunk) => chunk.getBoundingClientRect()[isVertical ? 'left' : 'top']);
+  const countFrom = (start: number) => {
+    const end = places.findIndex((place, i) => i > start && Math.abs(place - places[start]!) > 2);
+    return (end < 0 ? places.length : end) - start;
+  };
+  const first = countFrom(0);
+  // Without a next line the note ends in the first one
+  const next = first < places.length ? countFrom(first) : first;
+  return [first * CHARS_PER_CHUNK, next * CHARS_PER_CHUNK];
+}
 
-    const rect = chunk.getBoundingClientRect();
-    // Cross-axis: in vertical-rl columns are side by side horizontally,
-    // so cross-axis = left. In horizontal-tb, cross-axis = top.
-    const crossPos = isVertical ? rect.left : rect.top;
-
-    if (firstCrossPos === null) {
-      firstCrossPos = crossPos;
-    } else if (Math.abs(crossPos - firstCrossPos) > 2) {
-      // Jumped to a different column
-      fitChars = (n - 1) * CHARS_PER_CHUNK;
-      break;
-    }
-    fitChars = n * CHARS_PER_CHUNK;
-  }
-
-  // Clean up
-  for (const c of testChunks) c.remove();
-
-  return Math.max(2, fitChars);
+/** The block whose lines the note is in. */
+function getBlock(note: HTMLElement): Element {
+  let block = note.parentElement!;
+  while (getComputedStyle(block).display.startsWith('inline')) block = block.parentElement!;
+  return block;
 }
 
 // ── Build nodes ───────────────────────────────────────────────────────
@@ -200,6 +147,27 @@ const KINSOKU_NO_START = new Set([
   '・',
 ]);
 
+/**
+ * Where the next two small lines of a note end, with at most `max` characters in each and no
+ * closing punctuation at the start of one. When the note goes on, one of them is full: with
+ * room for another piece, the rest would start in the same line.
+ */
+function splitLines(chars: string[], max: number): [mid: number, end: number] {
+  const canStart = (at: number) => !KINSOKU_NO_START.has(chars[at]!);
+  const { length } = chars;
+  if (length <= max * 2) {
+    const half = Math.ceil(length / 2);
+    const mid = [half, half + 1, half - 1].find(
+      (at) => at > 0 && at < length && at <= max && length - at <= max && canStart(at),
+    );
+    if (mid) return [mid, length];
+    if (length <= max) return [length, length];
+  }
+  for (let end = Math.min(max * 2, length - 1); end > max; end--)
+    for (const mid of [max, end - max]) if (canStart(mid) && canStart(end)) return [mid, end];
+  return [max, Math.min(max * 2, length)];
+}
+
 function buildNodes(
   doc: Document,
   wid: string,
@@ -211,101 +179,47 @@ function buildNodes(
   fullLineChars: number,
 ): Node[] {
   const nodes: Node[] = [];
-  const totalChars = text.length;
+  // Not by code units, which would cut a rare kanji in half
+  const chars = Array.from(text);
+  const totalChars = chars.length;
   const useHtml = html.length > 0;
 
   // Open paren
   if (openParen) {
-    const op = doc.createElement('span');
-    op.className = 'warichu-open';
+    const op = createParen(doc, 'open', openParen);
     op.dataset['warichuId'] = wid;
-    op.textContent = openParen;
     nodes.push(op);
   }
 
-  // ── Phase 1: generate (t1, t2) pairs grouped by segment (= column) ──
+  // ── Phase 1: generate (t1, t2) pairs, line by line ──
   // Track both plain text positions and corresponding HTML slices.
   const allPairs: { t1: string; t2: string; h1: string; h2: string }[] = [];
-  const segBounds: { start: number; end: number }[] = [];
 
   let off = 0;
-  let isFirstSeg = true;
   while (off < totalChars) {
-    const maxPerLine = isFirstSeg ? firstChunkChars : fullLineChars;
-    isFirstSeg = false;
-    const remaining = totalChars - off;
-    const segLen = remaining <= maxPerLine * 2 ? remaining : maxPerLine * 2;
-    const segText = text.slice(off, off + segLen);
-
-    const mid = Math.ceil(segText.length / 2);
-    const topLine = segText.slice(0, mid);
-    const botLine = segText.slice(mid);
+    const [mid, end] = splitLines(chars.slice(off), off ? fullLineChars : firstChunkChars);
+    const topLine = chars.slice(off, off + mid);
+    const botLine = chars.slice(off + mid, off + end);
 
     // Get corresponding HTML slices
     const topHtml = useHtml ? sliceHtml(html, off, off + mid) : '';
-    const botHtml = useHtml ? sliceHtml(html, off + mid, off + segLen) : '';
+    const botHtml = useHtml ? sliceHtml(html, off + mid, off + end) : '';
 
-    off += segLen;
+    off += end;
 
-    const segStart = allPairs.length;
     const pairCount = Math.max(topLine.length, botLine.length);
     for (let ci = 0; ci < pairCount; ci += CHARS_PER_CHUNK) {
-      const t1 = topLine.slice(ci, ci + CHARS_PER_CHUNK);
-      const t2 = botLine.slice(ci, ci + CHARS_PER_CHUNK);
+      const t1 = topLine.slice(ci, ci + CHARS_PER_CHUNK).join('');
+      const t2 = botLine.slice(ci, ci + CHARS_PER_CHUNK).join('');
       const h1 = useHtml ? sliceHtmlRelative(topHtml, topLine, ci, ci + CHARS_PER_CHUNK) : '';
       const h2 = useHtml ? sliceHtmlRelative(botHtml, botLine, ci, ci + CHARS_PER_CHUNK) : '';
-      if (t1 || t2) {
-        allPairs.push({ t1, t2, h1, h2 });
-      }
-    }
-    segBounds.push({ start: segStart, end: allPairs.length - 1 });
-  }
-
-  // ── Phase 2: kinsoku at column (segment) boundaries ──
-  for (let si = 0; si < segBounds.length; si++) {
-    const { start, end } = segBounds[si]!;
-    const first = allPairs[start];
-    if (!first) continue;
-
-    if (first.t1.length > 0 && KINSOKU_NO_START.has(first.t1[0]!) && si > 0) {
-      const prevEnd = segBounds[si - 1]!.end;
-      const ch = first.t1[0]!;
-      allPairs[prevEnd]!.t2 += ch;
-      allPairs[prevEnd]!.h2 += ch;
-      first.t1 = first.t1.slice(1);
-      first.h1 = removeFirstVisibleChar(first.h1);
-    }
-
-    if (first.t2.length > 0 && KINSOKU_NO_START.has(first.t2[0]!)) {
-      if (start === end && first.t1.length > 1) {
-        // Single-chunk segment: moving the kinsoku char to the end of t1
-        // would leave t2 empty (e.g. "長東"/"。" → "長東。"/"").
-        // Instead pull the last char of t1 down so the kinsoku char is
-        // no longer at the start of t2.  e.g. "長東"/"。" → "長"/"東。".
-        const lastChar = first.t1[first.t1.length - 1]!;
-        first.t1 = first.t1.slice(0, -1);
-        first.t2 = lastChar + first.t2;
-        if (first.h1) {
-          first.h1 = removeLastVisibleChar(first.h1);
-        }
-        first.h2 = lastChar + first.h2;
-      } else {
-        // Multi-chunk segment or t1 has only 1 char: push the kinsoku
-        // char to the end of the last chunk's top line.
-        const ch = first.t2[0]!;
-        allPairs[end]!.t1 += ch;
-        allPairs[end]!.h1 += ch;
-        first.t2 = first.t2.slice(1);
-        first.h2 = removeFirstVisibleChar(first.h2);
-      }
+      allPairs.push({ t1, t2, h1, h2 });
     }
   }
 
-  // ── Phase 3: create DOM nodes ──
+  // ── Phase 2: create DOM nodes ──
   let isFirstHead = true;
   for (const { t1, t2, h1, h2 } of allPairs) {
-    if (!t1 && !t2) continue;
-
     const chunk = doc.createElement('span');
     chunk.className = 'warichu-chunk';
     chunk.dataset['warichuId'] = wid;
@@ -343,10 +257,8 @@ function buildNodes(
 
   // Close paren
   if (closeParen) {
-    const cp = doc.createElement('span');
-    cp.className = 'warichu-close';
+    const cp = createParen(doc, 'close', closeParen);
     cp.dataset['warichuId'] = wid;
-    cp.textContent = closeParen;
     nodes.push(cp);
   }
 
@@ -355,13 +267,17 @@ function buildNodes(
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
-interface LayoutEnv {
+interface Line {
   isVertical: boolean;
-  oneCharInline: number;
-  columnSize: number;
-  columnStride: number; // column-width + column-gap
-  fullLineChars: number;
-  marginStart: number;
+  /** Changes with what a line of a note holds. */
+  key: string;
+}
+
+function createParen(doc: Document, side: 'open' | 'close', text: string): HTMLElement {
+  const paren = doc.createElement('span');
+  paren.className = `warichu-${side}`;
+  paren.textContent = text;
+  return paren;
 }
 
 function getData(el: HTMLElement) {
@@ -373,100 +289,19 @@ function getData(el: HTMLElement) {
   };
 }
 
-function getEnv(doc: Document): LayoutEnv | null {
+/** The direction, length and font size of the book's lines, read without laying anything out. */
+function getLine(doc: Document): Line | null {
   const win = doc.defaultView;
   if (!win) return null;
-
-  const bodyStyle = win.getComputedStyle(doc.body);
-  const htmlStyle = win.getComputedStyle(doc.documentElement);
-  const writingMode = bodyStyle.writingMode || htmlStyle.writingMode || 'horizontal-tb';
+  const { writingMode, fontSize } = win.getComputedStyle(doc.body);
   const isVertical = writingMode.includes('vertical');
-
-  const probe = doc.createElement('span');
-  probe.style.fontSize = '0.5em';
-  probe.style.lineHeight = '1.1';
-  probe.style.visibility = 'hidden';
-  probe.style.position = 'absolute';
-  probe.style.whiteSpace = 'nowrap';
-  probe.textContent = '国';
-  doc.body.appendChild(probe);
-  const probeRect = probe.getBoundingClientRect();
-  const oneCharInline = isVertical ? probeRect.height : probeRect.width;
-  doc.body.removeChild(probe);
-
-  const rootStyle = win.getComputedStyle(doc.documentElement);
-  let columnSize = 0;
-
-  const cwProp = rootStyle.getPropertyValue('column-width');
-  if (cwProp && cwProp !== 'auto') {
-    columnSize = parseFloat(cwProp);
-  }
-  if (!columnSize || columnSize <= 0) {
-    if (isVertical) {
-      const v = rootStyle.getPropertyValue('--available-height');
-      if (v) columnSize = parseFloat(v);
-    } else {
-      const v = rootStyle.getPropertyValue('--available-width');
-      if (v) columnSize = parseFloat(v);
-    }
-  }
-  if (!columnSize || columnSize <= 0) {
-    return null;
-  }
-
-  // Read column-gap for stride calculation
-  const cgProp = rootStyle.getPropertyValue('column-gap');
-  const columnGap = cgProp ? parseFloat(cgProp) : 0;
-  const columnStride = columnSize + (columnGap > 0 ? columnGap : 0);
-
-  let marginStart = 0;
-  if (isVertical) {
-    const v = rootStyle.getPropertyValue('--page-margin-top');
-    if (v) marginStart = parseFloat(v);
-  } else {
-    const v = rootStyle.getPropertyValue('--page-margin-left');
-    if (v) marginStart = parseFloat(v);
-  }
-
-  // Measure fullLineChars by placing actual warichu-chunk inline-blocks
-  // and detecting when one jumps to a different column (cross-axis shift).
-  const testContainer = doc.createElement('div');
-  testContainer.style.visibility = 'hidden';
-  doc.body.appendChild(testContainer);
-
-  let fullLineChars = 2;
-  const maxChunks = Math.ceil(columnSize / oneCharInline / CHARS_PER_CHUNK) + 2;
-  let firstCrossPos: number | null = null;
-
-  for (let n = 1; n <= maxChunks; n++) {
-    const chunk = doc.createElement('span');
-    chunk.className = 'warichu-chunk';
-    const l1 = doc.createElement('span');
-    l1.className = 'warichu-line';
-    l1.textContent = '国'.repeat(CHARS_PER_CHUNK);
-    chunk.appendChild(l1);
-    chunk.appendChild(doc.createElement('br'));
-    const l2 = doc.createElement('span');
-    l2.className = 'warichu-line';
-    l2.textContent = '国'.repeat(CHARS_PER_CHUNK);
-    chunk.appendChild(l2);
-    testContainer.appendChild(chunk);
-
-    const rect = chunk.getBoundingClientRect();
-    const crossPos = isVertical ? rect.left : rect.top;
-
-    if (firstCrossPos === null) {
-      firstCrossPos = crossPos;
-    } else if (Math.abs(crossPos - firstCrossPos) > 2) {
-      fullLineChars = Math.max(2, (n - 1) * CHARS_PER_CHUNK);
-      break;
-    }
-    fullLineChars = n * CHARS_PER_CHUNK;
-  }
-
-  testContainer.remove();
-
-  return { isVertical, oneCharInline, columnSize, columnStride, fullLineChars, marginStart };
+  // Not the root's column width: in a vertical spread WebKit's columns are as wide as the page
+  const size = parseFloat(
+    win
+      .getComputedStyle(doc.documentElement)
+      .getPropertyValue(isVertical ? '--available-height' : '--available-width'),
+  );
+  return size > 0 ? { isVertical, key: `${size} ${fontSize}` } : null;
 }
 
 // ── HTML slicing helpers ──────────────────────────────────────────────
@@ -531,11 +366,11 @@ export function sliceHtml(html: string, start: number, end: number): string {
 }
 
 /**
- * Length of the visible character starting at `i` — 1 for normal chars,
+ * Length of the visible character starting at `i` — 1 for normal chars, 2 for rare kanji,
  * or the entity length (e.g. 5 for `&amp;`) when an entity starts here.
  */
 function entityLengthAt(html: string, i: number): number {
-  if (html[i] !== '&') return 1;
+  if (html[i] !== '&') return html.codePointAt(i)! > 0xffff ? 2 : 1;
   const semi = html.indexOf(';', i + 1);
   if (semi === -1 || semi - i >= 10) return 1;
   // Validate entity body to avoid swallowing arbitrary `&...;` text
@@ -548,60 +383,14 @@ function entityLengthAt(html: string, i: number): number {
  * `lineHtml` is the HTML for the full line, `lineText` is the plain text.
  * Returns the HTML corresponding to lineText[start:end].
  */
-function sliceHtmlRelative(lineHtml: string, lineText: string, start: number, end: number): string {
-  if (!lineHtml) return lineText.slice(start, end);
+function sliceHtmlRelative(
+  lineHtml: string,
+  lineText: string[],
+  start: number,
+  end: number,
+): string {
+  if (!lineHtml) return lineText.slice(start, end).join('');
   // Map from the line's text positions to the full HTML
   const actualEnd = Math.min(end, lineText.length);
   return sliceHtml(lineHtml, start, actualEnd);
-}
-
-/**
- * Remove the first visible (non-tag) character from an HTML string.
- * HTML entities (e.g. `&amp;`) are treated as one visible character and
- * removed in their entirety.
- */
-export function removeFirstVisibleChar(html: string): string {
-  let i = 0;
-  while (i < html.length) {
-    if (html[i] === '<') {
-      const end = html.indexOf('>', i);
-      if (end === -1) break;
-      i = end + 1;
-    } else {
-      // Found first visible char — remove it (full entity if applicable)
-      const charLen = entityLengthAt(html, i);
-      return html.slice(0, i) + html.slice(i + charLen);
-    }
-  }
-  return html;
-}
-
-/**
- * Remove the last visible (non-tag) character from an HTML string.
- * HTML entities (e.g. `&amp;`) are treated as one visible character and
- * removed in their entirety.
- */
-export function removeLastVisibleChar(html: string): string {
-  let i = html.length - 1;
-  while (i >= 0) {
-    if (html[i] === '>') {
-      const start = html.lastIndexOf('<', i);
-      if (start === -1) break;
-      i = start - 1;
-    } else if (html[i] === ';') {
-      // Possible entity end — look back for `&` and validate the body.
-      const amp = html.lastIndexOf('&', i);
-      if (amp !== -1 && i - amp < 10) {
-        const body = html.slice(amp + 1, i);
-        if (/^#?[a-zA-Z0-9]+$/.test(body)) {
-          return html.slice(0, amp) + html.slice(i + 1);
-        }
-      }
-      return html.slice(0, i) + html.slice(i + 1);
-    } else {
-      // Found last visible char — remove it
-      return html.slice(0, i) + html.slice(i + 1);
-    }
-  }
-  return html;
 }

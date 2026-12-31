@@ -137,9 +137,25 @@ const snapScrolledDistanceToLines = (
       const pictures = Array.from(doc.querySelectorAll('img, svg'), (el) =>
         el.getBoundingClientRect(),
       );
+      // Ruby has a box of its own over or under its text: the two are one row. A `<ruby>`
+      // can go over several lines, where the box over a line is as near to the line before.
+      const rubies = Array.from(doc.querySelectorAll('ruby')).flatMap((ruby) => {
+        const boxes = (el: Element) => Array.from(el.getClientRects(), (r) => place(r, frame));
+        const texts = boxes(ruby);
+        const readings = Array.from(ruby.querySelectorAll('rt')).flatMap(boxes);
+        const isOver = readings.some((r) => r.start <= texts[0]!.start);
+        return readings.flatMap((r) => {
+          const text = isOver
+            ? texts.find((t) => t.start >= r.start)
+            : texts.filter((t) => t.start <= r.start).pop();
+          if (!text) return [];
+          return [{ ...r, start: Math.min(r.start, text.start), end: Math.max(r.end, text.end) }];
+        });
+      });
       return [...Array.from(range.getClientRects()), ...pictures]
         .filter((r) => r.width > 2 && r.height > 2)
-        .map((r) => place(r, frame));
+        .map((r) => place(r, frame))
+        .concat(rubies);
     });
     if (rects.length < 2) return distance;
     const thickness = (r: { start: number; end: number }) => r.end - r.start;
@@ -706,8 +722,8 @@ export const usePagination = (
     const target = event.target as HTMLElement | null;
     if (
       target?.isContentEditable ||
-      /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '') ||
-      (/^(A|BUTTON)$/.test(target?.tagName ?? '') && (event.key === 'Enter' || event.key === ' '))
+      /^(INPUT|TEXTAREA|SELECT)$/i.test(target?.tagName ?? '') ||
+      (/^(A|BUTTON)$/i.test(target?.tagName ?? '') && (event.key === 'Enter' || event.key === ' '))
     ) {
       return false;
     }

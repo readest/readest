@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { sliceHtml, removeFirstVisibleChar, removeLastVisibleChar } from '@/utils/warichu';
+import { sliceHtml } from '@/utils/warichu';
 
 describe('sliceHtml', () => {
   it('returns the slice of plain text by visible-char positions', () => {
@@ -34,51 +34,12 @@ describe('sliceHtml', () => {
     expect(sliceHtml('A&amp;B', 2, 3)).toBe('B');
   });
 
+  it('treats a rare kanji of two code units as one visible character', () => {
+    expect(sliceHtml('甲<b>𠮷乙</b>', 1, 2)).toBe('<b>𠮷</b>');
+    expect(sliceHtml('甲<b>𠮷乙</b>', 2, 3)).toBe('<b>乙</b>');
+  });
+
   it('returns empty string when slice range is empty', () => {
     expect(sliceHtml('Hello', 2, 2)).toBe('');
-  });
-});
-
-describe('removeFirstVisibleChar', () => {
-  it('removes the first plain character', () => {
-    expect(removeFirstVisibleChar('Hello')).toBe('ello');
-  });
-
-  it('skips opening tags and removes the first text character after them', () => {
-    expect(removeFirstVisibleChar('<b>Hello</b>')).toBe('<b>ello</b>');
-  });
-
-  it('treats an HTML entity as a single visible character and removes it whole', () => {
-    // Bug: previously returned "amp;rest" — corrupt.
-    expect(removeFirstVisibleChar('&amp;rest')).toBe('rest');
-    expect(removeFirstVisibleChar('&lt;X')).toBe('X');
-  });
-
-  it('handles a tag followed by an entity', () => {
-    expect(removeFirstVisibleChar('<b>&amp;rest</b>')).toBe('<b>rest</b>');
-  });
-});
-
-describe('removeLastVisibleChar', () => {
-  it('removes the last plain character', () => {
-    expect(removeLastVisibleChar('Hello')).toBe('Hell');
-  });
-
-  it('skips closing tags and removes the last text character before them', () => {
-    expect(removeLastVisibleChar('<b>Hello</b>')).toBe('<b>Hell</b>');
-  });
-
-  it('treats a trailing HTML entity as a single visible character and removes it whole', () => {
-    // Bug: previously returned "front&amp" — corrupt.
-    expect(removeLastVisibleChar('front&amp;')).toBe('front');
-    expect(removeLastVisibleChar('X&gt;')).toBe('X');
-  });
-
-  it('handles an entity wrapped in a closing tag', () => {
-    expect(removeLastVisibleChar('<b>front&amp;</b>')).toBe('<b>front</b>');
-  });
-
-  it('treats a stray semicolon (not part of an entity) as a single character', () => {
-    expect(removeLastVisibleChar('Hello;')).toBe('Hello');
   });
 });

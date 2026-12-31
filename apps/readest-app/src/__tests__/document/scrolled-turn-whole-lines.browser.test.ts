@@ -53,6 +53,8 @@ const open = async (mode: string, book: string[]) => {
   await pause(800);
 };
 
+// In a `ruby` over many lines, a `span` is one character, with its `rt` next.
+const LINES = 'h1,p,img,ruby>span';
 const nameOf = (el: Element) => el.textContent || el.getAttribute('alt')!;
 
 /** What shows whole now. */
@@ -60,10 +62,11 @@ const wholeLines = () => {
   const view = paginator.shadowRoot!.getElementById('container')!.getBoundingClientRect();
   return paginator.getContents().flatMap(({ doc }) => {
     const frame = doc.defaultView!.frameElement!.getBoundingClientRect();
-    return Array.from(doc.querySelectorAll('h1,p,img')).flatMap((el) => {
+    return Array.from(doc.querySelectorAll(LINES)).flatMap((el) => {
       const range = doc.createRange();
       if (el instanceof doc.defaultView!.HTMLImageElement) range.selectNode(el);
       else range.selectNodeContents(el);
+      if (el.matches('ruby>span')) range.setEndAfter(el.nextElementSibling!);
       const r = range.getBoundingClientRect();
       const isWhole =
         frame.top + r.top >= view.top - 1 &&
@@ -94,7 +97,7 @@ const turnThrough = async (side: 'down' | 'up', mode: string) => {
     if (`${paginator.primaryIndex} ${paginator.start}` === from) break;
   }
   const book = new DOMParser().parseFromString(chapters.join(''), 'text/html');
-  return Array.from(book.querySelectorAll('h1,p,img'), nameOf).filter(
+  return Array.from(book.querySelectorAll(LINES), nameOf).filter(
     (name) => name !== 'float' && !seen.has(name),
   );
 };
@@ -124,5 +127,37 @@ describe('turning a scrolled book a screen at a time', () => {
     await open('horizontal-tb', [TALL_PICTURES]);
     expect(await turnThrough('down', 'horizontal-tb'), 'on').toEqual([]);
     expect(await turnThrough('up', 'horizontal-tb'), 'back').toEqual([]);
+  }, 40000);
+
+  // The ruby could be left on one screen and its text on the next.
+  it.each([
+    ['horizontal-tb', 'over'],
+    ['vertical-rl', 'over'],
+    ['horizontal-tb', 'under'],
+  ])(
+    'keeps ruby with its text in %s, %s it',
+    async (mode, position) => {
+      const lines = Array.from(
+        { length: 90 },
+        (_, k) => `<p>${k} <ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby>です</p>`,
+      );
+      await open(mode, [`<div style="ruby-position:${position}">${lines.join('')}</div>`]);
+      expect(await turnThrough('down', mode), 'on').toEqual([]);
+      expect(await turnThrough('up', mode), 'back').toEqual([]);
+    },
+    40000,
+  );
+
+  it.each([
+    'horizontal-tb',
+    'vertical-rl',
+  ])('keeps ruby with its text where one ruby goes over many lines in %s', async (mode) => {
+    const text = Array.from(
+      { length: 3000 },
+      (_, k) => `<span>${String.fromCodePoint(0x4e00 + k)}</span><rt>か</rt>`,
+    );
+    await open(mode, [`<div><ruby>${text.join('')}</ruby></div>`]);
+    expect(await turnThrough('down', mode), 'on').toEqual([]);
+    expect(await turnThrough('up', mode), 'back').toEqual([]);
   }, 40000);
 });

@@ -136,6 +136,33 @@ describe('usePagination hardware DOM bindings', () => {
     expect(view.next).not.toHaveBeenCalled();
   });
 
+  // #10220: a fixed-layout page loads as XHTML, where a tag name is lowercase.
+  test('leaves a bound key typed in a text field of an XHTML page to the field', () => {
+    const view = makeView();
+    const viewRef = { current: view as unknown as FoliateView };
+    const containerRef = { current: null };
+    renderHook(() => usePagination('book-1', viewRef, containerRef));
+    const press = (target: HTMLElement) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        code: 'ArrowRight',
+        ctrlKey: true,
+        cancelable: true,
+      });
+      target.dispatchEvent(event);
+      handleKeydown('book-1', event);
+      return event.defaultPrevented;
+    };
+    // happy-dom has the name in capitals, whatever the type of the document.
+    const field = document.createElement('textarea');
+    Object.defineProperty(field, 'tagName', { value: 'textarea' });
+
+    expect(press(field)).toBe(false);
+    expect(view.next).not.toHaveBeenCalled();
+    expect(press(document.createElement('p'))).toBe(true);
+    expect(view.next).toHaveBeenCalledTimes(1);
+  });
+
   test('ignores repeated iframe keydown messages', () => {
     const view = makeView();
     const viewRef = { current: view as unknown as FoliateView };
