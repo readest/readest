@@ -66,8 +66,9 @@ const FIRST = ['It rained all day. ', 'We stayed in. ', 'Then it stopped.'];
 const SECOND = ['The road was wet. ', 'Nobody came.'];
 const BODY = `<p>It <em>rained</em> all day. We stayed in. Then it stopped.</p><p>${SECOND.join('')}</p>`;
 
+let body = BODY;
 const parse = () =>
-  new DOMParser().parseFromString(`<html lang="en"><body>${BODY}</body></html>`, 'text/html');
+  new DOMParser().parseFromString(`<html lang="en"><body>${body}</body></html>`, 'text/html');
 
 let service: CustomTTSService;
 let controller: TTSController;
@@ -85,24 +86,7 @@ const settled = async (text: string) => {
   await vi.waitFor(() => expect(requested().join('')).toContain(SECOND.at(-1)));
 };
 
-beforeEach(async () => {
-  localStorage.clear();
-  cache.clear();
-  vi.spyOn(console, 'log').mockImplementation(() => {});
-  vi.stubGlobal('AudioContext', FakeAudioContext);
-  fetchMock.mockReset();
-  // One second of sound each.
-  fetchMock.mockImplementation(async () => new Response(new ArrayBuffer(24000)));
-  service = {
-    id: 'svc',
-    name: 'Local voices',
-    baseUrl: 'http://localhost:8880/v1',
-    model: 'tts-1',
-    voices: 'alloy',
-    requestText: 'paragraph',
-    addedAt: 1,
-    updatedAt: 1,
-  };
+const openBook = async () => {
   const page = { doc: parse(), index: 0, overlayer: { add: vi.fn(), remove: vi.fn() } };
   view = {
     book: { sections: [{ createDocument: async () => parse() }] },
@@ -118,6 +102,28 @@ beforeEach(async () => {
   await controller.initViewTTS(0);
   await controller.setLang('en');
   await controller.setVoice('svc:alloy', 'mul');
+};
+
+beforeEach(async () => {
+  localStorage.clear();
+  cache.clear();
+  body = BODY;
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.stubGlobal('AudioContext', FakeAudioContext);
+  fetchMock.mockReset();
+  // One second of sound each.
+  fetchMock.mockImplementation(async () => new Response(new ArrayBuffer(24000)));
+  service = {
+    id: 'svc',
+    name: 'Local voices',
+    baseUrl: 'http://localhost:8880/v1',
+    model: 'tts-1',
+    voices: 'alloy',
+    requestText: 'paragraph',
+    addedAt: 1,
+    updatedAt: 1,
+  };
+  await openBook();
 });
 
 afterEach(async () => {
@@ -137,6 +143,25 @@ describe('a custom voice that is sent a paragraph per request and times no words
     await vi.waitFor(() => expect(highlighted()).toBe(SECOND.join('')));
     await controller.backward(true);
     await vi.waitFor(() => expect(highlighted()).toBe(FIRST.join('')));
+  });
+
+  it('keeps a word whole that a change of language splits, and words apart', async () => {
+    body = `<p>It <i lang="en-GB">rain</i>ed <i lang="en-GB">all</i> day. We stayed.</p><p>${SECOND.join('')}</p>`;
+    await controller.shutdown();
+    await openBook();
+    play();
+    await vi.waitFor(() => expect(requested()).toContain(SECOND.join('')));
+    expect(requested()[0]).toBe('It rained all day. We stayed.');
+  });
+
+  it('names a new lyric sheet when its lines become paragraphs', async () => {
+    const bySentence = (await controller.getLyrics())!;
+    expect(bySentence.lines).toHaveLength(5);
+    play();
+    await settled(FIRST.join(''));
+    const byParagraph = (await controller.getLyrics())!;
+    expect(byParagraph.lines).toHaveLength(2);
+    expect(byParagraph.sheet).not.toBe(bySentence.sheet);
   });
 
   it('tells how far into the paragraph it is, so that the page can follow', async () => {

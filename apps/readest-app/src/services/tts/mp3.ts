@@ -31,10 +31,10 @@ const frameAt = (bytes: Uint8Array, at: number): Frame | null => {
   const sampleRate = baseRate / divisor;
   const samples = divisor === 1 ? 1152 : 576;
   const length = Math.floor((samples * bitRate * 125) / sampleRate) + ((b2 >> 1) & 1);
-  return { at, length, samples, sampleRate };
+  return at + length > bytes.length ? null : { at, length, samples, sampleRate };
 };
 
-// The audio frames, or none for anything but an MP3.
+// The audio frames, or none for anything but an MP3 that is whole.
 const readFrames = (bytes: Uint8Array): Frame[] => {
   let at = 0;
   if (String.fromCharCode(...bytes.subarray(0, 3)) === 'ID3' && bytes.length > 10) {
@@ -45,16 +45,26 @@ const readFrames = (bytes: Uint8Array): Frame[] => {
     frames.push(frame);
     at += frame.length;
   }
+  // What follows them can only be a tag.
+  if (at < bytes.length && String.fromCharCode(...bytes.subarray(at, at + 3)) !== 'TAG') return [];
   // The first can be a header for the whole file (Xing or Info): no sound.
   const [first] = frames;
   const head = first && new TextDecoder('latin1').decode(bytes.subarray(first.at, first.at + 40));
   return head && /Xing|Info/.test(head) ? frames.slice(1) : frames;
 };
 
+// An MP3 without its tags and header, so that another can follow it.
+export const mp3Sound = (audio: ArrayBuffer): ArrayBuffer | null => {
+  const frames = readFrames(new Uint8Array(audio));
+  const last = frames.at(-1);
+  return last ? audio.slice(frames[0]!.at, last.at + last.length) : null;
+};
+
 // The recording cut at `times` (seconds, ascending) into one more piece than
 // there are times, each with where its first sample is in the recording's
-// time. Null when it isn't an MP3. A frame can't be decoded without the ones
-// before it, so a piece starts a few frames early: cut in a pause.
+// time. Null when it isn't an MP3, or a piece would have no sound. A frame
+// can't be decoded without the ones before it, so a piece starts a few frames
+// early: cut in a pause.
 export const cutMP3 = (
   audio: ArrayBuffer,
   times: number[],
@@ -66,10 +76,11 @@ export const cutMP3 = (
   const frameOf = (seconds: number) =>
     Math.min(Math.floor((seconds * sampleRate + CODEC_DELAY) / samples), frames.length);
   const cuts = [0, ...times.map(frameOf), frames.length];
+  if (cuts.some((cut, i) => i > 0 && cut <= cuts[i - 1]!)) return null;
   return cuts.slice(0, -1).map((cut, i) => {
     let first = cut;
     if (first > 0) {
-      const reach = (frames[cut]?.at ?? bytes.length) - BIT_RESERVOIR_BYTES;
+      const reach = frames[cut]!.at - BIT_RESERVOIR_BYTES;
       while (first > 0 && frames[first - 1]!.at + frames[first - 1]!.length > reach) first--;
       first = Math.max(first - 1, 0);
     }

@@ -75,9 +75,16 @@ const wordsOf = ({ boundaries }: SpeechSynthesisResult) => boundaries.map((b) =>
 describe.each(['Fish Audio', 'ElevenLabs'])('a paragraph per request to %s', (name) => {
   let service: CustomTTSService;
   let provider: OpenAICompatibleSpeechProvider;
+  // Another one for each test: what is known of a voice outlives a provider.
+  let voice = 0;
 
+  const newProvider = () =>
+    new OpenAICompatibleSpeechProvider(
+      () => [service],
+      async () => true,
+    );
   const ask = (text: string, passage = PARAGRAPH, signal = new AbortController().signal) =>
-    provider.synthesize({ lang: 'en', text, voice: 'svc:v', pitch: 1, passage }, signal);
+    provider.synthesize({ lang: 'en', text, voice: `svc:v${voice}`, pitch: 1, passage }, signal);
 
   beforeEach(() => {
     fetchMock.mockReset();
@@ -85,10 +92,8 @@ describe.each(['Fish Audio', 'ElevenLabs'])('a paragraph per request to %s', (na
       answer(service, JSON.parse(init.body).text),
     );
     service = { ...SERVICES[name]!, requestText: 'paragraph' };
-    provider = new OpenAICompatibleSpeechProvider(
-      () => [service],
-      async () => true,
-    );
+    provider = newProvider();
+    voice++;
   });
 
   it('sends its sentences together and gives each its own audio and words', async () => {
@@ -128,6 +133,12 @@ describe.each(['Fish Audio', 'ElevenLabs'])('a paragraph per request to %s', (na
       'Part 2. ',
       'Part 3. ',
     ]);
+
+    // Nor is one of the next book, which has a provider of its own.
+    provider = newProvider();
+    fetchMock.mockClear();
+    await ask('Part 4. ', ['Part 4. ', 'It rained.']);
+    expect(requested()).toEqual(['Part 4. ']);
   });
 
   it('asks for the paragraph again after a failure', async () => {
@@ -155,6 +166,65 @@ describe.each(['Fish Audio', 'ElevenLabs'])('a paragraph per request to %s', (na
     arrive();
     expect(wordsOf(await second)).toEqual(['We', 'stay', 'in', 'she', 'said']);
     expect(requested()).toEqual([PARAGRAPH.join('')]);
+  });
+});
+
+describe('a paragraph that a service without word times refuses', () => {
+  const SAMPLES_AT = 44;
+  // Ten samples a character, each with the character's code.
+  const wav = (text: string) => {
+    const bytes = new Uint8Array(SAMPLES_AT + text.length * 10);
+    const view = new DataView(bytes.buffer);
+    bytes.set(new TextEncoder().encode('RIFF\0\0\0\0WAVEfmt \x10'));
+    bytes.set(new TextEncoder().encode('data'), 36);
+    view.setUint32(4, bytes.length - 8, true);
+    view.setUint32(40, bytes.length - SAMPLES_AT, true);
+    [...text].forEach((c, i) => {
+      bytes.fill(c.charCodeAt(0), SAMPLES_AT + i * 10, SAMPLES_AT + i * 10 + 10);
+    });
+    return bytes;
+  };
+  const inputs = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).input);
+  const ask = (text: string) =>
+    new OpenAICompatibleSpeechProvider(
+      () => [{ ...SERVICES['OpenAI']!, requestText: 'paragraph' }],
+      async () => true,
+    ).synthesize({ lang: 'en', text, voice: 'svc:v', pitch: 1 }, new AbortController().signal);
+  // Groq's Orpheus takes 200 characters; this one takes 25.
+  const answerWith = (audio: (text: string) => Uint8Array<ArrayBuffer>) => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async (_url: string, init: { body: string }) => {
+      const { input } = JSON.parse(init.body);
+      return input.length > 25
+        ? new Response('too long', { status: 400 })
+        : new Response(audio(input));
+    });
+  };
+
+  it('is read from its sentences, as one MP3', async () => {
+    answerWith((text) => fakeSpeech(text).audio);
+    const { audio } = await ask(PARAGRAPH.join(''));
+    expect(inputs()).toEqual([PARAGRAPH.join(''), ...PARAGRAPH]);
+    const pieces = PARAGRAPH.map((text) => fakeSpeech(text).audio);
+    expect(new Uint8Array(audio)).toEqual(new Uint8Array(pieces.flatMap((piece) => [...piece])));
+  });
+
+  it('is read from its sentences, as one WAV', async () => {
+    answerWith(wav);
+    const { audio } = await ask(PARAGRAPH.join(''));
+    expect(new Uint8Array(audio)).toEqual(wav(PARAGRAPH.join('')));
+  });
+
+  it('is read without a sentence that is refused as well', async () => {
+    answerWith(wav);
+    const { audio } = await ask('It rained. This one is longer than it takes. Then it stopped.');
+    expect(new Uint8Array(audio)).toEqual(wav('It rained. Then it stopped.'));
+  });
+
+  it('fails when every sentence of it is refused', async () => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => new Response('no such voice', { status: 400 }));
+    await expect(ask(PARAGRAPH.join(''))).rejects.toThrow('no such voice');
   });
 });
 

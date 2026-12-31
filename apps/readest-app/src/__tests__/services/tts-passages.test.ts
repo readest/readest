@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TTS } from 'foliate-js/tts.js';
 import { textWalker } from 'foliate-js/text-walker.js';
+import { cutMP3 } from '@/services/tts/mp3';
 import {
   joinTexts,
   MAX_PASSAGE_BYTES,
@@ -72,6 +73,28 @@ describe('splitSpeech', () => {
     expect(splitSpeech(speechOf(words.slice(0, 2), audio), sentences)).toBeNull();
     expect(splitSpeech(speechOf(words, new Uint8Array(500)), sentences)).toBeNull();
     expect(splitSpeech(speechOf(words, fakeMP3(0)), sentences)).toBeNull();
+  });
+});
+
+describe('cutMP3', () => {
+  const join = (...parts: Uint8Array[]) =>
+    new Uint8Array(parts.flatMap((part) => [...part])).buffer;
+  const text = (chars: string) => new TextEncoder().encode(chars);
+
+  it('cuts no recording that it can’t read to its end', () => {
+    const second = fakeMP3(1);
+    expect(cutMP3(join(second, second), [1.5])).toHaveLength(2);
+    // A tag at the end holds no sound.
+    expect(cutMP3(join(second, second, text('TAG'.padEnd(128))), [1.5])).toHaveLength(2);
+    // Another file after the first.
+    expect(cutMP3(join(second, text('ID3\x04\0\0\0\0\0\0'), second), [1.5])).toBeNull();
+    // Broken off.
+    expect(cutMP3(second.slice(0, -10).buffer, [0.5])).toBeNull();
+  });
+
+  it('cuts no part without sound', () => {
+    expect(cutMP3(fakeMP3(1).buffer, [0.5, 0.5])).toBeNull();
+    expect(cutMP3(fakeMP3(1).buffer, [1.5])).toBeNull();
   });
 });
 

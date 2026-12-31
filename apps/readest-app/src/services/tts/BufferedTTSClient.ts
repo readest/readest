@@ -293,7 +293,8 @@ export class BufferedTTSClient implements TTSClient {
       const last = joined.at(-1);
       voice = voiceId;
       if (goesOn && last?.name === mark.name) {
-        last.text = texts[texts.length - 1] = joinTexts([last.text, mark.text]);
+        const text = mark.adjoins ? last.text + mark.text : joinTexts([last.text, mark.text]);
+        last.text = texts[texts.length - 1] = text;
         continue;
       }
       if (!goesOn || requests === 'whole') texts = [];

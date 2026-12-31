@@ -12,6 +12,7 @@ import { getAIFetch } from '@/services/ai/utils/httpFetch';
 import type { CustomTTSService } from '@/types/customTTS';
 import { withCustomHeaders } from '@/utils/customHeaders';
 import { withExtraBody } from '@/utils/extraBody';
+import { mp3Sound } from '../mp3';
 import { joinTexts, splitSpeech } from '../passages';
 import { MULTILINGUAL_LANG, type TTSVoice, type TTSVoicesGroup } from '../types';
 import {
@@ -393,6 +394,9 @@ const MAX_PASSAGES = 8;
 // words came without times, say), sentences are requested by themselves: each
 // of those was paid for twice.
 const MAX_UNCUT = 2;
+// By voice and scope, how many in a row couldn't be. Kept while the app runs:
+// each book that is opened has a provider of its own.
+const uncut = new Map<string, number>();
 
 const abortError = () => new DOMException('Aborted', 'AbortError');
 
@@ -402,27 +406,44 @@ const fourCC = (bytes: Uint8Array, at: number) =>
 const isWav = (bytes: Uint8Array) =>
   bytes.length >= 12 && fourCC(bytes, 0) === 'RIFF' && fourCC(bytes, 8) === 'WAVE';
 
+const wavSamples = (audio: ArrayBuffer): Uint8Array<ArrayBuffer> | null => {
+  const bytes = new Uint8Array(audio);
+  if (!isWav(bytes)) return null;
+  const view = new DataView(audio);
+  for (let at = 12; at + 8 <= bytes.length; ) {
+    const size = view.getUint32(at + 4, true);
+    const start = at + 8;
+    if (fourCC(bytes, at) === 'data') return bytes.subarray(start, start + size);
+    at = start + size + (size & 1);
+  }
+  return null;
+};
+
 // Some proxies (LiteLLM with Gemini TTS) take a service's whole WAV file for
 // raw PCM and wrap it in a WAV of their own. Players then read the inner
 // header and whatever follows its audio (Gemini's C2PA provenance manifest)
 // as samples: a click before every sentence and static after it. The inner
 // file is the service's own and intact, so it is the one to play.
 const unwrapNestedWav = (audio: ArrayBuffer): ArrayBuffer => {
-  const bytes = new Uint8Array(audio);
-  if (!isWav(bytes)) return audio;
-  const view = new DataView(audio);
-  for (let at = 12; at + 8 <= bytes.length; ) {
-    const size = view.getUint32(at + 4, true);
-    const start = at + 8;
-    if (fourCC(bytes, at) === 'data') {
-      const inner = bytes.subarray(start, start + size);
-      if (!isWav(inner)) return audio;
-      const innerLength = 8 + new DataView(inner.buffer, inner.byteOffset).getUint32(4, true);
-      return inner.slice(0, innerLength).buffer;
-    }
-    at = start + size + (size & 1);
+  const inner = wavSamples(audio);
+  if (!inner || !isWav(inner)) return audio;
+  const innerLength = 8 + new DataView(inner.buffer, inner.byteOffset).getUint32(4, true);
+  return inner.slice(0, innerLength).buffer;
+};
+
+// Recordings one after another as one. Null when they aren't all WAV or MP3.
+const joinRecordings = (recordings: ArrayBuffer[]): Promise<ArrayBuffer> | null => {
+  const samples = recordings.map(wavSamples);
+  if (samples.every((each) => each !== null)) {
+    const length = samples.reduce((sum, each) => sum + each.length, 0);
+    const header = recordings[0]!.slice(0, samples[0]!.byteOffset);
+    const view = new DataView(header);
+    view.setUint32(4, header.byteLength - 8 + length, true);
+    view.setUint32(header.byteLength - 4, length, true);
+    return new Blob([header, ...samples]).arrayBuffer();
   }
-  return audio;
+  const sounds = recordings.map(mp3Sound);
+  return sounds.every((sound) => sound !== null) ? new Blob(sounds).arrayBuffer() : null;
 };
 
 export class OpenAICompatibleSpeechProvider implements SpeechProvider {
@@ -527,15 +548,42 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     texts: string[];
     speech: Promise<SpeechSynthesisResult[] | null>;
   }[] = [];
-  // By scope, how many in a row couldn't be cut into sentences.
-  #uncut = new Map<string, number>();
 
   async synthesize(
     req: SpeechSynthesisRequest,
     signal: AbortSignal,
   ): Promise<SpeechSynthesisResult> {
     const own = await this.#fromPassage(req, signal);
-    return own ? { ...own, audio: own.audio.slice(0) } : this.#request(req, signal);
+    if (own) return { ...own, audio: own.audio.slice(0) };
+    try {
+      return await this.#request(req, signal);
+    } catch (err) {
+      const isRefused = err instanceof SpeechSynthesisPermanentError;
+      const audio = isRefused && (await this.#requestSentences(req, signal));
+      if (!audio) throw err;
+      return { audio, boundaries: [] };
+    }
+  }
+
+  // A paragraph that was refused, as one longer than the service takes is, in
+  // one recording of its sentences: those that aren't refused as well.
+  async #requestSentences(
+    req: SpeechSynthesisRequest,
+    signal: AbortSignal,
+  ): Promise<ArrayBuffer | null> {
+    if (this.paragraphRequests(req.voice) !== 'whole') return null;
+    const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+    const sentences = [...segmenter.segment(req.text)];
+    if (sentences.length < 2) return null;
+    const recordings: ArrayBuffer[] = [];
+    for (const { segment: text } of sentences) {
+      try {
+        recordings.push((await this.#request({ ...req, text }, signal)).audio);
+      } catch (err) {
+        if (!(err instanceof SpeechSynthesisPermanentError)) throw err;
+      }
+    }
+    return recordings.length > 0 ? joinRecordings(recordings) : null;
   }
 
   // The sentence as read in its passage, which the first of its sentences asked
@@ -549,7 +597,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
     const scope = JSON.stringify([req.voice, this.cacheScope(req)]);
     let passage = this.#passages.find((p) => p.scope === scope && p.texts.includes(req.text));
     if (!passage) {
-      if ((this.#uncut.get(scope) ?? 0) >= MAX_UNCUT) return undefined;
+      if ((uncut.get(scope) ?? 0) >= MAX_UNCUT) return undefined;
       const texts = req.passage;
       const speech = this.#requestPassage(req, texts.map(plainText), scope);
       const requested = { scope, texts, speech };
@@ -577,7 +625,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
       const text = joinTexts(sentences);
       const speech = await this.#request({ ...req, text }, new AbortController().signal);
       const cut = splitSpeech(speech, sentences);
-      this.#uncut.set(scope, cut ? 0 : (this.#uncut.get(scope) ?? 0) + 1);
+      uncut.set(scope, cut ? 0 : (uncut.get(scope) ?? 0) + 1);
       return cut;
     } catch (err) {
       // Refused, as a text longer than the service takes is.

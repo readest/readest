@@ -149,6 +149,8 @@ export const parseSSMLMarks = (
   const scopeStack: number[] = [];
   const scopeText = new Map<string, string>();
   const markScopes: string[] = [];
+  // Whether the text so far ends with that of a mark.
+  let endsInMark = false;
 
   const tagRegex = /<(\/?)(\w+)([^>]*)>|([^<]+)/g;
 
@@ -168,9 +170,12 @@ export const parseSSMLMarks = (
           text,
           language: currentLang,
           ...(currentVoice && { voice: currentVoice }),
+          ...(endsInMark && !/^\s/.test(rawText) && { adjoins: true }),
         });
         markScopes.push(key);
+        endsInMark = true;
       } else {
+        endsInMark = false;
         plainText += cleanTextContent(rawText);
       }
     } else {
@@ -178,6 +183,7 @@ export const parseSSMLMarks = (
       const tagName = match[2];
       const attr = match[3];
 
+      if (tagName === 'mark' || tagName === 'break') endsInMark = false;
       if (tagName === 'mark' && !isEnd) {
         const nameMatch = attr?.match(/name="([^"]+)"/);
         if (nameMatch) {

@@ -374,8 +374,9 @@ export class TTSController extends EventTarget {
   // until it aborts, so a voice change or stop must withdraw them.
   #preloadAbort = new AbortController();
   #ttsDoc: Document | null = null;
-  // Bumped whenever a different document is read: the lyric sheet's identity,
-  // since a section read in chunks changes document but not section index.
+  // Bumped whenever a different document is read, or the same one in other
+  // marks: the lyric sheet's identity, since a section read in chunks changes
+  // document but not section index.
   #ttsDocSheet = 0;
   #ttsGranularity: TTSGranularity = 'sentence';
   // Whether the marks are passages (see TTSCapabilities.paragraphMarks).
@@ -1256,6 +1257,7 @@ export class TTSController extends EventTarget {
     const range = name && tts?.setMark(name);
     this.#suppressMarkHighlight = false;
     this.#paragraphMarks = paragraphMarks;
+    this.#ttsDocSheet++;
     this.#sectionTimeline = null;
     this.#timelineSectionIndex = -1;
     this.#currentSentenceIndex = -1;

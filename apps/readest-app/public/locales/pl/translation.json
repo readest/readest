@@ -3627,7 +3627,7 @@
   "Marker": "Zakreślacz",
   "Toolbar": "Pasek narzędzi",
   "Extra Request Fields (optional)": "Dodatkowe pola żądania (opcjonalnie)",
-  "Text per Request": "Tekst na żądanie",
+  "Text per Request": "Tekst w jednym żądaniu",
   "Highlights by paragraph": "Podświetla akapitami",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Dodaj obiekt JSON do każdego żądania. Ustaw pole na null, aby je pominąć.",
   "Extra request fields must be a JSON object": "Dodatkowe pola żądania muszą być obiektem JSON",
