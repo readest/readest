@@ -81,12 +81,18 @@ describe('text on a page of a fractional width, while a book opens', () => {
     expect(Math.max(...places) - Math.min(...places)).toBeLessThan(0.1);
   });
 
-  it('is laid out once for a new window size', async () => {
-    const el = await open([720.4, 600], 2);
-    await watchText(el);
-    const render = vi.spyOn(el as unknown as { render: () => void }, 'render');
-    el.style.width = '700.4px';
-    for (let i = 0; i < 10; i++) await nextFrame();
-    expect(render).toHaveBeenCalledTimes(1);
-  });
+  for (const [side, writingMode, columns] of [
+    ['width', 'horizontal-tb', 2],
+    ['height', 'horizontal-tb', 2],
+    ['width', 'vertical-rl', 1],
+    ['height', 'vertical-rl', 1],
+  ] as const)
+    it(`is laid out once for a new ${side} (${writingMode})`, async () => {
+      const el = await open([500.4, 600.4], columns, { writingMode });
+      await watchText(el);
+      const render = vi.spyOn(el as unknown as { render: () => void }, 'render');
+      el.style[side] = '480.4px';
+      for (let i = 0; i < 10; i++) await nextFrame();
+      expect(render).toHaveBeenCalledTimes(1);
+    });
 });
