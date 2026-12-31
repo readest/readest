@@ -848,10 +848,15 @@ describe('sentence segmentation', () => {
 
 // A <br> is skipped, and books often have no space beside it.
 describe('line breaks in a paragraph', () => {
-  const read = (html: string, lang: string, granularity: 'sentence' | 'word' = 'sentence') => {
+  const read = (
+    html: string,
+    lang: string,
+    granularity: 'sentence' | 'word' = 'sentence',
+    walk: typeof textWalker = textWalker,
+  ) => {
     const doc = createHTMLDoc(`<p>${html}</p>`, { lang });
-    const ranges = [...getSentences(doc, textWalker, ttsNodeFilter, granularity)];
-    const tts = new TTS(doc, textWalker, ttsNodeFilter, highlight, granularity);
+    const ranges = [...getSentences(doc, walk, ttsNodeFilter, granularity)];
+    const tts = new TTS(doc, walk, ttsNodeFilter, highlight, granularity);
     const { marks } = parseSSMLMarks(tts.start()!, lang);
     const spoken = new Map<string, string>();
     for (const { name, text } of marks) spoken.set(name, (spoken.get(name) ?? '') + text);
@@ -888,6 +893,27 @@ describe('line breaks in a paragraph', () => {
   it('ends a sentence at one', () => {
     const sentences = ['We walked home.', 'Light fell on the roofs.'];
     expect(read(sentences.join('<br>'), 'en')).toEqual({ onPage: sentences, spoken: sentences });
+  });
+
+  // As reading by paragraph does: it joins the sentences it is given.
+  it('keeps them apart when the text walker joins sentences', () => {
+    const joined: typeof textWalker = (x, segment, filter) =>
+      textWalker(
+        x,
+        function* (...args: unknown[]) {
+          const [first, ...rest] = [...segment(...args)] as [string, Range][];
+          if (!first) return;
+          const [name, range] = first;
+          const last = rest.at(-1)?.[1] ?? range;
+          range.setEnd(last.endContainer, last.endOffset);
+          yield [name, range];
+        },
+        filter,
+      );
+    const html = 'Chapter One<br>The Storm. We walked home.<br>Light fell.';
+    expect(read(html, 'en', 'sentence', joined).spoken).toEqual([
+      'Chapter One The Storm. We walked home. Light fell.',
+    ]);
   });
 
   it('reads the words around one one by one', () => {
