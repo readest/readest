@@ -38,7 +38,7 @@ const hitArea = (button: HTMLElement) => {
   const before = getComputedStyle(button, '::before');
   const width = before.content === 'none' ? 0 : Number.parseFloat(before.width) || 0;
   const height = before.content === 'none' ? 0 : Number.parseFloat(before.height) || 0;
-  const cx = box.left + box.width / 2;
+  const cx = box.left + box.width / 2 + (Number.parseFloat(before.translate) || 0);
   const w = Math.max(box.width, width);
   const h = Math.max(box.height, height);
   return { left: cx - w / 2, right: cx + w / 2, width: w, height: h };
@@ -123,6 +123,7 @@ describe("the actions under a book's title", () => {
       upload.left + 0.5,
     );
     expect(details.right, 'details hit area covers its icon').toBeGreaterThanOrEqual(icon.right);
+    expect(Math.min(details.width, upload.width)).toBeGreaterThanOrEqual(32);
   });
 
   it('keeps the 44px target of a finished book with one action on a narrow card', async () => {

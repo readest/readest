@@ -415,7 +415,7 @@ const BookItem: React.FC<BookItemProps> = ({
             {/* Badges keep an 8px gap. Two buttons side by side sit 44px
                 center to center, so their 44px hit areas meet and don't overlap.
                 On a narrow card that puts the first one on a status badge, so there
-                a mouse gets the 8px gap too, with hit areas that still meet. */}
+                a mouse gets the 8px gap too, with 32px hit areas set outward to meet. */}
             <div
               className='flex shrink-0 items-center justify-center gap-x-2'
               style={{ '--action-gap': `${36 - iconSize15}px` } as React.CSSProperties}
@@ -426,7 +426,8 @@ const BookItem: React.FC<BookItemProps> = ({
                   className={clsx(
                     'show-detail-button touch-target sm:opacity-0 sm:group-hover:opacity-100',
                     mode === 'grid' && 'max-sm:hidden',
-                    badgeMeetsActions && 'pointer-fine:@max-[9rem]:before:w-[calc(100%+8px)]!',
+                    badgeMeetsActions &&
+                      'pointer-fine:@max-[9rem]:before:w-8! pointer-fine:@max-[9rem]:before:-translate-x-[4.5px] pointer-fine:@max-[9rem]:rtl:before:translate-x-[4.5px]',
                   )}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => {
@@ -464,7 +465,7 @@ const BookItem: React.FC<BookItemProps> = ({
                     'show-cloud-button touch-target [.show-detail-button+&]:ms-(--action-gap)',
                     mode === 'grid' && 'max-sm:hidden',
                     badgeMeetsActions &&
-                      'pointer-fine:@max-[9rem]:before:w-[calc(100%+8px)]! pointer-fine:@max-[9rem]:[.show-detail-button+&]:ms-0',
+                      'pointer-fine:@max-[9rem]:before:w-8! pointer-fine:@max-[9rem]:before:translate-x-[4.5px] pointer-fine:@max-[9rem]:rtl:before:-translate-x-[4.5px] pointer-fine:@max-[9rem]:[.show-detail-button+&]:ms-0',
                   )}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={handleCloudAction}
