@@ -34,6 +34,11 @@ describe('sliceHtml', () => {
     expect(sliceHtml('A&amp;B', 2, 3)).toBe('B');
   });
 
+  it('treats a rare kanji of two code units as one visible character', () => {
+    expect(sliceHtml('甲<b>𠮷乙</b>', 1, 2)).toBe('<b>𠮷</b>');
+    expect(sliceHtml('甲<b>𠮷乙</b>', 2, 3)).toBe('<b>乙</b>');
+  });
+
   it('returns empty string when slice range is empty', () => {
     expect(sliceHtml('Hello', 2, 2)).toBe('');
   });

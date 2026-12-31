@@ -80,6 +80,17 @@ describe('punctuation in a warichu note', () => {
       }
     });
 
+  for (const [name, sentence] of [
+    ['a note', '甲𠮷乙𠮷丙。'],
+    ['a note with emphasis', '甲<b>𠮷乙</b>𠮷丙。'],
+  ] as const)
+    it(`cuts no rare kanji of ${name} in half`, async () => {
+      const doc = await open(sentence.repeat(12), 320);
+      const pieces = Array.from(doc.querySelectorAll('.warichu-line'), (line) => line.textContent!);
+      expect(pieces.filter((piece) => /\p{Surrogate}/u.test(piece))).toEqual([]);
+      expect(readLines(doc).join('')).toBe('甲𠮷乙𠮷丙。'.repeat(12));
+    });
+
   for (const [note, lines] of [
     ['長東。', ['長', '東。']],
     ['東。', ['東。']],

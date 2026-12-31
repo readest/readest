@@ -205,9 +205,9 @@ const KINSOKU_NO_START = new Set([
  * closing punctuation at the start of one. When the note goes on, one of them is full: with
  * room for another piece, the rest would start in the same line.
  */
-function splitLines(text: string, max: number): [mid: number, end: number] {
-  const canStart = (at: number) => !KINSOKU_NO_START.has(text[at]!);
-  const { length } = text;
+function splitLines(chars: string[], max: number): [mid: number, end: number] {
+  const canStart = (at: number) => !KINSOKU_NO_START.has(chars[at]!);
+  const { length } = chars;
   if (length <= max * 2) {
     const half = Math.ceil(length / 2);
     const mid = [half, half + 1, half - 1].find(
@@ -232,7 +232,9 @@ function buildNodes(
   fullLineChars: number,
 ): Node[] {
   const nodes: Node[] = [];
-  const totalChars = text.length;
+  // Not by code units, which would cut a rare kanji in half
+  const chars = Array.from(text);
+  const totalChars = chars.length;
   const useHtml = html.length > 0;
 
   // Open paren
@@ -250,9 +252,9 @@ function buildNodes(
 
   let off = 0;
   while (off < totalChars) {
-    const [mid, end] = splitLines(text.slice(off), off ? fullLineChars : firstChunkChars);
-    const topLine = text.slice(off, off + mid);
-    const botLine = text.slice(off + mid, off + end);
+    const [mid, end] = splitLines(chars.slice(off), off ? fullLineChars : firstChunkChars);
+    const topLine = chars.slice(off, off + mid);
+    const botLine = chars.slice(off + mid, off + end);
 
     // Get corresponding HTML slices
     const topHtml = useHtml ? sliceHtml(html, off, off + mid) : '';
@@ -262,8 +264,8 @@ function buildNodes(
 
     const pairCount = Math.max(topLine.length, botLine.length);
     for (let ci = 0; ci < pairCount; ci += CHARS_PER_CHUNK) {
-      const t1 = topLine.slice(ci, ci + CHARS_PER_CHUNK);
-      const t2 = botLine.slice(ci, ci + CHARS_PER_CHUNK);
+      const t1 = topLine.slice(ci, ci + CHARS_PER_CHUNK).join('');
+      const t2 = botLine.slice(ci, ci + CHARS_PER_CHUNK).join('');
       const h1 = useHtml ? sliceHtmlRelative(topHtml, topLine, ci, ci + CHARS_PER_CHUNK) : '';
       const h2 = useHtml ? sliceHtmlRelative(botHtml, botLine, ci, ci + CHARS_PER_CHUNK) : '';
       allPairs.push({ t1, t2, h1, h2 });
@@ -498,11 +500,11 @@ export function sliceHtml(html: string, start: number, end: number): string {
 }
 
 /**
- * Length of the visible character starting at `i` — 1 for normal chars,
+ * Length of the visible character starting at `i` — 1 for normal chars, 2 for rare kanji,
  * or the entity length (e.g. 5 for `&amp;`) when an entity starts here.
  */
 function entityLengthAt(html: string, i: number): number {
-  if (html[i] !== '&') return 1;
+  if (html[i] !== '&') return html.codePointAt(i)! > 0xffff ? 2 : 1;
   const semi = html.indexOf(';', i + 1);
   if (semi === -1 || semi - i >= 10) return 1;
   // Validate entity body to avoid swallowing arbitrary `&...;` text
@@ -515,8 +517,13 @@ function entityLengthAt(html: string, i: number): number {
  * `lineHtml` is the HTML for the full line, `lineText` is the plain text.
  * Returns the HTML corresponding to lineText[start:end].
  */
-function sliceHtmlRelative(lineHtml: string, lineText: string, start: number, end: number): string {
-  if (!lineHtml) return lineText.slice(start, end);
+function sliceHtmlRelative(
+  lineHtml: string,
+  lineText: string[],
+  start: number,
+  end: number,
+): string {
+  if (!lineHtml) return lineText.slice(start, end).join('');
   // Map from the line's text positions to the full HTML
   const actualEnd = Math.min(end, lineText.length);
   return sliceHtml(lineHtml, start, actualEnd);
