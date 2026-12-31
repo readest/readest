@@ -197,12 +197,14 @@
     WriteRegStr SHCTX "Software\Classes\Readest.${EXT}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
     WriteRegStr SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Readest.${EXT}" ""
     !insertmacro REMOVE_THUMBNAIL HKCU "Readest.${EXT}"
-    ReadRegDWORD $0 HKCU "Software\Readest" "ExplorerThumbnails"
-    ${If} $0 == 1
-        StrCpy $2 "1"
-        !insertmacro CHECK_PREFIX_THUMBNAIL_FREE "Readest.${EXT}"
-        ${If} $2 == "1"
-            WriteRegStr HKCU "Software\Classes\Readest.${EXT}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}"
+    ${If} "${EXT}" != "md"
+        ReadRegDWORD $0 HKCU "Software\Readest" "ExplorerThumbnails"
+        ${If} $0 == 1
+            StrCpy $2 "1"
+            !insertmacro CHECK_PREFIX_THUMBNAIL_FREE "Readest.${EXT}"
+            ${If} $2 == "1"
+                WriteRegStr HKCU "Software\Classes\Readest.${EXT}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}"
+            ${EndIf}
         ${EndIf}
     ${EndIf}
     Pop $2

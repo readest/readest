@@ -10,7 +10,7 @@ const EXTRACT_IMAGE_HANDLER: &str = "{BB2E617C-0920-11d1-9A0B-00C04FC2D6C1}";
 const EXTENSIONS: [&str; 9] = [
     "epub", "mobi", "azw", "azw3", "kf8", "fb2", "cbz", "cbr", "pdf",
 ];
-const OPEN_WITH_EXTENSIONS: [&str; 4] = ["txt", "md", "pdf", "cbz"];
+const OPEN_WITH_EXTENSIONS: [&str; 3] = ["txt", "pdf", "cbz"];
 const PREFERENCE_KEY: &str = r"Software\Readest";
 const PREFERENCE_VALUE: &str = "ExplorerThumbnails";
 
@@ -607,7 +607,7 @@ mod tests {
             r#""C:\Program Files\opencomic\opencomic.exe" "%1""#,
         );
         registry.associate_prog_id("pdf", "MSEdgePDF", r#""C:\msedge.exe" "%1""#);
-        for prog_id in ["Readest.cbz", "Readest.pdf"] {
+        for prog_id in ["Readest.cbz", "Readest.pdf", "Readest.md"] {
             registry
                 .classes
                 .create_subkey(format!(r"{prog_id}\shell\open\command"))
@@ -620,6 +620,7 @@ mod tests {
         set_enabled(&registry.user, &registry.classes, true).unwrap();
         assert_eq!(registry.user_handler("cbz"), None);
         assert_eq!(registry.user_handler("pdf"), None);
+        assert_eq!(registry.user_prog_id_handler("Readest.md"), None);
         assert_eq!(
             registry.user_prog_id_handler("Readest.cbz").as_deref(),
             Some(PROVIDER)

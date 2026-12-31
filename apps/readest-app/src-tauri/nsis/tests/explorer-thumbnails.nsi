@@ -92,6 +92,7 @@ Section
     !insertmacro NSIS_HOOK_POSTINSTALL
     !insertmacro ASSERT_VALUE HKCU "Software\Classes\.cbz\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "opt-in must not claim non-Readest default even without competing handlers"
     !insertmacro ASSERT_VALUE HKCU "Software\Classes\Readest.cbz\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}" "opt-in registers Readest.cbz ProgID thumbnails"
+    !insertmacro ASSERT_VALUE HKCU "Software\Classes\Readest.md\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "" "opt-in skips unsupported Readest.md ProgID thumbnails"
 
     ; Case 4: Readest is default for .epub with no competing handler; verify opt-in and reinstall.
     !insertmacro NSIS_HOOK_POSTINSTALL
