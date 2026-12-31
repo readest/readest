@@ -59,8 +59,11 @@ function normalizePattern(
   if (!caseSensitive) flags += 'i';
 
   if (isRegex) {
-    const source = pattern.includes('\\b') || hasUnicode ? pattern : `\\b${pattern}\\b`;
-    return { source, flags };
+    if (pattern.includes('\\b') || hasUnicode) return { source: pattern, flags };
+    // Whole words only, but an end that isn't part of a word, like a bracket,
+    // can be next to anything.
+    const end = '(?:\\b|(?!\\w))';
+    return { source: `${end}${pattern}${end}`, flags };
   }
 
   const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

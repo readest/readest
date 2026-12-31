@@ -357,6 +357,39 @@ describe('proofreadTransformer', () => {
       expect(result).toContain('THE cat and THE dog');
     });
 
+    test.each([
+      ['\\(.*?\\)', 'It rained (see Fig. 2) again (Smith, 2004).', 'It rained  again .'],
+      ['\\[\\d+\\]', '[1] Sleep helps memory [12].', ' Sleep helps memory .'],
+      ['\\[.*?\\]|\\(.*?\\)', 'One [2] two (three) four.', 'One  two  four.'],
+      ['\\s*\\(.*?\\)', 'It rained (again).', 'It rained.'],
+      // Only up to the first closing bracket, though a word doesn't follow it.
+      ['\\(.*?\\)', 'word(s) and more(s)here', 'word and morehere'],
+      ['\\.{4,}', 'Chapter 1 ........ 5', 'Chapter 1  5'],
+      // An end that is part of a word still has to be the end of that word.
+      ['the', 'the other (the) then', ' other () then'],
+      ['\\d+', 'a1 1b 22', 'a1 1b '],
+      ['p\\. ?\\d+', 'see (p. 9) and top. 9', 'see () and top. 9'],
+    ])('removes what %s matches from "%s"', async (pattern, text, expected) => {
+      const rules: ProofreadRule[] = [
+        {
+          id: '1',
+          scope: 'book',
+          pattern,
+          replacement: '',
+          enabled: true,
+          isRegex: true,
+          caseSensitive: true,
+          order: 1,
+          wholeWord: false,
+        },
+      ];
+      const result = await proofreadTransformer.transform(
+        createMockContext(rules, `<p>${text}</p>`),
+      );
+      const doc = new DOMParser().parseFromString(result, 'text/html');
+      expect(doc.querySelector('p')!.textContent).toBe(expected);
+    });
+
     // Such a pattern froze every book (#9542).
     test.each([
       ['x*', '<p>one xx two</p>', '<p>one - two</p>'],
