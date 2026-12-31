@@ -427,7 +427,7 @@ const BookItem: React.FC<BookItemProps> = ({
                     'show-detail-button touch-target sm:opacity-0 sm:group-hover:opacity-100',
                     mode === 'grid' && 'max-sm:hidden',
                     badgeMeetsActions &&
-                      'pointer-fine:@max-[9rem]:before:w-8! pointer-fine:@max-[9rem]:before:-translate-x-[4.5px] pointer-fine:@max-[9rem]:rtl:before:translate-x-[4.5px]',
+                      'pointer-fine:@max-[9rem]:before:w-[32px]! pointer-fine:@max-[9rem]:before:-translate-x-[4.5px] pointer-fine:@max-[9rem]:rtl:before:translate-x-[4.5px]',
                   )}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={() => {
@@ -465,7 +465,7 @@ const BookItem: React.FC<BookItemProps> = ({
                     'show-cloud-button touch-target [.show-detail-button+&]:ms-(--action-gap)',
                     mode === 'grid' && 'max-sm:hidden',
                     badgeMeetsActions &&
-                      'pointer-fine:@max-[9rem]:before:w-8! pointer-fine:@max-[9rem]:before:translate-x-[4.5px] pointer-fine:@max-[9rem]:rtl:before:-translate-x-[4.5px] pointer-fine:@max-[9rem]:[.show-detail-button+&]:ms-0',
+                      'pointer-fine:@max-[9rem]:before:w-[32px]! pointer-fine:@max-[9rem]:before:translate-x-[4.5px] pointer-fine:@max-[9rem]:rtl:before:-translate-x-[4.5px] pointer-fine:@max-[9rem]:[.show-detail-button+&]:ms-0',
                   )}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={handleCloudAction}

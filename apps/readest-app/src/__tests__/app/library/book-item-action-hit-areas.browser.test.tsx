@@ -20,6 +20,7 @@ await import('@/styles/globals.css');
 afterEach(() => {
   cleanup();
   isMobile = false;
+  document.documentElement.style.fontSize = '';
   useSettingsStore.setState({ settings: {} as SystemSettings });
 });
 
@@ -124,6 +125,13 @@ describe("the actions under a book's title", () => {
     );
     expect(details.right, 'details hit area covers its icon').toBeGreaterThanOrEqual(icon.right);
     expect(Math.min(details.width, upload.width)).toBeGreaterThanOrEqual(32);
+  });
+
+  it('keeps both actions apart on a narrow card when the browser font is larger', async () => {
+    document.documentElement.style.fontSize = '20px';
+    const target = await renderNarrow({ readingStatus: 'finished' });
+
+    expect(target('Show Book Details').right).toBeLessThanOrEqual(target('Upload Book').left + 0.5);
   });
 
   it('keeps the 44px target of a finished book with one action on a narrow card', async () => {
