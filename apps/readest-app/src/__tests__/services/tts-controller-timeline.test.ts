@@ -398,6 +398,15 @@ describe('TTSController lyrics', () => {
     expect(lines).toEqual([S0.replace('The', 'The (that)'), S1, S2]);
   });
 
+  test('a line break in the book keeps the words around it apart', async () => {
+    const text = sentenceRanges[0]!.startContainer as Text;
+    const rest = text.splitText(S0.indexOf(' '));
+    rest.deleteData(0, 1);
+    rest.before(text.ownerDocument.createElement('br'));
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines).toEqual([S0, S1, S2]);
+  });
+
   // Books draw rare characters with them, in a font of their own.
   test('a private-use character of the book stays as it is', async () => {
     (sentenceRanges[0]!.startContainer as Text).insertData(S0.length - 1, ' \uE000\uE001');

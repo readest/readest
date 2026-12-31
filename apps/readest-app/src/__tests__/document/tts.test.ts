@@ -846,6 +846,55 @@ describe('sentence segmentation', () => {
   });
 });
 
+// A <br> is skipped, and books often have no space beside it.
+describe('line breaks in a paragraph', () => {
+  const read = (html: string, lang: string, granularity: 'sentence' | 'word' = 'sentence') => {
+    const doc = createHTMLDoc(`<p>${html}</p>`, { lang });
+    const ranges = [...getSentences(doc, textWalker, ttsNodeFilter, granularity)];
+    const tts = new TTS(doc, textWalker, ttsNodeFilter, highlight, granularity);
+    const { marks } = parseSSMLMarks(tts.start()!, lang);
+    const spoken = new Map<string, string>();
+    for (const { name, text } of marks) spoken.set(name, (spoken.get(name) ?? '') + text);
+    return {
+      onPage: ranges.map(({ range }) => range.toString().trim()),
+      spoken: [...spoken.values()].map((text) => text.trim()),
+    };
+  };
+
+  it.each([
+    ['a chapter title', 'Chapter One<br>The Storm', 'Chapter One The Storm', 'en'],
+    ['a verse', '<i>in the morning</i><br/><i>light fell</i>', 'in the morning light fell', 'en'],
+    ['two breaks', 'in the morning<br><br>light fell', 'in the morning light fell', 'en'],
+    ['a note number', 'the old house<sup>1</sup><br>stood', 'the old house stood', 'en'],
+    ['Korean', '제1장<br>폭풍', '제1장 폭풍', 'ko'],
+  ])('keeps the words around one apart: %s', (_, html, spoken, lang) => {
+    expect(read(html, lang).spoken).toEqual([spoken]);
+  });
+
+  it.each([
+    [
+      'a space that is there',
+      'in the morning<br>\n light fell',
+      'in the morning  light fell',
+      'en',
+    ],
+    ['a compound', 'a well-<br>known tale', 'a well-known tale', 'en'],
+    ['Chinese', '我們走<br>路回家', '我們走路回家', 'zh'],
+    ['Japanese', '家に帰<br>った', '家に帰った', 'ja'],
+  ])('adds nothing to %s', (_, html, spoken, lang) => {
+    expect(read(html, lang).spoken).toEqual([spoken]);
+  });
+
+  it('ends a sentence at one', () => {
+    const sentences = ['We walked home.', 'Light fell on the roofs.'];
+    expect(read(sentences.join('<br>'), 'en')).toEqual({ onPage: sentences, spoken: sentences });
+  });
+
+  it('reads the words around one one by one', () => {
+    expect(read('morning<br>light', 'en', 'word').onPage).toEqual(['morning', 'light']);
+  });
+});
+
 // Bilingual EPUBs as Immersive Translate exports them: each paragraph ends
 // with its translation. Hide Embedded Translation hides those (#8535).
 describe('embedded translations', () => {

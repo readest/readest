@@ -144,13 +144,18 @@ const isSpeakable = (text: string) => {
   return trimmed.length > 0 && !/^[\p{P}\p{S}\s]+$/u.test(trimmed);
 };
 
-// A sentence's text, with what `shown` makes of each Word Lens gloss in it.
-const textWithGlosses = (range: Range, shown: (gloss: string) => string) => {
+// A sentence's text, with what `shown` makes of each Word Lens gloss in it, and
+// with `lineBreak` for each <br>.
+const textWithGlosses = (range: Range, shown: (gloss: string) => string, lineBreak = '') => {
   const root = range.commonAncestorContainer;
-  if (root.nodeType !== Node.ELEMENT_NODE || !(root as Element).querySelector('ruby.wl-gloss')) {
+  if (
+    root.nodeType !== Node.ELEMENT_NODE ||
+    !(root as Element).querySelector('ruby.wl-gloss, br')
+  ) {
     return range.toString();
   }
   const fragment = range.cloneContents();
+  for (const br of fragment.querySelectorAll('br')) br.replaceWith(lineBreak);
   for (const gloss of fragment.querySelectorAll('ruby.wl-gloss > rt')) {
     gloss.textContent = shown(gloss.textContent ?? '');
   }
@@ -165,10 +170,14 @@ const bookText = (range: Range) => textWithGlosses(range, () => '');
 // code point no text can hold (a Unicode noncharacter) stands for each.
 const lyricText = (range: Range, skipReadings: boolean) => {
   const glosses: string[] = [];
-  const text = textWithGlosses(range, (gloss) => {
-    glosses.push(gloss);
-    return '\uFDD0';
-  });
+  const text = textWithGlosses(
+    range,
+    (gloss) => {
+      glosses.push(gloss);
+      return '\uFDD0';
+    },
+    ' ',
+  );
   const read = skipReadings ? stripInlineReadingAnnotations(text) : text;
   return read.replaceAll('\uFDD0', () => ` (${glosses.shift()})`);
 };
