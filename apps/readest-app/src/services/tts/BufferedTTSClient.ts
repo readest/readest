@@ -20,6 +20,7 @@ import {
   recordParts,
   recordProvisionalDuration,
 } from './ttsDuration';
+import { fitsPassage, joinTexts } from './passages';
 import { CachingProvider, type SectionMark } from './providers/cache';
 import {
   type PrefetchOptions,
@@ -116,6 +117,9 @@ export class BufferedTTSClient implements TTSClient {
   #speakingLang = '';
   #currentVoiceId = '';
   #downloadVoice?: { lang: string; id: string };
+  // Whether the reading voice's recordings hold paragraphs that can't be told
+  // apart into sentences (see settleCapabilities).
+  #paragraphMarks = false;
   #rate = 1.0;
   #pitch = 1.0;
   #sentenceGapSec = DEFAULT_SENTENCE_GAP_SEC;
@@ -134,6 +138,7 @@ export class BufferedTTSClient implements TTSClient {
   #activeGeneration: number | null = null;
   #activeQueue: AsyncQueue<SpeakQueueEvent> | null = null;
   #chunkMeta: ChunkMeta[] = [];
+  #speakingMarks: TTSMark[] = [];
   #isPlaying = false;
   #wordTrackingRafId: number | null = null;
   // Run of consecutive unreachable sentences (offline misses / persistent
@@ -179,9 +184,7 @@ export class BufferedTTSClient implements TTSClient {
   // playback. SpeechSynthesisPermanentError is permanent for a given
   // sentence, so it rethrows immediately for the caller's skip path.
   #synthesizeWithRetry = async (
-    lang: string,
-    text: string,
-    voiceId: string,
+    req: SpeechSynthesisRequest,
     signal: AbortSignal,
     options?: PrefetchOptions,
     maxAttempts = MAX_TRIES,
@@ -192,11 +195,7 @@ export class BufferedTTSClient implements TTSClient {
       try {
         // Rate is deliberately absent from the request: the provider
         // synthesizes at rate 1.0 and playout applies the playback rate.
-        const { audio, boundaries } = await this.provider.synthesize(
-          { lang, text, voice: voiceId, pitch: this.#pitch },
-          signal,
-          options,
-        );
+        const { audio, boundaries } = await this.provider.synthesize(req, signal, options);
         return { data: audio, boundaries };
       } catch (err) {
         if (err instanceof SpeechSynthesisPermanentError) throw err;
@@ -279,8 +278,33 @@ export class BufferedTTSClient implements TTSClient {
       ? roleVoice
       : this.getVoiceIdFromLang(lang);
 
+  // The marks of a paragraph as they are requested. Where a voice's service is
+  // sent paragraphs, what a tag splits is one text again, and each sentence
+  // knows the ones sent along with it.
+  async joinMarks(marks: TTSMark[]): Promise<TTSMark[]> {
+    if (!this.provider.paragraphRequests) return marks;
+    const joined: TTSMark[] = [];
+    let texts: string[] = [];
+    let voice = '';
+    for (const mark of marks) {
+      const voiceId = await this.#voiceFor(mark.language, mark.voice);
+      const requests = this.provider.paragraphRequests(voiceId);
+      const goesOn = requests && voiceId === voice && fitsPassage(texts, mark.text);
+      const last = joined.at(-1);
+      voice = voiceId;
+      if (goesOn && last?.name === mark.name) {
+        last.text = texts[texts.length - 1] = joinTexts([last.text, mark.text]);
+        continue;
+      }
+      if (!goesOn || requests === 'whole') texts = [];
+      texts.push(mark.text);
+      joined.push({ ...mark, ...(requests === 'timed' && { passage: texts }) });
+    }
+    return joined;
+  }
+
   async *speak(ssml: string, signal: AbortSignal, preload = false) {
-    const { marks } = parseSSMLMarks(ssml, this.#primaryLang);
+    const marks = await this.joinMarks(parseSSMLMarks(ssml, this.#primaryLang).marks);
 
     if (preload) {
       yield* this.#preload(marks, signal);
@@ -293,6 +317,7 @@ export class BufferedTTSClient implements TTSClient {
     const chunkMeta: ChunkMeta[] = [];
     this.#activeQueue = queue;
     this.#chunkMeta = chunkMeta;
+    this.#speakingMarks = marks;
 
     // Sentences the speakers have not reached yet.
     const waiting: number[] = [];
@@ -422,12 +447,16 @@ export class BufferedTTSClient implements TTSClient {
     }
   }
 
+  #request({ lang, text, passage }: SentencePart, voice: string): SpeechSynthesisRequest {
+    return { lang, text, voice, pitch: this.#pitch, ...(passage && { passage }) };
+  }
+
   // Requests for marks, voices resolved exactly as playback does.
   async #requestsFor(marks: TTSMark[]): Promise<SpeechSynthesisRequest[]> {
     const reqs: SpeechSynthesisRequest[] = [];
     for (const mark of marks) {
       const voice = await this.#voiceFor(mark.language, mark.voice);
-      reqs.push({ lang: mark.language, text: mark.text, voice, pitch: this.#pitch });
+      reqs.push(this.#request({ ...mark, lang: mark.language }, voice));
     }
     return reqs;
   }
@@ -491,14 +520,10 @@ export class BufferedTTSClient implements TTSClient {
       this.#preloading.add(mark);
       try {
         const voiceId = await this.#voiceFor(mark.language, mark.voice);
-        const audio = await this.#synthesizeWithRetry(mark.language, mark.text, voiceId, signal, {
-          background: true,
-        });
+        const req = this.#request({ ...mark, lang: mark.language }, voiceId);
+        const audio = await this.#synthesizeWithRetry(req, signal, { background: true });
         if (audio) this.#recordDurations(voiceId, mark.text, audio.boundaries);
-        if (audio && index === 0 && !signal.aborted) {
-          const req = { lang: mark.language, text: mark.text, voice: voiceId, pitch: this.#pitch };
-          this.#prepareAhead(req, audio.data);
-        }
+        if (audio && index === 0 && !signal.aborted) this.#prepareAhead(req, audio.data);
       } catch (err) {
         console.warn('Error preloading mark', index, err);
       } finally {
@@ -542,12 +567,7 @@ export class BufferedTTSClient implements TTSClient {
         // The reading voice, which the player shows: never a character's.
         this.#currentVoiceId = await this.getVoiceIdFromLang(mark.language);
 
-        const req: SpeechSynthesisRequest = {
-          lang: mark.language,
-          text: mark.text,
-          voice: voiceId,
-          pitch: this.#pitch,
-        };
+        const req = this.#request({ ...mark, lang: mark.language }, voiceId);
         if (index === 0) this.#playingParagraphKey = this.#preparedKey(req, rate);
         let audio: { data: ArrayBuffer; boundaries: TTSWordBoundary[] } | undefined;
         try {
@@ -555,14 +575,7 @@ export class BufferedTTSClient implements TTSClient {
           // are the preload's, and playback still has its own.
           const shared = [...this.#preloading].some(({ text }) => text === mark.text);
           const tries = shared ? 2 * MAX_TRIES : MAX_TRIES;
-          audio = await this.#synthesizeWithRetry(
-            mark.language,
-            mark.text,
-            voiceId,
-            signal,
-            undefined,
-            tries,
-          );
+          audio = await this.#synthesizeWithRetry(req, signal, undefined, tries);
         } catch (error) {
           if (error instanceof SpeechSynthesisFatalError) {
             // Nothing later can succeed either (e.g. the daily quota is used up).
@@ -847,6 +860,21 @@ export class BufferedTTSClient implements TTSClient {
     return before + within;
   }
 
+  // Only for a paragraph: it can run on over the page with no word to follow.
+  getChunkProgress(): number | null {
+    if (!this.#paragraphMarks || this.#activeGeneration === null) return null;
+    const pos = this.#player.getPlaybackPosition(this.#activeGeneration);
+    const meta = pos && this.#chunkMeta[pos.chunkIndex];
+    if (!meta) return null;
+    const { mark, trimStartSec, trimmedDurationSec } = meta;
+    const heard = (pos.mediaTimeSec - trimStartSec) / (trimmedDurationSec || Infinity);
+    // Lines in the voice of a character are parts of it with audio of their own.
+    const parts = this.#speakingMarks.filter(({ name }) => name === mark.name);
+    const length = (marks: TTSMark[]) => marks.reduce((sum, { text }) => sum + text.length, 0);
+    const before = length(parts.slice(0, parts.indexOf(mark)));
+    return (before + Math.min(Math.max(heard, 0), 1) * mark.text.length) / length(parts);
+  }
+
   async setRate(rate: number) {
     // Web path: applied client-side via time-stretch (Sonic) at schedule time;
     // takes effect on the next speak() session (the controller restarts
@@ -947,21 +975,18 @@ export class BufferedTTSClient implements TTSClient {
   ): Promise<boolean> {
     if (!(this.provider instanceof CachingProvider)) return false;
     const reqs: SpeechSynthesisRequest[] = [];
-    for (const { lang, text, voice: roleVoice } of parts) {
-      const voiceId = await this.#voiceFor(lang, roleVoice);
-      reqs.push({ lang, text, voice: voiceId, pitch: this.#pitch });
+    for (const part of parts) {
+      const { lang, text } = part;
+      const voiceId = await this.#voiceFor(lang, part.voice);
+      const req = this.#request(part, voiceId);
+      reqs.push(req);
       try {
         // Retry transient failures exactly like live playback: a single network
         // blip (DNS, socket reset) must not drop a sentence and fail a chapter.
         // Abort with the caller's signal so cancelling a download interrupts an
         // in-flight synthesis instead of waiting for it to finish. An aborted
         // synthesis resolves undefined: nothing was cached, so record nothing.
-        const result = await this.#synthesizeWithRetry(
-          lang,
-          text,
-          voiceId,
-          signal ?? new AbortController().signal,
-        );
+        const result = await this.#synthesizeWithRetry(req, signal ?? new AbortController().signal);
         if (!result) return false;
       } catch (err) {
         // A fatal failure (quota) ends the whole download, not just this
@@ -1045,6 +1070,12 @@ export class BufferedTTSClient implements TTSClient {
     this.#primaryLang = lang;
   }
 
+  async settleCapabilities(lang: string): Promise<void> {
+    if (!this.provider.paragraphRequests) return;
+    const voiceId = await this.getVoiceIdFromLang(lang);
+    this.#paragraphMarks = this.provider.paragraphRequests(voiceId) === 'whole';
+  }
+
   getCapabilities(): TTSCapabilities {
     return {
       wordBoundaries: true,
@@ -1059,6 +1090,7 @@ export class BufferedTTSClient implements TTSClient {
       scheduledGaps: !(this.#player instanceof NativeAudioPlayer),
       windowedPrefetch: !!this.provider.prefetch,
       preloadsAudio: true,
+      paragraphMarks: this.#paragraphMarks,
     };
   }
 

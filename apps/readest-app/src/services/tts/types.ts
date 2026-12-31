@@ -54,6 +54,8 @@ export type TTSMark = {
   // The voice of the character who says it (roleVoices.ts); the language's
   // own reads the rest.
   voice?: string;
+  // The sentences requested together with it, itself among them.
+  passage?: string[];
 };
 
 /** Someone who speaks in a book, and the voice that reads their lines. */

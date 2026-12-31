@@ -1,0 +1,226 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TTSClient } from '@/services/tts/TTSClient';
+import type { FoliateView } from '@/types/view';
+import type { CustomTTSService } from '@/types/customTTS';
+import { FakeAudioContext } from './tts-fake-audio';
+import { fakeSpeech } from './tts-fake-mp3';
+
+// #10196: read aloud by a custom service that is sent a paragraph per request.
+// Real controller, custom client, provider and foliate text; only the other
+// engines, the network and the sound are fake.
+
+const { fetchMock, cache } = vi.hoisted(() => ({
+  fetchMock: vi.fn(),
+  cache: new Map<string, unknown>(),
+}));
+vi.mock('@/services/ai/utils/httpFetch', () => ({ getAIFetch: () => fetchMock }));
+vi.mock('@/utils/access', () => ({
+  getSignedInToken: () => 'token',
+  isCustomTTSAllowed: () => true,
+}));
+vi.mock('@/services/tts/providers/bookCacheStore', () => ({
+  createBookTTSCacheStore: () => ({
+    get: async (key: string) => cache.get(key) ?? null,
+    put: async (key: string, audio: unknown) => void cache.set(key, audio),
+    recordMarkKey: async () => {},
+    recordMarkKeys: async () => {},
+    registerSection: async () => {},
+    onImported: () => {},
+  }),
+}));
+
+const otherEngine = (name: string) =>
+  ({
+    name,
+    initialized: false,
+    init: async () => name === 'edge-tts',
+    shutdown: async () => {},
+    stop: async () => {},
+    setPrimaryLang: () => {},
+    setRate: async () => {},
+    getAllVoices: async () => [],
+    getVoices: async () => [],
+    getGranularities: () => ['sentence'],
+    getCapabilities: () => ({ mediaClock: true }),
+    getVoiceId: () => '',
+    getSpeakingLang: () => 'en',
+  }) as unknown as TTSClient;
+
+vi.mock('@/services/tts/WebSpeechClient', () => ({
+  WebSpeechClient: vi.fn(function (this: object) {
+    Object.assign(this, otherEngine('web-speech'));
+  }),
+}));
+vi.mock('@/services/tts/EdgeTTSClient', () => ({
+  DEFAULT_SENTENCE_GAP_SEC: 0.15,
+  EdgeTTSClient: vi.fn(function (this: object) {
+    Object.assign(this, otherEngine('edge-tts'));
+  }),
+}));
+vi.mock('@/services/tts/NativeTTSClient', () => ({ NativeTTSClient: vi.fn() }));
+vi.mock('foliate-js/overlayer.js', () => ({ Overlayer: { highlight: 'highlightFn' } }));
+
+import { TTSController } from '@/services/tts/TTSController';
+
+const FIRST = ['It rained all day. ', 'We stayed in. ', 'Then it stopped.'];
+const SECOND = ['The road was wet. ', 'Nobody came.'];
+const BODY = `<p>It <em>rained</em> all day. We stayed in. Then it stopped.</p><p>${SECOND.join('')}</p>`;
+
+const parse = () =>
+  new DOMParser().parseFromString(`<html lang="en"><body>${BODY}</body></html>`, 'text/html');
+
+let service: CustomTTSService;
+let controller: TTSController;
+let view: FoliateView;
+
+const requested = () =>
+  fetchMock.mock.calls
+    .filter(([, init]) => init?.body)
+    .map(([, init]) => JSON.parse(init.body))
+    .map(({ input, text }) => (input ?? text) as string);
+const highlighted = () => view.tts!.getLastRange()?.toString();
+// Requests for the paragraphs after the one being read go out as well.
+const settled = async (text: string) => {
+  await vi.waitFor(() => expect(highlighted()).toBe(text));
+  await vi.waitFor(() => expect(requested().join('')).toContain(SECOND.at(-1)));
+};
+
+beforeEach(async () => {
+  localStorage.clear();
+  cache.clear();
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.stubGlobal('AudioContext', FakeAudioContext);
+  fetchMock.mockReset();
+  // One second of sound each.
+  fetchMock.mockImplementation(async () => new Response(new ArrayBuffer(24000)));
+  service = {
+    id: 'svc',
+    name: 'Local voices',
+    baseUrl: 'http://localhost:8880/v1',
+    model: 'tts-1',
+    voices: 'alloy',
+    requestText: 'paragraph',
+    addedAt: 1,
+    updatedAt: 1,
+  };
+  const page = { doc: parse(), index: 0, overlayer: { add: vi.fn(), remove: vi.fn() } };
+  view = {
+    book: { sections: [{ createDocument: async () => parse() }] },
+    renderer: { getContents: () => [page], primaryIndex: 0 },
+    language: { isCJK: false, canonical: 'en' },
+    getCFI: () => 'epubcfi(/6/2!/4/2)',
+    resolveCFI: () => ({ anchor: (doc: Document) => doc.createRange() }),
+    tts: null,
+  } as unknown as FoliateView;
+  controller = new TTSController(null, view, true);
+  controller.setCustomTTSServices(() => [service]);
+  await controller.init();
+  await controller.initViewTTS(0);
+  await controller.setLang('en');
+  await controller.setVoice('svc:alloy', 'mul');
+});
+
+afterEach(async () => {
+  await controller.shutdown();
+  vi.unstubAllGlobals();
+});
+
+const play = (from = view.tts!.start()!) => void controller.speak(from);
+
+describe('a custom voice that is sent a paragraph per request and times no words', () => {
+  it('requests, highlights and skips a paragraph at a time', async () => {
+    play();
+    await settled(FIRST.join(''));
+    expect(requested()).toEqual([FIRST.join(''), SECOND.join('')]);
+
+    await controller.forward(true);
+    await vi.waitFor(() => expect(highlighted()).toBe(SECOND.join('')));
+    await controller.backward(true);
+    await vi.waitFor(() => expect(highlighted()).toBe(FIRST.join('')));
+  });
+
+  it('tells how far into the paragraph it is, so that the page can follow', async () => {
+    play();
+    await settled(FIRST.join(''));
+    const { sources } = FakeAudioContext.instances.at(-1)!;
+    const context = FakeAudioContext.instances.at(-1)!;
+    context.currentTime = sources.at(-1)!.startedAt! + 0.25;
+    expect(controller.getSentenceProgress()).toBeCloseTo(0.25);
+  });
+
+  it('reads on from the paragraph a reader starts in the middle of', async () => {
+    const text = view.renderer.getContents()[0]!.doc!.querySelector('p')!.lastChild!;
+    const at = text.textContent!.indexOf('Then');
+    const start = text.ownerDocument!.createRange();
+    start.setStart(text, at);
+    start.setEnd(text, at + 4);
+    play(controller.startFromRange(start)!);
+    await settled(FIRST.join(''));
+    expect(requested()[0]).toBe(FIRST.join(''));
+  });
+
+  it('lists the paragraphs of a chapter for the timeline and for a download', async () => {
+    play();
+    await settled(FIRST.join(''));
+    expect((await controller.ensureTimeline())!.length).toBe(2);
+    await controller.stop();
+    fetchMock.mockClear();
+    cache.clear();
+
+    const warm = vi.spyOn(controller.ttsCustomClient, 'warmSentence').mockResolvedValue(true);
+    await controller.getTTSDownloader()!.download([0]);
+    expect(
+      warm.mock.calls.map(([, ordinal, parts]) => [ordinal, parts.map((p) => p.text)]),
+    ).toEqual([
+      [0, [FIRST.join('')]],
+      [1, [SECOND.join('')]],
+    ]);
+  });
+
+  it('goes by sentence again once the service is set back, and plays no paragraph for one', async () => {
+    play();
+    await settled(FIRST.join(''));
+    await controller.stop();
+    fetchMock.mockClear();
+
+    service = { ...service, requestText: 'sentence' };
+    play(view.tts!.resume()!);
+    await settled(FIRST[0]!);
+    expect(requested()).toEqual([...FIRST, ...SECOND]);
+  });
+});
+
+describe('a custom voice that is sent a paragraph per request and times its words', () => {
+  beforeEach(() => {
+    service = { ...service, baseUrl: 'https://api.fish.audio/v1' };
+    fetchMock.mockImplementation(async (_url: string, init: { body: string }) => {
+      const { audio, words } = fakeSpeech(JSON.parse(init.body).text);
+      const audio_base64 = btoa(String.fromCharCode(...audio));
+      return new Response(
+        `data: ${JSON.stringify({ audio_base64, alignment: { segments: words } })}\n\n`,
+      );
+    });
+  });
+
+  it('requests a paragraph at a time, and highlights and skips by sentence', async () => {
+    play();
+    await settled(FIRST[0]!);
+    expect(requested()).toEqual([FIRST.join(''), SECOND.join('')]);
+    expect((await controller.ensureTimeline())!.length).toBe(5);
+
+    await controller.forward(true);
+    await vi.waitFor(() => expect(highlighted()).toBe(FIRST[1]));
+    await controller.forward(true);
+    await vi.waitFor(() => expect(highlighted()).toBe(FIRST[2]));
+    await controller.forward(true);
+    await vi.waitFor(() => expect(highlighted()).toBe(SECOND[0]));
+    expect(requested()).toEqual([FIRST.join(''), SECOND.join('')]);
+  });
+
+  it('downloads a chapter with a request per paragraph', async () => {
+    await controller.getTTSDownloader()!.download([0]);
+    expect(requested()).toEqual([FIRST.join(''), SECOND.join('')]);
+    // Each sentence is kept by itself.
+    expect(cache.size).toBe(5);
+  });
+});

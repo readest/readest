@@ -3627,6 +3627,8 @@
   "Marker": "Marker",
   "Toolbar": "Orodna vrstica",
   "Extra Request Fields (optional)": "Dodatna polja zahteve (neobvezno)",
+  "Text per Request": "Besedilo na zahtevo",
+  "Highlights by paragraph": "Označuje po odstavkih",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Vsaki zahtevi dodajte objekt JSON. Če želite polje izpustiti, ga nastavite na null.",
   "Extra request fields must be a JSON object": "Dodatna polja zahteve morajo biti objekt JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} se nadomesti z ID-jem, ki ostane enak, dokler prevajate knjigo",

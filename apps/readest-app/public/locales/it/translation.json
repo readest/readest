@@ -3542,6 +3542,8 @@
   "Marker": "Evidenziatore",
   "Toolbar": "Barra degli strumenti",
   "Extra Request Fields (optional)": "Campi aggiuntivi della richiesta (facoltativo)",
+  "Text per Request": "Testo per richiesta",
+  "Highlights by paragraph": "Evidenzia per paragrafo",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Aggiungi un oggetto JSON a ogni richiesta. Imposta un campo su null per ometterlo.",
   "Extra request fields must be a JSON object": "I campi aggiuntivi della richiesta devono essere un oggetto JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} viene sostituito da un ID che resta lo stesso mentre traduci un libro",
