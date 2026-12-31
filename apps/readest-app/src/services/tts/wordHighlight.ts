@@ -19,11 +19,13 @@ const TICKS_PER_SECOND = 10_000_000;
 // (gloss-free) won't align with the walked text. Ruby follows the same rule the
 // TTS node filter applies, so whichever side of a ruby pair is muted there is
 // muted here: for a kana reading that is the base, otherwise the annotation.
+// A line-end hyphen foliate set aside to read a PDF's split word whole (tts.js)
+// is not spoken either.
 const isInertText = (node: Node): boolean => {
   if (isMutedRubyNode(node)) return true;
   let p: Node | null = node.parentNode;
   while (p) {
-    if (p.nodeType === Node.ELEMENT_NODE && (p as Element).hasAttribute('cfi-inert')) return true;
+    if ((p as Element).matches?.('[cfi-inert], foliate-line-hyphen')) return true;
     p = p.parentNode;
   }
   return false;
