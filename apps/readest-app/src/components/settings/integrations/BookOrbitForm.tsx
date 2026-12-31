@@ -565,6 +565,13 @@ const BookOrbitForm: React.FC<BookOrbitFormProps> = ({ onBack }) => {
 
           {hasRestAuth && settings.bookorbit.syncLibrary && (
             <LibrariesToSync
+              // The settings sync can bring another server or account while this is open.
+              key={JSON.stringify([
+                settings.bookorbit.serverUrl,
+                settings.bookorbit.username,
+                settings.bookorbit.password,
+                settings.bookorbit.apiKey,
+              ])}
               loadLibraries={async () => (await createBookOrbitClient()?.getLibraries()) ?? []}
               selectedIds={settings.bookorbit.libraryIds}
               lastSyncedAt={settings.bookorbit.lastLibrarySyncAt}

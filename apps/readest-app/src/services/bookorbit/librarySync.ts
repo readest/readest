@@ -1254,9 +1254,10 @@ export const updateBookOrbitEbook = async (
   const client = createBookOrbitClient();
   if (!parsed || !client) throw new Error('No BookOrbit account to update the book from');
 
-  const { downloadedAt } = book;
+  // Removing the download meanwhile can change this very object.
+  const before = { ...book };
   const bytes = await fetchBookOrbitEbook(client, parsed.fileId);
-  const replaced = await replaceBookFile(appService, book, bytes, (row) =>
+  const replaced = await replaceBookFile(appService, before, bytes, (row) =>
     downloadServerCover(appService, client, row, parsed.bookId),
   );
   if (!replaced) return null;
@@ -1264,7 +1265,7 @@ export const updateBookOrbitEbook = async (
   recordFlow({ ...LIBRARY_PULL, bookTitle: updated.title });
 
   // One unpaired by hand stays so, as on a library sync.
-  if (!downloadedAt || config.audiobook) {
+  if (!before.downloadedAt || config.audiobook) {
     await pairDownloadedEbook(appService, client, updated, parsed.bookId);
   }
   return updated;
