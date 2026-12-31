@@ -4,7 +4,7 @@ import type { TransformContext } from '@/services/transformers/types';
 import { proofreadTransformer } from '@/services/transformers/proofread';
 
 /** Applies a rule saved for the word between the bars, as reopening the book does. */
-const reopen = async (marked: string, { isRegex = false, moved = 0 } = {}) => {
+const reopen = async (marked: string, { isRegex = false, moved = 0, wholeWord = true } = {}) => {
   const [before, pattern, after] = marked.split('|') as [string, string, string];
   const start = before.length + moved;
   const result = await proofreadTransformer.transform({
@@ -21,7 +21,7 @@ const reopen = async (marked: string, { isRegex = false, moved = 0 } = {}) => {
           enabled: true,
           caseSensitive: true,
           order: 1000,
-          wholeWord: true,
+          wholeWord,
           sectionHref: 'chapter1.html',
           cfi: `epubcfi(/6/14!/4/2,/1:${start},/1:${start + pattern.length})`,
         },
@@ -62,9 +62,23 @@ describe('a Proofread rule for the current selection', () => {
     expect(text).toBe(expected);
   });
 
-  test('changes part of a word when that is what was selected', async () => {
-    const [text, expected] = await reopen('d|été|, été');
+  test.each([
+    'con|cat| and a cat',
+    'mo|rn|ing',
+    'd|été|, été',
+  ])('changes part of a word when that is what was selected: %s', async (marked) => {
+    const [text, expected] = await reopen(marked, { wholeWord: false });
     expect(text).toBe(expected);
+  });
+
+  test('changes the nearest part of a word when the text moved', async () => {
+    const [text, expected] = await reopen('mo|rn|ing corner', { moved: 4, wholeWord: false });
+    expect(text).toBe(expected);
+  });
+
+  test('looks further when Regex matches nothing at the place', async () => {
+    const [text] = await reopen('|a*| tail', { isRegex: true, moved: 3 });
+    expect(text).toBe('NEW* tail');
   });
 
   test.each([

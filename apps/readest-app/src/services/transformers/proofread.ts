@@ -52,6 +52,7 @@ function normalizePattern(
   pattern: string,
   isRegex: boolean,
   caseSensitive = true,
+  wholeWord = true,
 ): NormalizedPattern {
   const hasUnicode = hasUnicodeChars(pattern);
 
@@ -65,7 +66,7 @@ function normalizePattern(
 
   const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-  if (hasUnicode) {
+  if (hasUnicode || !wholeWord) {
     return { source: escaped, flags };
   }
 
@@ -177,7 +178,7 @@ function applyReplacementSingle(
 ): void {
   let regex: RegExp;
   try {
-    regex = new RegExp(rule.normalizedPattern.source, rule.normalizedPattern.flags);
+    regex = new RegExp(rule.normalizedPattern.source, `${rule.normalizedPattern.flags}y`);
   } catch {
     return;
   }
@@ -196,19 +197,21 @@ function applyReplacementSingle(
 
         // The same text can be there more than once, so the saved place comes
         // first. Other rules can have moved the text: then take the nearest copy.
-        const atPlace = new RegExp(regex, `${regex.flags}y`);
-        atPlace.lastIndex = startOffset;
-        const distance = (match: RegExpExecArray) => Math.abs(match.index - startOffset);
-        const match =
-          atPlace.exec(text) ??
-          [...text.matchAll(regex)]
-            .filter((m) => distance(m) <= 32 && isValidMatch(text, m, rule))
-            .sort((a, b) => distance(a) - distance(b))[0];
-        if (match?.[0]) {
+        const matchAt = (index: number) => {
+          regex.lastIndex = index;
+          const match = regex.exec(text);
+          return match?.[0] && (index === startOffset || isValidMatch(text, match, rule))
+            ? match
+            : null;
+        };
+        for (let distance = 0; distance <= 32; distance++) {
+          const match = matchAt(startOffset - distance) ?? matchAt(startOffset + distance);
+          if (!match) continue;
           textNode.textContent =
             text.slice(0, match.index) +
             rule.replacement +
             text.slice(match.index + match[0].length);
+          return;
         }
       }
     }
@@ -276,7 +279,13 @@ export const proofreadTransformer: Transformer = {
       .filter((r) => (onlyForTTS ? r.onlyForTTS : !r.onlyForTTS))
       .map((r) => ({
         ...r,
-        normalizedPattern: normalizePattern(r.pattern, r.isRegex, r.caseSensitive !== false),
+        normalizedPattern: normalizePattern(
+          r.pattern,
+          r.isRegex,
+          r.caseSensitive !== false,
+          // Part of a word can be selected, with Whole word off.
+          r.scope !== 'selection' || r.wholeWord !== false,
+        ),
       }));
 
     if (!processed.length) return ctx.content;
