@@ -182,3 +182,23 @@ describe('Android selection menu with more than one selection (#8885)', () => {
     expect(lastMenuRequest()).toEqual({ target: 'menu', suppressed: false });
   });
 });
+
+// #10221: Chromium gives the text selected inside a textarea as the page's
+// selection too, but a collapsed one. Its Cut / Copy / Paste menu is Android's.
+test('a selection inside a text field of the book lets the system menu through', () => {
+  const { result } = renderBookPage();
+  selectBookText(result.current.handleSelectionchange);
+  expect(lastMenuRequest()).toEqual({ target: 'menu', suppressed: true });
+
+  const doc = document.implementation.createHTMLDocument('section');
+  vi.spyOn(doc, 'getSelection').mockReturnValue({
+    toString: () => 'my answer',
+    rangeCount: 1,
+    isCollapsed: true,
+    anchorNode: doc.body,
+    anchorOffset: 0,
+    getRangeAt: () => doc.createRange(),
+  } as unknown as Selection);
+  result.current.handleSelectionchange(doc, 0);
+  expect(lastMenuRequest()).toEqual({ target: 'menu', suppressed: false });
+});
