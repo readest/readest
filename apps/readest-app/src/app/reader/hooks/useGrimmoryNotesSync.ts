@@ -142,6 +142,13 @@ export const useGrimmoryNotesSync = (bookKey: string) => {
               type: 'warning',
               timeout: 8000,
               message: _('Book not found in Grimmory. Add the same file to Grimmory to sync it.'),
+              // A feed has no file to upload.
+              action: bookData.file
+                ? {
+                    label: _('Upload Book'),
+                    onClick: () => eventDispatcher.dispatch('grimmory-upload-book', { bookKey }),
+                  }
+                : undefined,
             });
           },
         },

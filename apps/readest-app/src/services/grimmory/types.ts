@@ -57,6 +57,9 @@ export interface GrimmoryPageProgress {
 export interface GrimmoryLibrary {
   id: number;
   name: string;
+  /** Folder monitoring: new files are added without a scan. */
+  watch: boolean;
+  paths: { id: number; path: string }[];
 }
 
 export interface GrimmoryBookMetadata {

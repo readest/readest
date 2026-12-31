@@ -7,6 +7,7 @@ import { eventDispatcher } from '@/utils/event';
 import { stubTranslation as _ } from '@/utils/misc';
 import { isLanAddress } from '@/utils/network';
 import { allowsSelfSignedCert, allowsSelfSignedCertAt, tlsFetch } from '@/utils/tls';
+import { tauriUpload } from '@/utils/transfer';
 import { getAPIBaseUrl, isTauriAppPlatform } from '../environment';
 import {
   authorizeWithProvider,
@@ -66,10 +67,18 @@ export class GrimmoryRequestError extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
+/** A book's file: its content, or where it is on disk. */
+export interface GrimmoryUpload {
+  /** A file name that is safe in a header. */
+  name: string;
+  source: Blob | string;
+}
+
 interface RequestInit {
   method?: Method;
   headers?: Record<string, string>;
   body?: unknown;
+  file?: GrimmoryUpload;
 }
 
 // Access tokens last two hours. Keep them for the life of the app, shared by
@@ -126,6 +135,7 @@ export class GrimmoryClient {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init.headers,
     };
+    if (init.file) return this.sendFile(path, headers, init.file);
     const body = init.body === undefined ? undefined : JSON.stringify(init.body);
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -152,6 +162,50 @@ export class GrimmoryClient {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+  }
+
+  /**
+   * The web app sends a file straight to the server, which takes one from any site unless
+   * it was set up otherwise. Its proxy is no way for whole books.
+   */
+  private async sendFile(
+    path: string,
+    headers: Record<string, string>,
+    { name, source }: GrimmoryUpload,
+  ): Promise<Response> {
+    const url = `${this.serverUrl}${path}`;
+    if (typeof source !== 'string') {
+      const body = new FormData();
+      body.append('file', source, name);
+      return await fetch(url, { method: 'POST', headers, body });
+    }
+    const boundary = `readest-${crypto.randomUUID()}`;
+    const head = [
+      `--${boundary}`,
+      `Content-Disposition: form-data; name="file"; filename="${name}"`,
+      'Content-Type: application/octet-stream',
+      '\r\n',
+    ].join('\r\n');
+    try {
+      await tauriUpload(
+        url,
+        source,
+        'POST',
+        undefined,
+        { ...headers, 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+        undefined,
+        {
+          head,
+          tail: `\r\n--${boundary}--\r\n`,
+          skipSslVerification: allowsSelfSignedCert(this.config),
+        },
+      );
+      return new Response(null, { status: 204 });
+    } catch (error) {
+      const [, status, body] = String(error).match(/status code (\d+): ([\s\S]*)/) ?? [];
+      if (!status) throw error;
+      return new Response(body, { status: Number(status) });
+    }
   }
 
   /** `refused` is the access token the server no longer takes, if that is why. */
@@ -316,6 +370,11 @@ export class GrimmoryClient {
 
   getLibraries(): Promise<GrimmoryLibrary[]> {
     return this.json<GrimmoryLibrary[]>('/api/v1/libraries');
+  }
+
+  /** Put a file in a library's folder. The server answers before it has the book. */
+  uploadFile(file: GrimmoryUpload, libraryId: number, pathId: number): Promise<void> {
+    return this.call(`/api/v1/files/upload?libraryId=${libraryId}&pathId=${pathId}`, { file });
   }
 
   listBooks(): Promise<GrimmoryBook[]> {

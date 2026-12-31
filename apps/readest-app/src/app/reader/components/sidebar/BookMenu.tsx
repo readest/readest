@@ -16,6 +16,8 @@ import { eventDispatcher } from '@/utils/event';
 import { canPairAudiobook } from '@/utils/audiobook';
 import { DOWNLOAD_READEST_URL } from '@/services/constants';
 import { getChapterSeries } from '@/services/anilist';
+import { isMissingInGrimmory } from '@/services/grimmory/bookMatch';
+import { grimmoryAccountKey, grimmoryConnection } from '@/services/grimmory/GrimmoryClient';
 import { saveViewSettings } from '@/helpers/settings';
 import { setProofreadRulesVisibility } from '@/app/reader/components/ProofreadRules';
 import { setAboutDialogVisible } from '@/components/AboutWindow';
@@ -217,6 +219,17 @@ const BookMenu: React.FC<BookMenuProps> = ({
   const bookOrbitProgressSync =
     settings.bookorbit.enabled && settings.bookorbit.syncProgress && !!settings.bookorbit.userkey;
   const grimmoryProgressSync = settings.grimmory.enabled && settings.grimmory.syncProgress;
+  const grimmoryAccount = settings.grimmory.enabled && grimmoryConnection(settings.grimmory);
+  const canUploadToGrimmory =
+    !!grimmoryAccount &&
+    !!bookData?.book &&
+    !!bookData.file &&
+    isMissingInGrimmory(grimmoryAccountKey(grimmoryAccount), bookData.book.hash);
+  // Hosted by ReaderContent, as the picker outlives this dropdown.
+  const handleUploadToGrimmory = () => {
+    eventDispatcher.dispatch('grimmory-upload-book', { bookKey: sideBarBookKey });
+    setIsDropdownOpen?.(false);
+  };
   // Routed through Annotator (per-book, long-lived) so that the
   // confirmation dialog isn't unmounted with the dropdown menu.
   const handleClearAnnotations = () => {
@@ -278,6 +291,7 @@ const BookMenu: React.FC<BookMenuProps> = ({
       {(settings.kosync.enabled ||
         bookOrbitProgressSync ||
         grimmoryProgressSync ||
+        canUploadToGrimmory ||
         settings.readwise.enabled ||
         settings.hardcover.enabled ||
         pageboundEnabled ||
@@ -303,11 +317,26 @@ const BookMenu: React.FC<BookMenuProps> = ({
           </ul>
         </MenuItem>
       )}
-      {grimmoryProgressSync && (
+      {(grimmoryProgressSync || canUploadToGrimmory) && (
         <MenuItem label={_('Grimmory Sync')} detailsOpen={false} buttonClass='py-2'>
           <ul className='flex flex-col ps-1'>
-            <MenuItem label={_('Push Progress')} noIcon onClick={handlePushKOSync('grimmory')} />
-            <MenuItem label={_('Pull Progress')} noIcon onClick={handlePullKOSync('grimmory')} />
+            {grimmoryProgressSync && (
+              <>
+                <MenuItem
+                  label={_('Push Progress')}
+                  noIcon
+                  onClick={handlePushKOSync('grimmory')}
+                />
+                <MenuItem
+                  label={_('Pull Progress')}
+                  noIcon
+                  onClick={handlePullKOSync('grimmory')}
+                />
+              </>
+            )}
+            {canUploadToGrimmory && (
+              <MenuItem label={_('Upload Book')} noIcon onClick={handleUploadToGrimmory} />
+            )}
           </ul>
         </MenuItem>
       )}

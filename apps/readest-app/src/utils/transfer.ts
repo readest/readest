@@ -325,9 +325,11 @@ export const tauriUpload = async (
   filePath: string,
   method: UploadMethod,
   progressHandler?: ProgressHandler,
-  headers?: Map<string, string>,
+  headers?: Map<string, string> | Record<string, string>,
   /** Send only `length` bytes from `offset` instead of the whole file. */
   range?: { offset: number; length: number },
+  /** What a multipart form has before and after the file. */
+  form?: { head: string; tail: string; skipSslVerification: boolean },
 ): Promise<string> => {
   const ids = new Uint32Array(1);
   window.crypto.getRandomValues(ids);
@@ -346,6 +348,7 @@ export const tauriUpload = async (
     headers: headers ?? {},
     offset: range?.offset,
     length: range?.length,
+    form,
     onProgress,
   });
 };

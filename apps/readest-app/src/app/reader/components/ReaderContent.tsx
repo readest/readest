@@ -58,6 +58,7 @@ import Notebook from './notebook/Notebook';
 import LocalSendManager from '@/components/localsend/LocalSendManager';
 import BooksGrid from './BooksGrid';
 import AudiobookPairingDialog from './audiobook/AudiobookPairingDialog';
+import GrimmoryUploadDialog from './grimmory/GrimmoryUploadDialog';
 import HardcoverLinkDialog from './hardcover/HardcoverLinkDialog';
 import PageboundLinkDialog from './pagebound/PageboundLinkDialog';
 import NeoDBLinkDialog from './neodb/NeoDBLinkDialog';
@@ -108,6 +109,7 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
   const settingsDialogBookKey = useSettingsStore((s) => s.settingsDialogBookKey);
   const [showDetailsBook, setShowDetailsBook] = useState<Book | null>(null);
   const [audiobookBookKey, setAudiobookBookKey] = useState<string | null>(null);
+  const [grimmoryUploadBookKey, setGrimmoryUploadBookKey] = useState<string | null>(null);
   const [hardcoverLinkBookKey, setHardcoverLinkBookKey] = useState<string | null>(null);
   const [pageboundLinkBookKey, setPageboundLinkBookKey] = useState<string | null>(null);
   const [neodbLinkBookKey, setNeoDBLinkBookKey] = useState<string | null>(null);
@@ -216,6 +218,10 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       const detail = event.detail as { bookKey?: string } | undefined;
       if (detail?.bookKey) setAudiobookBookKey(detail.bookKey);
     };
+    const handleUploadToGrimmory = (event: CustomEvent) => {
+      const detail = event.detail as { bookKey?: string } | undefined;
+      if (detail?.bookKey) setGrimmoryUploadBookKey(detail.bookKey);
+    };
     const handleLinkHardcoverBook = (event: CustomEvent) => {
       const detail = event.detail as { bookKey?: string } | undefined;
       if (detail?.bookKey) setHardcoverLinkBookKey(detail.bookKey);
@@ -233,12 +239,14 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
       if (detail?.bookKey) setAniListLinkBookKey(detail.bookKey);
     };
     eventDispatcher.on('manage-audiobook', handleManageAudiobook);
+    eventDispatcher.on('grimmory-upload-book', handleUploadToGrimmory);
     eventDispatcher.on('hardcover-link-book', handleLinkHardcoverBook);
     eventDispatcher.on('pagebound-link-book', handleLinkPageboundBook);
     eventDispatcher.on('neodb-link-book', handleLinkNeoDBBook);
     eventDispatcher.on('anilist-link-series', handleLinkAniListSeries);
     return () => {
       eventDispatcher.off('manage-audiobook', handleManageAudiobook);
+      eventDispatcher.off('grimmory-upload-book', handleUploadToGrimmory);
       eventDispatcher.off('hardcover-link-book', handleLinkHardcoverBook);
       eventDispatcher.off('pagebound-link-book', handleLinkPageboundBook);
       eventDispatcher.off('neodb-link-book', handleLinkNeoDBBook);
@@ -652,6 +660,12 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
             bookKey={audiobookBookKey}
             bookDoc={getBookData(audiobookBookKey)!.bookDoc!}
             onClose={() => setAudiobookBookKey(null)}
+          />
+        )}
+        {grimmoryUploadBookKey && (
+          <GrimmoryUploadDialog
+            bookKey={grimmoryUploadBookKey}
+            onClose={() => setGrimmoryUploadBookKey(null)}
           />
         )}
         {hardcoverLinkBookKey && (
