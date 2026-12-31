@@ -403,6 +403,30 @@ describe('iframeEventHandlers click gestures', () => {
     expect(postedTypes(postSpy)).toContain('iframe-keydown');
   });
 
+  // #10220: a fixed-layout page loads as XHTML, where a tag name is lowercase.
+  test.each([
+    'text/html',
+    'application/xhtml+xml',
+  ] as const)('Backspace deletes in a text field of the book (%s)', async (type) => {
+    const { handleKeydown } = await importHandlers();
+    const doc = new DOMParser().parseFromString(
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><p>text</p><textarea></textarea><input type="text"/></body></html>',
+      type,
+    );
+    const press = (selector: string) => {
+      postSpy.mockClear();
+      const event = new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true });
+      doc.querySelector(selector)!.dispatchEvent(event);
+      handleKeydown('book-1', event);
+      const [message] = postSpy.mock.calls[0] as [{ interactiveTarget: boolean }];
+      return { prevented: event.defaultPrevented, inField: message.interactiveTarget };
+    };
+    expect(press('textarea')).toEqual({ prevented: false, inField: true });
+    expect(press('input')).toEqual({ prevented: false, inField: true });
+    // Elsewhere it stays off: a browser may go back a page on it.
+    expect(press('p')).toEqual({ prevented: true, inField: false });
+  });
+
   // #8263: Paragraph Mode is an aria-modal dialog, but it is a way of reading.
   // A key typed in the book (focus slipped into it) goes to that book's
   // overlay, never to the page behind it; a menu or dialog opened over it

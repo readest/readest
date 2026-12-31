@@ -333,10 +333,11 @@ export const handleKeydown = (bookKey: string, event: KeyboardEvent) => {
     return;
   }
   const target = event.target as HTMLElement | null;
+  // A fixed-layout page loads as XHTML, where a tag name is lowercase.
   const interactiveTarget =
     !!target?.isContentEditable ||
-    /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '') ||
-    (/^(A|BUTTON)$/.test(target?.tagName ?? '') && (event.key === 'Enter' || event.key === ' '));
+    /^(INPUT|TEXTAREA|SELECT)$/i.test(target?.tagName ?? '') ||
+    (/^(A|BUTTON)$/i.test(target?.tagName ?? '') && (event.key === 'Enter' || event.key === ' '));
   const postKeydown = (handled: boolean) => {
     window.postMessage(
       {
@@ -365,7 +366,8 @@ export const handleKeydown = (bookKey: string, event: KeyboardEvent) => {
     metaKey: event.metaKey,
   };
 
-  if (['Backspace'].includes(event.key)) {
+  // In a text field Backspace deletes; elsewhere it may go back a page.
+  if (event.key === 'Backspace' && !interactiveTarget) {
     event.preventDefault();
   }
   if (event.ctrlKey && event.key.toLowerCase() === 'f') {

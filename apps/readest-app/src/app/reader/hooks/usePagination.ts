@@ -722,8 +722,8 @@ export const usePagination = (
     const target = event.target as HTMLElement | null;
     if (
       target?.isContentEditable ||
-      /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '') ||
-      (/^(A|BUTTON)$/.test(target?.tagName ?? '') && (event.key === 'Enter' || event.key === ' '))
+      /^(INPUT|TEXTAREA|SELECT)$/i.test(target?.tagName ?? '') ||
+      (/^(A|BUTTON)$/i.test(target?.tagName ?? '') && (event.key === 'Enter' || event.key === ' '))
     ) {
       return false;
     }
