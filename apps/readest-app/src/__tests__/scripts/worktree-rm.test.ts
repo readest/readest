@@ -55,12 +55,19 @@ describe('worktree:rm', () => {
     git(worktree, 'submodule --quiet update --init');
     fs.writeFileSync(path.join(worktree, 'packages/lib/edited.txt'), 'left over from a build');
 
+    // `worktree:new` shares the cargo target dir of the main checkout like this.
+    const built = path.join(main, 'target/built.txt');
+    fs.mkdirSync(path.dirname(built));
+    fs.writeFileSync(built, 'kept');
+    fs.symlinkSync(path.dirname(built), path.join(worktree, 'target'), 'junction');
+
     execFileSync(process.execPath, ['--import', TSX, SCRIPT, 'fix/x'], {
       cwd: main,
       stdio: 'pipe',
     });
 
     expect(fs.existsSync(worktree)).toBe(false);
+    expect(fs.existsSync(built)).toBe(true);
     expect(git(main, 'worktree list --porcelain')).not.toContain('readest-fix-x');
     expect(git(main, 'config --default unregistered --get submodule.packages/lib.url')).toBe(
       registered,

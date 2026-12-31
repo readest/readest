@@ -1,5 +1,7 @@
 import { execSync, type StdioOptions } from 'node:child_process';
-import path from 'node:path';
+import fs from 'node:fs';
+// Git prints forward slashes on Windows too, so build the path the same way.
+import path from 'node:path/posix';
 
 const arg = process.argv[2];
 if (!arg) {
@@ -28,6 +30,17 @@ if (!found) {
 }
 
 console.error(`Removing worktree: ${worktreePath}`);
+
+// On Windows, git deletes through a junction. The ones `worktree:new` makes lead
+// into the main checkout, so unlink every link first.
+const unlinkAll = (dir: string) => {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isSymbolicLink()) fs.unlinkSync(file);
+    else if (entry.isDirectory()) unlinkAll(file);
+  }
+};
+if (process.platform === 'win32' && fs.existsSync(worktreePath)) unlinkAll(worktreePath);
 
 // --force also removes a worktree with submodules. Never `git submodule deinit`
 // first: it unregisters them in the config that all worktrees share.
