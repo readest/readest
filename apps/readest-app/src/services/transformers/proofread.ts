@@ -201,12 +201,7 @@ function applyReplacementSingle(
         };
 
         // The same text can be there more than once, so the saved place comes
-        // first, also when the selection starts or ends inside a word.
-        if (!rule.isRegex && text.startsWith(rule.pattern, startOffset)) {
-          replace(startOffset, rule.pattern.length);
-          return;
-        }
-        // Other rules can have moved the text: then take the nearest copy.
+        // first. Other rules can have moved the text: then take the nearest copy.
         for (let distance = 0; distance <= 32; distance++) {
           for (const index of [startOffset - distance, startOffset + distance]) {
             regex.lastIndex = index;
@@ -216,6 +211,10 @@ function applyReplacementSingle(
             replace(match.index, match[0].length);
             return;
           }
+        }
+        // No whole word: a phrase can start or end inside one.
+        if (!rule.isRegex && text.startsWith(rule.pattern, startOffset)) {
+          replace(startOffset, rule.pattern.length);
         }
       }
     }
