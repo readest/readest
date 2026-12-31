@@ -2,6 +2,7 @@ import * as CFI from 'foliate-js/epubcfi.js';
 import type { Transformer, TransformContext } from './types';
 import { ProofreadRule } from '@/types/book';
 import { useSettingsStore } from '@/store/settingsStore';
+import { isWholeWord } from '@/utils/word';
 
 interface NormalizedPattern {
   source: string;
@@ -201,7 +202,17 @@ function applyReplacementSingle(
         };
 
         // The same text can be there more than once, so the saved place comes
-        // first. Other rules can have moved the text: then take the nearest copy.
+        // first. Whole word means there what it did in the popup, which lets a
+        // phrase start or end inside a word.
+        if (
+          !rule.isRegex &&
+          text.startsWith(rule.pattern, startOffset) &&
+          isWholeWord(range, rule.pattern)
+        ) {
+          replace(startOffset, rule.pattern.length);
+          return;
+        }
+        // Other rules can have moved the text: then take the nearest copy.
         for (let distance = 0; distance <= 32; distance++) {
           for (const index of [startOffset - distance, startOffset + distance]) {
             regex.lastIndex = index;
@@ -211,10 +222,6 @@ function applyReplacementSingle(
             replace(match.index, match[0].length);
             return;
           }
-        }
-        // No whole word: a phrase can start or end inside one.
-        if (!rule.isRegex && text.startsWith(rule.pattern, startOffset)) {
-          replace(startOffset, rule.pattern.length);
         }
       }
     }

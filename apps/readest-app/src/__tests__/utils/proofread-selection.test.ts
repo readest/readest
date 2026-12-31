@@ -76,8 +76,11 @@ describe('a Proofread rule for the current selection', () => {
   });
 
   // Whole word lets any phrase through.
-  test('changes a phrase that starts inside a word', async () => {
-    const [text, expected] = await reopen('mo|rn corner| of the barn corner');
+  test.each([
+    'mo|rn corner| of the barn corner',
+    'We visited |the café|s and the café.',
+  ])('changes a phrase that starts or ends inside a word: %s', async (marked) => {
+    const [text, expected] = await reopen(marked);
     expect(text).toBe(expected);
   });
 
