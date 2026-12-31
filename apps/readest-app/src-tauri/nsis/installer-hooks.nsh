@@ -10,7 +10,7 @@
 ; IThumbnailProvider Shell Extension Handler GUID
 !define SHELL_THUMBNAIL_HANDLER "{e357fccd-a995-4576-b01f-234630154e96}"
 
-; Legacy IExtractImage Shell Extension Handler GUID (e.g. CBX Shell)
+; IExtractImage Shell Extension Handler GUID, the older thumbnail interface (e.g. CBX Shell)
 !define SHELL_EXTRACT_IMAGE_HANDLER "{BB2E617C-0920-11d1-9A0B-00C04FC2D6C1}"
 
 ; IPreviewHandler Shell Extension Handler GUID
@@ -43,111 +43,66 @@
 !macroend
 
 ; Remove only our thumbnail slot, including a legacy installation-scope entry
-; that may be hidden underneath a per-user registration.
-!macro REMOVE_THUMBNAIL ROOT EXT
+; that may be hidden underneath a per-user registration. KEY is an extension or
+; a class.
+!macro REMOVE_THUMBNAIL ROOT KEY
     Push $0
-    ReadRegStr $0 ${ROOT} "Software\Classes\${EXT}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" ""
+    ReadRegStr $0 ${ROOT} "Software\Classes\${KEY}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" ""
     ${If} $0 == "${CLSID_READEST_THUMBNAIL}"
-        DeleteRegValue ${ROOT} "Software\Classes\${EXT}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" ""
-        DeleteRegKey /ifempty ${ROOT} "Software\Classes\${EXT}\ShellEx\${SHELL_THUMBNAIL_HANDLER}"
-        DeleteRegKey /ifempty ${ROOT} "Software\Classes\${EXT}\ShellEx"
-        DeleteRegKey /ifempty ${ROOT} "Software\Classes\${EXT}"
+        DeleteRegValue ${ROOT} "Software\Classes\${KEY}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" ""
+        DeleteRegKey /ifempty ${ROOT} "Software\Classes\${KEY}\ShellEx\${SHELL_THUMBNAIL_HANDLER}"
+        DeleteRegKey /ifempty ${ROOT} "Software\Classes\${KEY}\ShellEx"
+        DeleteRegKey /ifempty ${ROOT} "Software\Classes\${KEY}"
     ${EndIf}
     Pop $0
 !macroend
 
-; Sets OUT_VAR = "1" if STR_VAR contains "readest" (case-insensitive), else "0".
-!macro CONTAINS_READEST STR_VAR OUT_VAR
-    Push $3
-    Push $4
-    Push $5
-    StrCpy ${OUT_VAR} "0"
-    StrLen $3 ${STR_VAR}
-    ${If} $3 >= 7
-        IntOp $3 $3 - 7
-        ${ForEach} $4 0 $3 + 1
-            StrCpy $5 ${STR_VAR} 7 $4
-            ${If} $5 == "readest"
-                StrCpy ${OUT_VAR} "1"
-                ${Break}
-            ${EndIf}
-        ${Next}
+; Set $1 to another app's thumbnail handler on KEY, if it has one.
+!macro READ_OTHER_THUMBNAIL KEY
+    ReadRegStr $0 HKCR "${KEY}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" ""
+    ${If} $0 == ""
+    ${OrIf} $0 == "${CLSID_READEST_THUMBNAIL}"
+        ReadRegStr $0 HKCR "${KEY}\ShellEx\${SHELL_EXTRACT_IMAGE_HANDLER}" ""
     ${EndIf}
-    Pop $5
-    Pop $4
-    Pop $3
+    ${If} $0 != ""
+        StrCpy $1 $0
+    ${EndIf}
 !macroend
 
-; Sets $2 = "1" when both IThumbnailProvider and IExtractImage slots under PREFIX are free or ours.
-!macro CHECK_PREFIX_THUMBNAIL_FREE PREFIX
-    ReadRegStr $1 HKCR "${PREFIX}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" ""
-    ${If} $1 != ""
-    ${AndIf} $1 != "${CLSID_READEST_THUMBNAIL}"
-        StrCpy $2 "0"
-    ${Else}
-        ReadRegStr $1 HKCR "${PREFIX}\ShellEx\${SHELL_EXTRACT_IMAGE_HANDLER}" ""
-        ${If} $1 != ""
-        ${AndIf} $1 != "${CLSID_READEST_THUMBNAIL}"
-            StrCpy $2 "0"
+; Thumbnails go on the classes that open files in Readest, never on an extension.
+; Explorer asks a file's active class first, so ours run only while Readest is the
+; default app and never hide another app's (#10210). Skipped when the user hasn't
+; opted in, when CLASS isn't Readest's, or when another app already has a handler
+; for its extensions (EXT2 repeats EXT1 for a class with one). Run after
+; REGISTER_EXT. src/windows/explorer_thumbnails.rs has the same list of classes.
+!macro REGISTER_THUMBNAIL CLASS EXT1 EXT2
+    !insertmacro REMOVE_THUMBNAIL HKCU "${CLASS}"
+    Push $0
+    Push $1
+    ReadRegStr $0 HKCR "${CLASS}\shell\open\command" ""
+    ${If} $0 == '$INSTDIR\${MAINBINARYNAME}.exe "%1"'
+    ${OrIf} $0 == '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+        ReadRegDWORD $0 HKCU "Software\Readest" "ExplorerThumbnails"
+        ${If} $0 == 1
+            StrCpy $1 ""
+            !insertmacro READ_OTHER_THUMBNAIL "${CLASS}"
+            !insertmacro READ_OTHER_THUMBNAIL "${EXT1}"
+            !insertmacro READ_OTHER_THUMBNAIL "SystemFileAssociations\${EXT1}"
+            !insertmacro READ_OTHER_THUMBNAIL "${EXT2}"
+            !insertmacro READ_OTHER_THUMBNAIL "SystemFileAssociations\${EXT2}"
+            ${If} $1 == ""
+                WriteRegStr HKCU "Software\Classes\${CLASS}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}"
+            ${EndIf}
         ${EndIf}
     ${EndIf}
+    Pop $1
+    Pop $0
 !macroend
 
 !macro REGISTER_EXT EXT
     !insertmacro UNREGISTER_SHELLEX "${EXT}" "${SHELL_THUMBNAIL_HANDLER}"
     !insertmacro REMOVE_THUMBNAIL SHCTX "${EXT}"
     !insertmacro REMOVE_THUMBNAIL HKCU "${EXT}"
-    Push $0
-    Push $1
-    Push $2
-    ReadRegDWORD $0 HKCU "Software\Readest" "ExplorerThumbnails"
-    ${If} $0 == 1
-        StrCpy $2 "1"
-        !insertmacro CHECK_PREFIX_THUMBNAIL_FREE "${EXT}"
-        ${If} $2 == "1"
-            !insertmacro CHECK_PREFIX_THUMBNAIL_FREE "SystemFileAssociations\${EXT}"
-        ${EndIf}
-        ${If} $2 == "1"
-            ; Resolve active ProgID: UserChoiceLatest -> UserChoice -> HKCR extension default.
-            ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\${EXT}\UserChoiceLatest\ProgId" "ProgId"
-            ${If} $0 == ""
-                ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\${EXT}\UserChoice" "ProgId"
-            ${EndIf}
-            ${If} $0 == ""
-                ReadRegStr $0 HKCR "${EXT}" ""
-            ${EndIf}
-            ${If} $0 == ""
-                StrCpy $2 "0"
-            ${Else}
-                !insertmacro CHECK_PREFIX_THUMBNAIL_FREE "$0"
-                ${If} $2 == "1"
-                    StrCpy $1 $0 8
-                    ${If} $0 == "Readest"
-                    ${OrIf} $1 == "Readest."
-                        StrCpy $2 "1"
-                    ${Else}
-                        StrCpy $1 $0 13
-                        ${If} $1 == "Applications\"
-                            !insertmacro CONTAINS_READEST $0 $2
-                        ${Else}
-                            ReadRegStr $1 HKCR "$0\shell\open\command" ""
-                            ${If} $1 == ""
-                                StrCpy $2 "0"
-                            ${Else}
-                                !insertmacro CONTAINS_READEST $1 $2
-                            ${EndIf}
-                        ${EndIf}
-                    ${EndIf}
-                ${EndIf}
-            ${EndIf}
-        ${EndIf}
-        ${If} $2 == "1"
-            WriteRegStr HKCU "Software\Classes\${EXT}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}"
-        ${EndIf}
-    ${EndIf}
-    Pop $2
-    Pop $1
-    Pop $0
     !insertmacro REGISTER_SHELLEX "${EXT}" "${SHELL_PREVIEW_HANDLER}"
 !macroend
 
@@ -169,8 +124,6 @@
 ; choice for the extension.
 !macro REGISTER_OPEN_WITH EXT DESCRIPTION CLASS FALLBACK
     Push $0
-    Push $1
-    Push $2
     ReadRegStr $0 SHCTX "Software\Classes\.${EXT}" ""
     ${If} $0 == "${CLASS}"
         ; Empty when the old uninstaller ("Uninstall before installing") removed it
@@ -192,29 +145,15 @@
             ${EndIf}
         ${EndIf}
     ${EndIf}
+    Pop $0
     WriteRegStr SHCTX "Software\Classes\Readest.${EXT}" "" "${DESCRIPTION}"
     WriteRegStr SHCTX "Software\Classes\Readest.${EXT}\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
     WriteRegStr SHCTX "Software\Classes\Readest.${EXT}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
     WriteRegStr SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Readest.${EXT}" ""
-    !insertmacro REMOVE_THUMBNAIL HKCU "Readest.${EXT}"
-    ${If} "${EXT}" != "md"
-        ReadRegDWORD $0 HKCU "Software\Readest" "ExplorerThumbnails"
-        ${If} $0 == 1
-            StrCpy $2 "1"
-            !insertmacro CHECK_PREFIX_THUMBNAIL_FREE "Readest.${EXT}"
-            ${If} $2 == "1"
-                WriteRegStr HKCU "Software\Classes\Readest.${EXT}\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "${CLSID_READEST_THUMBNAIL}"
-            ${EndIf}
-        ${EndIf}
-    ${EndIf}
-    Pop $2
-    Pop $1
-    Pop $0
 !macroend
 
 !macro UNREGISTER_OPEN_WITH EXT CLASS
     DeleteRegValue SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "Readest.${EXT}"
-    !insertmacro REMOVE_THUMBNAIL HKCU "Readest.${EXT}"
     DeleteRegKey SHCTX "Software\Classes\Readest.${EXT}"
     Push $0
     ReadRegStr $0 SHCTX "Software\Classes\${CLASS}\shell\open\command" ""
@@ -247,12 +186,7 @@
     WriteRegStr HKCR "CLSID\${CLSID_READEST_THUMBNAIL}" "DisplayName" "Readest Preview Handler"
     WriteRegStr SHCTX "${PREVIEW_HANDLERS_KEY}" "${CLSID_READEST_THUMBNAIL}" "Readest Preview Handler"
 
-    !insertmacro REGISTER_OPEN_WITH "txt" "TXT file" "Text File" "txtfile"
-    !insertmacro REGISTER_OPEN_WITH "md" "Markdown file" "Markdown Document" ""
-    !insertmacro REGISTER_OPEN_WITH "pdf" "PDF file" "PDF Document" ""
-    !insertmacro REGISTER_OPEN_WITH "cbz" "CBZ file" "CBZ Archive" ""
-
-    ; Register the handlers directly on each extension after restoring Open with defaults
+    ; Register the preview handler on each extension
     !insertmacro REGISTER_EXT ".epub"
     !insertmacro REGISTER_EXT ".mobi"
     !insertmacro REGISTER_EXT ".azw"
@@ -264,6 +198,21 @@
     !insertmacro REGISTER_EXT ".pdf"
 
     DetailPrint "Thumbnail provider registered successfully."
+
+    !insertmacro REGISTER_OPEN_WITH "txt" "TXT file" "Text File" "txtfile"
+    !insertmacro REGISTER_OPEN_WITH "md" "Markdown file" "Markdown Document" ""
+    !insertmacro REGISTER_OPEN_WITH "pdf" "PDF file" "PDF Document" ""
+    !insertmacro REGISTER_OPEN_WITH "cbz" "CBZ file" "CBZ Archive" ""
+
+    !insertmacro REGISTER_THUMBNAIL "EPUB Document" ".epub" ".epub"
+    !insertmacro REGISTER_THUMBNAIL "MOBI Document" ".mobi" ".mobi"
+    !insertmacro REGISTER_THUMBNAIL "AZW Document" ".azw" ".azw3"
+    !insertmacro REGISTER_THUMBNAIL "FB2 Document" ".fb2" ".fb2"
+    !insertmacro REGISTER_THUMBNAIL "Readest.pdf" ".pdf" ".pdf"
+    !insertmacro REGISTER_THUMBNAIL "Readest.cbz" ".cbz" ".cbz"
+    !insertmacro REGISTER_THUMBNAIL "PDF Document" ".pdf" ".pdf"
+    !insertmacro REGISTER_THUMBNAIL "CBZ Archive" ".cbz" ".cbz"
+    !insertmacro REGISTER_THUMBNAIL "Applications\${MAINBINARYNAME}.exe" ".kf8" ".cbr"
 
     ; Refresh shell to apply changes - SHCNE_ASSOCCHANGED
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
@@ -289,6 +238,16 @@
     !insertmacro UNREGISTER_EXT ".cbz"
     !insertmacro UNREGISTER_EXT ".cbr"
     !insertmacro UNREGISTER_EXT ".pdf"
+
+    !insertmacro REMOVE_THUMBNAIL HKCU "EPUB Document"
+    !insertmacro REMOVE_THUMBNAIL HKCU "MOBI Document"
+    !insertmacro REMOVE_THUMBNAIL HKCU "AZW Document"
+    !insertmacro REMOVE_THUMBNAIL HKCU "FB2 Document"
+    !insertmacro REMOVE_THUMBNAIL HKCU "Readest.pdf"
+    !insertmacro REMOVE_THUMBNAIL HKCU "Readest.cbz"
+    !insertmacro REMOVE_THUMBNAIL HKCU "PDF Document"
+    !insertmacro REMOVE_THUMBNAIL HKCU "CBZ Archive"
+    !insertmacro REMOVE_THUMBNAIL HKCU "Applications\${MAINBINARYNAME}.exe"
 
     !insertmacro UNREGISTER_OPEN_WITH "txt" "Text File"
     !insertmacro UNREGISTER_OPEN_WITH "md" "Markdown Document"

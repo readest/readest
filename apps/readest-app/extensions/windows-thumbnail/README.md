@@ -131,11 +131,11 @@ This generates a thumbnail with the Readest overlay at the specified size.
 2. The COM DLL implements `IInitializeWithItem` to receive the file path
 3. It checks if Readest.exe is the default application for that file type using `AssocQueryStringW`
 4. If Readest is the default, it extracts the cover and generates the thumbnail
-5. If Readest is NOT the default, it returns `S_FALSE` to let Windows use other handlers
+5. If Readest is NOT the default, it fails the request. Explorer then shows a plain icon; it doesn't try another handler
 
 This ensures thumbnails only appear for files the user has associated with Readest.
 
-Thumbnail opt-in and preview registration claim an extension's slot only when it is empty or already Readest's. Opt-out and uninstall remove only Readest's own entries, so handlers from other apps (e.g. SageThumbs, Edge's PDF previewer, Adobe, SumatraPDF) are left alone.
+Explorer looks for a thumbnail handler on the file's active class (ProgID) first, then on the extension, and prefers `IThumbnailProvider` to the older `IExtractImage` wherever each is registered. So opting in registers the handler on the classes that open files in Readest (`EPUB Document`, `Readest.pdf`, ...), never on an extension, where it would hide the handler of whichever app is the default. A class is skipped when another app already has a thumbnail handler for its extensions. The preview handler claims an extension's slot only when it is empty or already Readest's. Opt-out and uninstall remove only Readest's own entries, so handlers from other apps (e.g. CBX Shell, SageThumbs, Edge's PDF previewer, Adobe, SumatraPDF) are left alone.
 
 ### Installer regression test
 

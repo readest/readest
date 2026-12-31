@@ -35,8 +35,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::Shell::{
     AssocQueryStringW, IInitializeWithItem, IInitializeWithItem_Impl, IPreviewHandler,
     IPreviewHandlerFrame, IPreviewHandler_Impl, IShellItem, IThumbnailProvider,
-    IThumbnailProvider_Impl, ASSOCF_NONE, ASSOCSTR, ASSOCSTR_EXECUTABLE, ASSOCSTR_PROGID,
-    SIGDN_FILESYSPATH, WTSAT_ARGB, WTS_ALPHATYPE,
+    IThumbnailProvider_Impl, ASSOCF_NONE, ASSOCSTR_EXECUTABLE, SIGDN_FILESYSPATH, WTSAT_ARGB,
+    WTS_ALPHATYPE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     SetParent, SetWindowPos, MSG, SWP_NOACTIVATE, SWP_NOZORDER,
@@ -60,7 +60,6 @@ pub const SUPPORTED_EXTENSIONS: &[&str] = &[
 ];
 
 const SHELLEX_THUMBNAIL_HANDLER: &str = "{e357fccd-a995-4576-b01f-234630154e96}";
-const SHELLEX_EXTRACT_IMAGE_HANDLER: &str = "{BB2E617C-0920-11d1-9A0B-00C04FC2D6C1}";
 const SHELLEX_PREVIEW_HANDLER: &str = "{8895b1c6-b41f-4c1c-a562-0d564250836f}";
 /// prevhost.exe, the surrogate that hosts preview handlers
 const APPID_PREVHOST: &str = "{6d2b5079-2f0b-48dd-ab7f-97cec514d30b}";
@@ -98,7 +97,8 @@ fn dll_instance() -> HINSTANCE {
 // File Association Check
 // ─────────────────────────────────────────────────────────────────────────────
 
-fn assoc_query_string(ext: &str, query: ASSOCSTR) -> Option<String> {
+/// Check if Readest.exe is the default application for a given file extension.
+fn is_readest_default_for_extension(ext: &str) -> bool {
     let ext_wide: Vec<u16> = ext.encode_utf16().chain(std::iter::once(0)).collect();
     let mut buffer = [0u16; 260];
     let mut buffer_size = buffer.len() as u32;
@@ -106,7 +106,7 @@ fn assoc_query_string(ext: &str, query: ASSOCSTR) -> Option<String> {
     unsafe {
         let result = AssocQueryStringW(
             ASSOCF_NONE,
-            query,
+            ASSOCSTR_EXECUTABLE,
             PCWSTR(ext_wide.as_ptr()),
             None,
             Some(PWSTR(buffer.as_mut_ptr())),
@@ -115,20 +115,12 @@ fn assoc_query_string(ext: &str, query: ASSOCSTR) -> Option<String> {
 
         if result.is_ok() {
             let len = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
-            let value = String::from_utf16_lossy(&buffer[..len]);
-            if !value.is_empty() {
-                return Some(value);
-            }
+            let path = String::from_utf16_lossy(&buffer[..len]).to_lowercase();
+            return path.contains("readest");
         }
     }
 
-    None
-}
-
-/// Check if Readest.exe is the default application for a given file extension.
-fn is_readest_default_for_extension(ext: &str) -> bool {
-    assoc_query_string(ext, ASSOCSTR_EXECUTABLE)
-        .is_some_and(|path| path.to_lowercase().contains("readest"))
+    false
 }
 
 /// Check if Readest is the default app for a specific file path.
@@ -631,16 +623,12 @@ unsafe fn register_server_impl() -> Result<(), HRESULT> {
 
     // Register ShellEx thumbnail and preview handlers for each extension
     for ext in SUPPORTED_EXTENSIONS {
-        if may_claim_thumbnail_for_ext(ext, &clsid) {
-            let ext_shellex_path = format!("{}\\ShellEx\\{}", ext, SHELLEX_THUMBNAIL_HANDLER);
-            if let Ok(ext_shellex_key) = create_reg_key(HKEY_CLASSES_ROOT, &ext_shellex_path) {
-                let _ = set_reg_value(ext_shellex_key, "", &clsid);
-                let _ = RegCloseKey(ext_shellex_key);
+        for handler in [SHELLEX_THUMBNAIL_HANDLER, SHELLEX_PREVIEW_HANDLER] {
+            let ext_shellex_path = format!("{}\\ShellEx\\{}", ext, handler);
+            if !may_claim_slot(read_reg_default(&ext_shellex_path).as_deref(), &clsid) {
+                continue;
             }
-        }
-        let preview_path = format!("{}\\ShellEx\\{}", ext, SHELLEX_PREVIEW_HANDLER);
-        if may_claim_slot(read_reg_default(&preview_path).as_deref(), &clsid) {
-            if let Ok(ext_shellex_key) = create_reg_key(HKEY_CLASSES_ROOT, &preview_path) {
+            if let Ok(ext_shellex_key) = create_reg_key(HKEY_CLASSES_ROOT, &ext_shellex_path) {
                 let _ = set_reg_value(ext_shellex_key, "", &clsid);
                 let _ = RegCloseKey(ext_shellex_key);
             }
@@ -685,59 +673,6 @@ fn may_claim_slot(current: Option<&str>, clsid: &str) -> bool {
     current.is_none_or(|v| v.is_empty() || v.eq_ignore_ascii_case(clsid))
 }
 
-fn may_claim_thumbnail_slots(
-    existing_slots: &[Option<&str>],
-    is_readest_default: bool,
-    clsid: &str,
-) -> bool {
-    is_readest_default
-        && existing_slots
-            .iter()
-            .all(|slot| may_claim_slot(*slot, clsid))
-}
-
-unsafe fn may_claim_thumbnail_for_ext(ext: &str, clsid: &str) -> bool {
-    if !is_readest_default_for_extension(ext) {
-        return false;
-    }
-    let ext_thumb = read_reg_default(&format!("{}\\ShellEx\\{}", ext, SHELLEX_THUMBNAIL_HANDLER));
-    let ext_extract = read_reg_default(&format!(
-        "{}\\ShellEx\\{}",
-        ext, SHELLEX_EXTRACT_IMAGE_HANDLER
-    ));
-    let sys_thumb = read_reg_default(&format!(
-        "SystemFileAssociations\\{}\\ShellEx\\{}",
-        ext, SHELLEX_THUMBNAIL_HANDLER
-    ));
-    let sys_extract = read_reg_default(&format!(
-        "SystemFileAssociations\\{}\\ShellEx\\{}",
-        ext, SHELLEX_EXTRACT_IMAGE_HANDLER
-    ));
-    let prog_id = assoc_query_string(ext, ASSOCSTR_PROGID)
-        .or_else(|| read_reg_default(ext).filter(|v| !v.is_empty()));
-    let prog_thumb = prog_id
-        .as_deref()
-        .and_then(|p| read_reg_default(&format!("{}\\ShellEx\\{}", p, SHELLEX_THUMBNAIL_HANDLER)));
-    let prog_extract = prog_id.as_deref().and_then(|p| {
-        read_reg_default(&format!(
-            "{}\\ShellEx\\{}",
-            p, SHELLEX_EXTRACT_IMAGE_HANDLER
-        ))
-    });
-    may_claim_thumbnail_slots(
-        &[
-            ext_thumb.as_deref(),
-            ext_extract.as_deref(),
-            sys_thumb.as_deref(),
-            sys_extract.as_deref(),
-            prog_thumb.as_deref(),
-            prog_extract.as_deref(),
-        ],
-        true,
-        clsid,
-    )
-}
-
 /// Read the default value of `HKCR\<subkey>`, if it exists.
 unsafe fn read_reg_default(subkey: &str) -> Option<String> {
     let subkey_w = to_wide(subkey);
@@ -765,7 +700,6 @@ mod tests {
     #[test]
     fn claims_only_free_or_own_slots() {
         let ours = "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}";
-        let cbx_shell = "{9E6ECB90-5A61-42BD-B851-D3297D9C7F39}";
         assert!(may_claim_slot(None, ours));
         assert!(may_claim_slot(Some(""), ours));
         assert!(may_claim_slot(
@@ -775,13 +709,6 @@ mod tests {
         // Edge's PDF previewer
         assert!(!may_claim_slot(
             Some("{3A84F9C2-6164-485C-A7D9-4B27F8AC009E}"),
-            ours
-        ));
-        assert!(may_claim_thumbnail_slots(&[None, Some("")], true, ours));
-        assert!(!may_claim_thumbnail_slots(&[None, Some("")], false, ours));
-        assert!(!may_claim_thumbnail_slots(
-            &[None, Some(cbx_shell)],
-            true,
             ours
         ));
     }

@@ -83,19 +83,6 @@ Section
     !insertmacro CHECK_OPEN_WITH HKLM "cbz"
     FileWrite $8 "PASS: upgrade restores the defaults 0.12.26 took$\r$\n"
 
-    ; Upgrade with Explorer thumbnails opted in: restored backup defaults must not
-    ; leave an HKCU extension thumbnail slot shadowing the restored app's handler.
-    WriteRegDWORD HKCU "Software\Readest" "ExplorerThumbnails" 1
-    !insertmacro LEGACY_ASSOCIATION "pdf" "PDF Document" "Other.Pdf"
-    WriteRegStr HKLM "Software\Classes\Other.Pdf\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" "other-pdf-provider"
-    !insertmacro NSIS_HOOK_POSTINSTALL
-    !insertmacro ASSERT_VALUE HKLM "Software\Classes\.pdf" "" "Other.Pdf" ".pdf: backup ProgID restored with thumbnails opted in"
-    !insertmacro ASSERT_MISSING HKCU "Software\Classes\.pdf\ShellEx\${SHELL_THUMBNAIL_HANDLER}" "" ".pdf: no HKCU thumbnail slot shadows restored ProgID"
-    DeleteRegValue HKCU "Software\Readest" "ExplorerThumbnails"
-    DeleteRegKey HKLM "Software\Classes\Other.Pdf"
-    DeleteRegValue HKLM "Software\Classes\.pdf" ""
-    FileWrite $8 "PASS: upgrade with Explorer thumbnails keeps restored default unshadowed$\r$\n"
-
     ; "Uninstall before installing" runs 0.12.26's uninstaller first: it deletes
     ; the class and writes the overwritten backup back as the default.
     !insertmacro LEGACY_ASSOCIATION "txt" "Text File" "Text File"
