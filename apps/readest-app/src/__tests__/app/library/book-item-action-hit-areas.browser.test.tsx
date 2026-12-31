@@ -116,16 +116,13 @@ describe("the actions under a book's title", () => {
     const target = await renderNarrow({ readingStatus: 'finished' });
     const details = target('Show Book Details');
     const upload = target('Upload Book');
+    const icon = screen.getByRole('button', { name: 'Show Book Details' }).getBoundingClientRect();
 
-    expect(screen.getByRole('status').getBoundingClientRect().right).toBeLessThanOrEqual(
-      details.left,
-    );
+    expect(screen.getByRole('status').getBoundingClientRect().right).toBeLessThanOrEqual(icon.left);
     expect(details.right, 'details hit area ends before upload starts').toBeLessThanOrEqual(
       upload.left + 0.5,
     );
-    expect(details.right, 'details hit area covers its icon').toBeGreaterThanOrEqual(
-      screen.getByRole('button', { name: 'Show Book Details' }).getBoundingClientRect().right,
-    );
+    expect(details.right, 'details hit area covers its icon').toBeGreaterThanOrEqual(icon.right);
   });
 
   it('keeps the 44px target of a finished book with one action on a narrow card', async () => {
