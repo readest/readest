@@ -111,7 +111,7 @@ meson_dep cairo -Dfreetype=enabled -Dfontconfig=disabled -Dpng=disabled -Dzlib=d
   -Dglib=disabled -Dspectre=disabled -Dlzo=disabled -Dsymbol-lookup=disabled -Dtests=disabled
 
 # A Kobo's screen and input (display/fbink.rs): FBInk (GPL-3.0-or-later) at the commit KOReader uses, as
-# its last release knows no Kobo since 2022, and the two tools of devices/kobo/run.sh. It has only what
+# its last release knows no Kobo since 2022, and the tools of devices/kobo/run.sh. The app links only what
 # Lite calls: no fonts, no images. musl brings no kernel headers, so those are this computer's.
 if [ "$1" = armv7 ]; then
   if [ ! -d "$WORK/src/fbink" ]; then
@@ -148,6 +148,12 @@ if [ "$1" = armv7 ]; then
   tools=$WORK/target/$T/release
   fbink_cc -static -fuse-ld=lld "$WORK/src/fbink/utils/fbdepth.c" "$FBINK/libfbink.a" -o "$tools/fbdepth"
   fbink_cc -static -fuse-ld=lld "$LITE/devices/kobo/ntx_io.c" -o "$tools/ntx_io"
+  # Keep the image decoder out of the reader. Build the sleep helper with the same pinned FBInk.
+  src=$WORK/src/fbink
+  git -C "$src" submodule update --init --depth 1 stb
+  fbink_cc -static -fuse-ld=lld -DFBINK_WITH_DRAW -DFBINK_WITH_IMAGE -I"$src" \
+    "$LITE/devices/kobo/clara-cover.c" "$src/fbink.c" "$src/qimagescale/qimagescale.c" \
+    "$FBINK"/{utf8,dfa,smbus}.o -lm -o "$tools/clara-cover"
 fi
 
 # Cargo: clang + lld as the linker (rustc passes Rust's self-contained musl crt and libc), cc and

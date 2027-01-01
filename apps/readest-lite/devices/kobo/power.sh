@@ -8,6 +8,18 @@
 # platform/kobo/disable-wifi.sh, AGPL-3.0). WIFI_MODULE, INTERFACE and PLATFORM are Nickel's.
 EXT=$(cd "$(dirname "$0")" && pwd)
 
+# Lite writes compact JSON and remembers the most recent reader even in the library.
+# Accept only a book ID, never a path from settings. Missing art leaves Lite's moon in place.
+show_cover() {
+	settings=$HOME/.config/com.bilingify.readest/settings.json
+	[ -x "$EXT/clara-cover" ] && [ -r "$settings" ] || return 0
+	book=$(sed -n 's/.*"lastOpenBooks":[[]"\([[:alnum:]_]*\)".*/\1/p' "$settings")
+	[ -n "$book" ] || return 0
+	cover=$HOME/.local/share/com.bilingify.readest/Readest/Books/$book/cover.png
+	[ -s "$cover" ] || return 0
+	"$EXT/clara-cover" "$cover"
+}
+
 wifi_loaded() {
 	grep -q "^$WIFI_MODULE " /proc/modules
 }
@@ -42,7 +54,11 @@ wifi_off() {
 
 case $1 in
 wifi) wifi_off ;;
+cover) show_cover ;;
 off)
+	case $(cat /mnt/onboard/.kobo/version) in
+	*391) show_cover ;;
+	esac
 	for light in /sys/class/backlight/*; do
 		[ -e "$light/brightness" ] || continue
 		cat "$light/actual_brightness" > "/tmp/readest-${light##*/}"
