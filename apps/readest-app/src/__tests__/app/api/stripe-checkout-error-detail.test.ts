@@ -25,6 +25,7 @@ vi.mock('@/utils/access', () => ({
 }));
 vi.mock('@/utils/supabase', () => ({
   createSupabaseAdminClient: () => ({
+    auth: { admin: { getUserById: async () => ({ data: { user: null } }) } },
     from: () => ({
       select: () => ({ eq: () => ({ single: () => singleMock() }) }),
       insert: () => Promise.resolve({ error: null }),

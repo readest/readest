@@ -103,6 +103,7 @@ const recordPayment = (values: Record<string, unknown>) => {
 
 vi.mock('@/utils/supabase', () => ({
   createSupabaseAdminClient: () => ({
+    auth: { admin: { getUserById: async () => ({ data: { user: null } }) } },
     from: (table: string) => {
       switch (table) {
         case 'payments':
