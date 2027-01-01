@@ -24,3 +24,9 @@ check '{"lastOpenBooks":["missing"]}' ''
 check '{"lastOpenBooks":[]}' ''
 check '{"lastOpenBooks":["../Books/abc123"]}' ''
 check '{"lastOpenBooks":' ''
+
+# A saved book may have an empty cover or an older installation without the helper.
+: > "$books/abc123/cover.png"
+check '{"lastOpenBooks":["abc123"]}' ''
+chmod -x "$tmp/clara-cover"
+check '{"lastOpenBooks":["other"]}' ''
