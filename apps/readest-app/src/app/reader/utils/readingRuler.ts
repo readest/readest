@@ -49,7 +49,7 @@ const dropBlockRects = (rects: RulerRect[], isVertical: boolean): RulerRect[] =>
  * Merge sorted-on-input spans into visual lines: spans that overlap by more
  * than half of the smaller span are treated as one line.
  */
-const mergeLineSpans = (spans: ReadingRulerLineBox[]): ReadingRulerLineBox[] => {
+export const mergeLineSpans = (spans: ReadingRulerLineBox[]): ReadingRulerLineBox[] => {
   spans.sort((a, b) => a.start - b.start || a.end - b.end);
 
   const lines: ReadingRulerLineBox[] = [];
