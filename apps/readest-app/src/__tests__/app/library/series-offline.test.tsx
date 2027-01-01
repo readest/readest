@@ -90,10 +90,13 @@ describe('SeriesOffline', () => {
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
   });
 
-  it('still removes finished books that only their own server can give again', async () => {
-    const orbit = book(1, { ...finished, uploadedAt: null });
-    orbit.metadata!.bookOrbitSource = 'bookorbit:ebook:1:2';
-    await open([orbit]);
+  it.each([
+    { bookOrbitSource: 'bookorbit:ebook:1:2' },
+    { grimmorySource: 'grimmory:book:1' },
+  ])('still removes finished books that only their own server can give again: %o', async (source) => {
+    const served = book(1, { ...finished, uploadedAt: null });
+    Object.assign(served.metadata!, source);
+    await open([served]);
     expect(screen.getByRole('button', { name: 'Remove' })).toBeTruthy();
     expect(screen.queryByRole('combobox', { name: 'Keep next unread' })).toBeNull();
   });

@@ -127,6 +127,20 @@ describe('demo books and the cloud book channel (issue #5049)', () => {
     expect([...new Set(pushed.map((book) => book.hash))]).toEqual(['mine-1']);
   });
 
+  // Each device lists them itself, and gives one its file's hash when it is opened.
+  it('never pushes a book the Grimmory library sync listed (#10187)', async () => {
+    const metadata = { grimmorySource: 'grimmory:book:7' } as Book['metadata'];
+    useLibraryStore
+      .getState()
+      .setLibrary([makeBook({ hash: 'listed-1', metadata }), makeBook({ hash: 'mine-1' })]);
+
+    const { result } = renderHook(() => useBooksSync());
+    await result.current.pushLibrary();
+
+    const pushed = syncState.syncBooks.mock.calls.flatMap((call) => (call[0] ?? []) as Book[]);
+    expect([...new Set(pushed.map((book) => book.hash))]).toEqual(['mine-1']);
+  });
+
   it('keeps a deleted demo book deleted when a stale cloud row is pulled back', async () => {
     // Local: the user deleted the demo book. Cloud: the row this device pushed
     // before the delete — same updatedAt, no tombstone. The user's own book
