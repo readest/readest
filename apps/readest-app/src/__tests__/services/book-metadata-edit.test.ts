@@ -48,7 +48,11 @@ describe('saveBookMetadataEdit (#6584)', () => {
   test('clears the hash of a removed cover, on this device only (#10260)', async () => {
     const book = makeBook({ coverHash: 'cover', coverUpdatedAt: 5 });
     useLibraryStore.getState().setLibrary([book]);
-    await saveBookMetadataEdit(envConfig, book, { ...metadata, coverImageUrl: '_blank' }, [], true);
+    // The dialog still holds the book as it was before this cover was picked.
+    const opened = { ...book, coverHash: 'before' };
+    const removal = { ...metadata, coverImageUrl: '_blank' };
+    await saveBookMetadataEdit(envConfig, opened, removal, [], true);
+    expect(appService.updateCoverImage).toHaveBeenCalledWith(book, '_blank', undefined);
     const removed = useLibraryStore.getState().library[0]!;
     expect(removed).toMatchObject({ coverHash: null, coverImageUrl: '_blank' });
     // Not a newer edit: other devices keep their cover (#4544), and theirs

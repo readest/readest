@@ -1,4 +1,5 @@
 import { afterEach, describe, test, expect, vi } from 'vitest';
+import { getCoverThumbnailHash } from '@/services/coverThumbnailService';
 import type { Book } from '@/types/book';
 
 const osTypeMock = vi.fn().mockReturnValue('macos');
@@ -270,27 +271,31 @@ describe('NativeAppService cover optimization', () => {
     expect(invokeMock).not.toHaveBeenCalledWith('read_dir', expect.anything());
   });
 
-  test('a removed cover leaves no thumbnail for a book without a cover hash (#10260)', async () => {
+  test.each([
+    ['a book without a cover hash', { coverHash: null }],
+    ['a custom cover over an older one', { coverHash: 'b'.repeat(32) }],
+    ['a feed', { coverHash: 'b'.repeat(32), url: 'feed://example.com/rss' }],
+  ])('a removed cover leaves no thumbnail behind: %s (#10260)', async (_name, fields) => {
     const { remove } = await import('@tauri-apps/plugin-fs');
     const service = await loadServiceWithOS('windows');
     const [legacy] = await service.loadLibraryBooks();
-    // With a hash: a custom cover, picked over one whose thumbnail is still cached.
-    for (const coverHash of [null, 'b'.repeat(32)]) {
-      const book = { ...legacy!, coverHash };
-      // A cover removed before this fix has no file left, only its thumbnail.
-      for (const missing of [false, true]) {
-        vi.mocked(remove).mockReset().mockResolvedValue(undefined);
-        if (missing) vi.mocked(remove).mockRejectedValueOnce(new Error('No such file'));
-        setBookCoverThumbnailMock.mockClear();
-        await service.updateCoverImage(book, '_blank').catch(() => {});
-        expect(vi.mocked(remove).mock.calls.map(([path]) => path)).toEqual([
-          expect.stringContaining(`${book.hash}/cover.png`),
-          expect.stringContaining(`cover-thumbnails/v3/${book.hash}-legacy.jpg`),
-        ]);
-        expect(setBookCoverThumbnailMock).toHaveBeenCalledWith(book.hash, null, null);
-      }
+    const book = { ...legacy!, ...fields };
+    const shown = service.getCoverThumbnailUrl(book)!.split('/').pop()!;
+    // A cover removed before this fix has no file left, only its thumbnail.
+    for (const missing of [false, true]) {
+      vi.mocked(remove).mockReset().mockResolvedValue(undefined);
+      if (missing) vi.mocked(remove).mockRejectedValueOnce(new Error('No such file'));
+      setBookCoverThumbnailMock.mockClear();
+      await service.updateCoverImage(book, '_blank').catch(() => {});
+      const removed = vi.mocked(remove).mock.calls.map(([path]) => String(path).split('/').pop());
+      expect(new Set(removed)).toEqual(new Set(['cover.png', shown, `${book.hash}-legacy.jpg`]));
+      expect(setBookCoverThumbnailMock).toHaveBeenCalledWith(
+        book.hash,
+        getCoverThumbnailHash(book),
+        null,
+      );
     }
-    expect(service.getCoverThumbnailUrl({ ...legacy!, coverImageUrl: '_blank' })).toBeNull();
+    expect(service.getCoverThumbnailUrl({ ...book, coverImageUrl: '_blank' })).toBeNull();
   });
 
   test('microbatches distinct covers and retries after an interrupted IPC submission', async () => {
