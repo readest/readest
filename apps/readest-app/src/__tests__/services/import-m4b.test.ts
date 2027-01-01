@@ -179,3 +179,44 @@ describe('importing an M4B into the library (#9153)', () => {
     expect(service.getFs().removeDir).not.toHaveBeenCalled();
   });
 });
+
+// #10219: a single MP3 or M4A is an audiobook too, stored as it came.
+describe('importing an MP3 or M4A into the library', () => {
+  let service: TestAppService;
+  const fixture = (name: string) =>
+    readFile(new URL(`../fixtures/data/audiobook/${name}`, import.meta.url));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    service = new TestAppService();
+    service.getFs().exists.mockResolvedValue(false);
+    service.getFs().readFile.mockResolvedValue('{}');
+  });
+
+  it('names an untagged MP3 after its file', async () => {
+    const bytes = await fixture('silence-untagged.mp3');
+    const file = new File([new Uint8Array(bytes)], 'My Audiobook.mp3', { type: 'audio/mpeg' });
+
+    const book = await service.importBook(file, []).catch(() => null);
+
+    expect(book?.format).toBe('MP3');
+    expect(book?.title).toBe('My Audiobook');
+    expect(book?.duration).toBeCloseTo(10, 0);
+    expect(mockOpen).not.toHaveBeenCalled();
+    const written = service.getFs().writeFile.mock.calls.map(([path]) => path);
+    expect(written).toContain(`${book?.hash}/My Audiobook.mp3`);
+  });
+
+  it('stores an M4A under its own format, named from its tags', async () => {
+    const bytes = await fixture('chapters-nero.m4b');
+    const file = new File([new Uint8Array(bytes)], 'songbook.m4a', { type: 'audio/mp4' });
+
+    const book = await service.importBook(file, []).catch(() => null);
+
+    expect(book?.format).toBe('M4A');
+    expect(book?.title).toBe("Baby's Songbook - chapter parsing excerpt");
+    expect(book?.duration).toBeCloseTo(10, 1);
+    const written = service.getFs().writeFile.mock.calls.map(([path]) => path);
+    expect(written).toContain(`${book?.hash}/Baby's Songbook - chapter parsing excerpt.m4a`);
+  });
+});
