@@ -65,7 +65,7 @@ function normalizePattern(
     // Whole words only, but an end that isn't part of a word, like a bracket,
     // can be next to anything.
     const end = '(?:\\b|(?!\\w))';
-    return { source: `${end}${pattern}${end}`, flags };
+    return { source: `${end}(?:${pattern})${end}`, flags };
   }
 
   const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
