@@ -2900,7 +2900,7 @@
   "Notes synced to Obsidian": "Notes synchronisées avec Obsidian",
   "Obsidian sync failed": "Échec de la synchronisation avec Obsidian",
   "Type {{word}} to confirm": "Saisissez {{word}} pour confirmer",
-  "This account has a paid plan or purchases.": "Ce compte dispose d'un forfait payant ou d'achats.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Si vous supprimez ce compte, vous perdez son forfait payant et ses achats. Un nouveau compte ne les récupère pas automatiquement, même avec la même adresse e-mail.",
   "Search Book Covers": "Rechercher des couvertures de livres",
   "Enter a name and an http(s) URL template containing %WORD%": "Saisissez un nom et un modèle d'URL http(s) contenant %WORD%",
   "Failed to save search engines": "Échec de l'enregistrement des moteurs de recherche",

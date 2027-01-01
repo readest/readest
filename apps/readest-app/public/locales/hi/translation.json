@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "नोट्स Obsidian में सिंक हो गए",
   "Obsidian sync failed": "Obsidian सिंक विफल रहा",
   "Type {{word}} to confirm": "पुष्टि करने के लिए {{word}} टाइप करें",
-  "This account has a paid plan or purchases.": "इस खाते में सशुल्क प्लान या खरीदारियाँ हैं।",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "यदि आप यह खाता हटाते हैं, तो आप इसका सशुल्क प्लान और खरीदारियाँ खो देंगे। नए खाते में ये अपने आप वापस नहीं मिलतीं, भले ही ईमेल वही हो।",
   "Search Book Covers": "पुस्तक कवर खोजें",
   "Enter a name and an http(s) URL template containing %WORD%": "एक नाम और %WORD% वाला http(s) URL टेम्पलेट दर्ज करें",
   "Failed to save search engines": "सर्च इंजन सहेजने में विफल",

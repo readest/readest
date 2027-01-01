@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "Anteckningar synkroniserade till Obsidian",
   "Obsidian sync failed": "Synkroniseringen med Obsidian misslyckades",
   "Type {{word}} to confirm": "Skriv {{word}} för att bekräfta",
-  "This account has a paid plan or purchases.": "Det här kontot har en betald plan eller köp.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Om du tar bort det här kontot förlorar du dess betalda plan och köp. Ett nytt konto får inte tillbaka dem automatiskt, inte ens med samma e-postadress.",
   "Search Book Covers": "Sök bokomslag",
   "Enter a name and an http(s) URL template containing %WORD%": "Ange ett namn och en http(s)-URL-mall som innehåller %WORD%",
   "Failed to save search engines": "Det gick inte att spara sökmotorerna",

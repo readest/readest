@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "Notities gesynchroniseerd met Obsidian",
   "Obsidian sync failed": "Synchroniseren met Obsidian mislukt",
   "Type {{word}} to confirm": "Typ {{word}} om te bevestigen",
-  "This account has a paid plan or purchases.": "Dit account heeft een betaald abonnement of aankopen.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Als u dit account verwijdert, verliest u het betaalde abonnement en de aankopen. Een nieuw account krijgt ze niet automatisch terug, ook niet met hetzelfde e-mailadres.",
   "Search Book Covers": "Boekomslagen zoeken",
   "Enter a name and an http(s) URL template containing %WORD%": "Voer een naam en een http(s)-URL-sjabloon met %WORD% in",
   "Failed to save search engines": "Zoekmachines opslaan mislukt",

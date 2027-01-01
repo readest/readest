@@ -2746,7 +2746,7 @@
   "Notes synced to Obsidian": "ซิงค์บันทึกไปยัง Obsidian แล้ว",
   "Obsidian sync failed": "ซิงค์ Obsidian ไม่สำเร็จ",
   "Type {{word}} to confirm": "พิมพ์ {{word}} เพื่อยืนยัน",
-  "This account has a paid plan or purchases.": "บัญชีนี้มีแผนแบบชำระเงินหรือรายการที่ซื้อ",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "หากคุณลบบัญชีนี้ คุณจะสูญเสียแผนแบบชำระเงินและรายการที่ซื้อ บัญชีใหม่จะไม่ได้รับคืนโดยอัตโนมัติ แม้จะใช้อีเมลเดียวกัน",
   "Search Book Covers": "ค้นหาปกหนังสือ",
   "Enter a name and an http(s) URL template containing %WORD%": "ป้อนชื่อและเทมเพลต URL แบบ http(s) ที่มี %WORD%",
   "Failed to save search engines": "บันทึกเครื่องมือค้นหาไม่สำเร็จ",

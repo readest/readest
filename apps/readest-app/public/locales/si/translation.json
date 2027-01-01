@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "සටහන් Obsidian වෙත සමමුහුර්ත කළා",
   "Obsidian sync failed": "Obsidian සමමුහුර්තය අසාර්ථකයි",
   "Type {{word}} to confirm": "තහවුරු කිරීමට {{word}} ටයිප් කරන්න",
-  "This account has a paid plan or purchases.": "මෙම ගිණුමට ගෙවන සැලසුමක් හෝ මිලදී ගැනීම් ඇත.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "ඔබ මෙම ගිණුම මකා දැමුවහොත්, එහි ගෙවන සැලසුම සහ මිලදී ගැනීම් ඔබට අහිමි වේ. එකම ඊමේල් ලිපිනය භාවිත කළත්, නව ගිණුමකට ඒවා ස්වයංක්‍රීයව ආපසු නොලැබේ.",
   "Search Book Covers": "පොත් ආවරණ සොයන්න",
   "Enter a name and an http(s) URL template containing %WORD%": "නමක් සහ %WORD% අඩංගු http(s) URL අච්චුවක් ඇතුළත් කරන්න",
   "Failed to save search engines": "සෙවුම් යන්ත්‍ර සුරැකීමට අසමත් විය",

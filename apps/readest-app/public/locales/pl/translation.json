@@ -2977,7 +2977,7 @@
   "Notes synced to Obsidian": "Notatki zsynchronizowane z Obsidianem",
   "Obsidian sync failed": "Synchronizacja z Obsidianem nie powiodła się",
   "Type {{word}} to confirm": "Wpisz {{word}}, aby potwierdzić",
-  "This account has a paid plan or purchases.": "To konto ma płatny plan lub zakupy.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Jeśli usuniesz to konto, stracisz jego płatny plan i zakupy. Nowe konto nie odzyska ich automatycznie, nawet z tym samym adresem e-mail.",
   "Search Book Covers": "Wyszukaj okładki książek",
   "Enter a name and an http(s) URL template containing %WORD%": "Wprowadź nazwę i szablon adresu URL http(s) zawierający %WORD%",
   "Failed to save search engines": "Nie udało się zapisać wyszukiwarek",

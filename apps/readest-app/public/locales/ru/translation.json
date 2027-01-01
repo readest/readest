@@ -2977,7 +2977,7 @@
   "Notes synced to Obsidian": "Заметки синхронизированы с Obsidian",
   "Obsidian sync failed": "Не удалось синхронизировать с Obsidian",
   "Type {{word}} to confirm": "Введите {{word}} для подтверждения",
-  "This account has a paid plan or purchases.": "У этого аккаунта есть платный тариф или покупки.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Если вы удалите этот аккаунт, вы потеряете его платный тариф и покупки. Новый аккаунт не получит их автоматически, даже с тем же адресом электронной почты.",
   "Search Book Covers": "Поиск обложек книг",
   "Enter a name and an http(s) URL template containing %WORD%": "Введите название и шаблон URL http(s), содержащий %WORD%",
   "Failed to save search engines": "Не удалось сохранить поисковые системы",

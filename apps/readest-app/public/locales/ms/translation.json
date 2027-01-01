@@ -2746,7 +2746,7 @@
   "Notes synced to Obsidian": "Nota disegerakkan ke Obsidian",
   "Obsidian sync failed": "Penyegerakan Obsidian gagal",
   "Type {{word}} to confirm": "Taip {{word}} untuk mengesahkan",
-  "This account has a paid plan or purchases.": "Akaun ini mempunyai pelan berbayar atau pembelian.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Jika anda memadam akaun ini, anda kehilangan pelan berbayar dan pembeliannya. Akaun baharu tidak mendapatkannya semula secara automatik, walaupun dengan e-mel yang sama.",
   "Search Book Covers": "Cari Kulit Buku",
   "Enter a name and an http(s) URL template containing %WORD%": "Masukkan nama dan templat URL http(s) yang mengandungi %WORD%",
   "Failed to save search engines": "Gagal menyimpan enjin carian",

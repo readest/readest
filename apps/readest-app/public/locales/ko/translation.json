@@ -2746,7 +2746,7 @@
   "Notes synced to Obsidian": "노트를 Obsidian에 동기화했습니다",
   "Obsidian sync failed": "Obsidian 동기화 실패",
   "Type {{word}} to confirm": "확인하려면 {{word}}을(를) 입력하세요",
-  "This account has a paid plan or purchases.": "이 계정에는 유료 요금제 또는 구매 내역이 있습니다.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "이 계정을 삭제하면 유료 요금제와 구매 항목을 잃게 됩니다. 같은 이메일로 새 계정을 만들어도 자동으로 복원되지 않습니다.",
   "Search Book Covers": "책 표지 검색",
   "Enter a name and an http(s) URL template containing %WORD%": "이름과 %WORD%가 포함된 http(s) URL 템플릿을 입력하세요",
   "Failed to save search engines": "검색 엔진을 저장하지 못했습니다",

@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "ჩანაწერები სინქრონიზებულია Obsidian-თან",
   "Obsidian sync failed": "Obsidian-თან სინქრონიზაცია ვერ მოხერხდა",
   "Type {{word}} to confirm": "დასადასტურებლად აკრიფეთ {{word}}",
-  "This account has a paid plan or purchases.": "ამ ანგარიშს აქვს ფასიანი გეგმა ან შენაძენები.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "თუ ამ ანგარიშს წაშლით, დაკარგავთ მის ფასიან გეგმასა და შენაძენებს. ახალი ანგარიში მათ ავტომატურად ვერ დაიბრუნებს, იმავე ელფოსტის შემთხვევაშიც კი.",
   "Search Book Covers": "წიგნის ყდების ძიება",
   "Enter a name and an http(s) URL template containing %WORD%": "შეიყვანეთ სახელი და http(s) URL შაბლონი, რომელიც შეიცავს %WORD%-ს",
   "Failed to save search engines": "საძიებო სისტემების შენახვა ვერ მოხერხდა",

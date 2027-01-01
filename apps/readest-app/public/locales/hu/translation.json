@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "Jegyzetek szinkronizálva az Obsidianbe",
   "Obsidian sync failed": "Az Obsidian-szinkronizálás nem sikerült",
   "Type {{word}} to confirm": "A megerősítéshez írja be: {{word}}",
-  "This account has a paid plan or purchases.": "Ehhez a fiókhoz fizetős csomag vagy vásárlás tartozik.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Ha törli ezt a fiókot, elveszíti a hozzá tartozó fizetős csomagot és vásárlásokat. Egy új fiók nem kapja vissza őket automatikusan, még ugyanazzal az e-mail-címmel sem.",
   "Search Book Covers": "Könyvborítók keresése",
   "Enter a name and an http(s) URL template containing %WORD%": "Adjon meg egy nevet és egy %WORD% részt tartalmazó http(s) URL-sablont",
   "Failed to save search engines": "Nem sikerült menteni a keresőmotorokat",

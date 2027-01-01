@@ -2900,7 +2900,7 @@
   "Notes synced to Obsidian": "Notițe sincronizate cu Obsidian",
   "Obsidian sync failed": "Sincronizarea cu Obsidian a eșuat",
   "Type {{word}} to confirm": "Tastați {{word}} pentru a confirma",
-  "This account has a paid plan or purchases.": "Acest cont are un plan plătit sau achiziții.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Dacă ștergeți acest cont, pierdeți planul plătit și achizițiile acestuia. Un cont nou nu le recuperează automat, nici măcar cu aceeași adresă de e-mail.",
   "Search Book Covers": "Căutați coperți de cărți",
   "Enter a name and an http(s) URL template containing %WORD%": "Introduceți un nume și un șablon URL http(s) care conține %WORD%",
   "Failed to save search engines": "Salvarea motoarelor de căutare a eșuat",

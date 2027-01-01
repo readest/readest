@@ -2750,7 +2750,7 @@
   "Notes synced to Obsidian": "笔记已同步到 Obsidian",
   "Obsidian sync failed": "Obsidian 同步失败",
   "Type {{word}} to confirm": "输入 {{word}} 以确认",
-  "This account has a paid plan or purchases.": "此账户有付费套餐或购买记录。",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "删除此账户后，您将失去其付费套餐和已购项目。即使使用相同的邮箱注册新账户，也不会自动恢复。",
   "Search Book Covers": "搜索书籍封面",
   "Enter a name and an http(s) URL template containing %WORD%": "请输入名称和包含 %WORD% 的 http(s) URL 模板",
   "Failed to save search engines": "保存搜索引擎失败",

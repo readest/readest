@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "নোট Obsidian-এ সিঙ্ক হয়েছে",
   "Obsidian sync failed": "Obsidian সিঙ্ক ব্যর্থ হয়েছে",
   "Type {{word}} to confirm": "নিশ্চিত করতে {{word}} টাইপ করুন",
-  "This account has a paid plan or purchases.": "এই অ্যাকাউন্টে একটি পেইড প্ল্যান বা ক্রয় রয়েছে।",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "এই অ্যাকাউন্টটি মুছে ফেললে আপনি এর পেইড প্ল্যান ও ক্রয়গুলো হারাবেন। একই ইমেইল ব্যবহার করলেও নতুন অ্যাকাউন্টে সেগুলো স্বয়ংক্রিয়ভাবে ফিরে আসে না।",
   "Search Book Covers": "বইয়ের প্রচ্ছদ খুঁজুন",
   "Enter a name and an http(s) URL template containing %WORD%": "একটি নাম এবং %WORD% সহ একটি http(s) URL টেমপ্লেট লিখুন",
   "Failed to save search engines": "সার্চ ইঞ্জিন সংরক্ষণ করতে ব্যর্থ",

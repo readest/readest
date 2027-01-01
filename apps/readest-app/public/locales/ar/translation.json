@@ -3131,7 +3131,7 @@
   "Notes synced to Obsidian": "تمت مزامنة الملاحظات مع Obsidian",
   "Obsidian sync failed": "فشلت المزامنة مع Obsidian",
   "Type {{word}} to confirm": "اكتب {{word}} للتأكيد",
-  "This account has a paid plan or purchases.": "لدى هذا الحساب خطة مدفوعة أو مشتريات.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "إذا حذفت هذا الحساب، فستفقد خطته المدفوعة ومشترياته. لن يستعيدها الحساب الجديد تلقائيًا، حتى مع البريد الإلكتروني نفسه.",
   "Search Book Covers": "البحث عن أغلفة الكتب",
   "Enter a name and an http(s) URL template containing %WORD%": "أدخل اسمًا وقالب URL يبدأ بـ http(s) ويحتوي على %WORD%",
   "Failed to save search engines": "فشل حفظ محركات البحث",

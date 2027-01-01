@@ -2977,7 +2977,7 @@
   "Notes synced to Obsidian": "Zapiski sinhronizirani z Obsidianom",
   "Obsidian sync failed": "Sinhronizacija z Obsidianom ni uspela",
   "Type {{word}} to confirm": "Za potrditev vnesite {{word}}",
-  "This account has a paid plan or purchases.": "Ta račun ima plačljiv paket ali nakupe.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Če izbrišete ta račun, izgubite njegov plačljivi paket in nakupe. Nov račun jih ne dobi samodejno nazaj, niti z istim e-poštnim naslovom.",
   "Search Book Covers": "Iskanje naslovnic knjig",
   "Enter a name and an http(s) URL template containing %WORD%": "Vnesite ime in predlogo URL http(s), ki vsebuje %WORD%",
   "Failed to save search engines": "Iskalnikov ni bilo mogoče shraniti",
