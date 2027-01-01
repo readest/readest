@@ -537,6 +537,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
             isEink={isEink}
             className={pillClass || undefined}
             inheritTextColor={!!textColor}
+            fontSize={fontSize}
             style={pillStyle}
           />
         )}

@@ -74,7 +74,7 @@ it.each([
       h.level = level;
       const { container, unmount } = render(
         <div style={{ padding: 4, background: '#fff', color: '#000', fontFamily: 'Battery Inter' }}>
-          <StatusInfo showTime={false} showBattery showBatteryPercentage />
+          <StatusInfo showTime={false} showBattery showBatteryPercentage fontSize={12} />
         </div>,
       );
       const icon = container.querySelector('svg')!.parentElement!;
