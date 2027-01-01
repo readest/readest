@@ -8,6 +8,8 @@ vi.mock('@/services/environment', () => ({
 
 import { buildFeedBookUrl } from '@/services/rss/feedBookUrl';
 import { saveBookMetadataEdit, saveKOSyncFilename } from '@/services/bookMetadataEdit';
+import { pickFresherCover } from '@/app/library/utils/libraryUtils';
+import { mergeBookMetadata } from '@/services/sync/file/merge';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import type { Book } from '@/types/book';
@@ -41,6 +43,28 @@ describe('saveBookMetadataEdit (#6584)', () => {
     envConfig = { getAppService: vi.fn().mockResolvedValue(appService as AppService) };
     useLibraryStore.getState().setLibrary([makeBook()]);
     useBookDataStore.setState({ booksData: {} });
+  });
+
+  test("removes the library's cover, not the one the dialog opened with (#10260)", async () => {
+    const opened = makeBook({ coverHash: 'first' });
+    const replaced = makeBook({ coverHash: 'second', coverUpdatedAt: 5 });
+    useLibraryStore.getState().setLibrary([replaced]);
+    await saveBookMetadataEdit(
+      envConfig,
+      opened,
+      { ...metadata, coverImageUrl: '_blank' },
+      [],
+      false,
+    );
+    expect(appService.updateCoverImage).toHaveBeenCalledWith(replaced, '_blank', undefined);
+    const removed = useLibraryStore.getState().library[0]!;
+    expect(removed).toMatchObject({ coverHash: null, coverImageUrl: '_blank' });
+    // Not a newer edit: other devices keep their cover (#4544), and theirs
+    // doesn't come back here.
+    expect(pickFresherCover(replaced, removed).coverHash).toBe('second');
+    expect(pickFresherCover(removed, replaced).coverHash).toBeNull();
+    expect(mergeBookMetadata(replaced, removed).coverHash).toBe('second');
+    expect(mergeBookMetadata(removed, replaced).coverHash).toBeNull();
   });
 
   test('refreshes an offline feed cover and uploads it when picked again (#9096)', async () => {
