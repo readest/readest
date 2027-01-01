@@ -14,7 +14,10 @@ const singleMock = vi.fn();
 vi.mock('@/libs/payment/stripe/server', () => ({
   getStripe: () => ({
     checkout: { sessions: { create: (...a: unknown[]) => createMock(...a) } },
-    customers: { create: (...a: unknown[]) => customersCreateMock(...a) },
+    customers: {
+      create: (...a: unknown[]) => customersCreateMock(...a),
+      update: () => Promise.resolve({}),
+    },
   }),
 }));
 vi.mock('@/utils/access', () => ({
@@ -22,6 +25,7 @@ vi.mock('@/utils/access', () => ({
 }));
 vi.mock('@/utils/supabase', () => ({
   createSupabaseAdminClient: () => ({
+    auth: { admin: { getUserById: async () => ({ data: { user: null } }) } },
     from: () => ({
       select: () => ({ eq: () => ({ single: () => singleMock() }) }),
       insert: () => Promise.resolve({ error: null }),
