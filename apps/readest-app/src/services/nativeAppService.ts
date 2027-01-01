@@ -66,7 +66,6 @@ import {
   COVER_THUMBNAIL_CACHE_DIR,
   COVER_THUMBNAIL_READY_EVENT,
   getCoverThumbnailFilename,
-  getCoverThumbnailHash,
   type CoverThumbnailRequest,
   type CoverThumbnailReadyPayload,
 } from './coverThumbnailService';
@@ -894,17 +893,18 @@ export class NativeAppService extends BaseAppService {
     return convertFileSrc(`${this.coverThumbnailDir}/${getCoverThumbnailFilename(book)}`);
   }
 
-  // Shelves show a cover's thumbnail, so a removed cover takes it along (#10260).
+  // Removing a cover clears the book's cover hash, which takes the thumbnail named
+  // by it off the shelf. One made before the book had a hash must go too (#10260).
   override async updateCoverImage(book: Book, imageUrl?: string, imageFile?: string) {
     try {
       await super.updateCoverImage(book, imageUrl, imageFile);
     } finally {
       if (imageUrl === '_blank') {
-        const thumbnail = `${COVER_THUMBNAIL_CACHE_DIR}/${getCoverThumbnailFilename(book)}`;
-        await this.fs.removeFile(thumbnail, 'Cache').catch(() => {});
-        useLibraryStore
-          .getState()
-          .setBookCoverThumbnail(book.hash, getCoverThumbnailHash(book), null);
+        const thumbnail = getCoverThumbnailFilename({ ...book, coverHash: null });
+        await this.fs
+          .removeFile(`${COVER_THUMBNAIL_CACHE_DIR}/${thumbnail}`, 'Cache')
+          .catch(() => {});
+        useLibraryStore.getState().setBookCoverThumbnail(book.hash, null, null);
       }
     }
   }

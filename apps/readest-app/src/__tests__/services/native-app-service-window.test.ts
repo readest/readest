@@ -270,13 +270,13 @@ describe('NativeAppService cover optimization', () => {
     expect(invokeMock).not.toHaveBeenCalledWith('read_dir', expect.anything());
   });
 
-  test('a removed cover takes its cached thumbnail along (#10260)', async () => {
+  test('a removed cover leaves no thumbnail for a book without a cover hash (#10260)', async () => {
     const { remove } = await import('@tauri-apps/plugin-fs');
     const service = await loadServiceWithOS('windows');
     const [legacy] = await service.loadLibraryBooks();
-    for (const coverHash of ['b'.repeat(32), null]) {
+    // With a hash: a custom cover, picked over one whose thumbnail is still cached.
+    for (const coverHash of [null, 'b'.repeat(32)]) {
       const book = { ...legacy!, coverHash };
-      const thumbnail = service.getCoverThumbnailUrl(book)!.replace('asset://', '');
       // A cover removed before this fix has no file left, only its thumbnail.
       for (const missing of [false, true]) {
         vi.mocked(remove).mockReset().mockResolvedValue(undefined);
@@ -285,12 +285,12 @@ describe('NativeAppService cover optimization', () => {
         await service.updateCoverImage(book, '_blank').catch(() => {});
         expect(vi.mocked(remove).mock.calls.map(([path]) => path)).toEqual([
           expect.stringContaining(`${book.hash}/cover.png`),
-          expect.stringContaining(thumbnail.split('/').slice(-3).join('/')),
+          expect.stringContaining(`cover-thumbnails/v3/${book.hash}-legacy.jpg`),
         ]);
-        expect(setBookCoverThumbnailMock).toHaveBeenCalledWith(book.hash, coverHash, null);
+        expect(setBookCoverThumbnailMock).toHaveBeenCalledWith(book.hash, null, null);
       }
-      expect(service.getCoverThumbnailUrl({ ...book, coverImageUrl: '_blank' })).toBeNull();
     }
+    expect(service.getCoverThumbnailUrl({ ...legacy!, coverImageUrl: '_blank' })).toBeNull();
   });
 
   test('microbatches distinct covers and retries after an interrupted IPC submission', async () => {

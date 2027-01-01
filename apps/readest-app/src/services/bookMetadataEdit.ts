@@ -26,7 +26,7 @@ export const saveBookMetadataEdit = async (
   if (metadata.coverImageBlobUrl || metadata.coverImageUrl || metadata.coverImageFile) {
     try {
       await appService.updateCoverImage(
-        getBookByHash(book.hash) ?? book,
+        book,
         metadata.coverImageBlobUrl || metadata.coverImageUrl,
         metadata.coverImageFile,
       );

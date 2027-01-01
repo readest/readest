@@ -45,26 +45,18 @@ describe('saveBookMetadataEdit (#6584)', () => {
     useBookDataStore.setState({ booksData: {} });
   });
 
-  test("removes the library's cover, not the one the dialog opened with (#10260)", async () => {
-    const opened = makeBook({ coverHash: 'first' });
-    const replaced = makeBook({ coverHash: 'second', coverUpdatedAt: 5 });
-    useLibraryStore.getState().setLibrary([replaced]);
-    await saveBookMetadataEdit(
-      envConfig,
-      opened,
-      { ...metadata, coverImageUrl: '_blank' },
-      [],
-      false,
-    );
-    expect(appService.updateCoverImage).toHaveBeenCalledWith(replaced, '_blank', undefined);
+  test('clears the hash of a removed cover, on this device only (#10260)', async () => {
+    const book = makeBook({ coverHash: 'cover', coverUpdatedAt: 5 });
+    useLibraryStore.getState().setLibrary([book]);
+    await saveBookMetadataEdit(envConfig, book, { ...metadata, coverImageUrl: '_blank' }, [], true);
     const removed = useLibraryStore.getState().library[0]!;
     expect(removed).toMatchObject({ coverHash: null, coverImageUrl: '_blank' });
     // Not a newer edit: other devices keep their cover (#4544), and theirs
     // doesn't come back here.
-    expect(pickFresherCover(replaced, removed).coverHash).toBe('second');
-    expect(pickFresherCover(removed, replaced).coverHash).toBeNull();
-    expect(mergeBookMetadata(replaced, removed).coverHash).toBe('second');
-    expect(mergeBookMetadata(removed, replaced).coverHash).toBeNull();
+    expect(pickFresherCover(book, removed).coverHash).toBe('cover');
+    expect(pickFresherCover(removed, book).coverHash).toBeNull();
+    expect(mergeBookMetadata(book, removed).coverHash).toBe('cover');
+    expect(mergeBookMetadata(removed, book).coverHash).toBeNull();
   });
 
   test('refreshes an offline feed cover and uploads it when picked again (#9096)', async () => {
