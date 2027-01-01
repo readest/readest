@@ -1614,4 +1614,27 @@ describe('proofreadTransformer', () => {
       expect(result.error).toBeDefined();
     });
   });
+
+  test('should apply whole-word boundaries to every branch of a regex alternation (#10268)', async () => {
+    const rules: ProofreadRule[] = [
+      {
+        id: '1',
+        scope: 'book',
+        pattern: 'the|a',
+        replacement: 'X',
+        enabled: true,
+        isRegex: true,
+        caseSensitive: true,
+        order: 1,
+        wholeWord: true,
+      },
+    ];
+    const ctx = createMockContext(
+      rules,
+      '<html><body><p>Then they saw the sea and a boat.</p></body></html>',
+    );
+    const result = await proofreadTransformer.transform(ctx);
+
+    expect(result).toContain('Then they saw X sea and X boat.');
+  });
 });
