@@ -214,6 +214,29 @@ describe('proofreadTransformer', () => {
       expect(result).toContain('category'); // Should not replace "cat" in "category"
     });
 
+    test.each<[ProofreadRule['scope'], string, string, string, string]>([
+      ['book', 'rn', 'm', 'A modern barn, rn.', 'A modem bam, m.'],
+      ['library', 'rn', 'm', 'A modern barn, rn.', 'A modem bam, m.'],
+      ['book', 'été', 'ete', 'Il a répété cet été.', 'Il a répete cet ete.'],
+      ['book', '_', '', 'It was _very_ late.', 'It was very late.'],
+    ])('changes parts of words with whole word off: %s rule for %s', async (scope, pattern, replacement, text, expected) => {
+      const rule: ProofreadRule = {
+        id: '1',
+        scope,
+        pattern,
+        replacement,
+        enabled: true,
+        isRegex: false,
+        caseSensitive: true,
+        order: 1,
+        wholeWord: false,
+      };
+      const ctx = createMockContext([rule], `<p>${text}</p>`);
+      const result = await proofreadTransformer.transform(ctx);
+
+      expect(result).toContain(expected);
+    });
+
     test('should replace CJK characters correctly', async () => {
       const rules: ProofreadRule[] = [
         {

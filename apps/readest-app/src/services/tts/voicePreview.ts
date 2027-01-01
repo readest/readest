@@ -86,9 +86,10 @@ export const primeVoicePreview = () => {
 // Stops the reading session if it is playing; true when it was.
 export const suspendReadingForPreview = async (): Promise<boolean> => {
   const controller = asTTSController(ttsSessionManager.getActiveSession()?.controller);
-  if (controller?.state !== 'playing') return false;
+  if (!controller) return false;
+  const wasPlaying = controller.state === 'playing';
   await controller.suspend();
-  return true;
+  return wasPlaying;
 };
 
 // The player's speed: the live session's, else the one the player last saved.
@@ -192,6 +193,7 @@ export const playVoicePreview = async (
     customServices = () => [],
   }: { onStart?: () => void; customServices?: () => CustomTTSService[] } = {},
 ): Promise<void> => {
+  if (signal.aborted) return;
   const { engine, voiceId, lang, text } = preview;
   const rate = getPlayerRate();
   if (engine === WEB_SPEECH_ENGINE) {
