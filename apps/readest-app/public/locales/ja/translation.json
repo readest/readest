@@ -3396,5 +3396,6 @@
   "Variants: {{number}}": "異形語：{{number}}",
   "Inherited from {{word}}": "「{{word}}」のヒントを使用",
   "This will replace your hint with “{{hint}}”.": "現在のヒントは「{{hint}}」に置き換わります。",
-  "X-Ray has nothing new to read up to your page.": "現在のページまでに、X-Rayが新しく読む内容はありません。"
+  "X-Ray has nothing new to read up to your page.": "現在のページまでに、X-Rayが新しく読む内容はありません。",
+  "Shown while the device sleeps": "端末のスリープ中に表示"
 }

@@ -3394,5 +3394,6 @@
   "Variants: {{number}}": "Variasi: {{number}}",
   "Inherited from {{word}}": "Petunjuk daripada {{word}}",
   "This will replace your hint with “{{hint}}”.": "Petunjuk anda akan digantikan dengan “{{hint}}”.",
-  "X-Ray has nothing new to read up to your page.": "Tiada apa-apa baharu untuk dibaca oleh X-Ray hingga halaman anda."
+  "X-Ray has nothing new to read up to your page.": "Tiada apa-apa baharu untuk dibaca oleh X-Ray hingga halaman anda.",
+  "Shown while the device sleeps": "Dipaparkan semasa peranti dalam mod tidur"
 }
