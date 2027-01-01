@@ -57,6 +57,34 @@ describe('CustomTTSServiceEditor', () => {
     );
   });
 
+  it('sends a sentence per request, or a paragraph when chosen', () => {
+    render(<CustomTTSServiceEditor service={service} onBack={vi.fn()} />);
+    const select = screen.getByLabelText('Text per Request') as HTMLSelectElement;
+    expect(select.value).toBe('sentence');
+    expect(screen.queryByText('Highlights by paragraph')).toBeNull();
+
+    fireEvent.change(select, { target: { value: 'paragraph' } });
+    expect(screen.getByText('Highlights by paragraph')).toBeTruthy();
+    fireEvent.click(screen.getByText('Save'));
+    expect(store.updateService).toHaveBeenCalledWith(
+      's1',
+      expect.objectContaining({ requestText: 'paragraph' }),
+    );
+  });
+
+  it('warns of no coarser highlight for ElevenLabs, which times its words', () => {
+    const eleven = {
+      ...service,
+      baseUrl: 'https://api.elevenlabs.io/v1',
+      requestText: 'paragraph',
+    };
+    render(<CustomTTSServiceEditor service={eleven as CustomTTSService} onBack={vi.fn()} />);
+    expect((screen.getByLabelText('Text per Request') as HTMLSelectElement).value).toBe(
+      'paragraph',
+    );
+    expect(screen.queryByText('Highlights by paragraph')).toBeNull();
+  });
+
   it('offers no format for MiMo, which always answers in MP3', () => {
     const mimo = { ...service, baseUrl: 'https://api.xiaomimimo.com', model: 'mimo-v2.5-tts' };
     render(<CustomTTSServiceEditor service={mimo} onBack={vi.fn()} />);

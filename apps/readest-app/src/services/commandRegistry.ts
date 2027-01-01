@@ -521,6 +521,12 @@ const controlPanelItems = [
     section: 'Scroll',
   },
   {
+    id: 'settings.control.overlapLines',
+    labelKey: _('Overlap Lines'),
+    keywords: ['overlap', 'lines', 'scroll', 'repeat', 'context'],
+    section: 'Scroll',
+  },
+  {
     id: 'settings.control.clickToPaginate',
     labelKey: _('Click to Paginate'),
     keywords: ['click', 'tap', 'paginate', 'page', 'turn'],

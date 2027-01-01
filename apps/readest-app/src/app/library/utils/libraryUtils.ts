@@ -1,4 +1,4 @@
-import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { isServerSyncedBook } from '@/services/serverBooks';
 import { Book, BooksGroup, ReadingStatus } from '@/types/book';
 import {
   CalibreGroupByType,
@@ -292,7 +292,7 @@ export const selectAbsOfflineBooks = (
  * copy to download again.
  */
 export const canRemoveFromDeviceOnly = (book: Book): boolean =>
-  (!!book.downloadedAt && (!!book.uploadedAt || isBookOrbitSyncedBook(book))) ||
+  (!!book.downloadedAt && (!!book.uploadedAt || isServerSyncedBook(book))) ||
   !!book.absDownloadedAt;
 
 // Calibre custom column names and values, flattened for searching (#4811).
@@ -1539,14 +1539,9 @@ export const getBookContextMenuItemIds = (
   // share dialog uploads before it can hand out a link (issue #5307).
   if (!isFeedBook(book)) {
     if (book.uploadedAt && !book.downloadedAt) ids.push('download');
-    // A BookOrbit book stays out of cloud storage: the server holds the file.
+    // A book server's book stays out of cloud storage: the server holds the file.
     // So does an imported M4B, until syncing audio is decided (#8770).
-    if (
-      !book.uploadedAt &&
-      book.downloadedAt &&
-      !isBookOrbitSyncedBook(book) &&
-      !isAudiobook(book)
-    ) {
+    if (!book.uploadedAt && book.downloadedAt && !isServerSyncedBook(book) && !isAudiobook(book)) {
       ids.push('upload');
     }
     // Share is offered for any local-or-uploaded book; the dialog uploads first

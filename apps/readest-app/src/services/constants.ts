@@ -486,6 +486,7 @@ export const DEFAULT_BOOK_LAYOUT: BookLayout = {
   vertical: false,
   rtl: false,
   scrollingOverlap: 0,
+  overlapLines: 0,
   allowScript: false,
   hideScrollbar: false,
   autoScrollSpeed: 100,

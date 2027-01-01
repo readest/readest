@@ -9,6 +9,7 @@ import { useBookData } from '@/store/bookDataStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { customThemeToTheme, themes } from '@/styles/themes';
 import ThemeModeSelector from '@/components/settings/theme/ThemeModeSelector';
+import PageColorSettings from './PageColorSettings';
 import TextSettings from './TextSettings';
 
 interface AppearancePanelProps {
@@ -77,6 +78,7 @@ const AppearancePanel: React.FC<AppearancePanelProps> = ({ bookKey, onClose }) =
           );
         })}
       </div>
+      <PageColorSettings bookKey={bookKey} className='px-4' />
       {!isFixedLayout && (
         <div className='flex flex-col gap-4 px-4'>
           {/* The phone's panel has no such ring: on iOS it stays after a font is picked. */}

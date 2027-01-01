@@ -56,7 +56,7 @@ const show = (mode: 'light' | 'dark', eink: boolean) => {
   document.documentElement.setAttribute('data-theme', `default-${mode}`);
   if (eink) document.documentElement.setAttribute('data-eink', 'true');
   const { container } = render(
-    <ColorPanel actionTab='color' bottomOffset='0px' forceMobileLayout />,
+    <ColorPanel bookKey='book-1' actionTab='color' bottomOffset='0px' forceMobileLayout />,
   );
   const track = container.querySelector<HTMLElement>('[role="radiogroup"]')!;
   return { track, panel: container.firstElementChild! };

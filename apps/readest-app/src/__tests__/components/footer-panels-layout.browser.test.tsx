@@ -53,7 +53,7 @@ const footer = (panel: React.ReactNode) => (
   </div>
 );
 const colorPanel = () => (
-  <ColorPanel actionTab='color' bottomOffset='64px' forceMobileLayout={false} />
+  <ColorPanel bookKey='book-1' actionTab='color' bottomOffset='64px' forceMobileLayout={false} />
 );
 const fontPanel = () => (
   <FontLayoutPanel
@@ -148,7 +148,14 @@ it.each(['ltr', 'rtl'])('shows the selected color when the Color panel opens, %s
   useThemeStore.setState({ themeColor: 'contrast' });
   const panel = (actionTab: string) => (
     <div dir={dir}>
-      {footer(<ColorPanel actionTab={actionTab} bottomOffset='64px' forceMobileLayout={false} />)}
+      {footer(
+        <ColorPanel
+          bookKey='book-1'
+          actionTab={actionTab}
+          bottomOffset='64px'
+          forceMobileLayout={false}
+        />,
+      )}
     </div>
   );
   const { rerender } = render(panel(''));

@@ -487,6 +487,14 @@ describe('BookDetailView BookOrbit update (#9996)', () => {
     fireEvent.click(screen.getByTitle(title));
     expect(onDownload).toHaveBeenCalledOnce();
   });
+
+  it('downloads a book of the Grimmory library sync, and has nothing to upload (#10187)', () => {
+    const source = { ...metadata, bookOrbitSource: undefined, grimmorySource: 'grimmory:book:7' };
+    const book = makeBook({ downloadedAt: 500, uploadedAt: null, metadata: source });
+    renderView({ book, onDownload: vi.fn(), onUpload: vi.fn() });
+    expect(screen.getByTitle('Download from Cloud')).toBeTruthy();
+    expect(screen.queryByTitle('Upload to Cloud')).toBeNull();
+  });
 });
 
 describe('BookDetailView untrusted description', () => {
