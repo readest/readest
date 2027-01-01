@@ -49,6 +49,13 @@ const isNoWordBoundaryChar = (char: string): boolean =>
 const isPureNoWordBoundaryScript = (text: string): boolean =>
   new RegExp(`^[${NO_WORD_BOUNDARY_RANGES}]+$`).test(text);
 
+// Whether a word goes on from one side of `index` to the other. Superscript
+// digits, like a note's, and the variation selector of an emoji don't count.
+const isLetterInWord = (char: string | undefined): boolean =>
+  !!char && /(?!\p{VS})[\p{L}\p{Mn}\p{Nd}_]/u.test(char) && !isNoWordBoundaryChar(char);
+const isInsideWord = (text: string, index: number): boolean =>
+  isLetterInWord(text[index - 1]) && isLetterInWord(text[index]);
+
 function normalizePattern(
   pattern: string,
   isRegex: boolean,
@@ -65,7 +72,7 @@ function normalizePattern(
     // Whole words only, but an end that isn't part of a word, like a bracket,
     // can be next to anything.
     const end = '(?:\\b|(?!\\w))';
-    return { source: `${end}${pattern}${end}`, flags };
+    return { source: `${end}(?:${pattern})${end}`, flags };
   }
 
   const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -104,6 +111,17 @@ function isValidMatch(text: string, match: RegExpExecArray, rule: ProofreadRule)
       : matched.toLowerCase() === pattern.toLowerCase();
     if (!isExactMatch) return false;
     if (rule.wholeWord === false) return true;
+  }
+
+  // The `\b` that normalizePattern adds only knows ASCII letters, so it takes the
+  // "è" in "modèle" for the end of a word.
+  const hasAddedBoundary =
+    !hasUnicodeChars(rule.pattern) && !(rule.isRegex && rule.pattern.includes('\\b'));
+  if (
+    hasAddedBoundary &&
+    (isInsideWord(text, match.index) || isInsideWord(text, match.index + match[0].length))
+  ) {
+    return false;
   }
 
   // Unicode punctuation has no word boundary of its own. Inspect the matched
@@ -191,14 +209,21 @@ function applyReplacementSingle(
   const parts = CFI.parse(rule.cfi);
   if (parts.parent) {
     parts.parent.shift();
-    const range = CFI.toRange(doc, parts) as Range;
+    let range = CFI.toRange(doc, parts) as Range | null;
+    let startOffset = range?.startOffset ?? 0;
+    // Rules for the whole book run after this one. If one made the text longer,
+    // the saved place can be past its end here, so go back to the end.
+    for (let past = 0; !range && past < 32; past++) {
+      range = CFI.toRange(doc, { ...parts, end: parts.start }) as Range | null;
+      startOffset = (range?.startOffset ?? 0) + past;
+      parts.start.at(-1).at(-1).offset--;
+    }
     if (range) {
       const startContainer = range.startContainer;
       const endContainer = range.endContainer;
       if (startContainer === endContainer && startContainer.nodeType === Node.TEXT_NODE) {
         const textNode = startContainer as Text;
         const text = textNode.textContent || '';
-        const startOffset = range.startOffset;
 
         const replace = (index: number, length: number) => {
           textNode.textContent =

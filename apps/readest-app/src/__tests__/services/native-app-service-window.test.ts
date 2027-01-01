@@ -469,6 +469,19 @@ describe('NativeAppService folder import', () => {
   });
 });
 
+describe('NativeAppService on a device it puts to sleep itself', () => {
+  // Readest Lite on a Kobo.
+  test('can show a cover when the runtime says so', async () => {
+    expect((await loadServiceWithOS('linux')).hasSleepCover).toBe(false);
+    window.__READEST_SLEEP_COVER = true;
+    try {
+      expect((await loadServiceWithOS('linux')).hasSleepCover).toBe(true);
+    } finally {
+      delete window.__READEST_SLEEP_COVER;
+    }
+  });
+});
+
 describe('NativeAppService on a device without a keyboard', () => {
   // Readest Lite's Kindle build: Readest shows its own on-screen keyboard there.
   test('says no keyboard when the runtime has none', async () => {

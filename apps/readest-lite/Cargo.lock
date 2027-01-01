@@ -6132,6 +6132,7 @@ dependencies = [
  "fontique",
  "gtk",
  "http",
+ "image",
  "libc",
  "log",
  "memmap2",

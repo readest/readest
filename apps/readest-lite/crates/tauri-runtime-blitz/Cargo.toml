@@ -42,6 +42,8 @@ log = "0.4"
 x11rb = { version = "0.13", optional = true }
 # AppLoad's socket (display/qtfb.rs).
 libc = { version = "0.2", optional = true }
+# The picture a sleeping device shows (display/fbink.rs).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"], optional = true }
 
 [features]
 default = ["system-fonts"]
@@ -51,7 +53,7 @@ gtk = ["dep:gtk", "tauri-runtime/gtk"]
 # BLITZ_TAURI_WINDOW: show frames in an X11 or AppLoad window and take its input (display.rs).
 window = ["dep:x11rb", "dep:libc"]
 # BLITZ_TAURI_WINDOW=fbink: an e-ink screen with no window system, through FBInk (GPL-3.0-or-later).
-fbink = ["window", "dep:bindgen"]
+fbink = ["window", "dep:bindgen", "dep:image"]
 # Mirrors tauri-runtime: the trait has `transparent` on macOS only with it.
 macos-private-api = ["tauri-runtime/macos-private-api"]
 

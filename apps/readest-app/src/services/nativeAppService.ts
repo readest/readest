@@ -89,6 +89,7 @@ declare global {
     __READEST_NO_BROWSER?: boolean;
     __READEST_NO_KEYBOARD?: boolean;
     __READEST_COVER_THUMBNAILS_ONLY?: boolean;
+    __READEST_SLEEP_COVER?: boolean;
     __READEST_UPDATER_DISABLED?: boolean;
     /** On an e-reader (Readest Lite): its package's key in the update manifests, as "kobo". */
     __READEST_PACKAGE?: string;
@@ -700,6 +701,8 @@ export class NativeAppService extends BaseAppService {
   override hasOrientationLock =
     (OS_TYPE === 'ios' && getOSPlatform() === 'ios') || OS_TYPE === 'android';
   override hasScreenBrightness = OS_TYPE === 'ios' || OS_TYPE === 'android';
+  // Set by Readest Lite on a Kobo.
+  override hasSleepCover = Boolean(window.__READEST_SLEEP_COVER);
   override hasAmbientLightSensor = false;
   override hasIAP = OS_TYPE === 'ios' || (OS_TYPE === 'android' && DIST_CHANNEL === 'playstore');
   // CustomizeRootDir has a blocker on macOS App Store builds due to Security Scoped Resource restrictions.

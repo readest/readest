@@ -15,7 +15,7 @@ fn main() {
             .header(format!("{dir}/fbink.h"))
             .clang_arg(format!("-idirafter{dir}/include"))
             .allowlist_function("fbink_.*")
-            .allowlist_type("(INPUT|FBINK)_.*")
+            .allowlist_type("(INPUT|FBINK|HW_DITHER)_.*")
             .prepend_enum_name(false)
             .generate()
             .expect("bindings for fbink.h")

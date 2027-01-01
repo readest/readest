@@ -3479,5 +3479,6 @@
   "Variants: {{number}}": "Változatok: {{number}}",
   "Inherited from {{word}}": "Tipp forrása: {{word}}",
   "This will replace your hint with “{{hint}}”.": "Az eddigi tipp helyére ez kerül: „{{hint}}”.",
-  "X-Ray has nothing new to read up to your page.": "Az Ön oldaláig nincs új olvasnivaló az X-Ray számára."
+  "X-Ray has nothing new to read up to your page.": "Az Ön oldaláig nincs új olvasnivaló az X-Ray számára.",
+  "Shown while the device sleeps": "Az eszköz alvó állapotában látható"
 }
