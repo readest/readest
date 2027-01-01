@@ -804,12 +804,14 @@ never two on the same screen (#5296):
 - **With the phone footer** (a phone, a tablet held upright, a window under 640px): the
   footer's Color and Font & Layout panels. There is no Aa button.
 
-A PDF or a comic follows none of the text settings: its menu has the theme settings alone,
-and its phone footer has no Font & Layout tab.
+A PDF or a comic follows none of the text settings, and its phone footer has no Font &
+Layout tab. The colors of its pages, Contrast and Apply Theme Colors, are with the theme
+settings, not in the View menu, which keeps the zoom and the page modes (#10217).
 
 The two panels together hold every setting of the menu. Add a setting to both in the
-same change: a text setting goes in `TextSettings`, which both show, and a theme setting
-in `AppearancePanel` and `ColorPanel`. `footer-appearance-parity.test.tsx` checks it.
+same change: a text setting goes in `TextSettings` and a page color in `PageColorSettings`,
+which both show, and a theme setting in `AppearancePanel` and `ColorPanel`.
+`footer-appearance-parity.test.tsx` checks it.
 The panels may hold more, such as the screen brightness.
 
 **Sliders here are the shared `Slider`**: the soft pill, with the value or an icon in its
