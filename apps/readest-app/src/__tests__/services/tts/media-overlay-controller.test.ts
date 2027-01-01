@@ -828,6 +828,32 @@ describe('paired audiobook transport', () => {
     expect(controller.getPlaybackInfo()?.exact).toBe(true);
   });
 
+  test.each([
+    'start',
+    'resume',
+    'pause',
+  ] as const)('is no longer suspended after %s', async (go) => {
+    const { controller } = await startPaired();
+    controller.state = 'playing';
+    await controller.suspend();
+    expect(controller.suspension).not.toBeNull();
+    await controller[go]();
+    expect(controller.suspension).toBeNull();
+  });
+
+  test('knows a later preview from the one that stopped it', async () => {
+    const { controller } = await startPaired();
+    controller.state = 'paused';
+    await controller.suspend();
+    expect(controller.suspension, 'paused by the reader').toBeNull();
+    controller.state = 'playing';
+    await controller.suspend();
+    const first = controller.suspension;
+    await controller.suspend();
+    expect(controller.suspension).not.toBeNull();
+    expect(controller.suspension).not.toBe(first);
+  });
+
   test('clears Hide Text Ahead mask when text highlighting is inactive in paired audiobook mode', async () => {
     const view = makeSubChapterView();
     const remove = vi.fn();

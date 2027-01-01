@@ -475,6 +475,9 @@ export class TTSController extends EventTarget {
   ttsNeuTTSVoices: TTSVoice[] = [];
   ttsNativeVoices: TTSVoice[] = [];
   ttsTargetLang: string = '';
+  // The latest preview since suspend() stopped reading, by identity. Null once
+  // the reader has played or paused it.
+  suspension: object | null = null;
   // The clients whose init succeeded, in priority order.
   #availableClients: TTSClient[] = [];
   // Resolves once every engine has answered, or run out of time.
@@ -3327,6 +3330,7 @@ export class TTSController extends EventTarget {
   }
 
   async start() {
+    this.suspension = null;
     this.#syncSilentAudio();
     // A page step reads its page once it is there: Play only says to play it.
     if (this.#loadingPage) {
@@ -3352,6 +3356,7 @@ export class TTSController extends EventTarget {
   }
 
   async pause() {
+    this.suspension = null;
     this.state = 'paused';
     this.#syncAudioKeepAlive();
     if (!(await this.ttsClient.pause().catch((e) => this.error(e)))) {
@@ -3366,6 +3371,7 @@ export class TTSController extends EventTarget {
   // utterance. Playing again re-reads from the current sentence, or, for a
   // recording, from where it stopped.
   async suspend() {
+    if (this.state === 'playing' || this.suspension) this.suspension = {};
     if (this.state !== 'playing') return;
     const pausedPosition = this.#currentChunkPosition();
     this.state = 'paused';
@@ -3376,6 +3382,7 @@ export class TTSController extends EventTarget {
   }
 
   async resume() {
+    this.suspension = null;
     this.state = 'playing';
     this.#syncAudioKeepAlive();
     await this.ttsClient.resume().catch((e) => this.error(e));
@@ -3640,7 +3647,15 @@ export class TTSController extends EventTarget {
     return voicesGroups;
   }
 
-  async setVoice(voiceId: string, lang: string) {
+  // An engine that started too late for this session isn't one of its engines.
+  hasEngine(name: string): boolean {
+    return this.#availableClients.some((client) => client.name === name);
+  }
+
+  // `savedEngine`: Settings has saved the choice already, for its language only,
+  // with this engine. Engines can share voice ids: Apple's voices have the same
+  // ones in the system engine and in Web Speech.
+  async setVoice(voiceId: string, lang: string, savedEngine?: string) {
     this.state = 'setvoice-paused';
     this.#withdrawPreloads();
 
@@ -3685,7 +3700,11 @@ export class TTSController extends EventTarget {
     const useNativeTTS = !!this.ttsNativeVoices.find(
       (voice) => (voiceId === '' || voice.id === voiceId) && !voice.disabled,
     );
-    if (useCustomTTS) {
+    const savedClient = this.#availableClients.find((client) => client.name === savedEngine);
+    if (savedClient) {
+      this.ttsClient = savedClient;
+      await this.ttsClient.setRate(this.ttsRate);
+    } else if (useCustomTTS) {
       this.ttsClient = this.ttsCustomClient;
       await this.ttsClient.setRate(this.ttsRate);
     } else if (useNeuTTS && this.ttsNeuTTSClient) {
@@ -3707,13 +3726,15 @@ export class TTSController extends EventTarget {
       this.ttsClient = this.ttsWebClient;
       await this.ttsClient.setRate(this.ttsRate);
     }
-    // Remembered for the book's language too, so it reads that language next time.
-    TTSUtils.setPreferredClient(this.ttsClient.name, this.ttsLang);
-    TTSUtils.setPreferredVoice(this.ttsClient.name, lang, voiceId);
-    // A multilingual voice reads any language, but a voice picked earlier for
-    // the book's language comes first: replace that one too (#7430).
-    if (lang === MULTILINGUAL_LANG) {
-      TTSUtils.setPreferredVoice(this.ttsClient.name, this.ttsLang, voiceId);
+    if (!savedClient) {
+      // Remembered for the book's language too, so it reads that language next time.
+      TTSUtils.setPreferredClient(this.ttsClient.name, this.ttsLang);
+      TTSUtils.setPreferredVoice(this.ttsClient.name, lang, voiceId);
+      // A multilingual voice reads any language, but a voice picked earlier for
+      // the book's language comes first: replace that one too (#7430).
+      if (lang === MULTILINGUAL_LANG) {
+        TTSUtils.setPreferredVoice(this.ttsClient.name, this.ttsLang, voiceId);
+      }
     }
     await this.ttsClient.setVoice(voiceId);
     // A different voice speaks at a different pace: re-estimate the timeline

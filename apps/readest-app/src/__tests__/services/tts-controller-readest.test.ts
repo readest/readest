@@ -369,6 +369,37 @@ describe('setVoice', () => {
   });
 });
 
+describe('a voice picked in Settings, which saved it for its language only', () => {
+  test('is read with, and nothing more is saved', async () => {
+    await controller.init();
+    await controller.setLang('en');
+    expect(controller.ttsClient.name).toBe('edge-tts');
+    await controller.setVoice('kokoro:af_heart', 'en-US', 'readest-tts');
+    expect(controller.ttsClient).toBe(readest());
+    expect(readest().setVoice).toHaveBeenCalledWith('kokoro:af_heart');
+    expect(TTSUtils.setPreferredClient).not.toHaveBeenCalled();
+    expect(TTSUtils.setPreferredVoice).not.toHaveBeenCalled();
+  });
+
+  // Apple's voices have the same ids as system and as browser voices.
+  test('is read with by the engine it was picked from', async () => {
+    await controller.init();
+    await controller.setLang('en');
+    const shared = { id: 'kokoro:af_heart', name: 'Same id', lang: 'en-US' };
+    controller.ttsWebVoices = [shared];
+    await controller.setVoice(shared.id, 'en-US', 'web-speech');
+    expect(controller.ttsClient).toBe(controller.ttsWebClient);
+  });
+
+  test('has no engine that started too late', async () => {
+    h.readestInit = false;
+    await controller.init();
+    readest().initialized = true;
+    expect(controller.hasEngine('readest-tts')).toBe(false);
+    expect(controller.hasEngine('edge-tts')).toBe(true);
+  });
+});
+
 describe('settings fan out to the Readest client', () => {
   test('primary language, gaps and shutdown', async () => {
     await controller.init();
