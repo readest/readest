@@ -71,13 +71,13 @@ import {
  * metadata often doesn't tell files apart: PDF boilerplate like "PowerPoint
  * Presentation" (issue #5411), and HTML chapters a web-novel downloader saves
  * one per file under the book's title and author (issue #7313), and the parts
- * of an M4B audiobook, which share its album and artist tags (#9153). A library
+ * of an audiobook file, which share its album and artist tags (#9153). A library
  * row no longer knows its import filename, so the salted hash is never
  * recomputed.
  * Keep in sync with FILENAME_SALTED in readest.koplugin/readest_syncconfig.lua.
  */
 function isFilenameSalted(format: Book['format']) {
-  return format === 'PDF' || format === 'HTML' || format === 'M4B';
+  return format === 'PDF' || format === 'HTML' || isAudioFileFormat(format);
 }
 
 /**
