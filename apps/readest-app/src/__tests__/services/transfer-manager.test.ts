@@ -297,7 +297,10 @@ describe('TransferManager', () => {
       expect(id1).toBe(id2);
     });
 
-    test('never uploads a BookOrbit book to Readest Cloud', async () => {
+    test.each([
+      { bookOrbitSource: 'bookorbit:ebook:1:2' },
+      { grimmorySource: 'grimmory:book:1' },
+    ])('never uploads a book of %o to Readest Cloud', async (source) => {
       const appService = makeAppService();
       await transferManager.initialize(
         appService as never,
@@ -312,7 +315,7 @@ describe('TransferManager', () => {
           title: 'T',
           author: 'A',
           language: 'en',
-          bookOrbitSource: 'bookorbit:ebook:1:2',
+          ...source,
         },
       });
       expect(transferManager.queueUpload(book)).toBeNull();

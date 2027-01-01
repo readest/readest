@@ -209,13 +209,13 @@ const toPagesOf = ({ progress }: Book, percent: number): [number, number] => {
   return [Math.max(1, Math.round((percent / 100) * total)), total];
 };
 
-// A row only BookOrbit put here: no local file, no cloud copy, never synced.
-// Anything else is the user's book too, so it is detached, never deleted.
-const isBookOrbitOnly = (book: Book): boolean =>
+// A row only the server's listing put here: no local file, no cloud copy, never
+// synced. Anything else is the user's book too, so it is detached, never deleted.
+export const isServerOnly = (book: Book): boolean =>
   !book.downloadedAt && !book.uploadedAt && !book.syncedAt;
 
 const isNeverDownloaded = (book: Book): boolean =>
-  isBookOrbitOnly(book) && book.downloadedAt === undefined && !book.filePath;
+  isServerOnly(book) && book.downloadedAt === undefined && !book.filePath;
 
 const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadata | undefined => {
   if (!metadata) return undefined;
@@ -228,7 +228,8 @@ const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadat
   return Object.keys(next).length ? (next as BookMetadata) : undefined;
 };
 
-const describeCard = (card: BookOrbitBookCard) => {
+/** What a book listed by BookOrbit, or by Grimmory, says about itself. */
+export const describeCard = (card: Omit<BookOrbitBookCard, 'id'>) => {
   const parsedIdx =
     typeof card.seriesIndex === 'number'
       ? card.seriesIndex
@@ -522,13 +523,13 @@ export const reconcileBookOrbitBooks = (input: {
   // A replaced file can move to another listed book, which then holds the entry.
   for (const book of replacedBooks) {
     if (matchedHashes.has(book.hash)) continue;
-    if (isBookOrbitOnly(book)) tombstoneHashes.push(book.hash);
+    if (isServerOnly(book)) tombstoneHashes.push(book.hash);
     else upserts.push({ ...book, updatedAt: now, metadata: stripBookOrbitMetadata(book.metadata) });
   }
 
   for (const [bookId, book] of existingByBookId) {
     if (seenBookIds.has(bookId) || matchedHashes.has(book.hash) || book.deletedAt) continue;
-    if (!isBookOrbitOnly(book)) {
+    if (!isServerOnly(book)) {
       // Keep the user's copy (on this device or in the cloud); just detach it.
       upserts.push({
         ...book,
@@ -669,9 +670,9 @@ const reconcileBookOrbitAudiobooks = (input: {
   return { upserts, tombstoneHashes };
 };
 
-export const downloadBookOrbitCover = async (
+export const downloadServerCover = async (
   appService: AppService,
-  client: BookOrbitClient,
+  client: Pick<BookOrbitClient, 'fetchCover'>,
   book: Book,
   bookId: number,
 ): Promise<boolean> => {
@@ -689,7 +690,7 @@ export const downloadBookOrbitCover = async (
     book.coverDownloadedAt = Date.now();
     return true;
   } catch (error) {
-    console.warn(`[BookOrbit] failed to download cover for "${book.title}":`, error);
+    console.warn(`[Library] failed to download cover for "${book.title}":`, error);
     return false;
   }
 };
@@ -952,7 +953,7 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   for (const [bookId, book] of toCover) {
     const replacedHash = book.coverHash;
     if (!bookId || (await appService.exists(getCoverFilename(book), 'Books'))) continue;
-    if (await downloadBookOrbitCover(appService, client, book, bookId)) {
+    if (await downloadServerCover(appService, client, book, bookId)) {
       const { coverHash, coverImageUrl, coverDownloadedAt } = book;
       coverMap.set(book.hash, {
         replacedHash,
@@ -978,7 +979,7 @@ export const syncBookOrbitLibrary = async (appService: AppService): Promise<void
   for (const book of saved) {
     if (!initial.checkSaved.has(book.hash)) continue;
     const local = merged.get(book.hash);
-    if (local && isBookOrbitOnly(local) && book.updatedAt > local.updatedAt) {
+    if (local && isServerOnly(local) && book.updatedAt > local.updatedAt) {
       merged.set(book.hash, book);
       newerSaved.add(book);
     }
@@ -1135,19 +1136,16 @@ export const downloadBookOrbitEbook = async (
 };
 
 /**
- * Replace a book's file with the newer one the server has (#9996). It stays the same
- * book: its details, what was read and noted in it and its audiobook come along.
+ * Give a shelved book the file its server has now, under that file's own hash. It stays
+ * the same book: its details, what was read and noted in it and its audiobook come along.
  * Resolves to its new row, or null when it or its download was deleted meanwhile.
  */
-export const updateBookOrbitEbook = async (
+export const replaceBookFile = async (
   appService: AppService,
   book: Book,
-): Promise<Book | null> => {
-  const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
-  const { createBookOrbitClient } = await import('@/services/bookorbit/createClient');
-  const client = createBookOrbitClient();
-  if (!parsed || !client) throw new Error('No BookOrbit account to update the book from');
-
+  bytes: ArrayBuffer,
+  downloadCover: (book: Book) => Promise<unknown>,
+): Promise<{ updated: Book; config: BookConfig } | null> => {
   const { hash: oldHash, downloadedAt } = book;
   const getLibrary = () => useLibraryStore.getState().library;
   // The shelf's row for the book as it is now, unless it or its download was deleted.
@@ -1156,7 +1154,6 @@ export const updateBookOrbitEbook = async (
       (row) => row.hash === version && !row.deletedAt && (row.downloadedAt || !downloadedAt),
     );
 
-  const bytes = await fetchBookOrbitEbook(client, parsed.fileId);
   const hash = partialMD5FromBytes(bytes);
   const shelved = getShelved();
   if (!shelved) return null;
@@ -1165,7 +1162,7 @@ export const updateBookOrbitEbook = async (
   }
 
   // As for a new entry, the server's cover goes before the one in the file.
-  await downloadBookOrbitCover(appService, client, { ...shelved, hash }, parsed.bookId);
+  await downloadCover({ ...shelved, hash });
   const before = { ...shelved };
   const row = { ...shelved };
   const rows = [row];
@@ -1244,10 +1241,31 @@ export const updateBookOrbitEbook = async (
   for (const directory of retireAfterSave) {
     await appService.deleteDir(directory, 'Books', true).catch(console.warn);
   }
+  return { updated, config };
+};
+
+/** Replace a book's file with the newer one the server has (#9996). */
+export const updateBookOrbitEbook = async (
+  appService: AppService,
+  book: Book,
+): Promise<Book | null> => {
+  const parsed = parseBookOrbitEbookSource(book.metadata?.bookOrbitSource);
+  const { createBookOrbitClient } = await import('@/services/bookorbit/createClient');
+  const client = createBookOrbitClient();
+  if (!parsed || !client) throw new Error('No BookOrbit account to update the book from');
+
+  // Removing the download meanwhile can change this very object.
+  const before = { ...book };
+  const bytes = await fetchBookOrbitEbook(client, parsed.fileId);
+  const replaced = await replaceBookFile(appService, before, bytes, (row) =>
+    downloadServerCover(appService, client, row, parsed.bookId),
+  );
+  if (!replaced) return null;
+  const { updated, config } = replaced;
   recordFlow({ ...LIBRARY_PULL, bookTitle: updated.title });
 
   // One unpaired by hand stays so, as on a library sync.
-  if (!downloadedAt || config.audiobook) {
+  if (!before.downloadedAt || config.audiobook) {
     await pairDownloadedEbook(appService, client, updated, parsed.bookId);
   }
   return updated;
@@ -1263,7 +1281,7 @@ export const removeBookOrbitLibraryBooks = async (appService: AppService): Promi
     const isAudio = isBookOrbitSyncedAudiobook(book);
     if (book.deletedAt || !(isBookOrbitSyncedBook(book) || isAudio)) return book;
     changed = true;
-    if (!isAudio && !isBookOrbitOnly(book)) {
+    if (!isAudio && !isServerOnly(book)) {
       return {
         ...book,
         updatedAt: now,

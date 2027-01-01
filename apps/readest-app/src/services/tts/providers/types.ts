@@ -21,6 +21,9 @@ export interface SpeechSynthesisRequest {
   text: string;
   voice: string;
   pitch: number;
+  // The sentences a provider may send along with this one, itself among them.
+  // The answer is still this one's audio.
+  passage?: string[];
 }
 
 export interface SpeechSynthesisResult {
@@ -110,6 +113,10 @@ export interface SpeechProvider {
   // (a user-edited model or style prompt): part of the cache key, so editing
   // them never replays audio made under the old settings.
   cacheScope?(req: SpeechSynthesisRequest): string;
+  // How a voice's service is asked for a paragraph at a time, if it is: 'timed'
+  // when the times of the words let each sentence have audio of its own (a
+  // request then names its passage), 'whole' when one recording holds it all.
+  paragraphRequests?(voiceId: string): 'timed' | 'whole' | undefined;
   // Release provider resources (network handles, cache databases) when the
   // owning client shuts down.
   shutdown?(): Promise<void>;

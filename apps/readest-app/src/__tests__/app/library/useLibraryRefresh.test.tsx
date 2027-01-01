@@ -23,7 +23,7 @@ vi.mock('@/hooks/useOPDSSubscriptions', () => ({
 }));
 vi.mock('@/hooks/useOPDSShelves', () => ({ useOPDSShelves: () => h.shelves }));
 vi.mock('@/hooks/useABSSync', () => ({ useABSSync: () => ({ checkABSServers: h.abs }) }));
-vi.mock('@/hooks/useBookOrbitLibrarySync', () => ({
+vi.mock('@/hooks/useServerLibrarySync', () => ({
   useBookOrbitLibrarySync: () => ({ checkBookOrbitLibrary: h.bookorbit }),
 }));
 vi.mock('@/hooks/usePullToRefresh', () => ({

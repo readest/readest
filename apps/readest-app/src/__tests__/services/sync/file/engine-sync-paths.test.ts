@@ -124,6 +124,28 @@ describe('FileSyncEngine.pushBookFile — streaming upload', () => {
   });
 });
 
+describe('FileSyncEngine and a book the Grimmory library sync listed (#10187)', () => {
+  test('leaves its file to that server, in a full sync and by hand', async () => {
+    const uploadStream = vi.fn(async () => true);
+    const store = fakeStore({
+      loadConfig: async () => ({ updatedAt: 1, booknotes: [] }),
+      resolveLocalBookPath: async () => ({ path: '/local/x.epub', size: 100 }),
+    });
+    const engine = new FileSyncEngine(fakeProvider({ uploadStream }), store);
+    const metadata = { grimmorySource: 'grimmory:book:7' } as Book['metadata'];
+    const book = makeBook('h1', { downloadedAt: 5, metadata });
+
+    await engine.syncLibrary([book], {
+      strategy: 'silent',
+      syncBooks: true,
+      fullSync: true,
+      deviceId: 'd',
+    });
+    expect(await engine.pushBookFile(book)).toEqual({ uploaded: false, reason: 'no-source' });
+    expect(uploadStream).not.toHaveBeenCalled();
+  });
+});
+
 // pushBookFile is called both from syncLibrary's guarded push loop AND
 // directly by the explicit per-book Upload action (runFileBookUpload), which
 // bypasses needsFilePush entirely. It needs its own ABS guard so a direct

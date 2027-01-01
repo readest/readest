@@ -39,6 +39,7 @@ import {
   TTSVoice,
 } from './types';
 import { createTTSNodeFilter } from './nodeFilter';
+import { segmentPassages } from './passages';
 import { expandRangeOverRuby } from '@/utils/ruby';
 import { applyAheadMask, clearAheadMask } from '@/utils/aheadMask';
 import { getTextFromRange } from '@/utils/sel';
@@ -373,10 +374,13 @@ export class TTSController extends EventTarget {
   // until it aborts, so a voice change or stop must withdraw them.
   #preloadAbort = new AbortController();
   #ttsDoc: Document | null = null;
-  // Bumped whenever a different document is read: the lyric sheet's identity,
-  // since a section read in chunks changes document but not section index.
+  // Bumped whenever a different document is read, or the same one in other
+  // marks: the lyric sheet's identity, since a section read in chunks changes
+  // document but not section index.
   #ttsDocSheet = 0;
   #ttsGranularity: TTSGranularity = 'sentence';
+  // Whether the marks are passages (see TTSCapabilities.paragraphMarks).
+  #paragraphMarks = false;
   #skipInlineAnnotations = false;
   #skipEmbeddedTranslation = false;
   // The filter the current section's text instance was built with. The
@@ -694,7 +698,7 @@ export class TTSController extends EventTarget {
       newTts = new MediaOverlayTTS(doc, narration, this.#getHighlighter());
     } else {
       const { TTS } = await import('foliate-js/tts.js');
-      const { textWalker } = await import('foliate-js/text-walker.js');
+      const textWalker = await this.#loadTextWalker();
       newTts = new TTS(
         doc,
         textWalker,
@@ -1231,6 +1235,39 @@ export class TTSController extends EventTarget {
     return doc;
   }
 
+  // Foliate's text walker, which finds the marks of a text: its sentences, or
+  // its passages for a voice that is read by those. A paragraph is marked each
+  // time it is moved to, so another voice takes effect from then on.
+  async #loadTextWalker(inPassages = () => this.#paragraphMarks) {
+    const { textWalker } = await import('foliate-js/text-walker.js');
+    const walk: typeof textWalker = (x, segment, filter) =>
+      textWalker(x, inPassages() ? segmentPassages(segment) : segment, filter);
+    return walk;
+  }
+
+  // Marks the paragraph about to be read the way its voice reads it. The voice
+  // and its service can have changed since the paragraph was marked.
+  async #markForVoice(ssml: string, signal: AbortSignal): Promise<string> {
+    await this.ttsClient.settleCapabilities?.(this.#speechLang());
+    const paragraphMarks = !!this.ttsClient.getCapabilities().paragraphMarks;
+    if (signal.aborted || paragraphMarks === this.#paragraphMarks) return ssml;
+    const tts = this.#getTts();
+    const name = ssml.match(/<mark\b[^>]*\bname="([^"]+)"/)?.[1];
+    this.#suppressMarkHighlight = true;
+    const range = name && tts?.setMark(name);
+    this.#suppressMarkHighlight = false;
+    this.#paragraphMarks = paragraphMarks;
+    this.#ttsDocSheet++;
+    this.#sectionTimeline = null;
+    this.#timelineSectionIndex = -1;
+    this.#currentSentenceIndex = -1;
+    return (range && tts?.from(range)) || ssml;
+  }
+
+  #speechLang(): string {
+    return this.ttsTargetLang || this.ttsLang || 'en';
+  }
+
   // pdf.js marks a page it draws as English, and its copy above has the book's
   // language: split both into sentences in the language they are read in.
   #setPDFTextLang(doc: Document) {
@@ -1514,7 +1551,7 @@ export class TTSController extends EventTarget {
 
     this.#mediaOverlaySection = null;
     const { TTS } = await import('foliate-js/tts.js');
-    const { textWalker } = await import('foliate-js/text-walker.js');
+    const textWalker = await this.#loadTextWalker();
     let granularity: TTSGranularity = this.view.language.isCJK ? 'sentence' : 'word';
     const supportedGranularities = this.ttsClient.getGranularities();
     if (!supportedGranularities.includes(granularity)) {
@@ -1578,7 +1615,7 @@ export class TTSController extends EventTarget {
       sentences.push(...this.#mediaOverlaySection.timelineSentences());
     } else {
       const { getSentences } = await import('foliate-js/tts.js');
-      const { textWalker } = await import('foliate-js/text-walker.js');
+      const textWalker = await this.#loadTextWalker();
       for (const entry of getSentences(
         doc,
         textWalker,
@@ -1757,7 +1794,9 @@ export class TTSController extends EventTarget {
       // text (and its cache keys) would diverge from what gets spoken.
       const doc = await this.#createSectionDoc(section);
       const { TTS, getSentences } = await import('foliate-js/tts.js');
-      const { textWalker } = await import('foliate-js/text-walker.js');
+      await client.settleCapabilities?.(this.#speechLang());
+      const inPassages = !!client.getCapabilities().paragraphMarks;
+      const textWalker = await this.#loadTextWalker(() => inPassages);
       const nodeFilter = this.#createNodeFilter();
       let granularity: TTSGranularity = this.view.language.isCJK ? 'sentence' : 'word';
       const supported = client.getGranularities();
@@ -1779,9 +1818,11 @@ export class TTSController extends EventTarget {
       let raw = tts.start();
       for (let blockIndex = 0; raw; blockIndex++) {
         const ssml = await this.#preprocessSSML(raw, true, sectionIndex);
-        for (const mark of ssml ? parseSSMLMarks(ssml, this.ttsLang || 'en').marks : []) {
+        const marks = ssml ? parseSSMLMarks(ssml, this.ttsLang || 'en').marks : [];
+        for (const mark of (await client.joinMarks?.(marks)) ?? marks) {
           const label = `${blockIndex}:${mark.name}`;
-          const part = { lang: mark.language, text: mark.text, voice: mark.voice };
+          const { language: lang, text, voice, passage } = mark;
+          const part = { lang, text, voice, passage };
           parts.set(label, [...(parts.get(label) ?? []), part]);
         }
         raw = tts.next();
@@ -1955,7 +1996,7 @@ export class TTSController extends EventTarget {
     if (!doc || this.narrationActive || !roles?.enabled) return;
     const known = await this.#loadSpeakers(this.#ttsSectionIndex);
     const { TTS } = await import('foliate-js/tts.js');
-    const { textWalker } = await import('foliate-js/text-walker.js');
+    const textWalker = await this.#loadTextWalker();
     const tts = new TTS(doc, textWalker, this.#ttsNodeFilter, () => {}, this.#ttsGranularity);
     const speech = new Map<string, Set<Speech>>();
     let ssml = tts.start();
@@ -2644,7 +2685,7 @@ export class TTSController extends EventTarget {
     try {
       const doc = await this.#createSectionDoc(section);
       const { TTS } = await import('foliate-js/tts.js');
-      const { textWalker } = await import('foliate-js/text-walker.js');
+      const textWalker = await this.#loadTextWalker();
       const tts = new TTS(
         doc,
         textWalker,
@@ -2834,7 +2875,9 @@ export class TTSController extends EventTarget {
           resolve();
         });
 
-        ssml = await this.#preprocessSSML(await ssml);
+        ssml = await ssml;
+        if (ssml && !oneTime) ssml = await this.#markForVoice(ssml, signal);
+        ssml = await this.#preprocessSSML(ssml);
         if (signal.aborted) return;
         if (
           ssml &&
@@ -2918,6 +2961,9 @@ export class TTSController extends EventTarget {
             }
           }
           await this.preloadSSML(ssml, signal);
+          // Which can have shown that its voice has to be sent sentences.
+          const marked = await this.#markForVoice(ssml, signal);
+          if (marked !== ssml) ssml = (await this.#preprocessSSML(marked)) ?? ssml;
         }
         if (signal.aborted) return;
         // Paused while the utterance loaded: the engine had nothing to pause

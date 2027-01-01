@@ -25,7 +25,7 @@ import {
 } from '@/services/sync/cloudSyncProvider';
 import { isSyncCategoryEnabled } from '@/services/sync/syncCategories';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
-import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { isServerSyncedBook } from '@/services/serverBooks';
 import { isAudiobook } from '@/utils/audiobook';
 import {
   TransferItem,
@@ -226,7 +226,7 @@ const TransferQueuePanel: React.FC = () => {
       book.downloadedAt &&
       !book.uploadedAt &&
       !isFeedBook(book) &&
-      !isBookOrbitSyncedBook(book) &&
+      !isServerSyncedBook(book) &&
       !isAudiobook(book),
   );
   const downloadAllowed = readestStorageActive || getActiveFileSyncBackends(settings).length > 0;

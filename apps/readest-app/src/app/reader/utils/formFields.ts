@@ -49,6 +49,22 @@ export const setFieldValue = (field: FormField, value: string) => {
   }
 };
 
+/**
+ * Makes a textarea tall enough for its text, up to most of a page, so that its
+ * question stays beside it (#10222). Never smaller: the reader may have sized
+ * it. Does nothing until the page is laid out.
+ */
+export const growToText = (field: HTMLTextAreaElement) => {
+  const hidden = field.scrollHeight - field.clientHeight;
+  if (hidden <= 0) return;
+  const height = Number.parseFloat(getComputedStyle(field).height);
+  const root = field.ownerDocument.documentElement;
+  const page = Number.parseFloat(getComputedStyle(root).getPropertyValue('--available-height'));
+  if (!(height < page * 0.8)) return;
+  // The limit follows the page, as when a phone is turned.
+  field.style.height = `min(${height + hidden}px, calc(var(--available-height) * 0.8px))`;
+};
+
 /** The booknotes with this field's answer in: the field's note, made or updated. */
 export const withFormValue = (
   notes: BookNote[],

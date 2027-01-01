@@ -3,54 +3,63 @@ import { useEnv } from '@/context/EnvContext';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { syncBookOrbitLibrary } from '@/services/bookorbit/librarySync';
+import type { AppService } from '@/types/system';
 import { eventDispatcher } from '@/utils/event';
 
 const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
 
-export function useBookOrbitLibrarySync() {
+/** Keeps a book server's libraries on the shelf. `sync-<server>-library` asks for a sync now. */
+const useServerLibrarySync = (
+  server: 'bookorbit' | 'grimmory',
+  syncLibrary: (appService: AppService) => Promise<void>,
+) => {
   const { appService } = useEnv();
   const libraryLoaded = useLibraryStore((s) => s.libraryLoaded);
   const isSyncingRef = useRef(false);
   const syncAgainRef = useRef(false);
 
-  const checkBookOrbitLibrary = useCallback(async () => {
+  const checkLibrary = useCallback(async () => {
     if (!appService || isSyncingRef.current) return;
-    const { bookorbit } = useSettingsStore.getState().settings;
-    if (!bookorbit?.enabled || !bookorbit.syncLibrary) return;
+    const { [server]: settings } = useSettingsStore.getState().settings;
+    if (!settings?.enabled || !settings.syncLibrary) return;
 
     isSyncingRef.current = true;
     do {
       syncAgainRef.current = false;
       try {
-        await syncBookOrbitLibrary(appService);
+        await syncLibrary(appService);
       } catch (error) {
-        console.error('[BookOrbit] library sync error:', error);
+        console.error(`[${server}] library sync error:`, error);
       }
     } while (syncAgainRef.current);
     isSyncingRef.current = false;
-  }, [appService]);
+  }, [appService, server, syncLibrary]);
 
   useEffect(() => {
-    if (libraryLoaded) checkBookOrbitLibrary();
-  }, [libraryLoaded, checkBookOrbitLibrary]);
+    if (libraryLoaded) checkLibrary();
+  }, [libraryLoaded, checkLibrary]);
 
   useEffect(() => {
     const handler = () => {
       // Asked for by hand, as after a changed setting: a running sync doesn't have it.
       syncAgainRef.current = isSyncingRef.current;
-      void checkBookOrbitLibrary();
+      void checkLibrary();
     };
-    eventDispatcher.on('sync-bookorbit-library', handler);
-    return () => eventDispatcher.off('sync-bookorbit-library', handler);
-  }, [checkBookOrbitLibrary]);
+    eventDispatcher.on(`sync-${server}-library`, handler);
+    return () => eventDispatcher.off(`sync-${server}-library`, handler);
+  }, [server, checkLibrary]);
 
   useEffect(() => {
     if (!appService) return;
     const intervalId = setInterval(() => {
-      void checkBookOrbitLibrary();
+      void checkLibrary();
     }, AUTO_SYNC_INTERVAL_MS);
     return () => clearInterval(intervalId);
-  }, [appService, checkBookOrbitLibrary]);
+  }, [appService, checkLibrary]);
 
-  return { checkBookOrbitLibrary };
-}
+  return checkLibrary;
+};
+
+export const useBookOrbitLibrarySync = () => ({
+  checkBookOrbitLibrary: useServerLibrarySync('bookorbit', syncBookOrbitLibrary),
+});

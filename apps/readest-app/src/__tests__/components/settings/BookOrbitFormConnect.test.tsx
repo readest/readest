@@ -224,6 +224,17 @@ describe('BookOrbitForm editing the credentials of a connection (#9384)', () => 
     expect(server.getLibraries).toHaveBeenCalledTimes(2);
   });
 
+  test('reads the libraries again when the settings sync brings another server', async () => {
+    connectedAs(connection);
+    server.getLibraries.mockRejectedValueOnce(new Error('offline'));
+    render(<BookOrbitForm onBack={vi.fn()} />);
+    await screen.findByText('Failed to load libraries from the server.');
+
+    act(() => connectedAs({ ...connection, serverUrl: 'https://other.example.com' }));
+    expect(await screen.findByText('Ebooks')).toBeTruthy();
+    expect(server.getLibraries).toHaveBeenCalledTimes(2);
+  });
+
   test('adds the login to a connection that only had a key', async () => {
     connectedAs({ username: '', apiKey: 'bok_old' });
     edit();
