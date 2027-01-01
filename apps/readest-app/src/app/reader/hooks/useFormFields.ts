@@ -11,6 +11,7 @@ import {
   fieldValue,
   formFieldsOf,
   formValues,
+  growToText,
   setFieldValue,
   withFormValue,
 } from '../utils/formFields';
@@ -23,14 +24,15 @@ const isRadio = (field: FormField): field is HTMLInputElement =>
 /**
  * Keeps what the reader enters in a book's own form fields (#8863): fills a
  * section's fields as it loads and when sync brings answers in, and saves an
- * answer once the reader pauses, or as the book closes.
+ * answer once the reader pauses, or as the book closes. Textareas grow with
+ * their text (#10222).
  */
 export function useFormFields(bookKey: string, view: FoliateView | null) {
   const { envConfig } = useEnv();
 
   useEffect(() => {
     if (!view) return;
-    const { getConfig, setConfig, saveConfig } = useBookDataStore.getState();
+    const { getBookData, getConfig, setConfig, saveConfig } = useBookDataStore.getState();
     const listeners = new AbortController();
     const cfis = new WeakMap<FormField, string>();
     const id = bookKey.split('-')[0]!;
@@ -56,6 +58,15 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
         // The field stays the active element once the book itself loses focus.
         if (!(doc.hasFocus() && field === doc.activeElement)) show(field, values);
       }
+    };
+
+    // A fixed-layout page has no room: the field would cover what is below it.
+    const grow = (field: FormField) => {
+      if (field.localName !== 'textarea' || getBookData(bookKey)?.isFixedLayout) return;
+      growToText(field as HTMLTextAreaElement);
+    };
+    const growAll = () => {
+      for (const { doc } of loaded()) formFieldsOf(doc).forEach(grow);
     };
 
     // Puts the waiting answers in the store; false when none changed.
@@ -91,6 +102,7 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
     const onInput = (event: Event) => {
       const field = event.target as FormField;
       if (!cfis.has(field)) return;
+      grow(field);
       // Choosing a radio clears the rest of its group, which get no event.
       queue(
         isRadio(field)
@@ -103,7 +115,9 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
     // An answer synced while the reader was in the field.
     const onFocusOut = (event: Event) => {
       const field = event.target as FormField;
-      if (cfis.has(field)) show(field, stored());
+      if (!cfis.has(field)) return;
+      show(field, stored());
+      grow(field);
     };
     // A reset button clears its form with no event for the fields. The save
     // reads them once the reset is done.
@@ -145,6 +159,10 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
       });
 
     view.addEventListener('load', onLoad);
+    // Sent once a chapter is laid out and before the page is placed: growing
+    // only later would move the page each time the book opens.
+    view.renderer.addEventListener('create-overlayer', growAll, { signal: listeners.signal });
+    view.renderer.addEventListener('stabilized', growAll, { signal: listeners.signal });
     eventDispatcher.on('flush-form-fields', onFlush);
     document.addEventListener('visibilitychange', onVisibilityChange, { signal: listeners.signal });
     window.addEventListener('pagehide', save, { signal: listeners.signal });
@@ -154,6 +172,7 @@ export function useFormFields(bookKey: string, view: FoliateView | null) {
     const unsubscribe = useBookDataStore.subscribe((state, prev) => {
       if (state.booksData[id]?.config?.booknotes === prev.booksData[id]?.config?.booknotes) return;
       for (const { doc, index } of loaded()) fill(doc, index);
+      growAll();
     });
 
     return () => {
