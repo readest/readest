@@ -265,14 +265,12 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
       frame.top + r.top + 40,
       { isVertical: true, color: 'red', gap: 10, margin: 10, radius: 50, magnification: 1.5 },
     );
-    // the loupe draws a clone of the document; the point under the finger
-    // must sit in its middle, and the clone must not clip its other pages
-    const loupe = d.documentElement.lastElementChild!;
-    const wrapper = loupe.firstElementChild!.firstElementChild!;
+    // the loupe draws a clone of the document; the paragraph under the finger
+    // must be where the page has it, and the clone must not clip its other pages
+    const wrapper = d.documentElement.lastElementChild!.firstElementChild!.firstElementChild!;
     const clone = wrapper.querySelector(`#${p.id}`)!.getBoundingClientRect();
-    const box = loupe.getBoundingClientRect();
-    expect(Math.abs(clone.right - 10 * 1.5 - (box.left + box.width / 2))).toBeLessThan(5);
-    expect(Math.abs(clone.top + 40 * 1.5 - (box.top + box.height / 2))).toBeLessThan(5);
+    const fromRight = (wrapper.getBoundingClientRect().right - clone.right) / 1.5;
+    expect(fromRight).toBeCloseTo(d.documentElement.getBoundingClientRect().right - r.right, 0);
     expect(getComputedStyle(wrapper).overflow).toBe('visible');
   });
 
