@@ -82,6 +82,10 @@ start_nickel() {
 	if [ -e /etc/init.d/z-nickel-hardware-status ] || [ -e /etc/init.d/display-init.sh ]; then
 		# firmware 5 and later: as at boot, without what still runs from then
 		unset LD_LIBRARY_PATH
+		# rc.local ends at the first command that fails, and stops the boot picture before it starts Nickel
+		[ -e /etc/init.d/display-init.sh ] && animator.sh /etc/images/"$PRODUCT"-on-*.raw.gz &
+		# firmware 6 starts bluetoothd outside rc.local, and with Bluetooth on Nickel crashes without it
+		[ -x /etc/init.d/bluetooth ] && /etc/init.d/bluetooth start
 		for p in pulseaudio speech-dispatcher multilog; do
 			grep -q $p /etc/rc.local && killall -q $p && wait_for_exit "$(echo $p | cut -c1-15)"
 		done
