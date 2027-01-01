@@ -3647,8 +3647,15 @@ export class TTSController extends EventTarget {
     return voicesGroups;
   }
 
-  // `saved`: Settings has saved the choice already, for its language only.
-  async setVoice(voiceId: string, lang: string, saved = false) {
+  // An engine that started too late for this session isn't one of its engines.
+  hasEngine(name: string): boolean {
+    return this.#availableClients.some((client) => client.name === name);
+  }
+
+  // `savedEngine`: Settings has saved the choice already, for its language only,
+  // with this engine. Engines can share voice ids: Apple's voices have the same
+  // ones in the system engine and in Web Speech.
+  async setVoice(voiceId: string, lang: string, savedEngine?: string) {
     this.state = 'setvoice-paused';
     this.#withdrawPreloads();
 
@@ -3693,7 +3700,11 @@ export class TTSController extends EventTarget {
     const useNativeTTS = !!this.ttsNativeVoices.find(
       (voice) => (voiceId === '' || voice.id === voiceId) && !voice.disabled,
     );
-    if (useCustomTTS) {
+    const savedClient = this.#availableClients.find((client) => client.name === savedEngine);
+    if (savedClient) {
+      this.ttsClient = savedClient;
+      await this.ttsClient.setRate(this.ttsRate);
+    } else if (useCustomTTS) {
       this.ttsClient = this.ttsCustomClient;
       await this.ttsClient.setRate(this.ttsRate);
     } else if (useNeuTTS && this.ttsNeuTTSClient) {
@@ -3715,7 +3726,7 @@ export class TTSController extends EventTarget {
       this.ttsClient = this.ttsWebClient;
       await this.ttsClient.setRate(this.ttsRate);
     }
-    if (!saved) {
+    if (!savedClient) {
       // Remembered for the book's language too, so it reads that language next time.
       TTSUtils.setPreferredClient(this.ttsClient.name, this.ttsLang);
       TTSUtils.setPreferredVoice(this.ttsClient.name, lang, voiceId);

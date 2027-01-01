@@ -112,7 +112,11 @@ const TTSVoicesPage: React.FC<TTSVoicesPageProps> = ({
     setDefaultVoice({ engine: group.engine, voiceId: voice.id });
     preview.stop();
     // The book being read aloud goes on with it, also after a preview paused it.
-    eventDispatcher.dispatch('tts-default-voice', { lang, voiceId: voice.id });
+    eventDispatcher.dispatch('tts-default-voice', {
+      engine: group.engine,
+      lang,
+      voiceId: voice.id,
+    });
     onDefaultChange();
   };
 

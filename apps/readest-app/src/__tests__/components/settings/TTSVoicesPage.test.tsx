@@ -173,7 +173,12 @@ describe('TTSVoicesPage', () => {
     const onVoice = (event: CustomEvent) => {
       heard.push({ ...event.detail, saved: TTSUtils.getDefaultVoice('en')?.voiceId });
     };
-    const oliver = { lang: 'en', voiceId: 'en-GB-OliverNeural', saved: 'en-GB-OliverNeural' };
+    const oliver = {
+      engine: 'edge-tts',
+      lang: 'en',
+      voiceId: 'en-GB-OliverNeural',
+      saved: 'en-GB-OliverNeural',
+    };
 
     beforeEach(() => {
       heard.length = 0;

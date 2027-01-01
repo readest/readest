@@ -243,6 +243,7 @@ vi.mock('@/services/tts', () => ({
       forward: vi.fn().mockResolvedValue(undefined),
       backward: vi.fn().mockResolvedValue(undefined),
       getVoices: vi.fn().mockResolvedValue([]),
+      hasEngine: vi.fn().mockReturnValue(true),
       getVoiceId: vi.fn().mockReturnValue(''),
       redispatchPosition: vi.fn(),
       ensureTimeline: vi.fn().mockResolvedValue(null),
@@ -651,6 +652,7 @@ describe('useTTSControl changing the voice', () => {
 
   describe('in Settings', () => {
     const pickInSettings = async ({
+      engine = 'custom-tts',
       lang = 'en',
       voiceId = 'svc:nova',
       ...session
@@ -671,31 +673,36 @@ describe('useTTSControl changing the voice', () => {
       };
       Object.assign(controller, { state: 'playing', ...session });
       controller.getVoices.mockResolvedValue([
-        { id: 'custom', name: 'Custom', voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] },
+        {
+          id: 'custom',
+          name: 'Custom',
+          engine: 'custom-tts',
+          voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }],
+        },
       ]);
       controller.start.mockClear();
       await act(async () => {
-        await eventDispatcher.dispatch('tts-default-voice', { lang, voiceId });
+        await eventDispatcher.dispatch('tts-default-voice', { engine, lang, voiceId });
       });
       return controller;
     };
 
     it('reads on with the voice picked for the language being read', async () => {
       const controller = await pickInSettings({ lang: 'en-US' });
-      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', 'custom-tts']]);
       await waitFor(() => expect(controller.start).toHaveBeenCalledOnce());
     });
 
     it('stays paused, and Play reads with the voice picked', async () => {
       const controller = await pickInSettings({ state: 'paused' });
-      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', 'custom-tts']]);
       expect(controller.start).not.toHaveBeenCalled();
     });
 
     // 'setvoice-paused': an earlier pick was still on its way when the preview started.
     it.each(['stop-paused', 'setvoice-paused'])('reads on after a preview (%s)', async (state) => {
       const controller = await pickInSettings({ state, suspension: {} });
-      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', 'custom-tts']]);
       await waitFor(() => expect(controller.start).toHaveBeenCalledOnce());
     });
 
@@ -708,14 +715,15 @@ describe('useTTSControl changing the voice', () => {
       controller.getVoices.mockReturnValue(new Promise((resolve) => (answer = resolve)));
       await act(async () => {
         const picked = eventDispatcher.dispatch('tts-default-voice', {
+          engine: 'custom-tts',
           lang: 'en',
           voiceId: 'svc:nova',
         });
         Object.assign(controller, { state: 'stop-paused', suspension: {} });
-        answer([{ voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] }]);
+        answer([{ engine: 'custom-tts', voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] }]);
         await picked;
       });
-      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', 'custom-tts']]);
       expect(controller.start).not.toHaveBeenCalled();
     });
 
@@ -727,7 +735,11 @@ describe('useTTSControl changing the voice', () => {
       try {
         Object.assign(controller, { state: 'stop-paused', suspension: {} });
         await act(async () => {
-          await eventDispatcher.dispatch('tts-default-voice', { lang: 'en', voiceId: 'svc:nova' });
+          await eventDispatcher.dispatch('tts-default-voice', {
+            engine: 'custom-tts',
+            lang: 'en',
+            voiceId: 'svc:nova',
+          });
         });
         expect(controller.setVoice, 'the second pick waits').toHaveBeenCalledOnce();
         Object.assign(controller, { state: 'paused', suspension: null });
@@ -753,6 +765,7 @@ describe('useTTSControl changing the voice', () => {
         await act(async () => {
           if (place === 'Settings') {
             await eventDispatcher.dispatch('tts-default-voice', {
+              engine: 'custom-tts',
               lang: 'en',
               voiceId: 'svc:nova',
             });
@@ -776,11 +789,12 @@ describe('useTTSControl changing the voice', () => {
       controller.getVoices.mockReturnValue(new Promise((resolve) => (answer = resolve)));
       await act(async () => {
         const picked = eventDispatcher.dispatch('tts-default-voice', {
+          engine: 'custom-tts',
           lang: 'en',
           voiceId: 'svc:nova',
         });
         await hookApi!.handleSetVoice('en-US-AvaNeural', 'en');
-        answer([{ voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] }]);
+        answer([{ engine: 'custom-tts', voices: [{ id: 'svc:nova', name: 'Nova', lang: 'mul' }] }]);
         await picked;
       });
       expect(controller.setVoice.mock.calls).toEqual([['en-US-AvaNeural', 'en']]);
@@ -793,16 +807,20 @@ describe('useTTSControl changing the voice', () => {
 
     it('reads on with a Tagalog voice in a part marked as Filipino', async () => {
       const controller = await pickInSettings({ lang: 'tl', ttsLang: 'fil-PH' });
-      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', 'custom-tts']]);
     });
 
     it('goes by the language of the translation when only that is read', async () => {
       const controller = await pickInSettings({ ttsTargetLang: 'fr' });
       expect(controller.setVoice).not.toHaveBeenCalled();
       await act(async () => {
-        await eventDispatcher.dispatch('tts-default-voice', { lang: 'fr', voiceId: 'svc:nova' });
+        await eventDispatcher.dispatch('tts-default-voice', {
+          engine: 'custom-tts',
+          lang: 'fr',
+          voiceId: 'svc:nova',
+        });
       });
-      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', true]]);
+      expect(controller.setVoice.mock.calls).toEqual([['svc:nova', 'mul', 'custom-tts']]);
     });
 
     it("keeps the book's own narration", async () => {
@@ -810,16 +828,28 @@ describe('useTTSControl changing the voice', () => {
       expect(controller.setVoice).not.toHaveBeenCalled();
     });
 
-    // The system engine of Android lists its voices though it started too late.
-    it('keeps reading as it was for a voice of an engine that is not ready', async () => {
+    // An engine that started too late for this session can still list its voices.
+    it('keeps reading as it was for a voice of an engine the session started without', async () => {
+      const controller = await pickInSettings({ hasEngine: (name: string) => name === 'edge-tts' });
+      expect(controller.setVoice).not.toHaveBeenCalled();
+    });
+
+    // Apple's voices have the same ids in both engines.
+    it('takes the voice from the engine it was picked from', async () => {
       const controller = await pickInSettings({ lang: 'fr' });
+      const samantha = { id: 'com.apple.Samantha', name: 'Samantha', lang: 'en-US' };
       controller.getVoices.mockResolvedValue([
-        { id: 'default', disabled: true, voices: [{ id: 'system', name: 'System', lang: 'en' }] },
+        { id: 'system', name: 'System', engine: 'native-tts', voices: [samantha] },
+        { id: 'web', name: 'Web TTS', engine: 'web-speech', voices: [samantha] },
       ]);
       await act(async () => {
-        await eventDispatcher.dispatch('tts-default-voice', { lang: 'en', voiceId: 'system' });
+        await eventDispatcher.dispatch('tts-default-voice', {
+          engine: 'web-speech',
+          lang: 'en',
+          voiceId: samantha.id,
+        });
       });
-      expect(controller.setVoice).not.toHaveBeenCalled();
+      expect(controller.setVoice.mock.calls).toEqual([[samantha.id, 'en-US', 'web-speech']]);
     });
 
     // A service added while reading: the session learns of it when it next starts.
