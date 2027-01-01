@@ -36,6 +36,8 @@ const toService = (id: string, get: (key: string) => unknown): CustomTTSService 
   if (responseFormat === 'mp3' || responseFormat === 'wav' || responseFormat === 'none') {
     service.responseFormat = responseFormat;
   }
+  const requestText = get('requestText');
+  if (requestText === 'sentence' || requestText === 'paragraph') service.requestText = requestText;
   if (get('disabled') === true) service.disabled = true;
   return service;
 };
@@ -56,6 +58,7 @@ export const customTTSAdapter: ReplicaAdapter<CustomTTSService> = {
     // and a key left out keeps its old value there.
     fields['instructions'] = s.instructions ?? null;
     fields['responseFormat'] = s.responseFormat ?? null;
+    fields['requestText'] = s.requestText ?? null;
     fields['voices'] = s.voices ?? null;
     fields['extraBody'] = s.extraBody ?? null;
     fields['disabled'] = s.disabled ?? false;

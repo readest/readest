@@ -20,7 +20,7 @@ import { LibraryCoverFitType, LibraryViewModeType } from '@/types/settings';
 import { navigateToLogin } from '@/utils/nav';
 import { isReadestCloudStorageActive } from '@/services/sync/cloudSyncProvider';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
-import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { isServerSyncedBook } from '@/services/serverBooks';
 import { isShelfEntryHash } from '@/services/opds/types';
 import { isAbsEbook, isAudiobook } from '@/utils/audiobook';
 import { formatAuthors, formatDescription, formatSeries, printedNumber } from '@/utils/book';
@@ -119,13 +119,13 @@ const BookItem: React.FC<BookItemProps> = ({
   // for an ABS book: it streams from the server and never has
   // uploadedAt/downloadedAt set, so without this check the action would render
   // forever and Upload would always fail.
-  const isCloudOnly = isBookOrbitSyncedBook(book) || !!book.uploadedAt;
+  const isCloudOnly = isServerSyncedBook(book) || !!book.uploadedAt;
   const hasUpdate = !!book.downloadedAt && !!book.metadata?.bookOrbitUpdate;
   const hasCloudAction =
     !isTransferring &&
     !isFeedBook(book) &&
     !isAudiobook(book) &&
-    (isBookOrbitSyncedBook(book)
+    (isServerSyncedBook(book)
       ? !book.downloadedAt || hasUpdate
       : (!book.uploadedAt && isReadestCloudStorageActive(settings)) ||
         (!!book.uploadedAt && !book.downloadedAt));
@@ -137,7 +137,7 @@ const BookItem: React.FC<BookItemProps> = ({
 
   const handleCloudAction = () => {
     // Neither comes from Readest Cloud, which takes an account.
-    if (isBookOrbitSyncedBook(book) || isShelfEntryHash(book.hash)) {
+    if (isServerSyncedBook(book) || isShelfEntryHash(book.hash)) {
       handleBookDownload(book, { queued: false });
       return;
     }

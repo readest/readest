@@ -377,6 +377,17 @@ describe('updating a BookOrbit book to the newer file on the server (#9996)', ()
     expect(live()).toMatchObject([{ hash: oldHash, downloadedAt: null }]);
   });
 
+  it('stays without a download when removing it changed the very book being updated', async () => {
+    const book = await shelve();
+    server.fetchBookFile.mockImplementationOnce(async () => {
+      // As cloudService does for "Remove from Device Only".
+      book.downloadedAt = null;
+      return new Response(newFile);
+    });
+    expect(await updateBookOrbitEbook(service, book)).toBeNull();
+    expect(live()).toMatchObject([{ hash: oldHash, downloadedAt: null }]);
+  });
+
   it('goes back to a version it was updated from', async () => {
     const updated = await updateBookOrbitEbook(service, await shelve());
     server.fetchBookFile.mockImplementationOnce(async () => new Response(oldFile));

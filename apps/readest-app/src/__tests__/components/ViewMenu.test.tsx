@@ -1,11 +1,8 @@
 // @vitest-environment happy-dom
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TranslationFunc } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
-import ja from '../../../public/locales/ja/translation.json';
 
 import ViewMenu from '@/app/reader/components/ViewMenu';
 
@@ -33,13 +30,10 @@ const currentViewSettings = {
   webtoonMode: false,
   paragraphMode: { enabled: false },
   zoomLevel: 100,
-  contrast: 100,
-  lastContrast: undefined as number | undefined,
   zoomMode: 'fit-page',
   spreadMode: 'auto',
   keepCoverSpread: true,
   invertImgColorInDark: false,
-  applyThemeToPDF: false,
   trimPDFMargins: false,
   pdfCrop: { enabled: false, top: 0, right: 0, bottom: 0, left: 0, mirror: false },
   vertical: false,
@@ -100,11 +94,8 @@ vi.mock('@/store/settingsStore', () => {
   useSettingsStore.getState = () => ({ settings: { alwaysShowStatusBar: false } });
   return { useSettingsStore };
 });
-const mockTranslateRef = vi.hoisted(() => ({
-  fn: ((key: string) => key) as TranslationFunc,
-}));
 vi.mock('@/hooks/useTranslation', () => ({
-  useTranslation: () => mockTranslateRef.fn,
+  useTranslation: () => (key: string) => key,
 }));
 vi.mock('@/hooks/useResponsiveSize', () => ({
   useResponsiveSize: (n: number) => n,
@@ -119,9 +110,6 @@ vi.mock('@/services/constants', () => ({
   MAX_ZOOM_LEVEL: 200,
   MIN_ZOOM_LEVEL: 50,
   ZOOM_STEP: 10,
-  MAX_CONTRAST: 200,
-  MIN_CONTRAST: 50,
-  CONTRAST_STEP: 10,
 }));
 vi.mock('@/utils/style', () => ({ getStyles: vi.fn() }));
 vi.mock('@/utils/nav', () => ({ navigateToLogin: vi.fn() }));
@@ -357,13 +345,19 @@ describe('ViewMenu layout', () => {
     expect(separateCoverButton?.disabled).toBe(true);
   });
 
+  // They are with the other colors, in the Appearance menu and the Color panel (#10217).
+  it('leaves the page colors of a PDF to the color settings', () => {
+    render(<ViewMenu bookKey='book-1' />);
+    expect(screen.queryByTitle('Contrast')).toBeNull();
+    expect(screen.queryByText('Apply Theme Colors')).toBeNull();
+  });
+
   it('groups PDF margin trimming with the reading modes above sync', () => {
     render(<ViewMenu bookKey='book-1' />);
     const seq = menuSequence();
     const autoScroll = seq.indexOf('Auto Scroll');
-    expect(seq.slice(autoScroll, autoScroll + 9)).toEqual([
+    expect(seq.slice(autoScroll, autoScroll + 8)).toEqual([
       'Auto Scroll',
-      'Apply Theme Colors',
       'hr',
       'Split Wide Pages',
       'Webtoon Mode',
@@ -636,100 +630,6 @@ describe('ViewMenu Fit Height (#9246)', () => {
     currentViewSettings.scrolled = true;
     render(<ViewMenu bookKey='book-1' />);
     expect(screen.queryByTitle('Fit Height')).toBeNull();
-  });
-});
-
-describe('ViewMenu contrast comparison (#9248)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockBookData.isFixedLayout = true;
-    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
-    currentViewSettings.contrast = 150;
-    mockSaveViewSettings.mockImplementation(async (_env, _bookKey, key, value) => {
-      Object.assign(currentViewSettings, { [key]: value });
-    });
-  });
-
-  afterEach(() => {
-    cleanup();
-    mockSaveViewSettings.mockReset().mockResolvedValue(undefined);
-    currentViewSettings.contrast = 100;
-    currentViewSettings.lastContrast = undefined;
-  });
-
-  const contrastButton = () =>
-    screen.getByRole('button', { name: /^\d+%$/, description: /Contrast/ });
-
-  it('switches between 100% and the last contrast', () => {
-    render(<ViewMenu bookKey='book-1' />);
-
-    fireEvent.click(contrastButton());
-    expect(contrastButton().textContent).toBe('100%');
-    expect(currentViewSettings.contrast).toBe(100);
-    expect(contrastButton().title).toBe('Contrast 150%');
-
-    fireEvent.click(contrastButton());
-    expect(contrastButton().textContent).toBe('150%');
-    expect(currentViewSettings.contrast).toBe(150);
-    expect(contrastButton().title).toBe('Reset Contrast');
-  });
-
-  it('brings the last contrast back after the menu was closed', () => {
-    render(<ViewMenu bookKey='book-1' />);
-    fireEvent.click(contrastButton());
-    cleanup();
-
-    render(<ViewMenu bookKey='book-1' />);
-    fireEvent.click(contrastButton());
-    expect(currentViewSettings.contrast).toBe(150);
-  });
-
-  it('steps from the contrast the page shows', () => {
-    render(<ViewMenu bookKey='book-1' />);
-    fireEvent.click(contrastButton());
-
-    fireEvent.click(screen.getByTitle('Increase Contrast'));
-    expect(contrastButton().textContent).toBe('110%');
-    expect(currentViewSettings.contrast).toBe(110);
-  });
-
-  it('stays at 100% when the contrast was never changed', () => {
-    currentViewSettings.contrast = 100;
-    render(<ViewMenu bookKey='book-1' />);
-    fireEvent.click(contrastButton());
-
-    expect(contrastButton().textContent).toBe('100%');
-    expect(contrastButton().title).toBe('Reset Contrast');
-    expect(mockSaveViewSettings).not.toHaveBeenCalled();
-  });
-});
-
-describe('ViewMenu contrast control translation', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockBookData.isFixedLayout = true;
-    mockBookData.bookDoc.rendition = { layout: 'pre-paginated' };
-  });
-
-  afterEach(() => {
-    cleanup();
-    mockTranslateRef.fn = (key) => key;
-  });
-
-  it('uses the control context for the Contrast tooltip in Japanese', async () => {
-    const i18n = i18next.createInstance();
-    await i18n.init({
-      lng: 'ja',
-      keySeparator: false,
-      nsSeparator: false,
-      interpolation: { escapeValue: false },
-      resources: { ja: { translation: ja } },
-    });
-    mockTranslateRef.fn = (key, options) => i18n.t(key, { defaultValue: key, ...options });
-
-    render(<ViewMenu bookKey='book-1' />);
-
-    expect(screen.getByTitle('コントラスト')).toBeTruthy();
   });
 });
 

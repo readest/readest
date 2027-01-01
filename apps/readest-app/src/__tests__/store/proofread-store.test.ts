@@ -291,6 +291,27 @@ describe('proofreadStore', () => {
     });
   });
 
+  test.each([
+    'book',
+    'library',
+  ] as const)('adding the same %s rule again takes over match case and whole word', async (scope) => {
+    const old = makeRule({ id: 'old', scope, pattern: 'rn' });
+    mockViewSettingsMap['book1'] = emptyViewSettings({
+      proofreadRules: scope === 'book' ? [old] : [],
+    });
+    mockGlobalViewSettingsHolder.current = emptyViewSettings({
+      proofreadRules: scope === 'library' ? [old] : [],
+    });
+
+    const options = { replacement: 'm', wholeWord: false, caseSensitive: false };
+    await useProofreadStore
+      .getState()
+      .addRule(envConfig, 'book1', { scope, pattern: 'rn', ...options });
+
+    const rules = useProofreadStore.getState().getMergedRules('book1');
+    expect(rules).toEqual([expect.objectContaining({ id: 'old', scope, ...options })]);
+  });
+
   // -----------------------------------------------------------------------
   // addRule – selection scope
   // -----------------------------------------------------------------------

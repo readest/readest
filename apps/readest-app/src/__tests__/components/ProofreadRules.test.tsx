@@ -700,6 +700,54 @@ describe('ProofreadRulesManager', () => {
     );
   });
 
+  it('matches whole words again when Regex is turned off', async () => {
+    (useSettingsStore.setState as unknown as (state: unknown) => void)({
+      settings: { ...DEFAULT_SYSTEM_SETTINGS, globalViewSettings: { proofreadRules: [] } },
+    });
+
+    // The popup saves a Regex rule like this.
+    const rule: ProofreadRule = {
+      id: 'b1',
+      scope: 'book',
+      pattern: 'the',
+      replacement: 'r',
+      enabled: true,
+      isRegex: true,
+      caseSensitive: true,
+      order: 1,
+      wholeWord: false,
+    };
+
+    (useReaderStore.setState as unknown as (state: unknown) => void)({
+      viewStates: { book1: { viewSettings: { proofreadRules: [rule] } } },
+    });
+    useSidebarStore.setState({ sideBarBookKey: 'book1' });
+
+    const updateSpy = vi
+      .spyOn(useProofreadStore.getState(), 'updateRule')
+      .mockResolvedValue(undefined);
+    vi.spyOn(useReaderStore.getState(), 'recreateViewer').mockResolvedValue(undefined as never);
+
+    renderWithProviders(<ProofreadRulesManager />);
+    await Promise.resolve();
+    await act(async () => setProofreadRulesVisibility(true));
+    await screen.findByRole('dialog');
+
+    const row = screen.getByText('the').closest('li');
+    fireEvent.click(within(row!).getByLabelText('Edit'));
+    fireEvent.click(within(row!).getByLabelText('Regex'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      'book1',
+      'b1',
+      expect.objectContaining({ isRegex: false, wholeWord: true }),
+    );
+  });
+
   it('keeps Find read-only when editing a selection rule', async () => {
     (useSettingsStore.setState as unknown as (state: unknown) => void)({
       settings: { ...DEFAULT_SYSTEM_SETTINGS, globalViewSettings: { proofreadRules: [] } },

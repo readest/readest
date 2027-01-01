@@ -29,11 +29,11 @@ const OPTIONS = {
   magnification: 1.1,
 };
 
-const makeSection = () => {
+const makeSection = (body: string) => {
   const html = `<?xml version="1.0" encoding="utf-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml">
   <head><style>body { font: 16px/1.4 serif; }</style></head>
-  <body>${BODY}</body>
+  <body>${body}</body>
 </html>`;
   const src = URL.createObjectURL(new Blob([html], { type: 'application/xhtml+xml' }));
   return { load: () => src, unload: () => {}, size: html.length };
@@ -58,7 +58,7 @@ describe.each(['scrolled', 'paginated'])('magnifier in %s mode (readest#8622)', 
     paginator.remove();
   });
 
-  const open = async (onCreateOverlayer?: (event: Event) => void) => {
+  const open = async (onCreateOverlayer?: (event: Event) => void, body = BODY, zoom = '1') => {
     paginator = document.createElement('foliate-paginator') as Renderer;
     Object.assign(paginator.style, {
       width: '412px',
@@ -66,6 +66,7 @@ describe.each(['scrolled', 'paginated'])('magnifier in %s mode (readest#8622)', 
       position: 'absolute',
       left: '0',
       top: '0',
+      zoom,
     });
     paginator.setAttribute('flow', flow);
     paginator.setAttribute('gap', '5%');
@@ -74,7 +75,7 @@ describe.each(['scrolled', 'paginated'])('magnifier in %s mode (readest#8622)', 
       paginator.setAttribute(`margin-${side}`, '16px');
     if (onCreateOverlayer) paginator.addEventListener('create-overlayer', onCreateOverlayer);
     document.body.appendChild(paginator);
-    paginator.open({ sections: [makeSection()] } as unknown as BookDoc);
+    paginator.open({ sections: [makeSection(body)] } as unknown as BookDoc);
     await paginator.goTo({ index: 0 });
     await frames();
     return paginator.getContents()[0]!.doc;
@@ -132,6 +133,21 @@ describe.each(['scrolled', 'paginated'])('magnifier in %s mode (readest#8622)', 
         return p;
       }),
     );
+    await frames();
+    expect(await dragOverWord(doc), OFF).toBeLessThan(5);
+  }, 30000);
+
+  it('breaks lines as the page does when its width has a fraction (readest#10262)', async () => {
+    // Boxes as wide as a Chinese character, which don't depend on the fonts
+    const style = '<style>i { display: inline-block; width: 1em; height: 1em }</style>';
+    const paragraph = `<p>${'<i></i>'.repeat(320)}</p>`;
+    const body = `${style}${paragraph.repeat(4)}<p><i></i><i id="word"></i></p>`;
+    // A phone 1080 pixels wide at a density of 2.625 has a page of 412.19 CSS
+    // pixels. Here only a zoomed page gets a fraction.
+    const doc = await open(undefined, body, '1.15');
+    // 20 of them just fit on a line
+    const { width } = doc.querySelector('p')!.getClientRects()[0]!;
+    doc.body.style.fontSize = `${(width - 0.05) / 20}px`;
     await frames();
     expect(await dragOverWord(doc), OFF).toBeLessThan(5);
   }, 30000);
