@@ -29,6 +29,7 @@ import { startInNextText } from '@/utils/cfi';
 import { Overlayer } from 'foliate-js/overlayer.js';
 import { getRangeWritingMode, isVerticalWritingMode } from '@/app/reader/utils/annotatorUtil';
 import { adjacentChunkAnchor } from 'foliate-js/section-chunks.js';
+import { BREAK, isSpaceAtBreak } from 'foliate-js/line-breaks.js';
 import {
   MULTILINGUAL_LANG,
   TTSGranularity,
@@ -145,17 +146,25 @@ const isSpeakable = (text: string) => {
   return trimmed.length > 0 && !/^[\p{P}\p{S}\s]+$/u.test(trimmed);
 };
 
-// A sentence's text, with what `shown` makes of each Word Lens gloss in it.
+// A sentence's text as it is spoken where a <br> breaks it, with what `shown`
+// makes of each Word Lens gloss in it.
 const textWithGlosses = (range: Range, shown: (gloss: string) => string) => {
   const root = range.commonAncestorContainer;
-  if (root.nodeType !== Node.ELEMENT_NODE || !(root as Element).querySelector('ruby.wl-gloss')) {
+  if (
+    root.nodeType !== Node.ELEMENT_NODE ||
+    !(root as Element).querySelector(`ruby.wl-gloss, ${BREAK}`)
+  ) {
     return range.toString();
   }
   const fragment = range.cloneContents();
   for (const gloss of fragment.querySelectorAll('ruby.wl-gloss > rt')) {
     gloss.textContent = shown(gloss.textContent ?? '');
   }
-  return fragment.textContent ?? '';
+  // A Unicode noncharacter, which no text can hold, stands for the breaks.
+  for (const br of fragment.querySelectorAll(BREAK)) br.replaceWith('\uFDD1');
+  return (fragment.textContent ?? '').replace(/\uFDD1+/g, (breaks, at: number, text: string) =>
+    isSpaceAtBreak(text.slice(0, at), text.slice(at + breaks.length)) ? ' ' : '',
+  );
 };
 
 // Without them: only the view holds glosses, and a download's copy of the
@@ -1625,7 +1634,7 @@ export class TTSController extends EventTarget {
         this.#ttsNodeFilter,
         this.#ttsGranularity,
       )) {
-        const text = entry.range.toString();
+        const text = textWithGlosses(entry.range, (gloss) => gloss);
         sentences.push({
           ...entry,
           text: this.#skipInlineAnnotations ? stripInlineReadingAnnotations(text) : text,
