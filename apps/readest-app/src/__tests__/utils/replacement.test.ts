@@ -392,6 +392,9 @@ describe('proofreadTransformer', () => {
       ['the', 'the other (the) then', ' other () then'],
       ['\\d+', 'a1 1b 22', 'a1 1b '],
       ['p\\. ?\\d+', 'see (p. 9) and top. 9', 'see () and top. 9'],
+      // So does each side of a `|`.
+      ['the|a', 'then sea the a', 'then sea  '],
+      ['the|then', 'then they', ' they'],
     ])('removes what %s matches from "%s"', async (pattern, text, expected) => {
       const rules: ProofreadRule[] = [
         {
