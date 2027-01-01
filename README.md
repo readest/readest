@@ -117,7 +117,7 @@ Stay tuned for continuous improvements and updates! Contributions and suggestion
 #### Nix
 
 > [!NOTE]
-> The Nix package supports `x86_64-linux` only. nix-darwin is not supported.
+> The Nix package supports `x86_64-linux` and `aarch64-darwin` (tested on Apple Silicon / M-series MacBooks in addition to `x86_64` Linux machines). Only `x86_64-linux` is cached on `readest.cachix.org`; macOS builds from source.
 
 Try it without installing. `--accept-flake-config` opts in to the project's
 binary cache; without it Nix builds the whole Rust/Tauri stack from source.
