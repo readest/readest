@@ -1,8 +1,9 @@
 // Web APIs a Tauri page needs that blitz-qjs-script's bootstrap.js does not provide: fetch (to the
 // webview's custom-scheme handlers, which is how Tauri's IPC and asset protocols are reached, and
 // to http(s) URLs, net.rs),
-// Headers/Request/Response, URL/URLSearchParams, TextEncoder/TextDecoder, crypto.getRandomValues,
-// structuredClone, and window.ipc.postMessage. Rust ops live on `__tauri` (webview.rs).
+// Headers/Request/Response, URL/URLSearchParams, TextEncoder/TextDecoder/TextDecoderStream,
+// crypto.getRandomValues, structuredClone, and window.ipc.postMessage. Rust ops live on `__tauri`
+// (webview.rs).
 (() => {
   const t = globalThis.__tauri;
   const define = (o, props) => {
@@ -18,16 +19,34 @@
       return new Uint8Array(t.utf8Encode(String(s)));
     }
   }
+  // How many bytes at the end of `b` start a UTF-8 character whose other bytes aren't there yet.
+  const unfinished = (b) => {
+    for (let n = 1; n <= 3 && n <= b.length; n++) {
+      const c = b[b.length - n];
+      if (c >= 0xc0) return (c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : 2) > n ? n : 0;
+      if (c < 0x80) return 0;
+    }
+    return 0;
+  };
   class TextDecoder {
     constructor(label = 'utf-8') {
       this.encoding = String(label).toLowerCase();
+      this._rest = new Uint8Array(0); // the start of a character a streamed chunk ended in
     }
-    decode(buf) {
-      if (buf === undefined) return '';
-      const ab = ArrayBuffer.isView(buf)
+    decode(buf = new ArrayBuffer(0), { stream = false } = {}) {
+      let ab = ArrayBuffer.isView(buf)
         ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
         : buf;
-      return t.utf8Decode(ab);
+      const n = this._rest.length;
+      if (n) {
+        const joined = new Uint8Array(n + ab.byteLength);
+        joined.set(this._rest);
+        joined.set(new Uint8Array(ab), n);
+        ab = joined.buffer;
+      }
+      const end = ab.byteLength - (stream ? unfinished(new Uint8Array(ab)) : 0);
+      this._rest = new Uint8Array(ab.slice(end));
+      return t.utf8Decode(end < ab.byteLength ? ab.slice(0, end) : ab);
     }
   }
 
@@ -684,6 +703,21 @@
     }
   }
 
+  class TextDecoderStream {
+    constructor(label) {
+      const decoder = new TextDecoder(label);
+      const decode = (controller, ...args) => {
+        const text = decoder.decode(...args);
+        if (text) controller.enqueue(text);
+      };
+      const { readable, writable } = new TransformStream({
+        transform: (chunk, controller) => decode(controller, chunk, { stream: true }),
+        flush: (controller) => decode(controller),
+      });
+      Object.assign(this, { readable, writable });
+    }
+  }
+
   define(globalThis, {
     DOMException,
     AbortSignal,
@@ -700,6 +734,7 @@
     WebSocket,
     TextEncoder,
     TextDecoder,
+    TextDecoderStream,
     URL,
     URLSearchParams,
     Headers,

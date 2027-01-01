@@ -189,3 +189,60 @@ fn markup_parses_as_before_and_a_comment_ends_at_htmls_end_too() {
     "#);
     assert_eq!(logs, ["b=|c=q|d=u/e|f= t", "1:a|8: x |3:y"]);
 }
+
+#[test]
+fn x_ray_reads_a_chapter_and_points_back_into_it() {
+    // X-Ray walks a chapter's text (`classList.contains('cfi-inert')` on each element), finds the
+    // page being read with `comparePoint(text, text.length)`, and makes a CFI from a range it only
+    // gave a start (services/xray/bookText.ts). Each was missing, so Update X-Ray always failed
+    // (#10284). Expected values: the same script in Chromium.
+    let logs = run(r#"
+        const doc = new DOMParser().parseFromString(
+          '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head>' +
+            '<body><p class="a\n b">One <i>two</i> three</p><p>four</p></body></html>',
+          'application/xhtml+xml');
+        const [p, q] = doc.body.children;
+        const [one, i, three] = p.childNodes;
+        const two = i.firstChild, four = q.firstChild;
+        console.log([
+          p.classList.contains('a'), p.classList.contains('b'), p.classList.contains('a b'),
+          p.classList.contains('c'), q.classList.contains('a'), one.length, four.length,
+        ].join());
+
+        const names = new Map([[doc, 'doc'], [p, 'p'], [one, 'one'], [two, 'two'], [three, 'three'], [four, 'four']]);
+        const show = (r) => [
+          names.get(r.startContainer), r.startOffset, names.get(r.endContainer), r.endOffset, r.collapsed,
+        ].join(' ');
+        const r = doc.createRange();
+        r.setStart(two, 1); // past the end, which was the document's start
+        const moves = [show(r)];
+        r.setEnd(three, 4);
+        moves.push(show(r));
+        r.setStart(one, 2); // before the end: it stays
+        moves.push(show(r));
+        r.setEnd(one, 1); // before the start
+        moves.push(show(r));
+        r.setEnd(p, 2);
+        moves.push(show(r));
+        r.setStart(p, 3);
+        moves.push(show(r));
+        console.log(moves.join(', '));
+
+        r.setStart(two, 1);
+        r.setEnd(three, 2);
+        console.log([
+          r.comparePoint(one, one.length), r.comparePoint(p, 1), r.comparePoint(two, 0),
+          r.comparePoint(two, 1), r.comparePoint(p, 2), r.comparePoint(three, 2),
+          r.comparePoint(three, 3), r.comparePoint(p, 3), r.comparePoint(four, 0), r.comparePoint(doc, 0),
+        ].join());
+    "#);
+    assert_eq!(
+        logs,
+        [
+            "true,true,false,false,false,4,4",
+            "two 1 two 1 true, two 1 three 4 false, one 2 three 4 false, one 1 one 1 true, \
+             one 1 p 2 false, p 3 p 3 true",
+            "-1,-1,-1,0,0,0,1,1,1,-1"
+        ]
+    );
+}
