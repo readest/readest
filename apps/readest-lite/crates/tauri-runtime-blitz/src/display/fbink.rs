@@ -151,8 +151,6 @@ impl Fbink {
             return Err(format!("{} bytes for {size:?}", memory.len()).into());
         }
         let panel = Panel {
-            // Clara B&W (Spa BW) reports lifts via BTN_TOUCH.
-            ignore_touch_major: state.device_id == 391,
             swap: state.touch_swap_axes,
             mirror: (state.touch_mirror_x, state.touch_mirror_y),
             size: (state.screen_width as i32, state.screen_height as i32),
@@ -438,7 +436,6 @@ mod tests {
     #[test]
     fn a_touch_while_asleep_is_kept_from_the_page_and_not_forgotten() {
         let panel = Panel {
-            ignore_touch_major: false,
             swap: false,
             mirror: (false, false),
             size: (1072, 1448),
