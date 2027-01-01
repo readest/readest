@@ -474,6 +474,9 @@ export const ProofreadRulesManager: React.FC = () => {
       }
     }
 
+    // The popup saves a Regex rule with Whole word off. Without Regex that would
+    // match inside words, and this dialog has no switch for it.
+    const wasRegex = bookRules.find((r) => r.id === editing.id)?.isRegex;
     await updateRule(envConfig, sideBarBookKey, editing.id, {
       scope: editing.scope,
       pattern,
@@ -482,6 +485,7 @@ export const ProofreadRulesManager: React.FC = () => {
       caseSensitive: editing.caseSensitive,
       enabled: editing.enabled,
       onlyForTTS: editing.onlyForTTS,
+      ...(wasRegex && !editing.isRegex && { wholeWord: true }),
     });
 
     cancelEdit();

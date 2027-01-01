@@ -2,6 +2,7 @@ import * as CFI from 'foliate-js/epubcfi.js';
 import type { Transformer, TransformContext } from './types';
 import { ProofreadRule } from '@/types/book';
 import { useSettingsStore } from '@/store/settingsStore';
+import { isWholeWord } from '@/utils/word';
 
 interface NormalizedPattern {
   source: string;
@@ -52,6 +53,7 @@ function normalizePattern(
   pattern: string,
   isRegex: boolean,
   caseSensitive = true,
+  wholeWord = true,
 ): NormalizedPattern {
   const hasUnicode = hasUnicodeChars(pattern);
 
@@ -68,7 +70,7 @@ function normalizePattern(
 
   const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-  if (hasUnicode) {
+  if (hasUnicode || !wholeWord) {
     return { source: escaped, flags };
   }
 
@@ -101,6 +103,7 @@ function isValidMatch(text: string, match: RegExpExecArray, rule: ProofreadRule)
       ? matched === pattern
       : matched.toLowerCase() === pattern.toLowerCase();
     if (!isExactMatch) return false;
+    if (rule.wholeWord === false) return true;
   }
 
   // Unicode punctuation has no word boundary of its own. Inspect the matched
@@ -180,7 +183,7 @@ function applyReplacementSingle(
 ): void {
   let regex: RegExp;
   try {
-    regex = new RegExp(rule.normalizedPattern.source, rule.normalizedPattern.flags);
+    regex = new RegExp(rule.normalizedPattern.source, `${rule.normalizedPattern.flags}y`);
   } catch {
     return;
   }
@@ -196,26 +199,31 @@ function applyReplacementSingle(
         const textNode = startContainer as Text;
         const text = textNode.textContent || '';
         const startOffset = range.startOffset;
-        const endOffset = range.endOffset;
 
-        // Add 32-char tolerance buffer around the selection
-        const bufferSize = 32;
-        const bufferStart = Math.max(0, startOffset - bufferSize);
-        const bufferEnd = Math.min(text.length, endOffset + bufferSize);
+        const replace = (index: number, length: number) => {
+          textNode.textContent =
+            text.slice(0, index) + rule.replacement + text.slice(index + length);
+        };
 
-        const bufferedText = text.slice(bufferStart, bufferEnd);
-        const selectedText = text.slice(startOffset, endOffset);
-
-        const match = regex.exec(bufferedText);
-        if (match && isValidMatch(selectedText, match, rule)) {
-          const matchStartInBuffer = match.index;
-          const matchStartInText = bufferStart + matchStartInBuffer;
-          const matchEnd = matchStartInText + match[0].length;
-
-          if (matchEnd >= startOffset - bufferSize && matchStartInText <= endOffset + bufferSize) {
-            const newText =
-              text.slice(0, matchStartInText) + rule.replacement + text.slice(matchEnd);
-            textNode.textContent = newText;
+        // The same text can be there more than once, so the saved place comes
+        // first. Whole word means there what it did in the popup, which lets a
+        // phrase start or end inside a word.
+        if (
+          !rule.isRegex &&
+          text.startsWith(rule.pattern, startOffset) &&
+          isWholeWord(range, rule.pattern)
+        ) {
+          replace(startOffset, rule.pattern.length);
+          return;
+        }
+        // Other rules can have moved the text: then take the nearest copy.
+        for (let distance = 0; distance <= 32; distance++) {
+          for (const index of [startOffset - distance, startOffset + distance]) {
+            regex.lastIndex = index;
+            const match = regex.exec(text);
+            if (!match?.[0]) continue;
+            if (rule.wholeWord !== false && !isValidMatch(text, match, rule)) continue;
+            replace(match.index, match[0].length);
             return;
           }
         }
@@ -285,7 +293,12 @@ export const proofreadTransformer: Transformer = {
       .filter((r) => (onlyForTTS ? r.onlyForTTS : !r.onlyForTTS))
       .map((r) => ({
         ...r,
-        normalizedPattern: normalizePattern(r.pattern, r.isRegex, r.caseSensitive !== false),
+        normalizedPattern: normalizePattern(
+          r.pattern,
+          r.isRegex,
+          r.caseSensitive !== false,
+          r.wholeWord !== false,
+        ),
       }));
 
     if (!processed.length) return ctx.content;
