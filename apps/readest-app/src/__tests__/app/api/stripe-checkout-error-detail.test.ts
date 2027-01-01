@@ -14,7 +14,10 @@ const singleMock = vi.fn();
 vi.mock('@/libs/payment/stripe/server', () => ({
   getStripe: () => ({
     checkout: { sessions: { create: (...a: unknown[]) => createMock(...a) } },
-    customers: { create: (...a: unknown[]) => customersCreateMock(...a) },
+    customers: {
+      create: (...a: unknown[]) => customersCreateMock(...a),
+      update: () => Promise.resolve({}),
+    },
   }),
 }));
 vi.mock('@/utils/access', () => ({

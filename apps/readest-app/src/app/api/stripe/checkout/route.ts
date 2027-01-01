@@ -59,6 +59,8 @@ export async function POST(request: NextRequest) {
       });
     } else {
       customerId = customerData.stripe_customer_id;
+      // Checkout shows this email read-only, and the account's may have changed.
+      await getStripe().customers.update(customerId, { email: user.email });
     }
 
     const stripe = getStripe();

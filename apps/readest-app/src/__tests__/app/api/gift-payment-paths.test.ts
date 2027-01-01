@@ -32,6 +32,7 @@ vi.mock('stripe', () => {
   function MockStripe() {
     return {
       checkout: { sessions: { retrieve: hooks.sessionsRetrieve, create: hooks.sessionsCreate } },
+      customers: { update: () => Promise.resolve({}) },
       webhooks: { constructEvent: hooks.constructEvent },
     };
   }
