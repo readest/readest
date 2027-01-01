@@ -37,6 +37,7 @@ import {
 } from '@/utils/book';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { isAudioFileFormat } from '@/utils/audiobook';
 import { saveSysSettings } from '@/helpers/settings';
 import BookCover from '@/components/BookCover';
 import BookCoverViewer, { useBookCoverViewer } from '@/components/BookCoverViewer';
@@ -241,11 +242,11 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
               </button>
             )}
             {/* A feed book is fileless — there is nothing to push (#5307). An
-                imported M4B stays on the device (#9153). */}
+                imported audiobook file stays on the device (#9153). */}
             {book.downloadedAt &&
               !isFeedBook(book) &&
               !isBookOrbitSyncedBook(book) &&
-              book.format !== 'M4B' &&
+              !isAudioFileFormat(book.format) &&
               onUpload && (
                 <button onClick={onUpload} title={_('Upload to Cloud')}>
                   <MdOutlineCloudUpload className='fill-base-content' />
@@ -346,7 +347,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                     onClick={onRefreshCover}
                   />
                 )}
-                {onShare && book.format !== 'M4B' && (
+                {onShare && !isAudioFileFormat(book.format) && (
                   <MenuItem
                     noIcon
                     transient

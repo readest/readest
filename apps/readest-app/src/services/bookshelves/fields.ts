@@ -31,7 +31,7 @@ const date = (value: string | undefined) =>
 /** Audiobooks played from a server: their filePath is no local file. */
 const STREAMING_FORMATS = ['ABS', 'OPDSAUDIO', 'BOOKORBIT'];
 /** Formats whose books play through the audiobook player rather than the reader. */
-const AUDIO_FORMATS = [...STREAMING_FORMATS, 'M4B'];
+const AUDIO_FORMATS = [...STREAMING_FORMATS, 'M4B', 'M4A', 'MP3'];
 // Both copies matter: a metadata edit or a synced row can leave only one of them
 // (see src/utils/audiobook.ts), and reading just one misfiles podcasts as audiobooks.
 const absMediaType = (b: Book) => b.absMediaType ?? b.metadata?.absMediaType;

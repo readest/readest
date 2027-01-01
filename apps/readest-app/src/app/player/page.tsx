@@ -27,7 +27,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useThemeStore } from '@/store/themeStore';
-import { isAudiobook } from '@/utils/audiobook';
+import { isAudioFileFormat, isAudiobook } from '@/utils/audiobook';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import { notifyLaunchReady } from '@/utils/launchReady';
 import { navigateToLibrary, navigateToReader } from '@/utils/nav';
@@ -205,7 +205,7 @@ const PlayerRoute = () => {
         selection: selectionRef.current,
         promise: (async (): Promise<OpenResult> => {
           const activeAppService = appService ?? (await envConfig.getAppService());
-          if (resolvedBook.format === 'M4B') {
+          if (isAudioFileFormat(resolvedBook.format)) {
             return {
               result: await openM4bAudiobookSession({
                 appService: activeAppService,
