@@ -59,6 +59,7 @@ describe('a Proofread rule for the current selection', () => {
 
   test.each([
     ['Il a souvent répété cet |été|.', -5],
+    ['Ce modèle suit |le| plan.', -5],
     // A rule for the whole book shortens "Mister", so "then" is now at the place.
     ['Mister Lee paused and then |he| left.', -4],
   ])('skips a nearer copy inside a longer word when the text moved: %s', async (marked, moved) => {
