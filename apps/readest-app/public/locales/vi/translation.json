@@ -297,6 +297,7 @@
   "Disable Translation": "Tắt dịch",
   "Scroll": "Cuộn",
   "Overlap Pixels": "Chồng lấn pixel",
+  "Overlap Lines": "Chồng lấn dòng",
   "System Language": "Ngôn ngữ hệ thống",
   "Security": "An ninh",
   "Allow JavaScript": "Cho phép JavaScript",
@@ -3372,6 +3373,8 @@
   "Marker": "Bút đánh dấu",
   "Toolbar": "Thanh công cụ",
   "Extra Request Fields (optional)": "Trường yêu cầu bổ sung (tùy chọn)",
+  "Text per Request": "Văn bản mỗi yêu cầu",
+  "Highlights by paragraph": "Tô sáng theo đoạn",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Thêm một đối tượng JSON vào mỗi yêu cầu. Đặt một trường thành null để bỏ trường đó.",
   "Extra request fields must be a JSON object": "Trường yêu cầu bổ sung phải là một đối tượng JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} được thay bằng một ID giữ nguyên trong khi bạn dịch một cuốn sách",
@@ -3391,5 +3394,6 @@
   "Variants: {{number}}": "Biến thể: {{number}}",
   "Inherited from {{word}}": "Gợi ý từ {{word}}",
   "This will replace your hint with “{{hint}}”.": "Gợi ý của bạn sẽ được thay bằng “{{hint}}”.",
-  "X-Ray has nothing new to read up to your page.": "X-Ray không có gì mới để đọc cho đến trang của bạn."
+  "X-Ray has nothing new to read up to your page.": "X-Ray không có gì mới để đọc cho đến trang của bạn.",
+  "Shown while the device sleeps": "Hiển thị khi thiết bị ở chế độ ngủ"
 }

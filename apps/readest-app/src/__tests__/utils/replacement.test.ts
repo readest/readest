@@ -214,6 +214,29 @@ describe('proofreadTransformer', () => {
       expect(result).toContain('category'); // Should not replace "cat" in "category"
     });
 
+    test.each<[ProofreadRule['scope'], string, string, string, string]>([
+      ['book', 'rn', 'm', 'A modern barn, rn.', 'A modem bam, m.'],
+      ['library', 'rn', 'm', 'A modern barn, rn.', 'A modem bam, m.'],
+      ['book', 'été', 'ete', 'Il a répété cet été.', 'Il a répete cet ete.'],
+      ['book', '_', '', 'It was _very_ late.', 'It was very late.'],
+    ])('changes parts of words with whole word off: %s rule for %s', async (scope, pattern, replacement, text, expected) => {
+      const rule: ProofreadRule = {
+        id: '1',
+        scope,
+        pattern,
+        replacement,
+        enabled: true,
+        isRegex: false,
+        caseSensitive: true,
+        order: 1,
+        wholeWord: false,
+      };
+      const ctx = createMockContext([rule], `<p>${text}</p>`);
+      const result = await proofreadTransformer.transform(ctx);
+
+      expect(result).toContain(expected);
+    });
+
     test('should replace CJK characters correctly', async () => {
       const rules: ProofreadRule[] = [
         {
@@ -355,6 +378,42 @@ describe('proofreadTransformer', () => {
 
       // Both "The" and "the" should be replaced
       expect(result).toContain('THE cat and THE dog');
+    });
+
+    test.each([
+      ['\\(.*?\\)', 'It rained (see Fig. 2) again (Smith, 2004).', 'It rained  again .'],
+      ['\\[\\d+\\]', '[1] Sleep helps memory [12].', ' Sleep helps memory .'],
+      ['\\[.*?\\]|\\(.*?\\)', 'One [2] two (three) four.', 'One  two  four.'],
+      ['\\s*\\(.*?\\)', 'It rained (again).', 'It rained.'],
+      // Only up to the first closing bracket, though a word doesn't follow it.
+      ['\\(.*?\\)', 'word(s) and more(s)here', 'word and morehere'],
+      ['\\.{4,}', 'Chapter 1 ........ 5', 'Chapter 1  5'],
+      // An end that is part of a word still has to be the end of that word.
+      ['the', 'the other (the) then', ' other () then'],
+      ['\\d+', 'a1 1b 22', 'a1 1b '],
+      ['p\\. ?\\d+', 'see (p. 9) and top. 9', 'see () and top. 9'],
+      // So does each side of a `|`.
+      ['the|a', 'then sea the a', 'then sea  '],
+      ['the|then', 'then they', ' they'],
+    ])('removes what %s matches from "%s"', async (pattern, text, expected) => {
+      const rules: ProofreadRule[] = [
+        {
+          id: '1',
+          scope: 'book',
+          pattern,
+          replacement: '',
+          enabled: true,
+          isRegex: true,
+          caseSensitive: true,
+          order: 1,
+          wholeWord: false,
+        },
+      ];
+      const result = await proofreadTransformer.transform(
+        createMockContext(rules, `<p>${text}</p>`),
+      );
+      const doc = new DOMParser().parseFromString(result, 'text/html');
+      expect(doc.querySelector('p')!.textContent).toBe(expected);
     });
 
     // Such a pattern froze every book (#9542).
@@ -1366,6 +1425,40 @@ describe('proofreadTransformer', () => {
       const result = await proofreadTransformer.transform(ctx);
 
       expect(result).toContain('СуперПривет Здравствуйте');
+    });
+
+    test.each([
+      ['le', false, 'Ce modèle suit le plan.', 'Ce modèle suit X plan.'],
+      ['a', false, 'Il y a déjà ça.', 'Il y X déjà ça.'],
+      ['le suit', false, 'Ce modèle suit, il le suit.', 'Ce modèle suit, il X.'],
+      // The accent can also be a character of its own.
+      ['le', false, 'Ce mode\u0300le suit le plan.', 'Ce mode\u0300le suit X plan.'],
+      ['cafe', false, 'Un cafe\u0301, un cafe.', 'Un cafe\u0301, un X.'],
+      ['le', true, 'Ce modèle suit le plan.', 'Ce modèle suit X plan.'],
+      ['[a-z]+', true, 'le modèle', 'X modèle'],
+      // These are next to the word, not part of it.
+      ['word', false, 'word¹ «word» ❤️word', 'X¹ «X» ❤️X'],
+      ['AI', false, '用AI写', '用X写'],
+      ['le.', false, 'Prends-le.Été', 'Prends-XÉté'],
+      // A regex with a `\\b` of its own says where its words end.
+      ['\\ble', true, 'Ce modèle', 'Ce modèX'],
+    ])('knows accented letters where a word ends: %s (regex: %s) in "%s"', async (pattern, isRegex, text, expected) => {
+      const rule: ProofreadRule = {
+        id: '1',
+        scope: 'book',
+        pattern,
+        replacement: 'X',
+        enabled: true,
+        isRegex,
+        caseSensitive: true,
+        order: 1,
+        wholeWord: true,
+      };
+      const result = await proofreadTransformer.transform(
+        createMockContext([rule], `<p>${text}</p>`),
+      );
+
+      expect(result).toContain(`>${expected}<`);
     });
 
     test('should preserve existing boundaries for non-punctuation marks and symbols', async () => {

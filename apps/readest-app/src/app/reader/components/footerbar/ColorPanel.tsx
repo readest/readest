@@ -12,6 +12,7 @@ import { debounce } from '@/utils/debounce';
 import Slider from '@/components/Slider';
 import { SettingLabel } from '@/components/settings/primitives';
 import ThemeModeSelector from '@/components/settings/theme/ThemeModeSelector';
+import PageColorSettings from '../PageColorSettings';
 import { ANDROID_BOTTOM_INSET, getPanelMaxHeight } from './utils';
 
 const SCREEN_BRIGHTNESS_LIMITS = {
@@ -21,6 +22,7 @@ const SCREEN_BRIGHTNESS_LIMITS = {
 } as const;
 
 interface ColorPanelProps {
+  bookKey: string;
   actionTab: string;
   bottomOffset: string;
   forceMobileLayout: boolean;
@@ -29,6 +31,7 @@ interface ColorPanelProps {
 }
 
 export const ColorPanel: React.FC<ColorPanelProps> = ({
+  bookKey,
   actionTab,
   bottomOffset,
   forceMobileLayout,
@@ -183,6 +186,7 @@ export const ColorPanel: React.FC<ColorPanelProps> = ({
             </button>
           ))}
         </div>
+        <PageColorSettings bookKey={bookKey} className='px-2 pt-2' />
       </div>
     </div>
   );

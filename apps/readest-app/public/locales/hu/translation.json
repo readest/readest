@@ -927,6 +927,7 @@
   "Scroll": "Görgetés",
   "Single Section Scroll": "Egyszakaszos görgetés",
   "Overlap Pixels": "Átfedési képpontok",
+  "Overlap Lines": "Átfedési sorok",
   "Hide Scrollbar": "Görgetősáv elrejtése",
   "Pagination": "Oldalváltás",
   "Tap to Paginate": "Koppintás a lapozáshoz",
@@ -3457,6 +3458,8 @@
   "Marker": "Szövegkiemelő",
   "Toolbar": "Eszköztár",
   "Extra Request Fields (optional)": "További kérésmezők (opcionális)",
+  "Text per Request": "Szöveg kérésenként",
+  "Highlights by paragraph": "Bekezdésenként emel ki",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Adjon egy JSON-objektumot minden kéréshez. Egy mező kihagyásához állítsa null értékre.",
   "Extra request fields must be a JSON object": "A további kérésmezőknek JSON-objektumnak kell lenniük",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "A {{placeholder}} helyére egy azonosító kerül, amely egy könyv fordítása közben változatlan marad",
@@ -3476,5 +3479,6 @@
   "Variants: {{number}}": "Változatok: {{number}}",
   "Inherited from {{word}}": "Tipp forrása: {{word}}",
   "This will replace your hint with “{{hint}}”.": "Az eddigi tipp helyére ez kerül: „{{hint}}”.",
-  "X-Ray has nothing new to read up to your page.": "Az Ön oldaláig nincs új olvasnivaló az X-Ray számára."
+  "X-Ray has nothing new to read up to your page.": "Az Ön oldaláig nincs új olvasnivaló az X-Ray számára.",
+  "Shown while the device sleeps": "Az eszköz alvó állapotában látható"
 }

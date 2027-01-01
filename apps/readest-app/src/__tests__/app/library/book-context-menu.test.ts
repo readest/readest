@@ -153,10 +153,13 @@ describe('getBookContextMenuItemIds', () => {
     ]);
   });
 
-  it('does not offer Upload for a downloaded BookOrbit book, which stays out of cloud storage', () => {
+  it.each([
+    { bookOrbitSource: 'bookorbit:ebook:1:2' },
+    { grimmorySource: 'grimmory:book:1' },
+  ])('does not offer Upload for a downloaded book of %o, which stays out of cloud storage', (source) => {
     const book = createBook({
       downloadedAt: 1,
-      metadata: { title: 'T', author: 'A', language: 'en', bookOrbitSource: 'bookorbit:ebook:1:2' },
+      metadata: { title: 'T', author: 'A', language: 'en', ...source },
     });
     expect(getBookContextMenuItemIds(book)).not.toContain('upload');
   });

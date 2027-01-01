@@ -299,6 +299,7 @@
   "Disable Translation": "Disabilita traduzione",
   "Scroll": "Scorri",
   "Overlap Pixels": "Pixel di sovrapposizione",
+  "Overlap Lines": "Righe di sovrapposizione",
   "System Language": "Lingua di sistema",
   "Security": "Security",
   "Allow JavaScript": "Consenti JavaScript",
@@ -3542,6 +3543,8 @@
   "Marker": "Evidenziatore",
   "Toolbar": "Barra degli strumenti",
   "Extra Request Fields (optional)": "Campi aggiuntivi della richiesta (facoltativo)",
+  "Text per Request": "Testo per richiesta",
+  "Highlights by paragraph": "Evidenzia per paragrafo",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Aggiungi un oggetto JSON a ogni richiesta. Imposta un campo su null per ometterlo.",
   "Extra request fields must be a JSON object": "I campi aggiuntivi della richiesta devono essere un oggetto JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} viene sostituito da un ID che resta lo stesso mentre traduci un libro",
@@ -3561,5 +3564,6 @@
   "Variants: {{number}}": "Varianti: {{number}}",
   "Inherited from {{word}}": "Suggerimento da {{word}}",
   "This will replace your hint with “{{hint}}”.": "Il tuo suggerimento verrà sostituito con «{{hint}}».",
-  "X-Ray has nothing new to read up to your page.": "X-Ray non ha nulla di nuovo da leggere fino alla tua pagina."
+  "X-Ray has nothing new to read up to your page.": "X-Ray non ha nulla di nuovo da leggere fino alla tua pagina.",
+  "Shown while the device sleeps": "Mostrata quando il dispositivo è in standby"
 }

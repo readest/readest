@@ -1,7 +1,7 @@
 import { useAuth } from '@/context/AuthContext';
 import { useAppRouter } from '@/hooks/useAppRouter';
 import { useABSSync } from '@/hooks/useABSSync';
-import { useBookOrbitLibrarySync } from '@/hooks/useBookOrbitLibrarySync';
+import { useBookOrbitLibrarySync } from '@/hooks/useServerLibrarySync';
 import { useOPDSShelves } from '@/hooks/useOPDSShelves';
 import { useOPDSSubscriptions } from '@/hooks/useOPDSSubscriptions';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';

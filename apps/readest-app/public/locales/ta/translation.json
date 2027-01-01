@@ -210,6 +210,7 @@
   "Scroll": "உருட்டவும்",
   "Scrolled Mode": "உருட்டல் பயன்முறை",
   "Overlap Pixels": "ஒன்றுடன் ஒன்று பிக்சல்கள்",
+  "Overlap Lines": "மீண்டும் காட்டப்படும் வரிகள்",
   "Disable Double Click": "இரட்டை கிளிக்கை முடக்கவும்",
   "Animation": "அனிமேஷன்",
   "Paging Animation": "பக்க அனிமேஷன்",
@@ -3457,6 +3458,8 @@
   "Marker": "மார்க்கர்",
   "Toolbar": "கருவிப்பட்டி",
   "Extra Request Fields (optional)": "கூடுதல் கோரிக்கை புலங்கள் (விரும்பினால்)",
+  "Text per Request": "ஒரு கோரிக்கைக்கான உரை",
+  "Highlights by paragraph": "பத்தி வாரியாகத் தனிப்படுத்தும்",
   "Add a JSON object to each request. Set a field to null to leave it out.": "ஒவ்வொரு கோரிக்கையிலும் ஒரு JSON பொருளைச் சேர்க்கவும். ஒரு புலத்தைத் தவிர்க்க அதை null ஆக அமைக்கவும்.",
   "Extra request fields must be a JSON object": "கூடுதல் கோரிக்கை புலங்கள் ஒரு JSON பொருளாக இருக்க வேண்டும்",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} என்பதற்குப் பதிலாக, ஒரு புத்தகத்தை மொழிபெயர்க்கும் வரை மாறாத ID இடப்படும்",
@@ -3476,5 +3479,6 @@
   "Variants: {{number}}": "சொல் வடிவங்கள்: {{number}}",
   "Inherited from {{word}}": "குறிப்பு வந்த சொல்: {{word}}",
   "This will replace your hint with “{{hint}}”.": "உங்கள் குறிப்புக்குப் பதிலாக “{{hint}}” பயன்படுத்தப்படும்.",
-  "X-Ray has nothing new to read up to your page.": "உங்கள் பக்கம் வரை X-Ray படிக்கப் புதிதாக எதுவும் இல்லை."
+  "X-Ray has nothing new to read up to your page.": "உங்கள் பக்கம் வரை X-Ray படிக்கப் புதிதாக எதுவும் இல்லை.",
+  "Shown while the device sleeps": "சாதனம் உறக்க நிலையில் இருக்கும்போது காட்டப்படும்"
 }

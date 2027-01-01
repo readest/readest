@@ -221,6 +221,8 @@ async function addBookRule(
       Object.assign(existing, {
         replacement: rule.replacement,
         enabled: rule.enabled,
+        caseSensitive: rule.caseSensitive,
+        wholeWord: rule.wholeWord,
         order: rule.order,
         updatedAt: Date.now(),
       });
@@ -299,6 +301,8 @@ async function addGlobalRule(envConfig: EnvConfigType, rule: ProofreadRule): Pro
     Object.assign(existing, {
       replacement: rule.replacement,
       enabled: rule.enabled,
+      caseSensitive: rule.caseSensitive,
+      wholeWord: rule.wholeWord,
       order: rule.order,
       updatedAt: Date.now(),
     });

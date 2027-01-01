@@ -36,7 +36,7 @@ import {
   seriesLabel,
 } from '@/utils/book';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
-import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { isServerSyncedBook } from '@/services/serverBooks';
 import { isAudioFileFormat } from '@/utils/audiobook';
 import { saveSysSettings } from '@/helpers/settings';
 import BookCover from '@/components/BookCover';
@@ -229,7 +229,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 <MdOutlineEdit className='hover:fill-blue-500' />
               </button>
             )}
-            {(book.uploadedAt || isBookOrbitSyncedBook(book)) && onDownload && (
+            {(book.uploadedAt || isServerSyncedBook(book)) && onDownload && (
               <button
                 onClick={onDownload}
                 title={hasUpdate ? _('Update Book') : _('Download from Cloud')}
@@ -245,7 +245,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 imported audiobook file stays on the device (#9153). */}
             {book.downloadedAt &&
               !isFeedBook(book) &&
-              !isBookOrbitSyncedBook(book) &&
+              !isServerSyncedBook(book) &&
               !isAudioFileFormat(book.format) &&
               onUpload && (
                 <button onClick={onUpload} title={_('Upload to Cloud')}>

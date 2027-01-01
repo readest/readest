@@ -1411,6 +1411,7 @@
   "Scroll": "გადაადგილება",
   "Single Section Scroll": "ერთი სექციის გადაადგილება",
   "Overlap Pixels": "გადაფარვის პიქსელები",
+  "Overlap Lines": "გადაფარვის სტრიქონები",
   "Hide Scrollbar": "გადაადგილების ზოლის დამალვა",
   "Pagination": "გვერდებად დაყოფა",
   "Tap to Paginate": "შეეხეთ გვერდის გადასაშლელად",
@@ -3457,6 +3458,8 @@
   "Marker": "მარკერი",
   "Toolbar": "ხელსაწყოთა ზოლი",
   "Extra Request Fields (optional)": "მოთხოვნის დამატებითი ველები (არასავალდებულო)",
+  "Text per Request": "ტექსტი თითო მოთხოვნაზე",
+  "Highlights by paragraph": "მარკირება აბზაცებით",
   "Add a JSON object to each request. Set a field to null to leave it out.": "დაამატეთ JSON ობიექტი თითოეულ მოთხოვნას. ველის გამოსატოვებლად მიანიჭეთ მას null.",
   "Extra request fields must be a JSON object": "მოთხოვნის დამატებითი ველები უნდა იყოს JSON ობიექტი",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} იცვლება ID-ით, რომელიც უცვლელი რჩება წიგნის თარგმნისას",
@@ -3476,5 +3479,6 @@
   "Variants: {{number}}": "ვარიანტები: {{number}}",
   "Inherited from {{word}}": "მინიშნების წყარო: {{word}}",
   "This will replace your hint with “{{hint}}”.": "თქვენს მინიშნებას შეცვლის „{{hint}}“.",
-  "X-Ray has nothing new to read up to your page.": "თქვენს გვერდამდე X-Ray-ს ახალი წასაკითხი არაფერი აქვს."
+  "X-Ray has nothing new to read up to your page.": "თქვენს გვერდამდე X-Ray-ს ახალი წასაკითხი არაფერი აქვს.",
+  "Shown while the device sleeps": "ჩანს, სანამ მოწყობილობა ძილის რეჟიმშია"
 }

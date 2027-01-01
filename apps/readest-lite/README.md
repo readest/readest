@@ -105,7 +105,8 @@ Kobo's own software (Nickel) draws the screen itself, so `run.sh` stops it, and 
 Readest's close button quits Lite. Meanwhile Lite draws and reads the touch panel through
 [FBInk](https://github.com/NiLuJe/FBInk), which knows each model, and turns pages with a Libra's, Forma's
 or Sage's buttons. The power button, the sleep cover and 15 minutes without a touch put the Kobo to
-sleep (`power.sh`); the page stays, with a moon in the corner. The front light keeps the level it had.
+sleep (`power.sh`). The page stays, with a moon in the corner; with Save Book Cover on (the library's
+menu, Advanced Settings), the last book's cover shows instead. The front light keeps the level it had.
 Wi-Fi stays as it was until the first sleep, which turns it off: only Nickel turns it on again. To
 connect the Kobo to a computer, close Lite first.
 
@@ -150,8 +151,8 @@ blitz-qjs-script, which takes blitz-dom without them, cargo builds blitz-dom wit
 | `BLITZ_TAURI_WINDOW=1\|gray` | Show frames in an X11 window (feature `window`); clicks, the wheel, arrow keys, Space and Page Up/Down are input |
 | `BLITZ_TAURI_WINDOW=qtfb` | Show frames in the AppLoad window that `QTFB_KEY` names, on a reMarkable |
 | `BLITZ_TAURI_WINDOW=fbink` | Show frames on a Kobo's whole screen (feature `fbink`), which has its own size and scale |
-| `BLITZ_TAURI_SLEEP=PROGRAM` | With `fbink`: run it to put the device to sleep and wake it (`off`, `sleep`, `on`) |
-| `BLITZ_TAURI_WM_NAME` | The X11 window's title instead of the app's (Kindle's window manager places windows by title) |
+| `BLITZ_TAURI_SLEEP=PROGRAM` | With `fbink`: run it to put the device to sleep and wake it (`off`, `sleep`, `on`). Readest then offers the book's cover for it |
+| `BLITZ_TAURI_WM_NAME` | The X11 window's title instead of the app's (Kindle's window manager places windows by title), for a window that fills the screen, whatever `BLITZ_TAURI_SIZE` says |
 | `BLITZ_TAURI_OUT=DIR` | Write each frame as `DIR/<label>-NNN.pgm` |
 | `BLITZ_TAURI_SIZE=WxH`, `BLITZ_TAURI_SCALE` | Viewport in device pixels (default 1236x1648, a Paperwhite 5) and scale (2.5) |
 | `BLITZ_TAURI_TAPS="x,y;#sel"`, `BLITZ_TAURI_TAP_MS` | Scripted taps (CSS px or a selector), `key:Name` presses and `wait:MS` pauses, one per painted frame |

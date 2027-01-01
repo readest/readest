@@ -171,6 +171,29 @@ describe('TTSController chapter download', () => {
     expect(registered.mock.calls.at(-1)![1]).toEqual(listened);
   });
 
+  // The list keeps a sentence's audio by this text, so it must be the text that
+  // audio is made from.
+  test('a sentence is listed with the space its line break is read as', async () => {
+    const controller = await setUp(
+      '<p>In the morning<br>light fell. A well-<br>known tale.</p><p>我們走<br>路回家。</p>',
+    );
+    const listened = await listen(controller);
+
+    await controller.getTTSDownloader()!.download([0]);
+
+    expect(registered.mock.calls.at(-1)![1]).toEqual(listened);
+    expect(listened.map(({ text }) => text.trim())).toEqual([
+      'In the morning light fell.',
+      'A well-known tale.',
+      '我們走路回家。',
+    ]);
+    expect(warmedSentences().map(([, texts]) => texts)).toEqual([
+      ['In the morning light fell.'],
+      ['A well-known tale.'],
+      ['我們走路回家。'],
+    ]);
+  });
+
   // Translation adds its text to the page, after the source in the same
   // paragraph: a <font> in the target language. A download's copy of the
   // section has none of it. With no space between them, the last source

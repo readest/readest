@@ -34,7 +34,7 @@
         let
           inherit (nixpkgs) lib;
           inherit (pkgs.lib) optionals;
-          inherit (pkgs.stdenv) isDarwin;
+          inherit (pkgs.stdenv.hostPlatform) isDarwin;
 
           pkgs = import nixpkgs {
             inherit system;
@@ -42,7 +42,9 @@
             overlays = [ fenix.overlays.default ];
           };
 
-          linuxDependencies = pkgs.callPackage ./nix/dependencies.nix { };
+          linuxDependencies = lib.optionalAttrs (!isDarwin) (
+            pkgs.callPackage ./nix/dependencies.nix { }
+          );
 
           # ABI of the Android 34 emulator image. avdmanager only accepts an
           # image that is installed in the SDK, and the emulator only runs
@@ -71,14 +73,19 @@
             rust-analyzer-nightly
             pkg-config
             cmake
+            playwright-driver.browsers
+            self.formatter.${pkgs.stdenv.hostPlatform.system}
+          ] ++ optionals (!isDarwin) [
             xdg-utils
             patchelf
             wrapGAppsHook4
-            playwright-driver.browsers
-            self.formatter.${pkgs.stdenv.hostPlatform.system}
-          ] ++ optionals (!isDarwin) [ rustPlatform.bindgenHook ];
+            rustPlatform.bindgenHook
+          ];
 
           commonBuildInputs = with pkgs; [
+            openssl
+            zlib
+          ] ++ (optionals (!isDarwin) ([
             at-spi2-atk
             atkmm
             cairo
@@ -90,21 +97,19 @@
             harfbuzz
             librsvg
             libsoup_3
-            openssl
             pango
-            zlib
+            webkitgtk_4_1
 
             gst_all_1.gstreamer
             gst_all_1.gst-plugins-base
             gst_all_1.gst-plugins-good
             gst_all_1.gst-plugins-bad
-          ] ++ (optionals (!isDarwin) (
-            [ webkitgtk_4_1 ]
-              # Expose CEF and dynamically loaded X11 libraries through the
-              # shell's LD_LIBRARY_PATH, using the same lists as the package.
-              ++ lib.unique (linuxDependencies.cef ++ linuxDependencies.x11)
+          ]
+          # Expose CEF and dynamically loaded X11 libraries through the
+          # shell's LD_LIBRARY_PATH, using the same lists as the package.
+          ++ lib.unique (linuxDependencies.cef ++ linuxDependencies.x11)
           )) ++ (optionals isDarwin [
-            darwin.libiconv
+            libiconv
           ]);
 
           mkCommonShell =
@@ -129,11 +134,11 @@
               ];
 
               env = {
-                GDK_BACKEND = "x11";
-                LD_LIBRARY_PATH = lib.makeLibraryPath buildInputs;
-
                 PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
                 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = 1;
+              } // lib.optionalAttrs (!isDarwin) {
+                GDK_BACKEND = "x11";
+                LD_LIBRARY_PATH = lib.makeLibraryPath buildInputs;
                 PLAYWRIGHT_HOST_PLATFORM_OVERRIDE = "ubuntu-24.04";
               } // extraEnv;
 
@@ -147,6 +152,7 @@
         in
         {
           packages = {
+            default = pkgs.callPackage ./nix/package.nix { };
             android-sdk = android.sdk.${system} (sdkPkgs: with sdkPkgs; [
               build-tools-36-0-0
               build-tools-35-0-0
@@ -160,8 +166,6 @@
               sdkPkgs."system-images-android-34-google-apis-${androidImageSuffix}"
               sdkPkgs."system-images-android-34-google-apis-playstore-${androidImageSuffix}"
             ]);
-          } // lib.optionalAttrs (!isDarwin) {
-            default = pkgs.callPackage ./nix/package.nix { };
           };
 
           devShells = {

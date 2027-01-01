@@ -256,10 +256,11 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
   };
 
   const handleSetSavedBookCoverForLockScreen = async () => {
-    if (!(await requestStoragePermission())) return;
+    const isAndroidApp = appService?.isAndroidApp;
+    if (isAndroidApp && !(await requestStoragePermission())) return;
 
     const newValue = settings.savedBookCoverForLockScreen ? '' : 'default';
-    if (newValue) {
+    if (isAndroidApp && newValue) {
       const response = await selectDirectory();
       if (response.path) {
         saveSysSettings(envConfig, 'savedBookCoverForLockScreenPath', response.path);
@@ -495,11 +496,17 @@ const SettingsMenu: React.FC<SettingsMenuProps> = ({ onPullLibrary, setIsDropdow
               onClick={toggleBiometricUnlock}
             />
           )}
-          {appService?.isAndroidApp && (
+          {(appService?.isAndroidApp || appService?.hasSleepCover) && (
             <MenuItem
               label={_('Save Book Cover')}
               tooltip={_('Auto-save last book cover')}
-              description={savedBookCoverForLockScreen ? savedBookCoverDescription : ''}
+              description={
+                appService.hasSleepCover
+                  ? _('Shown while the device sleeps')
+                  : savedBookCoverForLockScreen
+                    ? savedBookCoverDescription
+                    : ''
+              }
               toggled={!!savedBookCoverForLockScreen}
               onClick={handleSetSavedBookCoverForLockScreen}
             />

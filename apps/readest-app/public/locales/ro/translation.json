@@ -921,6 +921,7 @@
   "Scroll": "Derulare",
   "Single Section Scroll": "Derulare pe o singură secțiune",
   "Overlap Pixels": "Suprapunere pixeli",
+  "Overlap Lines": "Suprapunere rânduri",
   "Hide Scrollbar": "Ascunde bara de derulare",
   "Pagination": "Paginare",
   "Tap to Paginate": "Apasă pentru paginare",
@@ -3542,6 +3543,8 @@
   "Marker": "Marker",
   "Toolbar": "Bară de instrumente",
   "Extra Request Fields (optional)": "Câmpuri suplimentare ale cererii (opțional)",
+  "Text per Request": "Text per cerere",
+  "Highlights by paragraph": "Evidențiază pe paragrafe",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Adăugați un obiect JSON la fiecare cerere. Setați un câmp la null pentru a-l omite.",
   "Extra request fields must be a JSON object": "Câmpurile suplimentare ale cererii trebuie să fie un obiect JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} este înlocuit cu un ID care rămâne același cât timp traduceți o carte",
@@ -3561,5 +3564,6 @@
   "Variants: {{number}}": "Variante: {{number}}",
   "Inherited from {{word}}": "Indiciu preluat de la {{word}}",
   "This will replace your hint with “{{hint}}”.": "Indiciul tău va fi înlocuit cu „{{hint}}”.",
-  "X-Ray has nothing new to read up to your page.": "X-Ray nu are nimic nou de citit până la pagina ta."
+  "X-Ray has nothing new to read up to your page.": "X-Ray nu are nimic nou de citit până la pagina ta.",
+  "Shown while the device sleeps": "Afișată cât timp dispozitivul este în repaus"
 }

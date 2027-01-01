@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, test, vi } from 'vitest';
-import { playVoicePreview } from '@/services/tts/voicePreview';
+import { playVoicePreview, suspendReadingForPreview } from '@/services/tts/voicePreview';
+import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { SystemSettings } from '@/types/settings';
 
@@ -10,7 +11,10 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   invoke,
 }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const loadSettings = () =>
   useSettingsStore.setState({
@@ -47,4 +51,29 @@ test('previews a browser voice with the text it reads books with', async () => {
   const preview = { engine: 'web-speech', voiceId: 'Ioana', lang: 'ro', text: 'dl. Pop' };
   await playVoicePreview(preview, new AbortController().signal);
   expect(speak.mock.calls[0]![0].text).toBe('domnul Pop');
+});
+
+test('a preview stopped before it plays says nothing', async () => {
+  const synth = { getVoices: () => [], cancel: vi.fn(), speak: vi.fn() };
+  vi.stubGlobal('speechSynthesis', synth);
+  vi.stubGlobal('SpeechSynthesisUtterance', class {});
+  loadSettings();
+  const preview = { engine: 'web-speech', voiceId: 'Ioana', lang: 'ro', text: 'Bună.' };
+  // Not awaited: an utterance that is never spoken never ends.
+  void playVoicePreview(preview, AbortSignal.abort());
+  expect(synth.speak).not.toHaveBeenCalled();
+  // Would cut off the book, read by the same engine.
+  expect(synth.cancel).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['playing', true],
+  ['stop-paused', false],
+])('tells a reader that is %s of the preview', async (state, wasPlaying) => {
+  const suspend = vi.fn();
+  vi.spyOn(ttsSessionManager, 'getActiveSession').mockReturnValue({
+    controller: { kind: 'tts', state, suspend },
+  } as never);
+  expect(await suspendReadingForPreview()).toBe(wasPlaying);
+  expect(suspend).toHaveBeenCalledOnce();
 });

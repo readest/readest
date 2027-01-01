@@ -38,7 +38,7 @@ interface LibraryState {
   setCheckLastOpenBooks: (check: boolean) => void;
   setCheckPendingLaunchLink: (check: boolean) => void;
   setLibrary: (books: Book[]) => void;
-  setBookCoverThumbnail: (hash: string, coverHash: string | null, url: string) => void;
+  setBookCoverThumbnail: (hash: string, coverHash: string | null, url: string | null) => void;
   // The third parameter is required (no `?`) so a future caller cannot
   // accidentally clear `readingStatus` by omitting it. Pass the desired final
   // value explicitly: the existing `readingStatus`, `undefined` to clear, or
@@ -145,7 +145,8 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     const current = coverThumbnails.get(hash);
     if (current?.coverHash === coverHash && current.url === url) return;
     const next = new Map(coverThumbnails);
-    next.set(hash, { coverHash, url });
+    if (url) next.set(hash, { coverHash, url });
+    else next.delete(hash);
     set({ coverThumbnails: next });
   },
 

@@ -56,6 +56,8 @@ mod transfer_file {
     pub(crate) use crate::transfer::ensure_path_allowed;
 }
 
+use std::path::{Path, PathBuf};
+
 use tauri::Manager;
 use tauri_plugin_fs::FsExt;
 
@@ -179,6 +181,21 @@ fn plugins<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
         .plugin(picker::init())
 }
 
+/// The cover of the last book, if Save Book Cover is on (useAutoSaveBookCover.ts): the one the app has
+/// saved, or the library's until a book is opened with the setting on.
+fn sleep_cover(config: &Path, data: &Path) -> Option<PathBuf> {
+    let settings = std::fs::read(config.join("settings.json")).ok()?;
+    let settings: serde_json::Value = serde_json::from_slice(&settings).ok()?;
+    let text = |v: &serde_json::Value| v.as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    let saved = text(&settings["savedBookCoverForLockScreen"])?;
+    let root = text(&settings["customRootDir"]).map_or(data.to_owned(), PathBuf::from);
+    Some(root.join("Readest").join(if saved == "default" {
+        format!("Books/{}/cover.png", text(&settings["lastOpenBooks"][0])?)
+    } else {
+        "Images/last-book-cover.png".to_owned()
+    }))
+}
+
 #[cfg(target_env = "musl")]
 #[global_allocator]
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -245,6 +262,14 @@ fn main() {
                     " window.__READEST_PACKAGE = {};",
                     serde_json::to_string(&package)?
                 ));
+            }
+            // BLITZ_TAURI_SLEEP (the Kobo launcher): Lite puts the device to sleep itself, and can show
+            // the book's cover then. Readest offers its Save Book Cover for it (`__READEST_SLEEP_COVER`).
+            if std::env::var_os("BLITZ_TAURI_SLEEP").is_some() {
+                script.push_str(" window.__READEST_SLEEP_COVER = true;");
+                let (config, data) = (app.path().app_config_dir()?, app.path().app_data_dir()?);
+                let _ = tauri_runtime_blitz::SLEEP_PICTURE
+                    .set(Box::new(move || sleep_cover(&config, &data)));
             }
             // READEST_LITE_NO_KEYBOARD, set when building for the Kindle, which has no keyboard for
             // apps to use: Readest shows its own (`__READEST_NO_KEYBOARD`).
@@ -320,6 +345,42 @@ mod tests {
             "a path outside the fs scope loads"
         );
         assert!(!app.fs_scope().is_allowed(format!("{other}/novel.epub")));
+    }
+
+    #[test]
+    fn a_sleeping_kobo_shows_the_last_books_cover_if_asked_to() {
+        let config =
+            std::env::temp_dir().join(format!("readest-lite-sleep-{}", std::process::id()));
+        std::fs::create_dir_all(&config).unwrap();
+        let cover = |settings: &str| {
+            std::fs::write(config.join("settings.json"), settings).unwrap();
+            super::sleep_cover(&config, "/data".as_ref()).map(|p| p.to_str().unwrap().to_owned())
+        };
+        let saved = "/data/Readest/Images/last-book-cover.png";
+        assert_eq!(cover(r#"{"lastOpenBooks":["a1"]}"#), None);
+        assert_eq!(
+            cover(r#"{"lastOpenBooks":["a1"],"savedBookCoverForLockScreen":""}"#),
+            None
+        );
+        assert_eq!(
+            cover(r#"{"lastOpenBooks":["a1"],"savedBookCoverForLockScreen":"a1"}"#).as_deref(),
+            Some(saved)
+        );
+        // just turned on: no book was opened since
+        let on = r#""savedBookCoverForLockScreen":"default""#;
+        assert_eq!(
+            cover(&format!(r#"{{"lastOpenBooks":["a1","b2"],{on}}}"#)).as_deref(),
+            Some("/data/Readest/Books/a1/cover.png")
+        );
+        assert_eq!(cover(&format!(r#"{{"lastOpenBooks":[],{on}}}"#)), None);
+        // as the app restores it from its backup, in lines, with the library moved
+        let moved =
+            "{\n  \"customRootDir\": \"/mnt/sd\",\n  \"savedBookCoverForLockScreen\": \"a1\"\n}";
+        assert_eq!(
+            cover(moved).as_deref(),
+            Some("/mnt/sd/Readest/Images/last-book-cover.png")
+        );
+        std::fs::remove_dir_all(&config).unwrap();
     }
 
     /// Readest's portable mode keeps the settings and the library next to the executable when a

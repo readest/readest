@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import SettingsMenu from '@/app/library/components/SettingsMenu';
+import { saveSysSettings } from '@/helpers/settings';
+import { selectDirectory } from '@/utils/bridge';
+import { requestStoragePermission } from '@/utils/permission';
 
 const mocks = vi.hoisted(() => ({
   router: { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
@@ -12,6 +15,8 @@ const mocks = vi.hoisted(() => ({
     { name: 'Translation', tooltip: '5% used', used: 5, total: 100, unit: 'K' },
   ],
   setIsDropdownOpen: vi.fn(),
+  appService: { hasWindow: false } as Record<string, boolean>,
+  savedBookCover: '',
   aiCredits: null as {
     name: string;
     tooltip: string;
@@ -53,7 +58,7 @@ vi.mock('@/context/AuthContext', () => ({
   }),
 }));
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: { hasWindow: false } }),
+  useEnv: () => ({ envConfig: {}, appService: mocks.appService }),
 }));
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({ themeMode: 'light', setThemeMode: vi.fn() }),
@@ -63,7 +68,11 @@ vi.mock('@/store/libraryStore', () => ({
 }));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: () => ({
-    settings: { cloudSyncProvider: 'google-drive', pinCodeEnabled: false },
+    settings: {
+      cloudSyncProvider: 'google-drive',
+      pinCodeEnabled: false,
+      savedBookCoverForLockScreen: mocks.savedBookCover,
+    },
     setSettingsDialogOpen: vi.fn(),
   }),
 }));
@@ -88,8 +97,11 @@ vi.mock('@/utils/window', () => ({
   tauriHandleSetAlwaysOnTop: vi.fn(),
   toggleFullScreen: vi.fn(),
 }));
-vi.mock('@/utils/permission', () => ({ requestStoragePermission: vi.fn() }));
-vi.mock('@/utils/bridge', () => ({ selectDirectory: vi.fn() }));
+vi.mock('@/utils/permission', () => ({ requestStoragePermission: vi.fn(async () => true) }));
+vi.mock('@/utils/bridge', () => ({
+  interceptKeys: vi.fn(),
+  selectDirectory: vi.fn(async () => ({ path: '/picked' })),
+}));
 vi.mock('@/utils/ambientLight', () => ({ nextThemeMode: () => 'dark' }));
 vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn() }));
 vi.mock('@/components/stats/ReadingStatsDialog', () => ({
@@ -117,6 +129,8 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.aiCredits = null;
+  mocks.appService = { hasWindow: false };
+  mocks.savedBookCover = '';
 });
 
 it('opens each Account menu entry on the account page', () => {
@@ -158,4 +172,46 @@ it('drops Data Sync from Advanced Settings, now Sync Settings under Account', ()
 
   expect(screen.getByText('Advanced Settings')).toBeTruthy();
   expect(screen.queryByText('Data Sync')).toBeNull();
+});
+
+// Readest draws what a sleeping Kobo shows, from its own data: there is no folder to pick and no
+// storage permission to ask for, as on Android.
+it('keeps the book cover for a device Readest puts to sleep itself', async () => {
+  const menu = () => render(<SettingsMenu onPullLibrary={vi.fn()} setIsDropdownOpen={vi.fn()} />);
+  menu();
+  expect(screen.queryByText('Save Book Cover')).toBeNull();
+  cleanup();
+
+  mocks.appService = { hasWindow: false, hasSleepCover: true };
+  menu();
+  expect(screen.getByText('Shown while the device sleeps')).toBeTruthy();
+  fireEvent.click(screen.getByText('Save Book Cover'));
+  await waitFor(() => expect(saveSysSettings).toHaveBeenCalled());
+  expect(vi.mocked(saveSysSettings).mock.calls).toEqual([
+    [{}, 'savedBookCoverForLockScreen', 'default'],
+  ]);
+  cleanup();
+
+  vi.mocked(saveSysSettings).mockClear();
+  mocks.savedBookCover = 'a1';
+  menu();
+  fireEvent.click(screen.getByText('Save Book Cover'));
+  await waitFor(() =>
+    expect(saveSysSettings).toHaveBeenCalledWith({}, 'savedBookCoverForLockScreen', ''),
+  );
+  expect(requestStoragePermission).not.toHaveBeenCalled();
+  expect(selectDirectory).not.toHaveBeenCalled();
+});
+
+it('asks for the folder of the book cover on Android', async () => {
+  mocks.appService = { hasWindow: false, isAndroidApp: true };
+  render(<SettingsMenu onPullLibrary={vi.fn()} setIsDropdownOpen={vi.fn()} />);
+  expect(screen.queryByText('Shown while the device sleeps')).toBeNull();
+  fireEvent.click(screen.getByText('Save Book Cover'));
+  await waitFor(() => expect(saveSysSettings).toHaveBeenCalledTimes(2));
+  expect(requestStoragePermission).toHaveBeenCalled();
+  expect(vi.mocked(saveSysSettings).mock.calls).toEqual([
+    [{}, 'savedBookCoverForLockScreenPath', '/picked'],
+    [{}, 'savedBookCoverForLockScreen', 'default'],
+  ]);
 });
