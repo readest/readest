@@ -585,6 +585,11 @@ export class TTSController extends EventTarget {
     if (this.#terminated) return;
     this.#terminated = true;
     stopAudioKeepAlive();
+    if (this.#skipping && this.#shownCfi) {
+      // Skipping can have turned the page.
+      const detail = { cfi: this.#shownCfi };
+      this.dispatchEvent(new CustomEvent('tts-highlight-mark', { detail }));
+    }
     queueMicrotask(() => {
       this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason, message } }));
     });
@@ -3108,11 +3113,6 @@ export class TTSController extends EventTarget {
           // Stop cleanly rather than skip to the end of the book or leave the
           // controls wedged in 'playing'.
           resolve();
-          if (this.#skipping && this.#shownCfi) {
-            // Skipping can have turned the page.
-            const detail = { cfi: this.#shownCfi };
-            this.dispatchEvent(new CustomEvent('tts-highlight-mark', { detail }));
-          }
           this.#terminate('error', lastMessage);
           await this.stop();
         }

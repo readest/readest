@@ -493,6 +493,11 @@ describe('while the voice service cannot be reached', () => {
     expect(shown.slice(-3)).toEqual(['Three.', 'next chapter', 'Three.']);
   });
 
+  test('comes back from the last chapter when the book ends there', async () => {
+    const shown = await readFrom('<p>One. Two.</p>', { 'One.': 'heard' }, '<p>Three.</p>');
+    expect(shown.slice(-3)).toEqual(['One.', 'next chapter', 'One.']);
+  });
+
   test('goes on from the next sentence that is heard', async () => {
     const html = '<p>One. Two.</p><p>Three.</p><p>Four.</p><p>Five.</p>';
     const shown = await readFrom(html, { 'One.': 'heard', 'Four.': 'heard', 'Five.': 'error' });
