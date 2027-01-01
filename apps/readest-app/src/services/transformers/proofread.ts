@@ -191,14 +191,22 @@ function applyReplacementSingle(
   const parts = CFI.parse(rule.cfi);
   if (parts.parent) {
     parts.parent.shift();
-    const range = CFI.toRange(doc, parts) as Range;
+    let range = CFI.toRange(doc, parts) as Range | null;
+    let startOffset = range?.startOffset ?? 0;
+    if (!range) {
+      // Rules for the whole book run after this one. If one made the text longer,
+      // the saved place can be past its end here, and only the node is found.
+      const saved = parts.start.at(-1).at(-1);
+      startOffset = saved.offset;
+      saved.offset = 0;
+      range = CFI.toRange(doc, { ...parts, end: parts.start }) as Range | null;
+    }
     if (range) {
       const startContainer = range.startContainer;
       const endContainer = range.endContainer;
       if (startContainer === endContainer && startContainer.nodeType === Node.TEXT_NODE) {
         const textNode = startContainer as Text;
         const text = textNode.textContent || '';
-        const startOffset = range.startOffset;
 
         const replace = (index: number, length: number) => {
           textNode.textContent =

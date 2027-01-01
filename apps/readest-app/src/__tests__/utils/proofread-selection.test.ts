@@ -57,6 +57,19 @@ describe('a Proofread rule for the current selection', () => {
     expect(text).toBe(expected);
   });
 
+  // A rule for the whole book that turns "Mr" into "Mister" does this.
+  test.each([
+    2, 4, 12,
+  ])('finds the last word when its place is past the end by %i', async (moved) => {
+    const [text, expected] = await reopen('Mr Lee paused and then he |left|', { moved });
+    expect(text).toBe(expected);
+  });
+
+  test('leaves the text alone when the place is too far past the end', async () => {
+    const [text] = await reopen('Mr Lee paused and then he |left|', { moved: 40 });
+    expect(text).toBe('Mr Lee paused and then he left');
+  });
+
   test.each([
     ['Il a souvent répété cet |été|.', -5],
     // A rule for the whole book shortens "Mister", so "then" is now at the place.
