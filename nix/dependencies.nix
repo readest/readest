@@ -18,6 +18,7 @@
 , libxcursor
 , libxi
 , libglvnd
+, libpulseaudio
 }:
 {
   # Libraries named in libcef.so's DT_NEEDED entries. Declare them explicitly
@@ -40,6 +41,13 @@
     libxfixes
     libxrandr
     libxcb
+  ];
+
+  # Libraries libcef.so dlopens by name, which autoPatchelf cannot discover.
+  cefDlopen = [
+    # Without it Chromium falls back to ALSA, and distributions route ALSA to
+    # PulseAudio or PipeWire through plugins that Nix's alsa-lib cannot load.
+    libpulseaudio
   ];
 
   # X11 runtime libraries, including dlopen dependencies that autoPatchelf
