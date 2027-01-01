@@ -57,6 +57,8 @@ impl Event {
 
 /// How a touch panel lies under the screen.
 pub(super) struct Panel {
+    /// Some panels report zero size while the finger is still down.
+    pub ignore_touch_major: bool,
     pub swap: bool,
     /// After the swap.
     pub mirror: (bool, bool),
@@ -144,7 +146,9 @@ impl Touch {
                     ABS_MT_POSITION_X => c.at.0 = e.value,
                     ABS_MT_POSITION_Y => c.at.1 = e.value,
                     ABS_MT_TRACKING_ID => c.lifted = true,
-                    ABS_MT_TOUCH_MAJOR => c.lifted |= !slots && e.value == 0,
+                    ABS_MT_TOUCH_MAJOR if !panel.ignore_touch_major => {
+                        c.lifted |= !slots && e.value == 0
+                    }
                     _ => {}
                 }
             }
@@ -285,6 +289,7 @@ mod tests {
     const SLOT: u16 = ABS_MT_SLOT;
 
     const UPRIGHT: Panel = Panel {
+        ignore_touch_major: false,
         swap: false,
         mirror: (false, false),
         size: (1264, 1680),
@@ -368,6 +373,22 @@ mod tests {
                 },
                 at(1119.0, 393.0, false)
             ]
+        );
+    }
+
+    #[test]
+    fn a_zero_size_contact_on_clara_bw_lifts_only_on_button_release() {
+        let panel = Panel {
+            ignore_touch_major: true,
+            ..UPRIGHT
+        };
+        let frames: &[&[_]] = &[
+            &[(BTN_TOUCH, 1), (ID, 0), (MAJOR, 0), (X, 10), (Y, 20)],
+            &[(BTN_TOUCH, 0)],
+        ];
+        assert_eq!(
+            inputs(&panel, frames),
+            [at(10.0, 20.0, true), at(10.0, 20.0, false)]
         );
     }
 
@@ -535,6 +556,7 @@ mod tests {
     #[test]
     fn a_touch_lands_where_the_page_shows_it() {
         let panel = Panel {
+            ignore_touch_major: false,
             swap: true,
             mirror: (true, false),
             size: (1072, 1448),
