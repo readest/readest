@@ -3479,5 +3479,6 @@
   "Variants: {{number}}": "Varianten: {{number}}",
   "Inherited from {{word}}": "Overgenomen van {{word}}",
   "This will replace your hint with “{{hint}}”.": "Je hint wordt vervangen door ‘{{hint}}’.",
-  "X-Ray has nothing new to read up to your page.": "X-Ray heeft tot aan je pagina niets nieuws te lezen."
+  "X-Ray has nothing new to read up to your page.": "X-Ray heeft tot aan je pagina niets nieuws te lezen.",
+  "Shown while the device sleeps": "Wordt getoond terwijl het apparaat slaapt"
 }

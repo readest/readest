@@ -136,6 +136,8 @@ export interface AppService {
   hasUpdater: boolean;
   hasOrientationLock: boolean;
   hasScreenBrightness: boolean;
+  /** Readest draws what the sleeping device shows: the last book's cover, if asked to (Kobo). */
+  hasSleepCover: boolean;
   /** True when a hardware ambient light sensor can drive Ambient Mode. */
   hasAmbientLightSensor: boolean;
   hasIAP: boolean;

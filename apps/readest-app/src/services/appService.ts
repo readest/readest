@@ -76,6 +76,7 @@ export abstract class BaseAppService implements AppService {
   hasUpdater = false;
   hasOrientationLock = false;
   hasScreenBrightness = false;
+  hasSleepCover = false;
   hasAmbientLightSensor = false;
   hasIAP = false;
   canCustomizeRootDir = false;

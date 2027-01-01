@@ -18,6 +18,12 @@ mod webview;
 
 pub use net::http_agent;
 
+/// Names the picture to show while the device sleeps (`BLITZ_TAURI_SLEEP`), asked for each time it goes
+/// to sleep.
+pub static SLEEP_PICTURE: std::sync::OnceLock<
+    Box<dyn Fn() -> Option<std::path::PathBuf> + Send + Sync>,
+> = std::sync::OnceLock::new();
+
 use blitz_qjs_script::eline;
 
 use tauri_runtime::{
