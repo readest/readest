@@ -464,9 +464,17 @@ can't be downloaded: `scripts/fetch-neutts-android.sh` and
 build, and the app loads it from there without another check. A build without it,
 as for F-Droid, does not offer the voices.
 
+A custom service can be sent a paragraph per request instead of a sentence
+(`requestText`, `tts/passages.ts`), up to 1500 bytes. Fish Audio and ElevenLabs
+time the words they say, so the provider cuts the MP3 back into its sentences
+(`tts/mp3.ts`) and the cache, downloads, highlight and skips work by sentence as
+with any voice. A service that returns audio only gets text marked by paragraph
+(`paragraphMarks`), and all of them work by paragraph.
+
 `TTSCapabilities` (`wordBoundaries`, `mediaClock`, `gapControl`,
-`liveRateChange`, `continuousTimeline`, `textHighlight`) is how the controller
-and UI degrade per engine; gate on it rather than comparing client identities.
+`liveRateChange`, `continuousTimeline`, `textHighlight`, `paragraphMarks`) is
+how the controller and UI degrade per engine; gate on it rather than comparing
+client identities.
 
 Edge Read Aloud also supports persistent Offline Audio downloads. A durable,
 per-book queue (`ttsDownloadManager` + `ttsDownloadStore`) resumes when that

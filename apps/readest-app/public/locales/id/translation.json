@@ -3373,6 +3373,8 @@
   "Marker": "Spidol",
   "Toolbar": "Bilah alat",
   "Extra Request Fields (optional)": "Bidang Permintaan Tambahan (opsional)",
+  "Text per Request": "Teks per Permintaan",
+  "Highlights by paragraph": "Menyorot per paragraf",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Tambahkan objek JSON ke setiap permintaan. Atur bidang ke null untuk menghilangkannya.",
   "Extra request fields must be a JSON object": "Bidang permintaan tambahan harus berupa objek JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} diganti dengan ID yang tetap sama selama Anda menerjemahkan sebuah buku",

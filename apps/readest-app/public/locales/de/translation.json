@@ -3458,6 +3458,8 @@
   "Marker": "Textmarker",
   "Toolbar": "Werkzeugleiste",
   "Extra Request Fields (optional)": "Zusätzliche Anfragefelder (optional)",
+  "Text per Request": "Text pro Anfrage",
+  "Highlights by paragraph": "Hebt absatzweise hervor",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Fügt jeder Anfrage ein JSON-Objekt hinzu. Setzen Sie ein Feld auf null, um es wegzulassen.",
   "Extra request fields must be a JSON object": "Zusätzliche Anfragefelder müssen ein JSON-Objekt sein",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} wird durch eine ID ersetzt, die gleich bleibt, solange Sie ein Buch übersetzen",

@@ -3458,6 +3458,8 @@
   "Marker": "मार्कर",
   "Toolbar": "टूलबार",
   "Extra Request Fields (optional)": "अतिरिक्त अनुरोध फ़ील्ड (वैकल्पिक)",
+  "Text per Request": "प्रति अनुरोध टेक्स्ट",
+  "Highlights by paragraph": "पैराग्राफ के अनुसार हाइलाइट",
   "Add a JSON object to each request. Set a field to null to leave it out.": "हर अनुरोध में एक JSON ऑब्जेक्ट जोड़ें। किसी फ़ील्ड को हटाने के लिए उसे null पर सेट करें।",
   "Extra request fields must be a JSON object": "अतिरिक्त अनुरोध फ़ील्ड एक JSON ऑब्जेक्ट होने चाहिए",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} की जगह एक ID आती है, जो किताब का अनुवाद करते समय वही रहती है",

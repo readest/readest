@@ -15,6 +15,8 @@ export interface CustomTTSService {
   /** Audio format to request; unset means MP3. 'none' sends no format, for
    * services that only produce their own default (often WAV). */
   responseFormat?: 'mp3' | 'wav' | 'none';
+  /** How much text a request carries; unset means a sentence. */
+  requestText?: 'sentence' | 'paragraph';
   /** Comma-separated voice names, used instead of asking the service, for
    * services that can't list their voices (e.g. Gemini behind a gateway). */
   voices?: string;

@@ -3373,6 +3373,8 @@
   "Marker": "གསལ་རྟགས་སྨྱུ་གུ།",
   "Toolbar": "ལག་ཆའི་ཕྲེང་།",
   "Extra Request Fields (optional)": "རེ་ཞུའི་ཁ་སྣོན་ཡིག་སྒམ། (གདམ་གའི)",
+  "Text per Request": "རེ་ཞུ་རེའི་ཡི་གེ",
+  "Highlights by paragraph": "དོན་ཚན་རེ་རེ་བཞིན་འོག་ཐིག་གཏོང་།",
   "Add a JSON object to each request. Set a field to null to leave it out.": "རེ་ཞུ་རེ་རེའི་ནང་ JSON དངོས་པོ་ཞིག་སྣོན། ཡིག་སྒམ་ཞིག་མི་གཏོང་བར་དེ་ null ལ་སྒྲིག",
   "Extra request fields must be a JSON object": "རེ་ཞུའི་ཁ་སྣོན་ཡིག་སྒམ་ནི་ JSON དངོས་པོ་ཞིག་ཡིན་དགོས།",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} ནི་དེབ་ཅིག་སྒྱུར་བའི་རིང་མི་འགྱུར་བའི་ ID ཞིག་གིས་བརྗེ་ངེས།",

@@ -3458,6 +3458,8 @@
   "Marker": "Marker",
   "Toolbar": "Asboblar paneli",
   "Extra Request Fields (optional)": "Qoʻshimcha soʻrov maydonlari (ixtiyoriy)",
+  "Text per Request": "Har bir soʻrovdagi matn",
+  "Highlights by paragraph": "Xatboshi bo‘yicha ajratadi",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Har bir soʻrovga JSON obyekt qoʻshing. Maydonni tashlab ketish uchun uni null qiling.",
   "Extra request fields must be a JSON object": "Qoʻshimcha soʻrov maydonlari JSON obyekt boʻlishi kerak",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} oʻrniga kitob tarjima qilinayotganda oʻzgarmaydigan ID qoʻyiladi",

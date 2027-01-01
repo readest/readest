@@ -18,6 +18,7 @@ export interface SentencePart {
   lang: string;
   text: string;
   voice?: string;
+  passage?: string[];
 }
 
 export interface DownloadableSentence {

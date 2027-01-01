@@ -3543,6 +3543,8 @@
   "Marker": "Marqueur",
   "Toolbar": "Barre d’outils",
   "Extra Request Fields (optional)": "Champs de requête supplémentaires (facultatif)",
+  "Text per Request": "Texte par requête",
+  "Highlights by paragraph": "Surligne par paragraphe",
   "Add a JSON object to each request. Set a field to null to leave it out.": "Ajoutez un objet JSON à chaque requête. Donnez la valeur null à un champ pour l’omettre.",
   "Extra request fields must be a JSON object": "Les champs de requête supplémentaires doivent être un objet JSON",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} est remplacé par un identifiant qui reste le même pendant la traduction d’un livre",

@@ -3458,6 +3458,8 @@
   "Marker": "මාකර් පෑන",
   "Toolbar": "මෙවලම් තීරුව",
   "Extra Request Fields (optional)": "අමතර ඉල්ලීම් ක්ෂේත්‍ර (විකල්ප)",
+  "Text per Request": "ඉල්ලීමකට පෙළ",
+  "Highlights by paragraph": "ඡේද අනුව ඉස්මතු කරයි",
   "Add a JSON object to each request. Set a field to null to leave it out.": "සෑම ඉල්ලීමකටම JSON වස්තුවක් එක් කරන්න. ක්ෂේත්‍රයක් අත්හැරීමට එය null ලෙස සකසන්න.",
   "Extra request fields must be a JSON object": "අමතර ඉල්ලීම් ක්ෂේත්‍ර JSON වස්තුවක් විය යුතුය",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} වෙනුවට, පොතක් පරිවර්තනය කරන අතරතුර නොවෙනස්ව පවතින ID එකක් යෙදේ",

@@ -3373,6 +3373,8 @@
   "Marker": "荧光笔",
   "Toolbar": "工具栏",
   "Extra Request Fields (optional)": "额外请求字段（可选）",
+  "Text per Request": "每次请求的文本",
+  "Highlights by paragraph": "按段落高亮",
   "Add a JSON object to each request. Set a field to null to leave it out.": "为每个请求添加一个 JSON 对象。将字段设为 null 可不发送该字段。",
   "Extra request fields must be a JSON object": "额外请求字段必须是 JSON 对象",
   "{{placeholder}} becomes an ID that stays the same while you translate a book": "{{placeholder}} 会替换为一个 ID，在翻译同一本书期间保持不变",
