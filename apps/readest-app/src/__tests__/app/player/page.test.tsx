@@ -340,6 +340,15 @@ describe('PlayerPage leaving an audiobook that is still opening', () => {
     warn.mockRestore();
   });
 
+  it.each(['M4A', 'MP3'] as const)('plays an imported %s (#10219)', async (format) => {
+    mocks.openM4bAudiobookSession.mockReturnValue(new Promise(() => {}));
+    useLibraryStore.getState().setLibrary([{ ...book, format, filePath: undefined }]);
+
+    render(<PlayerPage />);
+
+    await waitFor(() => expect(mocks.openM4bAudiobookSession).toHaveBeenCalled());
+  });
+
   it('says so when an imported M4B can no longer be opened (#9153)', async () => {
     mocks.openM4bAudiobookSession.mockRejectedValue(new Error('Book file not found'));
     useLibraryStore.getState().setLibrary([{ ...book, format: 'M4B', filePath: undefined }]);

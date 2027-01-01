@@ -56,6 +56,10 @@ describe('audiobook helpers', () => {
   it('isAudiobook is true for an M4B imported into the library (#9153)', () => {
     expect(isAudiobook({ format: 'M4B' })).toBe(true);
   });
+
+  it.each(['M4A', 'MP3'] as const)('isAudiobook is true for an imported %s (#10219)', (format) => {
+    expect(isAudiobook({ format })).toBe(true);
+  });
 });
 
 describe('splitLibraryOpenIds', () => {

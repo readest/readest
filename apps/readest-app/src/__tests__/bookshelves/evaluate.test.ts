@@ -486,6 +486,17 @@ describe('an imported M4B audiobook (#9153)', () => {
     expect(read('availability', m4b)).toBe('local');
     expect(read('downloadStatus', m4b)).toBe('localOnly');
   });
+
+  it.each(['M4A', 'MP3'] as const)('counts an imported %s as an audiobook (#10219)', (format) => {
+    const file: Book = {
+      ...book('f'),
+      format,
+      filePath: `/audio/Songbook.${format.toLowerCase()}`,
+    };
+
+    expect(read('audio', file)).toBe(true);
+    expect(read('mediaType', file)).toBe('audiobook');
+  });
 });
 
 describe('field operators', () => {
