@@ -1427,6 +1427,40 @@ describe('proofreadTransformer', () => {
       expect(result).toContain('СуперПривет Здравствуйте');
     });
 
+    test.each([
+      ['le', false, 'Ce modèle suit le plan.', 'Ce modèle suit X plan.'],
+      ['a', false, 'Il y a déjà ça.', 'Il y X déjà ça.'],
+      ['le suit', false, 'Ce modèle suit, il le suit.', 'Ce modèle suit, il X.'],
+      // The accent can also be a character of its own.
+      ['le', false, 'Ce mode\u0300le suit le plan.', 'Ce mode\u0300le suit X plan.'],
+      ['cafe', false, 'Un cafe\u0301, un cafe.', 'Un cafe\u0301, un X.'],
+      ['le', true, 'Ce modèle suit le plan.', 'Ce modèle suit X plan.'],
+      ['[a-z]+', true, 'le modèle', 'X modèle'],
+      // These are next to the word, not part of it.
+      ['word', false, 'word¹ «word» ❤️word', 'X¹ «X» ❤️X'],
+      ['AI', false, '用AI写', '用X写'],
+      ['le.', false, 'Prends-le.Été', 'Prends-XÉté'],
+      // A regex with a `\\b` of its own says where its words end.
+      ['\\ble', true, 'Ce modèle', 'Ce modèX'],
+    ])('knows accented letters where a word ends: %s (regex: %s) in "%s"', async (pattern, isRegex, text, expected) => {
+      const rule: ProofreadRule = {
+        id: '1',
+        scope: 'book',
+        pattern,
+        replacement: 'X',
+        enabled: true,
+        isRegex,
+        caseSensitive: true,
+        order: 1,
+        wholeWord: true,
+      };
+      const result = await proofreadTransformer.transform(
+        createMockContext([rule], `<p>${text}</p>`),
+      );
+
+      expect(result).toContain(`>${expected}<`);
+    });
+
     test('should preserve existing boundaries for non-punctuation marks and symbols', async () => {
       const rules: ProofreadRule[] = [
         {

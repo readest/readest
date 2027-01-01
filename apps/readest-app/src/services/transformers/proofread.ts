@@ -49,6 +49,13 @@ const isNoWordBoundaryChar = (char: string): boolean =>
 const isPureNoWordBoundaryScript = (text: string): boolean =>
   new RegExp(`^[${NO_WORD_BOUNDARY_RANGES}]+$`).test(text);
 
+// Whether a word goes on from one side of `index` to the other. Superscript
+// digits, like a note's, and the variation selector of an emoji don't count.
+const isLetterInWord = (char: string | undefined): boolean =>
+  !!char && /(?!\p{VS})[\p{L}\p{Mn}\p{Nd}_]/u.test(char) && !isNoWordBoundaryChar(char);
+const isInsideWord = (text: string, index: number): boolean =>
+  isLetterInWord(text[index - 1]) && isLetterInWord(text[index]);
+
 function normalizePattern(
   pattern: string,
   isRegex: boolean,
@@ -104,6 +111,17 @@ function isValidMatch(text: string, match: RegExpExecArray, rule: ProofreadRule)
       : matched.toLowerCase() === pattern.toLowerCase();
     if (!isExactMatch) return false;
     if (rule.wholeWord === false) return true;
+  }
+
+  // The `\b` that normalizePattern adds only knows ASCII letters, so it takes the
+  // "è" in "modèle" for the end of a word.
+  const hasAddedBoundary =
+    !hasUnicodeChars(rule.pattern) && !(rule.isRegex && rule.pattern.includes('\\b'));
+  if (
+    hasAddedBoundary &&
+    (isInsideWord(text, match.index) || isInsideWord(text, match.index + match[0].length))
+  ) {
+    return false;
   }
 
   // Unicode punctuation has no word boundary of its own. Inspect the matched
