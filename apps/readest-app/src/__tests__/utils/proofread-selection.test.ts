@@ -65,6 +65,12 @@ describe('a Proofread rule for the current selection', () => {
     expect(text).toBe(expected);
   });
 
+  test('finds it after a comment, which splits the text', async () => {
+    const comment = '<!-- p. 9 -->';
+    const [text] = await reopen(`Mr left ${comment}|left|`, { moved: 4 - comment.length });
+    expect(text).toBe('Mr left NEW');
+  });
+
   test('leaves the text alone when the place is too far past the end', async () => {
     const [text] = await reopen('Mr Lee paused and then he |left|', { moved: 40 });
     expect(text).toBe('Mr Lee paused and then he left');
