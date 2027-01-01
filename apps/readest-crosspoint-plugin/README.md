@@ -120,7 +120,7 @@ first 256 highlights.
 
 Turn on **Save Vocabulary Lookups** in the reader's **Reader** settings
 (CrossPoint 2.1 or later). The reader then saves each word you look up to
-`/Vocabulary.txt` on the SD card. It sends no event for them, so the
+`/vocabulary.jsonl` on the SD card. It sends no event for them, so the
 **Readest** card on the web **Plugins** page sends them instead. Once the
 browser has a key (below), each time the page opens it sends the words looked
 up since the last send, and **Send vocabulary** sends them when you ask.
