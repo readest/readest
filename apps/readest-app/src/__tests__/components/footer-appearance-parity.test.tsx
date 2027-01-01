@@ -26,12 +26,15 @@ const { storeHook, theme, book } = vi.hoisted(() => ({
     setThemeMode: vi.fn(),
     setThemeColor: vi.fn(),
   },
-  book: { isFixedLayout: false, minimumFontSize: 8 },
+  book: { isFixedLayout: false, minimumFontSize: 8, book: { format: 'EPUB' } },
 }));
 
 vi.mock('@/hooks/useTranslation', () => ({ useTranslation: () => (key: string) => key }));
 vi.mock('@/context/EnvContext', () => ({
-  useEnv: () => ({ envConfig: {}, appService: { hasAmbientLightSensor: true } }),
+  useEnv: () => ({
+    envConfig: {},
+    appService: { hasAmbientLightSensor: true, supportsCanvasContext2DFilter: true },
+  }),
 }));
 vi.mock('@/helpers/settings', () => ({ saveViewSettings: vi.fn(() => Promise.resolve()) }));
 vi.mock('@/store/themeStore', () => ({ useThemeStore: storeHook(() => theme) }));
@@ -55,6 +58,8 @@ vi.mock('@/store/readerStore', () => ({
       minimumFontSize: book.minimumFontSize,
       lineHeight: 1.4,
       gapPercent: 5,
+      contrast: 100,
+      applyThemeToPDF: false,
     }),
     setHoveredBookKey: vi.fn(),
   })),
@@ -71,7 +76,7 @@ const paper = {
 
 const footerPanels = () => (
   <>
-    <ColorPanel actionTab='color' bottomOffset='0px' forceMobileLayout />
+    <ColorPanel bookKey='book-1' actionTab='color' bottomOffset='0px' forceMobileLayout />
     <FontLayoutPanel bookKey='book-1' actionTab='font' bottomOffset='0px' forceMobileLayout />
   </>
 );
@@ -83,6 +88,7 @@ const controls = () =>
     const name =
       control.getAttribute('aria-label') ??
       control.closest('label')?.querySelector('[dir="auto"]')?.textContent ??
+      control.closest('label')?.textContent ??
       control.textContent;
     return group ? `${group}: ${name}` : name;
   });
@@ -90,7 +96,7 @@ const controls = () =>
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  Object.assign(book, { isFixedLayout: false, minimumFontSize: 8 });
+  Object.assign(book, { isFixedLayout: false, minimumFontSize: 8, book: { format: 'EPUB' } });
   useCustomFontStore.setState({ fonts: [] });
 });
 
@@ -110,12 +116,34 @@ describe('phone footer panels and the Appearance menu (#5296)', () => {
     expect(controls()).toEqual(expect.arrayContaining(inMenu));
   });
 
+  // Both were in the View menu, away from the other colors (#10217).
+  it.each([
+    ['a PDF', 'PDF', true, ['Contrast', 'Apply Theme Colors']],
+    ['a comic', 'CBZ', true, ['Contrast']],
+    ['a novel', 'EPUB', false, []],
+  ])('has the page colors of %s in the menu and in the Color panel', (_name, format, isFixedLayout, expected) => {
+    Object.assign(book, { isFixedLayout, book: { format } });
+    const pageColors = () =>
+      ['Contrast', 'Apply Theme Colors'].filter(
+        (name) =>
+          screen.queryByRole('slider', { name }) ?? screen.queryByRole('checkbox', { name }),
+      );
+    render(<AppearancePanel bookKey='book-1' onClose={vi.fn()} />);
+    expect(pageColors()).toEqual(expected);
+    const inMenu = controls().filter((name) => name !== 'More Settings');
+    cleanup();
+
+    render(<ColorPanel bookKey='book-1' actionTab='color' bottomOffset='0px' forceMobileLayout />);
+    expect(pageColors()).toEqual(expected);
+    if (isFixedLayout) expect(controls()).toEqual(expect.arrayContaining(inMenu));
+  });
+
   it('leaves the text settings out of the menu for a PDF', () => {
     book.isFixedLayout = true;
     render(<AppearancePanel bookKey='book-1' onClose={vi.fn()} />);
     expect(screen.getByRole('radio', { name: 'Dark Mode' })).toBeTruthy();
     expect(screen.queryByRole('combobox', { name: 'Font' })).toBeNull();
-    expect(screen.queryByRole('slider')).toBeNull();
+    expect(screen.queryByRole('slider', { name: 'Font Size' })).toBeNull();
     expect(screen.getByRole('button', { name: 'More Settings' })).toBeTruthy();
   });
 

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 
+import type { EnvConfigType } from '@/services/environment';
 import type { Book } from '@/types/book';
 
 /**
@@ -76,6 +77,7 @@ const { useBooksSync } = await import('@/app/library/hooks/useBooksSync');
 const { useLibraryStore } = await import('@/store/libraryStore');
 const { buildFeedBookUrl } = await import('@/services/rss/feedBookUrl');
 const { markBookDeleted } = await import('@/utils/book');
+const { saveBookMetadataEdit } = await import('@/services/bookMetadataEdit');
 
 const FEED_URL = 'https://www.saastr.com/feed/';
 
@@ -246,6 +248,32 @@ describe('feed books and the cloud book channel (issue #5307)', () => {
     expect(pushed?.coverHash).toBeUndefined();
     expect(pushed?.coverUpdatedAt).toBeUndefined();
     expect(feed.coverHash).toBe('local');
+  });
+
+  it("doesn't push a removed cover as one a purge cleared (#10260)", async () => {
+    // Picked while signed out: no other device has this cover or its stamp.
+    const feed = makeFeedBook({ coverHash: 'local', coverUpdatedAt: 2000 });
+    useLibraryStore.getState().setLibrary([feed]);
+    useLibraryStore.setState({ libraryLoaded: true });
+    const env = {
+      getAppService: async () => ({
+        ...appService,
+        updateCoverImage: async () => {},
+        computeCoverHash: async () => null,
+      }),
+    } as unknown as EnvConfigType;
+    await saveBookMetadataEdit(env, feed, { ...feed.metadata!, coverImageUrl: '_blank' }, [], true);
+
+    const { result } = renderHook(() => useBooksSync());
+    await result.current.pushLibrary();
+
+    const pushed = syncState.syncBooks.mock.calls
+      .flatMap((call) => (call[0] ?? []) as Book[])
+      .find((book) => book.hash === feed.hash);
+    expect(pushed).toBeDefined();
+    // A newer stamp without a hash makes other devices delete their own cover.
+    expect(pushed?.coverHash).toBeUndefined();
+    expect(pushed?.coverUpdatedAt).toBeUndefined();
   });
 
   it('pushes the cover a purge cleared (#9348)', async () => {

@@ -44,7 +44,7 @@ vi.mock('@/store/themeStore', () => ({
 }));
 
 const renderPanel = () =>
-  render(<ColorPanel actionTab='color' bottomOffset='0px' forceMobileLayout />);
+  render(<ColorPanel bookKey='book-1' actionTab='color' bottomOffset='0px' forceMobileLayout />);
 
 // The footer's Color panel listed only the built-in themes, so a custom theme
 // could be picked only from Settings (#7481).

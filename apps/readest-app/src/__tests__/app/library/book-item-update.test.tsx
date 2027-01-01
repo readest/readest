@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { BookMetadata } from '@/libs/document';
 import type { Book } from '@/types/book';
 import BookItem from '@/app/library/components/BookItem';
 
@@ -14,7 +15,11 @@ vi.mock('@/components/BookCover', () => ({ default: () => null }));
 
 const handleBookDownload = vi.fn();
 
-const show = (downloadedAt: number | null, bookOrbitUpdate?: boolean) => {
+const show = (
+  downloadedAt: number | null,
+  bookOrbitUpdate?: boolean,
+  source: Partial<BookMetadata> = { bookOrbitSource: 'bookorbit:ebook:42:101' },
+) => {
   const book: Book = {
     hash: 'a-book',
     title: 'Dune',
@@ -27,7 +32,7 @@ const show = (downloadedAt: number | null, bookOrbitUpdate?: boolean) => {
       title: 'Dune',
       author: 'Frank Herbert',
       language: 'en',
-      bookOrbitSource: 'bookorbit:ebook:42:101',
+      ...source,
       bookOrbitUpdate,
     },
   };
@@ -75,5 +80,22 @@ describe('a BookOrbit book with a newer file on the server (#9996)', () => {
     show(null, true);
     expect(screen.queryByRole('button', { name: 'Update Book' })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Download Book' })).toHaveLength(2);
+  });
+});
+
+describe('a book the Grimmory library sync listed (#10187)', () => {
+  const source = { grimmorySource: 'grimmory:book:7' };
+
+  it('is downloaded from there, without a Readest account', () => {
+    const book = show(null, undefined, source);
+    const [button] = screen.getAllByRole('button', { name: 'Download Book' });
+    expect(button!.title).toBe('Only in the cloud');
+    fireEvent.click(button!);
+    expect(handleBookDownload).toHaveBeenCalledWith(book, { queued: false });
+  });
+
+  it('has nothing to upload once it is here', () => {
+    show(100, undefined, source);
+    expect(screen.queryByRole('button', { name: /Book$/ })).toBeNull();
   });
 });

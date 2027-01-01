@@ -13,7 +13,7 @@ use x11rb::properties::WmSizeHints;
 use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{
     AtomEnum, ClientMessageEvent, ConnectionExt as _, CreateGCAux, CreateWindowAux, EventMask,
-    Gcontext, ImageFormat, PropMode, Window, WindowClass,
+    Gcontext, ImageFormat, PropMode, Screen, Window, WindowClass,
 };
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
@@ -23,6 +23,7 @@ use super::{Input, PixelFormat, Rect};
 pub(super) struct X11 {
     conn: Arc<RustConnection>,
     target: Target,
+    pub size: (u16, u16),
 }
 
 impl X11 {
@@ -37,10 +38,12 @@ impl X11 {
         last: Arc<Mutex<Vec<u8>>>,
         on_input: impl Fn(Input) + Send + 'static,
     ) -> Result<(Self, PixelFormat), Box<dyn std::error::Error>> {
-        let title = std::env::var("BLITZ_TAURI_WM_NAME").unwrap_or_else(|_| title.into());
+        let wm_name = std::env::var("BLITZ_TAURI_WM_NAME").ok();
         let (conn, screen_num) = RustConnection::connect(None)?;
         let conn = Arc::new(conn);
         let screen = &conn.setup().roots[screen_num];
+        let (w, h) = window_size((w, h), screen, wm_name.is_some());
+        let title = wm_name.unwrap_or_else(|| title.into());
         let (root, visual, depth, white) = (
             screen.root,
             screen.root_visual,
@@ -106,6 +109,7 @@ impl X11 {
         let screen = Self {
             conn: conn.clone(),
             target,
+            size: (w, h),
         };
         let (cw, ch) = (f32::from(w), f32::from(h));
         std::thread::spawn(move || {
@@ -162,6 +166,17 @@ impl X11 {
     /// Sends a box of `rows` (the window's pixels) to the window.
     pub fn put(&self, rows: &[u8], rect: Rect) -> Result<(), Box<dyn std::error::Error>> {
         put(&self.conn, self.target, rows, rect)
+    }
+}
+
+/// The size of the window: a device's (it has a title for the window manager) is the whole screen as
+/// the X server has it now. `/sys/class/graphics/fb0/modes` can't tell: it lists every mode the screen
+/// has been in, so a Kindle Oasis, which turns, can have 1680x1264 first there while it is upright.
+fn window_size(asked: (u16, u16), screen: &Screen, whole_screen: bool) -> (u16, u16) {
+    if whole_screen {
+        (screen.width_in_pixels, screen.height_in_pixels)
+    } else {
+        asked
     }
 }
 
@@ -268,12 +283,25 @@ fn put(
 
 #[cfg(test)]
 mod tests {
-    use super::{Input, key_name, page_turn, pointer_input};
+    use super::{Input, key_name, page_turn, pointer_input, window_size};
     use x11rb::protocol::Event;
     use x11rb::protocol::xproto::{
         BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, ButtonPressEvent, KeyButMask, KeyPressEvent,
-        MotionNotifyEvent,
+        MotionNotifyEvent, Screen,
     };
+
+    // Reported on a Kindle Oasis: the right side was cut off, the keyboard's K with it, as a window
+    // 1680 wide is on a screen of 1264.
+    #[test]
+    fn a_device_s_window_is_the_size_of_its_screen() {
+        let screen = Screen {
+            width_in_pixels: 1264,
+            height_in_pixels: 1680,
+            ..Default::default()
+        };
+        assert_eq!(window_size((1680, 1264), &screen, true), (1264, 1680));
+        assert_eq!(window_size((800, 600), &screen, false), (800, 600));
+    }
 
     // The Kindle's touch driver adds a wheel press to a quick swipe while the finger is down (the
     // trace logged a swipe from (464, 861) to (484, 1115) with a back-turn click at (179, 724)

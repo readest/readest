@@ -2,7 +2,7 @@ import { Book, BookConfig, BookNote } from '@/types/book';
 import type { ProgressHandler } from '@/utils/transfer';
 import { isAudiobook } from '@/utils/audiobook';
 import { isFirstOpenPage } from '@/utils/positionTime';
-import { isBookOrbitSyncedBook } from '@/services/bookorbit/librarySync';
+import { isServerSyncedBook } from '@/services/serverBooks';
 import { FileHead, FileSyncError, FileSyncProvider } from './provider';
 import { LocalStore } from './localStore';
 import {
@@ -362,7 +362,7 @@ export class FileSyncEngine {
     // ABS books stream from the server and never have a local file to push —
     // guard here too, not just in syncLibrary's needsFilePush, since this is
     // also called directly by the explicit per-book Upload action.
-    if (isAudiobook(book) || isBookOrbitSyncedBook(book))
+    if (isAudiobook(book) || isServerSyncedBook(book))
       return { uploaded: false, reason: 'no-source' };
     const dirPath = buildBookDirPath(this.provider.rootPath, book.hash);
     const path = buildBookFilePath(this.provider.rootPath, book);
@@ -722,7 +722,7 @@ export class FileSyncEngine {
     const needsFilePush = (book: Book): boolean =>
       options.syncBooks &&
       !isAudiobook(book) &&
-      !isBookOrbitSyncedBook(book) &&
+      !isServerSyncedBook(book) &&
       (fullSync ||
         (!uploadedHashes.has(book.hash) &&
           hasLocalFile(book) &&

@@ -76,6 +76,14 @@ describe('TransferQueuePanel Upload All', () => {
     expect(screen.queryByLabelText('Upload All')).toBeNull();
   });
 
+  it('is hidden when only a book of the Grimmory library sync is left to upload (#10187)', () => {
+    withSettings();
+    const metadata = { grimmorySource: 'grimmory:book:7' } as Book['metadata'];
+    useLibraryStore.setState({ getVisibleLibrary: () => [{ ...localOnlyBook, metadata }] });
+    render(<TransferQueuePanel />);
+    expect(screen.queryByLabelText('Upload All')).toBeNull();
+  });
+
   // Uploads made with Books sync off never get a `books` row, so no other
   // device could list them.
   it('is hidden while Books sync is off', () => {

@@ -71,8 +71,9 @@ impl Display {
             .filter(|v| !v.is_empty() && v != "0")?;
         let last = Arc::<Mutex<Vec<u8>>>::default();
         let (w16, h16) = (w as u16, h as u16);
+        let mut size = (w as usize, h as usize);
         #[cfg_attr(not(feature = "fbink"), expect(unused_mut))]
-        let (mut size, mut scale) = ((w as usize, h as usize), None);
+        let mut scale = None;
         let opened = match mode.as_str() {
             #[cfg(target_os = "linux")]
             "qtfb" => Qtfb::open(w16, h16, on_input).map(|q| (Screen::Qtfb(q), PixelFormat::Rgba)),
@@ -81,8 +82,12 @@ impl Display {
                 (size, scale) = (o.size, Some(o.scale));
                 (Screen::Fbink(o.screen), o.format)
             }),
-            _ => X11::open(w16, h16, title, mode == "gray", last.clone(), on_input)
-                .map(|(x, format)| (Screen::X11(x), format)),
+            _ => X11::open(w16, h16, title, mode == "gray", last.clone(), on_input).map(
+                |(x, format)| {
+                    size = (x.size.0.into(), x.size.1.into());
+                    (Screen::X11(x), format)
+                },
+            ),
         };
         match opened {
             Ok((screen, format)) => Some(Self {

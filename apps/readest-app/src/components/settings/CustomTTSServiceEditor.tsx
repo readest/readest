@@ -252,6 +252,27 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
             />
           </SettingsRow>
         )}
+        <SettingsRow
+          label={_('Text per Request')}
+          description={
+            draft.requestText === 'paragraph' &&
+            !isFishService(draft) &&
+            !isElevenLabsService(draft) &&
+            _('Highlights by paragraph')
+          }
+        >
+          <SettingsSelect
+            value={draft.requestText ?? 'sentence'}
+            onChange={(e) =>
+              update({ requestText: e.target.value as CustomTTSService['requestText'] })
+            }
+            ariaLabel={_('Text per Request')}
+            options={[
+              { value: 'sentence', label: _('Sentence') },
+              { value: 'paragraph', label: _('Paragraph') },
+            ]}
+          />
+        </SettingsRow>
         <SettingsSwitchRow
           label={_('Enabled')}
           checked={!draft.disabled}

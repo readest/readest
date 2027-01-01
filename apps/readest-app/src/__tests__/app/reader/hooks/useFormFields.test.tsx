@@ -4,13 +4,18 @@ import * as CFI from 'foliate-js/epubcfi.js';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { useFormFields } from '@/app/reader/hooks/useFormFields';
-import { withFormValue } from '@/app/reader/utils/formFields';
+import { growToText, withFormValue } from '@/app/reader/utils/formFields';
 import { useBookDataStore } from '@/store/bookDataStore';
 import type { BookNote } from '@/types/book';
 import type { FoliateView } from '@/types/view';
 import { eventDispatcher } from '@/utils/event';
 
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
+// happy-dom has no layout to measure (form-fields-grow.browser.test.ts).
+vi.mock('@/app/reader/utils/formFields', async (original) => ({
+  ...(await original<typeof import('@/app/reader/utils/formFields')>()),
+  growToText: vi.fn(),
+}));
 vi.mock('@/store/settingsStore', () => ({
   useSettingsStore: { getState: () => ({ settings: {} }) },
 }));
@@ -33,10 +38,10 @@ const cfiOf = (el: Element) => CFI.joinIndir(CFI.fake.fromIndex(INDEX), CFI.from
 const makeView = (doc: Document) =>
   Object.assign(new EventTarget(), {
     getCFI: (index: number) => CFI.fake.fromIndex(index),
-    renderer: { getContents: () => [{ doc, index: INDEX }] },
+    renderer: Object.assign(new EventTarget(), { getContents: () => [{ doc, index: INDEX }] }),
   }) as unknown as FoliateView;
 
-const seed = (booknotes: BookNote[]) =>
+const seed = (booknotes: BookNote[], isFixedLayout = false) =>
   useBookDataStore.setState({
     booksData: {
       h1: {
@@ -44,7 +49,7 @@ const seed = (booknotes: BookNote[]) =>
         book: null,
         file: null,
         bookDoc: null,
-        isFixedLayout: false,
+        isFixedLayout,
         config: { booknotes, updatedAt: 0 },
       },
     },
@@ -260,5 +265,52 @@ describe('useFormFields', () => {
       ['epubcfi(/6/4!/4/2)', 'elsewhere'],
       [cfiOf(t1), ''],
     ]);
+  });
+
+  describe('a textarea grows with its text (#10222)', () => {
+    const grown = () => vi.mocked(growToText).mock.calls.map(([field]) => field.id);
+    beforeEach(() => vi.mocked(growToText).mockClear());
+
+    test('as the reader types', () => {
+      renderHook(() => useFormFields('h1-key', view));
+      input($('#t2'));
+      expect(grown()).toEqual(['t2']);
+      // The other fields have a size of their own.
+      input($('#film1'));
+      expect(grown()).toEqual(['t2']);
+    });
+
+    test('once its chapter is laid out, and when an answer is synced', () => {
+      renderHook(() => useFormFields('h1-key', view));
+      expect(grown()).toEqual([]);
+      view.renderer.dispatchEvent(new Event('create-overlayer'));
+      expect(grown()).toEqual(['t1', 't2']);
+      view.renderer.dispatchEvent(new Event('stabilized'));
+      expect(grown()).toEqual(['t1', 't2', 't1', 't2']);
+      vi.mocked(growToText).mockClear();
+      act(() => seed(withFormValue([], cfiOf($('#t1')), 'Cold War', 1)));
+      expect(grown()).toEqual(['t1', 't2']);
+    });
+
+    test('when the reader leaves a field whose answer was synced meanwhile', () => {
+      renderHook(() => useFormFields('h1-key', view));
+      const field = $<HTMLTextAreaElement>('#t1');
+      vi.spyOn(doc, 'hasFocus').mockReturnValue(true);
+      field.focus();
+      act(() => seed(withFormValue([], cfiOf(field), 'Cold War', 1)));
+      expect(field.value).toBe('');
+      vi.mocked(growToText).mockClear();
+      vi.mocked(growToText).mockImplementationOnce((f) => expect(f.value).toBe('Cold War'));
+      field.blur();
+      expect(grown()).toEqual(['t1']);
+    });
+
+    test('but not in a fixed-layout book, where it would cover the page', () => {
+      seed([], true);
+      renderHook(() => useFormFields('h1-key', view));
+      input($('#t1'));
+      view.renderer.dispatchEvent(new Event('stabilized'));
+      expect(grown()).toEqual([]);
+    });
   });
 });

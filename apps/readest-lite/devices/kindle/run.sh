@@ -25,7 +25,6 @@ if [ -f "$NEW/run.sh" ] && FILES=$(cd "$NEW" && find . -type f ! -path ./run.sh)
 	sync
 	exec "$EXT/run.sh" "$@"
 fi
-SIZE=$(sed -n '1s/^U:\([0-9]*x[0-9]*\).*/\1/p' /sys/class/graphics/fb0/modes)
 
 # Chinese, Japanese and Korean text is drawn in the Kindle's own fonts.
 FONTS=$EXT/fonts
@@ -39,7 +38,7 @@ SAVER=$(lipc-get-prop com.lab126.powerd preventScreenSaver 2>/dev/null)
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 2>/dev/null
 # WT:true in the window's title: the page buttons are Lite's (a Voyage's sensors are off without it).
 HOME="$DATA" TMPDIR="$DATA/tmp" DISPLAY=:0 \
-	BLITZ_TAURI_WINDOW=1 BLITZ_TAURI_SIZE="${SIZE:-1072x1448}" BLITZ_TAURI_SCALE="${READEST_LITE_SCALE:-2}" \
+	BLITZ_TAURI_WINDOW=1 BLITZ_TAURI_SCALE="${READEST_LITE_SCALE:-2}" \
 	BLITZ_TAURI_WM_NAME='L:A_N:application_ID:com.bilingify.readest_PC:N_O:U_WT:true' \
 	BLITZ_FONTS="$FONTS" READEST_LITE_DOCUMENTS=/mnt/us/documents READEST_LITE_EINK=1 READEST_LITE_DEVICE=Kindle \
 	READEST_LITE_PACKAGE=kindle \

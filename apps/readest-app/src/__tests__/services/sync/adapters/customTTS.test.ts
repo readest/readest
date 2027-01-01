@@ -16,6 +16,7 @@ const service: CustomTTSService = {
   model: 'kokoro',
   instructions: 'Calm.',
   responseFormat: 'none',
+  requestText: 'paragraph',
   voices: 'Kore, Puck',
   customHeaders: { 'X-Tenant': 'books' },
   extraBody: '{"voice_id": "{{voice}}"}',
@@ -79,6 +80,7 @@ describe('customTTSAdapter', () => {
   test.each([
     'instructions',
     'responseFormat',
+    'requestText',
     'voices',
     'extraBody',
     'disabled',

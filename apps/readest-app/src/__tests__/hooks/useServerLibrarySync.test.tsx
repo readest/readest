@@ -7,7 +7,7 @@ const env = vi.hoisted(() => ({ appService: {} }));
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => env }));
 vi.mock('@/services/bookorbit/librarySync', () => ({ syncBookOrbitLibrary: vi.fn() }));
 
-import { useBookOrbitLibrarySync } from '@/hooks/useBookOrbitLibrarySync';
+import { useBookOrbitLibrarySync } from '@/hooks/useServerLibrarySync';
 import { syncBookOrbitLibrary } from '@/services/bookorbit/librarySync';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';

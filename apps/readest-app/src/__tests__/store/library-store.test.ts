@@ -173,6 +173,15 @@ describe('libraryStore', () => {
       expect(useLibraryStore.getState().coverThumbnails.size).toBe(0);
     });
 
+    test('drops the thumbnail of a removed cover (#10260)', () => {
+      useLibraryStore.getState().setLibrary([makeBook({ hash: 'a', coverHash: 'cover-v1' })]);
+      useLibraryStore.getState().setBookCoverThumbnail('a', 'cover-v1', 'asset://thumbnail.jpg');
+
+      useLibraryStore.getState().setBookCoverThumbnail('a', 'cover-v1', null);
+
+      expect(useLibraryStore.getState().coverThumbnails.size).toBe(0);
+    });
+
     test('does not publish a new map when the same thumbnail is reported twice', () => {
       useLibraryStore.getState().setLibrary([makeBook({ hash: 'a', coverHash: 'cover-v1' })]);
       useLibraryStore.getState().setBookCoverThumbnail('a', 'cover-v1', 'asset://thumbnail.jpg');

@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.system.Os
 import android.view.ActionMode
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -500,6 +501,10 @@ class MainActivity : TauriActivity(), KeyDownInterceptor, LaunchPlaceholderHost 
             window.setBackgroundDrawable(ColorDrawable(LaunchTheme.color(this)))
         }
         enableEdgeToEdge()
+        // Where Rust, and so the databases, put temporary files. Android sets it
+        // itself from 13 on. Before, they went to /data/local/tmp, where an app
+        // can't write, and a query that needed one failed (#10235).
+        Os.setenv("TMPDIR", cacheDir.path, false)
         super.onCreate(savedInstanceState)
         installEinkLoadingDots()
         NativeBridgePlugin.replaceDestroyed(this, recreated = savedInstanceState != null)
