@@ -234,6 +234,8 @@ export const EXTS: Record<BookFormat, string> = {
   OPDSAUDIO: 'opdsaudio',
   BOOKORBIT: 'bookorbit',
   M4B: 'm4b',
+  M4A: 'm4a',
+  MP3: 'mp3',
 };
 
 export const MIMETYPES: Record<BookFormat, string[]> = {
@@ -258,6 +260,8 @@ export const MIMETYPES: Record<BookFormat, string[]> = {
   BOOKORBIT: [],
   // Imported by its extension only: an OPDS audio/mp4 link streams instead.
   M4B: [],
+  M4A: [],
+  MP3: [],
 };
 
 export interface DocumentLoaderOptions {

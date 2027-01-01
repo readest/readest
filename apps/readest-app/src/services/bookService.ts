@@ -30,13 +30,13 @@ import type { BookNav } from '@/services/nav';
 import { partialMD5, partialMD5FromBytes, md5 } from '@/utils/md5';
 import { getAppVersion } from '@/utils/version';
 import { parseComicFilename } from '@/utils/comicFilename';
-import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
+import { getBaseFilename, getFileExtension, getFilename, stripDuplicateMarker } from '@/utils/path';
 import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
 import { BookDoc, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
 import { copyBookTranslations } from '@/services/translators/bookSync';
-import { isAudiobook } from '@/utils/audiobook';
+import { isAudioFileFormat, isAudiobook } from '@/utils/audiobook';
 import { tryNativeParseEpub } from '@/utils/tauriEpubBridge';
 import { tryNativeParseMobi } from '@/utils/tauriMobiBridge';
 import { tryNativeParsePdf } from '@/utils/tauriPdfBridge';
@@ -835,9 +835,9 @@ export async function importBook(
         if (nativeBookDoc && nativeFormat) {
           loadedBook = nativeBookDoc;
           format = nativeFormat;
-        } else if (/\.m4b$/i.test(filename)) {
+        } else if (/\.(m4b|m4a|mp3)$/i.test(filename)) {
           loadedBook = await openM4bDocument(fileobj);
-          format = 'M4B';
+          format = getFileExtension(filename).toUpperCase() as BookFormat;
         } else {
           ({ book: loadedBook, format } = await new DocumentLoader(fileobj).open());
         }
@@ -945,7 +945,7 @@ export async function importBook(
       // than synced as user data.
       hasNarration: (await hasEmbeddedNarration(loadedBook)) || undefined,
       // The library card shows an audiobook's length, not pages (#9153).
-      ...(format === 'M4B' ? { duration: loadedBook.media?.duration } : {}),
+      ...(isAudioFileFormat(format) ? { duration: loadedBook.media?.duration } : {}),
       pageCount: getBookDocPageCount(loadedBook, format),
       metadata: loadedBook.metadata,
       createdAt: existingBook ? existingBook.createdAt : Date.now(),
@@ -1670,7 +1670,9 @@ export async function fetchBookDetails(
 
 /** A book's file read as a document. An M4B has a reader of its own (#9153). */
 async function openBookDoc(file: File, format: BookFormat): Promise<BookDoc> {
-  return format === 'M4B' ? openM4bDocument(file) : (await new DocumentLoader(file).open()).book;
+  return isAudioFileFormat(format)
+    ? openM4bDocument(file)
+    : (await new DocumentLoader(file).open()).book;
 }
 
 /** The cover embedded in a book, with an SVG cover converted to PNG. */

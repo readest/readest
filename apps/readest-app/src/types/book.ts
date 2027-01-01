@@ -29,7 +29,10 @@ export type BookFormat =
   // Streaming audiobook from BookOrbit's audiobook API; filePath is bookorbit://<bookId> (#6224)
   | 'BOOKORBIT'
   // An audiobook imported from an M4B file and stored on the device (#9153)
-  | 'M4B';
+  | 'M4B'
+  // The same, from a single M4A or MP3 file (#10219)
+  | 'M4A'
+  | 'MP3';
 // A `form` note is the answer in one of the book's own form fields (see
 // app/reader/utils/formFields); it is listed nowhere.
 export type BookNoteType = 'bookmark' | 'annotation' | 'excerpt' | 'notebook' | 'ink' | 'form';

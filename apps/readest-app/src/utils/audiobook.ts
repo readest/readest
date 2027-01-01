@@ -2,6 +2,10 @@ import type { BookMetadata } from '@/libs/document';
 import type { ABSServer } from '@/types/audiobookshelf';
 import type { Book } from '@/types/book';
 
+/** An audiobook file imported into the library and stored on the device (#9153, #10219). */
+export const isAudioFileFormat = (format: Book['format']): boolean =>
+  format === 'M4B' || format === 'M4A' || format === 'MP3';
+
 /** Scheme prefix for the synthetic filePath of an ABS streaming audiobook. */
 export const ABS_FILE_SCHEME = 'abs://';
 
