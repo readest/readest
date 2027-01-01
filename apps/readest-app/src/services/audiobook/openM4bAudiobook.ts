@@ -51,6 +51,8 @@ export const openM4bAudiobookSession = async (input: {
   const nativeClock = appService.isIOSApp || (tauri && (os === 'android' || os === 'linux'));
   const blobClock = !tauri;
   const filePath = tauri ? await appService.resolveNativeBookFilePath(book) : book.hash;
+  // An M4A is the same container as an M4B (#10219).
+  const mimeType = book.format === 'MP3' ? 'audio/mpeg' : 'audio/mp4';
   if (!filePath) throw new Error('The M4B file is not on this device');
   // Nothing below waits, so the check holds at the claim.
   if (!isCurrent()) return null;
@@ -65,7 +67,7 @@ export const openM4bAudiobookSession = async (input: {
         startOffset: 0,
         duration: parsed.duration,
         contentUrl: filePath,
-        mimeType: 'audio/mp4',
+        mimeType,
       },
     ],
     chapters: parsed.chapters.map((chapter, index) => ({
@@ -83,9 +85,7 @@ export const openM4bAudiobookSession = async (input: {
   const clock = nativeClock
     ? new NativeAudiobookClock({ queuesNext: appService.isIOSApp })
     : blobClock
-      ? new BlobAudioClock(() =>
-          withBookFile(async (file) => new Blob([file], { type: 'audio/mp4' })),
-        )
+      ? new BlobAudioClock(() => withBookFile(async (file) => new Blob([file], { type: mimeType })))
       : new HtmlAudioClock();
   const controller = new AudiobookController(source, clock, {
     onTick: (position) => saveProgress(position, false),
