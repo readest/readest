@@ -219,4 +219,20 @@ describe('importing an MP3 or M4A into the library', () => {
     const written = service.getFs().writeFile.mock.calls.map(([path]) => path);
     expect(written).toContain(`${book?.hash}/Baby's Songbook - chapter parsing excerpt.m4a`);
   });
+
+  it('keeps two M4A recordings with the same tags as two books', async () => {
+    const books: Book[] = [];
+    const part1 = await service.importBook(
+      new File([new Uint8Array(await fixture('chapters-nero.m4b'))], 'Part 1.m4a'),
+      books,
+    );
+    books.push(part1!);
+
+    const part2 = await service.importBook(
+      new File([new Uint8Array(await fixture('chapters-leading.m4b'))], 'Part 2.m4a'),
+      books,
+    );
+
+    expect(part2?.metaHash).not.toBe(part1?.metaHash);
+  });
 });
