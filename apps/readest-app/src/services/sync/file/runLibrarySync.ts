@@ -306,6 +306,22 @@ export const runFileBookDownload = async (
   return false;
 };
 
+/** The size of the book's file on the first enabled backend that holds it, or null. */
+export const runFileBookSize = async (
+  envConfig: EnvConfigType,
+  book: Book,
+): Promise<number | null> => {
+  for (const kind of getActiveFileSyncBackends(useSettingsStore.getState().settings)) {
+    try {
+      const size = await (await buildEngine(envConfig, kind))?.getBookFileSize(book);
+      if (size) return size;
+    } catch (e) {
+      console.warn('[cloudSync] book size lookup failed', kind, book.hash, e);
+    }
+  }
+  return null;
+};
+
 /**
  * Download a synced custom font when the user picks it (#7793), from the first
  * enabled backend that holds it, then mount it as the Readest Cloud download

@@ -4,7 +4,7 @@ import { isAudiobook } from '@/utils/audiobook';
 import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isFirstOpenPage } from '@/utils/positionTime';
 import { isServerSyncedBook } from '@/services/serverBooks';
-import { FileHead, FileSyncError, FileSyncProvider } from './provider';
+import { FileEntry, FileHead, FileSyncError, FileSyncProvider } from './provider';
 import { LocalStore } from './localStore';
 import {
   ancestorsOf,
@@ -473,6 +473,19 @@ export class FileSyncEngine {
     return this.provider.readBinary(buildBookCoverPath(this.provider.rootPath, bookHash));
   }
 
+  /** The book's file in its directory: the name follows a title that may have changed since. */
+  private async findBookFile(book: Book): Promise<FileEntry | undefined> {
+    const entries = await this.provider.list(buildBookDirPath(this.provider.rootPath, book.hash));
+    return entries.find(
+      (e) => !e.isDirectory && e.name !== SYNC_BOOK_CONFIG_FILE && e.name !== SYNC_BOOK_COVER_FILE,
+    );
+  }
+
+  /** The size in bytes of the book's file, or null when the remote has none or doesn't say. */
+  async getBookFileSize(book: Book): Promise<number | null> {
+    return (await this.findBookFile(book))?.size ?? null;
+  }
+
   /**
    * Download one book's binary from its remote hash dir into the local store,
    * plus cover + config best-effort — the explicit per-book Download action
@@ -483,11 +496,7 @@ export class FileSyncEngine {
    * the explicit action.
    */
   async downloadBookFile(book: Book, onProgress?: ProgressHandler): Promise<boolean> {
-    const dirPath = buildBookDirPath(this.provider.rootPath, book.hash);
-    const entries = await this.provider.list(dirPath);
-    const fileEntry = entries.find(
-      (e) => !e.isDirectory && e.name !== SYNC_BOOK_CONFIG_FILE && e.name !== SYNC_BOOK_COVER_FILE,
-    );
+    const fileEntry = await this.findBookFile(book);
     if (!fileEntry) return false;
 
     let written = false;
