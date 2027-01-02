@@ -2,7 +2,6 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import {
   ErrorCodes,
-  getTranslator,
   getTranslators,
   isTranslatorAvailable,
   TranslatorName,
@@ -50,10 +49,11 @@ export function useTranslator({
   const { envConfig } = useEnv();
   const [loading, setLoading] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState(provider);
-  const [translator, setTransltor] = useState(() => getTranslator(provider));
   const customTranslators = useCustomTranslatorStore((s) => s.translators);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const translators = useMemo(() => getTranslators(), [customTranslators]);
+  // The one in use, which isn't the requested one when that can't be used.
+  const translator = translators.find((t) => t.name === selectedProvider);
 
   useEffect(() => {
     ensureCustomTranslatorsLoaded(envConfig);
@@ -84,7 +84,6 @@ export function useTranslator({
     const selectedTranslator =
       availableTranslators.find((t) => t.name === provider) || availableTranslators[0]!;
     const selectedProviderName = selectedTranslator.name as TranslatorName;
-    setTransltor(selectedTranslator);
     setSelectedProvider(selectedProviderName);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [provider, translators, token]);

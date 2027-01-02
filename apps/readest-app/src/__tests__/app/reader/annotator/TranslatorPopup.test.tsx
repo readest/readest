@@ -35,7 +35,8 @@ let mockTranslator: Partial<TranslationProvider> = { name: 'azure', label: 'Azur
 let mockTranslators: Partial<TranslationProvider>[] = [mockTranslator];
 
 vi.mock('@/hooks/useTranslation', () => ({
-  useTranslation: () => (s: string) => s,
+  useTranslation: () => (s: string, values?: Record<string, string>) =>
+    s.replace(/{{(\w+)}}/g, (_match, key: string) => values?.[key] ?? ''),
 }));
 
 vi.mock('@/context/AuthContext', () => ({
@@ -193,6 +194,27 @@ describe('TranslatorPopup translated text', () => {
     const translated = await screen.findByText(expected);
     expect(translated.textContent).toBe(expected);
     expect(translated.childElementCount).toBe(0);
+  });
+});
+
+describe('TranslatorPopup provider credit', () => {
+  beforeEach(() => {
+    mockToken = 'readest-token';
+    mockTranslate.mockReset().mockResolvedValue(['译文']);
+    mockTranslators = [
+      { name: 'azure', label: 'Azure Translator' },
+      { name: 'yandex', label: 'Yandex Translate' },
+    ];
+  });
+
+  // The settings choose Azure; useTranslator uses another one when the chosen
+  // one can't be used, such as DeepL past its daily quota.
+  it.each([0, 1])('names the provider that translated (%i)', async (used) => {
+    mockTranslator = mockTranslators[used]!;
+    await renderPopup();
+
+    expect(await screen.findByText(`Translated by ${mockTranslator.label}.`)).toBeTruthy();
+    expect((screen.getAllByRole('combobox')[2] as HTMLSelectElement).value).toBe('azure');
   });
 });
 
