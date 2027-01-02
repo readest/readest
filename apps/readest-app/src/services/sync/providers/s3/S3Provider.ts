@@ -9,7 +9,8 @@
  *  - **Path-style addressing.** Every logical sync path maps 1:1 to an object
  *    key under `<endpoint>/<bucket>/` (`/Readest/books/<hash>/config.json` →
  *    key `Readest/books/<hash>/config.json`). No id resolution, no caches —
- *    unlike Drive, one logical operation is one HTTP request.
+ *    unlike Drive, one logical operation is one HTTP request. Services that
+ *    refuse a bucket in the path get it in the host name ({@link bucketUrl}).
  *  - **Object stores have no directories.** `ensureDir` is a no-op; `list`
  *    emulates a directory with `ListObjectsV2` + `delimiter=/` (CommonPrefixes
  *    → subdirs, Contents → files), draining `NextContinuationToken` pages;
@@ -174,6 +175,25 @@ const encodeSegment = (segment: string): string =>
 /** Percent-encode a key for the URL path, keeping `/` separators. */
 const encodeKey = (key: string): string => key.split('/').map(encodeSegment).join('/');
 
+/**
+ * Hosts of the services that refuse a bucket in the path and want
+ * `<bucket>.<host>/<key>`: Alibaba OSS, Tencent COS, Volcengine and BytePlus
+ * TOS. Older buckets may still accept the path, but the host works for all.
+ * Everyone else keeps the path form: a self-hosted server such as MinIO
+ * usually has no DNS name per bucket.
+ */
+const BUCKET_IN_HOST =
+  /^(https?:\/\/)((?:[\w-]+\.)*(?:oss-[\w-]+\.aliyuncs|cos\.[\w-]+\.myqcloud|tos-[\w-]+\.(?:volces|bytepluses))\.com)$/i;
+
+/** Base URL of a bucket's objects, without a trailing slash. */
+const bucketUrl = (endpoint: string, bucket: string): string => {
+  const base = endpoint.replace(/\/+$/, '');
+  const [, scheme, host] = BUCKET_IN_HOST.exec(base) ?? [];
+  // `.` is how users connected while the endpoint had to name the bucket (#8434).
+  if (!host || bucket === '.') return `${base}/${encodeSegment(bucket)}`;
+  return host.startsWith(`${bucket}.`) ? base : `${scheme}${bucket}.${host}`;
+};
+
 /** Parse a `Retry-After` header (delta-seconds) into ms, or undefined. */
 const parseRetryAfterMs = (header: string | null): number | undefined => {
   if (!header) return undefined;
@@ -203,7 +223,7 @@ class S3ProviderImpl {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
     });
-    this.baseUrl = `${config.endpoint.replace(/\/+$/, '')}/${encodeSegment(config.bucket)}`;
+    this.baseUrl = bucketUrl(config.endpoint, config.bucket);
   }
 
   private urlFor(key: string): string {
