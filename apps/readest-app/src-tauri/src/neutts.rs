@@ -573,12 +573,11 @@ fn known_voices(dir: &Path) -> Result<HashMap<String, VoiceInfo>, String> {
     let voices = dir.join("voices");
     let known = fs::read(voices.join("voices.json")).map_err(|e| e.to_string())?;
     let mut known: HashMap<_, _> = serde_json::from_slice(&known).map_err(|e| e.to_string())?;
-    // The engine opens a voice by its path.
-    fs::write(
+    // The engine opens a voice by its path. The others can read without this file.
+    let _ = fs::write(
         voices.join("feng.mtv"),
         include_bytes!("../voices/feng.mtv"),
-    )
-    .map_err(|e| e.to_string())?;
+    );
     let feng = VoiceInfo {
         language: "zh".into(),
         transcript: "从传统意义上讲，海军的任务是确保国家保持运输人员和货物的能力，同时，干扰敌人运输其人员和货物的能力。".into(),
@@ -1094,6 +1093,10 @@ mod tests {
         assert_eq!(known["wei"].transcript, "原子如此微小");
         assert_eq!(known["feng"].language, "zh");
         assert!(fs::read(voices.join("feng.mtv")).unwrap().len() > 300_000);
+        // On a full disk, only this voice is missing.
+        fs::remove_file(voices.join("feng.mtv")).unwrap();
+        fs::create_dir(voices.join("feng.mtv")).unwrap();
+        assert!(known_voices(&dir).is_ok_and(|known| known.contains_key("wei")));
         // It goes with the download.
         assert_eq!(uninstall(&dir), Ok(()));
         assert!(!dir.exists());
