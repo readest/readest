@@ -152,6 +152,11 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # discover; put them on the RUNPATH so they are available at run time.
   runtimeDependencies = lib.optionals isLinux linuxDependencies.x11;
 
+  # runtimeDependencies only reaches the readest binary; a library that
+  # libcef.so dlopens is searched on libcef.so's own RUNPATH.
+  appendRunpaths = lib.optionals isLinux
+    (map (dep: "${lib.getLib dep}/lib") linuxDependencies.cefDlopen);
+
   # runtimeDependencies only reaches the RUNPATH of the readest binary itself.
   # ANGLE dlopens libGL.so.1 from CEF's own libraries, whose RUNPATH does not
   # include it, so without a search path the GPU process has no OpenGL and
