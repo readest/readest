@@ -23,6 +23,7 @@ import { fetchAbsBookCover } from '@/services/audiobookshelf/librarySync';
 import { mergeBookMetadata, shouldApplyRemoteBookMetadata } from '@/services/sync/file/merge';
 import { runFileLibrarySyncPass } from '@/services/sync/file/runLibrarySync';
 import {
+  makeCopyStatusMerge,
   pickFresherReadingStatus,
   needsCoverRefresh,
   pickFresherCover,
@@ -402,13 +403,14 @@ export const useBooksSync = () => {
       }),
     );
 
+    const mergeCopyStatus = makeCopyStatusMerge(cloudBooks);
     // A reader can turn a page while another book's cover is downloading, or
     // during the merge itself: merge again if the shelf changed under it.
     let shelf: Book[];
     let updatedLibrary: Book[];
     do {
       shelf = useLibraryStore.getState().library;
-      updatedLibrary = await Promise.all(shelf.map(processOldBook));
+      updatedLibrary = (await Promise.all(shelf.map(processOldBook))).map(mergeCopyStatus);
     } while (shelf !== useLibraryStore.getState().library);
     setLibrary(updatedLibrary);
     const save = async (books: Book[]) => {
