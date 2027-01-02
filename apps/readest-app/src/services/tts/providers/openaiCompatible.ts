@@ -19,6 +19,7 @@ import {
   type SpeechProvider,
   SpeechSynthesisFatalError,
   SpeechSynthesisPermanentError,
+  SpeechSynthesisRefusedError,
   type SpeechSynthesisRequest,
   type SpeechSynthesisResult,
 } from './types';
@@ -89,9 +90,9 @@ export const isElevenLabsService = (service: Pick<CustomTTSService, 'baseUrl'>):
   }
 };
 
-// Statuses that no later request can get past (bad key, wrong URL or model).
-const FATAL_STATUSES = new Set([401, 403, 404]);
-// Statuses worth retrying; any other 4xx is about this sentence.
+// Statuses that no later request can get past (bad key, no credit, wrong URL or model).
+const FATAL_STATUSES = new Set([401, 402, 403, 404]);
+// Statuses worth retrying; any other 4xx refuses this sentence, or all of them.
 const TRANSIENT_STATUSES = new Set([408, 409, 425, 429]);
 
 export const customVoiceId = (serviceId: string, voice: string) => `${serviceId}:${voice}`;
@@ -716,7 +717,7 @@ export class OpenAICompatibleSpeechProvider implements SpeechProvider {
         const message = `${service.name}: HTTP ${res.status}${detail ? ` ${detail}` : ''}`;
         if (FATAL_STATUSES.has(res.status)) throw new SpeechSynthesisFatalError(message);
         if (res.status < 500 && !TRANSIENT_STATUSES.has(res.status)) {
-          throw new SpeechSynthesisPermanentError(message);
+          throw new SpeechSynthesisRefusedError(message);
         }
         throw new Error(message);
       }
