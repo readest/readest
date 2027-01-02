@@ -485,6 +485,7 @@ local function runCloudSync(opts, store, interactive)
     local DocSettings = require("docsettings")
     local BookList = require("ui/widget/booklist")
     local statussync = require("library.statussync")
+    local SyncConfig = require("readest_syncconfig")
     local deps = {
         now_ms = function() return os.time() * 1000 end,
         open_summary = function(file_path)
@@ -501,6 +502,14 @@ local function runCloudSync(opts, store, interactive)
             ds:saveSetting("summary", summary)
             ds:flush()
             BookList.setBookInfoCacheProperty(file_path, "status", ko_status)
+        end,
+        meta_hash = function(file_path)
+            local ok, ds = pcall(DocSettings.open, DocSettings, file_path)
+            if not ok or not ds then return nil end
+            local synced = ds:readSetting("readest_sync")
+            if synced and synced.meta_hash_v1 then return synced.meta_hash_v1 end
+            local doc_props = ds:readSetting("doc_props")
+            return doc_props and SyncConfig:computeMetadataHashInfo(doc_props, file_path).meta_hash
         end,
     }
     local function reconcile() statussync.reconcileLocalStatuses(store, deps) end
