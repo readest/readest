@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, onTestFinished, vi } from 'vitest';
 
 import i18n from '@/i18n/i18n';
 import { createMdictProvider } from '@/services/dictionaries/providers/mdictProvider';
@@ -90,6 +90,35 @@ describe('mdictProvider', () => {
       container: document.createElement('div'),
     });
     expect(outcome).toMatchObject({ ok: true, headword: 'follow through on' });
+  });
+
+  // A dictionary sorted without punctuation has `ち[五十音]` after the words in
+  // kana that start with `ち`, here as the last word of their block (#10312).
+  it('finds the words next to a headword in brackets', async () => {
+    const { MDX } = await import('js-mdict');
+    const mdx = await MDX.create(await readMdxFile(), { lazy: true });
+    const words = [
+      ['ちんさげ', 'ちんしゃ', 'ちんしゃ【陳謝】', 'ち[五十音]'],
+      ['地[漢]', '陳謝'],
+    ];
+    const [entry] = await mdx.lookupPartialKeyBlockListByKeyInfoId(0);
+    mdx.lookupPartialKeyBlockListByKeyInfoId = (block: number) =>
+      words[block]!.map((keyText) => ({ ...entry!, keyText }));
+    mdx.keyInfoList = words.map((block) => ({
+      ...mdx.keyInfoList[0]!,
+      firstKey: block[0]!,
+      lastKey: block.at(-1)!,
+    }));
+    const create = vi.spyOn(MDX, 'create').mockResolvedValue(mdx);
+    onTestFinished(() => create.mockRestore());
+    const provider = createMdictProvider({ dict: buildDict(false), fs: makeFs() });
+    for (const word of words.flat()) {
+      const outcome = await provider.lookup(word, {
+        signal: new AbortController().signal,
+        container: document.createElement('div'),
+      });
+      expect(outcome).toMatchObject({ ok: true, headword: word });
+    }
   });
 
   // These are the last words of the sample's three.
