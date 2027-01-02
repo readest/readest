@@ -340,6 +340,10 @@ export class TTSController extends EventTarget {
   // a successful 'end' in between. Reset on success; caps skip-on-error so a
   // wholly-unusable engine stops instead of racing to the book end. See #4613.
   #consecutiveSpeakErrors: number = 0;
+  // Whether the latest sentence was skipped, and the sentence shown. Reading
+  // stays shown there until a voice is heard again, so Play goes on from it.
+  #skipping = false;
+  #shownCfi: string | null = null;
   #currentSpeakAbortController: AbortController | null = null;
   #currentSpeakPromise: Promise<void> | null = null;
 
@@ -581,6 +585,11 @@ export class TTSController extends EventTarget {
     if (this.#terminated) return;
     this.#terminated = true;
     stopAudioKeepAlive();
+    if (this.#skipping && this.#shownCfi) {
+      // Skipping can have turned the page.
+      const detail = { cfi: this.#shownCfi };
+      this.dispatchEvent(new CustomEvent('tts-highlight-mark', { detail }));
+    }
     queueMicrotask(() => {
       this.dispatchEvent(new CustomEvent('tts-session-ended', { detail: { reason, message } }));
     });
@@ -2581,6 +2590,8 @@ export class TTSController extends EventTarget {
     isAutoAdvance = false,
   ) {
     if (await initSection()) {
+      // Play reads what the reader went to, not what was skipped before it.
+      if (!isAutoAdvance) this.#skipping = false;
       const ssml = read();
       if (isPlaying) this.#speak(ssml, false, isAutoAdvance);
     } else {
@@ -2861,7 +2872,7 @@ export class TTSController extends EventTarget {
   }
 
   async #speak(
-    ssml: string | undefined | Promise<string>,
+    ssml: string | undefined | Promise<string | undefined>,
     oneTime = false,
     isAutoAdvance = false,
     startsPaused?: () => boolean,
@@ -2872,6 +2883,7 @@ export class TTSController extends EventTarget {
     // utterance is the same recording playing on.
     await this.stop(true);
     this.#terminated = false;
+    if (!isAutoAdvance) this.#skipping = false;
     const abortController = new AbortController();
     this.#currentSpeakAbortController = abortController;
     const { signal } = abortController;
@@ -2958,15 +2970,17 @@ export class TTSController extends EventTarget {
           } else {
             const start = () => this.dispatchSpeakMark(marks[0], true);
             const unheardMs = isAutoAdvance ? this.ttsClient.getUnheardMs?.() : 0;
-            if (unheardMs) {
-              // The speakers still play the previous utterance: only the place in
-              // the text moves on. The audio can mark its start before the timer.
+            if (unheardMs || this.#skipping) {
+              // The speakers still play the previous utterance, or it was skipped:
+              // only the place in the text moves on. The audio can mark its start
+              // before the timer.
               this.#suppressMarkHighlight = true;
-              this.#getTts()?.setMark(marks[0]!.name);
+              const range = this.#getTts()?.setMark(marks[0]!.name);
               this.#suppressMarkHighlight = false;
+              if (range) this.#lastSetMark = { name: marks[0]!.name, range };
               const last = this.#lastSetMark;
               setTimeout(() => {
-                if (!signal.aborted && this.#lastSetMark === last) start();
+                if (!signal.aborted && this.#lastSetMark === last && !this.#skipping) start();
               }, unheardMs);
             } else {
               start();
@@ -2996,6 +3010,10 @@ export class TTSController extends EventTarget {
         let sentenceMark: string | undefined;
         let sentenceRange: Range | undefined;
         let stepAfter: { range?: Range; advance: boolean; endedPaused?: boolean } | null = null;
+        // Sentences are fetched ahead of the voice, so one can be skipped before
+        // those in front of it are heard.
+        const orderOf = (name?: string) => marks.findIndex((m) => m.name === name);
+        let skippedAt = -1;
         let preloadedNext = false;
         const preloadNext = () => {
           if (preloadedNext || oneTime || signal.aborted) return;
@@ -3006,7 +3024,7 @@ export class TTSController extends EventTarget {
         // waits on the network; the next paragraphs should not).
         const preloadTimer = setTimeout(preloadNext, PRELOAD_NEXT_AFTER_MS);
         signal.addEventListener('abort', () => clearTimeout(preloadTimer), { once: true });
-        for await (const { code, mark, message } of iter) {
+        for await (const { code, mark, message, skipped } of iter) {
           // Anything the iterator yields means the client is done waiting:
           // 'boundary' is the first audible chunk, 'end'/'error' resolve the
           // wait the other way.
@@ -3017,6 +3035,12 @@ export class TTSController extends EventTarget {
           }
           lastCode = code;
           lastMessage = message;
+          if (skipped) {
+            this.#skipping = true;
+            skippedAt = orderOf(mark);
+          } else if (code === 'boundary' && orderOf(mark) > skippedAt) {
+            this.#skipping = false;
+          }
           // A system voice plays out a sentence paused near its end.
           const endedPaused = code === 'end' && (this.state as TTSState) === 'paused';
           if (oneTime || (this.state !== 'playing' && !endedPaused)) continue;
@@ -3353,7 +3377,9 @@ export class TTSController extends EventTarget {
     // wrong when state transiently becomes 'stopped' during forward()/backward()
     // — a fast play tap in that window would otherwise jump back to section start.
     // tts.resume() falls back to tts.next() on a fresh TTS, so it's safe at init.
-    const ssml = this.#getTts()?.resume();
+    // Sentences being skipped are still to be read, by another voice say.
+    const ssml =
+      this.#skipping && this.#shownCfi ? this.#textFrom(this.#shownCfi) : this.#getTts()?.resume();
     // After a paused seek, the next utterance must position the recording
     // before it plays. Resuming the prior clock here would play stale audio.
     const resumesExistingAudio =
@@ -3362,6 +3388,12 @@ export class TTSController extends EventTarget {
       this.resume();
     }
     this.#speak(ssml);
+  }
+
+  async #textFrom(cfi: string): Promise<string | undefined> {
+    const { index, anchor } = this.view.resolveCFI(cfi);
+    if (index !== this.#ttsSectionIndex) await this.#initTTSForSection(index);
+    return this.#getTts()?.from(startInNextText(anchor(this.#ttsDoc!)));
   }
 
   async pause() {
@@ -3923,6 +3955,7 @@ export class TTSController extends EventTarget {
             ? (this.#getCurrentPlaybackRange() ?? range)
             : range;
         const cfi = this.view.getCFI(this.#ttsSectionIndex, playbackRange);
+        this.#shownCfi = cfi;
         // A chapter-only pairing highlights a one-character reading dot, but the
         // view needs the whole sounding sentence to know where the page cuts it
         // off (followSentenceAcrossPages). Carry that range's cfi too; it is the

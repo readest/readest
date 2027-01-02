@@ -84,7 +84,7 @@ interface ChunkMeta {
 
 type SpeakQueueEvent =
   | { kind: 'chunk-start'; index: number }
-  | { kind: 'chunk-skip'; markName: string }
+  | { kind: 'chunk-skip'; markName: string; unreachable?: boolean }
   | { kind: 'session-end' }
   | { kind: 'error'; message: string };
 
@@ -411,6 +411,8 @@ export class BufferedTTSClient implements TTSClient {
           yield {
             code: 'end',
             message: `Chunk skipped: ${event.markName}`,
+            mark: event.markName,
+            skipped: event.unreachable,
           } as TTSMessageEvent;
         } else if (event.kind === 'session-end') {
           yield { code: 'end', message: 'Speak finished' } as TTSMessageEvent;
@@ -608,7 +610,7 @@ export class BufferedTTSClient implements TTSClient {
             return;
           }
           console.warn('TTS skipping unreachable sentence:', mark.text, message);
-          queue.push({ kind: 'chunk-skip', markName: mark.name });
+          queue.push({ kind: 'chunk-skip', markName: mark.name, unreachable: true });
           continue;
         }
         if (!audio || signal.aborted || this.#activeGeneration !== generation) return;
