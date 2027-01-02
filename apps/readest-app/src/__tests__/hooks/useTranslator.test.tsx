@@ -45,6 +45,8 @@ import { useTranslator } from '@/hooks/useTranslator';
 import { useCustomTranslatorStore } from '@/store/customTranslatorStore';
 import { eventDispatcher } from '@/utils/event';
 import {
+  ErrorCodes,
+  getTranslator,
   getTranslatorDisplayLabel,
   getTranslators,
   isTranslatorAvailable,
@@ -95,6 +97,24 @@ describe('custom translators in the registry and useTranslator', () => {
     isTauriMock.mockReturnValue(true);
     useCustomTranslatorStore.setState({ translators: [llm, { ...deepl, updatedAt: 2 }] });
     expect(getTranslators().find((t) => t.name === 'custom:dl')!.disabled).toBe(false);
+  });
+
+  it('returns the translator it switched to when DeepL is past its daily quota', async () => {
+    const fetchMock = vi
+      .spyOn(window, 'fetch')
+      .mockResolvedValue(
+        Response.json({ error: ErrorCodes.DAILY_QUOTA_EXCEEDED }, { status: 429 }),
+      );
+    const { result } = renderHook(() => useTranslator({ provider: 'deepl', targetLang: 'fr' }));
+    expect(result.current.translator?.name).toBe('deepl');
+    await act(async () => {
+      await expect(result.current.translate(['Hello'])).rejects.toThrow(
+        ErrorCodes.DAILY_QUOTA_EXCEEDED,
+      );
+    });
+    fetchMock.mockRestore();
+    getTranslator('deepl')!.quotaExceeded = false;
+    expect(result.current.translator?.name).toBe('azure');
   });
 
   it('caches custom translations under a prompt-aware key and forwards the book context', async () => {
