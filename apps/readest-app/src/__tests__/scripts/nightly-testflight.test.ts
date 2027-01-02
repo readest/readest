@@ -58,6 +58,16 @@ const setup = (version = '1.2.3', processes: string[] = []) => {
   stub('osascript', `echo notified >> '${tmp}/notified'`);
   stub('caffeinate', 'shift; exec "$@"');
   stub('sleep', '');
+  stub('timeout', 'shift; exec "$@"');
+  // Sums up the commit titles by listing them. They can come from anyone, so the
+  // real one must not have tools, or the settings and notes of whoever runs it.
+  stub(
+    'claude',
+    `[ -z "\${CLAUDE_FAILS:-}" ] || { echo 'Not logged in'; exit 1; }
+[[ " $* " == *" --safe-mode --tools  --strict-mcp-config "* ]] || exit 1
+echo 'Here is the summary:'
+sed 's/^/- /'`,
+  );
   stub(
     'pgrep',
     `line="$(head -n 1 '${running}')"
@@ -219,59 +229,54 @@ describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', options, 
     expect(releases()).toHaveLength(1);
   });
 
-  it('tells the testers what is new in the app, features first', () => {
+  it('has Claude Code sum up the commits to the app for the testers', () => {
     const { run, commit, notes } = setup();
     expect(run().status).toBe(0);
 
-    commit('feat(reader): open links in a popup (#13) (#14)');
-    commit('fix: keep the place (owner: it jumps) (#15)');
-    commit('perf(ios): start faster (#16)');
-    commit('feat(sync)!: sync (most) fonts');
-    // Nothing an iPhone shows.
-    commit('docs: explain the nightly');
-    commit('fix(android): open a file while starting (#17)');
-    commit('fix(reader): turn pages on Windows and Linux too (#18)');
-    commit('feat(tts): offer the voices on Macs');
-    commit('fix(reader): make dialogue heavier on a Mac too (#20)');
-    commit('feat(lite): show the cover (#19)', 'apps/readest-lite');
+    commit('feat(reader): open links in a popup (#13)');
+    commit('feat(lite): show the cover (#14)', 'apps/readest-lite');
+    commit('fix(reader): keep the place (#15)');
     expect(run().status).toBe(0);
     expect(notes().at(-1)).toEqual([
-      '- Sync (most) fonts',
-      '- Open links in a popup',
-      '- Start faster',
-      '- Keep the place',
+      '- fix(reader): keep the place (#15)',
+      '- feat(reader): open links in a popup (#13)',
     ]);
   });
 
-  it('tells the testers in five lines at most', () => {
+  it('gives the testers five lines at most', () => {
     const { run, commit, notes } = setup();
     expect(run().status).toBe(0);
 
-    for (const n of [1, 2, 3, 4, 5]) commit(`fix(reader): fix ${n}`);
+    for (const n of [1, 2, 3, 4, 5, 6, 7]) commit(`fix ${n}`);
     expect(run().status).toBe(0);
-    expect(notes().at(-1)).toEqual(['- Fix 5', '- Fix 4', '- Fix 3', '- Fix 2', '- Fix 1']);
+    expect(notes().at(-1)).toEqual(['- fix 7', '- fix 6', '- fix 5', '- fix 4', '- fix 3']);
+  });
 
-    for (const n of [6, 7, 8, 9, 10, 11]) commit(`fix(reader): fix ${n}`);
+  it('sends the build without a summary when Claude Code fails', () => {
+    const { run, commit, notes, notified } = setup();
     expect(run().status).toBe(0);
-    expect(notes().at(-1)).toEqual([
-      '- Fix 11',
-      '- Fix 10',
-      '- Fix 9',
-      '- Fix 8',
-      '- And 2 more changes',
-    ]);
+
+    commit('fix(reader): first');
+    expect(run({ CLAUDE_FAILS: '1' }).status).toBe(0);
+    expect(notes()).toHaveLength(2);
+    expect(notes().at(-1)).toEqual(['']);
+    expect(notified()).toBe(false);
   });
 
   it('tells the testers about every change since the build they last got', () => {
     const { run, commit, notes } = setup();
     expect(run().status).toBe(0);
 
-    commit('fix(reader): first');
+    commit('first fix');
     expect(run({ FAIL: 'submit-testflight-nightly' }).status).not.toBe(0);
     expect(run({ FAIL: 'submit-testflight-nightly' }).status).not.toBe(0);
-    commit('fix(reader): second');
+    commit('second fix');
     expect(run().status).toBe(0);
-    expect(notes().slice(1)).toEqual([['- First'], ['- First'], ['- Second', '- First']]);
+    expect(notes().slice(1)).toEqual([
+      ['- first fix'],
+      ['- first fix'],
+      ['- second fix', '- first fix'],
+    ]);
   });
 
   it('leaves the notes of a build the testers have alone', () => {

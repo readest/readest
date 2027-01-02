@@ -223,7 +223,7 @@ lane :nightly_ios do
           "New features may be unfinished, and things may break."
   send_to_beta_testers({
     api_key: asc_api_key,
-    # nightly-testflight.sh lists what changed. It comes first: TestFlight folds long notes.
+    # nightly-testflight.sh has it summed up. It comes first: TestFlight folds long notes.
     changelog: "#{ENV["TESTFLIGHT_CHANGES"]}\n\n#{about}".strip,
     # A build Apple never finishes processing would otherwise hold up every later night.
     wait_processing_timeout_duration: 3600,
