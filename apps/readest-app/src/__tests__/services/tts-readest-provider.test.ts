@@ -22,6 +22,7 @@ vi.mock('@/utils/access', async (orig) => ({
 // Enter the BufferedTTSClient <-> constants import cycle where the app does.
 import '@/services/environment';
 import { BufferedTTSClient } from '@/services/tts/BufferedTTSClient';
+import { CachingProvider, type TTSCacheEntry } from '@/services/tts/providers/cache';
 import { ReadestVoiceProvider } from '@/services/tts/providers/readest';
 import {
   SpeechSynthesisFatalError,
@@ -30,6 +31,7 @@ import {
   type SpeechSynthesisRequest,
 } from '@/services/tts/providers/types';
 import type { TTSMessageEvent } from '@/services/tts/TTSClient';
+import { TTSUtils } from '@/services/tts/TTSUtils';
 import { FakeAudioContext } from './tts-fake-audio';
 
 const VOICES = [{ id: 'kokoro:af_heart', name: 'Heart', lang: 'en-US', tier: 'plus' }];
@@ -690,6 +692,153 @@ describe('sentences the service refuses or fails', () => {
     const events = await read((sentence) => sentence !== 4);
     expect(events.filter(({ code }) => code === 'boundary').map(({ mark }) => mark)).toEqual(['4']);
     expect(events.at(-1)).toMatchObject({ code: 'end', message: 'Speak finished' });
+  });
+});
+
+describe('a character whose voice the service refuses', () => {
+  const READER = 'kokoro:af_heart';
+  const TOM = 'kokoro:am_michael';
+  let answered: string[];
+
+  beforeEach(() => {
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    TTSUtils.setPreferredVoice('readest-tts', 'en', READER);
+    answered = [];
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The service, which refuses a whole window for one of these voices.
+  const refuse = (voices: string[], code = 'UNKNOWN_VOICE') => {
+    const audio = btoa('\0'.repeat(24000));
+    const listed = [READER, TOM].map((id) => ({ id, name: id, lang: 'en-US', tier: 'plus' }));
+    m.fetchWithAuth.mockImplementation(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/jobs')) throw new Error('JOBS_UNAVAILABLE');
+      if (init.method === 'GET') return Response.json({ voices: listed });
+      const { segments } = JSON.parse(init.body as string) as WindowCall['body'];
+      if (segments.some(({ voice }) => voices.includes(voice))) throw new Error(code);
+      answered.push(...segments.map(({ voice, text }) => `${voice} ${text.trim()}`));
+      const lines = segments.map(({ id }) => ({ id, audio, boundaries: B }));
+      return new Response([...lines, { done: true }].map((l) => `${JSON.stringify(l)}\n`).join(''));
+    });
+  };
+
+  // Reads seven sentences, those in `toms` in his voice, and returns which
+  // were heard and how it ended.
+  const read = async (client: BufferedTTSClient, toms: number[]) => {
+    const marks = [1, 2, 3, 4, 5, 6, 7].map((n) => {
+      const text = `Sentence ${n}.`;
+      const voice = `<voice name="${encodeURIComponent(TOM)}">${text}</voice>`;
+      return `<mark name="${n}"/>${toms.includes(n) ? voice : text} `;
+    });
+    const ssml = `<speak xml:lang="en">${marks.join('')}</speak>`;
+    const events: TTSMessageEvent[] = [];
+    const done = (async () => {
+      for await (const e of client.speak(ssml, new AbortController().signal)) events.push(e);
+    })();
+    let reading = true;
+    void done.then(() => (reading = false));
+    while (reading) {
+      await flush();
+      const context = FakeAudioContext.instances[0];
+      await context?.advanceTo(context.currentTime + 1);
+    }
+    const heard = events.filter(({ code }) => code === 'boundary').map(({ mark }) => Number(mark));
+    return { heard, last: events.at(-1) };
+  };
+
+  it.each([
+    'UNKNOWN_VOICE',
+    'VOICE_TIER_REQUIRED',
+  ])('speaks in the reading voice, and nothing is left out (%s)', async (code) => {
+    refuse([TOM], code);
+    const client = new BufferedTTSClient(provider);
+    await client.init();
+    const { heard, last } = await read(client, [2, 3, 4, 5, 7]);
+    expect(heard).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(last).toMatchObject({ code: 'end', message: 'Speak finished' });
+    expect(answered.toSorted()).toEqual(heard.map((n) => `${READER} Sentence ${n}.`));
+  });
+
+  it('is asked for no more in that voice', async () => {
+    refuse([TOM]);
+    const client = new BufferedTTSClient(provider);
+    await client.init();
+    await read(client, [2]);
+    m.fetchWithAuth.mockClear();
+    expect((await read(client, [1, 4])).heard).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    const bodies = m.fetchWithAuth.mock.calls.map(([, init]) => init.body as string);
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.filter((body) => body.includes(TOM))).toEqual([]);
+  });
+
+  const clientWithCache = async () => {
+    const stored = new Map<string, TTSCacheEntry>();
+    const client = new BufferedTTSClient(
+      new CachingProvider(provider, {
+        get: async (key) => stored.get(key) ?? null,
+        put: async (key, entry) => void stored.set(key, entry),
+        cachedKeys: async (keys) => new Set(keys.filter((key) => stored.has(key))),
+        recordMarkKeys: async () => {},
+      }),
+    );
+    await client.init();
+    return client;
+  };
+
+  const download = (client: BufferedTTSClient, sentences: number[], toms: number[] = []) =>
+    Promise.all(
+      sentences.map((n) => {
+        const part = {
+          lang: 'en',
+          text: `Sentence ${n}. `,
+          ...(toms.includes(n) && { voice: TOM }),
+        };
+        void client.prefetchSentences([part]);
+        return client.warmSentence(0, n, [part]);
+      }),
+    );
+
+  it('has their lines downloaded in the reading voice', async () => {
+    refuse([TOM]);
+    expect(await download(await clientWithCache(), [1, 2, 3], [2])).toEqual([true, true, true]);
+    expect(answered.toSorted()).toEqual([1, 2, 3].map((n) => `${READER} Sentence ${n}.`));
+  });
+
+  it('is not offered in the next session, even without a new list', async () => {
+    refuse([TOM]);
+    const client = new BufferedTTSClient(provider);
+    await client.init();
+    await read(client, [2]);
+    m.fetchWithAuth.mockRejectedValue(new TypeError('Failed to fetch'));
+    const voices = await new ReadestVoiceProvider().getAllVoices();
+    expect(voices.map(({ id }) => id)).toEqual([READER]);
+  });
+
+  it('reads on past what is missing when the reading voice is refused', async () => {
+    refuse([]);
+    const client = await clientWithCache();
+    await download(client, [2, 4, 6]);
+    refuse([READER]);
+    const { heard, last } = await read(client, []);
+    expect(heard).toEqual([2, 4, 6]);
+    expect(last).toMatchObject({ code: 'end', message: 'Speak finished' });
+  });
+
+  it('does not keep the book going when the reading voice is refused', async () => {
+    refuse([READER]);
+    const client = new BufferedTTSClient(provider);
+    await client.init();
+    const { last } = await read(client, [2, 4, 6]);
+    expect(last).toMatchObject({ code: 'error', message: 'UNKNOWN_VOICE', skipped: true });
+  });
+
+  it('stops when the reading voice is refused too', async () => {
+    refuse([READER, TOM]);
+    const client = new BufferedTTSClient(provider);
+    await client.init();
+    const { heard, last } = await read(client, [2, 4, 6]);
+    expect(heard).toEqual([]);
+    expect(last).toMatchObject({ code: 'error', message: 'UNKNOWN_VOICE', skipped: true });
   });
 });
 

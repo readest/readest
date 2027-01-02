@@ -277,9 +277,31 @@ export class BufferedTTSClient implements TTSClient {
   // The voice for a sentence, or for a part of one: its character's where this
   // engine reads the language with it, else the language's.
   #voiceFor = async (lang: string, roleVoice?: string) =>
-    roleVoice && offersVoice(await this.getVoices(lang), roleVoice)
+    roleVoice &&
+    !this.provider.refusedVoice?.(roleVoice) &&
+    offersVoice(await this.getVoices(lang), roleVoice)
       ? roleVoice
       : this.getVoiceIdFromLang(lang);
+
+  // Synthesizes a sentence, or a part of one, in `voiceId`: its character's, or
+  // the reading voice, which takes over when the service refuses the first.
+  async #synthesizePart(
+    part: SentencePart,
+    voiceId: string,
+    signal: AbortSignal,
+    maxAttempts?: number,
+  ) {
+    let req = this.#request(part, voiceId);
+    const synthesize = () => this.#synthesizeWithRetry(req, signal, undefined, maxAttempts);
+    const audio = await synthesize().catch(async (error) => {
+      if (!this.provider.refusedVoice?.(voiceId)) throw error;
+      const readingVoice = await this.#voiceFor(part.lang, part.voice);
+      if (readingVoice === voiceId) throw error;
+      req = this.#request(part, readingVoice);
+      return synthesize();
+    });
+    return { req, audio };
+  }
 
   // The marks of a paragraph as they are requested. Where a voice's service is
   // sent paragraphs, what a tag splits is one text again, and each sentence
@@ -580,7 +602,8 @@ export class BufferedTTSClient implements TTSClient {
         // The reading voice, which the player shows: never a character's.
         this.#currentVoiceId = await this.getVoiceIdFromLang(mark.language);
 
-        const req = this.#request({ ...mark, lang: mark.language }, voiceId);
+        const part = { ...mark, lang: mark.language };
+        let req = this.#request(part, voiceId);
         if (index === 0) this.#playingParagraphKey = this.#preparedKey(req, rate);
         let audio: { data: ArrayBuffer; boundaries: TTSWordBoundary[] } | undefined;
         try {
@@ -588,7 +611,7 @@ export class BufferedTTSClient implements TTSClient {
           // are the preload's, and playback still has its own.
           const shared = [...this.#preloading].some(({ text }) => text === mark.text);
           const tries = shared ? 2 * MAX_TRIES : MAX_TRIES;
-          audio = await this.#synthesizeWithRetry(req, signal, undefined, tries);
+          ({ req, audio } = await this.#synthesizePart(part, voiceId, signal, tries));
         } catch (error) {
           if (error instanceof SpeechSynthesisFatalError) {
             // Nothing later can succeed either (e.g. the daily quota is used up).
@@ -624,8 +647,14 @@ export class BufferedTTSClient implements TTSClient {
           continue;
         }
         if (!audio || signal.aborted || this.#activeGeneration !== generation) return;
-        this.#consecutiveSkips = 0;
-        this.#recordDurations(voiceId, mark.text, audio.boundaries);
+        // A character still heard doesn't make up for a reading voice that is refused.
+        if (
+          req.voice === this.#currentVoiceId ||
+          !this.provider.refusedVoice?.(this.#currentVoiceId)
+        ) {
+          this.#consecutiveSkips = 0;
+        }
+        this.#recordDurations(req.voice, mark.text, audio.boundaries);
 
         if (this.#player instanceof NativeAudioPlayer) {
           // Native playout: no decode/time-stretch here — the raw MP3 goes to the
@@ -652,7 +681,7 @@ export class BufferedTTSClient implements TTSClient {
               gapSec: gapAfterSentence(this.#sentenceGapSec, mark.text),
             });
             meta.trimmedDurationSec = durationSec;
-            this.#recordDurations(voiceId, mark.text, audio.boundaries, durationSec);
+            this.#recordDurations(req.voice, mark.text, audio.boundaries, durationSec);
           } catch (error) {
             console.warn('Failed to enqueue TTS audio for:', mark.text, error);
             queue.push({ kind: 'chunk-skip', markName: mark.name });
@@ -671,7 +700,7 @@ export class BufferedTTSClient implements TTSClient {
           queue.push({ kind: 'chunk-skip', markName: mark.name });
           continue;
         }
-        this.#recordDurations(voiceId, mark.text, audio.boundaries, prepared.trimmedDurationSec);
+        this.#recordDurations(req.voice, mark.text, audio.boundaries, prepared.trimmedDurationSec);
 
         const ready = await this.#player.waitUntilReady(generation);
         if (!ready || signal.aborted) return;
@@ -985,16 +1014,19 @@ export class BufferedTTSClient implements TTSClient {
     for (const part of parts) {
       const { lang, text } = part;
       const voiceId = await this.#voiceFor(lang, part.voice);
-      const req = this.#request(part, voiceId);
-      reqs.push(req);
       try {
         // Retry transient failures exactly like live playback: a single network
         // blip (DNS, socket reset) must not drop a sentence and fail a chapter.
         // Abort with the caller's signal so cancelling a download interrupts an
         // in-flight synthesis instead of waiting for it to finish. An aborted
         // synthesis resolves undefined: nothing was cached, so record nothing.
-        const result = await this.#synthesizeWithRetry(req, signal ?? new AbortController().signal);
-        if (!result) return false;
+        const { req, audio } = await this.#synthesizePart(
+          part,
+          voiceId,
+          signal ?? new AbortController().signal,
+        );
+        if (!audio) return false;
+        reqs.push(req);
       } catch (err) {
         // A fatal failure (quota) ends the whole download, not just this
         // sentence: let it reach the downloader.
