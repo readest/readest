@@ -2,6 +2,7 @@ import type { BookMetadata } from '@/libs/document';
 import {
   describeCard,
   downloadServerCover,
+  isNeverDownloaded,
   isServerOnly,
   mapBookOrbitFormat,
   replaceBookFile,
@@ -45,14 +46,20 @@ export interface ListedGrimmoryBook {
   seen?: BookMetadata['grimmorySeen'];
   /** Whether another book on the shelf is the same file, or that couldn't be checked. */
   isHere?: boolean | 'unknown';
+  /** The book that is the same file, linked to this server under another address. */
+  linkedHash?: string;
 }
 
+/** The account of this key as the links of its books name it. */
+const linkAccount = (accountKey: string): string => md5(accountKey).slice(0, 8);
+
 /** The ebook of a listed book: its main file, or else the first other one Readest opens. */
-const selectEbook = (book: GrimmoryBook): ListedGrimmoryBook[] => {
+const selectEbook = (book: GrimmoryBook, account: string): ListedGrimmoryBook[] => {
   for (const file of [book.primaryFile, ...(book.alternativeFormats ?? [])]) {
     const format = mapBookOrbitFormat(file?.extension);
     if (!file || !format) continue;
-    const source = makeGrimmorySource(book.id, file === book.primaryFile ? undefined : file.id);
+    const fileId = file === book.primaryFile ? undefined : file.id;
+    const source = makeGrimmorySource(account, book.id, fileId);
     const title =
       book.metadata?.title || book.title || file.fileName?.replace(/\.[^.]*$/, '') || '';
     return [{ book, file, format, source, title }];
@@ -60,13 +67,18 @@ const selectEbook = (book: GrimmoryBook): ListedGrimmoryBook[] => {
   return [];
 };
 
-/** The shelf's entry of each listed book. A removed one only counts without a live one. */
-const findEntries = (library: Book[]): Map<number, Book> => {
+/**
+ * The shelf's entry of each book of the account. A removed one only counts without a live
+ * one, and one that is only on the server without one that was downloaded.
+ */
+const findEntries = (library: Book[], account: string): Map<number, Book> => {
   const entries = new Map<number, Book>();
+  const rank = (book: Book) => (book.deletedAt ? 0 : isServerOnly(book) ? 1 : 2);
   for (const book of library) {
-    const bookId = parseGrimmorySource(book.metadata?.grimmorySource)?.bookId;
-    const previous = bookId && entries.get(bookId);
-    if (bookId && (!previous || previous.deletedAt)) entries.set(bookId, book);
+    const source = parseGrimmorySource(book.metadata?.grimmorySource);
+    if (source?.account !== account) continue;
+    const previous = entries.get(source.bookId);
+    if (!previous || rank(book) > rank(previous)) entries.set(source.bookId, book);
   }
   return entries;
 };
@@ -80,21 +92,21 @@ const findEntries = (library: Book[]): Map<number, Book> => {
 const findOwnCopies = async (
   appService: AppService,
   client: GrimmoryClient,
-  account: string,
+  accountKey: string,
   listed: ListedGrimmoryBook[],
   isCancelled: () => boolean,
 ): Promise<void> => {
   const { library } = useLibraryStore.getState();
   const store = new GrimmorySyncStore(appService);
-  const matches = await store.getBooks(account);
+  const matches = await store.getBooks(accountKey);
   const listedFileIds = new Set(listed.map(({ file }) => file.id));
   const matchedFileIds = new Set<number>();
   const others: Book[] = [];
   for (const book of library) {
-    if (book.deletedAt || isGrimmorySyncedBook(book) || isAudiobook(book) || isFeedBook(book)) {
-      continue;
-    }
-    const fileId = matches.get(book.hash)?.bookFileId;
+    const isLinked = isGrimmorySyncedBook(book);
+    if (book.deletedAt || isAudiobook(book) || isFeedBook(book)) continue;
+    if (isLinked && isServerOnly(book)) continue;
+    const fileId = !isLinked && matches.get(book.hash)?.bookFileId;
     if (fileId && listedFileIds.has(fileId)) matchedFileIds.add(fileId);
     else others.push(book);
   }
@@ -119,7 +131,8 @@ const findOwnCopies = async (
     if (size) addAlike(Math.floor(size / 1024), book);
   }
 
-  const entries = findEntries(library);
+  const account = linkAccount(accountKey);
+  const entries = findEntries(library, account);
   await runWithConcurrency(listed, REQUEST_CONCURRENCY, async (item) => {
     const { book, file, source, title } = item;
     const kb = file.fileSizeKb;
@@ -129,7 +142,7 @@ const findOwnCopies = async (
     const candidates = [
       ...(alike.get(normalizeTitle(title)) ?? []),
       ...(alike.get(kb ?? '') ?? []),
-    ];
+    ].filter(({ metadata }) => metadata?.grimmorySource !== source);
     if (item.isHere || !candidates.length || isCancelled()) return;
     item.isHere = 'unknown';
     try {
@@ -140,9 +153,13 @@ const findOwnCopies = async (
         item.seen.hash ??= await remotePartialMD5(client, book.id, file, size);
       }
       const { hash } = item.seen;
-      item.isHere = candidates.some((candidate) => candidate.hash === hash);
-      if (!hash || !item.isHere) return;
-      await store.setBook(account, hash, {
+      const copy = candidates.find((candidate) => candidate.hash === hash);
+      const link = parseGrimmorySource(copy?.metadata?.grimmorySource);
+      if (link && link.account !== account) item.linkedHash = hash;
+      item.isHere = !!copy && !item.linkedHash;
+      // A book of this account keeps the server's book it was downloaded from.
+      if (!hash || !copy || link) return;
+      await store.setBook(accountKey, hash, {
         bookId: book.id,
         bookFileId: file.id,
         bookType: file.bookType ?? null,
@@ -159,22 +176,26 @@ const findOwnCopies = async (
 const unlist = (book: Book, now: number): Book => {
   if (isServerOnly(book)) return { ...book, deletedAt: now };
   const { grimmorySource: _source, grimmorySeen: _seen, ...metadata } = book.metadata!;
-  return { ...book, metadata };
+  // Another window can have saved the book with the link since: the newer metadata stays.
+  return { ...book, metadata, metadataUpdatedAt: now };
 };
 
 /** Pure: the shelf's rows that change with the listed books. Exported for tests. */
 export const reconcileGrimmoryBooks = (
   listed: ListedGrimmoryBook[],
   library: Book[],
+  account: string,
   now: number,
 ): Book[] => {
-  const entries = findEntries(library);
+  const entries = findEntries(library, account);
+  const kept = new Set<string>();
   const changed: Book[] = [];
-  for (const { book, format, source, title: listedTitle, seen, isHere } of listed) {
-    const entry = entries.get(book.id);
+  for (const { book, format, source, title: listedTitle, seen, isHere, linkedHash } of listed) {
+    const linked = linkedHash && library.find(({ hash }) => hash === linkedHash);
+    const entry = linked || entries.get(book.id);
     const isLive = !!entry && !entry.deletedAt;
     if (isHere === true && (!isLive || isServerOnly(entry))) continue;
-    entries.delete(book.id);
+    if (entry) kept.add(entry.hash);
     if (isHere === 'unknown' && !isLive) continue;
     const { metadata: listedMetadata } = book;
     const { title, author, series, seriesIndex, tags, subject } = describeCard({
@@ -199,7 +220,12 @@ export const reconcileGrimmoryBooks = (
     } as Book;
     if (JSON.stringify(updated) !== JSON.stringify(entry)) changed.push(updated);
   }
-  for (const entry of entries.values()) if (!entry.deletedAt) changed.push(unlist(entry, now));
+  for (const book of library) {
+    const source = parseGrimmorySource(book.metadata?.grimmorySource);
+    if (!source || book.deletedAt || kept.has(book.hash)) continue;
+    // Another device can still be signed in to the other account of a downloaded book.
+    if (source.account === account || isServerOnly(book)) changed.push(unlist(book, now));
+  }
   return changed;
 };
 
@@ -212,6 +238,7 @@ const downloadCovers = async (
   appService: AppService,
   client: GrimmoryClient,
   listed: ListedGrimmoryBook[],
+  account: string,
   isCancelled: () => boolean,
 ): Promise<void> => {
   const withCover = new Set(
@@ -219,13 +246,13 @@ const downloadCovers = async (
   );
   const getBookId = (book: Book) => parseGrimmorySource(book.metadata?.grimmorySource)?.bookId;
   const uncovered = useLibraryStore.getState().library.filter((book) => {
-    const bookId = getBookId(book);
+    const source = parseGrimmorySource(book.metadata?.grimmorySource);
     return (
       !book.deletedAt &&
       !book.downloadedAt &&
       !book.coverDownloadedAt &&
-      !!bookId &&
-      withCover.has(bookId)
+      source?.account === account &&
+      withCover.has(source.bookId)
     );
   });
   for (let i = 0; i < uncovered.length && !isCancelled(); i += COVER_BATCH_SIZE) {
@@ -257,7 +284,8 @@ export const syncGrimmoryLibrary = async (appService: AppService): Promise<void>
   const { grimmory } = useSettingsStore.getState().settings;
   const connection = grimmoryConnection(grimmory);
   if (!grimmory.enabled || !grimmory.syncLibrary || !connection) return;
-  const account = grimmoryAccountKey(connection);
+  const accountKey = grimmoryAccountKey(connection);
+  const account = linkAccount(accountKey);
   const { libraryIds } = grimmory;
   const isCancelled = () => {
     const { grimmory: latest } = useSettingsStore.getState().settings;
@@ -268,21 +296,21 @@ export const syncGrimmoryLibrary = async (appService: AppService): Promise<void>
       !latest.syncLibrary ||
       latest.libraryIds !== libraryIds ||
       !current ||
-      grimmoryAccountKey(current) !== account
+      grimmoryAccountKey(current) !== accountKey
     );
   };
 
   const client = new GrimmoryClient(connection);
   const listed = (await client.listBooks())
     .filter(({ libraryId }) => !libraryIds || libraryIds.includes(libraryId!))
-    .flatMap(selectEbook);
-  await findOwnCopies(appService, client, account, listed, isCancelled);
+    .flatMap((book) => selectEbook(book, account));
+  await findOwnCopies(appService, client, accountKey, listed, isCancelled);
   if (isCancelled()) return;
 
   const now = Date.now();
   const { library } = useLibraryStore.getState();
-  await saveBooks(appService, reconcileGrimmoryBooks(listed, library, now));
-  await downloadCovers(appService, client, listed, isCancelled);
+  await saveBooks(appService, reconcileGrimmoryBooks(listed, library, account, now));
+  await downloadCovers(appService, client, listed, account, isCancelled);
   if (isCancelled()) return;
 
   const { settings, setSettings, saveSettings } = useSettingsStore.getState();
@@ -301,10 +329,11 @@ export const downloadGrimmoryEbook = async (
   appService: AppService,
   book: Book,
 ): Promise<Book | null> => {
-  const { grimmorySource } = book.metadata ?? {};
-  const source = parseGrimmorySource(grimmorySource);
+  const source = parseGrimmorySource(book.metadata?.grimmorySource);
   const connection = grimmoryConnection(useSettingsStore.getState().settings.grimmory);
-  if (!source || !connection) throw new Error('No Grimmory account to download the book from');
+  if (!source || !connection || source.account !== linkAccount(grimmoryAccountKey(connection))) {
+    throw new Error('No Grimmory account to download the book from');
+  }
   const client = new GrimmoryClient(connection);
   // Removing the download meanwhile can change this very object.
   const before = { ...book };
@@ -312,17 +341,15 @@ export const downloadGrimmoryEbook = async (
   const hash = partialMD5FromBytes(bytes);
   const copy = useLibraryStore
     .getState()
-    .library.find(
-      (row) =>
-        row.hash === hash &&
-        !row.deletedAt &&
-        row.downloadedAt &&
-        row.metadata?.grimmorySource !== grimmorySource,
-    );
-  if (copy) {
-    // Imported since the last sync, which would have taken the entry off the shelf.
-    await saveBooks(appService, [{ ...book, deletedAt: Date.now() }]);
-    return copy;
+    .library.find((row) => row.hash === hash && row.hash !== before.hash && !row.deletedAt);
+  if (copy && isNeverDownloaded(before)) {
+    // Imported since the last sync, or only in the cloud and under another title.
+    const isOnDevice = copy.downloadedAt || copy.filePath;
+    const opened = isOnDevice
+      ? copy
+      : (await replaceBookFile(appService, copy, bytes, async () => {}))?.updated;
+    if (opened) await saveBooks(appService, [{ ...book, deletedAt: Date.now() }]);
+    return opened ?? null;
   }
   const replaced = await replaceBookFile(appService, before, bytes, (row) =>
     downloadServerCover(appService, client, row, source.bookId),

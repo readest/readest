@@ -214,7 +214,7 @@ const toPagesOf = ({ progress }: Book, percent: number): [number, number] => {
 export const isServerOnly = (book: Book): boolean =>
   !book.downloadedAt && !book.uploadedAt && !book.syncedAt;
 
-const isNeverDownloaded = (book: Book): boolean =>
+export const isNeverDownloaded = (book: Book): boolean =>
   isServerOnly(book) && book.downloadedAt === undefined && !book.filePath;
 
 const stripBookOrbitMetadata = (metadata: BookMetadata | undefined): BookMetadata | undefined => {

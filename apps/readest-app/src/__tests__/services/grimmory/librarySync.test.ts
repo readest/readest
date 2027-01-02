@@ -3,12 +3,14 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Book } from '@/types/book';
 import type { SystemSettings } from '@/types/settings';
 import {
   downloadGrimmoryEbook,
   removeGrimmoryLibraryBooks,
   syncGrimmoryLibrary,
 } from '@/services/grimmory/librarySync';
+import { GrimmorySyncStore } from '@/services/grimmory/GrimmorySyncStore';
 import type { GrimmoryBook } from '@/services/grimmory/types';
 import { NodeAppService } from '@/services/nodeAppService';
 import { useLibraryStore } from '@/store/libraryStore';
@@ -46,6 +48,7 @@ const server = {
   contentFails: false,
   onList: () => {},
   onDownload: () => {},
+  onRead: () => {},
 };
 
 const serve = async (url: string, init?: RequestInit): Promise<Response> => {
@@ -59,6 +62,7 @@ const serve = async (url: string, init?: RequestInit): Promise<Response> => {
   const book = server.books.find(({ id }) => id === Number(bookId));
   if (book && rest === 'content') {
     server.contentReads++;
+    server.onRead();
     if (server.contentFails) return new Response(null, { status: 503 });
     const file = server.files.get(book.primaryFile!.id)!;
     const range = new Headers(init?.headers).get('Range')!;
@@ -120,7 +124,7 @@ describe('listing Grimmory libraries on the bookshelf (#10187)', () => {
 
   beforeEach(async () => {
     Object.assign(server, { books: [], contentReads: 0, contentFails: false });
-    Object.assign(server, { onList: () => {}, onDownload: () => {} });
+    Object.assign(server, { onList: () => {}, onDownload: () => {}, onRead: () => {} });
     server.files.clear();
     server.covers.clear();
     vi.stubGlobal('fetch', vi.fn(serve));
@@ -173,7 +177,7 @@ describe('listing Grimmory libraries on the bookshelf (#10187)', () => {
           series: 'Harbour Lights',
           seriesIndex: 1,
           subject: ['Fiction', 'sea'],
-          grimmorySource: 'grimmory:book:1',
+          grimmorySource: expect.stringMatching(/^grimmory:book:1@/),
         }),
       }),
     ]);
@@ -197,7 +201,9 @@ describe('listing Grimmory libraries on the bookshelf (#10187)', () => {
     both.primaryFile = audio;
     await syncGrimmoryLibrary(service);
     // The third has an ebook beside its audiobook.
-    expect(live().map(({ metadata }) => metadata?.grimmorySource)).toEqual(['grimmory:book:3:30']);
+    expect(live().map(({ metadata }) => metadata?.grimmorySource)).toEqual([
+      expect.stringMatching(/^grimmory:book:3:30@/),
+    ]);
   });
 
   it('does not list a book twice that is on the device already', async () => {
@@ -374,5 +380,141 @@ describe('listing Grimmory libraries on the bookshelf (#10187)', () => {
     await running;
     expect(titles()).toEqual(['Listed 1']);
     expect(live()[0]!.metadata?.grimmorySource).toBeUndefined();
+  });
+
+  it('tells the books of two accounts apart, though both number them from 1', async () => {
+    listBook(1, lantern);
+    listBook(2, orchard);
+    await syncGrimmoryLibrary(service);
+    const own = (await downloadGrimmoryEbook(
+      service,
+      live().find(({ title }) => title === 'Listed 1')!,
+    ))!;
+    // As settings sync does when another device signs in elsewhere.
+    configure({ serverUrl: 'http://localhost:7070' });
+    server.books = [];
+    listBook(1, orchard, { metadata: { title: 'Elsewhere 1' } });
+    await syncGrimmoryLibrary(service);
+    expect(titles()).toEqual(['Elsewhere 1', 'Listed 1']);
+    expect(live()).toContainEqual(own);
+    await expect(downloadGrimmoryEbook(service, own)).rejects.toThrow('No Grimmory account');
+    expect(live()).toContainEqual(own);
+  });
+
+  it('gives the book of another account no cover of this one', async () => {
+    const metadata = { title: 'Elsewhere 1', coverUpdatedOn: '2026-12-20T10:00:00Z' };
+    listBook(1, lantern, { metadata });
+    server.covers.add(1);
+    const other = {
+      hash: 'other',
+      title: 'Listed 1',
+      syncedAt: 5,
+      metadata: { grimmorySource: 'grimmory:book:1@0123abcd' },
+    } as Book;
+    useLibraryStore.getState().setLibrary([other]);
+    await syncGrimmoryLibrary(service);
+    expect(live()).toMatchObject([
+      { title: 'Listed 1' },
+      { title: 'Elsewhere 1', coverDownloadedAt: expect.any(Number) },
+    ]);
+    expect(live()[0]).toEqual(other);
+  });
+
+  it('knows a book of the same server under another address', async () => {
+    listBook(1, lantern);
+    await syncGrimmoryLibrary(service);
+    const book = (await downloadGrimmoryEbook(service, live()[0]!))!;
+    // As on another device, which has it from Readest Cloud and no file yet.
+    await service.deleteDir(book.hash, 'Books', true);
+    const row = { ...book, downloadedAt: null, syncedAt: 5 };
+    await service.saveLibraryBooks([row], { overwrite: true });
+    useLibraryStore.getState().setLibrary([row]);
+    configure({ serverUrl: 'http://127.0.0.1:6060' });
+    // Read on that device while the sync is under way.
+    vi.spyOn(GrimmorySyncStore.prototype, 'getBooks').mockImplementationOnce(async () => {
+      const { setLibrary } = useLibraryStore.getState();
+      server.onRead = () => setLibrary([{ ...row, progress: [7, 9] }]);
+      return new Map();
+    });
+    await syncGrimmoryLibrary(service);
+    expect(live()).toMatchObject([{ hash: book.hash, title: 'Listed 1', progress: [7, 9] }]);
+    expect(await downloadGrimmoryEbook(service, live()[0]!)).toMatchObject({
+      hash: book.hash,
+      downloadedAt: expect.any(Number),
+    });
+  });
+
+  it('lists a file the server has twice once, when it was downloaded', async () => {
+    listBook(1, lantern);
+    listBook(2, lantern);
+    await syncGrimmoryLibrary(service);
+    expect(titles()).toEqual(['Listed 1', 'Listed 2']);
+    const updated = await downloadGrimmoryEbook(
+      service,
+      live().find(({ title }) => title === 'Listed 1')!,
+    );
+    await syncGrimmoryLibrary(service);
+    expect(live()).toEqual([updated]);
+  });
+
+  it('keeps one entry of a book another device downloaded', async () => {
+    listBook(1, lantern);
+    await syncGrimmoryLibrary(service);
+    const [entry] = live();
+    const cloud = { ...entry!, hash: partialMD5FromBytes(lantern), syncedAt: 5 };
+    useLibraryStore.getState().setLibrary([entry!, cloud]);
+    await syncGrimmoryLibrary(service);
+    expect(live().map(({ hash }) => hash)).toEqual([cloud.hash]);
+  });
+
+  it('takes the link off a book another window has read further in', async () => {
+    listBook(1, lantern);
+    await syncGrimmoryLibrary(service);
+    const book = (await downloadGrimmoryEbook(service, live()[0]!))!;
+    const read: Book = { ...book, progress: [7, 9], updatedAt: Date.now() };
+    await service.saveLibraryBooks([read]);
+    await removeGrimmoryLibraryBooks(service);
+    const stored = (await service.loadLibraryBooks()).find(({ hash }) => hash === book.hash);
+    expect(stored!.progress).toEqual([7, 9]);
+    expect(stored!.metadata?.grimmorySource).toBeUndefined();
+  });
+
+  it('downloads into the copy that is only in the cloud, under another title', async () => {
+    // No other test has this file, so its size isn't known here.
+    const harbor = makeEpub('Harbor', 'The boats came in with the tide.');
+    const own = await importOwn(harbor, 'harbor.epub');
+    await service.deleteDir(own.hash, 'Books', true);
+    const cloud = { ...own, uploadedAt: 5, downloadedAt: null };
+    await service.saveLibraryBooks([cloud], { overwrite: true });
+    useLibraryStore.getState().setLibrary([cloud]);
+    listBook(1, harbor);
+    await syncGrimmoryLibrary(service);
+    expect(titles()).toEqual(['Harbor', 'Listed 1']);
+    const opened = await downloadGrimmoryEbook(
+      service,
+      live().find(({ title }) => title === 'Listed 1')!,
+    );
+    expect(opened).toMatchObject({
+      hash: own.hash,
+      title: 'Harbor',
+      uploadedAt: 5,
+      downloadedAt: expect.any(Number),
+    });
+    expect(live()).toEqual([opened]);
+    const { file } = await service.loadBookContent(opened!);
+    expect(await file.arrayBuffer()).toEqual(harbor);
+  });
+
+  it('keeps a book that is downloaded again while the account is disconnected', async () => {
+    listBook(1, lantern);
+    await syncGrimmoryLibrary(service);
+    const book = (await downloadGrimmoryEbook(service, live()[0]!))!;
+    let removing: Promise<void> | undefined;
+    server.onDownload = () => {
+      removing = removeGrimmoryLibraryBooks(service);
+    };
+    await downloadGrimmoryEbook(service, book);
+    await removing;
+    expect(live()).toMatchObject([{ hash: book.hash, downloadedAt: expect.any(Number) }]);
   });
 });
