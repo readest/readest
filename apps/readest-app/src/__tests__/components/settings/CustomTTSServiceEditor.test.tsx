@@ -19,6 +19,7 @@ vi.mock('@/hooks/useTranslation', () => ({
 vi.mock('@/context/EnvContext', () => ({ useEnv: () => ({ envConfig: {} }) }));
 
 import CustomTTSServiceEditor from '@/components/settings/CustomTTSServiceEditor';
+import { ttsSessionManager } from '@/services/tts/TTSSessionManager';
 import { useSettingsStore } from '@/store/settingsStore';
 import type { CustomTTSService } from '@/types/customTTS';
 
@@ -113,7 +114,7 @@ describe('CustomTTSServiceEditor', () => {
     expect(screen.queryByLabelText('Instructions')).toBeNull();
   });
 
-  describe('leaving the page during a test', () => {
+  describe('the sample', () => {
     let answer: ((response: Response) => void) | undefined;
     let sounds: string[];
 
@@ -146,7 +147,7 @@ describe('CustomTTSServiceEditor', () => {
     };
     const sample = () => new Response(new Uint8Array([1, 2, 3, 4]));
 
-    it('keeps a late answer silent', async () => {
+    it('stays silent when its answer comes after the page is left', async () => {
       const unmount = await startTest();
       unmount();
       answer!(sample());
@@ -154,13 +155,44 @@ describe('CustomTTSServiceEditor', () => {
       expect(sounds).not.toContain('blob:sample');
     });
 
-    it('stops the sample', async () => {
+    it('stops when the page is left', async () => {
       const unmount = await startTest();
       answer!(sample());
       await vi.waitFor(() => expect(sounds).toContain('blob:sample'));
       expect(await screen.findByText('Test')).toBeTruthy();
       unmount();
       expect(sounds.at(-1)).toBe('stopped');
+    });
+
+    it('stops the book being read aloud only when it plays', async () => {
+      const suspend = vi.fn(async () => void sounds.push('book stopped'));
+      vi.spyOn(ttsSessionManager, 'getActiveSession').mockReturnValue({
+        controller: { kind: 'tts', state: 'playing', ttsRate: 1, suspend },
+      } as never);
+      const unmount = await startTest();
+      answer!(new Response('Bad key', { status: 401 }));
+      await screen.findByText(/HTTP 401/);
+      expect(suspend).not.toHaveBeenCalled();
+
+      answer = undefined;
+      fireEvent.click(screen.getByText('Test'));
+      await vi.waitFor(() => expect(answer).toBeDefined());
+      expect(suspend).not.toHaveBeenCalled();
+      answer!(sample());
+      await vi.waitFor(() => expect(sounds).toContain('blob:sample'));
+      expect(sounds.slice(-2)).toEqual(['book stopped', 'blob:sample']);
+      unmount();
+    });
+
+    it('says so when the answer is not playable', async () => {
+      vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(async function (
+        this: HTMLMediaElement,
+      ) {
+        if (this.src === 'blob:sample') this.onerror?.(new Event('error'));
+      });
+      await startTest();
+      answer!(sample());
+      expect(await screen.findByText(/Couldn't play this voice/)).toBeTruthy();
     });
   });
 

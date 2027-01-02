@@ -4,7 +4,6 @@ import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useCustomTTSStore } from '@/store/customTTSStore';
 import {
-  CUSTOM_TTS_PROVIDER_ID,
   isElevenLabsService,
   isFishService,
   isMiMoService,
@@ -12,7 +11,8 @@ import {
   speechEndpoint,
 } from '@/services/tts/providers/openaiCompatible';
 import {
-  playVoicePreview,
+  getPlayerRate,
+  playAudio,
   primeVoicePreview,
   suspendReadingForPreview,
 } from '@/services/tts/voicePreview';
@@ -96,7 +96,7 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
   };
 
   // Lists the service's voices and speaks a short sample with the first one,
-  // straight from this device. Stops reading first, as a voice preview does.
+  // straight from this device. Reading stops once there is a sample to play.
   const handleTest = async () => {
     const values = cleaned();
     if (!values) return;
@@ -113,29 +113,27 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
         async () => true,
       );
       const voices = await provider.getAllVoices();
-      if (signal.aborted) return;
-      await suspendReadingForPreview();
-      await playVoicePreview(
+      const { audio } = await provider.synthesize(
         {
-          engine: CUSTOM_TTS_PROVIDER_ID,
-          voiceId: voices[0]!.id,
           lang: 'en',
           text: _('Hello! This is how this voice sounds.'),
+          voice: voices[0]!.id,
+          pitch: 1,
         },
         signal,
-        {
-          onStart: () => {
-            setVoiceCount(voices.length);
-            setTesting(false);
-          },
-          customServices: () => [test],
-        },
       );
+      await suspendReadingForPreview();
+      if (signal.aborted) return;
+      await playAudio(audio, getPlayerRate(), signal, () => {
+        setVoiceCount(voices.length);
+        setTesting(false);
+      });
     } catch (err) {
       if (signal.aborted) return;
       // The URL it tried, so a wrong base URL is easy to spot.
       const message = err instanceof Error ? err.message : String(err);
-      setError(`${message}\n${speechEndpoint(test)}`);
+      const shown = message === 'PLAYBACK_FAILED' ? _("Couldn't play this voice") : message;
+      setError(`${shown}\n${speechEndpoint(test)}`);
     } finally {
       if (!signal.aborted) setTesting(false);
     }

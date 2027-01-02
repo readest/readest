@@ -93,7 +93,7 @@ export const suspendReadingForPreview = async (): Promise<boolean> => {
 };
 
 // The player's speed: the live session's, else the one the player last saved.
-const getPlayerRate = () => {
+export const getPlayerRate = () => {
   const controller = asTTSController(ttsSessionManager.getActiveSession()?.controller);
   return controller?.ttsRate ?? useSettingsStore.getState().settings.globalViewSettings.ttsRate;
 };
@@ -103,7 +103,12 @@ const audioType = (data: ArrayBuffer) => {
   return magic === 'RIFF' ? 'audio/wav' : magic === 'OggS' ? 'audio/ogg' : 'audio/mpeg';
 };
 
-const playAudio = (data: ArrayBuffer, rate: number, signal: AbortSignal, onStart: () => void) =>
+export const playAudio = (
+  data: ArrayBuffer,
+  rate: number,
+  signal: AbortSignal,
+  onStart: () => void,
+) =>
   new Promise<void>((resolve, reject) => {
     const element = (audio ??= new Audio());
     const url = URL.createObjectURL(new Blob([data], { type: audioType(data) }));
