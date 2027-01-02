@@ -188,6 +188,22 @@ describe('useTouchEvent pinch vs two-finger scroll', () => {
     expect(dispatched![1].zoomLevel).toBe(500);
   });
 
+  // #10244
+  test.each([
+    [160, 100],
+    [100, 50],
+  ])('a pinch all the way out from zoom %i stops at %i', (startZoom, zoomLevel) => {
+    mocks.getViewSettings.mockReturnValue({ zoomLevel: startZoom, scrolled: true });
+    const h = renderTouchHook();
+    h.current.onTouchStart(touchEvent([touch(0, 300), touch(400, 300)], 0));
+    h.current.onTouchMove(touchEvent([touch(20, 300), touch(380, 300)], 16));
+    h.current.onTouchMove(touchEvent([touch(190, 300), touch(210, 300)], 32));
+    h.current.onTouchEnd(touchEvent([], 48));
+
+    expect(pinchZoom.mock.lastCall?.[0]).toBeCloseTo(zoomLevel / startZoom);
+    expect(mocks.dispatch).toHaveBeenCalledWith('pinch-zoom', { bookKey: 'book-1', zoomLevel });
+  });
+
   // Each page of a two-page spread is its own iframe, and the browser sends a
   // touch sequence only to the frame of its first finger. A second finger on the
   // other page gets no touchstart there; it first shows up in a touchmove.

@@ -31,6 +31,13 @@ const WHEEL_PINCH_MAX_DELTA = 10;
 // are not drawn again in the middle of the zoom.
 const WHEEL_NOTCH_SETTLE_MS = 300;
 
+/**
+ * Pinching out of a zoomed page stops at 100%, the page's normal size, however
+ * far the fingers go (#10244). The next pinch makes it smaller.
+ */
+const clampPinchZoom = (zoomLevel: number, startZoom: number) =>
+  Math.min(MAX_ZOOM_LEVEL, Math.max(startZoom > 100 ? 100 : MIN_ZOOM_LEVEL, zoomLevel));
+
 export const useMouseEvent = (
   bookKey: string,
   handlePageFlip: (msg: MessageEvent | React.MouseEvent<HTMLDivElement, MouseEvent>) => void,
@@ -90,9 +97,9 @@ export const useMouseEvent = (
     }
     const previous = wheelPinch.current;
     const delta = Math.max(-WHEEL_PINCH_MAX_DELTA, Math.min(WHEEL_PINCH_MAX_DELTA, deltaY));
-    const zoomLevel = Math.max(
-      MIN_ZOOM_LEVEL,
-      Math.min(MAX_ZOOM_LEVEL, (previous?.zoomLevel ?? startZoom) * Math.exp(-delta / 100)),
+    const zoomLevel = clampPinchZoom(
+      (previous?.zoomLevel ?? startZoom) * Math.exp(-delta / 100),
+      startZoom,
     );
     if (!previous && zoomLevel === startZoom) return true;
     if (previous) clearTimeout(previous.timer);
@@ -390,7 +397,7 @@ export const useTouchEvent = (bookKey: string) => {
     const renderer = getView(bookKey)?.renderer;
     if (!renderer) return;
     const newZoom = Math.round(initialZoomRef.current * lastPinchRatioRef.current);
-    const clampedZoom = Math.max(MIN_ZOOM_LEVEL, Math.min(MAX_ZOOM_LEVEL, newZoom));
+    const clampedZoom = clampPinchZoom(newZoom, initialZoomRef.current);
     renderer.pinchEnd?.(clampedZoom !== initialZoomRef.current);
     eventDispatcher.dispatch('pinch-zoom', { bookKey, zoomLevel: clampedZoom });
   };
@@ -582,9 +589,9 @@ export const useTouchEvent = (bookKey: string) => {
         const rawRatio = getTouchDistance(t0, t1) / initialPinchDistRef.current;
         // Clamp the live preview to the same bounds the release commits, so the
         // page never previews past the zoom limit.
-        const committed = Math.max(
-          MIN_ZOOM_LEVEL,
-          Math.min(MAX_ZOOM_LEVEL, Math.round(initialZoomRef.current * rawRatio)),
+        const committed = clampPinchZoom(
+          Math.round(initialZoomRef.current * rawRatio),
+          initialZoomRef.current,
         );
         lastPinchRatioRef.current = committed / initialZoomRef.current;
       }
