@@ -6,6 +6,7 @@ import { makeSafeFilename } from '@/utils/misc';
 import { getCoverFilename } from '@/utils/book';
 import {
   createVaultNote,
+  getVaultBookId,
   mergeVaultNote,
   type VaultBook,
   type VaultHighlight,
@@ -31,16 +32,28 @@ const readState = async (appService: AppService, bookHash: string): Promise<Vaul
   }
 };
 
-// A note the user renamed or moved inside the folder, or one another device
-// created, is found again by its `readest_book_id` property.
-const findNote = async (appService: AppService, folder: string, bookHash: string) => {
+// A renamed note's old path may now belong to another book.
+const findNote = async (
+  appService: AppService,
+  folder: string,
+  bookHash: string,
+  cached: string,
+) => {
+  const readMatch = async (file: string) => {
+    const text = (await appService.readFile(`${folder}/${file}`, 'None', 'text')) as string;
+    return getVaultBookId(text) === bookHash ? { file, text } : null;
+  };
+  if (cached && (await appService.exists(`${folder}/${cached}`, 'None'))) {
+    const note = await readMatch(cached);
+    if (note) return note;
+  }
   const files = await appService.readDirectory(folder, 'None', ['md']);
   for (const { path } of files) {
-    if (!path.endsWith('.md')) continue;
-    const text = (await appService.readFile(`${folder}/${path}`, 'None', 'text')) as string;
-    if (new RegExp(`^readest_book_id:\\s*${bookHash}\\s*$`, 'm').test(text)) return path;
+    if (path === cached || !path.endsWith('.md')) continue;
+    const note = await readMatch(path);
+    if (note) return note;
   }
-  return '';
+  return null;
 };
 
 const newNoteFile = async (appService: AppService, folder: string, title: string) => {
@@ -109,20 +122,15 @@ export const syncBookToVault = async (
     cover: null,
   };
 
-  let file =
-    state.file && (await appService.exists(`${folder}/${state.file}`, 'None'))
-      ? state.file
-      : await findNote(appService, folder, book.hash);
-  let existing: string;
-  if (file) {
-    existing = (await appService.readFile(`${folder}/${file}`, 'None', 'text')) as string;
-  } else {
-    file = await newNoteFile(appService, folder, book.title);
+  let note = await findNote(appService, folder, book.hash, state.file);
+  if (!note) {
+    const file = await newNoteFile(appService, folder, book.title);
     vaultBook.cover = await copyCover(appService, folder, book);
-    existing = createVaultNote(vaultBook);
+    note = { file, text: createVaultNote(vaultBook) };
     state.written = {};
   }
 
+  const { file, text: existing } = note;
   const { text, written, changed } = mergeVaultNote(existing, vaultBook, highlights, state.written);
   if (text !== existing) await appService.writeFile(`${folder}/${file}`, 'None', text);
   await appService.createDir('obsidian', 'Settings');

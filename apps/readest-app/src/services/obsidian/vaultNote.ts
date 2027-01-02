@@ -96,11 +96,17 @@ export const createVaultNote = (book: VaultBook): string =>
     '',
   ].join('\n');
 
-const splitFrontmatter = (text: string): { frontmatter: string; body: string } => {
-  const match = /^---\n[\s\S]*?\n---(?:\n|$)/.exec(text);
+const splitFrontmatter = (raw: string): { frontmatter: string; body: string } => {
+  const text = raw.replace(/\r\n?/g, '\n');
+  const match = /^---[ \t]*\n(?:[^\n]*\n)*?---[ \t]*(?:\n|$)/.exec(text);
   return match
     ? { frontmatter: match[0], body: text.slice(match[0].length) }
     : { frontmatter: '', body: text };
+};
+
+export const getVaultBookId = (text: string) => {
+  const { frontmatter } = splitFrontmatter(text);
+  return /^(["']?)readest_book_id\1:[ \t]*(["']?)([^\s"']+)\2[ \t]*$/m.exec(frontmatter)?.[3];
 };
 
 interface Unit {
@@ -134,8 +140,7 @@ export const mergeVaultNote = (
   highlights: VaultHighlight[],
   previous: WrittenBlocks,
 ): { text: string; written: WrittenBlocks; changed: number } => {
-  const normalized = existing.replace(/\r\n?/g, '\n');
-  let { frontmatter, body } = splitFrontmatter(normalized);
+  let { frontmatter, body } = splitFrontmatter(existing);
   if (book.progress !== null) {
     const progress = `progress: ${book.progress}`;
     const key = /^(["']?)progress\1:.*$/m;

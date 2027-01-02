@@ -33,7 +33,12 @@ const memoryAppService = () => {
     writeFile: async (path: string, base: string, text: string) => {
       files.set(key(path, base), text);
     },
-    readDirectory: async () => [],
+    readDirectory: async (folder: string, base: string) => {
+      const prefix = key(`${folder}/`, base);
+      return [...files.entries()]
+        .filter(([path]) => path.startsWith(prefix))
+        .map(([path, text]) => ({ path: path.slice(prefix.length), size: text.length }));
+    },
     createDir: async () => {},
     copyFile: async () => {},
   } as unknown as AppService;
@@ -55,6 +60,39 @@ describe('syncBookToVault', () => {
         highlight('a2'),
       ]),
     ).toBe(0);
+  });
+
+  it('follows a renamed note when another book takes its old path', async () => {
+    const app = memoryAppService();
+    const oldPath = `${FOLDER}/Dune.md`;
+    const renamed = `${FOLDER}/Renamed.md`;
+    await syncBookToVault(app, FOLDER, book, [1, 10], [highlight('a1')]);
+    await app.writeFile(renamed, 'None', await app.readFile(oldPath, 'None', 'text'));
+    const other = '---\nreadest_book_id: h2\nprogress: 60\n---\n\nAnother book\n';
+    await app.writeFile(oldPath, 'None', other);
+
+    await syncBookToVault(app, FOLDER, book, [2, 10], [highlight('a1'), highlight('a2')]);
+
+    expect(await app.readFile(oldPath, 'None', 'text')).toBe(other);
+    const updated = await app.readFile(renamed, 'None', 'text');
+    expect(updated).toContain('progress: 20');
+    expect(updated).toContain('^rd-a1');
+    expect(updated).toContain('^rd-a2');
+  });
+
+  it('creates a separate note if the cached file only mentions the book ID in its body', async () => {
+    const app = memoryAppService();
+    const path = `${FOLDER}/Dune.md`;
+    await syncBookToVault(app, FOLDER, book, undefined, [highlight('a1')]);
+    const other = '---\n---\nMy example\n\nreadest_book_id: h1\n\n---\n';
+    await app.writeFile(path, 'None', other);
+
+    await syncBookToVault(app, FOLDER, book, undefined, [highlight('a1'), highlight('a2')]);
+
+    expect(await app.readFile(path, 'None', 'text')).toBe(other);
+    const created = await app.readFile(`${FOLDER}/Dune 2.md`, 'None', 'text');
+    expect(created).toContain('^rd-a1');
+    expect(created).toContain('^rd-a2');
   });
 
   it('reports nothing for a book with no highlights', async () => {
