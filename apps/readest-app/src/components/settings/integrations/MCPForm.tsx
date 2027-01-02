@@ -39,7 +39,8 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
   const [key, setKey] = useState('');
   // Busy from the start: opening the page looks the key up.
   const [busy, setBusy] = useState(true);
-  const [apps, setApps] = useState<ConnectedApp[]>([]);
+  // Null when they could not be loaded.
+  const [apps, setApps] = useState<ConnectedApp[] | null>([]);
 
   const showError = (error: unknown) =>
     eventDispatcher.dispatch('toast', {
@@ -72,6 +73,7 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
       const response = await fetchWithAuth(`${serverUrl}/apps`, { method: 'GET' });
       setApps((await response.json()).apps);
     } catch (error) {
+      setApps(null);
       showError(error);
     }
   };
@@ -81,7 +83,7 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
     if (!(await appService?.ask(question))) return;
     try {
       await fetchWithAuth(`${serverUrl}/apps/${id}`, { method: 'DELETE' });
-      setApps((current) => current.filter((app) => app.id !== id));
+      setApps((current) => current && current.filter((app) => app.id !== id));
     } catch (error) {
       showError(error);
     }
@@ -167,7 +169,20 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
           {copyRow(_('Server URL'), serverUrl)}
         </BoxedList>
 
-        {apps.length > 0 && (
+        {!apps && (
+          <BoxedList>
+            <SettingsRow label={_('Connected Apps')}>
+              <button
+                type='button'
+                className='btn btn-ghost btn-sm eink-bordered'
+                onClick={loadApps}
+              >
+                {_('Try Again')}
+              </button>
+            </SettingsRow>
+          </BoxedList>
+        )}
+        {!!apps?.length && (
           <BoxedList title={_('Connected Apps')}>
             {apps.map((app) => (
               <SettingsRow

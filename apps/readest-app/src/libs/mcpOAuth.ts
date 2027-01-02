@@ -322,6 +322,6 @@ export const revokeToken = async (supabase: SupabaseClient, client: Client, toke
   const grants = supabase.from('mcp_grants').delete().eq('client_id', client.id);
   const { error: deleteError } = await (access
     ? grants.eq('id', access.grant_id)
-    : grants.eq('refresh_hash', hash));
+    : grants.or(`refresh_hash.eq.${hash},previous_refresh_hash.eq.${hash}`));
   if (deleteError) throw deleteError;
 };

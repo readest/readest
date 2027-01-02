@@ -88,15 +88,12 @@ describe('AuthorizeApp', () => {
     expect(leave).not.toHaveBeenCalled();
   });
 
-  it('signs in first, and remembers the request for a social sign-in', async () => {
+  it('signs in first', async () => {
     h.user = null;
     render(<AuthorizeApp />);
     fireEvent.click(await screen.findByText('Sign in to continue'));
     expect(h.navigateToLogin).toHaveBeenCalled();
     expect(screen.queryByText('Allow')).toBeNull();
-    const cookie = vi.spyOn(document, 'cookie', 'set');
-    fireEvent.click(screen.getByText('Sign in to continue'));
-    expect(cookie.mock.calls[0]![0]).toContain(encodeURIComponent(`/authorize?${QUERY}`));
   });
 
   it('says when the app is on this device, where no address proves which one it is', async () => {

@@ -35,6 +35,7 @@ vi.mock('@/utils/supabase', () => ({
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       },
       signOut: vi.fn(),
+      signInWithOAuth: async () => ({ error: null }),
     },
   },
 }));
@@ -63,7 +64,11 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
-vi.mock('@/app/auth/components/AuthPanel', () => ({ default: () => null }));
+vi.mock('@/app/auth/components/AuthPanel', () => ({
+  default: ({ onProviderSignIn }: { onProviderSignIn: (provider: string) => void }) => (
+    <button onClick={() => onProviderSignIn('google')}>Google</button>
+  ),
+}));
 vi.mock('@/components/WindowButtons', () => ({ default: () => null }));
 vi.mock('@tauri-apps/plugin-deep-link', () => ({ onOpenUrl: vi.fn() }));
 vi.mock('@fabianlars/tauri-plugin-oauth', () => ({
@@ -103,6 +108,26 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+// The browser comes back at /auth/callback, which reads the cookie.
+describe('AuthPage social sign-in', () => {
+  const signInWithGoogle = () => {
+    const cookie = vi.spyOn(document, 'cookie', 'set');
+    fireEvent.click(screen.getByText('Google'));
+    return cookie.mock.calls[0]?.[0];
+  };
+
+  it('remembers the AI app that asked for it', () => {
+    const request = '/authorize?client_id=c1&state=a%3Bb%20c';
+    openLoginPage(request);
+    expect(signInWithGoogle()).toContain(`=${encodeURIComponent(request)};`);
+  });
+
+  it.each([null, READER])('forgets one given up before (redirect: %s)', (redirect) => {
+    openLoginPage(redirect);
+    expect(signInWithGoogle()).toMatch(/^sign_in_return=;.*max-age=0/);
+  });
 });
 
 describe('AuthPage back arrow', () => {

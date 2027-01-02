@@ -106,6 +106,7 @@ import { POST as register } from '@/app/api/mcp/register/route';
 import { POST as revoke } from '@/app/api/mcp/revoke/route';
 import { POST as callMCP } from '@/app/api/mcp/route';
 import { POST as requestToken } from '@/app/api/mcp/token/route';
+import { sha256Hex } from '@/libs/crosspoint';
 
 const ORIGIN = 'https://web.readest.com';
 const USER = { id: '11111111-2222-4333-8444-555555555555' };
@@ -113,7 +114,6 @@ const OTHER = { id: '99999999-2222-4333-8444-555555555555' };
 const CALLBACK = 'https://ai.example.com/callback';
 const GOOGLE = 'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1-readest';
 const VERIFIER = 'v'.repeat(64);
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const CHALLENGE = createHash('sha256').update(VERIFIER).digest('base64url');
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -279,7 +279,7 @@ describe('registering an app', () => {
       token_endpoint_auth_method: 'client_secret_basic',
       client_secret_expires_at: 0,
     });
-    expect(h.tables['mcp_clients']![0]!['secret_hash']).toBe(sha256(app.client_secret));
+    expect(h.tables['mcp_clients']![0]!['secret_hash']).toBe(await sha256Hex(app.client_secret));
     expect(JSON.stringify(h.tables)).not.toContain(app.client_secret);
   });
 
@@ -385,7 +385,10 @@ describe('asking the user', () => {
     expect(redirect.searchParams.get('state')).toBe('xyz');
     expect(redirect.searchParams.get('iss')).toBe(ORIGIN);
     const code = redirect.searchParams.get('code')!;
-    expect(h.tables['mcp_grants']![0]).toMatchObject({ user_id: USER.id, code_hash: sha256(code) });
+    expect(h.tables['mcp_grants']![0]).toMatchObject({
+      user_id: USER.id,
+      code_hash: await sha256Hex(code),
+    });
   });
 });
 
@@ -628,6 +631,14 @@ describe('disconnecting', () => {
     expect((await call(tokens.access_token)).status).toBe(200);
     expect((await end(app.client_id)).status).toBe(200);
     expect((await call(tokens.access_token)).status).toBe(401);
+    expect(await list()).toEqual({ apps: [] });
+  });
+
+  it('an app that lost its newest refresh token can end it with the one before', async () => {
+    const { app, tokens } = await connect();
+    await refresh(app.client_id, tokens.refresh_token);
+    const body = new URLSearchParams({ client_id: app.client_id, token: tokens.refresh_token });
+    await revoke(post('/api/mcp/revoke', { body }));
     expect(await list()).toEqual({ apps: [] });
   });
 });

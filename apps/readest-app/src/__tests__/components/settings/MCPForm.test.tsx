@@ -273,6 +273,18 @@ describe('MCPForm', () => {
       expect(screen.getByText('Claude')).toBeTruthy();
     });
 
+    test('can be loaded again when that failed, as they could not be disconnected', async () => {
+      h.apps = [GEMINI];
+      answer({ created_at: null });
+      h.requestApps.mockRejectedValueOnce(new TypeError('offline'));
+      render(<MCPForm onBack={() => {}} />);
+      await screen.findByRole('button', { name: 'Create Key' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Try Again' }));
+      expect(await screen.findByText('Gemini')).toBeTruthy();
+      expect(button('Try Again')).toBeNull();
+      expect(methods()).toEqual(['GET']);
+    });
+
     test('an app that could not be disconnected stays listed', async () => {
       h.apps = [GEMINI];
       answer({ created_at: null });

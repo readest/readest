@@ -6,7 +6,12 @@
 export const SIGN_IN_RETURN_COOKIE = 'sign_in_return';
 const ATTRIBUTES = 'path=/auth/callback; samesite=lax';
 
-export const rememberSignInReturn = (path: string) => {
+/** Call as a social sign-in starts. One that isn't for an AI app clears what an earlier one left. */
+export const rememberSignInReturn = (path: string | null) => {
+  if (!path?.startsWith('/authorize?')) {
+    forgetSignInReturn();
+    return;
+  }
   // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is too new for the browsers we support
   document.cookie = `${SIGN_IN_RETURN_COOKIE}=${encodeURIComponent(path)}; ${ATTRIBUTES}; max-age=900`;
 };

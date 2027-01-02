@@ -11,7 +11,7 @@ import { getAPIBaseUrl } from '@/services/environment';
 import { getAppIconSrc } from '@/utils/appIcon';
 import { fetchWithAuth } from '@/utils/fetch';
 import { navigateToLogin } from '@/utils/nav';
-import { forgetSignInReturn, rememberSignInReturn } from '@/utils/signInReturn';
+import { forgetSignInReturn } from '@/utils/signInReturn';
 import { BoxedList, SettingLabel } from '@/components/settings/primitives';
 
 interface AppRequest {
@@ -78,11 +78,6 @@ export default function AuthorizeApp() {
     }
   };
 
-  const signIn = () => {
-    rememberSignInReturn(window.location.pathname + window.location.search);
-    navigateToLogin(router);
-  };
-
   const busy = status === 'busy';
   const error =
     status === 'invalid'
@@ -140,7 +135,7 @@ export default function AuthorizeApp() {
               type='button'
               className='btn btn-contrast'
               disabled={busy}
-              onClick={user ? allow : signIn}
+              onClick={user ? allow : () => navigateToLogin(router)}
             >
               {busy ? (
                 <span className='loading loading-spinner loading-sm' />
