@@ -117,6 +117,12 @@ describe('S3Provider — bucket in the host name', () => {
     );
   });
 
+  test('a bucket named like the service host is still added', async () => {
+    expect(await urlOf('https://oss-cn-hangzhou.aliyuncs.com', 'oss-cn-hangzhou')).toBe(
+      'https://oss-cn-hangzhou.oss-cn-hangzhou.aliyuncs.com/Readest/library.json',
+    );
+  });
+
   test.each([
     'https://acc.r2.cloudflarestorage.com',
     'https://s3.us-east-1.amazonaws.com',

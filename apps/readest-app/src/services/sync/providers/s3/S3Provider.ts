@@ -180,19 +180,20 @@ const encodeKey = (key: string): string => key.split('/').map(encodeSegment).joi
  * `<bucket>.<host>/<key>`: Alibaba OSS, Tencent COS, Volcengine and BytePlus
  * TOS. Older buckets may still accept the path, but the host works for all.
  * Everyone else keeps the path form: a self-hosted server such as MinIO
- * usually has no DNS name per bucket.
+ * usually has no DNS name per bucket. Captures what an endpoint puts before
+ * the service's own host, which is the bucket if it names one.
  */
 const BUCKET_IN_HOST =
-  /^(https?:\/\/)((?:[\w-]+\.)*(?:oss-[\w-]+\.aliyuncs|cos\.[\w-]+\.myqcloud|tos-[\w-]+\.(?:volces|bytepluses))\.com)$/i;
+  /^https?:\/\/((?:[\w-]+\.)*?)(?:s3\.)?(?:oss-[\w-]+\.aliyuncs|cos\.[\w-]+\.myqcloud|tos-[\w-]+\.(?:volces|bytepluses))\.com$/i;
 
 /** Base URL of a bucket's objects, without a trailing slash. */
 const bucketUrl = (endpoint: string, bucket: string): string => {
   const base = endpoint.replace(/\/+$/, '');
-  const [, scheme, host] = BUCKET_IN_HOST.exec(base) ?? [];
+  const named = BUCKET_IN_HOST.exec(base)?.[1];
   // `.` is how users connected while the endpoint had to name the bucket (#8434).
-  if (!host || bucket === '.') return `${base}/${encodeSegment(bucket)}`;
-  const named = host.toLowerCase().startsWith(`${bucket.toLowerCase()}.`);
-  return named ? base : `${scheme}${bucket}.${host}`;
+  if (named === undefined || bucket === '.') return `${base}/${encodeSegment(bucket)}`;
+  if (named.toLowerCase() === `${bucket.toLowerCase()}.`) return base;
+  return base.replace('://', `://${bucket}.`);
 };
 
 /** Parse a `Retry-After` header (delta-seconds) into ms, or undefined. */
