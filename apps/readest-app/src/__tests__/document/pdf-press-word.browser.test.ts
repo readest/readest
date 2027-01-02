@@ -67,6 +67,14 @@ it('keeps the spaces between one-word runs out of a press, until the word is sel
     // Another word, pressed while this one is selected
     press('touch');
     expect(unselectable()).toEqual(spaces);
+    // A mouse on an iPad, after a tap that selected nothing
+    doc.getSelection()!.removeAllRanges();
+    press('touch');
+    lift();
+    press('mouse');
+    expect(unselectable()).toEqual([]);
+    press('pen');
+    expect(unselectable()).toEqual(spaces);
   } finally {
     book.destroy();
   }
