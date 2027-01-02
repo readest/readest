@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest';
 import {
+  filterSSMLWithLang,
   genSSML,
   genSSMLRaw,
   parseSSMLMarks,
@@ -171,6 +172,62 @@ describe('a stray ideograph in an English paragraph', () => {
       'en',
     );
     expect(marks.map((mark) => mark.language)).toEqual(['en', 'fr', 'en']);
+  });
+});
+
+// Word saves each number in a Chinese text as <span lang="EN-US">86</span>.
+describe('a number in a language scope of its own', () => {
+  const read = (ssml: string, primaryLang?: string) =>
+    parseSSMLMarks(ssml, primaryLang).marks.map(({ text, language }) => [text, language]);
+
+  it.each([
+    ['zh-CN', 'zh', 'zh-CN'],
+    ['en', 'en', 'zh'],
+    ['EN-US', 'zh', 'zh'],
+  ])('should be read with the sentence around it (%s page, %s book)', (page, book, language) => {
+    const ssml = ssmlWithLang(
+      page,
+      '<mark name="0"/>他服侍主已有<lang xml:lang="EN-US">86</lang>年，不可能放弃主。',
+    );
+    expect(read(ssml, book)).toEqual([['他服侍主已有86年，不可能放弃主。', language]]);
+  });
+
+  it('should be read with the sentence it starts', () => {
+    const ssml = ssmlWithLang(
+      'zh',
+      '<mark name="0"/>他死了。<lang xml:lang="EN-US"><mark name="1"/>155</lang>年<lang xml:lang="EN-US">2</lang>月。',
+    );
+    expect(read(ssml, 'zh')).toEqual([
+      ['他死了。', 'zh'],
+      ['155年2月。', 'zh'],
+    ]);
+  });
+
+  it('should be read in the language of the book when it stands alone', () => {
+    const ssml = ssmlWithLang('zh', '<lang xml:lang="EN-US"><mark name="0"/>1.2</lang>');
+    expect(read(ssml, 'zh')).toEqual([['1.2', 'zh']]);
+  });
+
+  it('should leave words in their own language, with their numbers', () => {
+    const ssml = ssmlWithLang(
+      'zh',
+      '<mark name="0"/>他说<lang xml:lang="en"/><lang xml:lang="en">Route <emphasis>66</emphasis></lang>很长。',
+    );
+    expect(read(ssml, 'zh')[1]).toEqual(['Route ', 'en']);
+    expect(read(ssml, 'zh')[2]).toEqual(['66', 'en']);
+  });
+
+  it('should be kept when only the original of a translated book is read', () => {
+    const ssml = ssmlWithLang(
+      'zh',
+      '<mark name="0"/>已有<lang xml:lang="EN-US">86</lang>年。<lang xml:lang="en"><mark name="1"/>For 86 years.</lang>',
+    );
+    expect(read(filterSSMLWithLang(ssml, 'zh'), 'zh')).toEqual([['已有86年。', 'zh']]);
+  });
+
+  it('should not be read twice when its translation is a number too', () => {
+    const ssml = ssmlWithLang('zh', '<mark name="0"/>3.5<lang xml:lang="de">3,5</lang>');
+    expect(read(filterSSMLWithLang(ssml, 'zh'), 'zh')).toEqual([['3.5', 'zh']]);
   });
 });
 

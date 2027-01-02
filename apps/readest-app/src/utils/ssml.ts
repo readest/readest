@@ -74,6 +74,12 @@ const removeLanguageBlocks = (ssml: string, keep: (lang: string) => boolean) => 
   return result + ssml.slice(from);
 };
 
+// A number says nothing about its language, and Word saves each one in a Chinese
+// text as <span lang="EN-US">86</span>. Drop a language scope without a letter,
+// so the number is read with the text around it.
+const unwrapNumbers = (ssml: string) =>
+  ssml.replace(/<lang\b[^>]*[^>/]>((?:[^<\p{L}]|<(?!\/?lang\b)[^>]*>)*)<\/lang>/gu, '$1');
+
 export const parseSSMLLang = (ssml: string, primaryLang?: string): string => {
   let lang = 'en';
   const match = ssml.match(/xml:lang\s*=\s*"([^"]+)"/);
@@ -129,7 +135,7 @@ export const parseSSMLMarks = (
   options?: ParseSSMLMarksOptions,
 ) => {
   const defaultLang = parseSSMLLang(ssml, primaryLang) || 'en';
-  ssml = ssml.replace(/<speak[^>]*>/i, '').replace(/<\/speak>/i, '');
+  ssml = unwrapNumbers(ssml.replace(/<speak[^>]*>/i, '').replace(/<\/speak>/i, ''));
 
   let plainText = '';
   const marks: TTSMark[] = [];
@@ -261,6 +267,9 @@ export const filterSSMLWithLang = (
   primaryLang?: string,
 ): string => {
   const mainLang = parseSSMLLang(ssml, primaryLang);
+  // The translation of a number alone can be a number alone: 3.5, 3,5.
+  const ownText = removeLanguageBlocks(ssml, () => false).replace(/<[^>]*>/g, '');
+  if (/\p{L}/u.test(ownText)) ssml = unwrapNumbers(ssml);
 
   const filterCode = (lang: string) => speechLangCode(code6392to6391(lang.toLowerCase()) || lang);
   const target = filterCode(targetLang);
