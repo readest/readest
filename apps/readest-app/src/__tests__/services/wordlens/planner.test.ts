@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
-import { planGlosses } from '@/services/wordlens/planner';
+import { planGlosses, type PlanOptions } from '@/services/wordlens/planner';
 import { GlossIndex } from '@/services/wordlens/glossIndex';
 import { getRankCutoff } from '@/services/wordlens/difficulty';
 import type { GlossSource, GlossEntry, GlossIndexData } from '@/services/wordlens/types';
@@ -36,6 +36,56 @@ describe('planGlosses (English)', () => {
       maxOccurrences: 2,
     });
     expect(occ).toHaveLength(2);
+  });
+});
+
+// "Harry" and "Potter" are a verb and a craftsman in the word list (#10320).
+describe('planGlosses on names in an English book', () => {
+  const names = GlossIndex.fromData({
+    meta: { source: 'en', target: 'zh', metric: 'rank', version: 1, count: 3 },
+    entries: {
+      harry: { r: 9000, g: '掠夺' },
+      potter: { r: 9000, g: '陶工' },
+      immense: { r: 9000, g: '极广大的' },
+    },
+    inflections: { potters: 'potter' },
+  });
+  const hinted = (text: string, opts: Partial<PlanOptions> = {}) =>
+    planGlosses(text, names, { sourceLang: 'en', rankCutoff: 4000, ...opts }).map((o) => o.word);
+
+  it('gives a name no hint', () => {
+    expect(hinted('That was Harry Potter. Harry ran. “Potter!” The Potters left.')).toEqual([]);
+  });
+
+  it('knows a name by its possessive, and in capitals', () => {
+    expect(hinted('HARRY POTTER\nIt was Harry’s. Then Harry saw Potter’s owl.')).toEqual([]);
+  });
+
+  it('hints a word that is also written small in the chapter', () => {
+    expect(hinted('The Potter was a potter.')).toEqual(['Potter', 'potter']);
+  });
+
+  it.each([
+    ['a sentence', 'They ran. Immense crowds came.'],
+    ['a quoted sentence', 'He said, “Immense crowds came.”'],
+    ['the sentence after a quoted one', '“Run!” Immense crowds came.'],
+    ['a line', 'So they ran away\nImmense crowds came'],
+  ])('hints a word that only starts %s', (_name, text) => {
+    expect(hinted(text)).toEqual(['Immense']);
+  });
+
+  it('hints a word in a heading in capitals', () => {
+    expect(hinted('THE IMMENSE CROWD\nThey ran.')).toEqual(['IMMENSE']);
+  });
+
+  it('hints a name the reader is learning', () => {
+    const vocabulary = { learning: new Map([['potter', undefined]]), mastered: new Set<string>() };
+    expect(hinted('That was Harry Potter.', { vocabulary })).toEqual(['Potter']);
+  });
+
+  // German writes every noun with a capital.
+  it('leaves other languages alone', () => {
+    expect(hinted('Das war Harry Potter.', { sourceLang: 'de' })).toEqual(['Harry', 'Potter']);
   });
 });
 

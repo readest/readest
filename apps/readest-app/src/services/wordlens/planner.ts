@@ -144,6 +144,32 @@ const planPhrases = (
   });
 };
 
+// "Potter’s" and "Potter-" are the name Potter.
+const nameKey = (word: string) =>
+  word
+    .replace(/\u00AD/g, '')
+    .replace(/(?:[’']s)?[’'-]*$/, '')
+    .toLowerCase();
+
+/**
+ * The words an English text only ever writes with a capital, also inside a sentence: names,
+ * which the word list knows as something else (Harry: to plunder, #10320). The start of a
+ * sentence, a quotation or a line says nothing, and neither does a heading in capitals.
+ */
+const findNames = (text: string, tokens: Token[]): Set<string> => {
+  const names = new Set<string>();
+  const words = new Set<string>();
+  for (const { word, start } of tokens) {
+    if (!/^\p{Lu}/u.test(word)) words.add(nameKey(word));
+    else if (word !== word.toUpperCase()) {
+      const before = text.slice(Math.max(0, start - 4), start);
+      if (/[\p{L}\p{N},;][’”"']?[^\S\n]+$/u.test(before)) names.add(nameKey(word));
+    }
+  }
+  for (const word of words) names.delete(word);
+  return names;
+};
+
 export const planGlosses = (
   text: string,
   source: GlossSource,
@@ -159,6 +185,7 @@ export const planGlosses = (
       ? expandMarks(vocabulary, source)
       : undefined;
   const phrases = marks?.learning.size ? planPhrases(text, tokens, marks, source, opts) : [];
+  const names = opts.sourceLang === 'en' ? findNames(text, tokens) : undefined;
   const occurrences: GlossOccurrence[] = [];
   let p = 0;
   for (const t of tokens) {
@@ -182,6 +209,7 @@ export const planGlosses = (
       }
     }
     if (!entry || !isDifficult(entry.rank, opts.rankCutoff)) continue;
+    if (names?.has(nameKey(word))) continue;
     // English derivations inherit a known base's lower rank (lazily ⇐ lazy), so
     // they drop below the cutoff and aren't hinted. Gated to English source.
     if (
