@@ -6,7 +6,7 @@ import { isContentURI, isFileURI, stubTranslation as _ } from '@/utils/misc';
 import { getFileExtension, getFilename, getURLFilename } from '@/utils/path';
 import type { TranslationFunc } from '@/hooks/useTranslation';
 import { eventDispatcher } from '@/utils/event';
-import { BOOK_ACCEPT_FORMATS, SUPPORTED_BOOK_EXTS } from '@/services/constants';
+import { BOOK_FILE_ACCEPT_FORMATS, BOOK_FILE_EXTS } from '@/services/constants';
 
 export interface FileSelectorOptions {
   type: SelectionType;
@@ -244,8 +244,8 @@ export const FILE_SELECTION_PRESETS = {
     dialogTitle: _('Select Audio'),
   },
   books: {
-    accept: BOOK_ACCEPT_FORMATS,
-    extensions: SUPPORTED_BOOK_EXTS,
+    accept: BOOK_FILE_ACCEPT_FORMATS,
+    extensions: BOOK_FILE_EXTS,
     dialogTitle: _('Select Books'),
   },
   fonts: {

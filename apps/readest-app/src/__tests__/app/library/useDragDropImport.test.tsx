@@ -99,6 +99,20 @@ describe('useDragDropImport skipped-file toast', () => {
     tauriDropHandler = undefined;
   });
 
+  // #10219: one dropped by hand is an audiobook.
+  it('imports a dropped MP3 and M4A', async () => {
+    const spy = vi.spyOn(eventDispatcher, 'dispatch');
+    renderHook(() => useDragDropImport());
+    await dropTauriPaths(['C:\\Audio\\a.mp3', 'C:\\Audio\\b.m4a']);
+
+    await waitFor(() =>
+      expect(spy).toHaveBeenCalledWith(
+        'import-book-files',
+        expect.objectContaining({ skipped: [] }),
+      ),
+    );
+  });
+
   it('names the skipped files of a mixed drop and imports the rest', async () => {
     const spy = vi.spyOn(eventDispatcher, 'dispatch');
     renderHook(() => useDragDropImport());

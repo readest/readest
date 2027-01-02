@@ -40,6 +40,13 @@ describe('auto-import: formats of newly-found books', () => {
     ]);
   });
 
+  // #10219: an MP3 or M4A is an audiobook only when picked by hand; a folder of
+  // them is more often music.
+  it('leaves MP3 and M4A files out of a folder by default', () => {
+    expect(getWatchedFolderExtensions(WATCHED, undefined)).not.toContain('mp3');
+    expect(getWatchedFolderExtensions(WATCHED, undefined)).not.toContain('m4a');
+  });
+
   it('picks up every supported format for a folder watched before formats were recorded', () => {
     const all = SCANNED.map((entry) => entry.fullPath);
     expect(rescan(undefined)).toEqual(all);

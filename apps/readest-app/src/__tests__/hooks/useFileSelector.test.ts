@@ -195,6 +195,20 @@ describe('useFileSelector book selection with a duplicate-download marker', () =
     expect(result.files).toHaveLength(1);
   });
 
+  // #10219: one picked by hand is an audiobook.
+  test('Android: keeps an MP3 and an M4A picked as books', async () => {
+    basenameMock.mockResolvedValueOnce('a.mp3').mockResolvedValueOnce('b.m4a');
+    const { appService } = makeAppService('android', [
+      'content://com.android.providers.downloads/document/8',
+      'content://com.android.providers.downloads/document/9',
+    ]);
+    const { selectFiles: select } = useFileSelector(appService, _);
+
+    const result = await select({ type: 'books', multiple: true });
+
+    expect(result.files.map((file) => file.name)).toEqual(['a.mp3', 'b.m4a']);
+  });
+
   test('reports the files it dropped instead of returning an empty selection silently', async () => {
     const dispatchSpy = vi.spyOn(eventDispatcher, 'dispatch').mockResolvedValue();
     // .doc (legacy binary Word) stays unsupported; .docx converts to EPUB on

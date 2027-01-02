@@ -65,9 +65,12 @@ const book = {
 
 // A managed copy lives at Books/<hash>/<title>.m4b; a book read in place has
 // none, only the user's own file.
-const makeAppService = async (nativePath = '/data/Books/m4b-hash/Songbook.m4b') => {
+const makeAppService = async (
+  nativePath = '/data/Books/m4b-hash/Songbook.m4b',
+  fixture = 'chapters-nero.m4b',
+) => {
   // happy-dom's import.meta.url is not a file URL.
-  const bytes = await readFile('src/__tests__/fixtures/data/audiobook/chapters-nero.m4b');
+  const bytes = await readFile(`src/__tests__/fixtures/data/audiobook/${fixture}`);
   const file = new File([new Uint8Array(bytes)], 'Songbook.m4b', { type: 'audio/mp4' });
   return {
     isIOSApp: false,
@@ -110,6 +113,19 @@ describe('openM4bAudiobookSession (#9153)', () => {
     ]);
     expect(source.startAt).toBe(4);
     expect(mocks.claim).toHaveBeenCalledOnce();
+  });
+
+  // #10219: an MP3 is no audio/mp4, and one with no chapter frames plays as one.
+  it('plays an imported MP3 as audio/mpeg in one chapter', async () => {
+    const mp3 = { ...book, format: 'MP3' } as Book;
+    const appService = await makeAppService(undefined, 'silence-untagged.mp3');
+
+    await openM4bAudiobookSession({ appService, book: mp3 });
+
+    const source = openedSource();
+    expect(source.tracks[0]!.mimeType).toBe('audio/mpeg');
+    expect(source.tracks[0]!.duration).toBeCloseTo(10, 0);
+    expect(source.chapters).toHaveLength(1);
   });
 
   it('marks the book finished when it plays to the end (#9435)', async () => {

@@ -170,9 +170,13 @@ describe('BookDetailView More menu (Goodreads + Share)', () => {
     expect(onShare).not.toHaveBeenCalled();
   });
 
-  it('offers no Upload or Share for an imported M4B (#9153)', () => {
+  it.each([
+    'M4B',
+    'M4A',
+    'MP3',
+  ] as const)('offers no Upload or Share for an imported %s', (format) => {
     const { container, queryByText, queryByTitle } = renderView({
-      book: makeBook({ format: 'M4B', uploadedAt: null }),
+      book: makeBook({ format, uploadedAt: null }),
       onUpload: vi.fn(),
       onShare: vi.fn(),
       shareEnabled: true,

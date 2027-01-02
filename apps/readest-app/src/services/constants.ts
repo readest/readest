@@ -94,6 +94,10 @@ export const SUPPORTED_BOOK_EXTS = [
   'm4b',
 ];
 export const BOOK_ACCEPT_FORMATS = SUPPORTED_BOOK_EXTS.map((ext) => `.${ext}`).join(', ');
+// Picked or dropped one by one, an MP3 or M4A is an audiobook too (#10219). A
+// folder's are left out: a music folder would fill the library.
+export const BOOK_FILE_EXTS = [...SUPPORTED_BOOK_EXTS, 'mp3', 'm4a'];
+export const BOOK_FILE_ACCEPT_FORMATS = BOOK_FILE_EXTS.map((ext) => `.${ext}`).join(', ');
 export const BOOK_UNGROUPED_NAME = '';
 export const BOOK_UNGROUPED_ID = '';
 

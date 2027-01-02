@@ -9,13 +9,13 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useSettingsStore } from '@/store/settingsStore';
 import { LibraryGroupByType } from '@/types/settings';
 import { ensureLibraryGroupByType } from '../utils/libraryUtils';
-import { BOOK_ACCEPT_FORMATS, SUPPORTED_BOOK_EXTS } from '@/services/constants';
+import { BOOK_FILE_ACCEPT_FORMATS, BOOK_FILE_EXTS } from '@/services/constants';
 import { hasAllowedExtension, toastSkippedBooks } from '@/hooks/useFileSelector';
 import { getFilename } from '@/utils/path';
 import { useSearchParams } from 'next/navigation';
 
 const hasSupportedBookExt = (name: string) => {
-  return hasAllowedExtension(name, SUPPORTED_BOOK_EXTS);
+  return hasAllowedExtension(name, BOOK_FILE_EXTS);
 };
 
 const itemName = (item: File | string) =>
@@ -55,7 +55,7 @@ export const useDragDropImport = () => {
     if (fileSelections.length === 0 && directoryPaths.length === 0) {
       eventDispatcher.dispatch('toast', {
         message: _('No supported files found. Supported formats: {{formats}}', {
-          formats: BOOK_ACCEPT_FORMATS,
+          formats: BOOK_FILE_ACCEPT_FORMATS,
         }),
         type: 'error',
       });
