@@ -44,8 +44,8 @@ export class SpeechSynthesisPermanentError extends Error {
   }
 }
 
-// The service refused the request. That can be about this sentence or about all
-// of them (a voice it doesn't have, say): a run of refusals tells.
+// The service refused or failed the request. That can be about this sentence or
+// about all of them (a voice it doesn't have, say): a run of them tells.
 export class SpeechSynthesisRefusedError extends SpeechSynthesisPermanentError {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
