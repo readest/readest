@@ -11,6 +11,7 @@ import {
   type SpeechProvider,
   SpeechSynthesisFatalError,
   SpeechSynthesisPermanentError,
+  SpeechSynthesisRefusedError,
   type SpeechSynthesisRequest,
   type SpeechSynthesisResult,
   type TTSLane,
@@ -561,7 +562,7 @@ export class ReadestVoiceProvider implements SpeechProvider {
               : [],
           });
         } else {
-          this.#fail(entry, new SpeechSynthesisPermanentError('synthesis failed'));
+          this.#fail(entry, new SpeechSynthesisRefusedError('synthesis failed'));
         }
         // Every sentence is in: the terminal line only waits on the job's
         // final status, seconds later. Free the lane for the next window now.
@@ -594,9 +595,7 @@ export class ReadestVoiceProvider implements SpeechProvider {
           busy = true;
           lane.queue.unshift(...unanswered);
         } else {
-          const failure = PERMANENT_CODES.has(code)
-            ? new SpeechSynthesisPermanentError(code)
-            : error;
+          const failure = PERMANENT_CODES.has(code) ? new SpeechSynthesisRefusedError(code) : error;
           for (const entry of unanswered) this.#fail(entry, failure);
         }
       }
