@@ -34,8 +34,45 @@ const countNumericSiblings = (container: Element, anchor: HTMLAnchorElement) => 
   return count;
 };
 
+const blockOf = (el: Element | null) => {
+  let block = el;
+  while (block?.matches('a, span, sup, sub, em, strong, i, b, small, big'))
+    block = block.parentElement;
+  return block;
+};
+
+const linkTarget = (link: Element) => {
+  const id = link.getAttribute('href')?.split('#')[1];
+  return id ? link.ownerDocument.getElementById(id) : null;
+};
+
+// Whether every marker in the block follows some words, as in a sentence. A
+// list has nothing but separators between its links, or starts with one.
+const isProse = (block: Element) => {
+  const before = block.ownerDocument.createRange();
+  before.setStart(block, 0);
+  return Array.from(block.querySelectorAll('a'))
+    .filter((link) => isNumericMarkerText(link.textContent))
+    .every((marker) => {
+      before.setEndBefore(marker);
+      const text = before.toString();
+      before.setStartAfter(marker);
+      return /\p{L}/u.test(text);
+    });
+};
+
+// A chapter can have any number of notes (#10321). A marker in its text whose
+// note links back to the same paragraph is no entry of an index.
+const isLinkedBackInProse = (marker: HTMLAnchorElement) => {
+  const block = blockOf(marker);
+  const note = blockOf(linkTarget(marker));
+  if (!block || !note || !isProse(block)) return false;
+  return Array.from(note.querySelectorAll('a')).some((link) => block.contains(linkTarget(link)));
+};
+
 export const shouldCheckAsFootnote = (anchor: HTMLAnchorElement): boolean => {
   if (!isNumericMarkerText(anchor.textContent)) return false;
+  if (isLinkedBackInProse(anchor)) return true;
   let container: Element | null = anchor.parentElement;
   for (let depth = 0; depth < MAX_ANCESTOR_DEPTH && container; depth++) {
     if (countNumericSiblings(container, anchor) >= NAV_LIST_SIBLING_THRESHOLD) {
