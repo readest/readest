@@ -130,6 +130,9 @@ const findUnit = (lines: string[], noteId: string): Unit | null => {
   return { start, idLine, callout: lines.slice(start, end).join('\n') };
 };
 
+export const hasHighlight = (text: string, noteId: string) =>
+  findUnit(text.split('\n'), noteId) !== null;
+
 const unitLines = (callout: string, noteId: string) => [
   ...callout.split('\n'),
   '',

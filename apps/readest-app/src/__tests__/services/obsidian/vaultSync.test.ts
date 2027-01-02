@@ -110,6 +110,41 @@ describe('syncBookToVault', () => {
     expect(await app.readFile(path, 'None', 'text')).toContain('progress: 20');
   });
 
+  it('keeps syncing a cached note after its book ID is removed', async () => {
+    const app = memoryAppService();
+    const path = `${FOLDER}/Dune.md`;
+    await syncBookToVault(app, FOLDER, book, [1, 10], [highlight('a1')]);
+    const note = (await app.readFile(path, 'None', 'text')) as string;
+    await app.writeFile(path, 'None', note.replace('readest_book_id: h1\n', ''));
+
+    await syncBookToVault(app, FOLDER, book, [2, 10], [highlight('a1'), highlight('a2')]);
+
+    expect(await app.exists(`${FOLDER}/Dune 2.md`, 'None')).toBe(false);
+    const updated = await app.readFile(path, 'None', 'text');
+    expect(updated).toContain('progress: 20');
+    expect(updated).toContain('^rd-a2');
+  });
+
+  it('adds a highlight that went to the wrong note to the renamed one', async () => {
+    const app = memoryAppService();
+    const oldPath = `${FOLDER}/Dune.md`;
+    const renamed = `${FOLDER}/Renamed.md`;
+    const highlights = [highlight('a1'), highlight('a2'), highlight('a3')];
+    await syncBookToVault(app, FOLDER, book, undefined, highlights.slice(0, 1));
+    await app.writeFile(renamed, 'None', await app.readFile(oldPath, 'None', 'text'));
+    await syncBookToVault(app, FOLDER, book, undefined, highlights);
+    // An older version wrote a2 here; the user deleted a3 from the book's note.
+    const other = '---\nreadest_book_id: h2\n---\n\n> [!quote|yellow] a2\n\n^rd-a2\n';
+    await app.writeFile(oldPath, 'None', other);
+
+    await syncBookToVault(app, FOLDER, book, undefined, highlights);
+
+    expect(await app.readFile(oldPath, 'None', 'text')).toBe(other);
+    const updated = await app.readFile(renamed, 'None', 'text');
+    expect(updated).toContain('^rd-a2');
+    expect(updated).not.toContain('^rd-a3');
+  });
+
   it('reports nothing for a book with no highlights', async () => {
     expect(await syncBookToVault(memoryAppService(), FOLDER, book, undefined, [])).toBe(0);
   });
