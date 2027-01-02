@@ -230,16 +230,21 @@ describe('StatusInfo e-ink battery', () => {
     expect(container.querySelectorAll('.eink-battery i')).toHaveLength(5 + lit);
   });
 
-  it('keeps the percentage visible when the em fits no layout at all', () => {
-    // 8px at DPR 0.5 is 4 device px: not even a one-pixel-gap line fits, so
-    // the glyph is omitted rather than the whole battery status vanishing.
+  it('still shows the glyph at an extreme zoom-out, with and without the percentage', () => {
+    // 8px at DPR 0.5 is 4 device px, below the smallest em: the layout
+    // clamps to EINK_MIN_EM (5) instead of disappearing, so the battery
+    // status stays visible even with the percentage off.
     vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(0.5);
     batteryLevel = 55;
-    const { container } = render(<StatusInfo {...baseProps} isEink fontSize={8} />);
+    const withPercentage = render(<StatusInfo {...baseProps} isEink fontSize={8} />);
+    expect(withPercentage.container.querySelector('.eink-battery')).not.toBeNull();
+    expect(withPercentage.container.textContent).toContain('55');
+    withPercentage.unmount();
 
-    expect(container.querySelector('.eink-battery')).toBeNull();
-    const battery = container.querySelector('.status-bar > span:last-child') as HTMLElement;
-    expect(battery.textContent).toBe('55');
+    const glyphOnly = render(
+      <StatusInfo {...baseProps} isEink fontSize={8} showBatteryPercentage={false} />,
+    );
+    expect(glyphOnly.container.querySelectorAll('.eink-battery i')).toHaveLength(6);
   });
 });
 
@@ -270,7 +275,7 @@ describe('getEinkBatteryLayout', () => {
     });
   });
 
-  it('drops lines, then the layout, as the em shrinks', () => {
+  it('drops lines as the em shrinks, then clamps to the smallest glyph', () => {
     expect(getEinkBatteryLayout(14, 1)).toMatchObject({
       line: { height: 1 },
       lineYs: [11, 8, 5],
@@ -278,7 +283,9 @@ describe('getEinkBatteryLayout', () => {
     expect(getEinkBatteryLayout(7, 1)).toMatchObject({ lineYs: [5] });
     // 6 device px: the 2 px gap no longer fits; a 1 px gap still yields one line.
     expect(getEinkBatteryLayout(6, 1)).toMatchObject({ lineYs: [4] });
-    expect(getEinkBatteryLayout(4, 1)).toBeNull();
+    // 4 device px is below the smallest em: the layout clamps to 5 instead of
+    // dropping the glyph.
+    expect(getEinkBatteryLayout(4, 1)).toEqual(getEinkBatteryLayout(5, 1));
   });
 
   it('falls back to one-pixel gaps when nothing looser fits', () => {
@@ -291,7 +298,8 @@ describe('getEinkBatteryLayout', () => {
       line: { x: 1, width: 6, height: 2 },
       lineYs: [4],
     });
-    expect(getEinkBatteryLayout(8, 0.5)).toBeNull();
+    // Below the smallest em the layout clamps to it rather than returning null.
+    expect(getEinkBatteryLayout(8, 0.5)).toEqual(getEinkBatteryLayout(5, 1));
   });
 
   it('keeps every piece on the device grid with equal gaps of at least two pixels', () => {

@@ -54,16 +54,20 @@ const EINK_MIN_GAP = 2;
 const EINK_EM_TOLERANCE = 2;
 const EINK_NUB_WIDTH = 6;
 const EINK_NUB_HEIGHT = 2;
+// The smallest em the glyph can be drawn in, in device px (one line, 1 px
+// walls and gaps). A smaller em clamps to it: a slightly oversized glyph
+// keeps the battery visible at extreme zoom-outs (e.g. 8 px at DPR 0.5)
+// instead of dropping the status or its glyph.
+const EINK_MIN_EM = 5;
 // The two charge anchors of the e-ink glyph: empty at or below 20% (the
 // low-battery point), full at or above 80% (the charge-to-80 point).
 const EINK_EMPTY_LEVEL = 20;
 const EINK_FULL_LEVEL = 80;
 
-/** `null` when the em is too small for even a one-line, one-pixel-gap glyph
-    (em < 5 device px: e.g. the 8 px footer font at a zoomed-out DPR below
-    0.625). StatusInfo keeps the percentage visible in that case. */
-export const getEinkBatteryLayout = (fontSize: number, dpr: number): EinkBatteryLayout | null => {
-  const em = fontSize * dpr;
+/** Never `null`: an em below EINK_MIN_EM is clamped to it rather than
+    dropped, so the battery stays visible at any em. */
+export const getEinkBatteryLayout = (fontSize: number, dpr: number): EinkBatteryLayout => {
+  const em = Math.max(fontSize * dpr, EINK_MIN_EM);
   // The design minimum gap first; a one-pixel gap is a last resort for tiny
   // em (e.g. 8 px at a browser-zoomed DPR of 0.75) where nothing looser fits.
   for (const minGap of [EINK_MIN_GAP, 1]) {
@@ -103,7 +107,9 @@ export const getEinkBatteryLayout = (fontSize: number, dpr: number): EinkBattery
       }
     }
   }
-  return null;
+  // Unreachable: with the em clamped above, count = 1 with 1 px walls, line
+  // and gap always fits the 1 px minimum-gap pass.
+  throw new Error('e-ink battery layout: no layout fit a clamped em');
 };
 
 const deviceSize = (devicePx: number, dpr: number) => devicePx / dpr;
@@ -212,7 +218,7 @@ const StatusInfo: React.FC<StatusInfoProps> = ({
       style={style}
     >
       {showTime && <span>{formattedTime}</span>}
-      {showBattery && batteryLevel !== null && isEink && (einkBattery || showBatteryPercentage) && (
+      {showBattery && batteryLevel !== null && einkBattery && (
         // Vertical reading stands the pair in a column, the glyph above the
         // upright digits. The glyph itself is never rotated: a transform
         // would land its boxes between device rows and smear the lines on a
@@ -220,15 +226,14 @@ const StatusInfo: React.FC<StatusInfoProps> = ({
         // wrapper also pins a horizontal writing mode: this component sits in
         // .progressinfo's vertical-rl column, where a flex column would
         // otherwise resolve to the HORIZONTAL axis and lay the pair out
-        // sideways. When the em is too small for any layout, the percentage
-        // still shows (the glyph is simply omitted).
+        // sideways.
         <span
           className={clsx(
             'inline-flex items-center gap-[0.25em]',
             isVertical && 'flex-col [writing-mode:horizontal-tb]',
           )}
         >
-          {einkBattery && <EinkBattery layout={einkBattery} dpr={dpr} lit={lit} />}
+          <EinkBattery layout={einkBattery} dpr={dpr} lit={lit} />
           {showBatteryPercentage && (
             <span className={clsx(verticalTextClass, percentageColorClass)}>{batteryLevel}</span>
           )}
