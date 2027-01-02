@@ -2155,6 +2155,48 @@ describe('importBook PDF filename-aware dedup', () => {
     expect(book.metadata?.kosyncFilename).toBe('Author - Title.epub');
   });
 
+  it.each([
+    [
+      'BookOrbit',
+      {
+        bookOrbitSource: 'bookorbit:ebook:7:70',
+        bookOrbitFileHash: 'newer-hash',
+        bookOrbitHasAudiobook: true,
+        bookOrbitSeen: { status: null, size: 1000 },
+        bookOrbitUpdate: true,
+      },
+    ],
+    ['Grimmory', { grimmorySource: 'grimmory:book:7' }],
+    [
+      'Audiobookshelf',
+      {
+        absSource: 'abs://server/item',
+        absMediaType: 'ebook' as const,
+        absDuration: 60,
+        absFileHash: 'file-hash',
+      },
+    ],
+  ])('refreshBookMetadata keeps the link to the book on %s (#10326)', async (_server, link) => {
+    const book = makeBook({
+      hash: 'epub-hash',
+      metadata: { ...PDF_METADATA, publisher: 'Old', ...link },
+    });
+    const fs = service.getFs();
+    fs.exists.mockResolvedValue(true);
+    fs.openFile.mockResolvedValue(new File(['epub'], 'Test Book.epub'));
+    mockOpen.mockResolvedValue({
+      book: {
+        metadata: { ...PDF_METADATA, publisher: 'New' },
+        getCover: vi.fn().mockResolvedValue(null),
+      },
+      format: 'EPUB',
+    });
+
+    await refreshBookMetadata(fs as unknown as Parameters<typeof refreshBookMetadata>[0], book);
+
+    expect(book.metadata).toMatchObject({ publisher: 'New', ...link });
+  });
+
   describe("Refresh Metadata on a catalog's book", () => {
     const FILE_METADATA = {
       title: 'File Title',
