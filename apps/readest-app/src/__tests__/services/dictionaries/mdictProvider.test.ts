@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, onTestFinished, vi } from 'vitest';
 
 import i18n from '@/i18n/i18n';
 import { createMdictProvider } from '@/services/dictionaries/providers/mdictProvider';
@@ -1131,6 +1131,46 @@ describe('mdictProvider', () => {
       expect(shown).toEqual(['something written down', 'to write down', 'to beat a record']);
     } finally {
       jsmdict.MDX.create = origMDXCreate;
+    }
+  });
+
+  // `localeCompare` takes full-width and half-width brackets for the same on a
+  // device set to Japanese, so the target's alias was found with it, which leads
+  // back to the target, until a link was shown as text (#10311).
+  it('follows a redirect between words that are the same to a Japanese device', async () => {
+    const { compare } = new Intl.Collator('ja');
+    const localeCompare = vi.spyOn(String.prototype, 'localeCompare').mockImplementation(function (
+      this: string,
+      that,
+    ) {
+      return compare(this, that);
+    });
+    const entries: Record<string, string> = {
+      'ろう【蝋】[漢]': '@@@LINK=ろう【蝋】［漢］',
+      'ろう【蝋】［漢］': '<p>wax</p>',
+      蝋: '@@@LINK=ろう【蝋】［漢］',
+    };
+    const words = Object.keys(entries);
+    const { MDX } = await import('js-mdict');
+    const mdx = await MDX.create(await readMdxFile(), { lazy: true });
+    const [entry] = await mdx.lookupPartialKeyBlockListByKeyInfoId(0);
+    mdx.lookupPartialKeyBlockListByKeyInfoId = () =>
+      words.map((keyText) => ({ ...entry!, keyText }));
+    mdx.keyInfoList = [{ ...mdx.keyInfoList[0]!, firstKey: words[0]!, lastKey: words.at(-1)! }];
+    mdx.fetch = ({ keyText }) => ({ keyText, definition: entries[keyText]! });
+    const create = vi.spyOn(MDX, 'create').mockResolvedValue(mdx);
+    onTestFinished(() => {
+      create.mockRestore();
+      localeCompare.mockRestore();
+    });
+    const provider = createMdictProvider({ dict: buildDict(false), fs: makeFs() });
+    for (const word of words) {
+      const container = document.createElement('div');
+      await provider.lookup(word, { signal: new AbortController().signal, container });
+      const bodies = [...container.querySelectorAll('.dict-shadow-host')].map(
+        (host) => host.shadowRoot!.querySelector('[data-dict-kind]')!.textContent,
+      );
+      expect(bodies).toEqual(['wax']);
     }
   });
 
