@@ -12,7 +12,7 @@ import { getAppIconSrc } from '@/utils/appIcon';
 import { fetchWithAuth } from '@/utils/fetch';
 import { navigateToLogin } from '@/utils/nav';
 import { forgetSignInReturn, rememberSignInReturn } from '@/utils/signInReturn';
-import { BoxedList, SettingsRow } from '@/components/settings/primitives';
+import { BoxedList, SettingLabel } from '@/components/settings/primitives';
 
 interface AppRequest {
   name: string;
@@ -20,6 +20,16 @@ interface AppRequest {
   local: boolean;
   cancel: string;
 }
+
+/** A SettingsRow cuts its value to one line, but who an address belongs to is at its end. */
+const Detail = ({ label, value }: { label: string; value: string }) => (
+  <div className='flex min-h-14 flex-col justify-center py-2 pe-4'>
+    <SettingLabel>{label}</SettingLabel>
+    <span className='text-base-content/65 break-all text-[0.8em] leading-snug'>
+      <bdi>{value}</bdi>
+    </span>
+  </div>
+);
 
 /**
  * Asks the user whether an AI app may read their library, in the middle of
@@ -104,19 +114,8 @@ export default function AuthorizeApp() {
               </p>
             </div>
             <BoxedList>
-              {/* In full: what a long address ends with tells who it belongs to. */}
-              <SettingsRow label={_('Takes you back to')}>
-                <bdi className='text-base-content/65 min-w-0 break-all py-2 text-end text-[0.8em]'>
-                  {app.host}
-                </bdi>
-              </SettingsRow>
-              {user && (
-                <SettingsRow label={_('Account')}>
-                  <bdi className='text-base-content/65 min-w-0 break-all py-2 text-end text-[0.8em]'>
-                    {user.email}
-                  </bdi>
-                </SettingsRow>
-              )}
+              <Detail label={_('Takes you back to')} value={app.host} />
+              {user && <Detail label={_('Account')} value={user.email ?? ''} />}
             </BoxedList>
             <p className='text-base-content/70 text-balance text-center text-sm leading-relaxed'>
               {app.local && `${_('The answer goes to an app on this device.')} `}
