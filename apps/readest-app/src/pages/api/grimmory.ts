@@ -1,3 +1,6 @@
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream } from 'node:stream/web';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import { corsAllMethods, runMiddleware } from '@/utils/cors';
 import { isLanAddress } from '@/utils/network';
@@ -10,6 +13,9 @@ const validPaths: { method: string; path: RegExp }[] = [
   { method: 'GET', path: /^\/api\/v1\/books$/ },
   { method: 'GET', path: /^\/api\/v1\/books\/\d+$/ },
   { method: 'GET', path: /^\/api\/v1\/books\/\d+\/content(\?bookType=[A-Za-z0-9_]+)?$/ },
+  { method: 'GET', path: /^\/api\/v1\/books\/\d+(\/files\/\d+)?\/download$/ },
+  { method: 'GET', path: /^\/api\/v1\/media\/book\/\d+\/cover$/ },
+  { method: 'GET', path: /^\/api\/v1\/libraries$/ },
   { method: 'POST', path: /^\/api\/v1\/books\/(progress|status)$/ },
   { method: 'GET', path: /^\/api\/v1\/(annotations|bookmarks)\/book\/\d+$/ },
   { method: 'POST', path: /^\/api\/v1\/(annotations|bookmarks)$/ },
@@ -80,9 +86,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const value = response.headers.get(name);
       if (value) res.setHeader(name, value);
     }
+    // A whole book can be more than this server may hold in memory.
+    if (path.endsWith('/download') && response.body) {
+      await pipeline(Readable.fromWeb(response.body as ReadableStream), res);
+      return;
+    }
     res.send(Buffer.from(await response.arrayBuffer()));
   } catch (error) {
     console.error('[GRIMMORY PROXY] Error:', error);
+    // Cut off partway: the closed connection tells the app so.
+    if (res.headersSent) return;
     const details = error instanceof Error ? error.message : 'An unknown error occurred';
     res.status(500).json({ error: 'Proxy request failed', details });
   }

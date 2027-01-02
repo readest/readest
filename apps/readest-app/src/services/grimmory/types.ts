@@ -54,10 +54,28 @@ export interface GrimmoryPageProgress {
   percentage?: number | null;
 }
 
+export interface GrimmoryLibrary {
+  id: number;
+  name: string;
+}
+
+export interface GrimmoryBookMetadata {
+  title?: string | null;
+  authors?: string[];
+  seriesName?: string | null;
+  seriesNumber?: number | null;
+  language?: string | null;
+  categories?: string[];
+  tags?: string[];
+  /** ISO instant; missing when the book has no cover. */
+  coverUpdatedOn?: string | null;
+}
+
 export interface GrimmoryBook {
   id: number;
+  libraryId?: number;
   title?: string | null;
-  metadata?: { title?: string | null; authors?: string[] | null } | null;
+  metadata?: GrimmoryBookMetadata | null;
   primaryFile?: GrimmoryBookFile | null;
   alternativeFormats?: GrimmoryBookFile[] | null;
   epubProgress?: GrimmoryEpubProgress | null;

@@ -2166,7 +2166,7 @@ describe('importBook PDF filename-aware dedup', () => {
         bookOrbitUpdate: true,
       },
     ],
-    ['Grimmory', { grimmorySource: 'grimmory:book:7' }],
+    ['Grimmory', { grimmorySource: 'grimmory:book:7', grimmorySeen: { kb: 1, size: 1000 } }],
     [
       'Audiobookshelf',
       {

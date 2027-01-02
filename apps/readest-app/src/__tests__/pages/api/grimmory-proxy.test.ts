@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { once } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import type { NextApiRequest, NextApiResponse } from 'next';
 import handler, { isValidGrimmoryRequest } from '@/pages/api/grimmory';
@@ -25,6 +27,10 @@ describe('Grimmory proxy boundaries', () => {
   it.each([
     ['POST', '/api/v1/auth/login'],
     ['GET', '/api/v1/books/2/content?bookType=EPUB'],
+    ['GET', '/api/v1/libraries'],
+    ['GET', '/api/v1/books/2/download'],
+    ['GET', '/api/v1/books/2/files/7/download'],
+    ['GET', '/api/v1/media/book/2/cover'],
     ['POST', '/api/v1/books/progress'],
     ['PUT', '/api/v1/annotations/7'],
     ['DELETE', '/api/v1/bookmarks/7'],
@@ -44,6 +50,11 @@ describe('Grimmory proxy boundaries', () => {
     ['DELETE', '/api/v1/books/2'],
     ['GET', '/api/v1/books/2/content?bookType=EPUB&x=1'],
     ['GET', '/api/v1/books/../users'],
+    ['POST', '/api/v1/libraries'],
+    ['GET', '/api/v1/libraries/2'],
+    ['GET', '/api/v1/books/2/download?x=1'],
+    ['DELETE', '/api/v1/books/2/files/7'],
+    ['GET', '/api/v1/media/book/2/cover/../../../users'],
     ['POST', '/api/v1/auth/login?redirect=x'],
     ['PUT', '/api/v1/book-notes/7'],
     ['PUT', '/api/v2/book-notes/7'],
@@ -86,6 +97,44 @@ describe('Grimmory proxy boundaries', () => {
       'https://example.com/grimmory/api/v1/books',
       expect.objectContaining({ method: 'GET' }),
     );
+  });
+
+  it('passes a download on as it arrives, not once all of it is in memory (#10187)', async () => {
+    let finish = () => {};
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2]));
+        finish = () => {
+          controller.enqueue(new Uint8Array([3]));
+          controller.close();
+        };
+      },
+    });
+    fetchMock.mockResolvedValue(new Response(body, { status: 200 }));
+    const res = Object.assign(new PassThrough(), {
+      status: vi.fn().mockReturnThis(),
+      setHeader: vi.fn(),
+      send: vi.fn(),
+    });
+    const done = handler(
+      {
+        method: 'POST',
+        body: {
+          serverUrl: 'https://books.example.com',
+          path: '/api/v1/books/2/download',
+          method: 'GET',
+        },
+      } as NextApiRequest,
+      res as unknown as NextApiResponse,
+    );
+    const first = await Promise.race([
+      once(res, 'data').then(([chunk]) => [...(chunk as Buffer)]),
+      new Promise((resolve) => setTimeout(resolve, 500, 'nothing yet')),
+    ]);
+    finish();
+    await done;
+    expect(first).toEqual([1, 2]);
+    expect(res.send).not.toHaveBeenCalled();
   });
 
   it('builds the URL quickly from a server URL with many inner slashes', async () => {

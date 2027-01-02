@@ -78,6 +78,11 @@ vi.mock('@/services/bookorbit/librarySync', async (importOriginal) => ({
   updateBookOrbitEbook,
 }));
 
+const downloadGrimmoryEbook = vi.hoisted(() =>
+  vi.fn(async (_appService: AppService, _book: Book): Promise<Book | null> => null),
+);
+vi.mock('@/services/grimmory/librarySync', () => ({ downloadGrimmoryEbook }));
+
 vi.mock('@/services/transferManager', () => ({
   transferManager: {
     queueUpload,
@@ -657,5 +662,48 @@ describe('useBookTransferActions BookOrbit books', () => {
       expect(ok).toBe(true);
       expect(downloadBook).toHaveBeenCalled();
     });
+  });
+});
+
+describe('useBookTransferActions Grimmory books (#10187)', () => {
+  const listed = (overrides: Partial<Book> = {}) =>
+    makeBook({
+      ...overrides,
+      metadata: {
+        title: 'Title',
+        author: 'Author',
+        language: 'en',
+        grimmorySource: 'grimmory:book:7',
+      },
+    });
+  const run = async (book: Book) => {
+    const downloadBook = vi.fn(async () => {});
+    const dispatch = vi.spyOn(eventDispatcher, 'dispatch');
+    const { result } = setup({ downloadBook } as unknown as AppService);
+    const ok = await result.current.handleBookDownload(book, { queued: false });
+    const toasts = dispatch.mock.calls.map(([, toast]) => (toast as { message: string }).message);
+    return { ok, toasts, downloadBook };
+  };
+
+  it('downloads from there and goes on with the hash of the file', async () => {
+    const book = listed();
+    downloadGrimmoryEbook.mockResolvedValueOnce({ ...book, hash: 'file-hash', downloadedAt: 900 });
+    const { ok, toasts, downloadBook } = await run(book);
+    expect({ ok, toasts }).toEqual({ ok: true, toasts: ['Book downloaded: Title'] });
+    expect(downloadBook).not.toHaveBeenCalled();
+    expect(book).toMatchObject({ hash: 'file-hash', downloadedAt: 900 });
+  });
+
+  it('reports a failure of a book kept nowhere else', async () => {
+    downloadGrimmoryEbook.mockRejectedValueOnce(new Error('403'));
+    const { ok, toasts, downloadBook } = await run(listed());
+    expect({ ok, toasts }).toEqual({ ok: false, toasts: ['Failed to download book: Title'] });
+    expect(downloadBook).not.toHaveBeenCalled();
+  });
+
+  it('does not upload one', async () => {
+    const { result } = setup();
+    expect(await result.current.handleBookUpload(listed({ downloadedAt: 5 }))).toBe(false);
+    expect(queueUpload).not.toHaveBeenCalled();
   });
 });

@@ -3,6 +3,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { syncBookOrbitLibrary } from '@/services/bookorbit/librarySync';
+import { syncGrimmoryLibrary } from '@/services/grimmory/librarySync';
 import type { AppService } from '@/types/system';
 import { eventDispatcher } from '@/utils/event';
 
@@ -62,4 +63,8 @@ const useServerLibrarySync = (
 
 export const useBookOrbitLibrarySync = () => ({
   checkBookOrbitLibrary: useServerLibrarySync('bookorbit', syncBookOrbitLibrary),
+});
+
+export const useGrimmoryLibrarySync = () => ({
+  checkGrimmoryLibrary: useServerLibrarySync('grimmory', syncGrimmoryLibrary),
 });
