@@ -24,10 +24,14 @@ const SECTION_BODY = `
   <p class="c25">Lorem ipsum kañ sit amet, <i>kañ</i> God elit, sed do eiusmod tempor incididunt ut something et dolore magna aliqua. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor. In the name of God, ut labore et magna aliqua. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do Qāf tempor incididunt ut labore et dolore magna <em>aliqua</em><a id="id_11"></a><a href="#id_12"><sup>1</sup></a> also. Lorem ipsum dolor sit amet, consectetur adipiscing <em>elit</em>.”</p>
   <p>A bare<a id="id_21"></a><a href="#id_22">2</a> numeric marker.</p>
   <p>Another bare<a href="#id_42">4</a> marker.</p>
+  <p>A bare<a id="id_51" href="Section0001.html#id_52">5</a> marker, its link with the file name.</p>
+  <p>A bare<a id="id_61" href="Section0001.html#id_62">6</a> marker.</p>
   <hr/>
   <p class="p4"><a href="#id_11"></a><a id="id_12">1.</a><em> Lorem</em> ipsum <em>kañ</em> eiusmod tempor incididunt ut something et <em>aliqua</em>, eiusmod tempor incididunt ut something et <em>dolore</em> (aliqua). See <em>Lorem ipsum, kañ sit amet</em>, (16.113-115).</p>
   <p class="p4"><a href="#id_21"></a><a id="id_22">2.</a><em> Dolor</em> sit <em>amet</em>, <em>elit</em> and <em>tempor</em>.</p>
   <p class="p4"><a id="id_42">4.</a><em> No</em> link <em>back</em> to <em>the</em> <em>reference</em>.</p>
+  <p class="p4" id="id_52"><a href="Section0001.html#id_51">5.</a><em> Sed</em> do <em>eiusmod</em>, <em>tempor</em> and <em>magna</em>.</p>
+  <p class="p4" id="id_62"><a href="Section0002.html#id_61">6.</a><em> The</em> link <em>goes</em> to <em>another</em> <em>file</em>.</p>
   <h2 id="id_30">Chapter Two</h2>
 `;
 
@@ -59,7 +63,7 @@ const getRefAnchor = (id: string) => {
     `<!DOCTYPE html><html><head></head><body>${SECTION_BODY}</body></html>`,
     'text/html',
   );
-  return doc.querySelector(`a[href="#${id}"]`) as HTMLAnchorElement;
+  return doc.querySelector(`a[href$="#${id}"]`) as HTMLAnchorElement;
 };
 
 describe('Footnote popup for a richly formatted note (#7537, browser)', () => {
@@ -117,10 +121,25 @@ describe('Footnote popup for a richly formatted note (#7537, browser)', () => {
     expect(text.trim()).toBe('2. Dolor sit amet, elit and tempor.');
   });
 
-  it('still rejects a rich note that does not link back to a bare numeric marker', async () => {
+  it('shows the note when the links between it and its marker name the file', async () => {
+    const { handled, rendered } = await openPopup({
+      a: getRefAnchor('id_52'),
+      href: 'Section0001.html#id_52',
+      check: true,
+    });
+    await handled;
+    const view = await rendered;
+    const text = view.renderer.getContents()[0]!.doc.body.textContent!;
+    expect(text.trim()).toBe('5. Sed do eiusmod, tempor and magna.');
+  });
+
+  it.each([
+    'id_42',
+    'id_62',
+  ])('still rejects a rich note that does not link back to a bare numeric marker (%s)', async (id) => {
     const { handled } = await openPopup({
-      a: getRefAnchor('id_42'),
-      href: 'Section0001.html#id_42',
+      a: getRefAnchor(id),
+      href: `Section0001.html#${id}`,
       check: true,
     });
     let error: unknown;
