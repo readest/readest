@@ -159,7 +159,10 @@ describe('bookshelf editor responsive layout', () => {
     });
     const framed = () =>
       Array.from(document.querySelectorAll('[data-bookshelf-tab]'))
-        .filter((tab) => getComputedStyle(tab.parentElement!).borderTopWidth !== '0px')
+        .filter((tab) => {
+          const { borderTopWidth, borderTopColor } = getComputedStyle(tab.parentElement!);
+          return borderTopWidth !== '0px' && borderTopColor !== 'rgba(0, 0, 0, 0)';
+        })
         .map((tab) => tab.textContent);
 
     fireEvent.click(getByRole('button', { name: /^Audiobooks/ }));
