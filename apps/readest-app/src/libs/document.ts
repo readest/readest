@@ -43,6 +43,8 @@ export interface SectionItem {
   id: string;
   cfi: string;
   size: number;
+  // The section's bytes in the file, when `size` counts less (see countNarratedText).
+  sourceSize?: number;
   linear: string;
   href?: string;
   location?: Location;
@@ -446,6 +448,26 @@ const getStoredDataOffset = (localHeader: ArrayBuffer): number | null => {
   const header = new DataView(localHeader);
   if (header.getUint32(0, true) !== 0x04034b50) return null;
   return 30 + header.getUint16(26, true) + header.getUint16(28, true);
+};
+
+/**
+ * A narrated book has a tag around each word or sentence its narration follows,
+ * which can be ten times as long as the text, and pages are counted in bytes
+ * (#10325). Leaves the tags out of its chapters' sizes, for all of them in the
+ * proportion of the longest one: reading each would hold up the opening.
+ */
+const countNarratedText = async (book: BookDoc) => {
+  if (book.rendition?.layout === 'pre-paginated') return;
+  const narrated = book.sections.filter(({ mediaOverlay, size }) => mediaOverlay && size > 0);
+  const longest = narrated.sort((a, b) => b.size - a.size)[0];
+  const text = await longest?.loadText?.().catch(() => null);
+  if (!longest || !text) return;
+  const tags = text.match(/<\/?span\b[^>]*>/g)?.join('') ?? '';
+  const share = 1 - tags.length / longest.size;
+  for (const section of narrated) {
+    section.sourceSize = section.size;
+    section.size = Math.round(section.size * share);
+  }
 };
 
 export class DocumentLoader {
@@ -883,6 +905,7 @@ export class DocumentLoader {
           });
           epubSnapshot = epub.snapshot;
           book = Object.assign(epub, { getMediaSource: loader.getMediaSource });
+          await countNarratedText(book as unknown as BookDoc);
           format = 'EPUB';
         }
       } else if (await this.isPDF()) {

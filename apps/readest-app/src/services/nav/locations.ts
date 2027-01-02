@@ -13,8 +13,10 @@ const calculateCumulativeSizes = (sections: SectionItem[]): number[] => {
   }, []);
 };
 
+// Fragment sizes are measured in the file; `scale` makes them the section's `size`.
 const processFragmentLocations = (
   fragments: SectionFragment[],
+  scale: number,
   parentByteOffset: number,
   parentLocation: { current: number; next: number; total: number },
   totalLocations: number,
@@ -24,9 +26,9 @@ const processFragmentLocations = (
   fragments.forEach((fragment, index) => {
     const nextFragment = index < fragments.length - 1 ? fragments[index + 1] : null;
 
-    currentByteOffset += fragment.size || 0;
+    currentByteOffset += (fragment.size || 0) * scale;
     const nextByteOffset = nextFragment
-      ? currentByteOffset + (nextFragment.size || 0)
+      ? currentByteOffset + (nextFragment.size || 0) * scale
       : parentLocation.next * SIZE_PER_LOC;
 
     fragment.location = {
@@ -38,6 +40,7 @@ const processFragmentLocations = (
     if (fragment.fragments?.length) {
       processFragmentLocations(
         fragment.fragments,
+        scale,
         currentByteOffset,
         fragment.location,
         totalLocations,
@@ -63,7 +66,14 @@ const updateSectionLocations = (
     };
 
     if (section.fragments?.length) {
-      processFragmentLocations(section.fragments, baseOffset, section.location, totalLocations);
+      const scale = section.sourceSize ? section.size / section.sourceSize : 1;
+      processFragmentLocations(
+        section.fragments,
+        scale,
+        baseOffset,
+        section.location,
+        totalLocations,
+      );
     }
   });
 };

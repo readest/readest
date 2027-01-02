@@ -161,9 +161,9 @@ const buildBookDocStub = (
 
 /**
  * Try the import-time native fast-path. Returns `null` on web platform,
- * non-EPUB path, or any IPC / parse error so callers can fall back to
- * the regular foliate-js `DocumentLoader.open()` pipeline with no
- * behavioural change.
+ * non-EPUB path, a reflowable narrated book, or any IPC / parse error so
+ * callers can fall back to the regular foliate-js `DocumentLoader.open()`
+ * pipeline with no behavioural change.
  *
  * On success the bridge:
  *   1. invokes the Rust `parse_epub_metadata` command (one IPC, one
@@ -202,6 +202,8 @@ export const tryNativeParseEpub = async (
     };
     const opfXml = epubModule.sanitizeXML(bytesArrayToString(rust.opfBytes));
     const { metadata, rendition } = epubModule.parseEpubMetadataFromXML(opfXml);
+    // A narrated book's pages are counted from a chapter's text (#10325).
+    if (rendition?.layout !== 'pre-paginated' && /\smedia-overlay\s*=/.test(opfXml)) return null;
     const sections = parseSpineSizes(opfXml, rust.opfPath, rust.sizes ?? {});
 
     let coverBlob: Blob | null = null;

@@ -5,7 +5,10 @@ import { SIZE_PER_LOC } from '@/services/constants';
  * report chunk-local renderer coordinates that reset at every chunk boundary,
  * so they are excluded from sampling and stay byte-estimated.
  */
-export const CHUNKED_SECTION_THRESHOLD = 512 * 1024;
+const CHUNKED_SECTION_THRESHOLD = 512 * 1024;
+
+export const isChunkedSection = (section: { size?: number; sourceSize?: number } | undefined) =>
+  (section?.sourceSize ?? section?.size ?? 0) > CHUNKED_SECTION_THRESHOLD;
 
 /**
  * Session-scoped measured spread counts per chapter, sampled as chapters
@@ -110,6 +113,7 @@ export const harvestLoadedChapterScreens = (
 
 export interface CalibratedSectionSource {
   size?: number;
+  sourceSize?: number;
   linear?: string;
 }
 
