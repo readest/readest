@@ -44,6 +44,15 @@ export class SpeechSynthesisPermanentError extends Error {
   }
 }
 
+// The service refused the request. That can be about this sentence or about all
+// of them (a voice it doesn't have, say): a run of refusals tells.
+export class SpeechSynthesisRefusedError extends SpeechSynthesisPermanentError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'SpeechSynthesisRefusedError';
+  }
+}
+
 // A failure that ends the whole session (or download): retrying or skipping
 // cannot help, e.g. the daily synthesis quota is used up. The buffered client
 // stops at once instead of retrying or skipping ahead.
