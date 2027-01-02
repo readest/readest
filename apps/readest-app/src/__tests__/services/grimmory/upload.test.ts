@@ -24,8 +24,8 @@ const connection = { serverUrl: 'https://books.example.com/', username: 'alice',
 /** The server: it has the book from the `arrivesAt`-th listing after the upload on. */
 const server = { uploads: [] as RequestInit[], listings: 0, arrivesAt: 1, reply: () => 204 };
 const serve = async (url: string, init: RequestInit = {}) => {
-  const target = url.startsWith('https://books.example.com')
-    ? url.slice('https://books.example.com'.length)
+  const target = url.startsWith(connection.serverUrl)
+    ? url.slice(connection.serverUrl.length - 1)
     : (JSON.parse(String(init.body)) as { path: string }).path;
   if (target === '/api/v1/auth/login') return Response.json({ accessToken: 'token' });
   if (target.startsWith('/api/v1/files/upload')) {
@@ -43,7 +43,7 @@ const serve = async (url: string, init: RequestInit = {}) => {
   return new Response(null, { status: 404 });
 };
 
-const upload = (over: { isWatched?: boolean; source?: File | string } = {}) => {
+const upload = (over: { isWatched?: boolean; source?: File | string; pathId?: number } = {}) => {
   const store = { getBook: vi.fn(async () => null), setBook: vi.fn(async () => {}) };
   const isAdded = uploadBookToGrimmory({
     client: new GrimmoryClient(connection),
@@ -51,7 +51,7 @@ const upload = (over: { isWatched?: boolean; source?: File | string } = {}) => {
     account: 'account',
     book: { hash, fileSize: bytes.byteLength, titles: ['A Book'] },
     file: { name: 'A Book.epub', source: over.source ?? file },
-    target: { ...target, isWatched: over.isWatched ?? true },
+    target: { ...target, pathId: over.pathId ?? 4, isWatched: over.isWatched ?? true },
   });
   return { store, isAdded };
 };
@@ -144,6 +144,13 @@ describe('uploading a book to Grimmory (#10186)', () => {
     await vi.runAllTimersAsync();
     expect(await Promise.all([first.isAdded, second.isAdded])).toEqual([true, true]);
     expect(server.uploads).toHaveLength(1);
+  });
+
+  it('sends it to another folder too when that one is chosen meanwhile', async () => {
+    const [first, second] = [upload(), upload({ pathId: 5 })];
+    await vi.runAllTimersAsync();
+    expect(await Promise.all([first.isAdded, second.isAdded])).toEqual([true, true]);
+    expect(server.uploads).toHaveLength(2);
   });
 
   it('waits for Grimmory to add the book, past a "not found" it remembered', async () => {

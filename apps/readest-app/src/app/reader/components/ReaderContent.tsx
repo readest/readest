@@ -664,8 +664,12 @@ const ReaderContent: React.FC<{ ids?: string; settings: SystemSettings }> = ({ i
         )}
         {grimmoryUploadBookKey && (
           <GrimmoryUploadDialog
+            key={grimmoryUploadBookKey}
             bookKey={grimmoryUploadBookKey}
-            onClose={() => setGrimmoryUploadBookKey(null)}
+            // Another book's can have taken its place by now.
+            onClose={() =>
+              setGrimmoryUploadBookKey((key) => (key === grimmoryUploadBookKey ? null : key))
+            }
           />
         )}
         {hardcoverLinkBookKey && (

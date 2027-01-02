@@ -9,7 +9,16 @@ import { eventDispatcher } from '@/utils/event';
 import { RemoteFile } from '@/utils/file';
 
 const h = vi.hoisted(() => ({
-  env: { envConfig: {}, appService: {} },
+  env: {
+    envConfig: {},
+    appService: {
+      writeFile: vi.fn(async (..._args: unknown[]) => {}),
+      deleteFile: vi.fn(async (..._args: unknown[]) => {}),
+      resolveFilePath: async (path: string) => `/cache/${path}`,
+    },
+  },
+  isTauri: false,
+  localPath: null as string | null,
   getLibraries: vi.fn(),
   uploadBookToGrimmory: vi.fn(),
 }));
@@ -23,6 +32,15 @@ vi.mock('@/services/grimmory/GrimmoryClient', async (importOriginal) => ({
   GrimmoryClient: class {
     getLibraries = h.getLibraries;
   },
+}));
+vi.mock('@/services/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/environment')>()),
+  isTauriAppPlatform: () => h.isTauri,
+}));
+vi.mock('@/services/sync/file/appLocalStore', () => ({
+  createAppLocalStore: () => ({
+    resolveLocalBookPath: async () => (h.localPath ? { path: h.localPath, size: 4 } : null),
+  }),
 }));
 vi.mock('@/services/grimmory/upload', () => ({ uploadBookToGrimmory: h.uploadBookToGrimmory }));
 
@@ -41,6 +59,7 @@ const open = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   toasts = [];
+  Object.assign(h, { isTauri: false, localPath: null });
   h.getLibraries.mockResolvedValue([novels]);
   h.uploadBookToGrimmory.mockResolvedValue(true);
   const book = { hash: 'h', title: 'A Book', format: 'EPUB' };
@@ -99,6 +118,27 @@ describe('GrimmoryUploadDialog (#10186)', () => {
     const { source } = h.uploadBookToGrimmory.mock.calls[0]![0].file;
     // The form takes what the file object holds, which is nothing for a remote one.
     expect(source.size).toBe('streamed'.length);
+  });
+
+  it('streams the file from disk in the apps', async () => {
+    Object.assign(h, { isTauri: true, localPath: '/books/h/book.epub' });
+    await open();
+    expect(h.uploadBookToGrimmory.mock.calls[0]![0].file.source).toBe('/books/h/book.epub');
+    expect(h.env.appService.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('copies a book opened from another app to the disk, and removes the copy', async () => {
+    h.isTauri = true;
+    h.uploadBookToGrimmory.mockImplementation(async () => {
+      expect(h.env.appService.deleteFile).not.toHaveBeenCalled();
+      throw new TypeError('offline');
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await open();
+    const [name, base, content] = h.env.appService.writeFile.mock.calls[0]!;
+    expect([base, content]).toEqual(['Cache', file]);
+    expect(h.uploadBookToGrimmory.mock.calls[0]![0].file.source).toBe(`/cache/${name}`);
+    expect(h.env.appService.deleteFile).toHaveBeenCalledWith(name, 'Cache');
   });
 
   it('says so when Grimmory has the file but not yet the book', async () => {

@@ -31,7 +31,7 @@ const inFlight = new Map<string, Promise<boolean>>();
  * Resolves to whether the book is there by now. The next sync looks for it again if not.
  */
 export const uploadBookToGrimmory = (params: UploadParams): Promise<boolean> => {
-  const key = `${params.account}|${params.book.hash}`;
+  const key = `${params.account}|${params.book.hash}|${params.target.pathId}`;
   // A large book takes minutes, and can be asked for again meanwhile.
   const upload = inFlight.get(key) ?? sendAndWait(params).finally(() => inFlight.delete(key));
   inFlight.set(key, upload);

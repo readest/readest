@@ -18,6 +18,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { getLocalBookFilename } from '@/utils/book';
 import { eventDispatcher } from '@/utils/event';
 import { RemoteFile } from '@/utils/file';
+import { uniqueId } from '@/utils/misc';
 
 interface GrimmoryUploadDialogProps {
   bookKey: string;
@@ -47,14 +48,25 @@ const GrimmoryUploadDialog = ({ bookKey, onClose }: GrimmoryUploadDialogProps) =
     if (!book || !file || !connection || !appService) return;
     const { title } = book;
     toast('info', _('Uploading book…'));
+    let copy: string | undefined;
     try {
-      // The apps stream the file from disk: a book can be too large for memory.
-      const local = isTauriAppPlatform()
-        ? await createAppLocalStore({ appService, settings, envConfig }).resolveLocalBookPath(book)
-        : null;
-      // A book read from another server holds nothing itself, and would go out empty.
-      const source =
-        local?.path ?? (file instanceof RemoteFile ? new Blob([await file.arrayBuffer()]) : file);
+      let source: Blob | string = file;
+      if (isTauriAppPlatform()) {
+        // The apps stream the file from disk: a book can be too large for memory. One that
+        // is read from another app or server is copied there first.
+        const store = createAppLocalStore({ appService, settings, envConfig });
+        const local = await store.resolveLocalBookPath(book);
+        if (local) {
+          source = local.path;
+        } else {
+          copy = `grimmory_upload_${uniqueId()}`;
+          await appService.writeFile(copy, 'Cache', file);
+          source = await appService.resolveFilePath(copy, 'Cache');
+        }
+      } else if (file instanceof RemoteFile) {
+        // It holds nothing itself, and would go out empty.
+        source = new Blob([await file.arrayBuffer()]);
+      }
       const isAdded = await uploadBookToGrimmory({
         client: new GrimmoryClient(connection),
         store: new GrimmorySyncStore(appService),
@@ -82,6 +94,8 @@ const GrimmoryUploadDialog = ({ bookKey, onClose }: GrimmoryUploadDialogProps) =
           ? _('Your Grimmory account is not allowed to upload books.')
           : `${_('Failed to upload book: {{title}}', { title })}\n${reason}`,
       );
+    } finally {
+      if (copy) await appService.deleteFile(copy, 'Cache').catch(() => {});
     }
   };
 
