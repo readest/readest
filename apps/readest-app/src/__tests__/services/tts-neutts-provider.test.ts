@@ -61,6 +61,11 @@ describe('NeuTTSProvider', () => {
       lang: 'en',
       gender: 'female',
     });
+    expect(voices.find((v) => v.id === 'neutts:feng')).toMatchObject({
+      name: 'Feng',
+      lang: 'zh-CN',
+      gender: 'male',
+    });
     // Its Japanese voices need a dictionary that isn't in the download.
     expect(new Set(voices.map((v) => v.lang.split('-')[0]))).toEqual(
       new Set(['en', 'de', 'es', 'fr', 'it', 'ko', 'pt', 'zh']),
