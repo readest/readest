@@ -7,6 +7,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useThemeStore } from '@/store/themeStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResetViewSettings } from '@/hooks/useResetSettings';
 import { getUserLang, isCJKEnv } from '@/utils/misc';
@@ -41,6 +42,7 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
   const view = getView(bookKey);
   const bookData = getBookData(bookKey);
   const gridInsets = getGridInsets(bookKey) || { top: 0, bottom: 0, left: 0, right: 0 };
+  const screenInsets = useThemeStore((state) => state.safeAreaInsets);
 
   const [paragraphMargin, setParagraphMargin] = useState(viewSettings.paragraphMargin);
   const [lineHeight, setLineHeight] = useState(viewSettings.lineHeight);
@@ -566,6 +568,11 @@ const LayoutPanel: React.FC<SettingsPanelPanelProp> = ({ bookKey, onRegisterRese
       viewSettings.marginTopPx = Math.max(viewSettings.marginTopPx, minMarginTop);
       setMarginTopPx(viewSettings.marginTopPx);
       setViewSettings(bookKey, viewSettings);
+    } else if (!showHeader && !viewSettings.vertical) {
+      // Without the header the margin counts from the edge of the screen, so the
+      // page starts below a Dynamic Island. It can be made smaller again.
+      const topInset = bookKey ? gridInsets.top : (screenInsets?.top ?? 0);
+      setCompactMarginTopPx(Math.max(compactMarginTopPx, Math.ceil(topInset / 4) * 4));
     }
     saveViewSettings(envConfig, bookKey, 'showHeader', showHeader, false, false);
     // Margin and gap settings will be applied in FoliateViewer
