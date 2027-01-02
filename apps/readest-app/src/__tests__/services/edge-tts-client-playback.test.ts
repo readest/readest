@@ -592,6 +592,22 @@ describe('EdgeTTSClient Web Audio playback', () => {
     expect(codes).not.toContain('boundary');
   });
 
+  test('reads on past any number of sentences Edge has no audio for', async () => {
+    parsedMarks = Array.from({ length: 6 }, (_, i) => ({
+      name: String(i),
+      text: `Sentence ${i}.`,
+      language: 'en',
+    }));
+    createAudioDataBehavior = async () => {
+      throw new Error('No audio data received.');
+    };
+    const client = await startClient();
+    const { events, done } = collectSpeak(client, new AbortController().signal);
+    await done;
+    expect(events.map(({ mark }) => mark)).toEqual(['0', '1', '2', '3', '4', '5', undefined]);
+    expect(events.at(-1)!.code).toBe('end');
+  });
+
   test('a sustained run of hard fetch errors terminates the session (bounded skip)', async () => {
     // A non-permanent (network) error skips the sentence so cached neighbours
     // can still play — a cached chapter whose heading is uncached must not stop
