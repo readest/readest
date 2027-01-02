@@ -102,6 +102,9 @@ export interface SpeechProvider {
   // The voice that takes over from one the provider no longer offers, so a
   // choice saved under the old id follows it. Undefined when there is none.
   replacementVoiceId?(voiceId: string): string | undefined;
+  // Whether the service refused a voice it lists, so a character's lines are
+  // asked for in the reading voice instead.
+  refusedVoice?(voiceId: string): boolean;
   // The order the picker lists a language's voices in. Absent: the reader's
   // locale first, then by name.
   compareVoices?(a: TTSVoice, b: TTSVoice): number;

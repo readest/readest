@@ -62,6 +62,8 @@ const QUOTA_RECHECK_MS = 60_000;
 const QUOTA_NOTICE_MS = 5_000;
 // Route codes that will fail again for the same sentences.
 const PERMANENT_CODES = new Set(['UNKNOWN_VOICE', 'VOICE_TIER_REQUIRED', 'INVALID_INPUT']);
+// Those about a voice. The route refuses the whole window for any one of its voices.
+const VOICE_CODES = new Set(['UNKNOWN_VOICE', 'VOICE_TIER_REQUIRED']);
 // Job codes worth submitting the window again for: another device of the user
 // cancelled the shared job, or its result is gone.
 const RESUBMIT_CODES = new Set(['CANCELLED', 'NOT_FOUND']);
@@ -188,6 +190,10 @@ export class ReadestVoiceProvider implements SpeechProvider {
   // download goes out at a time); without them downloads stream.
   #jobsAvailable: boolean | null = null;
   readonly #entries = new Map<string, Entry>();
+  readonly #refusedVoices = new Set<string>();
+  // A window of several voices was refused: one voice each, until the refused
+  // one is found.
+  #oneVoiceWindows = false;
   // Names this app instance to the server, which queues the windows of a
   // user's devices one after another but lets this instance replace its own.
   readonly #clientId = crypto.randomUUID();
@@ -213,8 +219,14 @@ export class ReadestVoiceProvider implements SpeechProvider {
   async init(): Promise<boolean> {
     // A new session (or day) may have fresh quota.
     this.#quotaExhaustedAt = 0;
+    this.#refusedVoices.clear();
+    this.#oneVoiceWindows = false;
     this.#voices = null; // the next listing asks again (plan or catalog may change)
     return true;
+  }
+
+  refusedVoice(voiceId: string): boolean {
+    return this.#refusedVoices.has(voiceId);
   }
 
   // Plus voices before Pro ones, each by name.
@@ -501,6 +513,7 @@ export class ReadestVoiceProvider implements SpeechProvider {
       if (picked.length >= enough && seconds >= LISTEN_WINDOW_MIN_SEC) break;
       // One language per window (the route takes a single lang).
       if (picked.length && entry.req.lang !== picked[0]!.req.lang) break;
+      if (picked.length && this.#oneVoiceWindows && entry.req.voice !== picked[0]!.req.voice) break;
       if (picked.length && chars + entry.req.text.length > maxChars) break;
       const { text, lang, voice } = entry.req;
       const entrySeconds = listen ? estimateSentenceSeconds(text, lang, voice ?? '') : 0;
@@ -594,9 +607,13 @@ export class ReadestVoiceProvider implements SpeechProvider {
           // too many windows of this user waiting): wait, retry.
           busy = true;
           lane.queue.unshift(...unanswered);
+        } else if (VOICE_CODES.has(code) && new Set(entries.map((e) => e.req.voice)).size > 1) {
+          this.#oneVoiceWindows = true;
+          lane.queue.unshift(...unanswered);
         } else {
           const failure = PERMANENT_CODES.has(code) ? new SpeechSynthesisRefusedError(code) : error;
           for (const entry of unanswered) this.#fail(entry, failure);
+          if (VOICE_CODES.has(code)) this.#refuseVoice(entries[0]!.req.voice, failure);
         }
       }
     } finally {
@@ -609,6 +626,15 @@ export class ReadestVoiceProvider implements SpeechProvider {
       } else {
         this.#pump(lane);
       }
+    }
+  }
+
+  // What is queued in the voice would have any window it is in refused.
+  #refuseVoice(voice: string, error: unknown) {
+    this.#refusedVoices.add(voice);
+    this.#oneVoiceWindows = false;
+    for (const { queue } of Object.values(this.#lanes)) {
+      for (const entry of queue) if (entry.req.voice === voice) this.#fail(entry, error);
     }
   }
 
