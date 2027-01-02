@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "Notlar Obsidian ile eşitlendi",
   "Obsidian sync failed": "Obsidian eşitlemesi başarısız oldu",
   "Type {{word}} to confirm": "Onaylamak için {{word}} yazın",
-  "This account has a paid plan or purchases.": "Bu hesabın ücretli bir planı veya satın alımları var.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Bu hesabı silerseniz ücretli planını ve satın alımlarını kaybedersiniz. Yeni bir hesap, aynı e-posta adresiyle açılsa bile bunları otomatik olarak geri almaz.",
   "Search Book Covers": "Kitap Kapağı Ara",
   "Enter a name and an http(s) URL template containing %WORD%": "Bir ad ve %WORD% içeren bir http(s) URL şablonu girin",
   "Failed to save search engines": "Arama motorları kaydedilemedi",

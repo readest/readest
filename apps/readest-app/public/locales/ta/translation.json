@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "குறிப்புகள் Obsidian-உடன் ஒத்திசைக்கப்பட்டன",
   "Obsidian sync failed": "Obsidian ஒத்திசைவு தோல்வியடைந்தது",
   "Type {{word}} to confirm": "உறுதிப்படுத்த {{word}} என தட்டச்சு செய்யவும்",
-  "This account has a paid plan or purchases.": "இந்தக் கணக்கில் கட்டணத் திட்டம் அல்லது வாங்குதல்கள் உள்ளன.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "இந்தக் கணக்கை நீக்கினால், அதன் கட்டணத் திட்டத்தையும் வாங்குதல்களையும் இழப்பீர்கள். அதே மின்னஞ்சலைப் பயன்படுத்தினாலும், புதிய கணக்கிற்கு அவை தானாகத் திரும்பக் கிடைக்காது.",
   "Search Book Covers": "புத்தக அட்டைகளைத் தேடவும்",
   "Enter a name and an http(s) URL template containing %WORD%": "ஒரு பெயரையும் %WORD% கொண்ட http(s) URL வார்ப்புருவையும் உள்ளிடவும்",
   "Failed to save search engines": "தேடுபொறிகளைச் சேமிக்க முடியவில்லை",

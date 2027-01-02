@@ -99,7 +99,11 @@ it('refreshes verified restored purchases before showing the account deletion wa
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
 
   fireEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
-  expect(screen.getByText('This account has a paid plan or purchases.')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.',
+    ),
+  ).toBeTruthy();
 });
 
 it('reports restore failure when refreshed entitlements are unavailable', async () => {

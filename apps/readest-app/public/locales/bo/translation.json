@@ -2746,7 +2746,7 @@
   "Notes synced to Obsidian": "ཟིན་བྲིས་ Obsidian ལ་མཉམ་འགྲིག་བྱས་ཟིན།",
   "Obsidian sync failed": "Obsidian མཉམ་འགྲིག་མ་ཐུབ།",
   "Type {{word}} to confirm": "གཏན་འཁེལ་བྱེད་པར་ {{word}} འབྲི་རོགས།",
-  "This account has a paid plan or purchases.": "རྩིས་ཐོ་འདི་ལ་རིན་འབབ་ཅན་གྱི་འཆར་གཞི་འམ་ཉོ་སྒྲུབ་ཡོད།",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "ཁྱེད་ཀྱིས་རྩིས་ཐོ་འདི་བསུབས་ན། དེའི་རིན་འབབ་ཅན་གྱི་འཆར་གཞི་དང་ཉོ་སྒྲུབ་རྣམས་བརླག་འགྲོ། གློག་འཕྲིན་གཅིག་པ་བེད་སྤྱོད་བྱས་ཀྱང་། རྩིས་ཐོ་གསར་པར་དེ་དག་རང་འགུལ་གྱིས་ཕྱིར་ཐོབ་མི་ཐུབ།",
   "Search Book Covers": "དཔེ་དེབ་ཀྱི་མདུན་ཤོག་འཚོལ་བཤེར།",
   "Enter a name and an http(s) URL template containing %WORD%": "མིང་དང་ %WORD% ཚུད་པའི་ http(s) URL ཕྱི་མོ་ཞིག་འཇུག་རོགས།",
   "Failed to save search engines": "འཚོལ་བཤེར་འཕྲུལ་ཆས་ཉར་ཚགས་བྱས་མ་ཐུབ།",

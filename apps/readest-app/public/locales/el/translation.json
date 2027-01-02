@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "Οι σημειώσεις συγχρονίστηκαν με το Obsidian",
   "Obsidian sync failed": "Ο συγχρονισμός με το Obsidian απέτυχε",
   "Type {{word}} to confirm": "Πληκτρολογήστε {{word}} για επιβεβαίωση",
-  "This account has a paid plan or purchases.": "Αυτός ο λογαριασμός έχει πρόγραμμα επί πληρωμή ή αγορές.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Αν διαγράψετε αυτόν τον λογαριασμό, χάνετε το πρόγραμμα επί πληρωμή και τις αγορές του. Ένας νέος λογαριασμός δεν τα ανακτά αυτόματα, ακόμη και με το ίδιο email.",
   "Search Book Covers": "Αναζήτηση εξωφύλλων βιβλίων",
   "Enter a name and an http(s) URL template containing %WORD%": "Εισαγάγετε ένα όνομα και ένα πρότυπο URL http(s) που περιέχει %WORD%",
   "Failed to save search engines": "Αποτυχία αποθήκευσης μηχανών αναζήτησης",

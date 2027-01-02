@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "یادداشت‌ها با Obsidian همگام شدند",
   "Obsidian sync failed": "همگام‌سازی Obsidian ناموفق بود",
   "Type {{word}} to confirm": "برای تأیید، {{word}} را تایپ کنید",
-  "This account has a paid plan or purchases.": "این حساب دارای طرح پولی یا خرید است.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "اگر این حساب را حذف کنید، طرح پولی و خریدهای آن را از دست می‌دهید. حساب جدید، حتی با همان ایمیل، آن‌ها را به‌طور خودکار بازنمی‌گرداند.",
   "Search Book Covers": "جستجوی جلد کتاب",
   "Enter a name and an http(s) URL template containing %WORD%": "یک نام و یک الگوی URL از نوع http(s) که حاوی %WORD% باشد وارد کنید",
   "Failed to save search engines": "ذخیره‌ی موتورهای جستجو ناموفق بود",

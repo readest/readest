@@ -23,7 +23,9 @@ if [ -f "$NEW/run.sh" ] && FILES=$(cd "$NEW" && find . -type f ! -path ./run.sh)
 	exec "$EXT/run.sh" "$@"
 fi
 
+# The firmware and the model. People share this log, and the serial number comes before them.
 VERSION=$(cat /mnt/onboard/.kobo/version)
+VERSION=${VERSION#*,}
 echo "Kobo $VERSION, $PRODUCT, $PLATFORM, Linux $(uname -r)"
 case $(uname -r) in
 2.*) echo "Readest needs a newer Kobo: this kernel is too old"; exit 1 ;;
