@@ -7,7 +7,7 @@ export interface TTSMessageEvent {
   code: TTSMessageCode;
   message?: string;
   mark?: string;
-  // An 'end' for a sentence that was not heard.
+  // An 'end' for a sentence whose voice could not be reached.
   skipped?: boolean;
 }
 

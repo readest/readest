@@ -504,6 +504,54 @@ describe('while the voice service cannot be reached', () => {
     expect([...new Set(shown)]).toEqual(['One.', 'Four.', 'Five.']);
   });
 
+  test.each([
+    ['the same chapter', '<p>One. Two.</p><p>Three.</p><p>Four.</p>', undefined],
+    ['the next chapter', '<p>One. Two.</p><p>Three.</p>', '<p>Four.</p>'],
+  ])('another voice picked in %s reads the skipped sentences', async (_, html, nextChapter) => {
+    const { controller, tts } = await startOn(html);
+    const { view } = controller;
+    if (nextChapter) view.book.sections!.push(makeView(nextChapter).book.sections![0]!);
+    view.getCFI = (index, range) => `${index}:${range!.toString().trim()}`;
+    view.resolveCFI = (cfi) => {
+      const [index, text] = cfi.split(':');
+      const anchor = (doc: Document) => {
+        const node = [...doc.querySelectorAll('p')]
+          .map((p) => p.firstChild as Text)
+          .find(({ data }) => data.includes(text!))!;
+        const range = doc.createRange();
+        range.setStart(node, node.data.indexOf(text!));
+        range.setEnd(node, range.startOffset + text!.length);
+        return range;
+      };
+      return { index: Number(index), anchor };
+    };
+    const asked: string[] = [];
+    vi.mocked(controller.ttsClient.speak).mockImplementation(
+      async function* (ssml, signal, preload) {
+        if (preload) return;
+        const mark = parseSSMLMarks(ssml).marks[0]!;
+        asked.push(mark.text.trim());
+        if (asked.length === 1) {
+          controller.dispatchSpeakMark(mark);
+          yield { code: 'boundary', mark: mark.name };
+        } else if (asked.length === 2) {
+          yield { code: 'end', mark: mark.name, skipped: true };
+        } else {
+          await new Promise((resolve) => signal.addEventListener('abort', resolve));
+        }
+        yield { code: 'end' };
+      },
+    );
+    void controller.speak(tts.start()!);
+    await vi.waitFor(() => expect(asked).toEqual(['One.', 'Three.', 'Four.']));
+    // As the voice list does.
+    await controller.stop();
+    void controller.start();
+    await vi.waitFor(() => expect(asked).toHaveLength(4));
+    expect(asked.at(-1)).toBe('Three.');
+    await controller.stop();
+  });
+
   test('Next then goes to the next sentence, not the next paragraph', async () => {
     const { controller, tts } = await startOn(
       '<p>One. Two.</p><p>Three. Four. Five.</p><p>Six.</p>',

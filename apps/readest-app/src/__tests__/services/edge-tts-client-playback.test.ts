@@ -615,6 +615,20 @@ describe('EdgeTTSClient Web Audio playback', () => {
     expect(events.at(-1)).toMatchObject({ code: 'error', message: 'network exploded' });
   }, 10000);
 
+  test('marks as skipped only a sentence whose voice could not be reached', async () => {
+    createAudioDataBehavior = async (text) => {
+      const hasNoAudio = text === 'First sentence.';
+      throw new Error(hasNoAudio ? 'No audio data received.' : 'network exploded');
+    };
+    const client = await startClient();
+    vi.useFakeTimers();
+    const { events, done } = collectSpeak(client, new AbortController().signal);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(events.map(({ mark }) => mark)).toEqual(['0', '1', undefined]);
+    expect(events.filter(({ skipped }) => skipped).map(({ mark }) => mark)).toEqual(['1']);
+  });
+
   test('pause without a session is a no-op returning true', async () => {
     const client = await startClient();
     expect(await client.pause()).toBe(true);

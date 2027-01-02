@@ -2870,7 +2870,7 @@ export class TTSController extends EventTarget {
   }
 
   async #speak(
-    ssml: string | undefined | Promise<string>,
+    ssml: string | undefined | Promise<string | undefined>,
     oneTime = false,
     isAutoAdvance = false,
     startsPaused?: () => boolean,
@@ -3375,7 +3375,9 @@ export class TTSController extends EventTarget {
     // wrong when state transiently becomes 'stopped' during forward()/backward()
     // — a fast play tap in that window would otherwise jump back to section start.
     // tts.resume() falls back to tts.next() on a fresh TTS, so it's safe at init.
-    const ssml = this.#getTts()?.resume();
+    // Sentences being skipped are still to be read, by another voice say.
+    const ssml =
+      this.#skipping && this.#shownCfi ? this.#textFrom(this.#shownCfi) : this.#getTts()?.resume();
     // After a paused seek, the next utterance must position the recording
     // before it plays. Resuming the prior clock here would play stale audio.
     const resumesExistingAudio =
@@ -3384,6 +3386,12 @@ export class TTSController extends EventTarget {
       this.resume();
     }
     this.#speak(ssml);
+  }
+
+  async #textFrom(cfi: string): Promise<string | undefined> {
+    const { index, anchor } = this.view.resolveCFI(cfi);
+    if (index !== this.#ttsSectionIndex) await this.#initTTSForSection(index);
+    return this.#getTts()?.from(startInNextText(anchor(this.#ttsDoc!)));
   }
 
   async pause() {
