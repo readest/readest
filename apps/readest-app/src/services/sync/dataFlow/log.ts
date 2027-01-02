@@ -165,6 +165,17 @@ export const getConnectorSyncStatus = (
   return lastSuccessAt ? { status: 'ok' as const, at: lastSuccessAt } : { status: 'idle' as const };
 };
 
+/** When a book's progress or notes last went through, or 0. */
+export const getLastReadingSyncAt = (state: FlowState, connector: ConnectorId) =>
+  Math.max(
+    0,
+    ...(['push', 'pull'] as const).flatMap((direction) =>
+      (['progress', 'notes'] as const).map(
+        (kind) => state.totals[totalKey(connector, direction, kind)]?.lastSuccessAt ?? 0,
+      ),
+    ),
+  );
+
 /**
  * One answer for the diagram: a failed check or a failed sync both need
  * attention. Pass a direction to judge one side of a two-way integration.

@@ -1,3 +1,4 @@
+import { useBookOrbitSyncStore } from '@/store/bookSyncStore';
 import type { KosyncProgressProvider } from './useKOSync';
 
 /**
@@ -7,6 +8,7 @@ import type { KosyncProgressProvider } from './useKOSync';
  */
 export const bookOrbitProgressProvider: KosyncProgressProvider = {
   name: 'bookorbit',
+  syncStore: useBookOrbitSyncStore,
   selectConfig: (settings) => {
     const bookorbit = settings.bookorbit;
     if (

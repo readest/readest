@@ -1,4 +1,5 @@
 import { useBookDataStore } from '@/store/bookDataStore';
+import { useGrimmorySyncStore } from '@/store/bookSyncStore';
 import { FIXED_LAYOUT_FORMATS } from '@/types/book';
 import type { Book } from '@/types/book';
 import type { AppService } from '@/types/system';
@@ -78,6 +79,7 @@ const createGrimmoryProgressClient = (
  */
 export const grimmoryProgressProvider: KosyncProgressProvider = {
   name: 'grimmory',
+  syncStore: useGrimmorySyncStore,
   positions: 'cfi',
   createClient: createGrimmoryProgressClient,
   selectConfig: (settings) => {

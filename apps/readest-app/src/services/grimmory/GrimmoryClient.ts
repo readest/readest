@@ -54,6 +54,12 @@ export const grimmoryConnection = (grimmory: GrimmorySettings): GrimmoryConnecti
   return { serverUrl, username, password, customHeaders, allowSelfSignedCert };
 };
 
+/** Whether anything about the open book syncs, its progress, notes, time or status. */
+export const isGrimmoryReadingSyncEnabled = (grimmory: GrimmorySettings) =>
+  grimmory.enabled &&
+  !!grimmoryConnection(grimmory) &&
+  (grimmory.syncProgress || grimmory.syncNotes || grimmory.syncStats || grimmory.syncBookStates);
+
 export class GrimmoryRequestError extends Error {
   status: number;
 

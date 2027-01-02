@@ -196,6 +196,7 @@ vi.mock('@/utils/event', () => ({
 
 import { useKOSync, type KosyncProgressProvider } from '@/app/reader/hooks/useKOSync';
 import { readFlowState } from '@/services/sync/dataFlow/log';
+import { createBookSyncStore } from '@/store/bookSyncStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { isMalformedLocationCfi } from '@/utils/cfi';
 import { getCFIFromXPointer, getXPointerFromCFI } from '@/utils/xcfi';
@@ -1696,6 +1697,30 @@ describe('useKOSync — data flow', () => {
     const [entry] = readFlowState().entries;
     expect(entry).toMatchObject({ connector: 'bookorbit', direction: 'push' });
     expect(entry?.count).toBeGreaterThan(0);
+  });
+
+  // #10319: the reader's sync row shows it.
+  test('tells the sync row of each request while it runs and when it fails', async () => {
+    h.settings.kosync.strategy = 'silent';
+    const syncStore = createBookSyncStore();
+    const provider = { ...bookOrbit, syncStore };
+    const sync = () => syncStore.getState().byBook['h1-view1'];
+    let answer: (remote: null) => void = () => {};
+    h.getProgressMock.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { rerender } = renderHook(() => useKOSync('h1-view1', provider));
+    await settle();
+    expect(sync()).toEqual({ pending: 1, lastError: null });
+
+    answer(null);
+    await settle();
+    expect(sync()).toEqual({ pending: 0, lastError: null });
+
+    h.updateProgressMock.mockImplementation(async () => {
+      h.clientError = 'HTTP 403';
+      return false;
+    });
+    await turnPage(rerender);
+    expect(sync()).toEqual({ pending: 0, lastError: 'HTTP 403' });
   });
 
   test('records a refused push', async () => {

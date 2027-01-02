@@ -12,6 +12,7 @@ import { runGrimmoryPass } from '@/services/grimmory/notesPass';
 import { recordExchange } from '@/services/sync/dataFlow/log';
 import { findTocItemBS } from '@/services/nav';
 import { useBookDataStore, useBookConfig } from '@/store/bookDataStore';
+import { useGrimmorySyncStore } from '@/store/bookSyncStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -114,6 +115,9 @@ export const useGrimmoryNotesSync = (bookKey: string) => {
     passRunning.current = true;
     const notes = { connector: 'grimmory', kind: 'notes', bookTitle: book.title } as const;
     const counts = { pushed: 0, pulled: 0 };
+    const sync = useGrimmorySyncStore.getState();
+    let failure: string | null = null;
+    sync.begin(bookKey);
     try {
       await runGrimmoryPass(
         {
@@ -151,8 +155,10 @@ export const useGrimmoryNotesSync = (bookKey: string) => {
     } catch (error) {
       console.warn('[Grimmory] sync failed', error);
       // One exchange carries both ways, so a failure stops both.
-      recordExchange(notes, counts, error instanceof Error ? error.message : String(error));
+      failure = error instanceof Error ? error.message : String(error);
+      recordExchange(notes, counts, failure);
     } finally {
+      sync.end(bookKey, failure);
       passRunning.current = false;
     }
   }, [bookKey, target, getBookData, getConfig, mergeNotes, _]);

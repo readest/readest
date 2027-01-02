@@ -114,6 +114,7 @@ vi.mock('@/store/readerStore', () => ({
   }),
 }));
 
+import { useBookOrbitSyncStore } from '@/store/bookSyncStore';
 import { useBookOrbitNotesSync } from '@/app/reader/hooks/useBookOrbitNotesSync';
 
 const passDeps = async (): Promise<NotesPassDeps> => {
@@ -380,6 +381,17 @@ describe('useBookOrbitNotesSync triggers', () => {
 
     await eventDispatcher.dispatch('sync-book-progress', { bookKey: BOOK_KEY });
     await vi.waitFor(() => expect(h.runPass).toHaveBeenCalledTimes(2));
+  });
+
+  // #10319
+  test('tells the sync row while a pass runs and when it fails', async () => {
+    const sync = () => useBookOrbitSyncStore.getState().byBook[BOOK_KEY];
+    let fail: (error: Error) => void = () => {};
+    h.runPass.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+    renderHook(() => useBookOrbitNotesSync(BOOK_KEY));
+    await vi.waitFor(() => expect(sync()).toEqual({ pending: 1, lastError: null }));
+    fail(new Error('HTTP 502'));
+    await vi.waitFor(() => expect(sync()).toEqual({ pending: 0, lastError: 'HTTP 502' }));
   });
 
   test('keeps the notes it saw last once a closed book drops its data', async () => {
