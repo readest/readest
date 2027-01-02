@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useReaderIdle } from '@/app/reader/hooks/useReaderIdle';
 import { setBookProgress } from '@/store/readerProgressStore';
 import type { BookProgress } from '@/types/book';
+import { eventDispatcher } from '@/utils/event';
 
 const MINUTE = 60_000;
 const wait = (minutes: number) => act(() => vi.advanceTimersByTime(minutes * MINUTE));
@@ -36,6 +37,10 @@ describe('useReaderIdle', () => {
     [
       'a new position, such as by automatic scrolling or the volume keys',
       () => setBookProgress('a-1', { location: `cfi-${Date.now()}` } as BookProgress),
+    ],
+    [
+      'a volume key',
+      () => void eventDispatcher.dispatch('native-key-down', { keyName: 'VolumeDown' }),
     ],
     ['coming back to the app', () => document.dispatchEvent(new Event('visibilitychange'))],
   ])('counts %s as reading', (_name, act_) => {
