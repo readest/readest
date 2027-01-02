@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { SIGN_IN_RETURN_COOKIE } from '@/utils/signInReturn';
 
 const allowedOrigins = [
   'https://web.readest.com',
@@ -58,7 +59,20 @@ export function middleware(request: NextRequest) {
   // document response, not just /api/* — `crossOriginIsolated` is a property
   // of the top-level browsing context, determined by the document's headers.
   const response = NextResponse.next();
-  response.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  const path = request.nextUrl.pathname;
+  // The site of an AI app opens /authorize in a popup and waits for it to come
+  // back. COOP would cut the popup off from that site for good, as it would at
+  // /auth/callback, where a social sign-in on the way returns to /authorize.
+  // Neither page needs the isolation.
+  const isPopup =
+    path === '/authorize' ||
+    (path === '/auth/callback' && request.cookies.has(SIGN_IN_RETURN_COOKIE));
+  if (!isPopup) response.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  if (path === '/authorize') {
+    // No site may put the page under a button of its own.
+    response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+    response.headers.set('X-Frame-Options', 'DENY');
+  }
   // Under COEP: require-corp the browser blocks an <img> from another site that
   // sends no Cross-Origin-Resource-Policy header: a picture linked in a Markdown
   // book (#9305), or the /s share landing's cover, which redirects to a
@@ -66,7 +80,6 @@ export function middleware(request: NextRequest) {
   // and keeps the page cross-origin isolated. A browser that doesn't know the
   // value, such as Safari, would lose the isolation, so it keeps require-corp;
   // /s, which has to show its cover, takes that loss.
-  const path = request.nextUrl.pathname;
   const chromium = /Chrome\/(\d+)/.exec(request.headers.get('user-agent') ?? '');
   const isCredentialless = Number(chromium?.[1]) >= 96 || path === '/s' || path.startsWith('/s/');
   const coep = isCredentialless ? 'credentialless' : 'require-corp';

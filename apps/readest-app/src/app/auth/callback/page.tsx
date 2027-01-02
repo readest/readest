@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { handleAuthCallback } from '@/helpers/auth';
+import { readSignInReturn } from '@/utils/signInReturn';
 
 export default function AuthCallback() {
   const router = useRouter();
@@ -16,7 +17,8 @@ export default function AuthCallback() {
     const accessToken = params.get('access_token');
     const refreshToken = params.get('refresh_token');
     const type = params.get('type');
-    const next = params.get('next') ?? '/';
+    const returnTo = readSignInReturn();
+    const next = returnTo ?? params.get('next') ?? '/';
     const error = params.get('error');
     const errorDescription = params.get('error_description');
     const errorCode = params.get('error_code');
@@ -26,6 +28,7 @@ export default function AuthCallback() {
       refreshToken,
       type,
       next,
+      home: returnTo ?? undefined,
       error,
       errorCode,
       errorDescription,

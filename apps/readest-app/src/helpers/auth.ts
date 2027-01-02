@@ -9,6 +9,8 @@ interface UseAuthCallbackOptions {
   navigate: (path: string) => void;
   type?: string | null;
   next?: string;
+  /** Where a sign-in goes whose tokens supabase-js took from the URL: the library. */
+  home?: string;
   error?: string | null;
   errorCode?: string | null;
   errorDescription?: string | null;
@@ -60,6 +62,7 @@ export function handleAuthCallback({
   navigate,
   type,
   next = '/',
+  home = '/library',
   error,
   onDeviceLimit = (destination) => navigate(`/auth?redirect=${encodeURIComponent(destination)}`),
 }: UseAuthCallbackOptions) {
@@ -73,14 +76,14 @@ export function handleAuthCallback({
       // On web, supabase-js takes the tokens from the URL and clears it first.
       const { data } = await supabase.auth.getSession();
       if (data.session && (await checkSignInDeviceLimit(data.session.access_token))) {
-        onDeviceLimit('/library');
+        onDeviceLimit(home);
         return;
       }
       if (data.session) {
         login(data.session.access_token, data.session.user);
         keepRefreshToken(data.session);
       }
-      navigate('/library');
+      navigate(home);
       return;
     }
 

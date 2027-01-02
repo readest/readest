@@ -135,7 +135,7 @@ describe('MCP key check', () => {
     h.keyRows['select'] = { data: null, error: null };
     const unknown = await legacy('tools/list');
     expect(unknown.status).toBe(401);
-    expect(unknown.headers.get('www-authenticate')).toBe('Bearer');
+    expect(unknown.headers.get('www-authenticate')).toMatch(/^Bearer /);
     expect((await send({}, { authorization: '' })).status).toBe(401);
     expect(h.rpc).not.toHaveBeenCalled();
   });
