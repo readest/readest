@@ -290,6 +290,17 @@ describe('PDF re-render (#6071)', () => {
     for (const br of breaks) expect(br.parentElement!.parentElement).toBe(layer);
   });
 
+  // iOS selects an element without children as one thing: with an end of the
+  // selection in the page-sized gap cover, it highlighted the whole page (#10300).
+  it('never leaves the gap cover without a child, and gives it no text', async () => {
+    const { onZoom, doc } = await openFirstPage();
+    await onZoom({ doc, scale: 1 });
+
+    const cover = doc.querySelector('.textLayer > .endOfContent')!;
+    expect(cover.childNodes).toHaveLength(1);
+    expect(cover.textContent).toBe('');
+  });
+
   it('keeps the text layer when the page colours change', async () => {
     const { onZoom, doc } = await openFirstPage();
 
