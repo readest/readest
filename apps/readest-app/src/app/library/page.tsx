@@ -1310,14 +1310,10 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   // Local-folder counterpart of useLibraryFileSync: re-scan the folders the
   // user opted into auto-import (a subset of externalLibraryFolders, chosen
   // per-folder in the Import-from-Folder dialog) and import newly-added books
-  // on library open and app focus. Desktop + Android only (iOS security-scoped
-  // bookmarks are out of scope).
+  // on library open and app focus. On iOS the native bridge has restored access
+  // to them by then (FolderBookmarkStore in NativeBridgePlugin.swift).
   useAutoImportFolders({
-    enabled:
-      (settings.autoImportFolders?.length ?? 0) > 0 &&
-      libraryLoaded &&
-      isTauriAppPlatform() &&
-      !appService?.isIOSApp,
+    enabled: (settings.autoImportFolders?.length ?? 0) > 0 && libraryLoaded && isTauriAppPlatform(),
     folders: settings.autoImportFolders ?? [],
     scanAndImport: autoImportFromWatchedFolders,
   });
