@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { makePDF } from 'foliate-js/pdf.js';
 
 type PDFBook = {
@@ -64,9 +64,22 @@ it('keeps the spaces between one-word runs out of a press, until the word is sel
     doc.getSelection()!.selectAllChildren(word);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(unselectable()).toEqual([]);
-    // Another word, pressed while this one is selected
+    // Another word, pressed while this one is selected until after the lift
     press('touch');
+    lift();
     expect(unselectable()).toEqual(spaces);
+    doc.getSelection()!.selectAllChildren(runs[0]!);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(unselectable()).toEqual([]);
+    // A tap inside the selection leaves it as it is
+    press('touch');
+    lift();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    press('touch');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(unselectable()).toEqual(spaces);
+    lift();
+    await vi.waitFor(() => expect(unselectable()).toEqual([]));
     // A mouse on an iPad, after a tap that selected nothing
     doc.getSelection()!.removeAllRanges();
     press('touch');
