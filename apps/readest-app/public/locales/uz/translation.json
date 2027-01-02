@@ -2823,7 +2823,7 @@
   "Notes synced to Obsidian": "Qaydlar Obsidian bilan sinxronlandi",
   "Obsidian sync failed": "Obsidian bilan sinxronlab bo‘lmadi",
   "Type {{word}} to confirm": "Tasdiqlash uchun {{word}} deb yozing",
-  "This account has a paid plan or purchases.": "Bu hisobda pullik tarif yoki xaridlar mavjud.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Agar bu hisobni oʻchirsangiz, uning pullik tarifi va xaridlarini yoʻqotasiz. Yangi hisob, hatto oʻsha email bilan ochilsa ham, ularni avtomatik ravishda qaytarib olmaydi.",
   "Search Book Covers": "Kitob muqovalarini qidirish",
   "Enter a name and an http(s) URL template containing %WORD%": "Nom va %WORD% ni oʻz ichiga olgan http(s) URL shablonini kiriting",
   "Failed to save search engines": "Qidiruv tizimlarini saqlab boʻlmadi",

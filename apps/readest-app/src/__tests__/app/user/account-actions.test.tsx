@@ -41,6 +41,9 @@ const renderActions = (
   return { onConfirmDelete, onConfirmDeleteAllBooks };
 };
 
+const PAID_WARNING =
+  'If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.';
+
 const openAccountDeletion = () =>
   fireEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
 const confirmButton = () =>
@@ -64,22 +67,22 @@ describe('account deletion confirmation (#7251)', () => {
     'plus',
     'pro',
     'purchase',
-  ])('warns about paid benefits for %s accounts', (plan) => {
+  ])('warns that deletion loses the paid benefits of %s accounts', (plan) => {
     renderActions(plan);
     openAccountDeletion();
-    expect(screen.getByText('This account has a paid plan or purchases.')).toBeTruthy();
+    expect(screen.getByText(PAID_WARNING)).toBeTruthy();
   });
 
-  it('warns about a customization purchase even on the free plan', () => {
+  it('warns that deletion loses a customization purchase, even on the free plan', () => {
     renderActions('free', true);
     openAccountDeletion();
-    expect(screen.getByText('This account has a paid plan or purchases.')).toBeTruthy();
+    expect(screen.getByText(PAID_WARNING)).toBeTruthy();
   });
 
   it('does not claim a free account has paid benefits', () => {
     renderActions();
     openAccountDeletion();
-    expect(screen.queryByText('This account has a paid plan or purchases.')).toBeNull();
+    expect(screen.queryByText(PAID_WARNING)).toBeNull();
   });
 
   it('only enables deletion after typing the exact confirmation word', async () => {

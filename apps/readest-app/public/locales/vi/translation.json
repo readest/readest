@@ -2746,7 +2746,7 @@
   "Notes synced to Obsidian": "Đã đồng bộ ghi chú sang Obsidian",
   "Obsidian sync failed": "Đồng bộ Obsidian thất bại",
   "Type {{word}} to confirm": "Nhập {{word}} để xác nhận",
-  "This account has a paid plan or purchases.": "Tài khoản này có gói trả phí hoặc giao dịch mua.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "Nếu xóa tài khoản này, bạn sẽ mất gói trả phí và các giao dịch mua của tài khoản. Tài khoản mới không tự động nhận lại chúng, ngay cả khi dùng cùng email.",
   "Search Book Covers": "Tìm ảnh bìa sách",
   "Enter a name and an http(s) URL template containing %WORD%": "Nhập tên và mẫu URL http(s) có chứa %WORD%",
   "Failed to save search engines": "Không thể lưu công cụ tìm kiếm",
