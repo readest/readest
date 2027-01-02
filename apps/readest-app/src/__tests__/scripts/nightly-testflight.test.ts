@@ -27,15 +27,18 @@ const git = (cwd: string, ...args: string[]) =>
 /**
  * A checkout of an origin repo whose app is at `version`, with stand-ins for the
  * tools that build and upload. `steps` holds the pnpm commands of every run, and
- * `releases` what the release script was given.
+ * `releases` what the release script was given. `processes` holds the program that
+ * runs at each look for a release, and `unseen` how many looks the build didn't wait for.
  */
-const setup = (version = '1.2.3') => {
+const setup = (version = '1.2.3', processes: string[] = []) => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nightly-testflight-')));
   dirs.push(tmp);
   const origin = path.join(tmp, 'origin');
   const repo = path.join(tmp, 'readest-nightly-testflight');
   const bin = path.join(tmp, 'bin');
   const log = path.join(tmp, 'pnpm.log');
+  const running = path.join(tmp, 'running');
+  fs.writeFileSync(running, processes.map((line) => `${line}\n`).join(''));
 
   const app = path.join(origin, 'apps/readest-app');
   fs.mkdirSync(path.join(app, 'scripts'), { recursive: true });
@@ -54,14 +57,22 @@ const setup = (version = '1.2.3') => {
     fs.writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
   stub('osascript', `echo notified >> '${tmp}/notified'`);
   stub('caffeinate', 'shift; exec "$@"');
+  stub('sleep', '');
+  stub(
+    'pgrep',
+    `line="$(head -n 1 '${running}')"
+tail -n +2 '${running}' > '${running}.rest' && mv '${running}.rest' '${running}'
+grep -qE -- "$2" <<<"$line"`,
+  );
   stub(
     'pnpm',
     `node -e 'const [log, ...args] = process.argv.slice(1);
   require("fs").appendFileSync(log, JSON.stringify({ args, cwd: process.cwd(),
+    unseen: require("fs").readFileSync("${running}", "utf8").split("\\n").length - 1,
     version: require("${repo}/apps/readest-app/package.json").version }) + "\\n")' '${log}' "$@"
 [ "$1" != "\${FAIL:-}" ]`,
   );
-  const steps = (): { args: string[]; cwd: string; version: string }[] =>
+  const steps = (): { args: string[]; cwd: string; version: string; unseen: number }[] =>
     fs.existsSync(log)
       ? fs
           .readFileSync(log, 'utf8')
@@ -125,6 +136,29 @@ describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', options, 
       'release-ios-appstore',
       'submit-testflight-nightly',
     ]);
+  });
+
+  it('waits for a release to finish, also between two of its steps', () => {
+    const { run, releases } = setup('1.2.3', [
+      'bash scripts/release-mac-appstore.sh',
+      'bash scripts/release-ios-appstore.sh --config {}',
+      '',
+      'bash scripts/release-google-play.sh',
+      '',
+      '',
+    ]);
+    expect(run().status).toBe(0);
+    expect(releases().map(({ unseen }) => unseen)).toEqual([0]);
+  });
+
+  it('does not wait for a program that only mentions a release script', () => {
+    const { run, releases } = setup('1.2.3', [
+      'vim scripts/release-google-play.sh',
+      'zsh -c tail -f release.log # bash scripts/release-google-play.sh',
+      'not looked at',
+    ]);
+    expect(run().status).toBe(0);
+    expect(releases().map(({ unseen }) => unseen)).toEqual([1]);
   });
 
   it('goes under NEXT_READEST_VERSION until main reaches it', () => {

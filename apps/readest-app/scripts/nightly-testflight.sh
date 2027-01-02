@@ -22,6 +22,15 @@ if [ "$SHA" != "$(git rev-parse -q --verify "$UPLOADED" || true)" ]; then
   pnpm install --frozen-lockfile
   pnpm setup-vendors
 
+  # Two mobile builds at once break each other: the Tauri CLI writes the address it
+  # listens on to one temporary file per app. A release can run several of its
+  # scripts in a row, so look again before taking a gap between them for the end.
+  releasing() { pgrep -f '^bash scripts/release-' >/dev/null; }
+  while releasing || { sleep 10 && releasing; }; do
+    echo "A release is running, checking again in a minute"
+    sleep 60
+  done
+
   # The app shows the same version as the other platforms' nightlies (nightly.yml).
   BASE="$(node -p "require('./package.json').version")"
   STAMP="$(TZ=Asia/Shanghai date +%Y%m%d%H)"
