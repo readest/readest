@@ -4,7 +4,8 @@ import { DocumentLoader } from '@/libs/document';
 import { computeBookNav, hydrateBookNav } from '@/services/nav';
 import { getBookDocPageCount } from '@/utils/book';
 
-type Options = { words?: 'spans'; narrated?: boolean; fixed?: boolean };
+// `words`: what the id of the span around each word starts with.
+type Options = { words?: string; narrated?: boolean; fixed?: boolean };
 
 // The chapters' words, 10 and 20 thousand of them, with an anchor halfway.
 const CHAPTERS = [10000, 20000];
@@ -13,7 +14,7 @@ const makeChapter = (count: number, chapter: number, { words }: Options) => {
   const paragraphs = Array.from({ length: count / 100 }, (_, p) => {
     const text = Array.from({ length: 100 }, (_, w) =>
       words
-        ? `<span id="chapter_${chapter}_${p}_word_${w}">alongside</span>`
+        ? `<span id="${words}_${chapter}_${p}_word_${w}">alongside</span>`
         : p === 0 && w === 0
           ? '<span class="first">alongside</span>'
           : 'alongside',
@@ -64,9 +65,12 @@ const open = async (options: Options) => {
 };
 
 describe('chapter sizes of a narrated book (#10325)', () => {
-  it('has the pages of the same book without the narration', async () => {
+  it.each([
+    'chapter',
+    '第一章',
+  ])('has the pages of the same book without the narration, with ids like %s', async (words) => {
     const plain = await open({});
-    const narrated = await open({ words: 'spans', narrated: true });
+    const narrated = await open({ words, narrated: true });
 
     expect(plain.pages).toBe(202);
     expect(Math.abs(narrated.pages - plain.pages)).toBeLessThanOrEqual(2);
@@ -83,14 +87,14 @@ describe('chapter sizes of a narrated book (#10325)', () => {
       return book.toc!.map((item) => item.subitems![0]!.location!.current);
     };
     expect(await locate({})).toEqual([33, 134]);
-    const [first, second] = await locate({ words: 'spans', narrated: true });
+    const [first, second] = await locate({ words: 'chapter', narrated: true });
     expect(Math.abs(first! - 33)).toBeLessThanOrEqual(2);
     expect(Math.abs(second! - 134)).toBeLessThanOrEqual(2);
   });
 
   it.each([
-    ['a book without narration', { words: 'spans' }],
-    ['a fixed-layout book', { words: 'spans', narrated: true, fixed: true }],
+    ['a book without narration', { words: 'chapter' }],
+    ['a fixed-layout book', { words: 'chapter', narrated: true, fixed: true }],
   ] as const)('leaves the sizes of %s', async (_label, options) => {
     const { book } = await open(options);
     expect(book.sections[0]!.sourceSize).toBeUndefined();

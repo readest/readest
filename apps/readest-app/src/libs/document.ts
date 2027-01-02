@@ -463,7 +463,7 @@ const countNarratedText = async (book: BookDoc) => {
   const text = await longest?.loadText?.().catch(() => null);
   if (!longest || !text) return;
   const tags = text.match(/<\/?span\b[^>]*>/g)?.join('') ?? '';
-  const share = 1 - tags.length / longest.size;
+  const share = 1 - new TextEncoder().encode(tags).byteLength / longest.size;
   for (const section of narrated) {
     section.sourceSize = section.size;
     section.size = Math.round(section.size * share);
