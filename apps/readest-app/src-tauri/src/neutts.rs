@@ -565,6 +565,28 @@ struct VoiceInfo {
     transcript: String,
 }
 
+/// The voices of the download and one of the app's own: Feng, a deeper man than
+/// Neuphonic's two for Chinese. Neuphonic's encoder made its file from a whole
+/// recording of FLEURS (Google, CC BY 4.0): `cmn_hans_cn`, test, recording
+/// 15342621548518573688. With a part of it, the voice sounds higher.
+fn known_voices(dir: &Path) -> Result<HashMap<String, VoiceInfo>, String> {
+    let voices = dir.join("voices");
+    let known = fs::read(voices.join("voices.json")).map_err(|e| e.to_string())?;
+    let mut known: HashMap<_, _> = serde_json::from_slice(&known).map_err(|e| e.to_string())?;
+    // The engine opens a voice by its path.
+    fs::write(
+        voices.join("feng.mtv"),
+        include_bytes!("../voices/feng.mtv"),
+    )
+    .map_err(|e| e.to_string())?;
+    let feng = VoiceInfo {
+        language: "zh".into(),
+        transcript: "从传统意义上讲，海军的任务是确保国家保持运输人员和货物的能力，同时，干扰敌人运输其人员和货物的能力。".into(),
+    };
+    known.insert("feng".into(), feng);
+    Ok(known)
+}
+
 /// The open model. Closed when Read Aloud ends, as it holds over 100 MB.
 struct Speaker {
     api: &'static Api,
@@ -598,8 +620,7 @@ impl Drop for Speaker {
 
 impl Speaker {
     fn open(dir: &Path, engine: &Engine) -> Result<Self, String> {
-        let known = fs::read(dir.join("voices").join("voices.json")).map_err(|e| e.to_string())?;
-        let known = serde_json::from_slice(&known).map_err(|e| e.to_string())?;
+        let known = known_voices(dir)?;
         let api = Api::load(dir, engine)?;
         let data = c_path(&dir.join("neutts-data"))?;
         let (backbone, decoder) = (c_path(&dir.join(BACKBONE))?, c_path(&dir.join(DECODER))?);
@@ -1063,6 +1084,22 @@ mod tests {
     }
 
     #[test]
+    fn a_voice_of_the_app_joins_those_of_the_download() {
+        let dir = temp_dir();
+        let voices = dir.join("voices");
+        fs::create_dir(&voices).unwrap();
+        let wei = r#"{"wei": {"language": "zh", "transcript": "原子如此微小", "extra": 1}}"#;
+        fs::write(voices.join("voices.json"), wei).unwrap();
+        let known = known_voices(&dir).unwrap();
+        assert_eq!(known["wei"].transcript, "原子如此微小");
+        assert_eq!(known["feng"].language, "zh");
+        assert!(fs::read(voices.join("feng.mtv")).unwrap().len() > 300_000);
+        // It goes with the download.
+        assert_eq!(uninstall(&dir), Ok(()));
+        assert!(!dir.exists());
+    }
+
+    #[test]
     fn deleting_leaves_nothing_and_can_be_repeated() {
         let dir = temp_dir();
         for name in [BACKBONE, DECODER, "libneutts.so"] {
@@ -1208,6 +1245,7 @@ mod tests {
         assert!(speaker.speak("../oscar", "Hi.").is_err());
         // Its dictionary can still be open when it is deleted.
         assert!(speaker.speak("mei", "你好。").is_ok());
+        assert!(speaker.speak("feng", "你好。").is_ok());
 
         drop(speaker);
         uninstall(&dir).unwrap();

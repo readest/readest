@@ -55,7 +55,7 @@ const voice = (name: string, lang: string, gender: TTSVoice['gender']): TTSVoice
 });
 
 // Every voice in the download, but for Japanese: it needs a dictionary of
-// 107 MB more.
+// 107 MB more. Feng is in the app (src-tauri/src/neutts.rs).
 const VOICES = [
   voice('Amelia', 'en', 'female'),
   voice('Oscar', 'en', 'male'),
@@ -77,6 +77,7 @@ const VOICES = [
   voice('Mei', 'zh-CN', 'female'),
   voice('Hao', 'zh-CN', 'male'),
   voice('Wei', 'zh-CN', 'male'),
+  voice('Feng', 'zh-CN', 'male'),
 ];
 
 // The engine reads one sentence at a time. What is listened to goes before
