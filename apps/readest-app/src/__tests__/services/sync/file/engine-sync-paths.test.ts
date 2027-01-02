@@ -333,6 +333,17 @@ describe('FileSyncEngine.downloadBookFile', () => {
     expect(saveBookFile).not.toHaveBeenCalled();
   });
 
+  test('tells the size of the book file, not of its cover or config', async () => {
+    const size = (withFile: boolean) =>
+      new FileSyncEngine(
+        fakeProvider({ list: hashDirListing(withFile) }),
+        fakeStore({}),
+      ).getBookFileSize(makeBook('h1'));
+
+    expect(await size(true)).toBe(9);
+    expect(await size(false)).toBeNull();
+  });
+
   test('prefers the streaming downloader when available', async () => {
     const downloadStream = vi.fn(async () => true);
     const prepareLocalBookPath = vi.fn(async () => '/local/h1/B.epub');

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, render, cleanup, fireEvent, waitFor, screen } from '@testing-library/react';
 
 import { Book } from '@/types/book';
@@ -15,7 +15,7 @@ const fileMetadata = { title: 'Title from file', author: 'File Author', language
 
 const appSvc = {
   appPlatform: 'web',
-  getBookFileSize: vi.fn(async () => 1024),
+  getBookFileSize: vi.fn(async (): Promise<number | null> => 1024),
   fetchBookDetails: vi.fn(async () => null),
   refreshBookMetadata: vi.fn(async (book: Book) => {
     book.metadata = { ...fileMetadata };
@@ -71,6 +71,11 @@ vi.mock('@/services/environment', () => ({
   isWebAppPlatform: () => false,
   isTauriAppPlatform: () => false,
 }));
+
+const getRemoteBookSize = vi.hoisted(() =>
+  vi.fn(async (_env: unknown, _book: Book, _isSignedIn: boolean): Promise<number | null> => null),
+);
+vi.mock('@/services/remoteBookSize', () => ({ getRemoteBookSize }));
 
 vi.mock('@/libs/metadata', () => ({ searchMetadata: vi.fn(async () => []) }));
 
@@ -200,6 +205,47 @@ it('keeps a refresh that finishes after switching books out of the new book', as
   expect(onUpdate).toHaveBeenCalledExactlyOnceWith(first, fileMetadata, []);
   expect(screen.getByText('Second Book')).toBeTruthy();
   expect(screen.queryByText('Title from file')).toBeNull();
+});
+
+describe('File Size (#10327)', () => {
+  const modal = (book: Book) => (
+    <DropdownProvider>
+      <BookDetailModal book={book} isOpen onClose={vi.fn()} />
+    </DropdownProvider>
+  );
+  beforeEach(() => {
+    settingsState.settings = { ...baseSettings, metadataOthersCollapsed: false };
+  });
+  const shown = () => screen.getByText('File Size').parentElement?.textContent ?? '';
+
+  it('shows the size on the server of a book that is not on this device', async () => {
+    appSvc.getBookFileSize.mockResolvedValueOnce(null);
+    getRemoteBookSize.mockResolvedValueOnce(5 * 1024 * 1024);
+    const book = makeBook();
+    render(modal(book));
+    await waitFor(() => expect(shown()).toContain('5 MB'));
+    expect(getRemoteBookSize).toHaveBeenCalledWith(expect.anything(), book, true);
+    // There is no file here to share.
+    expect(screen.queryByRole('button', { name: 'Share Book' })).toBeNull();
+  });
+
+  it('asks no server about a book that is on this device', async () => {
+    getRemoteBookSize.mockClear();
+    render(modal(makeBook()));
+    await waitFor(() => expect(shown()).toContain('1 kB'));
+    expect(getRemoteBookSize).not.toHaveBeenCalled();
+  });
+
+  it('keeps a slow answer out of the next book', async () => {
+    let answer!: (size: number) => void;
+    appSvc.getBookFileSize.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    getRemoteBookSize.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const { rerender } = render(modal(makeBook()));
+    await waitFor(() => expect(answer).toBeTypeOf('function'));
+    rerender(modal({ ...makeBook(), hash: 'def456' }));
+    await act(async () => answer(5 * 1024 * 1024));
+    expect(shown()).toContain('Unknown');
+  });
 });
 
 describe('Refresh Cover (#8299)', () => {

@@ -52,6 +52,8 @@ interface BookDetailViewProps {
   book: Book;
   metadata: BookMetadata | null;
   fileSize: number | null;
+  /** The size on the server of a book that isn't on this device. */
+  remoteFileSize?: number | null;
   shareEnabled?: boolean;
   onEdit?: () => void;
   onRefreshMetadata?: () => void;
@@ -75,6 +77,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
   book,
   metadata,
   fileSize,
+  remoteFileSize = null,
   shareEnabled,
   onEdit,
   onRefreshMetadata,
@@ -430,7 +433,7 @@ const BookDetailView: React.FC<BookDetailViewProps> = ({
                 <div className='overflow-hidden'>
                   <span className='font-bold'>{_('File Size')}</span>
                   <p className='text-neutral-content text-sm'>
-                    {formatBytes(fileSize) || _('Unknown')}
+                    {formatBytes(fileSize ?? remoteFileSize) || _('Unknown')}
                   </p>
                 </div>
                 {/*

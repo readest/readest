@@ -61,6 +61,7 @@ vi.mock('@/hooks/useResponsiveSize', () => ({
 }));
 
 vi.mock('@/helpers/settings', () => ({ saveSysSettings: vi.fn() }));
+vi.mock('@/services/remoteBookSize', () => ({ getRemoteBookSize: async () => null }));
 vi.mock('@/services/environment', () => ({
   isWebAppPlatform: () => false,
   isTauriAppPlatform: () => false,

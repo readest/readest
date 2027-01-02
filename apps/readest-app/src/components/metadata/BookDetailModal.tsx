@@ -10,6 +10,7 @@ import { BookMetadata } from '@/libs/document';
 import { useEnv } from '@/context/EnvContext';
 import { useAuth } from '@/context/AuthContext';
 import { useThemeStore } from '@/store/themeStore';
+import { getRemoteBookSize } from '@/services/remoteBookSize';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useMetadataEdit } from './useMetadataEdit';
@@ -105,6 +106,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
   const [bookMeta, setBookMeta] = useState<BookMetadata | null>(null);
   const [bookTags, setBookTags] = useState<string[]>(book.tags ?? []);
   const [fileSize, setFileSize] = useState<number | null>(null);
+  const [remoteFileSize, setRemoteFileSize] = useState<number | null>(null);
   // The parent owns the `book` prop and does not re-pass it after a metadata
   // save, so the details view tracks the saved book locally to refresh its
   // cover/title/author immediately (otherwise it shows the stale prop).
@@ -151,6 +153,17 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
     },
   };
 
+  // Export and Share need a file on this device; for a book that is elsewhere, only tell its size.
+  const loadFileSize = async () => {
+    const appService = await envConfig.getAppService();
+    const size = await appService.getBookFileSize(book);
+    setFileSize(size);
+    setRemoteFileSize(null);
+    if (size !== null) return;
+    const remoteSize = await getRemoteBookSize(envConfig, book, !!user);
+    if (bookHashRef.current === book.hash) setRemoteFileSize(remoteSize);
+  };
+
   useEffect(() => {
     const fetchBookDetails = async () => {
       const appService = await envConfig.getAppService();
@@ -160,8 +173,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
           details = await appService.fetchBookDetails(book);
         }
         setBookMeta(details);
-        const size = await appService.getBookFileSize(book);
-        setFileSize(size);
+        await loadFileSize();
       } finally {
       }
     };
@@ -195,9 +207,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
 
   // Pinned, the panel stays as a local copy comes or goes: read what Export and Share can use.
   const refreshFileSize = async () => {
-    if (!isPinned) return;
-    const appService = await envConfig.getAppService();
-    setFileSize(await appService.getBookFileSize(book));
+    if (isPinned) await loadFileSize();
   };
 
   const handleCancelEdit = () => {
@@ -410,6 +420,7 @@ const BookDetailModal: React.FC<BookDetailModalProps> = ({
           book={displayBook}
           metadata={bookMeta}
           fileSize={fileSize}
+          remoteFileSize={remoteFileSize}
           shareEnabled={shareEnabled}
           onEdit={handleBookMetadataUpdate ? handleEditMetadata : undefined}
           onRefreshMetadata={
