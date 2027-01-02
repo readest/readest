@@ -320,12 +320,28 @@ describe('asking the user', () => {
     const res = await describe_(query(client_id));
     expect(res.status).toBe(200);
     const info = await res.json();
-    expect(info).toMatchObject({ name: 'Example AI', host: 'ai.example.com', local: false });
+    expect(info).toMatchObject({
+      name: 'Example AI',
+      host: 'ai.example.com',
+      path: '/callback',
+      local: false,
+      problem: null,
+    });
     const cancel = new URL(info.cancel);
     expect(Object.fromEntries(cancel.searchParams)).toEqual({
       error: 'access_denied',
       state: 'xyz',
       iss: ORIGIN,
+    });
+  });
+
+  it('gives the whole address on a host where anyone can put a page', async () => {
+    const uri = 'https://me:claude.ai@storage.example.com/someones-bucket/cb.html?to=x';
+    const { client_id } = await newApp({ redirect_uris: [uri] });
+    const info = await (await describe_(query(client_id, { redirect_uri: uri }))).json();
+    expect(info).toMatchObject({
+      host: 'storage.example.com',
+      path: '/someones-bucket/cb.html?to=x',
     });
   });
 
@@ -359,13 +375,16 @@ describe('asking the user', () => {
     ['invalid_request', { code_challenge_method: 'plain' }],
     // A token meant for another server would be handed to that server.
     ['invalid_target', { resource: 'https://evil.example.com/mcp' }],
-  ])('sends the app %s for %o', async (error, params) => {
+  ])('has the app told %s for %o, but not before the user goes back to it', async (error, params) => {
     const { client_id } = await newApp();
-    for (const res of [
-      await describe_(query(client_id, params)),
-      await approveApp(query(client_id, params)),
+    const info = await (await describe_(query(client_id, params))).json();
+    // The page follows a `redirect` by itself, and anyone can register an address.
+    expect(info).not.toHaveProperty('redirect');
+    expect(info).toMatchObject({ problem: error, host: 'ai.example.com' });
+    for (const redirect of [
+      new URL(info.cancel),
+      await redirectOf(await approveApp(query(client_id, params))),
     ]) {
-      const redirect = await redirectOf(res);
       expect(redirect.origin + redirect.pathname).toBe(CALLBACK);
       expect(redirect.searchParams.get('error')).toBe(error);
     }
@@ -518,6 +537,27 @@ describe('refreshing', () => {
     expect((await reused.json()).error).toBe('invalid_grant');
     expect((await call(next.access_token)).status).toBe(401);
     expect((await refresh(app.client_id, next.refresh_token)).status).toBe(400);
+  });
+
+  it.each([2, 3])('ends it too when the thief refreshed %i times before', async (times) => {
+    const { app, tokens } = await connect();
+    let stolen = tokens;
+    for (let i = 0; i < times; i++) {
+      stolen = await (await refresh(app.client_id, stolen.refresh_token)).json();
+    }
+    expect((await refresh(app.client_id, tokens.refresh_token)).status).toBe(400);
+    expect((await call(stolen.access_token)).status).toBe(401);
+    expect((await refresh(app.client_id, stolen.refresh_token)).status).toBe(400);
+  });
+
+  it('a token of another app or of no known form ends nothing', async () => {
+    const { app, tokens } = await connect();
+    const other = await newApp();
+    expect((await refresh(other.client_id, `${tokens.refresh_token}0`)).status).toBe(400);
+    for (const made of ['', 'readest_rt_', 'readest_rt_nope_1', `readest_rt_${randomUUID()}_1`]) {
+      expect((await refresh(app.client_id, made)).status).toBe(400);
+    }
+    expect((await call(tokens.access_token)).status).toBe(200);
   });
 
   // Google unlinks the account when a replaced token gets lost:

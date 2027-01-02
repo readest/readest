@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useEnv } from '@/context/EnvContext';
@@ -17,12 +17,14 @@ import { BoxedList, SettingLabel } from '@/components/settings/primitives';
 interface AppRequest {
   name: string;
   host: string;
+  path: string;
   local: boolean;
+  problem: string | null;
   cancel: string;
 }
 
 /** A SettingsRow cuts its value to one line, but who an address belongs to is at its end. */
-const Detail = ({ label, value }: { label: string; value: string }) => (
+const Detail = ({ label, value }: { label: string; value: ReactNode }) => (
   <div className='flex min-h-14 flex-col justify-center py-2 pe-4'>
     <SettingLabel>{label}</SettingLabel>
     <span className='text-base-content/65 break-all text-[0.8em] leading-snug'>
@@ -34,7 +36,8 @@ const Detail = ({ label, value }: { label: string; value: string }) => (
 /**
  * Asks the user whether an AI app may read their library, in the middle of
  * connecting that app to the MCP server (docs/mcp.md). Any app can register
- * under any name, so the page shows where its answer goes.
+ * under any name, so the page shows where its answer goes: the whole address, as
+ * on some hosts anyone can put a page.
  */
 export default function AuthorizeApp() {
   const _ = useTranslation();
@@ -51,12 +54,8 @@ export default function AuthorizeApp() {
     try {
       const response = await fetch(endpoint);
       const body = await response.json();
-      if (body.redirect) {
-        window.location.replace(body.redirect);
-        return;
-      }
       if (response.ok) setApp(body);
-      setStatus(response.ok ? 'idle' : 'invalid');
+      setStatus(response.ok && !body.problem ? 'idle' : 'invalid');
     } catch {
       setStatus('failed');
     }
@@ -79,6 +78,18 @@ export default function AuthorizeApp() {
   };
 
   const busy = status === 'busy';
+  const valid = app && !app.problem;
+  const address = app && (
+    <Detail
+      label={_('Takes you back to')}
+      value={
+        <>
+          <span className='text-base-content font-medium'>{app.host}</span>
+          {app.path}
+        </>
+      }
+    />
+  );
   const error =
     status === 'invalid'
       ? _('This link does not work. Start again from the AI app.')
@@ -96,7 +107,7 @@ export default function AuthorizeApp() {
           height={56}
           className='eink-bordered mx-auto rounded-xl'
         />
-        {app && (
+        {valid && (
           <>
             <div className='flex flex-col gap-2 text-center'>
               <h1 className='text-balance break-words text-xl font-semibold tracking-tight'>
@@ -109,7 +120,7 @@ export default function AuthorizeApp() {
               </p>
             </div>
             <BoxedList>
-              <Detail label={_('Takes you back to')} value={app.host} />
+              {address}
               {user && <Detail label={_('Account')} value={user.email ?? ''} />}
             </BoxedList>
             <p className='text-base-content/70 text-balance text-center text-sm leading-relaxed'>
@@ -123,6 +134,7 @@ export default function AuthorizeApp() {
             {error}
           </p>
         )}
+        {app?.problem && <BoxedList>{address}</BoxedList>}
         {!app && busy && <span className='loading loading-spinner loading-md mx-auto' />}
         {!app && status === 'failed' && (
           <button type='button' className='btn btn-contrast' onClick={load}>
@@ -131,27 +143,29 @@ export default function AuthorizeApp() {
         )}
         {app && (
           <div className='flex flex-col gap-2'>
-            <button
-              type='button'
-              className='btn btn-contrast'
-              disabled={busy}
-              onClick={user ? allow : () => navigateToLogin(router)}
-            >
-              {busy ? (
-                <span className='loading loading-spinner loading-sm' />
-              ) : user ? (
-                _('Allow')
-              ) : (
-                _('Sign in to continue')
-              )}
-            </button>
+            {valid && (
+              <button
+                type='button'
+                className='btn btn-contrast'
+                disabled={busy}
+                onClick={user ? allow : () => navigateToLogin(router)}
+              >
+                {busy ? (
+                  <span className='loading loading-spinner loading-sm' />
+                ) : user ? (
+                  _('Allow')
+                ) : (
+                  _('Sign in to continue')
+                )}
+              </button>
+            )}
             <button
               type='button'
               className='btn btn-ghost eink-bordered'
               disabled={busy}
               onClick={() => window.location.replace(app.cancel)}
             >
-              {_('Cancel')}
+              {valid ? _('Cancel') : _('Go Back')}
             </button>
           </div>
         )}

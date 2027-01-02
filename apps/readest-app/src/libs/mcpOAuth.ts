@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { newSecret, sha256Hex } from '@/libs/crosspoint';
+import { isUuid, newSecret, sha256Hex } from '@/libs/crosspoint';
 
 // Sign-in with OAuth 2.1 for the MCP server: a small authorization server whose
 // tokens open /api/mcp and nothing else. See docs/mcp.md.
@@ -83,6 +83,7 @@ export const readAuthorizationRequest = async (request: Request, supabase: Supab
     clientId: client.id as string,
     name: client.name as string,
     host: url.host,
+    path: url.pathname + url.search,
     local: isLoopback(url),
     redirectUri,
     challenge,
@@ -177,14 +178,15 @@ const toChallenge = async (verifier: string) => {
     .replaceAll('=', '');
 };
 
-const newRefreshToken = () => `readest_rt_${newSecret()}`;
+// It names its connection, so that one replaced long ago is still known as its own.
+const toRefreshToken = (grantId: string, secret: string) => `readest_rt_${grantId}_${secret}`;
 /**
  * The token that replaces this one, always the same. An app may refresh twice
  * at once or never get the answer, and only hashes are stored, so this is how it
  * gets a token that works either way. Only the server can work it out.
  */
-const nextRefreshToken = async (token: string) =>
-  `readest_rt_${await sha256Hex(`${token}:${process.env['SUPABASE_ADMIN_KEY']}`)}`;
+const nextRefreshToken = async (grantId: string, token: string) =>
+  toRefreshToken(grantId, await sha256Hex(`${token}:${process.env['SUPABASE_ADMIN_KEY']}`));
 
 const endGrant = async (supabase: SupabaseClient, id: string) => {
   const { error } = await supabase.from('mcp_grants').delete().eq('id', id);
@@ -244,7 +246,7 @@ export const tradeCode = async (
   const now = Date.now();
   if (Date.parse(grant.expires_at) <= now) return null;
 
-  const refreshToken = newRefreshToken();
+  const refreshToken = toRefreshToken(grant.id, newSecret());
   const { data: claimed, error: claimError } = await supabase
     .from('mcp_grants')
     .update({
@@ -274,25 +276,30 @@ export const refreshTokens = async (
   form: URLSearchParams,
 ) => {
   const refreshToken = form.get('refresh_token') ?? '';
+  const grantId = refreshToken.match(/^readest_rt_([^_]+)_/)?.[1] ?? '';
+  if (!isUuid(grantId)) return null;
   const hash = await sha256Hex(refreshToken);
   const now = Date.now();
   const { data: grant, error } = await supabase
     .from('mcp_grants')
-    .select('id, redirect_uri, refresh_hash, refreshed_at')
-    .or(`refresh_hash.eq.${hash},previous_refresh_hash.eq.${hash}`)
+    .select('id, redirect_uri, refresh_hash, previous_refresh_hash, refreshed_at')
+    .eq('id', grantId)
     .eq('client_id', client.id)
     .gt('expires_at', new Date(now).toISOString())
     .maybeSingle();
   if (error) throw error;
   if (!grant) return null;
-  if (grant.refresh_hash !== hash && Date.parse(grant.refreshed_at) < now - REUSE_MS) {
+  const isJustReplaced =
+    grant.previous_refresh_hash === hash && Date.parse(grant.refreshed_at) >= now - REUSE_MS;
+  if (grant.refresh_hash !== hash && !isJustReplaced) {
+    // Replaced before, so two parties hold this connection's tokens.
     await endGrant(supabase, grant.id);
     return null;
   }
 
   const isGoogle = new URL(grant.redirect_uri).hostname.endsWith('.googleusercontent.com');
   const replaces = !client.secret_hash && !isGoogle;
-  const nextToken = replaces ? await nextRefreshToken(refreshToken) : refreshToken;
+  const nextToken = replaces ? await nextRefreshToken(grant.id, refreshToken) : refreshToken;
 
   const { error: updateError } = await supabase
     .from('mcp_grants')

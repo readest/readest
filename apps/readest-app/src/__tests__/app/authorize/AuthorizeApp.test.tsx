@@ -33,7 +33,14 @@ import AuthorizeApp from '@/app/authorize/AuthorizeApp';
 
 const ENDPOINT = `https://web.readest.com/api/mcp/authorize?${QUERY}`;
 const CANCEL = 'https://ai.example.com/cb?error=access_denied&state=xyz';
-const APP = { name: 'Example AI', host: 'ai.example.com', local: false, cancel: CANCEL };
+const APP = {
+  name: 'Example AI',
+  host: 'ai.example.com',
+  path: '/cb',
+  local: false,
+  problem: null,
+  cancel: CANCEL,
+};
 const leave = vi.fn();
 
 beforeEach(() => {
@@ -56,7 +63,8 @@ describe('AuthorizeApp', () => {
   it('says who asks, where the answer goes and which account it is', async () => {
     render(<AuthorizeApp />);
     expect(await screen.findByText('Let Example AI read your library?')).toBeTruthy();
-    expect(screen.getByText('ai.example.com')).toBeTruthy();
+    // The path too: on some hosts anyone can put a page.
+    expect(screen.getByText('ai.example.com').parentElement?.textContent).toBe('ai.example.com/cb');
     expect(screen.getByText('reader@example.com')).toBeTruthy();
     expect(h.fetch).toHaveBeenCalledWith(ENDPOINT);
     expect(h.fetchWithAuth).not.toHaveBeenCalled();
@@ -110,11 +118,16 @@ describe('AuthorizeApp', () => {
     expect(leave).not.toHaveBeenCalled();
   });
 
-  it('hands a request it can not serve straight back to the app', async () => {
-    h.fetch.mockResolvedValue(Response.json({ redirect: CANCEL }));
+  it('a request it can not serve goes back to the app only when the user says so', async () => {
+    h.fetch.mockResolvedValue(Response.json({ ...APP, problem: 'invalid_request' }));
     render(<AuthorizeApp />);
-    await waitFor(() => expect(leave).toHaveBeenCalledWith(CANCEL));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/does not work/);
+    expect(screen.getByText('ai.example.com')).toBeTruthy();
+    expect(screen.queryByText('Let Example AI read your library?')).toBeNull();
     expect(screen.queryByText('Allow')).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Go Back'));
+    expect(leave).toHaveBeenCalledWith(CANCEL);
   });
 
   it('offers to try again without a connection', async () => {

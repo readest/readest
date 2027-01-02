@@ -120,13 +120,16 @@ but its tokens are whole account sessions, and an AI app should only get to read
   connection it made. An access token lasts an hour, and a connection ends after 180 days
   without a refresh.
 - A public client gets a new refresh token each time. The one before it still
-  works for a minute, in case the answer was lost; after that, using it ends the
-  connection, since two parties have it. Google's apps are the exception:
+  works for a minute, in case the answer was lost. Any other one that was
+  replaced ends the connection when it is used, however long ago that was, since
+  two parties have its tokens: a refresh token names its connection. Google's apps are the exception:
   [they need the same token back](https://developers.google.com/connected-apps/mcp/oauth),
   so a client that redirects to `*.googleusercontent.com` keeps it, as does one
   with a secret.
-- Any app can register under any name, so `/authorize` shows the host the answer
-  goes to. An app nobody allowed is deleted after a week.
+- Any app can register under any name, so `/authorize` shows the address the
+  answer goes to, with its path: on hosts such as `storage.googleapis.com` anyone
+  can put a page. It never goes there before the user presses a button, not even
+  with an error, or a link to Readest could lead anywhere. An app nobody allowed is deleted after a week.
 - A Client ID Metadata Document is not supported: the server would have to fetch
   addresses that strangers give it, and the known apps can all register.
 - Web AI apps open `/authorize` in a popup and listen for its answer.
