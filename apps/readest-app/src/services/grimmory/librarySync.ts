@@ -194,8 +194,15 @@ export const reconcileGrimmoryBooks = (
     const linked = linkedHash && library.find(({ hash }) => hash === linkedHash);
     const entry = linked || entries.get(book.id);
     const isLive = !!entry && !entry.deletedAt;
-    if (isHere === true && (!isLive || isServerOnly(entry))) continue;
     if (entry) kept.add(entry.hash);
+    if (isHere === true && (!isLive || isServerOnly(entry))) {
+      if (!entry) continue;
+      // Off the shelf, it still says what its file is: the next sync need not read it.
+      const metadata = { ...entry.metadata!, grimmorySeen: seen };
+      const removed = { ...entry, metadata, deletedAt: entry.deletedAt ?? now };
+      if (JSON.stringify(removed) !== JSON.stringify(entry)) changed.push(removed);
+      continue;
+    }
     if (isHere === 'unknown' && !isLive) continue;
     const { metadata: listedMetadata } = book;
     const { title, author, series, seriesIndex, tags, subject } = describeCard({
@@ -335,7 +342,7 @@ export const downloadGrimmoryEbook = async (
     throw new Error('No Grimmory account to download the book from');
   }
   const client = new GrimmoryClient(connection);
-  // Removing the download meanwhile can change this very object.
+  // Removing the download meanwhile, or a second download, can change this very object.
   const before = { ...book };
   const bytes = await client.downloadFile(source.bookId, source.fileId);
   const hash = partialMD5FromBytes(bytes);
@@ -348,7 +355,7 @@ export const downloadGrimmoryEbook = async (
     const opened = isOnDevice
       ? copy
       : (await replaceBookFile(appService, copy, bytes, async () => {}))?.updated;
-    if (opened) await saveBooks(appService, [{ ...book, deletedAt: Date.now() }]);
+    if (opened) await saveBooks(appService, [{ ...before, deletedAt: Date.now() }]);
     return opened ?? null;
   }
   const replaced = await replaceBookFile(appService, before, bytes, (row) =>
