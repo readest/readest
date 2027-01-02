@@ -450,6 +450,16 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
       cover: coverRegion,
       allowed: () => !isPreparedSurfaceBlockedByOverlay(),
     });
+    // WebKit cuts a macOS snapshot down to whole points, and the page would
+    // move where it is stretched back over the rest (#10333). A pinned sidebar
+    // leaves the cell at a fraction of a point.
+    const getCellRect = () => {
+      const rect = document.getElementById(`gridcell-${bookKey}`)?.getBoundingClientRect();
+      if (!rect || !getInitializedAppService()?.isMacOSApp) return rect ?? null;
+      const x = Math.round(rect.left);
+      const y = Math.round(rect.top);
+      return new DOMRect(x, y, Math.round(rect.right) - x, Math.round(rect.bottom) - y);
+    };
     const turnHost: CapturedTurnHost = {
       getHostElement: () => document.getElementById(`gridcell-${bookKey}`),
       // The whole reader cell turns — running header, footer, and page
@@ -460,9 +470,7 @@ export const useCapturedTurn = (bookKey: string, viewRef: React.RefObject<Foliat
         // Buffered EPUB sheets take the renderer box. The running header and
         // footer paint inside it, so while a neighbour is captured they show
         // that page (the page preview in FoliateViewer, #8068).
-        bufferedPagesEnabled()
-          ? view.renderer.getBoundingClientRect()
-          : (document.getElementById(`gridcell-${bookKey}`)?.getBoundingClientRect() ?? null),
+        bufferedPagesEnabled() ? view.renderer.getBoundingClientRect() : getCellRect(),
       // A push translates the live reader view in beside the outgoing capture.
       // The cell clips it, and the header/footer stay put like the paginator's
       // native push, which scrolls only the page strip.

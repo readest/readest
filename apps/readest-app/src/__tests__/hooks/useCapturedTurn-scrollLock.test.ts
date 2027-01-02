@@ -33,6 +33,7 @@ const h = vi.hoisted(() => ({
   nativeCommit: false,
   retainedCommit: null as (() => void) | null,
   controllerHost: null as null | {
+    getContentRect: () => DOMRect | null;
     navigate: (forward: boolean) => Promise<void>;
     onBeforeCapture?: (style: 'curl' | 'slide') => Promise<void> | void;
     onCovered?: (style: 'curl' | 'slide', surfaceAlreadyPainted?: boolean) => Promise<void> | void;
@@ -289,6 +290,24 @@ afterEach(() => {
 });
 
 describe('useCapturedTurn scroll-lock gate', () => {
+  // WebKit cuts a macOS snapshot down to whole points, and stretched back over
+  // a fraction of one its text moves.
+  test.each([
+    ['macOS, in whole points (#10333)', true, [323, 0, 1189, 952]],
+    ['Windows and Linux, as laid out', false, [323.109375, 0, 1188.890625, 952]],
+  ])('turns a page beside a pinned sidebar on %s', (_, macos, expected) => {
+    h.mobile = false;
+    h.macos = macos;
+    const cell = document.createElement('div');
+    cell.id = 'gridcell-book-1';
+    cell.getBoundingClientRect = () => new DOMRect(323.109375, 0, 1188.890625, 952);
+    document.body.append(cell);
+    renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
+
+    const { x, y, width, height } = h.controllerHost!.getContentRect()!;
+    expect([x, y, width, height]).toEqual(expected);
+  });
+
   test('covers the page for a capture on Windows and Linux (#9819)', async () => {
     h.mobile = false;
     renderHook(() => useCapturedTurn('book-1', { current: makeView() }));
