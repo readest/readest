@@ -5,18 +5,28 @@ import Alert from './Alert';
 
 const OptionRow: React.FC<{
   label: string;
-  description: string;
+  description: React.ReactNode;
   checked: boolean;
+  disabled?: boolean;
   destructive?: boolean;
   radioGroup?: string;
   onChange: (checked: boolean) => void;
-}> = ({ label, description, checked, destructive = false, radioGroup, onChange }) => {
+}> = ({
+  label,
+  description,
+  checked,
+  disabled = false,
+  destructive = false,
+  radioGroup,
+  onChange,
+}) => {
   const descriptionId = useId();
   const danger = checked && destructive;
   return (
     <label
       className={clsx(
-        'eink-bordered flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors',
+        'eink-bordered flex items-center gap-3 rounded-lg border p-3 transition-colors',
+        disabled ? 'not-eink:opacity-50' : 'cursor-pointer',
         danger
           ? 'not-eink:border-error/40 not-eink:bg-error/10'
           : 'not-eink:border-base-content/10 not-eink:bg-base-100/60',
@@ -39,6 +49,7 @@ const OptionRow: React.FC<{
           danger && 'not-eink:toggle-error',
         )}
         checked={checked}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
         // Choose the focused option on Enter before Alert can confirm it.
         onKeyDownCapture={(e) => {
@@ -91,15 +102,18 @@ const DeleteConfirmAlert: React.FC<{
   const [purgeData, setPurgeData] = useState(false);
   const [deviceOnly, setDeviceOnly] = useState(false);
   const scopeGroup = useId();
+  // A device-only removal keeps the reading data.
+  const purge = purgeData && !deviceOnly;
   const showScopeOptions = !!onConfirmDeviceOnly && deviceOnlyCount > 0;
 
   return (
     <Alert
       title={deviceOnly ? _('Confirm Removal') : title}
       // The device-only option gives its own count.
-      message={deviceOnly ? undefined : message}
-      confirmLabel={deviceOnly ? _('Remove') : purgeData ? _('Purge & Delete') : _('Delete')}
-      confirmButtonClassName={purgeData && !deviceOnly ? 'btn-error' : 'btn-warning'}
+      message={message}
+      messageHidden={deviceOnly}
+      confirmLabel={deviceOnly ? _('Remove') : purge ? _('Purge & Delete') : _('Delete')}
+      confirmButtonClassName={purge ? 'btn-error' : 'btn-warning'}
       onCancel={onCancel}
       onConfirm={() => (deviceOnly ? onConfirmDeviceOnly?.() : onConfirm(purgeData))}
     >
@@ -126,17 +140,24 @@ const DeleteConfirmAlert: React.FC<{
           />
         </div>
       )}
-      {showPurgeToggle && !deviceOnly && (
+      {showPurgeToggle && (
         <OptionRow
           label={_('Purge all reading data')}
           description={
-            purgeData
-              ? _(
+            // Both take their space, so the row keeps its height.
+            <span className='grid *:[grid-area:1/1]'>
+              <span className={clsx(!purge && 'invisible')}>
+                {_(
                   'This permanently erases reading progress, notes, and bookmarks. This cannot be undone.',
-                )
-              : _('Also erase reading progress, notes, and bookmarks.')
+                )}
+              </span>
+              <span className={clsx(purge && 'invisible')}>
+                {_('Also erase reading progress, notes, and bookmarks.')}
+              </span>
+            </span>
           }
-          checked={purgeData}
+          checked={purge}
+          disabled={deviceOnly}
           destructive
           onChange={setPurgeData}
         />

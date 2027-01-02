@@ -99,16 +99,22 @@ describe('DeleteConfirmAlert removal scope', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
   });
 
-  it('confirms a device-only removal when that scope is selected', () => {
+  it.each([false, true])('confirms a device-only removal (purge chosen before: %s)', (purged) => {
     const onConfirmDeviceOnly = vi.fn();
     const { onConfirm } = setup({ deviceOnlyCount: 3, onConfirmDeviceOnly });
 
+    if (purged) fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('radio', { name: 'Remove from Device Only' }));
     expect(screen.getByRole('heading', { name: 'Confirm Removal' })).toBeTruthy();
-    // A device-only removal cannot also purge, so the purge toggle goes away.
-    expect(screen.queryByRole('checkbox', { name: 'Purge all reading data' })).toBeNull();
+    // A device-only removal cannot also purge.
+    const purge = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'Purge all reading data',
+    });
+    expect(purge.disabled).toBe(true);
+    expect(purge.checked).toBe(false);
     // Nor is it a delete: the delete count gives way to the device-only option's count.
-    expect(screen.queryByText('Are you sure to delete the selected book?')).toBeNull();
+    const message = screen.getByText('Are you sure to delete the selected book?');
+    expect(message.className).toContain('invisible');
 
     const confirm = screen.getByText('Remove').closest('button')!;
     fireEvent.click(confirm);

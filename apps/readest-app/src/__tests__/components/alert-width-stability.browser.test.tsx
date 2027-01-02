@@ -113,6 +113,39 @@ describe('Alert width stability', () => {
     await page.viewport(1024, 768);
   });
 
+  // The choices moved under the finger that had just picked one (#10339).
+  it.each([
+    [360, false],
+    [360, true],
+    [1024, false],
+    [1024, true],
+  ])('keeps every choice in place across the scopes at %ipx (purge: %s)', async (width, purge) => {
+    await page.viewport(width, 768);
+    onTestFinished(() => page.viewport(1024, 768));
+    render(
+      <AlertBar>
+        <DeleteConfirmAlert
+          title='Confirm Deletion'
+          message='Are you sure to delete 4 selected books?'
+          showPurgeToggle
+          deviceOnlyCount={3}
+          onCancel={vi.fn()}
+          onConfirm={vi.fn()}
+          onConfirmDeviceOnly={vi.fn()}
+        />
+      </AlertBar>,
+    );
+    const tops = () =>
+      [screen.getByRole('alert'), ...screen.getAllByRole('radio')].map(
+        (element) => element.getBoundingClientRect().top,
+      );
+
+    if (purge) fireEvent.click(screen.getByRole('checkbox'));
+    const before = tops();
+    fireEvent.click(screen.getByRole('radio', { name: 'Remove from Device Only' }));
+    expect(tops()).toEqual(before);
+  });
+
   it('sizes the delete popup like every other alert', () => {
     const { unmount } = render(
       <AlertBar>
