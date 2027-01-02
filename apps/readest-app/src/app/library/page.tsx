@@ -753,6 +753,12 @@ const LibraryPageContent = ({ searchParams }: { searchParams: ReadonlyURLSearchP
   const handleAddFeedSubmit = async (url: string) => {
     const parsed = await fetchAndParseFeed(url);
     const book = createFeedBook(url, parsed);
+    const groupId = getImportTargetGroupId();
+    if (groupId) {
+      book.groupId = groupId;
+      book.groupName = getGroupName(groupId);
+      book.groupUpdatedAt = book.updatedAt;
+    }
     if (appService) {
       book.coverImageUrl = await ensureFeedBookCover(appService, book);
     }
