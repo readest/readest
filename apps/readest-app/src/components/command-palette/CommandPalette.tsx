@@ -6,7 +6,7 @@ import { FiSearch } from 'react-icons/fi';
 import { MdClose } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useCommandPalette } from './CommandPaletteProvider';
-import { CommandSearchResult, getCategoryLabel, CommandCategory } from '@/services/commandRegistry';
+import { CommandSearchResult, getCategoryLabel } from '@/services/commandRegistry';
 import HighlightChars from './HighlightChars';
 
 const CommandPalette: React.FC = () => {
@@ -19,10 +19,16 @@ const CommandPalette: React.FC = () => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
 
-  // flatten results for keyboard navigation
+  // the category of the best match comes first, so that Enter runs that match
+  const orderedCategories = useMemo(
+    () => [...new Set(results.map((result) => result.item.category))],
+    [results],
+  );
+
+  // flatten results for keyboard navigation, in the order they are shown
   const flattenedResults = useMemo(() => {
     if (query.trim()) {
-      return results;
+      return orderedCategories.flatMap((category) => groupedResults[category]);
     }
     // show recent items when no query
     return recentItems.map((item) => ({
@@ -31,7 +37,7 @@ const CommandPalette: React.FC = () => {
       positions: new Set<number>(),
       highlightIndices: new Set<number>(),
     }));
-  }, [query, results, recentItems]);
+  }, [query, orderedCategories, groupedResults, recentItems]);
 
   // reset selection when results change - legitimate derived state reset
   useEffect(() => {
@@ -120,9 +126,6 @@ const CommandPalette: React.FC = () => {
   const showRecentState = !query.trim() && recentItems.length > 0;
   const showNoRecentState = !query.trim() && recentItems.length === 0;
 
-  // group results by category for display
-  const orderedCategories: CommandCategory[] = ['settings', 'actions', 'navigation'];
-
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
@@ -200,8 +203,6 @@ const CommandPalette: React.FC = () => {
             <>
               {orderedCategories.map((category) => {
                 const categoryResults = groupedResults[category];
-                if (categoryResults.length === 0) return null;
-
                 const startIndex = flattenedResults.findIndex((r) => r.item.category === category);
 
                 return (
