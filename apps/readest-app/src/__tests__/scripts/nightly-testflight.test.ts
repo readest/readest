@@ -69,10 +69,17 @@ grep -qE -- "$2" <<<"$line"`,
     `node -e 'const [log, ...args] = process.argv.slice(1);
   require("fs").appendFileSync(log, JSON.stringify({ args, cwd: process.cwd(),
     unseen: require("fs").readFileSync("${running}", "utf8").split("\\n").length - 1,
+    changes: process.env.TESTFLIGHT_CHANGES,
     version: require("${repo}/apps/readest-app/package.json").version }) + "\\n")' '${log}' "$@"
 [ "$1" != "\${FAIL:-}" ]`,
   );
-  const steps = (): { args: string[]; cwd: string; version: string; unseen: number }[] =>
+  const steps = (): {
+    args: string[];
+    cwd: string;
+    version: string;
+    unseen: number;
+    changes?: string;
+  }[] =>
     fs.existsSync(log)
       ? fs
           .readFileSync(log, 'utf8')
@@ -86,6 +93,17 @@ grep -qE -- "$2" <<<"$line"`,
     origin,
     repo,
     notified: () => fs.existsSync(path.join(tmp, 'notified')),
+    commit: (subject: string, dir = 'apps/readest-app') => {
+      fs.mkdirSync(path.join(origin, dir), { recursive: true });
+      fs.appendFileSync(path.join(origin, dir, 'code'), `${subject}\n`);
+      git(origin, 'add', '-A');
+      git(origin, 'commit', '-q', '-m', subject);
+    },
+    // The notes of every build sent to the public testers, line by line.
+    notes: () =>
+      steps()
+        .filter(({ args }) => args[0] === 'submit-testflight-nightly')
+        .map(({ changes }) => changes?.split('\n')),
     // The launchd job moves its checkout to main, then runs the script from it.
     run: (env: Record<string, string> = {}) => {
       git(repo, 'fetch', '-q', 'origin', 'main');
@@ -199,5 +217,66 @@ describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', options, 
     expect(steps().at(-1)!.args[0]).toBe('submit-testflight-nightly');
     expect(steps().filter(({ args }) => args[0] === 'submit-testflight-nightly')).toHaveLength(2);
     expect(releases()).toHaveLength(1);
+  });
+
+  it('tells the testers what is new in the app, features first', () => {
+    const { run, commit, notes } = setup();
+    expect(run().status).toBe(0);
+
+    commit('feat(reader): open links in a popup (#13) (#14)');
+    commit('fix: keep the place (owner: it jumps) (#15)');
+    commit('perf(ios): start faster (#16)');
+    commit('feat(sync)!: sync (most) fonts');
+    // Nothing an iPhone shows.
+    commit('docs: explain the nightly');
+    commit('fix(android): open a file while starting (#17)');
+    commit('fix(reader): turn pages on Windows and Linux too (#18)');
+    commit('feat(tts): offer the voices on Macs');
+    commit('feat(lite): show the cover (#19)', 'apps/readest-lite');
+    expect(run().status).toBe(0);
+    expect(notes().at(-1)).toEqual([
+      '- Sync (most) fonts',
+      '- Open links in a popup',
+      '- Start faster',
+      '- Keep the place',
+    ]);
+  });
+
+  it('tells the testers in five lines at most', () => {
+    const { run, commit, notes } = setup();
+    expect(run().status).toBe(0);
+
+    for (const n of [1, 2, 3, 4, 5]) commit(`fix(reader): fix ${n}`);
+    expect(run().status).toBe(0);
+    expect(notes().at(-1)).toEqual(['- Fix 5', '- Fix 4', '- Fix 3', '- Fix 2', '- Fix 1']);
+
+    for (const n of [6, 7, 8, 9, 10, 11]) commit(`fix(reader): fix ${n}`);
+    expect(run().status).toBe(0);
+    expect(notes().at(-1)).toEqual([
+      '- Fix 11',
+      '- Fix 10',
+      '- Fix 9',
+      '- Fix 8',
+      '- And 2 more changes',
+    ]);
+  });
+
+  it('tells the testers about every change since the build they last got', () => {
+    const { run, commit, notes } = setup();
+    expect(run().status).toBe(0);
+
+    commit('fix(reader): first');
+    expect(run({ FAIL: 'submit-testflight-nightly' }).status).not.toBe(0);
+    expect(run({ FAIL: 'submit-testflight-nightly' }).status).not.toBe(0);
+    commit('fix(reader): second');
+    expect(run().status).toBe(0);
+    expect(notes().slice(1)).toEqual([['- First'], ['- First'], ['- Second', '- First']]);
+  });
+
+  it('leaves the notes of a build the testers have alone', () => {
+    const { run, notes } = setup();
+    expect(run().status).toBe(0);
+    expect(run().status).toBe(0);
+    expect(notes()).toHaveLength(1);
   });
 });

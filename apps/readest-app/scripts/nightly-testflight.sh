@@ -14,6 +14,7 @@ set -euo pipefail
 trap 'osascript -e "display notification \"See ~/Library/Logs/readest-nightly-testflight.log\" with title \"Readest TestFlight nightly failed\""' ERR
 
 UPLOADED=refs/nightly/testflight
+SENT=refs/nightly/testflight-sent
 
 cd "$(dirname "$0")/.."
 SHA="$(git rev-parse HEAD)"
@@ -49,7 +50,30 @@ if [ "$SHA" != "$(git rev-parse -q --verify "$UPLOADED" || true)" ]; then
 fi
 
 # The internal testers have the build by now. Apple reviews the first build of
-# each version before the public testers get it. This runs for a commit that was
-# already uploaded too: it retries a submission that failed, and changes nothing
-# for a build that was submitted.
-caffeinate -i pnpm submit-testflight-nightly
+# each version before the public testers get it. A submission that failed is tried
+# again on the next run, for a commit that was already uploaded too.
+LAST_SENT="$(git rev-parse -q --verify "$SENT" || true)"
+if [ "$SHA" != "$LAST_SENT" ]; then
+  # What changed since the build the public testers have, in five lines at most:
+  # the titles of the commits an iPhone user can notice, features first.
+  TESTFLIGHT_CHANGES="$(git log --no-merges --format=%s "$LAST_SENT..$SHA" -- . ../../packages | awk '
+    !/^(feat|fix|perf)(\([^)]*\))?!?: / { next }
+    /^[a-z]+\((android|windows|linux|macos|web|lite|koplugin|obsidian|build|ci|test|scripts)\)/ { next }
+    /Android|Windows|Linux|macOS|Macs/ { next }
+    {
+      feature = /^feat/
+      sub(/^[^:]*: /, "")
+      while (sub(/ \((#[0-9]+|owner: [^()]*)\)$/, "")) {}
+      line = "- " toupper(substr($0, 1, 1)) substr($0, 2)
+      if (feature) features[++f] = line; else others[++o] = line
+    }
+    END {
+      total = f + o
+      shown = total > 5 ? 4 : total
+      for (i = 1; i <= shown; i++) print (i <= f ? features[i] : others[i - f])
+      if (total > shown) print "- And " (total - shown) " more changes"
+    }')"
+  export TESTFLIGHT_CHANGES
+  caffeinate -i pnpm submit-testflight-nightly
+  git update-ref "$SENT" "$SHA"
+fi
