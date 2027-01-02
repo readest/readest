@@ -58,11 +58,11 @@ describe('command palette', () => {
     for (let i = 0; i < row; i++) press('ArrowDown');
     expect(selectedRows()).toEqual([row]);
     press('Enter');
-    expect(ran).toHaveBeenLastCalledWith(id);
+    expect(ran.mock.calls).toEqual([[id]]);
 
     search('dark mode');
     fireEvent.click(screen.getAllByRole('option')[row]!);
-    expect(ran).toHaveBeenLastCalledWith(id);
+    expect(ran.mock.calls).toEqual([[id], [id]]);
   });
 
   test('starts on the best match, also when that is an action', () => {
