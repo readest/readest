@@ -47,7 +47,7 @@ const server = {
   contentReads: 0,
   contentFails: false,
   onList: () => {},
-  onDownload: () => {},
+  onDownload: (): void | Promise<void> => {},
   onRead: () => {},
 };
 
@@ -74,7 +74,7 @@ const serve = async (url: string, init?: RequestInit): Promise<Response> => {
   }
   const fileId = rest?.match(/^files\/(\d+)\/download$/)?.[1];
   if (book && (rest === 'download' || fileId)) {
-    server.onDownload();
+    await server.onDownload();
     return new Response(server.files.get(fileId ? Number(fileId) : book.primaryFile!.id));
   }
   const coverId = Number(pathname.match(/^\/api\/v1\/media\/book\/(\d+)\/cover$/)?.[1]);
@@ -455,6 +455,30 @@ describe('listing Grimmory libraries on the bookshelf (#10187)', () => {
     );
     await syncGrimmoryLibrary(service);
     expect(live()).toEqual([updated]);
+
+    server.contentReads = 0;
+    const save = vi.spyOn(service, 'saveLibraryBooks');
+    await syncGrimmoryLibrary(service);
+    expect(server.contentReads).toBe(0);
+    expect(save).not.toHaveBeenCalled();
+    expect(live()).toEqual([updated]);
+  });
+
+  it('keeps the downloaded book when a second tap downloads it once more', async () => {
+    listBook(1, lantern);
+    await syncGrimmoryLibrary(service);
+    const entry = live()[0]!;
+    // Both taps have the same object, which the first one turns into the downloaded book.
+    const tap = async () => Object.assign(entry, await downloadGrimmoryEbook(service, entry));
+    let finishSecond = () => {};
+    const isFirstDone = new Promise<void>((resolve) => (finishSecond = resolve));
+    let downloads = 0;
+    server.onDownload = () => (++downloads === 2 ? isFirstDone : undefined);
+    const [first, second] = [tap(), tap()];
+    await first;
+    finishSecond();
+    await second;
+    expect(live().map(({ hash }) => hash)).toEqual([partialMD5FromBytes(lantern)]);
   });
 
   it('keeps one entry of a book another device downloaded', async () => {
