@@ -423,7 +423,7 @@ describe('while the voice service cannot be reached', () => {
   // Reads "One." on, as the buffered client does, and returns every place shown.
   const readFrom = async (
     html: string,
-    answers: Record<string, 'heard' | 'late' | 'error'>,
+    answers: Record<string, 'heard' | 'late' | 'refused' | 'refusing' | 'error'>,
     nextChapter?: string,
   ) => {
     const { controller, tts } = await startOn(html);
@@ -449,6 +449,12 @@ describe('while the voice service cannot be reached', () => {
             yield { code: 'boundary', mark: mark.name };
           } else if (answer === 'error') {
             yield { code: 'error', message: 'offline' };
+            return;
+          } else if (answer === 'refused') {
+            yield { code: 'end', mark: mark.name };
+          } else if (answer === 'refusing') {
+            // The one that ends a run of refused sentences.
+            yield { code: 'error', message: 'HTTP 400', skipped: true };
             return;
           } else {
             yield { code: 'end', mark: mark.name, skipped: true };
@@ -496,6 +502,17 @@ describe('while the voice service cannot be reached', () => {
   test('comes back from the last chapter when the book ends there', async () => {
     const shown = await readFrom('<p>One. Two.</p>', { 'One.': 'heard' }, '<p>Three.</p>');
     expect(shown.slice(-3)).toEqual(['One.', 'next chapter', 'One.']);
+  });
+
+  test.each([
+    ['the sentence heard last', { 'One.': 'heard', 'Two.': 'heard' }, 'Two.'],
+    ['where Play started when none was heard', { 'One.': 'refused', 'Two.': 'refused' }, 'One.'],
+  ] as const)('comes back from refused sentences to %s', async (_, first, place) => {
+    const rest = { 'Three.': 'refused', 'Four.': 'refused', 'Five.': 'refusing' } as const;
+    const next = '<p>Four.</p><p>Five.</p>';
+    const shown = await readFrom('<p>One. Two.</p><p>Three.</p>', { ...first, ...rest }, next);
+    expect(shown).toContain('Four.');
+    expect(shown.at(-1)).toBe(place);
   });
 
   test('goes on from the next sentence that is heard', async () => {

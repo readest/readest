@@ -27,6 +27,7 @@ import {
   SpeechProvider,
   SpeechSynthesisFatalError,
   SpeechSynthesisPermanentError,
+  SpeechSynthesisRefusedError,
   SpeechSynthesisRequest,
   SpeechSynthesisResult,
 } from './providers/types';
@@ -49,8 +50,8 @@ export { DEFAULT_SENTENCE_GAP_SEC };
 const TICKS_PER_SECOND = 10_000_000;
 
 // How many consecutive unreachable sentences (offline with nothing cached, or
-// a persistent service failure) to skip before stopping. A cached chapter
-// whose heading is uncached still plays: the heading skips, the cached body
+// a persistent service failure) or refused ones to skip before stopping. A cached
+// chapter whose heading is uncached still plays: the heading skips, the cached body
 // resets the count. A wholly-uncached run stops instead of racing to the end.
 const MAX_CONSECUTIVE_SKIPS = 3;
 
@@ -86,7 +87,7 @@ type SpeakQueueEvent =
   | { kind: 'chunk-start'; index: number }
   | { kind: 'chunk-skip'; markName: string; unreachable?: boolean }
   | { kind: 'session-end' }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string; skipped?: boolean };
 
 class AsyncQueue<T> {
   #items: T[] = [];
@@ -141,7 +142,7 @@ export class BufferedTTSClient implements TTSClient {
   #speakingMarks: TTSMark[] = [];
   #isPlaying = false;
   #wordTrackingRafId: number | null = null;
-  // Run of consecutive unreachable sentences (offline misses / persistent
+  // Run of consecutive unreachable or refused sentences (offline misses / persistent
   // failures) in the current session. Reset by any successful chunk; persists
   // across auto-advanced sections so a wholly-uncached run stops instead of
   // skipping to the end. A user-initiated restart builds a fresh client, so it
@@ -418,7 +419,8 @@ export class BufferedTTSClient implements TTSClient {
           yield { code: 'end', message: 'Speak finished' } as TTSMessageEvent;
           return;
         } else {
-          yield { code: 'error', message: event.message } as TTSMessageEvent;
+          const { message, skipped } = event;
+          yield { code: 'error', message, skipped } as TTSMessageEvent;
           return;
         }
       }
@@ -588,7 +590,8 @@ export class BufferedTTSClient implements TTSClient {
             queue.push({ kind: 'error', message: error.message });
             return;
           }
-          if (error instanceof SpeechSynthesisPermanentError) {
+          const isRefused = error instanceof SpeechSynthesisRefusedError;
+          if (error instanceof SpeechSynthesisPermanentError && !isRefused) {
             // Genuinely unsynthesizable sentence (server returned no audio):
             // skip it and keep going — a few bad sentences must not stop a
             // chapter. These don't count toward the offline stop budget.
@@ -597,20 +600,22 @@ export class BufferedTTSClient implements TTSClient {
             continue;
           }
           // A synthesis error that survived the retries: offline with this
-          // sentence uncached, or a persistent service failure. Skip it so
+          // sentence uncached, or a persistent service failure. Or the service
+          // refused the sentence, which it may do with every one. Skip it so
           // cached neighbours still play (a cached section whose heading is
           // uncached must not stop on the heading), but stop after a RUN of
-          // unreachable sentences rather than silently skipping to the end of
+          // such sentences rather than silently skipping to the end of
           // the book. A later cached hit resets the budget below.
           const message = error instanceof Error ? error.message : String(error);
           this.#consecutiveSkips += 1;
           if (this.#consecutiveSkips > MAX_CONSECUTIVE_SKIPS) {
-            console.warn('TTS stopping after consecutive unreachable sentences:', message);
-            queue.push({ kind: 'error', message });
+            console.warn('TTS stopping after consecutive skipped sentences:', message);
+            queue.push({ kind: 'error', message, skipped: true });
             return;
           }
-          console.warn('TTS skipping unreachable sentence:', mark.text, message);
-          queue.push({ kind: 'chunk-skip', markName: mark.name, unreachable: true });
+          const reason = isRefused ? 'refused' : 'unreachable';
+          console.warn(`TTS skipping ${reason} sentence:`, mark.text, message);
+          queue.push({ kind: 'chunk-skip', markName: mark.name, unreachable: !isRefused });
           continue;
         }
         if (!audio || signal.aborted || this.#activeGeneration !== generation) return;
