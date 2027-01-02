@@ -3165,6 +3165,7 @@
   "The AI provider stopped responding.": "AI প্রদানকারী সাড়া দেওয়া বন্ধ করেছে।",
   "Underline Names in the Text": "লেখায় নামগুলোর নিচে দাগ দিন",
   "Tap one to see its X-Ray.": "এর X-Ray দেখতে একটিতে ট্যাপ করুন।",
+  "Needs iOS or iPadOS 17.2 or later": "iOS বা iPadOS 17.2 বা তার পরের সংস্করণ প্রয়োজন",
   "characters/min": "অক্ষর/মিনিট",
   "words/min": "শব্দ/মিনিট",
   "Average Speed": "গড় গতি",

@@ -3489,6 +3489,7 @@
   "The AI provider stopped responding.": "توقف مزود الذكاء الاصطناعي عن الاستجابة.",
   "Underline Names in the Text": "وضع خط تحت الأسماء في النص",
   "Tap one to see its X-Ray.": "اضغط على أحدها لرؤية X-Ray الخاص به.",
+  "Needs iOS or iPadOS 17.2 or later": "يتطلب iOS أو iPadOS 17.2 أو أحدث",
   "characters/min": "حرف/دقيقة",
   "words/min": "كلمة/دقيقة",
   "Average Speed": "متوسط السرعة",

@@ -6,6 +6,9 @@ import { namePattern, startsWord } from '@/services/xray/names';
 const HIGHLIGHT = 'xray-names';
 const STYLE_ID = 'readest-xray-names';
 
+/** Whether the system can draw the underlines at all. */
+export const canMarkXRayNames = () => !!window.CSS?.highlights;
+
 const marked = new WeakMap<Document, Range[]>();
 
 // WebKit places a highlight's underline by the text's own style and ignores

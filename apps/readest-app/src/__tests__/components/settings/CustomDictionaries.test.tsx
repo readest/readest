@@ -137,6 +137,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it('preserves dictionary row dimensions when dragging over a differently sized row', () => {
@@ -612,6 +613,7 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
 
   // #8015: a tap on one opens what the X-Ray knows.
   it('underlines X-Ray names in the text once switched on', async () => {
+    vi.stubGlobal('CSS', { highlights: new Map() });
     useCustomTranslatorStore.setState({ translators: [llm('a')], prompts: [], loaded: true });
     seedSettings(contextSettings);
     const saveCustomDictionaries = vi.fn().mockResolvedValue(undefined);
@@ -624,6 +626,23 @@ describe('CustomDictionaries — context dictionary (#5544)', () => {
 
     await waitFor(() => expect(saveCustomDictionaries).toHaveBeenCalled());
     expect(useCustomDictionaryStore.getState().settings.xrayInline).toBe(true);
+  });
+
+  // #10227
+  it.each([
+    [true, 'Needs iOS or iPadOS 17.2 or later'],
+    [false, 'Not available on this device'],
+  ])('says when the system cannot underline names (iOS: %s)', (ios, note) => {
+    platform.ios = ios;
+    vi.stubGlobal('CSS', {});
+    useCustomTranslatorStore.setState({ translators: [llm('a')], prompts: [], loaded: true });
+    seedSettings({ ...contextSettings, xrayInline: true });
+    render(<CustomDictionaries onBack={() => {}} />);
+
+    const toggle = screen.getByRole('checkbox', { name: /^Underline Names in the Text/ });
+    expect((toggle as HTMLInputElement).disabled).toBe(true);
+    expect((toggle as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText(note)).toBeTruthy();
   });
 
   it.each(['instructions', 'tokens'])('persists %s when dismissed without blurring', (field) => {

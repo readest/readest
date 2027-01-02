@@ -32,6 +32,7 @@ import {
   ensureCustomTranslatorsLoaded,
   useCustomTranslatorStore,
 } from '@/store/customTranslatorStore';
+import { canMarkXRayNames } from '@/app/reader/utils/xrayNames';
 import { isSelfHosted } from '@/utils/access';
 import { eventDispatcher } from '@/utils/event';
 import { evictProvider, isSystemDictionaryEnabled } from '@/services/dictionaries/registry';
@@ -329,6 +330,7 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
       : 'default';
 
   const { selectFiles } = useFileSelector(appService, _);
+  const canUnderlineNames = canMarkXRayNames();
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<{
     stage: string;
@@ -1072,8 +1074,15 @@ const CustomDictionaries: React.FC<CustomDictionariesProps> = ({ onBack }) => {
           />
           <SettingsSwitchRow
             label={_('Underline Names in the Text')}
-            description={_('Tap one to see its X-Ray.')}
-            checked={settings.xrayInline ?? false}
+            description={
+              canUnderlineNames
+                ? _('Tap one to see its X-Ray.')
+                : appService?.isIOSApp
+                  ? _('Needs iOS or iPadOS 17.2 or later')
+                  : _('Not available on this device')
+            }
+            checked={canUnderlineNames && (settings.xrayInline ?? false)}
+            disabled={!canUnderlineNames}
             onChange={() => {
               setContextOptions({ xrayInline: !settings.xrayInline });
               void saveCustomDictionaries(envConfig);
