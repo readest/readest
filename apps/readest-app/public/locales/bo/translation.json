@@ -3085,6 +3085,7 @@
   "The AI provider stopped responding.": "AI མཁོ་སྤྲོད་པས་ལན་འདེབས་མཚམས་བཞག་སོང་།",
   "Underline Names in the Text": "ཡིག་ཆའི་ནང་གི་མིང་ལ་འོག་ཐིག་འཐེན།",
   "Tap one to see its X-Ray.": "X-Ray ལྟ་བར་མིང་གཅིག་ལ་མཐེབ་གནོན་གནང་།",
+  "Needs iOS or iPadOS 17.2 or later": "iOS ཡང་ན་ iPadOS 17.2 ཡན་ཆད་དགོས།",
   "characters/min": "ཡིག་འབྲུ་/སྐར་མ",
   "words/min": "ཚིག་/སྐར་མ",
   "Average Speed": "ཆ་སྙོམས་མྱུར་ཚད།",

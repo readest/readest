@@ -3328,6 +3328,7 @@
   "The AI provider stopped responding.": "Ponudnik UI se je nehal odzivati.",
   "Underline Names in the Text": "Podčrtaj imena v besedilu",
   "Tap one to see its X-Ray.": "Tapnite ime, da vidite njegov X-Ray.",
+  "Needs iOS or iPadOS 17.2 or later": "Zahteva iOS ali iPadOS 17.2 ali novejši",
   "characters/min": "znakov/min",
   "words/min": "besed/min",
   "Average Speed": "Povprečna hitrost",
