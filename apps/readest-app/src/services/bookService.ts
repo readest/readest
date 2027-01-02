@@ -32,7 +32,7 @@ import { getAppVersion } from '@/utils/version';
 import { parseComicFilename } from '@/utils/comicFilename';
 import { getBaseFilename, getFilename, stripDuplicateMarker } from '@/utils/path';
 import { folderPages, moveComicBookmarks } from '@/utils/comicFolder';
-import { BookDoc, DocumentLoader } from '@/libs/document';
+import { BookDoc, BookMetadata, DocumentLoader } from '@/libs/document';
 import { hasEmbeddedNarration } from '@/services/tts/mediaOverlay';
 import { getAudiobookDirectory, isAudiobookFilePath } from '@/services/audiobook/storage';
 import { copyBookTranslations } from '@/services/translators/bookSync';
@@ -1706,6 +1706,21 @@ export async function extractBookCover(fs: FileSystem, book: Book): Promise<Blob
   }
 }
 
+/** What ties a book to its server, which its file doesn't know (#10326). */
+const SERVER_LINK_FIELDS = new Set<string>([
+  'absSource',
+  'absMediaType',
+  'absEpisodeCount',
+  'absDuration',
+  'absFileHash',
+  'bookOrbitSource',
+  'bookOrbitFileHash',
+  'bookOrbitHasAudiobook',
+  'bookOrbitSeen',
+  'bookOrbitUpdate',
+  'grimmorySource',
+] satisfies (keyof BookMetadata)[]);
+
 /**
  * Refresh metadata for a single book by re-opening and re-parsing its file, and
  * merging what its OPDS catalog said at the download over it.
@@ -1731,6 +1746,9 @@ export async function refreshBookMetadata(fs: FileSystem, book: Book): Promise<b
     const stableHash = getStableMetadataHash(bookDoc.metadata);
     book.metadata = {
       ...bookDoc.metadata,
+      ...Object.fromEntries(
+        Object.entries(previous ?? {}).filter(([field]) => SERVER_LINK_FIELDS.has(field)),
+      ),
       ...(kosyncFilename && { kosyncFilename }),
       ...(stableHash && { stableHash }),
     };
