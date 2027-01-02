@@ -29,7 +29,9 @@ const TTSControl: React.FC<TTSControlProps> = ({ bookKey, gridInsets }) => {
   const getViewSettings = useReaderStore((s) => s.getViewSettings);
   const settings = useSettingsStore((s) => s.settings);
   // The value, not the settings object: a save changes that object in place.
-  const keepScreenAwake = useSettingsStore((s) => s.settings.ttsScreenWakeLock);
+  const keepScreenAwake = useSettingsStore(
+    ({ settings }) => settings.screenWakeLock || settings.ttsScreenWakeLock,
+  );
   useBookViewState(bookKey);
 
   const [showPlayerSheet, setShowPlayerSheet] = useState(false);

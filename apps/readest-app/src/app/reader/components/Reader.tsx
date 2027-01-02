@@ -15,6 +15,7 @@ import { useNotebookStore } from '@/store/notebookStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useDeviceControlStore } from '@/store/deviceStore';
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
+import { useReaderIdle } from '@/app/reader/hooks/useReaderIdle';
 import { useScreenBrightness } from '@/app/reader/hooks/useScreenBrightness';
 import { useTransferManager } from '@/hooks/useTransferQueue';
 import { useKeepOffline } from '@/hooks/useKeepOffline';
@@ -72,7 +73,13 @@ const Reader: React.FC<{ ids?: string }> = ({ ids }) => {
     appThemeColor: 'base-100',
     themeScope: 'reader',
   });
-  useScreenWakeLock(settings.screenWakeLock, appService?.hasWindow, appService?.isIOSApp);
+  // Read Aloud and Speed Reading hold the lock themselves while they play.
+  const isIdle = useReaderIdle(settings.screenWakeLock);
+  useScreenWakeLock(
+    settings.screenWakeLock && !isIdle,
+    appService?.hasWindow,
+    appService?.isIOSApp,
+  );
   useScreenBrightness();
   useTransferManager(libraryLoaded, 5000);
   // Next to a reader window the library stays open, and does this.

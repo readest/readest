@@ -140,6 +140,7 @@
   "Deselect Group": "取消选择分组",
   "Select Group": "选择分组",
   "Keep Screen Awake": "保持屏幕常亮",
+  "Until nothing happens for 15 minutes": "15 分钟无操作后恢复自动息屏",
   "Cover Screen": "外屏",
   "Not available on this device": "此设备不支持",
   "Show the book cover on the outer screen": "在外屏上显示书籍封面",

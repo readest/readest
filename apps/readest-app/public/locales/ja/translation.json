@@ -139,6 +139,7 @@
   "Deselect Group": "グループの選択を解除",
   "Select Group": "グループを選択",
   "Keep Screen Awake": "画面を常時点灯",
+  "Until nothing happens for 15 minutes": "15分間操作がなければ解除",
   "Cover Screen": "カバー画面",
   "Not available on this device": "このデバイスでは利用できません",
   "Show the book cover on the outer screen": "カバー画面に本の表紙を表示",

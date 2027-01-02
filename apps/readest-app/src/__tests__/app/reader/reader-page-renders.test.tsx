@@ -93,6 +93,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import type { SystemSettings } from '@/types/settings';
 import { useSidebarStore } from '@/store/sidebarStore';
 import { useNotebookStore } from '@/store/notebookStore';
+import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import { eventDispatcher } from '@/utils/event';
 import Reader from '@/app/reader/components/Reader';
 
@@ -155,5 +156,22 @@ describe('Reader page keeping books offline (#9253)', () => {
     render(<Reader ids='book' />);
     await act(async () => {});
     expect(h.useKeepOffline).toHaveBeenLastCalledWith(expected);
+  });
+});
+
+describe('Keep Screen Awake (#10253)', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it('lets go after 15 minutes without a touch, until the next one', () => {
+    vi.useFakeTimers();
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({ settings: { ...settings, screenWakeLock: true } });
+    render(<Reader ids='book' />);
+    const isHeld = () => vi.mocked(useScreenWakeLock).mock.lastCall?.[0];
+    expect(isHeld()).toBe(true);
+    act(() => vi.advanceTimersByTime(15 * 60_000));
+    expect(isHeld()).toBe(false);
+    act(() => void window.dispatchEvent(new Event('pointerdown')));
+    expect(isHeld()).toBe(true);
   });
 });

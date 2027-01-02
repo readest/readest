@@ -689,9 +689,7 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
 
   // Nobody touches the screen during speed reading, so the system timeout
   // would turn it off mid-session. Keep it on while words are advancing
-  // (RSVP's own timer, or TTS while read-along drives it). Skipped when
-  // Keep Screen Awake already holds the lock: on iOS both would share one
-  // app-wide idle timer, and releasing ours would undo the setting.
+  // (RSVP's own timer, or TTS while read-along drives it).
   useEffect(() => {
     const controller = controllerRef.current;
     if (!isActive || !controller) return;
@@ -735,11 +733,7 @@ const RSVPControl = forwardRef<RSVPControlHandle, RSVPControlProps>(function RSV
     };
   }, [bookKey, getBookData, getView, isActive]);
   const speedReadingPlaying = isActive && (ttsActive ? ttsPlaying : rsvpPlaying);
-  useScreenWakeLock(
-    speedReadingPlaying && !settings.screenWakeLock,
-    appService?.hasWindow,
-    appService?.isIOSApp,
-  );
+  useScreenWakeLock(speedReadingPlaying, appService?.hasWindow, appService?.isIOSApp);
 
   // One-time-per-session decouple toast: the first time following drops while
   // TTS still plays, tell the user once. Reset when following re-engages so a
