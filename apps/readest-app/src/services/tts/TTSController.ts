@@ -3072,8 +3072,10 @@ export class TTSController extends EventTarget {
           }
         }
 
-        // The next utterance after one that ended while paused waits for Play.
-        if (lastCode === 'end' && !oneTime && !(await this.#waitForPlayback(signal))) return;
+        // The next utterance after one that ended while paused waits for Play, and
+        // so does the stop after an error.
+        const waits = lastCode === 'end' || (lastCode === 'error' && !canSkipOnError);
+        if (waits && !oneTime && !(await this.#waitForPlayback(signal))) return;
         if (stepAfter) {
           this.#consecutiveSpeakErrors = 0;
           resolve();

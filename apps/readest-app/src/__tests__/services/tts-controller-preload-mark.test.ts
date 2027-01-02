@@ -521,6 +521,33 @@ describe('while the voice service cannot be reached', () => {
     expect([...new Set(shown)]).toEqual(['One.', 'Four.', 'Five.']);
   });
 
+  test('Play after an error that came while paused ends the session', async () => {
+    const { controller, tts } = await startOn('<p>One. Two.</p><p>Three.</p>');
+    let fail = () => {};
+    const failed = new Promise<void>((resolve) => (fail = resolve));
+    vi.mocked(controller.ttsClient.speak).mockImplementation(
+      async function* (_ssml, _signal, preload) {
+        if (preload) return;
+        yield { code: 'boundary', mark: '0' };
+        await failed;
+        yield { code: 'error', message: 'HTTP 402' };
+      },
+    );
+    const ended = vi.fn();
+    controller.addEventListener('tts-session-ended', (e) => ended((e as CustomEvent).detail));
+    void controller.speak(tts.start()!);
+    await vi.waitFor(() => expect(controller.ttsClient.speak).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+    await controller.pause();
+    fail();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(ended).not.toHaveBeenCalled();
+    await controller.resume();
+    await vi.waitFor(() =>
+      expect(ended).toHaveBeenCalledWith({ reason: 'error', message: 'HTTP 402' }),
+    );
+  });
+
   // A place is its chapter and its text.
   const placeByText = (view: FoliateView) => {
     view.getCFI = (index, range) => `${index}:${range!.toString().trim()}`;
