@@ -1719,6 +1719,7 @@ const SERVER_LINK_FIELDS = new Set<string>([
   'bookOrbitSeen',
   'bookOrbitUpdate',
   'grimmorySource',
+  'grimmorySeen',
 ] satisfies (keyof BookMetadata)[]);
 
 /**
