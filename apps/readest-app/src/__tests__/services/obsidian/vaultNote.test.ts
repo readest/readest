@@ -196,6 +196,23 @@ describe('mergeVaultNote', () => {
     expect(updated.text).toContain('> > later');
   });
 
+  it('does not adopt a legacy block whose date the user edited', () => {
+    const legacy = sync(createVaultNote(book), [hl('a1')]);
+    const edited = legacy.text.replace(' · 2026-11-04', ' · 2026-11-05');
+    expect(edited).not.toBe(legacy.text);
+    const appLink = {
+      url: 'readest://book/bookhash1/annotation/a1',
+      legacyUrl: 'https://web.readest.com/o/book/bookhash1/annotation/a1',
+    };
+    const { text, written, changed } = sync(edited, [hl('a1', appLink)], {});
+    expect(text).toBe(edited);
+    expect(written).toEqual({});
+    expect(changed).toBe(0);
+    // And deleting the highlight in Readest leaves the callout alone.
+    const deleted = sync(text, [hl('a1', { ...appLink, deleted: true })], written);
+    expect(deleted.text).toBe(edited);
+  });
+
   it('keeps the day of a block it owns when this device would date it differently', () => {
     // Same highlight, seen from a time zone where it falls on the day before.
     const elsewhere = { createdAt: new Date(2026, 10, 3, 23, 30).getTime() };

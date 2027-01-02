@@ -32,6 +32,10 @@ interface AnnotationNoteEditorProps {
   /** Called synchronously when a save starts, before pending imports land,
    * so the host can hold off dismiss-cleanup until onSave arrives. */
   onSaveStart?: () => void;
+  /** Called when a save phase ends, including one that saved nothing
+   * (an import that failed, a draft back at its baseline), so the host
+   * can release the guard onSaveStart set. */
+  onSaveEnd?: () => void;
   onCancel: () => void;
 }
 
@@ -56,6 +60,7 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
   style,
   onSave,
   onSaveStart,
+  onSaveEnd,
   onCancel,
 }) => {
   const _ = useTranslation();
@@ -97,71 +102,97 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
     attachmentsTouchedRef.current = true;
   };
 
-  const save = async (): Promise<boolean> => {
-    if (savingRef.current || cancelledRef.current) return false;
-    savingRef.current = true;
-    onSaveStart?.();
-    try {
-      // An accepted import is part of the draft: wait for it instead of
-      // saving the attachment list from before it landed.
-      if (pendingImportsRef.current.size > 0) {
-        await Promise.allSettled([...pendingImportsRef.current]);
-      }
-      if (cancelledRef.current) return false;
-      const text = draftTextRef.current;
-      const currentAttachments = draftAttachmentsRef.current;
-      // Keep the no-image call shape (`onSave(text)`) so existing callers
-      // and tests are unaffected. With images (existing or touched), the
-      // stored text gets its reference lines back and the attachments ride
-      // along.
-      const result =
-        attachmentsTouchedRef.current || currentAttachments.length > 0
-          ? await onSaveRef.current(
-              appendNoteImageRefs(text, currentAttachments),
-              currentAttachments,
-            )
-          : await onSaveRef.current(text);
-      // Only a successful save advances the baseline: after a failure the
-      // draft still differs from what is stored, so a later outside press
-      // retries instead of dismissing it as unchanged.
-      if (result === false) return false;
-      baselineRef.current = {
-        text,
-        attachmentIds: currentAttachments.map((attachment) => attachment.id).join(','),
-      };
-      return true;
-    } finally {
-      savingRef.current = false;
-    }
-  };
-
-  // Clicking elsewhere auto-saves a changed draft; focus moving inside the
-  // editor (Save / Cancel / Add Image / thumbnail remove) must not, so
-  // Cancel still discards and Save never double-fires. An empty draft over
-  // an empty baseline saves nothing — but removing the last image from an
-  // image-only note is a change, even though the text stays empty.
-  const autoSaveIfChanged = async () => {
-    if (savingRef.current || cancelledRef.current) return;
-    if (pendingImportsRef.current.size > 0) {
-      await Promise.allSettled([...pendingImportsRef.current]);
-    }
-    if (cancelledRef.current) return;
+  const draftChanged = (): boolean => {
     const baseline = baselineRef.current;
     const text = draftTextRef.current;
     const currentAttachments = draftAttachmentsRef.current;
     const changed =
       text !== baseline.text ||
       currentAttachments.map((attachment) => attachment.id).join(',') !== baseline.attachmentIds;
-    if (!changed) return;
-    if (
+    if (!changed) return false;
+    // An empty draft over an empty baseline saves nothing — but removing
+    // the last image from an image-only note is a change, even though
+    // the text stays empty.
+    return !(
       !text.trim() &&
       currentAttachments.length === 0 &&
       !baseline.text.trim() &&
       !baseline.attachmentIds
-    ) {
-      return;
+    );
+  };
+
+  // Whether an outside press will save (or is already saving): it must
+  // not also dismiss the editor, or a failed save loses the draft.
+  const willAutoSave = (): boolean =>
+    !cancelledRef.current &&
+    (savingRef.current || pendingImportsRef.current.size > 0 || draftChanged());
+
+  // The save phase starts synchronously, before waiting on imports:
+  // onSaveStart sets the host's guard, and a dismiss landing during the
+  // wait must not clean up the placeholder this draft belongs to.
+  const beginSavePhase = (): boolean => {
+    if (savingRef.current || cancelledRef.current) return false;
+    savingRef.current = true;
+    onSaveStart?.();
+    return true;
+  };
+
+  const endSavePhase = () => {
+    savingRef.current = false;
+    onSaveEnd?.();
+  };
+
+  const performSave = async (): Promise<boolean> => {
+    // An accepted import is part of the draft: wait for it instead of
+    // saving the attachment list from before it landed.
+    if (pendingImportsRef.current.size > 0) {
+      await Promise.allSettled([...pendingImportsRef.current]);
     }
-    await save();
+    if (cancelledRef.current) return false;
+    const text = draftTextRef.current;
+    const currentAttachments = draftAttachmentsRef.current;
+    // Keep the no-image call shape (`onSave(text)`) so existing callers
+    // and tests are unaffected. With images (existing or touched), the
+    // stored text gets its reference lines back and the attachments ride
+    // along.
+    const result =
+      attachmentsTouchedRef.current || currentAttachments.length > 0
+        ? await onSaveRef.current(appendNoteImageRefs(text, currentAttachments), currentAttachments)
+        : await onSaveRef.current(text);
+    // Only a successful save advances the baseline: after a failure the
+    // draft still differs from what is stored, so a later outside press
+    // retries instead of dismissing it as unchanged.
+    if (result === false) return false;
+    baselineRef.current = {
+      text,
+      attachmentIds: currentAttachments.map((attachment) => attachment.id).join(','),
+    };
+    return true;
+  };
+
+  const save = async (): Promise<boolean> => {
+    if (!beginSavePhase()) return false;
+    try {
+      return await performSave();
+    } finally {
+      endSavePhase();
+    }
+  };
+
+  // Clicking elsewhere auto-saves a changed draft; focus moving inside the
+  // editor (Save / Cancel / Add Image / thumbnail remove) must not, so
+  // Cancel still discards and Save never double-fires.
+  const autoSaveIfChanged = async () => {
+    if (!willAutoSave() || !beginSavePhase()) return;
+    try {
+      if (pendingImportsRef.current.size > 0) {
+        await Promise.allSettled([...pendingImportsRef.current]);
+      }
+      if (cancelledRef.current || !draftChanged()) return;
+      await performSave();
+    } finally {
+      endSavePhase();
+    }
   };
 
   const handleBlur = (event: React.FocusEvent<HTMLTextAreaElement>) => {
@@ -190,16 +221,21 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
   // A press on the book page never reaches this document (the page is an
   // iframe); it arrives as `iframe-single-click` instead. This editor
   // mounted after the text selector's dismiss handler, and dispatchSync
-  // runs the newest listener first, so auto-saving here (without
-  // consuming the click) still happens before that dismiss.
+  // runs the newest listener first, so this handler sees the press
+  // before that dismiss and can consume it while saving.
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && containerRef.current?.contains(event.target)) return;
       void autoSaveIfChanged();
     };
     const handleBookPagePress = () => {
+      // Consume the press when it triggers a save: dismissal waits for
+      // the save to land (the host dismisses on success), and a failed
+      // save leaves the editor and its draft up for a retry. An
+      // unchanged draft dismisses as usual.
+      const consume = willAutoSave();
       void autoSaveIfChanged();
-      return false;
+      return consume;
     };
     document.addEventListener('pointerdown', handlePointerDown);
     eventDispatcher.onSync('iframe-single-click', handleBookPagePress);
@@ -292,6 +328,13 @@ const AnnotationNoteEditor: React.FC<AnnotationNoteEditorProps> = ({
     // root 16px and rendered a size smaller than the sidebar's editor.
     <div
       ref={containerRef}
+      // Safari/WKWebView does not focus a button on press: the textarea
+      // blurs with relatedTarget === null before Cancel's click fires,
+      // and that blur would auto-save the draft Cancel means to discard.
+      // Keeping focus where it is lets the click decide.
+      onMouseDownCapture={(event) => {
+        if ((event.target as Element).closest('button')) event.preventDefault();
+      }}
       data-testid='booknote-note-editor'
       className={clsx('content', className)}
       style={style}

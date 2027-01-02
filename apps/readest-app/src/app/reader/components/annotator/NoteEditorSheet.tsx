@@ -15,6 +15,7 @@ interface NoteEditorSheetProps {
     attachments?: NoteImageAttachment[],
   ) => Promise<boolean | void> | boolean | void;
   onSaveStart?: () => void;
+  onSaveEnd?: () => void;
   onCancel: () => void;
 }
 
@@ -29,6 +30,7 @@ const NoteEditorSheet: React.FC<NoteEditorSheetProps> = ({
   attachments,
   onSave,
   onSaveStart,
+  onSaveEnd,
   onCancel,
 }) => {
   const _ = useTranslation();
@@ -54,6 +56,7 @@ const NoteEditorSheet: React.FC<NoteEditorSheetProps> = ({
         attachments={attachments}
         onSave={onSave}
         onSaveStart={onSaveStart}
+        onSaveEnd={onSaveEnd}
         onCancel={onCancel}
       />
     </Dialog>

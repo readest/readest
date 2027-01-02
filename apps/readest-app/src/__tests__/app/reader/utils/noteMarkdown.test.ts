@@ -75,6 +75,17 @@ describe('parseNoteMarkdown', () => {
     expect(html).not.toContain('attachment:');
   });
 
+  it('keeps a resolved Tauri asset: source, but not one written in the note', () => {
+    const html = parseNoteMarkdown(
+      '![photo](attachment:img-1)\n\n![raw](asset://localhost/etc/passwd)',
+      { 'img-1': 'asset://localhost/Users/me/Library/Readest/note-images/img-1.png' },
+    );
+    expect(html).toContain(
+      '<img src="asset://localhost/Users/me/Library/Readest/note-images/img-1.png"',
+    );
+    expect(html).not.toContain('etc/passwd');
+  });
+
   it('shows placeholder text for an attachment whose image is not available', () => {
     const html = parseNoteMarkdown('see this ![photo](attachment:img-1) here', {});
     expect(html).not.toContain('<img');

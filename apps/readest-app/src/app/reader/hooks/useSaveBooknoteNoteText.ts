@@ -66,9 +66,11 @@ export function useSaveBooknoteNoteText(bookKey: string) {
           const isOurs = ({ id, updatedAt }: BookNote) =>
             id === booknoteId && updatedAt === result.updatedBooknote.updatedAt;
           if (latest?.some(isOurs)) {
-            const { note, updatedAt, attachments: previousAttachments } = previousBooknotes.find(
-              (note) => note.id === booknoteId && !note.deletedAt,
-            )!;
+            const {
+              note,
+              updatedAt,
+              attachments: previousAttachments,
+            } = previousBooknotes.find((note) => note.id === booknoteId && !note.deletedAt)!;
             updateBooknotes(
               bookKey,
               latest.map((latestNote) =>

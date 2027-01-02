@@ -186,9 +186,33 @@ export const parseNoteMarkdown = (
   note: string,
   imageSrcs?: Record<string, string>,
   placeholder: NoteImagePlaceholder = defaultPlaceholder,
-) =>
-  sanitizeNoteHtml(
-    noteMarkdown.parse(replaceOutsideCode(note, imageSrcs, placeholder), {
+) => {
+  // Resolved attachment sources are the app's own (blob: on web,
+  // asset://localhost/... on Tauri), but the sanitizer's URI allowlist
+  // cannot tell them from an asset: URL a synced or imported note
+  // carries, and strips the scheme. Swap in inert placeholder URLs
+  // before parsing and restore the trusted sources afterwards, so
+  // only sources this app resolved survive.
+  const trusted = new Map<string, string>();
+  const swapped: Record<string, string> = {};
+  for (const [id, src] of Object.entries(imageSrcs ?? {})) {
+    const token = `https://note-image.invalid/${trusted.size}`;
+    trusted.set(token, src);
+    swapped[id] = token;
+  }
+  const html = sanitizeNoteHtml(
+    noteMarkdown.parse(replaceOutsideCode(note, swapped, placeholder), {
       async: false,
     }),
   );
+  if (trusted.size === 0) return html;
+  return html.replace(
+    /<img([^>]*?)\ssrc="(https:\/\/note-image\.invalid\/\d+)"([^>]*?)>/gi,
+    (match, before: string, token: string, after: string) => {
+      const src = trusted.get(token);
+      if (!src) return match;
+      const escaped = src.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+      return `<img${before} src="${escaped}"${after}>`;
+    },
+  );
+};

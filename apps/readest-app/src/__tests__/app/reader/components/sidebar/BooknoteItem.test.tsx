@@ -470,4 +470,19 @@ describe('BooknoteItem inline auto-save', () => {
     expect(mocks.updateBooknotes).not.toHaveBeenCalled();
     expect(screen.queryByRole('textbox')).toBeNull();
   });
+  it('keeps focus on a Cancel press so Safari blur cannot auto-save the draft', () => {
+    const item = makeItem({ note: 'old note' });
+    mocks.state.booknotes = [item];
+    renderItem(item, true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited note' } });
+    // preventDefault on mousedown stops the null-relatedTarget blur in
+    // Safari/WKWebView; fireEvent returns false when prevented.
+    expect(fireEvent.mouseDown(screen.getByText('Cancel'))).toBe(false);
+    fireEvent.click(screen.getByText('Cancel'));
+
+    expect(mocks.updateBooknotes).not.toHaveBeenCalled();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
 });

@@ -239,6 +239,13 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
     return (
       <div
         ref={inlineContainerRef}
+        // Safari/WKWebView does not focus a button on press: the textarea
+        // blurs with relatedTarget === null before Cancel's click fires,
+        // and that blur would auto-save the draft Cancel means to
+        // discard. Keeping focus where it is lets the click decide.
+        onMouseDownCapture={(event) => {
+          if ((event.target as Element).closest('button')) event.preventDefault();
+        }}
         data-testid='booknote-note-editor'
         className={clsx(
           'border-base-300 content group relative my-2 cursor-pointer rounded-lg p-2',

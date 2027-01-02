@@ -17,6 +17,7 @@ export interface AnnotationNoteEditorTarget {
     attachments?: NoteImageAttachment[],
   ) => Promise<boolean | void> | boolean | void;
   onSaveStart?: () => void;
+  onSaveEnd?: () => void;
   onCancel: () => void;
 }
 
@@ -231,6 +232,7 @@ const AnnotationPopup: React.FC<AnnotationPopupProps> = ({
               }
               onSave={noteEditor.onSave}
               onSaveStart={noteEditor.onSaveStart}
+              onSaveEnd={noteEditor.onSaveEnd}
               onCancel={noteEditor.onCancel}
             />
           ) : notes.length > 0 ? (

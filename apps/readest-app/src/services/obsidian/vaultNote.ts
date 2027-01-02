@@ -180,23 +180,26 @@ export const mergeVaultNote = (
       unit && untouched(highlight.id, unit)
         ? SHOWN_DAY.exec(unit.callout.split('\n')[0]!)?.[1]
         : undefined;
-    let rendered = renderHighlight(highlight, book.title, shownDay);
+    const rendered = renderHighlight(highlight, book.title, shownDay);
     if (unit) {
       // A block written before highlights had dates is adopted like a matching one.
       const undated =
         !written[highlight.id] && unit.callout === renderHighlight(highlight, book.title, '');
       // Same for a block written with the legacy web link: adopt it only
-      // while it is byte-for-byte the current highlight in that form (the
-      // day it shows may be another time zone's), never user-edited content.
-      const blockDay = SHOWN_DAY.exec(unit.callout.split('\n')[0]!)?.[1];
+      // while it is byte-for-byte the current highlight in that form as
+      // this device renders it (dated or undated), never user-edited
+      // content. The day the block itself shows is not evidence: a user
+      // who edited only the date would otherwise hand ownership of
+      // their callout to this device, and a later delete in Readest
+      // would remove it. A block dated by another time zone stays
+      // unowned, like any other block this device cannot verify.
       const legacy =
         !written[highlight.id] &&
         !!highlight.legacyUrl &&
-        [undefined, blockDay, ''].some(
+        [undefined, ''].some(
           (day) =>
             unit.callout === renderHighlight(highlight, book.title, day, highlight.legacyUrl),
         );
-      if (legacy) rendered = renderHighlight(highlight, book.title, blockDay);
       if (unit.callout === rendered) {
         written[highlight.id] = hash(rendered);
       } else if (undated || legacy || untouched(highlight.id, unit)) {

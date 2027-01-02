@@ -414,6 +414,79 @@ describe('AnnotationNoteEditor', () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledWith('edited'));
   });
 
+  it('sets the host save guard before waiting for a pending import on a page press', async () => {
+    const attachment = {
+      id: 'img-1',
+      contentId: 'content-1',
+      filename: 'image.png',
+      mimeType: 'image/png',
+      byteSize: 1234,
+      createdAt: 2000,
+    };
+    let finishImport!: (value: typeof attachment) => void;
+    mockImportNoteImage.mockClear();
+    mockImportNoteImage.mockReturnValue(
+      new Promise((resolve) => {
+        finishImport = resolve;
+      }),
+    );
+    const onSave = vi.fn();
+    const onSaveStart = vi.fn();
+    const onSaveEnd = vi.fn();
+    render(
+      <AnnotationNoteEditor
+        value=''
+        onSave={onSave}
+        onSaveStart={onSaveStart}
+        onSaveEnd={onSaveEnd}
+        onCancel={vi.fn()}
+      />,
+    );
+    fireEvent.paste(screen.getByRole('textbox'), {
+      clipboardData: { files: [new File(['x'], 'image.png', { type: 'image/png' })], items: [] },
+    });
+    // The press is consumed (no dismissal) and the guard is set
+    // synchronously, while the import is still pending.
+    expect(eventDispatcher.dispatchSync('iframe-single-click')).toBe(true);
+    expect(onSaveStart).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+    finishImport(attachment);
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('![](attachment:img-1)', [attachment]));
+    expect(onSaveEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('consumes the page press while auto-saving so a failed save keeps the draft', async () => {
+    const onSave = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<AnnotationNoteEditor value='earlier' onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited' } });
+    expect(eventDispatcher.dispatchSync('iframe-single-click')).toBe(true);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    // Draft still here for a retry; the next press saves it.
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('edited');
+    expect(eventDispatcher.dispatchSync('iframe-single-click')).toBe(true);
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+  });
+
+  it('lets the page press dismiss when the draft is unchanged', () => {
+    const onSave = vi.fn();
+    render(<AnnotationNoteEditor value='earlier' onSave={onSave} onCancel={vi.fn()} />);
+    expect(eventDispatcher.dispatchSync('iframe-single-click')).toBe(false);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('keeps focus on a Cancel press so Safari blur cannot auto-save the draft', () => {
+    const onSave = vi.fn();
+    const onCancel = vi.fn();
+    render(<AnnotationNoteEditor value='earlier' onSave={onSave} onCancel={onCancel} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'edited' } });
+    // preventDefault on mousedown is what stops the null-relatedTarget
+    // blur in Safari/WKWebView; fireEvent returns false when prevented.
+    expect(fireEvent.mouseDown(screen.getByText('Cancel'))).toBe(false);
+    fireEvent.click(screen.getByText('Cancel'));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it('discards a pending import on Cancel', async () => {
     const attachment = {
       id: 'img-1',

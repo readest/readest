@@ -2253,6 +2253,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // a dismiss clears the target; until onSave lands, the placeholder must
   // not be cleaned up and Cancel must not discard the draft.
   const noteSavePendingRef = useRef(false);
+  const placeholderCleanupDeferredRef = useRef(false);
   const noteEditorTargetRef = useRef(noteEditorTarget);
   useEffect(() => {
     if (noteEditorTarget) {
@@ -2260,7 +2261,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       noteEditorTargetRef.current = noteEditorTarget;
       return;
     }
-    if (noteSavePendingRef.current) return;
+    if (noteSavePendingRef.current) {
+      // The editor went away mid-save; cleanup waits for onSaveEnd.
+      placeholderCleanupDeferredRef.current = true;
+      return;
+    }
     const placeholderIds = pendingNotePlaceholdersRef.current;
     pendingNotePlaceholdersRef.current = [];
     removeNotePlaceholders(placeholderIds);
@@ -2314,6 +2319,19 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     noteEditorTargetRef.current = null;
     setNoteEditorTarget(null);
     handleDismissPopupAndSelection();
+  };
+
+  // A save phase ended (saved, failed, or saved nothing). Release the
+  // guard; if the editor was dismissed while it ran, the placeholder
+  // cleanup it deferred happens now — a successful save already
+  // emptied the list, so this only removes true leftovers.
+  const handleSaveEnd = () => {
+    noteSavePendingRef.current = false;
+    if (!placeholderCleanupDeferredRef.current) return;
+    placeholderCleanupDeferredRef.current = false;
+    const placeholderIds = pendingNotePlaceholdersRef.current;
+    pendingNotePlaceholdersRef.current = [];
+    removeNotePlaceholders(placeholderIds);
   };
 
   const handleSearch = () => {
@@ -3372,6 +3390,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           onSaveStart={() => {
             noteSavePendingRef.current = true;
           }}
+          onSaveEnd={handleSaveEnd}
           onCancel={handleCancelNote}
         />
       )}
@@ -3401,6 +3420,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
                     onSaveStart: () => {
                       noteSavePendingRef.current = true;
                     },
+                    onSaveEnd: handleSaveEnd,
                     onCancel: handleCancelNote,
                   }
                 : null
