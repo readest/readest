@@ -2900,7 +2900,7 @@
   "Notes synced to Obsidian": "ההערות סונכרנו ל-Obsidian",
   "Obsidian sync failed": "הסנכרון עם Obsidian נכשל",
   "Type {{word}} to confirm": "הקלד {{word}} לאישור",
-  "This account has a paid plan or purchases.": "לחשבון זה יש תוכנית בתשלום או רכישות.",
+  "If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.": "אם תמחק חשבון זה, תאבד את התוכנית בתשלום ואת הרכישות שלו. חשבון חדש לא יקבל אותן בחזרה באופן אוטומטי, גם לא עם אותה כתובת אימייל.",
   "Search Book Covers": "חיפוש כריכות ספרים",
   "Enter a name and an http(s) URL template containing %WORD%": "הזן שם ותבנית URL מסוג http(s) המכילה ‎%WORD%‎",
   "Failed to save search engines": "שמירת מנועי החיפוש נכשלה",
