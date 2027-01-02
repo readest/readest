@@ -3,16 +3,27 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { newSecret, parseMetadata, sha256Hex } from '@/libs/crosspoint';
 import { READEST_WEB_BASE_URL } from '@/services/constants';
 import { buildAnnotationWebUrl } from '@/utils/deeplink';
+import { ACCESS_TOKEN_PREFIX } from '@/libs/mcpOAuth';
 
 // The key and the tools of the MCP server (/api/mcp). See docs/mcp.md.
 
 export const createMCPKey = () => `readest_${newSecret()}`;
 export const hashMCPKey = sha256Hex;
 
-/** The user whose key a request carries, or null when it carries none that is valid. */
+/** The user whose key or access token a request carries, or null when it carries none that is valid. */
 export const authenticateMCPKey = async (request: Request, supabase: SupabaseClient) => {
   const key = request.headers.get('authorization')?.match(/^bearer (.+)$/i)?.[1];
   if (!key) return null;
+  if (key.startsWith(ACCESS_TOKEN_PREFIX)) {
+    const { data, error } = await supabase
+      .from('mcp_access_tokens')
+      .select('mcp_grants(user_id)')
+      .eq('token_hash', await sha256Hex(key))
+      .gt('expires_at', new Date().toISOString())
+      .maybeSingle();
+    if (error) throw error;
+    return (data?.mcp_grants as unknown as { user_id: string } | undefined)?.user_id ?? null;
+  }
   const { data, error } = await supabase
     .from('mcp_keys')
     .select('user_id')

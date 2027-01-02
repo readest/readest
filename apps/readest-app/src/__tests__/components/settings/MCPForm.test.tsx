@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   user: { id: 'u1' } as { id: string } | null,
+  apps: [] as { id: string; name: string; host: string; created_at: string }[],
+  requestApps: vi.fn(),
   fetchWithAuth: vi.fn(),
   ask: vi.fn(),
   copy: vi.fn(async (_text: string) => true),
@@ -18,7 +20,14 @@ vi.mock('@/services/environment', async (original) => ({
   ...(await original<typeof import('@/services/environment')>()),
   getAPIBaseUrl: () => 'https://web.readest.com/api',
 }));
-vi.mock('@/utils/fetch', () => ({ fetchWithAuth: h.fetchWithAuth }));
+// The page asks for the key and for the connected apps, in either order.
+vi.mock('@/utils/fetch', () => ({
+  fetchWithAuth: async (url: string, init: RequestInit) => {
+    if (!url.includes('/mcp/apps')) return h.fetchWithAuth(url, init);
+    await h.requestApps(url, init.method);
+    return Response.json({ apps: h.apps });
+  },
+}));
 vi.mock('@/utils/clipboard', () => ({ writeTextToClipboard: h.copy }));
 vi.mock('@/utils/event', () => ({ eventDispatcher: { dispatch: h.dispatch } }));
 
@@ -35,6 +44,8 @@ const button = (name: string) => screen.queryByRole('button', { name });
 beforeEach(() => {
   h.user = { id: 'u1' };
   h.fetchWithAuth.mockReset();
+  h.requestApps.mockReset();
+  h.apps = [];
   h.ask.mockReset().mockResolvedValue(true);
   h.copy.mockClear();
   h.dispatch.mockClear();
@@ -219,5 +230,70 @@ describe('MCPForm', () => {
     render(<MCPForm onBack={() => {}} />);
     expect(button('Sign in')).toBeTruthy();
     expect(h.fetchWithAuth).not.toHaveBeenCalled();
+  });
+
+  describe('connected apps', () => {
+    const GEMINI = { id: 'g1', name: 'Gemini', host: 'google.example', created_at: MADE };
+    const CLAUDE = { id: 'g2', name: 'Claude', host: 'claude.example', created_at: MADE };
+
+    test('are listed with their address, and no list is shown without any', async () => {
+      answer({ created_at: null });
+      const { unmount } = render(<MCPForm onBack={() => {}} />);
+      await screen.findByRole('button', { name: 'Create Key' });
+      expect(screen.queryByText('Connected Apps')).toBeNull();
+      unmount();
+
+      h.apps = [GEMINI, CLAUDE];
+      answer({ created_at: null });
+      render(<MCPForm onBack={() => {}} />);
+      expect(await screen.findByText('Gemini')).toBeTruthy();
+      expect(screen.getByText('google.example')).toBeTruthy();
+      expect(screen.getByText('Claude')).toBeTruthy();
+    });
+
+    test('Disconnect asks first, and cuts off that app only', async () => {
+      h.apps = [GEMINI, CLAUDE];
+      answer({ created_at: null });
+      render(<MCPForm onBack={() => {}} />);
+      h.ask.mockResolvedValueOnce(false);
+      fireEvent.click(await screen.findByRole('button', { name: 'Disconnect Gemini' }));
+      await waitFor(() =>
+        expect(h.ask).toHaveBeenCalledWith(
+          'Disconnect Gemini? It will lose access to your library.',
+        ),
+      );
+      expect(h.requestApps.mock.calls.map(([, method]) => method)).toEqual(['GET']);
+
+      fireEvent.click(button('Disconnect Gemini')!);
+      await waitFor(() => expect(screen.queryByText('Gemini')).toBeNull());
+      expect(h.requestApps).toHaveBeenLastCalledWith(
+        'https://web.readest.com/api/mcp/apps/g1',
+        'DELETE',
+      );
+      expect(screen.getByText('Claude')).toBeTruthy();
+    });
+
+    test('can be loaded again when that failed, as they could not be disconnected', async () => {
+      h.apps = [GEMINI];
+      answer({ created_at: null });
+      h.requestApps.mockRejectedValueOnce(new TypeError('offline'));
+      render(<MCPForm onBack={() => {}} />);
+      await screen.findByRole('button', { name: 'Create Key' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Try Again' }));
+      expect(await screen.findByText('Gemini')).toBeTruthy();
+      expect(button('Try Again')).toBeNull();
+      expect(methods()).toEqual(['GET']);
+    });
+
+    test('an app that could not be disconnected stays listed', async () => {
+      h.apps = [GEMINI];
+      answer({ created_at: null });
+      render(<MCPForm onBack={() => {}} />);
+      const disconnect = await screen.findByRole('button', { name: 'Disconnect Gemini' });
+      h.requestApps.mockRejectedValueOnce(new Error('boom'));
+      fireEvent.click(disconnect);
+      await waitFor(() => expect(h.dispatch).toHaveBeenCalled());
+      expect(screen.getByText('Gemini')).toBeTruthy();
+    });
   });
 });

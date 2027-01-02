@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { createSupabaseAdminClient } from '@/utils/supabase';
 import { throttleSync } from '@/libs/syncThrottle';
 import { authenticateMCPKey, MCP_INSTRUCTIONS, MCP_TOOLS, MCPToolError } from '@/libs/mcp';
+import { getPublicOrigin, getResourceMetadataUrl, MCP_SCOPE } from '@/libs/mcpOAuth';
 
 // The MCP server (Streamable HTTP). It keeps no session and never streams, so
 // each POST gets one JSON answer, and GET and DELETE get Next's 405. It speaks
@@ -47,8 +48,14 @@ export async function POST(request: Request) {
   }
   if (!userId) {
     return Response.json(
-      { error: 'Missing or invalid Readest API key' },
-      { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } },
+      { error: 'Missing or invalid Readest API key or access token' },
+      {
+        status: 401,
+        // An app that can sign in with OAuth starts from here.
+        headers: {
+          'WWW-Authenticate': `Bearer resource_metadata="${getResourceMetadataUrl(getPublicOrigin(request))}", scope="${MCP_SCOPE}"`,
+        },
+      },
     );
   }
   const throttled = await throttleSync(userId, 'mcp');

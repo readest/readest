@@ -91,4 +91,29 @@ describe('middleware cross-origin isolation headers', () => {
     const res = middleware(new NextRequest('http://localhost:3000/api/share/tok'));
     expect(res.headers.get('Cross-Origin-Embedder-Policy')).toBeNull();
   });
+
+  // The site of an AI app opens the page in a popup and waits for its answer.
+  // COOP cuts the two apart for good, even after the popup has left Readest.
+  describe('connecting an AI app', () => {
+    const coop = (path: string, cookie = '') =>
+      middleware(
+        new NextRequest(`http://localhost:3000${path}`, { headers: { cookie } }),
+      ).headers.get('Cross-Origin-Opener-Policy');
+
+    it('keeps the popup in touch with its site, also through a social sign-in', () => {
+      expect(coop('/authorize?client_id=c1')).toBeNull();
+      expect(coop('/auth/callback', 'sign_in_return=%2Fauthorize%3Fclient_id%3Dc1')).toBeNull();
+    });
+
+    it('leaves every other sign-in isolated', () => {
+      expect(coop('/auth/callback')).toBe('same-origin');
+      expect(coop('/library', 'sign_in_return=%2Fauthorize%3Fclient_id%3Dc1')).toBe('same-origin');
+    });
+
+    it('can not be framed by another site', () => {
+      const { headers } = middleware(new NextRequest('http://localhost:3000/authorize'));
+      expect(headers.get('Content-Security-Policy')).toBe("frame-ancestors 'none'");
+      expect(headers.get('X-Frame-Options')).toBe('DENY');
+    });
+  });
 });
