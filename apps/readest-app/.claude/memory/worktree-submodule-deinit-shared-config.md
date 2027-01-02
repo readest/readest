@@ -24,13 +24,13 @@ after a merge), check out `origin/main` and run only
 fix worktree uninitialized gstack in /Users/chrox/dev/readest; restored with
 `submodule init` (files and pin a3259400a were intact).
 
-`pnpm worktree:rm` does the same: `scripts/worktree-rm.ts:44` runs `submodule deinit
+Before the fix below, `pnpm worktree:rm` did the same: it ran `submodule deinit
 --force` in the worktree (since #3810), so after it foliate-js, tauri, qcms, js-mdict,
 tauri-plugin-turso and tauri-plugin-webview-upgrade read `-<sha>` in the main checkout.
 Restore each with `git config submodule.<path>.url <url from .gitmodules>` (they had
-url only, no `active`). Script fix not made yet; reported to the owner 2026-11-20.
+url only, no `active`).
 
-**How to apply:** after any `pnpm worktree:rm`, run `git submodule status` in the main
+**How to apply, in a checkout from before the fix below:** after any `pnpm worktree:rm`, run `git submodule status` in the main
 checkout and restore any `-` entries. Quickest (2026-12-06, 3 worktrees): before removing, save
 `git config --get-regexp '^submodule\.' > <scratch>/before.txt` in the main checkout; after,
 `while read -r k v; do git config "$k" >/dev/null || git config "$k" "$v"; done < before.txt`
@@ -40,4 +40,6 @@ restored all six: `git submodule status | awk '/^-/{print $2}' | while read -r p
 stray submodule checkout dirties `git status`, `git -C <path> checkout <pin>` it
 instead. See [[ios-worktree-device-build-gotchas]], [[feedback-stash-shared-across-worktrees]].
 
-Seen again 2026-12-11: `pnpm worktree:rm` (scripts/worktree-rm.ts deinits every managed submodule in the worktree) left 6 main-checkout submodules showing `-` (turso, webview-upgrade, foliate-js, js-mdict, qcms, tauri). Diff `git submodule status` before and after, then run `git submodule init <paths>` in the main checkout. The script bug is UNFIXED.
+Seen again 2026-12-11: `pnpm worktree:rm` (scripts/worktree-rm.ts deinits every managed submodule in the worktree) left 6 main-checkout submodules showing `-` (turso, webview-upgrade, foliate-js, js-mdict, qcms, tauri). Diff `git submodule status` before and after, then run `git submodule init <paths>` in the main checkout.
+
+**Script FIXED, checked 2027-01-01:** `scripts/worktree-rm.ts` now runs only `git worktree remove --force`, with no deinit. After a removal the main checkout's submodule config and status were unchanged, so the save-and-restore steps above are only for an older checkout.

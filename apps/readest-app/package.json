@@ -68,6 +68,7 @@
     "submit-appstore-ios": "dotenv -e .env.apple-appstore.local -- bash -c 'cd ../.. && fastlane release_ios'",
     "submit-testflight-nightly": "dotenv -e .env.ios-appstore.local -- bash -c 'cd ../.. && fastlane nightly_ios'",
     "submit-appstore-macos": "dotenv -e .env.apple-appstore.local -- bash -c 'cd ../.. && fastlane release_macos'",
+    "release-stores": "pnpm release-macos-universial-appstore && pnpm release-ios-appstore && pnpm release-google-play && pnpm submit-appstore-macos && pnpm submit-appstore-ios",
     "release-google-play": "dotenv -e .env.google-play.local -- bash scripts/release-google-play.sh",
     "validate-google-play": "dotenv -e .env.google-play.local -- bash scripts/validate-google-play-listing.sh",
     "config-wrangler": "sed -i \"s/\\${TRANSLATIONS_KV_ID}/$TRANSLATIONS_KV_ID/g\" wrangler.toml",
