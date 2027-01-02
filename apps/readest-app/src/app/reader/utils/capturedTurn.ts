@@ -124,7 +124,7 @@ interface TurnRenderer {
   /** Step and draw a released Page Flip; false once it has settled. */
   advance?(seconds: number, rtl: boolean): boolean;
   /** The incoming inner column shown on the back of a two-column leaf. */
-  setIncoming?(source: TexImageSource | null): void;
+  setIncoming?(source: TexImageSource | null, width?: number): void;
   setReturning?(source: TexImageSource): void;
   prepareAdjacent?(previous: TexImageSource | null, next: TexImageSource | null): void;
   selectAdjacent?(forward: boolean): boolean;
@@ -1041,12 +1041,13 @@ export class CapturedPageTurn {
    * finger throughout, but only plays out once this is done.
    */
   async #captureIncoming(active: ActiveTurn, rect: CaptureRect) {
-    const half = rect.width / 2;
+    // Half an odd width, up to the next whole pixel: macOS cuts the rest off.
+    const width = Math.ceil(rect.width / 2);
     // The leaf lands on the column opposite its grabbed edge.
     const inner: CaptureRect = {
-      x: active.rendererRtl ? rect.x + half : rect.x,
+      x: active.rendererRtl ? rect.x + rect.width - width : rect.x,
       y: rect.y,
-      width: half,
+      width,
       height: rect.height,
     };
     const uncover = await this.#host.coverRegion!(inner);
@@ -1079,7 +1080,7 @@ export class CapturedPageTurn {
     const bitmap = await decodeCapture(image);
     try {
       if (this.#active !== active || this.#host.isCaptureAllowed?.() === false) return;
-      active.renderer.setIncoming?.(bitmap);
+      active.renderer.setIncoming?.(bitmap, width);
       this.#draw(active);
     } finally {
       bitmap.close();

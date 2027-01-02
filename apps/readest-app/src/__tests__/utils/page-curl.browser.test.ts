@@ -382,6 +382,37 @@ describe('PageCurlRenderer two-column leaf (browser)', () => {
     expect(renderer.canvasOpacity).toBe('');
   });
 
+  // The column of an odd page is captured to the next whole pixel (#10333).
+  it.each([false, true])('lands every pixel of an odd page in place (rtl: %s)', async (rtl) => {
+    const width = W + 1;
+    const captured = HALF + 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = captured;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d')!;
+    const shade = (x: number) => (x % 2 ? 200 : 40);
+    for (let x = 0; x < captured; x++) {
+      ctx.fillStyle = `rgb(${shade(x)}, 0, 0)`;
+      ctx.fillRect(x, 0, 1, H);
+    }
+    renderer.dispose();
+    renderer = new PageCurlRenderer();
+    renderer.attach(host, width, H, 1);
+    renderer.setTexture(await makePageBitmap());
+    renderer.setColumns(2);
+    renderer.setIncoming(await createImageBitmap(canvas), captured);
+    renderer.render(1, { x: rtl ? 0 : 1, y: 0.5 }, rtl);
+
+    const from = rtl ? width - captured : 0;
+    // The pixel at the spine belongs to both columns.
+    const landed = Array.from({ length: HALF }, (_, i) => i + (rtl ? 1 : 0));
+    const moved = landed.filter((x) => {
+      const red = renderer.readPixel(from + x, 150)[0]!;
+      return Math.abs(red - shade(x)) > 12;
+    });
+    expect(moved).toEqual([]);
+  });
+
   it('shows the incoming page on the back of the leaf mid-turn', async () => {
     renderer.setIncoming(await makeIncomingBitmap());
     renderer.render(0.7, { x: 1, y: 0.5 });
