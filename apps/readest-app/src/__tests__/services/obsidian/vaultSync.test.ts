@@ -95,6 +95,21 @@ describe('syncBookToVault', () => {
     expect(created).toContain('^rd-a2');
   });
 
+  it('keeps syncing a cached note after a comment is added to the book ID', async () => {
+    const app = memoryAppService();
+    const path = `${FOLDER}/Dune.md`;
+    await syncBookToVault(app, FOLDER, book, [1, 10], [highlight('a1')]);
+    const note = (await app.readFile(path, 'None', 'text')) as string;
+    await app.writeFile(
+      path,
+      'None',
+      note.replace('readest_book_id: h1', 'readest_book_id: h1 # ID'),
+    );
+
+    await syncBookToVault(app, FOLDER, book, [2, 10], [highlight('a1')]);
+    expect(await app.readFile(path, 'None', 'text')).toContain('progress: 20');
+  });
+
   it('reports nothing for a book with no highlights', async () => {
     expect(await syncBookToVault(memoryAppService(), FOLDER, book, undefined, [])).toBe(0);
   });

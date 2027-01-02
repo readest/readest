@@ -106,7 +106,9 @@ const splitFrontmatter = (raw: string): { frontmatter: string; body: string } =>
 
 export const getVaultBookId = (text: string) => {
   const { frontmatter } = splitFrontmatter(text);
-  return /^(["']?)readest_book_id\1:[ \t]*(["']?)([^\s"']+)\2[ \t]*$/m.exec(frontmatter)?.[3];
+  return /^(["']?)readest_book_id\1:[ \t]*(["']?)([^\s"']+)\2(?:[ \t]+#.*)?[ \t]*$/m.exec(
+    frontmatter,
+  )?.[3];
 };
 
 interface Unit {
