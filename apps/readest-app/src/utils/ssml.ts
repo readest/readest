@@ -74,6 +74,15 @@ const removeLanguageBlocks = (ssml: string, keep: (lang: string) => boolean) => 
   return result + ssml.slice(from);
 };
 
+// The text between the tags, for counting only (never rendered). Joined without
+// a space so a word cut by an inline tag stays one word.
+const textOutsideLanguageBlocks = (ssml: string) =>
+  unescapeXMLText(
+    removeLanguageBlocks(ssml, () => false)
+      .split(/<[^>]*>/)
+      .join(''),
+  );
+
 // A number says nothing about its language, and Word saves each one in a Chinese
 // text as <span lang="EN-US">86</span>. Drop a language scope without a letter,
 // so the number is read with the text around it.
@@ -106,12 +115,7 @@ export const parseSSMLLang = (ssml: string, primaryLang?: string): string => {
   if (isDefaultEnglish && primaryLang && !isSameLang(lang, primaryLang)) {
     lang = primaryLang.split('-')[0]!.toLowerCase();
   }
-  // The text between the tags, for counting only (never rendered). Joined
-  // without a space so a word cut by an inline tag stays one word.
-  const text = removeLanguageBlocks(ssml, () => false)
-    .split(/<[^>]*>/)
-    .join('');
-  return inferLangFromScript(unescapeXMLText(text), lang);
+  return inferLangFromScript(textOutsideLanguageBlocks(ssml), lang);
 };
 
 const isValidMark = (mark: string, keepPunctuationMarks = false) => {
@@ -268,8 +272,7 @@ export const filterSSMLWithLang = (
 ): string => {
   const mainLang = parseSSMLLang(ssml, primaryLang);
   // The translation of a number alone can be a number alone: 3.5, 3,5.
-  const ownText = removeLanguageBlocks(ssml, () => false).replace(/<[^>]*>/g, '');
-  if (/\p{L}/u.test(ownText)) ssml = unwrapNumbers(ssml);
+  if (/\p{L}/u.test(textOutsideLanguageBlocks(ssml))) ssml = unwrapNumbers(ssml);
 
   const filterCode = (lang: string) => speechLangCode(code6392to6391(lang.toLowerCase()) || lang);
   const target = filterCode(targetLang);
