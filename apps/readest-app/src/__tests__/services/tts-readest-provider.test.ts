@@ -771,8 +771,7 @@ describe('a character whose voice the service refuses', () => {
     expect(bodies.filter((body) => body.includes(TOM))).toEqual([]);
   });
 
-  it('has their lines downloaded in the reading voice', async () => {
-    refuse([TOM]);
+  const clientWithCache = async () => {
     const stored = new Map<string, TTSCacheEntry>();
     const client = new BufferedTTSClient(
       new CachingProvider(provider, {
@@ -783,15 +782,46 @@ describe('a character whose voice the service refuses', () => {
       }),
     );
     await client.init();
-    const sentences = [1, 2, 3].map((n) => ({
-      lang: 'en',
-      text: `Sentence ${n}.`,
-      ...(n === 2 && { voice: TOM }),
-    }));
-    await client.prefetchSentences(sentences);
-    const warmed = await Promise.all(sentences.map((part, i) => client.warmSentence(0, i, [part])));
-    expect(warmed).toEqual([true, true, true]);
+    return client;
+  };
+
+  const download = (client: BufferedTTSClient, sentences: number[], toms: number[] = []) =>
+    Promise.all(
+      sentences.map((n) => {
+        const part = {
+          lang: 'en',
+          text: `Sentence ${n}. `,
+          ...(toms.includes(n) && { voice: TOM }),
+        };
+        void client.prefetchSentences([part]);
+        return client.warmSentence(0, n, [part]);
+      }),
+    );
+
+  it('has their lines downloaded in the reading voice', async () => {
+    refuse([TOM]);
+    expect(await download(await clientWithCache(), [1, 2, 3], [2])).toEqual([true, true, true]);
     expect(answered.toSorted()).toEqual([1, 2, 3].map((n) => `${READER} Sentence ${n}.`));
+  });
+
+  it('is not offered in the next session, even without a new list', async () => {
+    refuse([TOM]);
+    const client = new BufferedTTSClient(provider);
+    await client.init();
+    await read(client, [2]);
+    m.fetchWithAuth.mockRejectedValue(new TypeError('Failed to fetch'));
+    const voices = await new ReadestVoiceProvider().getAllVoices();
+    expect(voices.map(({ id }) => id)).toEqual([READER]);
+  });
+
+  it('reads on past what is missing when the reading voice is refused', async () => {
+    refuse([]);
+    const client = await clientWithCache();
+    await download(client, [2, 4, 6]);
+    refuse([READER]);
+    const { heard, last } = await read(client, []);
+    expect(heard).toEqual([2, 4, 6]);
+    expect(last).toMatchObject({ code: 'end', message: 'Speak finished' });
   });
 
   it('does not keep the book going when the reading voice is refused', async () => {

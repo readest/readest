@@ -647,8 +647,13 @@ export class BufferedTTSClient implements TTSClient {
           continue;
         }
         if (!audio || signal.aborted || this.#activeGeneration !== generation) return;
-        // A character still heard doesn't make up for a reading voice that isn't.
-        if (!this.provider.refusedVoice?.(this.#currentVoiceId)) this.#consecutiveSkips = 0;
+        // A character still heard doesn't make up for a reading voice that is refused.
+        if (
+          req.voice === this.#currentVoiceId ||
+          !this.provider.refusedVoice?.(this.#currentVoiceId)
+        ) {
+          this.#consecutiveSkips = 0;
+        }
         this.#recordDurations(req.voice, mark.text, audio.boundaries);
 
         if (this.#player instanceof NativeAudioPlayer) {

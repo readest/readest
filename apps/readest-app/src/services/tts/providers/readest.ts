@@ -172,6 +172,13 @@ const saveCatalog = (voices: TTSVoice[]) => {
   }
 };
 
+// A voice gone from the service. Offline, the next session would look for lines
+// downloaded in the reading voice under this one.
+const forgetSavedVoice = (voice: string) => {
+  const voices = readSavedCatalog();
+  if (voices) saveCatalog(voices.filter(({ id }) => id !== voice));
+};
+
 export class ReadestVoiceProvider implements SpeechProvider {
   readonly id = 'readest-tts';
   readonly label = 'Readest Voice';
@@ -614,6 +621,7 @@ export class ReadestVoiceProvider implements SpeechProvider {
           const failure = PERMANENT_CODES.has(code) ? new SpeechSynthesisRefusedError(code) : error;
           for (const entry of unanswered) this.#fail(entry, failure);
           if (VOICE_CODES.has(code)) this.#refuseVoice(entries[0]!.req.voice, failure);
+          if (code === 'UNKNOWN_VOICE') forgetSavedVoice(entries[0]!.req.voice);
         }
       }
     } finally {
