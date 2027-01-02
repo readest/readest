@@ -71,8 +71,9 @@ it('keeps the spaces between one-word runs out of a press, until the word is sel
     doc.getSelection()!.selectAllChildren(runs[0]!);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(unselectable()).toEqual([]);
-    // A tap inside the selection leaves it as it is
+    // A tap with two fingers inside the selection leaves it as it is
     press('touch');
+    lift();
     lift();
     await new Promise((resolve) => setTimeout(resolve, 200));
     press('touch');
