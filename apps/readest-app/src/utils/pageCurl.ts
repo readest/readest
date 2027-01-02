@@ -83,6 +83,7 @@ export class PageCurlRenderer {
   private returningTex: WebGLTexture | null = null;
   private returning = false;
   private hasIncoming = false;
+  private incomingScale = 2;
   private columns = 1;
   private destinationTex: WebGLTexture | null = null;
   private adjacentPrevious = false;
@@ -328,12 +329,14 @@ export class PageCurlRenderer {
    * The incoming page shown on the back of a two-column leaf: a capture of
    * the inner column of the page the live view has already turned to (the
    * column the leaf lands on), at the same height as the captured page.
+   * `width` is how much of the page it shows, from its outer edge.
    * `null` reverts to the paper back.
    */
-  setIncoming(source: TexImageSource | null) {
+  setIncoming(source: TexImageSource | null, width = this.width / 2) {
     const gl = this.gl;
     if (!gl || !this.incomingTex) return;
     this.hasIncoming = source !== null;
+    this.incomingScale = this.width / width;
     if (source) {
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, this.incomingTex);
@@ -388,8 +391,8 @@ export class PageCurlRenderer {
     gl.uniform1i(this.uniforms['uIncoming']!, this.returning ? 0 : 2);
     gl.uniform2f(
       this.uniforms['uIncomingMap']!,
-      this.returning ? 1 : rtl ? 1 : 2,
-      this.returning ? -1 : -2,
+      this.returning ? 1 : rtl ? 1 : this.incomingScale,
+      this.returning ? -1 : -this.incomingScale,
     );
     if (this.canvas) {
       const opacity =

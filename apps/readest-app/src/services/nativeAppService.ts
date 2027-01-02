@@ -66,6 +66,7 @@ import {
   COVER_THUMBNAIL_CACHE_DIR,
   COVER_THUMBNAIL_READY_EVENT,
   getCoverThumbnailFilename,
+  getCoverThumbnailHash,
   type CoverThumbnailRequest,
   type CoverThumbnailReadyPayload,
 } from './coverThumbnailService';
@@ -88,6 +89,7 @@ declare global {
     __READEST_NO_BROWSER?: boolean;
     __READEST_NO_KEYBOARD?: boolean;
     __READEST_COVER_THUMBNAILS_ONLY?: boolean;
+    __READEST_SLEEP_COVER?: boolean;
     __READEST_UPDATER_DISABLED?: boolean;
     /** On an e-reader (Readest Lite): its package's key in the update manifests, as "kobo". */
     __READEST_PACKAGE?: string;
@@ -699,6 +701,8 @@ export class NativeAppService extends BaseAppService {
   override hasOrientationLock =
     (OS_TYPE === 'ios' && getOSPlatform() === 'ios') || OS_TYPE === 'android';
   override hasScreenBrightness = OS_TYPE === 'ios' || OS_TYPE === 'android';
+  // Set by Readest Lite on a Kobo.
+  override hasSleepCover = Boolean(window.__READEST_SLEEP_COVER);
   override hasAmbientLightSensor = false;
   override hasIAP = OS_TYPE === 'ios' || (OS_TYPE === 'android' && DIST_CHANNEL === 'playstore');
   // CustomizeRootDir has a blocker on macOS App Store builds due to Security Scoped Resource restrictions.
@@ -887,8 +891,28 @@ export class NativeAppService extends BaseAppService {
   // thumbnail from an earlier session shows from the first render without
   // listing the cache (#8223); a missing one fails to load and is requested.
   override getCoverThumbnailUrl(book: Book): string | null {
-    if (!this.coverThumbnailDir || !book.coverImageUrl) return null;
+    if (!this.coverThumbnailDir || !book.coverImageUrl || book.coverImageUrl === '_blank') {
+      return null;
+    }
     return convertFileSrc(`${this.coverThumbnailDir}/${getCoverThumbnailFilename(book)}`);
+  }
+
+  // Shelves show a cover's thumbnail, so a removed cover takes it along, and one
+  // made before the book had a cover hash: a removal can clear the hash (#10260).
+  override async updateCoverImage(book: Book, imageUrl?: string, imageFile?: string) {
+    try {
+      await super.updateCoverImage(book, imageUrl, imageFile);
+    } finally {
+      if (imageUrl === '_blank') {
+        for (const named of [book, { ...book, coverHash: null }]) {
+          const thumbnail = `${COVER_THUMBNAIL_CACHE_DIR}/${getCoverThumbnailFilename(named)}`;
+          await this.fs.removeFile(thumbnail, 'Cache').catch(() => {});
+        }
+        useLibraryStore
+          .getState()
+          .setBookCoverThumbnail(book.hash, getCoverThumbnailHash(book), null);
+      }
+    }
   }
 
   private async submitCoverThumbnailRequests(covers: CoverThumbnailRequest[]) {

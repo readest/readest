@@ -82,6 +82,72 @@ runSemanticContract('S3Provider', () => {
   };
 });
 
+// Alibaba OSS, Tencent COS and Volcengine/BytePlus TOS refuse a bucket in the
+// path, for all buckets or only the newer ones, with a 403 that reads like bad keys.
+describe('S3Provider — bucket in the host name', () => {
+  const urlOf = async (endpoint: string, bucket: string): Promise<string> => {
+    const fetchMock = vi.fn(async (_url: string) => text('X'));
+    const provider = createS3Provider(
+      { ...config, endpoint, bucket },
+      fetchMock as unknown as S3FetchFn,
+    );
+    await provider.readText('/Readest/library.json');
+    return fetchMock.mock.calls[0]![0];
+  };
+
+  test.each([
+    ['https://oss-cn-hangzhou.aliyuncs.com', 'books.oss-cn-hangzhou.aliyuncs.com'],
+    ['https://s3.oss-cn-hangzhou.aliyuncs.com/', 'books.s3.oss-cn-hangzhou.aliyuncs.com'],
+    ['https://oss-accelerate.aliyuncs.com', 'books.oss-accelerate.aliyuncs.com'],
+    ['https://cos.ap-guangzhou.myqcloud.com', 'books.cos.ap-guangzhou.myqcloud.com'],
+    ['https://tos-s3-cn-beijing.volces.com', 'books.tos-s3-cn-beijing.volces.com'],
+    ['https://tos-s3-ap-southeast-1.bytepluses.com', 'books.tos-s3-ap-southeast-1.bytepluses.com'],
+  ])('%s', async (endpoint, host) => {
+    expect(await urlOf(endpoint, 'books')).toBe(`https://${host}/Readest/library.json`);
+  });
+
+  test.each([
+    ['https://books.s3.oss-cn-hangzhou.aliyuncs.com', 'books'],
+    ['https://Books.s3.oss-cn-hangzhou.aliyuncs.com', 'books'],
+    ['https://books.s3.oss-cn-hangzhou.aliyuncs.com', 'Books'],
+    ['https://books.s3.oss-cn-hangzhou.aliyuncs.com', '.'],
+  ])('%s with bucket "%s" is used as it is', async (endpoint, bucket) => {
+    expect(await urlOf(endpoint, bucket)).toBe(
+      'https://books.s3.oss-cn-hangzhou.aliyuncs.com/Readest/library.json',
+    );
+  });
+
+  test('a bucket named like the service host is still added', async () => {
+    expect(await urlOf('https://oss-cn-hangzhou.aliyuncs.com', 'oss-cn-hangzhou')).toBe(
+      'https://oss-cn-hangzhou.oss-cn-hangzhou.aliyuncs.com/Readest/library.json',
+    );
+  });
+
+  test.each([
+    'https://acc.r2.cloudflarestorage.com',
+    'https://s3.us-east-1.amazonaws.com',
+    'https://s3.cn-east-1.qiniucs.com',
+    'http://192.168.1.10:9000',
+    'https://minio.cn-hangzhou.alb.aliyuncs.com',
+    'https://oss-cn-hangzhou.aliyuncs.com.example.com',
+  ])('%s keeps the bucket in the path', async (endpoint) => {
+    expect(await urlOf(endpoint, 'books')).toBe(`${endpoint}/books/Readest/library.json`);
+  });
+
+  test('lists over the bucket host with the path that was signed', async () => {
+    const fetchMock = vi.fn(async (_url: string) => xml(emptyList));
+    const provider = createS3Provider(
+      { ...config, endpoint: 'https://oss-cn-hangzhou.aliyuncs.com', bucket: 'books' },
+      fetchMock as unknown as S3FetchFn,
+    );
+    await provider.list('/Readest');
+    const url = new URL(fetchMock.mock.calls[0]![0]);
+    expect(url.host).toBe('books.oss-cn-hangzhou.aliyuncs.com');
+    expect(url.pathname).toBe('/');
+    expect(url.searchParams.get('prefix')).toBe('Readest/');
+  });
+});
+
 describe('S3Provider — transport', () => {
   test('readText GETs the path-style object URL with a SigV4 authorization', async () => {
     const h = makeS3();

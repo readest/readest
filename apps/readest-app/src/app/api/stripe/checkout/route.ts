@@ -42,12 +42,16 @@ export async function POST(request: NextRequest) {
       .select('stripe_customer_id')
       .eq('user_id', user.id)
       .single();
+    // Checkout shows the customer's email read-only. After an email change, the
+    // saved customer and the access token can both still have the old one.
+    const { data: account } = await supabase.auth.admin.getUserById(user.id);
+    const email = account.user?.email;
 
     let customerId: string;
     if (!customerData?.stripe_customer_id) {
       const stripe = getStripe();
       const customer = await stripe.customers.create({
-        email: user.email,
+        email,
         metadata: {
           userId: user.id,
         },
@@ -59,6 +63,7 @@ export async function POST(request: NextRequest) {
       });
     } else {
       customerId = customerData.stripe_customer_id;
+      await getStripe().customers.update(customerId, { email });
     }
 
     const stripe = getStripe();

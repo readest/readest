@@ -19,12 +19,18 @@ vi.mock('@/utils/access', async (orig) => ({
   getSubscriptionPlan: m.getSubscriptionPlan,
 }));
 
+// Enter the BufferedTTSClient <-> constants import cycle where the app does.
+import '@/services/environment';
+import { BufferedTTSClient } from '@/services/tts/BufferedTTSClient';
 import { ReadestVoiceProvider } from '@/services/tts/providers/readest';
 import {
   SpeechSynthesisFatalError,
   SpeechSynthesisPermanentError,
+  SpeechSynthesisRefusedError,
   type SpeechSynthesisRequest,
 } from '@/services/tts/providers/types';
+import type { TTSMessageEvent } from '@/services/tts/TTSClient';
+import { FakeAudioContext } from './tts-fake-audio';
 
 const VOICES = [{ id: 'kokoro:af_heart', name: 'Heart', lang: 'en-US', tier: 'plus' }];
 const B = [{ offset: 0, duration: 5_000_000, text: 'Hello' }];
@@ -373,7 +379,7 @@ describe('listen windows', () => {
     await expect(result).resolves.toBeTruthy();
   });
 
-  it('maps an error line to a permanent failure for that sentence only', async () => {
+  it('maps an error line to a refusal of that sentence only', async () => {
     const signal = new AbortController().signal;
     const a = provider.synthesize(req('A.'), signal);
     await flush();
@@ -388,7 +394,7 @@ describe('listen windows', () => {
     windows[1]!.send({ id: sc!.id, audio: AUDIO_B64, boundaries: B });
     windows[1]!.send({ done: true, charged: 2 });
     windows[1]!.end();
-    await expect(b).rejects.toBeInstanceOf(SpeechSynthesisPermanentError);
+    await expect(b).rejects.toBeInstanceOf(SpeechSynthesisRefusedError);
     await expect(c).resolves.toBeTruthy();
   });
 
@@ -614,16 +620,76 @@ describe('errors', () => {
     'UNKNOWN_VOICE',
     'VOICE_TIER_REQUIRED',
     'INVALID_INPUT',
-  ])('maps %s to a permanent failure for the window', async (code) => {
+  ])('maps %s to a refusal of the window', async (code) => {
     m.fetchWithAuth.mockRejectedValueOnce(new Error(code));
     const result = provider.synthesize(req('A.'), new AbortController().signal);
-    await expect(result).rejects.toBeInstanceOf(SpeechSynthesisPermanentError);
+    await expect(result).rejects.toBeInstanceOf(SpeechSynthesisRefusedError);
   });
 
   it('rejects an empty voice permanently without a request', async () => {
     const result = provider.synthesize({ ...req('A.'), voice: '' }, new AbortController().signal);
     await expect(result).rejects.toBeInstanceOf(SpeechSynthesisPermanentError);
+    await expect(result).rejects.not.toBeInstanceOf(SpeechSynthesisRefusedError);
     expect(m.fetchWithAuth).not.toHaveBeenCalled();
+  });
+});
+
+describe('sentences the service refuses or fails', () => {
+  beforeEach(() => vi.stubGlobal('AudioContext', FakeAudioContext));
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Reads seven sentences and returns the events. `answer` throws the route's
+  // code for a window, or says whether the worker fails a sentence.
+  const read = async (answer: (sentence: number) => boolean) => {
+    const audio = btoa('\0'.repeat(24000));
+    m.fetchWithAuth.mockImplementation(async (_: string, init: RequestInit) => {
+      if (init.method === 'GET') return Response.json({ voices: VOICES });
+      const { segments } = JSON.parse(init.body as string) as WindowCall['body'];
+      const answers = segments.map(({ id, text }) =>
+        answer(Number(/\d/.exec(text)![0]))
+          ? { id, error: 'synthesis failed' }
+          : { id, audio, boundaries: B },
+      );
+      return new Response(
+        [...answers, { done: true }].map((line) => `${JSON.stringify(line)}\n`).join(''),
+      );
+    });
+    const client = new BufferedTTSClient(provider);
+    await client.init();
+    const marks = [1, 2, 3, 4, 5, 6, 7].map((n) => `<mark name="${n}"/>Sentence ${n}. `);
+    const ssml = `<speak xml:lang="en">${marks.join('')}</speak>`;
+    const events: TTSMessageEvent[] = [];
+    const done = (async () => {
+      for await (const e of client.speak(ssml, new AbortController().signal)) events.push(e);
+    })();
+    await flush(40);
+    // One context for all clients; none yet when nothing was fetched.
+    const context = FakeAudioContext.instances[0];
+    await context?.advanceTo(context.currentTime + 30);
+    await done;
+    return events;
+  };
+
+  it.each(['UNKNOWN_VOICE', 'VOICE_TIER_REQUIRED'])('stops when every one is %s', async (code) => {
+    const events = await read(() => {
+      throw new Error(code);
+    });
+    expect(events.at(-1)).toMatchObject({ code: 'error', message: code, skipped: true });
+  });
+
+  it('stops when the worker fails every one', async () => {
+    const events = await read(() => true);
+    expect(events.at(-1)).toMatchObject({
+      code: 'error',
+      message: 'synthesis failed',
+      skipped: true,
+    });
+  });
+
+  it('reads on past a few the worker fails', async () => {
+    const events = await read((sentence) => sentence !== 4);
+    expect(events.filter(({ code }) => code === 'boundary').map(({ mark }) => mark)).toEqual(['4']);
+    expect(events.at(-1)).toMatchObject({ code: 'end', message: 'Speak finished' });
   });
 });
 

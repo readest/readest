@@ -257,12 +257,10 @@ const TranslatorPopup: React.FC<TranslatorPopupProps> = ({
             surface, so its provider select can sit flush on the same color. */}
         <div className='flex shrink-0 items-center justify-between gap-2 rounded-b-lg px-4 py-2'>
           <div className='line-clamp-1 text-xs text-base-content/60'>
-            {provider &&
+            {translator &&
               !loading &&
               !error &&
-              _('Translated by {{provider}}.', {
-                provider: providers.find((p) => p.name === provider)?.label,
-              })}
+              _('Translated by {{provider}}.', { provider: translator.label })}
           </div>
           <Select
             value={provider}

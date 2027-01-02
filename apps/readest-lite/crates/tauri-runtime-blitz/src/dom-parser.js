@@ -320,6 +320,9 @@
     set textContent(v) {
       this.data = String(v);
     }
+    get length() {
+      return this.data.length;
+    }
     get nodeName() {
       return '#text';
     }
@@ -377,6 +380,9 @@
     }
     get id() {
       return this.getAttribute('id') ?? '';
+    }
+    get classList() {
+      return { contains: (c) => (this.getAttribute('class') ?? '').split(/\s+/).includes(c) };
     }
     _attr(name) {
       const a = this._attrs;
@@ -486,12 +492,35 @@
     createRange() {
       return new XRange(this);
     }
+    createTreeWalker(root, whatToShow, filter) {
+      return new TreeWalker(root, whatToShow, filter); // the page's own (bootstrap.js)
+    }
     get nodeName() {
       return '#document';
     }
   }
 
-  // A range's boundary points, as foliate-js's CFI code (fromRange, toRange) sets and reads them.
+  const withAncestors = (node) => {
+    const out = [];
+    for (let n = node; n; n = n.parentNode) out.push(n);
+    return out.reverse();
+  };
+  // Negative, 0 or positive as the point (na, oa) comes before, at or after (nb, ob); null when
+  // they are in different trees.
+  function pointOrder(na, oa, nb, ob) {
+    if (na === nb) return oa - ob;
+    const a = withAncestors(na),
+      b = withAncestors(nb);
+    if (a[0] !== b[0]) return null;
+    let i = 1;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    if (i === a.length) return b[i]._i < oa ? 1 : -1; // na is an ancestor of nb
+    if (i === b.length) return a[i]._i < ob ? -1 : 1;
+    return a[i]._i - b[i]._i;
+  }
+
+  // A range's boundary points, as foliate-js's CFI code (fromRange, toRange) and X-Ray set and
+  // read them. Setting one past the other moves the other along.
   class XRange {
     constructor(doc) {
       this.startContainer = this.endContainer = doc;
@@ -503,10 +532,20 @@
     setStart(node, offset) {
       this.startContainer = node;
       this.startOffset = offset >>> 0; // a WebIDL unsigned long: undefined is 0
+      const o = pointOrder(node, this.startOffset, this.endContainer, this.endOffset);
+      if (o === null || o > 0) {
+        this.endContainer = node;
+        this.endOffset = this.startOffset;
+      }
     }
     setEnd(node, offset) {
       this.endContainer = node;
       this.endOffset = offset >>> 0; // a WebIDL unsigned long: undefined is 0
+      const o = pointOrder(this.startContainer, this.startOffset, node, this.endOffset);
+      if (o === null || o > 0) {
+        this.startContainer = node;
+        this.startOffset = this.endOffset;
+      }
     }
     setStartBefore(node) {
       this.setStart(node.parentNode, node._i);
@@ -519,6 +558,10 @@
     }
     setEndAfter(node) {
       this.setEnd(node.parentNode, node._i + 1);
+    }
+    comparePoint(node, offset) {
+      if (pointOrder(node, offset, this.startContainer, this.startOffset) < 0) return -1;
+      return pointOrder(node, offset, this.endContainer, this.endOffset) > 0 ? 1 : 0;
     }
   }
 

@@ -38,11 +38,11 @@ import { useProgressSync } from '../hooks/useProgressSync';
 import { useABSProgressSync } from '../hooks/useABSProgressSync';
 import { useProgressAutoSave } from '../hooks/useProgressAutoSave';
 import {
-  CHUNKED_SECTION_THRESHOLD,
   clearChapterScreens,
   getMeasuredChapterScreens,
   growChapterScreens,
   harvestLoadedChapterScreens,
+  isChunkedSection,
   recordChapterScreens,
   snapshotChapterScreens,
 } from '@/utils/chapterScreens';
@@ -368,11 +368,8 @@ const FoliateViewer: React.FC<{
       const spineChanged = sampledSpine != null && sampledSpine !== lastSampledSpineRef.current;
       if (spineChanged) {
         lastSampledSpineRef.current = sampledSpine;
-        const sectionSize = getBookData(bookKey)?.bookDoc?.sections?.[sampledSpine]?.size;
-        if (
-          (sectionSize ?? 0) <= CHUNKED_SECTION_THRESHOLD &&
-          !getMeasuredChapterScreens(bookKey)?.has(sampledSpine)
-        ) {
+        const section = getBookData(bookKey)?.bookDoc?.sections?.[sampledSpine];
+        if (!isChunkedSection(section) && !getMeasuredChapterScreens(bookKey)?.has(sampledSpine)) {
           const measuredPages = viewRef.current?.renderer?.pages;
           if (measuredPages && measuredPages > 0) {
             recordChapterScreens(bookKey, sampledSpine, measuredPages);
@@ -395,15 +392,11 @@ const FoliateViewer: React.FC<{
         // grows as later chunks render - freezing it as the chapter's measured
         // weight would understate it. They keep the byte estimate (the primary
         // item above still contributes its column ratio even when chunked).
-        const sectionSizes = getBookData(bookKey)?.bookDoc?.sections;
+        const sections = getBookData(bookKey)?.bookDoc?.sections;
         harvestLoadedChapterScreens(
           bookKey,
           loadedContents
-            .filter(
-              (c) =>
-                (c.index == null ? 0 : (sectionSizes?.[c.index]?.size ?? 0)) <=
-                CHUNKED_SECTION_THRESHOLD,
-            )
+            .filter((c) => !isChunkedSection(sections?.[c.index ?? -1]))
             .map((c) => ({
               index: c.index,
               contentPages: Math.ceil((c.contentPages ?? 0) / columnCount),

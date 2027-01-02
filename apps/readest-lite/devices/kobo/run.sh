@@ -23,7 +23,9 @@ if [ -f "$NEW/run.sh" ] && FILES=$(cd "$NEW" && find . -type f ! -path ./run.sh)
 	exec "$EXT/run.sh" "$@"
 fi
 
+# The firmware and the model. People share this log, and the serial number comes before them.
 VERSION=$(cat /mnt/onboard/.kobo/version)
+VERSION=${VERSION#*,}
 echo "Kobo $VERSION, $PRODUCT, $PLATFORM, Linux $(uname -r)"
 case $(uname -r) in
 2.*) echo "Readest needs a newer Kobo: this kernel is too old"; exit 1 ;;
@@ -72,16 +74,23 @@ wait_for_exit() {
 }
 
 start_nickel() {
-	# Nickel turns Wi-Fi on itself, and expects to find it off
-	"$EXT/power.sh" wifi
 	# nothing of ours may stay open on the USB drive: a computer couldn't mount it
 	cd /
-	exec < /dev/null > /dev/null 2>&1
 	export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/lib: LD_LIBRARY_PATH=/usr/local/Kobo
+	# The boot picture of firmware 5 and later, first of all: Nickel takes seconds to come back. It has to be
+	# there, too: rc.local ends at the first command that fails, and stops it before it starts Nickel.
+	if [ -e /etc/init.d/display-init.sh ]; then
+		animator.sh /etc/images/"$PRODUCT"-on-*.raw.gz < /dev/null > /dev/null 2>&1 &
+	fi
+	# Nickel turns Wi-Fi on itself, and expects to find it off
+	"$EXT/power.sh" wifi
+	exec < /dev/null > /dev/null 2>&1
 	[ -e /dev/mmcblk1p1 ] && umount /mnt/sd
 	if [ -e /etc/init.d/z-nickel-hardware-status ] || [ -e /etc/init.d/display-init.sh ]; then
 		# firmware 5 and later: as at boot, without what still runs from then
 		unset LD_LIBRARY_PATH
+		# firmware 6 starts bluetoothd outside rc.local, and with Bluetooth on Nickel crashes without it
+		[ -x /etc/init.d/bluetooth ] && /etc/init.d/bluetooth start
 		for p in pulseaudio speech-dispatcher multilog; do
 			grep -q $p /etc/rc.local && killall -q $p && wait_for_exit "$(echo $p | cut -c1-15)"
 		done

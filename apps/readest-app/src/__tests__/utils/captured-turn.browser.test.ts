@@ -2099,6 +2099,25 @@ describe('CapturedPageTurn two-column curl (browser)', () => {
     expect(order(capture, 1)).toBeLessThan(order(uncover));
   });
 
+  // macOS snapshots whole points only (#10333).
+  it.each([
+    ['left', false, 10],
+    ['right', true, 10 + W / 2],
+  ])('covers and captures whole points of the %s column at an odd width', async (_, rtl, x) => {
+    const setIncoming = vi.spyOn(PageCurlRenderer.prototype, 'setIncoming');
+    try {
+      const odd = makeController({ getContentRect: () => new DOMRect(10, 20, W + 1, H) });
+      await odd.turn(true, rtl, 'curl');
+      await vi.waitFor(() => expect(uncover).toHaveBeenCalledTimes(1));
+      const column = { x, y: 20, width: W / 2 + 1, height: H };
+      expect(coverRegion).toHaveBeenCalledWith(column);
+      expect(capture.mock.calls[1]![0]).toEqual(column);
+      expect(setIncoming.mock.calls[0]![1]).toBe(W / 2 + 1);
+    } finally {
+      setIncoming.mockRestore();
+    }
+  });
+
   it('exposes only the leaf side of the overlay while the live column is captured', async () => {
     let clipDuringCapture: string | null = null;
     let clipAtUncover: string | null = null;

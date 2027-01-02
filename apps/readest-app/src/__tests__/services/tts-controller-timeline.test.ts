@@ -398,6 +398,39 @@ describe('TTSController lyrics', () => {
     expect(lines).toEqual([S0.replace('The', 'The (that)'), S1, S2]);
   });
 
+  // As the voice gets them: foliate-js decides where a line break is a space.
+  test.each([
+    ['in the morning<br>light fell.', 'in the morning light fell.'],
+    ['in the morning <br>light fell.', 'in the morning light fell.'],
+    ['a well-<br>known tale.', 'a well-known tale.'],
+    ['我們走<br>路回家。', '我們走路回家。'],
+  ])('a line break in "%s" reads as it is spoken', async (html, line) => {
+    const p = sentenceRanges[0]!.startContainer.parentElement!;
+    p.innerHTML = html;
+    sentenceRanges[0]!.selectNodeContents(p);
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines[0]).toBe(line);
+  });
+
+  test('a sentence with a line break in it takes the duration of its audio', async () => {
+    const p = sentenceRanges[0]!.startContainer.parentElement!;
+    p.innerHTML = 'in the evening<br>rain fell.';
+    sentenceRanges = [sentenceRanges[0]!];
+    sentenceRanges[0]!.selectNodeContents(p);
+    recordMeasuredDuration('timeline-ctrl-voice', 'in the evening rain fell.', 4);
+    await controller.ensureTimeline();
+    expect(controller.getPlaybackInfo()!.measuredFraction).toBe(1);
+  });
+
+  test('a reading after a line break is left out like any other', async () => {
+    const p = sentenceRanges[0]!.startContainer.parentElement!;
+    p.innerHTML = '憂鬱<br>（ゆううつ）な朝。';
+    sentenceRanges[0]!.selectNodeContents(p);
+    controller.setSkipInlineAnnotations(true);
+    const { lines } = (await controller.getLyrics())!;
+    expect(lines[0]).toBe('憂鬱な朝。');
+  });
+
   // Books draw rare characters with them, in a font of their own.
   test('a private-use character of the book stays as it is', async () => {
     (sentenceRanges[0]!.startContainer as Text).insertData(S0.length - 1, ' \uE000\uE001');

@@ -114,6 +114,21 @@ describe('Paginator chunked section (browser)', () => {
     expect(elapsed).toBeLessThan(5000);
   });
 
+  // A narrated book's `size` leaves out the tags around its words (#10325).
+  it('splits a section by its size in the file when `size` counts less', async () => {
+    const book = makeBook();
+    const big = book.sections[1]!;
+    Object.assign(big, { sourceSize: big.size, size: 1000 });
+    open(book);
+    const stabilized = waitFor(paginator, 'stabilized');
+    await paginator.goTo({ index: 1, anchor: 0 });
+    await stabilized;
+
+    const { doc } = paginator.getContents().find((c) => c.index === 1)!;
+    const real = doc.body.querySelectorAll(`:scope > :not([${CHUNK_ATTRIBUTE}])`).length;
+    expect(real).toBeLessThan(PARAGRAPHS / 2);
+  });
+
   it.each([
     ['top-level blocks', paragraphs()],
     ['blocks in a wrapper', wrap(paragraphs())],

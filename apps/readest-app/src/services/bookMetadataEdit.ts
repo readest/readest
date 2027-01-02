@@ -26,7 +26,7 @@ export const saveBookMetadataEdit = async (
   if (metadata.coverImageBlobUrl || metadata.coverImageUrl || metadata.coverImageFile) {
     try {
       await appService.updateCoverImage(
-        book,
+        getBookByHash(book.hash) ?? book,
         metadata.coverImageBlobUrl || metadata.coverImageUrl,
         metadata.coverImageFile,
       );
@@ -34,8 +34,8 @@ export const saveBookMetadataEdit = async (
       // If it actually changed, bump coverHash + coverUpdatedAt so peers
       // re-download it (the book row already syncs via metadataUpdatedAt).
       // computeCoverHash returns null for a '_blank' deletion — we skip the
-      // bump there (cover deletion is intentionally not synced; peers keep
-      // their cover until a new one is set).
+      // coverUpdatedAt bump there (cover deletion is intentionally not synced;
+      // peers keep their cover until a new one is set).
       coverHash = await appService.computeCoverHash(book);
     } catch (error) {
       console.warn('Failed to update cover image:', error);
@@ -64,6 +64,10 @@ export const saveBookMetadataEdit = async (
     if (feed) updatedBook.coverDownloadedAt = null;
   }
   if (uploadCover) updatedBook.pickedCoverHash = coverHash!;
+  // Thumbnails are named by the hash: this takes a removed cover's off the
+  // shelf in the library window too while the reader's window edits (#10260).
+  // Not for a feed: no hash makes other devices delete their cover (#9348).
+  if (updatedBook.coverImageUrl === '_blank' && !feed) updatedBook.coverHash = null;
   if (isWebAppPlatform()) {
     // Clear HTTP cover image URL if cover is updated with a local file
     if (metadata.coverImageBlobUrl) {

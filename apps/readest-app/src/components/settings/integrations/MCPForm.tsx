@@ -18,6 +18,14 @@ interface MCPFormProps {
   onBack: () => void;
 }
 
+/** An AI app the user connected by signing in, from /api/mcp/apps. */
+interface ConnectedApp {
+  id: string;
+  name: string;
+  host: string;
+  created_at: string;
+}
+
 const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
   const _ = useTranslation();
   const router = useAppRouter();
@@ -31,6 +39,17 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
   const [key, setKey] = useState('');
   // Busy from the start: opening the page looks the key up.
   const [busy, setBusy] = useState(true);
+  // Null when they could not be loaded.
+  const [apps, setApps] = useState<ConnectedApp[] | null>([]);
+
+  const showError = (error: unknown) =>
+    eventDispatcher.dispatch('toast', {
+      message:
+        error instanceof TypeError
+          ? _('Please check your connection and try again.')
+          : _('An error occurred'),
+      type: 'error',
+    });
 
   const requestKey = async (method: 'GET' | 'POST' | 'DELETE') => {
     setBusy(true);
@@ -43,21 +62,38 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
       // The server may have replaced or deleted the key before the reply was lost.
       setKey('');
       setCreatedAt(undefined);
-      eventDispatcher.dispatch('toast', {
-        message:
-          error instanceof TypeError
-            ? _('Please check your connection and try again.')
-            : _('An error occurred'),
-        type: 'error',
-      });
+      showError(error);
     } finally {
       setBusy(false);
     }
   };
 
+  const loadApps = async () => {
+    try {
+      const response = await fetchWithAuth(`${serverUrl}/apps`, { method: 'GET' });
+      setApps((await response.json()).apps);
+    } catch (error) {
+      setApps(null);
+      showError(error);
+    }
+  };
+
+  const disconnect = async ({ id, name }: ConnectedApp) => {
+    const question = _('Disconnect {{app}}? It will lose access to your library.', { app: name });
+    if (!(await appService?.ask(question))) return;
+    try {
+      await fetchWithAuth(`${serverUrl}/apps/${id}`, { method: 'DELETE' });
+      setApps((current) => current && current.filter((app) => app.id !== id));
+    } catch (error) {
+      showError(error);
+    }
+  };
+
   const userId = user?.id;
   useEffect(() => {
-    if (userId) void requestKey('GET');
+    if (!userId) return;
+    void requestKey('GET');
+    void loadApps();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
@@ -127,8 +163,57 @@ const AccountMCPForm: React.FC<MCPFormProps> = ({ onBack }) => {
         onBack={onBack}
       />
       <div className='space-y-5'>
-        <BoxedList description={key ? _("Copy the key now. It won't be shown again.") : undefined}>
+        <BoxedList
+          description={_('Add it to your AI app, then sign in to Readest when the app asks.')}
+        >
           {copyRow(_('Server URL'), serverUrl)}
+        </BoxedList>
+
+        {!apps && (
+          <BoxedList>
+            <SettingsRow label={_('Connected Apps')}>
+              <button
+                type='button'
+                className='btn btn-ghost btn-sm eink-bordered'
+                onClick={loadApps}
+              >
+                {_('Try Again')}
+              </button>
+            </SettingsRow>
+          </BoxedList>
+        )}
+        {!!apps?.length && (
+          <BoxedList title={_('Connected Apps')}>
+            {apps.map((app) => (
+              <SettingsRow
+                key={app.id}
+                label={<bdi>{app.name}</bdi>}
+                description={
+                  <>
+                    {formatDate(app.created_at)} · <bdi className='break-all'>{app.host}</bdi>
+                  </>
+                }
+              >
+                <button
+                  type='button'
+                  className='text-error min-h-11 shrink-0 cursor-pointer text-sm focus-visible:outline-2 focus-visible:outline-offset-2'
+                  aria-label={`${_('Disconnect')} ${app.name}`}
+                  onClick={() => disconnect(app)}
+                >
+                  {_('Disconnect')}
+                </button>
+              </SettingsRow>
+            ))}
+          </BoxedList>
+        )}
+
+        <BoxedList
+          description={
+            key
+              ? _("Copy the key now. It won't be shown again.")
+              : _('Only for apps that cannot sign in.')
+          }
+        >
           {key ? (
             copyRow(_('API Key'), key)
           ) : (

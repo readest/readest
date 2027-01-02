@@ -6,11 +6,13 @@
 //! `off` (front light and radio), `sleep` (returns once awake) and `on`.
 use std::error::Error;
 use std::os::fd::RawFd;
+use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use blitz_qjs_script::eline;
+use image::{Rgba, RgbaImage, imageops};
 
 use super::evdev::{Event, Panel, Power, Touch, Turn};
 use super::{Input, PixelFormat, Rect, convert};
@@ -45,6 +47,8 @@ struct Screen {
     /// The page.
     size: (usize, usize),
     format: PixelFormat,
+    /// What the sides of a refreshed box are multiples of.
+    step: usize,
     pages: u32,
     asleep: bool,
 }
@@ -69,6 +73,11 @@ fn thick(from: usize, to: usize, end: usize) -> (usize, usize) {
         1 => (from - 1, to),
         _ => (from, to),
     }
+}
+
+/// A side of a box, grown to multiples of `step`.
+fn stepped(from: usize, to: usize, end: usize, step: usize) -> (usize, usize) {
+    (from / step * step, to.next_multiple_of(step).min(end))
 }
 
 fn pixel_format(state: &sys::FBInkState) -> Option<PixelFormat> {
@@ -165,6 +174,9 @@ impl Fbink {
                 origin,
                 size,
                 format,
+                // a MediaTek Kobo's driver leaves out the last row or column of some boxes; KOReader
+                // refreshes larger ones there
+                step: if state.is_mtk { 16 } else { 1 },
                 pages: 0,
                 asleep: false,
             }))),
@@ -216,7 +228,8 @@ impl Fbink {
                         eline!("BLITZ_TAURI_SLEEP: {e}");
                     }
                 };
-                self.0.lock().unwrap().sleep();
+                let picture = crate::SLEEP_PICTURE.get().and_then(|name| name());
+                self.0.lock().unwrap().sleep(picture.as_deref());
                 run("off");
                 // a key pressed meanwhile is read before the device goes down with it unheard
                 while !devices.woken(&mut power, &mut touch, panel, SETTLE) {
@@ -251,14 +264,28 @@ impl Screen {
         // margins, and a header that stays, are not in the box of a page turn
         let page = (x1 - x0) * (y1 - y0) * 2 >= w * h;
         self.pages += u32::from(page);
-        self.refresh(rect, page && self.pages.is_multiple_of(FLASH_EVERY))
+        self.refresh(rect, page && self.pages.is_multiple_of(FLASH_EVERY), false)
     }
 
-    fn refresh(&self, (x0, y0, x1, y1): Rect, flash: bool) -> Result<(), Box<dyn Error>> {
+    /// `dither` is for a picture: the panel has 16 grays. Panels that can't do it leave it out.
+    fn refresh(
+        &self,
+        (x0, y0, x1, y1): Rect,
+        flash: bool,
+        dither: bool,
+    ) -> Result<(), Box<dyn Error>> {
         let config = sys::FBInkConfig {
             is_flashing: flash,
+            dithering_mode: if dither {
+                sys::HWD_ORDERED
+            } else {
+                sys::HWD_PASSTHROUGH
+            },
             ..self.config
         };
+        // around the box the framebuffer holds what the screen shows
+        let (x0, x1) = stepped(x0, x1, self.size.0, self.step);
+        let (y0, y1) = stepped(y0, y1, self.size.1, self.step);
         let [top, left] = [self.origin.1 + y0, self.origin.0 + x0].map(|v| v as u32);
         let [w, h] = [x1 - x0, y1 - y0].map(|v| v as u32);
         // SAFETY: a call on the open framebuffer; FBInk is only used under the screen's lock.
@@ -268,11 +295,19 @@ impl Screen {
         }
     }
 
-    /// Draws a moon in the corner: the page stays on the screen, and would look like a device that
-    /// doesn't answer.
-    fn sleep(&mut self) {
+    /// Shows `picture`. Without one, draws a moon in the corner: the page stays on the screen, and would
+    /// look like a device that doesn't answer.
+    fn sleep(&mut self, picture: Option<&Path>) {
         self.asleep = true;
         let (w, h) = self.size;
+        if let Some(rows) = picture.and_then(|file| fitted(file, self.size, self.format)) {
+            let page = (0, 0, w, h);
+            self.copy(&rows, page);
+            if let Err(e) = self.refresh(page, true, true) {
+                eline!("BLITZ_TAURI_WINDOW: {e}");
+            }
+            return;
+        }
         let side = (w / 14).next_multiple_of(8);
         let mut rows = vec![0; w * h * self.format.bytes()];
         let mark = (w - side, 0, w, side);
@@ -291,7 +326,7 @@ impl Screen {
             convert(&row, &mut rows[at..at + side * bytes], self.format);
         }
         self.copy(&rows, mark);
-        if let Err(e) = self.refresh(mark, false) {
+        if let Err(e) = self.refresh(mark, false, false) {
             eline!("BLITZ_TAURI_WINDOW: {e}");
         }
     }
@@ -303,10 +338,26 @@ impl Screen {
         }
         let page = (0, 0, self.size.0, self.size.1);
         self.copy(shown, page);
-        if let Err(e) = self.refresh(page, true) {
+        if let Err(e) = self.refresh(page, true, false) {
             eline!("BLITZ_TAURI_WINDOW: {e}");
         }
     }
+}
+
+/// A page of `size` with the picture in `file` as large as fits, in the middle of white.
+fn fitted(file: &Path, size: (usize, usize), format: PixelFormat) -> Option<Vec<u8>> {
+    let (w, h) = (size.0 as u32, size.1 as u32);
+    let picture = image::load_from_memory(&std::fs::read(file).ok()?).ok()?;
+    let picture = picture
+        .resize(w, h, imageops::FilterType::Triangle)
+        .to_rgba8();
+    let mut page = RgbaImage::from_pixel(w, h, Rgba([255; 4]));
+    let (x, y) = ((w - picture.width()) / 2, (h - picture.height()) / 2);
+    imageops::overlay(&mut page, &picture, x.into(), y.into());
+    page.pixels_mut().for_each(|p| p.0.swap(0, 2)); // as the page is painted: blue first
+    let mut rows = vec![0; size.0 * size.1 * format.bytes()];
+    convert(&page, &mut rows, format);
+    Some(rows)
 }
 
 /// Whether a pixel of a square is in the crescent drawn there: in one disc, and not in a second one up
@@ -430,7 +481,7 @@ mod tests {
     use std::time::Duration;
 
     use super::super::evdev::{Event, Panel, Power, Touch};
-    use super::{Devices, Input, scale, thick};
+    use super::{Devices, Input, PixelFormat, fitted, scale, stepped, thick};
 
     // The kernel doesn't send the next finger what it shares with one that touched the sleeping device.
     #[test]
@@ -463,10 +514,38 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_fills_the_page_as_far_as_its_shape_allows() {
+        let dir = std::env::temp_dir();
+        let file = dir.join(format!("blitz-sleep-picture-{}", std::process::id()));
+        let red = image::RgbaImage::from_pixel(2, 1, image::Rgba([255, 0, 0, 255]));
+        red.save_with_format(&file, image::ImageFormat::Png)
+            .unwrap();
+        // twice as wide as high: white above and below it
+        let gray = fitted(&file, (4, 4), PixelFormat::Gray8 { invert: false }).unwrap();
+        assert_eq!(gray, [[255; 4], [76; 4], [76; 4], [255; 4]].concat());
+        let color = fitted(&file, (4, 4), PixelFormat::Rgba).unwrap();
+        assert_eq!(color[4 * 4..][..4], [255, 0, 0, 255]);
+
+        std::fs::write(&file, "no picture").unwrap();
+        assert_eq!(fitted(&file, (4, 4), PixelFormat::Rgba), None);
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(fitted(&file, (4, 4), PixelFormat::Rgba), None);
+    }
+
+    #[test]
     fn a_line_is_refreshed_with_the_one_beside_it() {
         assert_eq!(thick(7, 9, 100), (7, 9));
         assert_eq!(thick(7, 8, 100), (7, 9));
         assert_eq!(thick(99, 100, 100), (98, 100));
+    }
+
+    #[test]
+    fn a_mediatek_kobo_refreshes_more_than_what_changed() {
+        assert_eq!(stepped(33, 47, 1448, 16), (32, 48));
+        assert_eq!(stepped(32, 48, 1448, 16), (32, 48));
+        assert_eq!(stepped(1441, 1447, 1448, 16), (1440, 1448));
+        // the others refresh the box itself
+        assert_eq!(stepped(33, 47, 1448, 1), (33, 47));
     }
 
     #[test]

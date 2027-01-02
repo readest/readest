@@ -265,13 +265,13 @@ describe('paginator lays a vertical book out as a two-page spread (browser)', ()
       frame.top + r.top + 40,
       { isVertical: true, color: 'red', gap: 10, margin: 10, radius: 50, magnification: 1.5 },
     );
-    // the loupe draws a clone of the document; the paragraph under the
-    // finger must sit inside the clone's box, not be clipped off its edge
+    // the loupe draws a clone of the document; the paragraph under the finger
+    // must be where the page has it, and the clone must not clip its other pages
     const wrapper = d.documentElement.lastElementChild!.firstElementChild!.firstElementChild!;
     const clone = wrapper.querySelector(`#${p.id}`)!.getBoundingClientRect();
-    const box = wrapper.getBoundingClientRect();
-    expect(clone.left).toBeGreaterThanOrEqual(box.left);
-    expect(clone.right).toBeLessThanOrEqual(box.right);
+    const fromRight = (wrapper.getBoundingClientRect().right - clone.right) / 1.5;
+    expect(fromRight).toBeCloseTo(d.documentElement.getBoundingClientRect().right - r.right, 0);
+    expect(getComputedStyle(wrapper).overflow).toBe('visible');
   });
 
   it('keeps every page of a long chapter on the page grid', async () => {

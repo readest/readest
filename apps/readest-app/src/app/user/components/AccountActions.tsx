@@ -191,7 +191,11 @@ const AccountActions: React.FC<AccountActionsProps> = ({
               </p>
               <p>{planName}</p>
               {(userPlan !== 'free' || customizationPurchased) && (
-                <p className='font-semibold'>{_('This account has a paid plan or purchases.')}</p>
+                <p className='font-semibold'>
+                  {_(
+                    'If you delete this account, you lose its paid plan and purchases. A new account does not get them back automatically, even with the same email.',
+                  )}
+                </p>
               )}
             </div>
           )}

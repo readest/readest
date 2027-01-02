@@ -1,4 +1,5 @@
 import { afterEach, describe, test, expect, vi } from 'vitest';
+import { getCoverThumbnailHash } from '@/services/coverThumbnailService';
 import type { Book } from '@/types/book';
 
 const osTypeMock = vi.fn().mockReturnValue('macos');
@@ -270,6 +271,33 @@ describe('NativeAppService cover optimization', () => {
     expect(invokeMock).not.toHaveBeenCalledWith('read_dir', expect.anything());
   });
 
+  test.each([
+    ['a book without a cover hash', { coverHash: null }],
+    ['a custom cover over an older one', { coverHash: 'b'.repeat(32) }],
+    ['a feed', { coverHash: 'b'.repeat(32), url: 'feed://example.com/rss' }],
+  ])('a removed cover leaves no thumbnail behind: %s (#10260)', async (_name, fields) => {
+    const { remove } = await import('@tauri-apps/plugin-fs');
+    const service = await loadServiceWithOS('windows');
+    const [legacy] = await service.loadLibraryBooks();
+    const book = { ...legacy!, ...fields };
+    const shown = service.getCoverThumbnailUrl(book)!.split('/').pop()!;
+    // A cover removed before this fix has no file left, only its thumbnail.
+    for (const missing of [false, true]) {
+      vi.mocked(remove).mockReset().mockResolvedValue(undefined);
+      if (missing) vi.mocked(remove).mockRejectedValueOnce(new Error('No such file'));
+      setBookCoverThumbnailMock.mockClear();
+      await service.updateCoverImage(book, '_blank').catch(() => {});
+      const removed = vi.mocked(remove).mock.calls.map(([path]) => String(path).split('/').pop());
+      expect(new Set(removed)).toEqual(new Set(['cover.png', shown, `${book.hash}-legacy.jpg`]));
+      expect(setBookCoverThumbnailMock).toHaveBeenCalledWith(
+        book.hash,
+        getCoverThumbnailHash(book),
+        null,
+      );
+    }
+    expect(service.getCoverThumbnailUrl({ ...book, coverImageUrl: '_blank' })).toBeNull();
+  });
+
   test('microbatches distinct covers and retries after an interrupted IPC submission', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     invokeMock.mockClear();
@@ -438,6 +466,19 @@ describe('NativeAppService folder import', () => {
 
     expect(await service.selectDirectory()).toBe('');
     expect(invokeMock).not.toHaveBeenCalledWith('allow_paths_in_scopes', expect.anything());
+  });
+});
+
+describe('NativeAppService on a device it puts to sleep itself', () => {
+  // Readest Lite on a Kobo.
+  test('can show a cover when the runtime says so', async () => {
+    expect((await loadServiceWithOS('linux')).hasSleepCover).toBe(false);
+    window.__READEST_SLEEP_COVER = true;
+    try {
+      expect((await loadServiceWithOS('linux')).hasSleepCover).toBe(true);
+    } finally {
+      delete window.__READEST_SLEEP_COVER;
+    }
   });
 });
 

@@ -32,6 +32,7 @@ vi.mock('stripe', () => {
   function MockStripe() {
     return {
       checkout: { sessions: { retrieve: hooks.sessionsRetrieve, create: hooks.sessionsCreate } },
+      customers: { update: () => Promise.resolve({}) },
       webhooks: { constructEvent: hooks.constructEvent },
     };
   }
@@ -102,6 +103,7 @@ const recordPayment = (values: Record<string, unknown>) => {
 
 vi.mock('@/utils/supabase', () => ({
   createSupabaseAdminClient: () => ({
+    auth: { admin: { getUserById: async () => ({ data: { user: null } }) } },
     from: (table: string) => {
       switch (table) {
         case 'payments':

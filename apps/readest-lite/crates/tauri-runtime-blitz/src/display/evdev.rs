@@ -19,7 +19,7 @@ const SYN_REPORT: u16 = 0;
 const SYN_DROPPED: u16 = 3;
 
 const ABS_MT_SLOT: u16 = 47;
-const ABS_MT_TOUCH_MAJOR: u16 = 48;
+const ABS_MT_WIDTH_MAJOR: u16 = 50;
 const ABS_MT_POSITION_X: u16 = 53;
 const ABS_MT_POSITION_Y: u16 = 54;
 const ABS_MT_TRACKING_ID: u16 = 57;
@@ -78,8 +78,9 @@ impl Panel {
 
 /// Panels tell of their contacts in three ways. The kernel's: a contact has a slot, only what changed
 /// is sent, and a lift is the tracking id -1. Two older ones send every contact in every frame, with
-/// its number as the tracking id: in one a lifted contact has no size, in the other nothing tells of a
-/// lift but BTN_TOUCH, once the last one is up. (What each Kobo does is KOReader's knowledge.)
+/// its number as the tracking id: in one a lifted contact has no width, in the other nothing tells of a
+/// lift but BTN_TOUCH, once the last one is up. (What each Kobo does is KOReader's knowledge.) The size,
+/// ABS_MT_TOUCH_MAJOR, tells nothing: in the last one a light finger has none while it is down.
 #[derive(Default)]
 pub(super) struct Touch {
     slots: bool,
@@ -144,7 +145,7 @@ impl Touch {
                     ABS_MT_POSITION_X => c.at.0 = e.value,
                     ABS_MT_POSITION_Y => c.at.1 = e.value,
                     ABS_MT_TRACKING_ID => c.lifted = true,
-                    ABS_MT_TOUCH_MAJOR => c.lifted |= !slots && e.value == 0,
+                    ABS_MT_WIDTH_MAJOR => c.lifted |= !slots && e.value == 0,
                     _ => {}
                 }
             }
@@ -281,7 +282,9 @@ mod tests {
     const X: u16 = ABS_MT_POSITION_X;
     const Y: u16 = ABS_MT_POSITION_Y;
     const ID: u16 = ABS_MT_TRACKING_ID;
-    const MAJOR: u16 = ABS_MT_TOUCH_MAJOR;
+    const WIDTH: u16 = ABS_MT_WIDTH_MAJOR;
+    /// ABS_MT_TOUCH_MAJOR
+    const MAJOR: u16 = 48;
     const SLOT: u16 = ABS_MT_SLOT;
 
     const UPRIGHT: Panel = Panel {
@@ -348,8 +351,8 @@ mod tests {
         assert_eq!(inputs(&UPRIGHT, frames), want);
     }
 
-    // Libra H2O, Clara HD, Elipsa: the tracking id is the finger's number, sent in every frame, and
-    // only BTN_TOUCH says that it lifted.
+    // Clara HD, Libra H2O, Forma, Clara B&W: the tracking id is the finger's number, sent in every frame,
+    // and only BTN_TOUCH says that it lifted.
     #[test]
     fn a_drag_whose_lift_is_only_a_button() {
         let frames: &[&[_]] = &[
@@ -371,12 +374,34 @@ mod tests {
         );
     }
 
-    // Glo HD, Forma, Libra 2: a finger lifts with a contact of size 0.
+    // The same panels: a light finger has size 0 all the time it is down.
     #[test]
-    fn a_tap_whose_lift_has_no_size() {
+    fn a_light_finger_without_size_is_down_until_the_button() {
         let frames: &[&[_]] = &[
-            &[(ID, 0), (MAJOR, 1), (X, 10), (Y, 20)],
-            &[(ID, 0), (MAJOR, 0), (X, 10), (Y, 20)],
+            &[(BTN_TOUCH, 1), (ID, 0), (X, 892), (Y, 364), (MAJOR, 0)],
+            &[(ID, 0), (X, 734), (Y, 1240), (MAJOR, 0)],
+            &[(BTN_TOUCH, 0)],
+        ];
+        assert_eq!(
+            inputs(&UPRIGHT, frames),
+            [
+                at(892.0, 364.0, true),
+                Input::Move {
+                    x: 734.0,
+                    y: 1240.0
+                },
+                at(734.0, 1240.0, false)
+            ]
+        );
+    }
+
+    // Glo HD, Aura One, Aura H2O: a finger lifts with a contact of no size and no width. Some of them
+    // never send BTN_TOUCH.
+    #[test]
+    fn a_tap_whose_lift_has_no_width() {
+        let frames: &[&[_]] = &[
+            &[(ID, 0), (MAJOR, 1), (WIDTH, 1), (X, 10), (Y, 20)],
+            &[(ID, 0), (MAJOR, 0), (WIDTH, 0), (X, 10), (Y, 20)],
         ];
         assert_eq!(
             inputs(&UPRIGHT, frames),
@@ -432,21 +457,21 @@ mod tests {
     #[test]
     fn a_second_finger_without_slots_is_left_out() {
         let frames: &[&[_]] = &[
-            &[(ID, 0), (MAJOR, 9), (X, 1), (Y, 2)],
+            &[(ID, 0), (WIDTH, 9), (X, 1), (Y, 2)],
             &[
                 (ID, 0),
-                (MAJOR, 9),
+                (WIDTH, 9),
                 (X, 1),
                 (Y, 2),
                 (ID, 1),
-                (MAJOR, 9),
+                (WIDTH, 9),
                 (X, 50),
                 (Y, 60),
             ],
-            &[(ID, 0), (MAJOR, 0), (ID, 1), (MAJOR, 9), (X, 51), (Y, 60)],
-            &[(ID, 1), (MAJOR, 9), (X, 52), (Y, 60)],
-            &[(ID, 1), (MAJOR, 0)],
-            &[(ID, 0), (MAJOR, 9), (X, 5), (Y, 6)],
+            &[(ID, 0), (WIDTH, 0), (ID, 1), (WIDTH, 9), (X, 51), (Y, 60)],
+            &[(ID, 1), (WIDTH, 9), (X, 52), (Y, 60)],
+            &[(ID, 1), (WIDTH, 0)],
+            &[(ID, 0), (WIDTH, 9), (X, 5), (Y, 6)],
         ];
         assert_eq!(
             inputs(&UPRIGHT, frames),
@@ -514,8 +539,8 @@ mod tests {
     #[test]
     fn a_finger_held_from_before_waking_is_no_tap() {
         let (seen, mut touch) = (RefCell::new(Vec::new()), Touch::default());
-        let frame = |size, x, y| {
-            [(ID, 0), (MAJOR, size), (X, x), (Y, y)]
+        let frame = |width, x, y| {
+            [(ID, 0), (WIDTH, width), (X, x), (Y, y)]
                 .map(|(c, v)| event(EV_ABS, c, v))
                 .into_iter()
                 .chain([event(EV_SYN, SYN_REPORT, 0)])

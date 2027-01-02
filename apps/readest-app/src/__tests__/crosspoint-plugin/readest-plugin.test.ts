@@ -75,7 +75,7 @@ let settingsPostStatus: number;
 let log: string[];
 // The version in the installed plugin's manifest.json.
 let installedVersion: string;
-// The reader's /Vocabulary.txt; null when it saved no lookups.
+// The reader's /vocabulary.jsonl; null when it saved no lookups.
 let vocabularyFile: string | null;
 
 const mount = async (account: unknown = null) => {
@@ -86,7 +86,7 @@ const mount = async (account: unknown = null) => {
       if (url === '/plugin?name=readest&file=manifest.json') {
         return new Response(JSON.stringify({ title: 'Readest', version: installedVersion }));
       }
-      if (url === `/download?path=${encodeURIComponent('/Vocabulary.txt')}`) {
+      if (url === `/download?path=${encodeURIComponent('/vocabulary.jsonl')}`) {
         return vocabularyFile === null
           ? new Response('Item not found', { status: 404 })
           : new Response(vocabularyFile);
@@ -556,12 +556,12 @@ describe('Readest CrossPoint plugin', () => {
     });
   });
 
-  // CrossPoint saves dictionary lookups to /Vocabulary.txt and sends no event
+  // CrossPoint saves dictionary lookups to /vocabulary.jsonl and sends no event
   // for them, so the card reads the file and sends new ones to Readest. It
   // can't read the reader's key, so this browser keeps a key of its own.
   describe('vocabulary', () => {
     const BROWSER_KEY = 'readest-key';
-    // One line of /Vocabulary.txt, as CrossPoint 2.1 writes it.
+    // One line of /vocabulary.jsonl, as CrossPoint 2.1 writes it.
     const record = (id: string, word: string, title = 'Alice') => ({
       v: 1,
       id,

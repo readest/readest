@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthPage from '@/app/auth/page';
+import EmailPasswordAuth from '@/app/auth/components/EmailPasswordAuth';
 
 // Leaving the login page must not leave /auth on the history stack: the
 // Android back key in the reader goes back through history, and a stranded
@@ -35,6 +37,7 @@ vi.mock('@/utils/supabase', () => ({
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       },
       signOut: vi.fn(),
+      signInWithOAuth: async () => ({ error: null }),
     },
   },
 }));
@@ -63,7 +66,11 @@ vi.mock('@/hooks/useTranslation', () => ({
   useTranslation: () => (key: string) => key,
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
-vi.mock('@/app/auth/components/AuthPanel', () => ({ default: () => null }));
+vi.mock('@/app/auth/components/AuthPanel', () => ({
+  default: ({ onProviderSignIn }: { onProviderSignIn: (provider: string) => void }) => (
+    <button onClick={() => onProviderSignIn('google')}>Google</button>
+  ),
+}));
 vi.mock('@/components/WindowButtons', () => ({ default: () => null }));
 vi.mock('@tauri-apps/plugin-deep-link', () => ({ onOpenUrl: vi.fn() }));
 vi.mock('@fabianlars/tauri-plugin-oauth', () => ({
@@ -103,6 +110,39 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+// The browser comes back at /auth/callback, which reads the cookie.
+describe('AuthPage social sign-in', () => {
+  const signInWithGoogle = () => {
+    const cookie = vi.spyOn(document, 'cookie', 'set');
+    fireEvent.click(screen.getByText('Google'));
+    return cookie.mock.calls[0]?.[0];
+  };
+
+  it('remembers the AI app that asked for it', () => {
+    const request = '/authorize?client_id=c1&state=a%3Bb%20c';
+    openLoginPage(request);
+    expect(signInWithGoogle()).toContain(`=${encodeURIComponent(request)};`);
+  });
+
+  it.each([null, READER])('forgets one given up before (redirect: %s)', (redirect) => {
+    openLoginPage(redirect);
+    expect(signInWithGoogle()).toMatch(/^sign_in_return=;.*max-age=0/);
+  });
+});
+
+// Its link opens in a tab of its own. The page that waits here goes on to the AI
+// app's request by itself, so that tab must not open the request too.
+it('an email sign-in forgets a social one given up before', () => {
+  window.history.replaceState(null, '', '/auth?redirect=%2Fauthorize%3Fclient_id%3Dc1');
+  const auth = { signInWithOtp: async () => ({ error: null }) };
+  const client = { auth } as unknown as SupabaseClient;
+  const { container } = render(<EmailPasswordAuth supabaseClient={client} magicLink />);
+  fireEvent.click(screen.getByText('Send a magic link email'));
+  const cookie = vi.spyOn(document, 'cookie', 'set');
+  fireEvent.submit(container.querySelector('form')!);
+  expect(cookie.mock.calls[0]?.[0] ?? 'no cookie written').toMatch(/^sign_in_return=;.*max-age=0/);
 });
 
 describe('AuthPage back arrow', () => {

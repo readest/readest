@@ -6,7 +6,7 @@
 // sync progress with Readest, without setting up a sync server. This page is
 // the only place to sign in: the firmware won't let a plugin set KOReader Sync
 // from the reader's own screen, so a sign-in there left progress sync off.
-// It also sends the words the reader looked up (its /Vocabulary.txt) to
+// It also sends the words the reader looked up (its /vocabulary.jsonl) to
 // Readest's Vocabulary, since the reader sends no event for them.
 CrossPoint.registerPlugin(async (container, api) => {
   const API = 'https://web.readest.com/api/crosspoint';
@@ -17,7 +17,7 @@ CrossPoint.registerPlugin(async (container, api) => {
   const TOKEN_PATH = '/.crosspoint/.readest-token.json';
   const ACCOUNT_PATH = '/.crosspoint/readest-account.json';
   const NO_SYNC = { koServerUrl: '', koUsername: '', koPassword: '' };
-  const VOCABULARY_PATH = '/Vocabulary.txt';
+  const VOCABULARY_PATH = '/vocabulary.jsonl';
   // The key this browser sends lookups with: this page can't read the reader's
   // key file, and the device's relay won't add the key. It is the key this
   // browser signed in with, or one approved for it, kept in the account's

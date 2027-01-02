@@ -27,6 +27,7 @@ import {
   SpeechProvider,
   SpeechSynthesisFatalError,
   SpeechSynthesisPermanentError,
+  SpeechSynthesisRefusedError,
   SpeechSynthesisRequest,
   SpeechSynthesisResult,
 } from './providers/types';
@@ -49,8 +50,8 @@ export { DEFAULT_SENTENCE_GAP_SEC };
 const TICKS_PER_SECOND = 10_000_000;
 
 // How many consecutive unreachable sentences (offline with nothing cached, or
-// a persistent service failure) to skip before stopping. A cached chapter
-// whose heading is uncached still plays: the heading skips, the cached body
+// a persistent service failure) or refused ones to skip before stopping. A cached
+// chapter whose heading is uncached still plays: the heading skips, the cached body
 // resets the count. A wholly-uncached run stops instead of racing to the end.
 const MAX_CONSECUTIVE_SKIPS = 3;
 
@@ -84,8 +85,10 @@ interface ChunkMeta {
 
 type SpeakQueueEvent =
   | { kind: 'chunk-start'; index: number }
-  | { kind: 'chunk-skip'; markName: string }
+  | { kind: 'chunk-skip'; markName: string; unreachable?: boolean }
   | { kind: 'session-end' }
+  // No more is fetched: an error once what was fetched has played.
+  | { kind: 'give-up'; message: string; skipped?: boolean }
   | { kind: 'error'; message: string };
 
 class AsyncQueue<T> {
@@ -141,7 +144,7 @@ export class BufferedTTSClient implements TTSClient {
   #speakingMarks: TTSMark[] = [];
   #isPlaying = false;
   #wordTrackingRafId: number | null = null;
-  // Run of consecutive unreachable sentences (offline misses / persistent
+  // Run of consecutive unreachable or refused sentences (offline misses / persistent
   // failures) in the current session. Reset by any successful chunk; persists
   // across auto-advanced sections so a wholly-uncached run stops instead of
   // skipping to the end. A user-initiated restart builds a fresh client, so it
@@ -378,6 +381,7 @@ export class BufferedTTSClient implements TTSClient {
       abortHandler = () => queue.push({ kind: 'error', message: 'Aborted' });
       signal.addEventListener('abort', abortHandler);
 
+      let last: TTSMessageEvent = { code: 'end', message: 'Speak finished' };
       for (;;) {
         const event = await queue.next();
         if (event.kind === 'chunk-start') {
@@ -411,9 +415,14 @@ export class BufferedTTSClient implements TTSClient {
           yield {
             code: 'end',
             message: `Chunk skipped: ${event.markName}`,
+            mark: event.markName,
+            skipped: event.unreachable,
           } as TTSMessageEvent;
+        } else if (event.kind === 'give-up') {
+          const { message, skipped } = event;
+          last = { code: 'error', message, skipped };
         } else if (event.kind === 'session-end') {
-          yield { code: 'end', message: 'Speak finished' } as TTSMessageEvent;
+          yield last;
           return;
         } else {
           yield { code: 'error', message: event.message } as TTSMessageEvent;
@@ -583,10 +592,11 @@ export class BufferedTTSClient implements TTSClient {
         } catch (error) {
           if (error instanceof SpeechSynthesisFatalError) {
             // Nothing later can succeed either (e.g. the daily quota is used up).
-            queue.push({ kind: 'error', message: error.message });
-            return;
+            queue.push({ kind: 'give-up', message: error.message });
+            break;
           }
-          if (error instanceof SpeechSynthesisPermanentError) {
+          const isRefused = error instanceof SpeechSynthesisRefusedError;
+          if (error instanceof SpeechSynthesisPermanentError && !isRefused) {
             // Genuinely unsynthesizable sentence (server returned no audio):
             // skip it and keep going — a few bad sentences must not stop a
             // chapter. These don't count toward the offline stop budget.
@@ -595,20 +605,22 @@ export class BufferedTTSClient implements TTSClient {
             continue;
           }
           // A synthesis error that survived the retries: offline with this
-          // sentence uncached, or a persistent service failure. Skip it so
+          // sentence uncached, or a persistent service failure. Or the service
+          // refused the sentence, which it may do with every one. Skip it so
           // cached neighbours still play (a cached section whose heading is
           // uncached must not stop on the heading), but stop after a RUN of
-          // unreachable sentences rather than silently skipping to the end of
+          // such sentences rather than silently skipping to the end of
           // the book. A later cached hit resets the budget below.
           const message = error instanceof Error ? error.message : String(error);
           this.#consecutiveSkips += 1;
           if (this.#consecutiveSkips > MAX_CONSECUTIVE_SKIPS) {
-            console.warn('TTS stopping after consecutive unreachable sentences:', message);
-            queue.push({ kind: 'error', message });
-            return;
+            console.warn('TTS stopping after consecutive skipped sentences:', message);
+            queue.push({ kind: 'give-up', message, skipped: true });
+            break;
           }
-          console.warn('TTS skipping unreachable sentence:', mark.text, message);
-          queue.push({ kind: 'chunk-skip', markName: mark.name });
+          const reason = isRefused ? 'refused' : 'unreachable';
+          console.warn(`TTS skipping ${reason} sentence:`, mark.text, message);
+          queue.push({ kind: 'chunk-skip', markName: mark.name, unreachable: !isRefused });
           continue;
         }
         if (!audio || signal.aborted || this.#activeGeneration !== generation) return;

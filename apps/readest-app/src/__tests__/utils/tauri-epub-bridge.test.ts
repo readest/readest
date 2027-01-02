@@ -28,7 +28,7 @@ const opf = (layout = '') => `<?xml version="1.0" encoding="UTF-8"?>
   </spine>
 </package>`;
 
-const parse = async (opfXml: string) => {
+const parseNative = (opfXml: string) => {
   invokeMock.mockResolvedValueOnce({
     partialMd5: 'native-hash',
     opfPath: 'OEBPS/content.opf',
@@ -41,8 +41,9 @@ const parse = async (opfXml: string) => {
       'OEBPS/images/cover.jpg': 500000,
     },
   });
-  return (await tryNativeParseEpub('/books/sample.epub'))!.bookDoc;
+  return tryNativeParseEpub('/books/sample.epub');
 };
+const parse = async (opfXml: string) => (await parseNative(opfXml))!.bookDoc;
 
 describe('tryNativeParseEpub page count (#6662)', () => {
   it('counts the linear spine entries the reader will lay out', async () => {
@@ -74,6 +75,11 @@ describe('tryNativeParseEpub page count (#6662)', () => {
     const bookDoc = await parse(opf('<dc:publisher>R & D</dc:publisher>'));
 
     expect(getBookDocPageCount(bookDoc, 'EPUB')).toBe(3);
+  });
+
+  it('leaves a narrated book to the document loader, which reads its chapters (#10325)', async () => {
+    const narrated = opf().replace('<item id="c1"', '<item id="c1" media-overlay="c1_smil"');
+    expect(await parseNative(narrated)).toBeNull();
   });
 
   it('counts one page per spine entry for a fixed-layout EPUB', async () => {
