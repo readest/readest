@@ -87,7 +87,9 @@ type SpeakQueueEvent =
   | { kind: 'chunk-start'; index: number }
   | { kind: 'chunk-skip'; markName: string; unreachable?: boolean }
   | { kind: 'session-end' }
-  | { kind: 'error'; message: string; skipped?: boolean };
+  // No more is fetched: an error once what was fetched has played.
+  | { kind: 'give-up'; message: string; skipped?: boolean }
+  | { kind: 'error'; message: string };
 
 class AsyncQueue<T> {
   #items: T[] = [];
@@ -379,6 +381,7 @@ export class BufferedTTSClient implements TTSClient {
       abortHandler = () => queue.push({ kind: 'error', message: 'Aborted' });
       signal.addEventListener('abort', abortHandler);
 
+      let last: TTSMessageEvent = { code: 'end', message: 'Speak finished' };
       for (;;) {
         const event = await queue.next();
         if (event.kind === 'chunk-start') {
@@ -415,12 +418,14 @@ export class BufferedTTSClient implements TTSClient {
             mark: event.markName,
             skipped: event.unreachable,
           } as TTSMessageEvent;
+        } else if (event.kind === 'give-up') {
+          const { message, skipped } = event;
+          last = { code: 'error', message, skipped };
         } else if (event.kind === 'session-end') {
-          yield { code: 'end', message: 'Speak finished' } as TTSMessageEvent;
+          yield last;
           return;
         } else {
-          const { message, skipped } = event;
-          yield { code: 'error', message, skipped } as TTSMessageEvent;
+          yield { code: 'error', message: event.message } as TTSMessageEvent;
           return;
         }
       }
@@ -587,8 +592,8 @@ export class BufferedTTSClient implements TTSClient {
         } catch (error) {
           if (error instanceof SpeechSynthesisFatalError) {
             // Nothing later can succeed either (e.g. the daily quota is used up).
-            queue.push({ kind: 'error', message: error.message });
-            return;
+            queue.push({ kind: 'give-up', message: error.message });
+            break;
           }
           const isRefused = error instanceof SpeechSynthesisRefusedError;
           if (error instanceof SpeechSynthesisPermanentError && !isRefused) {
@@ -610,8 +615,8 @@ export class BufferedTTSClient implements TTSClient {
           this.#consecutiveSkips += 1;
           if (this.#consecutiveSkips > MAX_CONSECUTIVE_SKIPS) {
             console.warn('TTS stopping after consecutive skipped sentences:', message);
-            queue.push({ kind: 'error', message, skipped: true });
-            return;
+            queue.push({ kind: 'give-up', message, skipped: true });
+            break;
           }
           const reason = isRefused ? 'refused' : 'unreachable';
           console.warn(`TTS skipping ${reason} sentence:`, mark.text, message);

@@ -186,6 +186,19 @@ describe('sentences a custom TTS service refuses', () => {
     expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
+  it.each([
+    ['every sentence from the third on', [200, 200, 400, 400, 400, 400], 'HTTP 400'],
+    ['to go on without credit', [200, 200, 402], 'HTTP 402'],
+  ])('plays what it has before it stops when it refuses %s', async (_, statuses, message) => {
+    const events = await read(statuses);
+    expect(events.filter(({ code }) => code === 'boundary').map(({ mark }) => mark)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(events.at(-1)!.code).toBe('error');
+    expect(events.at(-1)!.message).toContain(message);
+  });
+
   it('reads on past a few', async () => {
     const events = await read([400, 400, 400, 200, 400, 400, 400]);
     expect(events.filter(({ code }) => code === 'boundary').map(({ mark }) => mark)).toEqual(['4']);
