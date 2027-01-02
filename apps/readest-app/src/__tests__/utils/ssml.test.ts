@@ -203,9 +203,12 @@ describe('a number in a language scope of its own', () => {
     ]);
   });
 
-  it('should be read in the language of the book when it stands alone', () => {
-    const ssml = ssmlWithLang('zh', '<lang xml:lang="EN-US"><mark name="0"/>1.2</lang>');
-    expect(read(ssml, 'zh')).toEqual([['1.2', 'zh']]);
+  it('should be read with the sentence when it holds an escaped symbol', () => {
+    const ssml = ssmlWithLang(
+      'zh',
+      '<mark name="0"/>结果<lang xml:lang="EN-US">&lt;5</lang>，共<lang xml:lang="EN-US">3 &amp; 4</lang>。',
+    );
+    expect(read(ssml, 'zh')).toEqual([['结果<5，共3 & 4。', 'zh']]);
   });
 
   it('should leave words in their own language, with their numbers', () => {
@@ -217,17 +220,13 @@ describe('a number in a language scope of its own', () => {
     expect(read(ssml, 'zh')[2]).toEqual(['66', 'en']);
   });
 
-  it('should be kept when only the original of a translated book is read', () => {
+  it.each(['3.5', '三点五'])('should keep its language as the translation of %s', (source) => {
     const ssml = ssmlWithLang(
       'zh',
-      '<mark name="0"/>已有<lang xml:lang="EN-US">86</lang>年。<lang xml:lang="en"><mark name="1"/>For 86 years.</lang>',
+      `<mark name="0"/>${source}<lang xml:lang="de"><mark name="1"/>3,5</lang>`,
     );
-    expect(read(filterSSMLWithLang(ssml, 'zh'), 'zh')).toEqual([['已有86年。', 'zh']]);
-  });
-
-  it('should not be read twice when its translation is a number too', () => {
-    const ssml = ssmlWithLang('zh', '<mark name="0"/>3.5<lang xml:lang="de">3,5</lang>');
-    expect(read(filterSSMLWithLang(ssml, 'zh'), 'zh')).toEqual([['3.5', 'zh']]);
+    expect(read(filterSSMLWithLang(ssml, 'zh'), 'zh')).toEqual([[source, 'zh']]);
+    expect(read(filterSSMLWithLang(ssml, 'de'), 'zh')).toEqual([['3,5', 'de']]);
   });
 });
 
