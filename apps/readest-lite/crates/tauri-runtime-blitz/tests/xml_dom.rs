@@ -246,3 +246,43 @@ fn x_ray_reads_a_chapter_and_points_back_into_it() {
         ]
     );
 }
+
+#[test]
+fn a_tree_walker_reads_a_parsed_chapter() {
+    // Importing Moon+ Reader and ReadEra annotations looks a note's text up in the chapter parsed
+    // for it, with `doc.createTreeWalker(doc.body, ...)` (services/annotation/providers/mrexpt.ts
+    // and readera.ts), which only the page's own document had. Expected values: the same script in
+    // Chromium.
+    let logs = run(r#"
+        const doc = new DOMParser().parseFromString(
+          '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head>' +
+            '<body><p>One <i>two</i><!-- c --> three</p><script>skip()</script><p>four</p></body></html>',
+          'application/xhtml+xml');
+        const walk = (w, step) => {
+          const out = [];
+          while (w[step]()) out.push(w.currentNode.nodeType === 1 ? w.currentNode.localName : w.currentNode.data);
+          return out.join('|');
+        };
+        const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+        console.log(walk(texts, 'nextNode'));
+        console.log(walk(texts, 'previousNode'));
+        console.log(walk(doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+          acceptNode: (n) =>
+            n.parentElement.tagName === 'script' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+        }), 'nextNode'));
+        console.log(walk(doc.createTreeWalker(doc.querySelector('p'), NodeFilter.SHOW_ELEMENT), 'nextNode'));
+        const from = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_TEXT);
+        from.currentNode = doc.querySelector('i').firstChild;
+        console.log(from.nextNode().data, from.nextNode() === doc.querySelector('script').firstChild);
+    "#);
+    assert_eq!(
+        logs,
+        [
+            "One |two| three|skip()|four",
+            "skip()| three|two|One ",
+            "One |two| three|four",
+            "i",
+            " three true"
+        ]
+    );
+}

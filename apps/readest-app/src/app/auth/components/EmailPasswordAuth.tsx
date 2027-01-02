@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useTranslation } from '@/hooks/useTranslation';
+import { forgetSignInReturn } from '@/utils/signInReturn';
 
 type AuthView = 'sign_in' | 'sign_up' | 'magic_link' | 'forgotten_password';
 
@@ -89,6 +90,9 @@ export default function EmailPasswordAuth({
     setError('');
     setMessage('');
     setLoading(true);
+    // Left by a social sign-in given up before. The link in an email opens in a
+    // tab of its own, and this page goes on to the AI app's request by itself.
+    forgetSignInReturn();
     try {
       if (view === 'sign_in') {
         const { error } = await supabaseClient.auth.signInWithPassword({ email, password });

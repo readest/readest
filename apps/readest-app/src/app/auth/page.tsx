@@ -17,6 +17,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import { useTrafficLightStore } from '@/store/trafficLightStore';
 import { useReaderStore } from '@/store/readerStore';
 import { getBaseUrl, isTauriAppPlatform } from '@/services/environment';
+import { rememberSignInReturn } from '@/utils/signInReturn';
 import type { Session } from '@supabase/supabase-js';
 import { onOpenUrl } from '@tauri-apps/plugin-deep-link';
 import { start, cancel, onUrl, onInvalidUrl } from '@fabianlars/tauri-plugin-oauth';
@@ -186,6 +187,7 @@ export default function AuthPage() {
     if (!supabase) {
       throw new Error('No backend connected');
     }
+    rememberSignInReturn(new URLSearchParams(window.location.search).get('redirect'));
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo: getWebRedirectTo() },

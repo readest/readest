@@ -8,23 +8,32 @@ self-hosted Readest serves it at its own address.
 | Part | Where |
 | --- | --- |
 | Protocol | `src/app/api/mcp/route.ts` |
-| Tools and key check | `src/libs/mcp.ts` |
+| Tools, key and token check | `src/libs/mcp.ts` |
+| Signing in with OAuth | `src/libs/mcpOAuth.ts`, the routes under `src/app/api/mcp/` and `src/app/.well-known/` |
+| The page that asks the user | `src/app/authorize/` |
 | Making and deleting the key | `src/app/api/mcp/key/route.ts` |
 | Settings → Integrations → MCP Server | `src/components/settings/integrations/MCPForm.tsx` |
 | Key table and queries | `docker/volumes/db/migrations/041_mcp.sql` |
+| OAuth tables | `docker/volumes/db/migrations/043_mcp_oauth.sql` |
 
 ## Connecting an app
 
-Make a key in Settings → Integrations → MCP Server, then give the app the
-server URL and the header `Authorization: Bearer <key>`. Most apps take the
-`mcp.json` the page copies. In Claude Code:
+Give the app the server URL. It opens Readest in the browser, where the user
+signs in and allows it, and it then shows up under Connected Apps in Settings →
+Integrations → MCP Server. In Claude Code, run `/mcp` after:
+
+```bash
+claude mcp add --transport http readest https://web.readest.com/api/mcp
+```
+
+For an app that can't sign in, make a key on the same page and send it as the
+header `Authorization: Bearer <key>`. Most of them take the `mcp.json` the page
+copies. In Claude Code:
 
 ```bash
 claude mcp add --transport http readest https://web.readest.com/api/mcp \
   --header "Authorization: Bearer <key>"
 ```
-
-An app that can only sign in with OAuth can't connect yet.
 
 ## Tools
 
@@ -86,6 +95,49 @@ An app that was cut off keeps what it already read, and so does its provider.
 - `mcp_keys` and both functions are open to the service role only. The functions
   take the user id as an argument, so granting them to `authenticated` would let
   any account read any other.
+
+## Signing in with OAuth
+
+Readest is its own small OAuth 2.1 server for `/api/mcp`. Supabase has one too,
+but its tokens are whole account sessions, and an AI app should only get to read.
+
+| Step | Address |
+| --- | --- |
+| The `401` of `/api/mcp` names the resource metadata (RFC 9728) | `/.well-known/oauth-protected-resource/api/mcp` |
+| That names the server metadata (RFC 8414) | `/.well-known/oauth-authorization-server` |
+| The app registers itself (RFC 7591) | `POST /api/mcp/register` |
+| The user allows it | `/authorize`, which uses `/api/mcp/authorize` |
+| The app trades the code, and later the refresh token | `POST /api/mcp/token` |
+| The app signs itself out (RFC 7009) | `POST /api/mcp/revoke` |
+| The user disconnects it | `DELETE /api/mcp/apps/<id>` |
+
+- There is one scope, `library:read`. A token opens `/api/mcp` and no other
+  route. All codes, tokens and secrets are stored as SHA-256 only.
+- PKCE with `S256` is required. A redirect address must be the registered one,
+  over `https`, or on the user's own device, where the port may differ. Schemes
+  such as `cursor://` are refused: any app on the device can claim one.
+- A code lasts 10 minutes and works once. Used again later, it ends the
+  connection it made. An access token lasts an hour, and a connection ends after 180 days
+  without a refresh.
+- A public client gets a new refresh token each time. The one before it still
+  works for a minute, in case the answer was lost. Any other one that was
+  replaced ends the connection when it is used, however long ago that was, since
+  two parties have its tokens: a refresh token names its connection. Google's apps are the exception:
+  [they need the same token back](https://developers.google.com/connected-apps/mcp/oauth),
+  so a client that redirects to `*.googleusercontent.com` keeps it, as does one
+  with a secret.
+- Any app can register under any name, so `/authorize` shows the address the
+  answer goes to, with its path: on hosts such as `storage.googleapis.com` anyone
+  can put a page. It never goes there before the user presses a button, not even
+  with an error, or a link to Readest could lead anywhere. An app nobody allowed is deleted after a week.
+- A Client ID Metadata Document is not supported: the server would have to fetch
+  addresses that strangers give it, and the known apps can all register.
+- Web AI apps open `/authorize` in a popup and listen for its answer.
+  `Cross-Origin-Opener-Policy` would cut the two apart, so `src/middleware.ts`
+  leaves it out there, and on `/auth/callback` while a social sign-in is on its
+  way back to `/authorize`.
+- Behind a reverse proxy a request names the server's own address. A self-hosted
+  Readest takes its public one from `API_BASE_URL`, which the Docker setup sets.
 
 ## Protocol
 
