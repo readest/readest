@@ -74,6 +74,24 @@ const removeLanguageBlocks = (ssml: string, keep: (lang: string) => boolean) => 
   return result + ssml.slice(from);
 };
 
+// The text between the tags, for counting only (never rendered). Joined without
+// a space so a word cut by an inline tag stays one word.
+const textOutsideLanguageBlocks = (ssml: string) =>
+  unescapeXMLText(
+    removeLanguageBlocks(ssml, () => false)
+      .split(/<[^>]*>/)
+      .join(''),
+  );
+
+// A number says nothing about its language, and Word saves each one in a Chinese
+// text as <span lang="EN-US">86</span>. Drop a language scope without a letter
+// when there are words around it, so the number is read with them. Without them
+// it can be the translation of a number.
+const unwrapNumbers = (ssml: string) =>
+  /\p{L}/u.test(textOutsideLanguageBlocks(ssml))
+    ? ssml.replace(/<lang\b[^>]*[^>/]>((?:[^<&\p{L}]|&\w+;|<(?!\/?lang\b)[^>]*>)*)<\/lang>/gu, '$1')
+    : ssml;
+
 export const parseSSMLLang = (ssml: string, primaryLang?: string): string => {
   let lang = 'en';
   const match = ssml.match(/xml:lang\s*=\s*"([^"]+)"/);
@@ -100,12 +118,7 @@ export const parseSSMLLang = (ssml: string, primaryLang?: string): string => {
   if (isDefaultEnglish && primaryLang && !isSameLang(lang, primaryLang)) {
     lang = primaryLang.split('-')[0]!.toLowerCase();
   }
-  // The text between the tags, for counting only (never rendered). Joined
-  // without a space so a word cut by an inline tag stays one word.
-  const text = removeLanguageBlocks(ssml, () => false)
-    .split(/<[^>]*>/)
-    .join('');
-  return inferLangFromScript(unescapeXMLText(text), lang);
+  return inferLangFromScript(textOutsideLanguageBlocks(ssml), lang);
 };
 
 const isValidMark = (mark: string, keepPunctuationMarks = false) => {
@@ -129,7 +142,7 @@ export const parseSSMLMarks = (
   options?: ParseSSMLMarksOptions,
 ) => {
   const defaultLang = parseSSMLLang(ssml, primaryLang) || 'en';
-  ssml = ssml.replace(/<speak[^>]*>/i, '').replace(/<\/speak>/i, '');
+  ssml = unwrapNumbers(ssml.replace(/<speak[^>]*>/i, '').replace(/<\/speak>/i, ''));
 
   let plainText = '';
   const marks: TTSMark[] = [];
