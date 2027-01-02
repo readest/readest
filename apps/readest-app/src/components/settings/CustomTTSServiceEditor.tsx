@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { PiSpinner } from 'react-icons/pi';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -10,6 +10,12 @@ import {
   OpenAICompatibleSpeechProvider,
   speechEndpoint,
 } from '@/services/tts/providers/openaiCompatible';
+import {
+  getPlayerRate,
+  playAudio,
+  primeVoicePreview,
+  suspendReadingForPreview,
+} from '@/services/tts/voicePreview';
 import type { CustomTTSService } from '@/types/customTTS';
 import {
   BoxedList,
@@ -59,6 +65,10 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
   const [error, setError] = useState('');
   const [voiceCount, setVoiceCount] = useState<number | null>(null);
   const requestOptions = useRequestOptions(service);
+  const testRef = useRef<AbortController | null>(null);
+
+  // A slow service can answer after the page is left.
+  useEffect(() => () => testRef.current?.abort(), []);
 
   const canSave = !!draft.name.trim() && !!draft.baseUrl.trim() && !!draft.model.trim();
 
@@ -86,10 +96,13 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
   };
 
   // Lists the service's voices and speaks a short sample with the first one,
-  // straight from this device.
+  // straight from this device. Reading stops once there is a sample to play.
   const handleTest = async () => {
     const values = cleaned();
     if (!values) return;
+    testRef.current?.abort();
+    const { signal } = (testRef.current = new AbortController());
+    primeVoicePreview();
     setTesting(true);
     setError('');
     setVoiceCount(null);
@@ -107,22 +120,22 @@ const CustomTTSServiceEditor: React.FC<CustomTTSServiceEditorProps> = ({ service
           voice: voices[0]!.id,
           pitch: 1,
         },
-        new AbortController().signal,
+        signal,
       );
-      setVoiceCount(voices.length);
-      const isWav = new TextDecoder().decode(audio.slice(0, 4)) === 'RIFF';
-      const url = URL.createObjectURL(
-        new Blob([audio], { type: isWav ? 'audio/wav' : 'audio/mpeg' }),
-      );
-      const player = new Audio(url);
-      player.onended = () => URL.revokeObjectURL(url);
-      await player.play();
+      await suspendReadingForPreview();
+      if (signal.aborted) return;
+      await playAudio(audio, getPlayerRate(), signal, () => {
+        setVoiceCount(voices.length);
+        setTesting(false);
+      });
     } catch (err) {
+      if (signal.aborted) return;
       // The URL it tried, so a wrong base URL is easy to spot.
       const message = err instanceof Error ? err.message : String(err);
-      setError(`${message}\n${speechEndpoint(test)}`);
+      const shown = message === 'PLAYBACK_FAILED' ? _("Couldn't play this voice") : message;
+      setError(`${shown}\n${speechEndpoint(test)}`);
     } finally {
-      setTesting(false);
+      if (!signal.aborted) setTesting(false);
     }
   };
 

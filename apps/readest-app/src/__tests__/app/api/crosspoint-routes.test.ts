@@ -1559,7 +1559,7 @@ describe('a document named by its file name', () => {
   });
 });
 
-// Lookups the reader saved in /Vocabulary.txt (Save Vocabulary Lookups), sent
+// Lookups the reader saved in /vocabulary.jsonl (Save Vocabulary Lookups), sent
 // by the plugin's web card: the firmware has no event for them.
 describe('vocabulary', () => {
   const BOOK = '0123456789abcdef0123456789abcdef';
@@ -1573,7 +1573,7 @@ describe('vocabulary', () => {
     format: 'EPUB',
     metadata: JSON.stringify({ title: TITLE, language: 'en-GB' }),
   };
-  // One line of /Vocabulary.txt as the card sends it: the definition and the
+  // One line of /vocabulary.jsonl as the card sends it: the definition and the
   // reader's layout fields stay on the reader.
   const lookup = {
     word: 'Curiouser',

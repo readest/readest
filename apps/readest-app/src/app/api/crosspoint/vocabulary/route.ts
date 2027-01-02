@@ -34,7 +34,7 @@ const bookLanguage = (book: LibraryBook): string => {
 
 // POST /api/crosspoint/vocabulary {lookups: [{word, title, author, timestamp}]}
 // Words the reader looked up with Save Vocabulary Lookups on, read from its
-// /Vocabulary.txt by the plugin's web card (the reader sends no event for
+// /vocabulary.jsonl by the plugin's web card (the reader sends no event for
 // them). Each is added to the Vocabulary as a lookup in Readest is: under the
 // language of the library book with that title, or none, never changing a
 // word's mark. The reader saves no sentence, so the looked-up text stands in
