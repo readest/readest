@@ -81,7 +81,10 @@ function M.reconcile(cloud, ko, now_ms)
     if cr_dec and not ko_dec then
         W, W_ts = cr, (cloud_ts > 0 and cloud_ts or now_ms)
     elseif ko_dec and not cr_dec then
-        W, W_ts = kr, (ko_ts > 0 and ko_ts or now_ms)
+        -- KOReader keeps only the day. Of today that is midnight, which is
+        -- before another device added its copy of the book today (#10256).
+        local is_today = ko_ts <= now_ms and now_ms - ko_ts < 24 * 3600 * 1000
+        W, W_ts = kr, (ko_ts > 0 and not is_today and ko_ts or now_ms)
     elseif cr == kr then -- both decisive, already agree
         W, W_ts = cr, (cloud_ts > 0 and cloud_ts or now_ms)
     elseif cloud_ts == 0 then -- bootstrap conflict: Readest authoritative

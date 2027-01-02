@@ -200,4 +200,15 @@ describe("readingstatus reconcile — convergence (no ping-pong)", function()
     assert.is_false(r2.write_ko)
     assert.is_false(r2.write_store)
   end)
+
+  it("stamps a status set today with the time it was found, not with midnight", function()
+    -- KOReader keeps only the day. Midnight is before the other device added
+    -- its copy of the book today, which then ignores the status (#10256).
+    local midnight = RS.parse_modified_ms("2026-06-18")
+    local noon = midnight + 12 * 3600 * 1000
+    local found = RS.reconcile({}, { status = "complete", ts = midnight }, noon)
+    assert.are.equal(noon, found.ts)
+    local next_day = RS.reconcile({}, { status = "complete", ts = midnight }, noon + 24 * 3600 * 1000)
+    assert.are.equal(midnight, next_day.ts)
+  end)
 end)

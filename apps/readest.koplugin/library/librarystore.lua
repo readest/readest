@@ -370,6 +370,28 @@ function M:touchBook(hash, fields)
     return self:_getRowRaw(hash)
 end
 
+-- ---------------------------------------------------------------------------
+-- getCopyStatus(row, since) — the newest "finished" or "abandoned" given after
+-- `since` to another copy of the book: a row of its own, for another file with
+-- the same metadata. Mirrors makeCopyStatusMerge at
+-- apps/readest-app/src/app/library/utils/libraryUtils.ts.
+-- ---------------------------------------------------------------------------
+function M:getCopyStatus(row, since)
+    if not row.meta_hash or row.meta_hash == "" then return nil end
+    local stmt = self.db:prepare([[
+        SELECT reading_status, reading_status_updated_at FROM books
+        WHERE user_id = ? AND meta_hash = ? AND format = ? AND hash <> ?
+          AND deleted_at IS NULL
+          AND reading_status IN ('finished', 'abandoned')
+          AND reading_status_updated_at > ?
+        ORDER BY reading_status_updated_at DESC LIMIT 1
+    ]])
+    local r = stmt:reset():bind(self.user_id, row.meta_hash, row.format, row.hash, since):step()
+    stmt:close()
+    if not r then return nil end
+    return { reading_status = r[1], reading_status_updated_at = tonumber(r[2]) }
+end
+
 -- Internal: fetch a row by hash for the current user, returned as a table
 -- keyed by column name. Exposed (with leading underscore) for spec checks.
 function M:_getRowRaw(hash)
