@@ -47,6 +47,8 @@ struct Screen {
     /// The page.
     size: (usize, usize),
     format: PixelFormat,
+    /// What the sides of a refreshed box are multiples of.
+    step: usize,
     pages: u32,
     asleep: bool,
 }
@@ -71,6 +73,11 @@ fn thick(from: usize, to: usize, end: usize) -> (usize, usize) {
         1 => (from - 1, to),
         _ => (from, to),
     }
+}
+
+/// A side of a box, grown to multiples of `step`.
+fn stepped(from: usize, to: usize, end: usize, step: usize) -> (usize, usize) {
+    (from / step * step, to.next_multiple_of(step).min(end))
 }
 
 fn pixel_format(state: &sys::FBInkState) -> Option<PixelFormat> {
@@ -167,6 +174,9 @@ impl Fbink {
                 origin,
                 size,
                 format,
+                // a MediaTek Kobo's driver leaves out the last row or column of some boxes; KOReader
+                // refreshes larger ones there
+                step: if state.is_mtk { 16 } else { 1 },
                 pages: 0,
                 asleep: false,
             }))),
@@ -273,6 +283,9 @@ impl Screen {
             },
             ..self.config
         };
+        // around the box the framebuffer holds what the screen shows
+        let (x0, x1) = stepped(x0, x1, self.size.0, self.step);
+        let (y0, y1) = stepped(y0, y1, self.size.1, self.step);
         let [top, left] = [self.origin.1 + y0, self.origin.0 + x0].map(|v| v as u32);
         let [w, h] = [x1 - x0, y1 - y0].map(|v| v as u32);
         // SAFETY: a call on the open framebuffer; FBInk is only used under the screen's lock.
@@ -468,7 +481,7 @@ mod tests {
     use std::time::Duration;
 
     use super::super::evdev::{Event, Panel, Power, Touch};
-    use super::{Devices, Input, PixelFormat, fitted, scale, thick};
+    use super::{Devices, Input, PixelFormat, fitted, scale, stepped, thick};
 
     // The kernel doesn't send the next finger what it shares with one that touched the sleeping device.
     #[test]
@@ -524,6 +537,15 @@ mod tests {
         assert_eq!(thick(7, 9, 100), (7, 9));
         assert_eq!(thick(7, 8, 100), (7, 9));
         assert_eq!(thick(99, 100, 100), (98, 100));
+    }
+
+    #[test]
+    fn a_mediatek_kobo_refreshes_more_than_what_changed() {
+        assert_eq!(stepped(33, 47, 1448, 16), (32, 48));
+        assert_eq!(stepped(32, 48, 1448, 16), (32, 48));
+        assert_eq!(stepped(1441, 1447, 1448, 16), (1440, 1448));
+        // the others refresh the box itself
+        assert_eq!(stepped(33, 47, 1448, 1), (33, 47));
     }
 
     #[test]
