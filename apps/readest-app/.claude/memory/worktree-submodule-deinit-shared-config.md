@@ -24,7 +24,7 @@ after a merge), check out `origin/main` and run only
 fix worktree uninitialized gstack in /Users/chrox/dev/readest; restored with
 `submodule init` (files and pin a3259400a were intact).
 
-`pnpm worktree:rm` does the same: `scripts/worktree-rm.ts:44` runs `submodule deinit
+Before the fix below, `pnpm worktree:rm` did the same: it ran `submodule deinit
 --force` in the worktree (since #3810), so after it foliate-js, tauri, qcms, js-mdict,
 tauri-plugin-turso and tauri-plugin-webview-upgrade read `-<sha>` in the main checkout.
 Restore each with `git config submodule.<path>.url <url from .gitmodules>` (they had

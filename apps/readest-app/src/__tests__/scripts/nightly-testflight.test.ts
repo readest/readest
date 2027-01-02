@@ -232,6 +232,7 @@ describe.skipIf(process.platform === 'win32')('nightly-testflight.sh', options, 
     commit('fix(android): open a file while starting (#17)');
     commit('fix(reader): turn pages on Windows and Linux too (#18)');
     commit('feat(tts): offer the voices on Macs');
+    commit('fix(reader): make dialogue heavier on a Mac too (#20)');
     commit('feat(lite): show the cover (#19)', 'apps/readest-lite');
     expect(run().status).toBe(0);
     expect(notes().at(-1)).toEqual([

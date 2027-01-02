@@ -59,7 +59,7 @@ if [ "$SHA" != "$LAST_SENT" ]; then
   TESTFLIGHT_CHANGES="$(git log --no-merges --format=%s "$LAST_SENT..$SHA" -- . ../../packages | awk '
     !/^(feat|fix|perf)(\([^)]*\))?!?: / { next }
     /^[a-z]+\((android|windows|linux|macos|web|lite|koplugin|obsidian|build|ci|test|scripts)\)/ { next }
-    /Android|Windows|Linux|macOS|Macs/ { next }
+    /Android|Windows|Linux|macOS|Mac/ { next }
     {
       feature = /^feat/
       sub(/^[^:]*: /, "")
