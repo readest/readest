@@ -218,7 +218,29 @@ describe('shouldCheckAsFootnote', () => {
 
     it("keeps a note's own link back to the text a link", () => {
       const text = each([1, 2, 3], (n) => `<p>Some words<a id="r${n}" href="#n${n}">${n}</a>.</p>`);
+      const linkLast = each(
+        [1, 2, 3],
+        (n) => `<p id="n${n}">A note. <a href="#r${n}">(${n})</a></p>`,
+      );
       expect(check(text + notes, '(2)')).toBe(false);
+      expect(check(text + linkLast, '(2)')).toBe(false);
+    });
+
+    it('keeps a table of contents links when its headings link back to it', () => {
+      const entries = each([1, 2, 3], (n) => `<p id="r${n}">A title <a href="#n${n}">${n}</a></p>`);
+      const chapters = each(
+        [1, 2, 3],
+        (n) => `<h2 id="n${n}"><a href="#r${n}">A title</a></h2><p>Some words.</p>`,
+      );
+      expect(check(entries + chapters, '2')).toBe(false);
+    });
+
+    it('does not take a link for its own note when it has the id of its target elsewhere', () => {
+      const index = each(
+        [1, 2, 3],
+        (n) => `<p>Apples, <a id="n${n}" href="ch5.xhtml#n${n}">${n}</a></p>`,
+      );
+      expect(check(index, '2')).toBe(false);
     });
   });
 });

@@ -64,9 +64,14 @@ const isProse = (block: Element) => {
 // A chapter can have any number of notes (#10321). A marker in its text whose
 // note links back to the same paragraph is no entry of an index.
 const isLinkedBackInProse = (marker: HTMLAnchorElement) => {
+  const target = linkTarget(marker);
   const block = blockOf(marker);
-  const note = blockOf(linkTarget(marker));
-  if (!block || !note || !isProse(block)) return false;
+  const note = blockOf(target);
+  if (!target || !block || !note || !isProse(block)) return false;
+  // A note's own link back points at the text before it, and a contents entry
+  // at a heading, which can link back to the entry.
+  const isLater = marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING;
+  if (!isLater || note.matches('h1, h2, h3, h4, h5, h6')) return false;
   return Array.from(note.querySelectorAll('a')).some((link) => block.contains(linkTarget(link)));
 };
 
