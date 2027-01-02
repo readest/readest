@@ -1,6 +1,7 @@
 import { Book, BookConfig, BookNote } from '@/types/book';
 import type { ProgressHandler } from '@/utils/transfer';
 import { isAudiobook } from '@/utils/audiobook';
+import { isFeedBook } from '@/services/rss/feedBookUrl';
 import { isFirstOpenPage } from '@/utils/positionTime';
 import { isServerSyncedBook } from '@/services/serverBooks';
 import { FileHead, FileSyncError, FileSyncProvider } from './provider';
@@ -1044,6 +1045,13 @@ export class FileSyncEngine {
       //    actual book file (the only entry that isn't config.json/cover.png).
       for (const hash of candidateHashes) {
         if (aborted()) break;
+        // A feed has no book file to look for: every device builds it from its
+        // address, so the index row is all there is to it (#5307, #10293).
+        const indexed = allBooksMap.get(hash);
+        if (indexed && isFeedBook(indexed)) {
+          remoteBooksToAdd.push(indexed);
+          continue;
+        }
         // Already inspected and file-less: don't re-list it — unless the
         // index says the file has since arrived (uploadedHashes), or a Full
         // Sync re-verifies everything.
@@ -1145,14 +1153,15 @@ export class FileSyncEngine {
               console.warn('file sync: config download failed', rb.hash, e);
             }
 
-            rb.uploadedAt = rb.uploadedAt ?? Date.now();
+            const feed = isFeedBook(rb);
+            if (!feed) rb.uploadedAt = rb.uploadedAt ?? Date.now();
             rb.downloadedAt = null;
             await this.store.addBookToLibrary(rb);
             result.booksAdded += 1;
             syncedHashes.add(rb.hash);
             // Discovery confirmed the immutable file exists remotely. Record
             // it so future incremental passes do not HEAD-probe or re-discover it.
-            uploadedHashes.add(rb.hash);
+            if (!feed) uploadedHashes.add(rb.hash);
           } catch (e) {
             noteAbort(e);
             result.failures += 1;
