@@ -1436,6 +1436,40 @@ export const pickFresherReadingStatus = (
   };
 };
 
+const copyKey = ({ metaHash, format }: Book) => metaHash && `${metaHash}:${format}`;
+
+/**
+ * Give a book the newest status another copy of it was pulled with. A catalog such as
+ * calibre's repacks a book on every download, so each device can have a file, and a row, of
+ * its own (#10256).
+ *
+ * Only "finished" and "abandoned" cross, and only when set since this copy was added: an
+ * updated file of a finished book starts over as unread (#6871), which is no news about the
+ * others. Page counts that differ are two editions.
+ */
+export const makeCopyStatusMerge = (pulled: Book[]): ((book: Book) => Book) => {
+  const copies = new Map<string, Book[]>();
+  for (const copy of pulled) {
+    const key = copyKey(copy);
+    const isDone = copy.readingStatus === 'finished' || copy.readingStatus === 'abandoned';
+    if (key && isDone && !copy.deletedAt) copies.set(key, [...(copies.get(key) ?? []), copy]);
+  }
+  return (book) => {
+    let merged = book;
+    if (book.deletedAt) return book;
+    for (const copy of copies.get(copyKey(book) || '') ?? []) {
+      const setAt = copy.readingStatusUpdatedAt ?? 0;
+      const isOtherEdition =
+        !!copy.pageCount && !!book.pageCount && copy.pageCount !== book.pageCount;
+      if (copy.hash === book.hash || isOtherEdition || setAt <= book.createdAt) continue;
+      const status = pickFresherReadingStatus(merged, copy);
+      if (status.readingStatusUpdatedAt === merged.readingStatusUpdatedAt) continue;
+      merged = { ...merged, ...status, syncedAt: null };
+    }
+    return merged;
+  };
+};
+
 type CoverFields = Pick<Book, 'coverHash' | 'coverUpdatedAt'>;
 type CoverSyncFields = Pick<
   Book,
