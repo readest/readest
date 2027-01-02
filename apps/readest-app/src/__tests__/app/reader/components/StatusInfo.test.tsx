@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, act } from '@testing-library/react';
-import StatusInfo, { getEinkBatteryLayout } from '@/app/reader/components/StatusInfo';
+import StatusInfo, {
+  getEinkBatteryLayout,
+  getEinkLitLines,
+} from '@/app/reader/components/StatusInfo';
 
 vi.mock('../../../../app/reader/hooks/useCurrentTime', () => ({
   useCurrentTime: () => '09:32',
@@ -183,6 +186,61 @@ describe('StatusInfo e-ink battery', () => {
     // The nub and the four walls come first; the lit lines follow.
     expect(container.querySelectorAll('.eink-battery i')).toHaveLength(5 + lit);
   });
+
+  it.each([
+    [20, 0],
+    [21, 1],
+    [49, 1],
+    [50, 2],
+    [79, 2],
+    [80, 3],
+  ])('keeps the 20%% / 80%% anchors when only three lines fit: %i%% lights %i', (level, lit) => {
+    // 14px at DPR 1 fits three lines (getEinkBatteryLayout(14, 1)).
+    vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1);
+    batteryLevel = level;
+    const { container } = render(<StatusInfo {...baseProps} isEink />);
+
+    expect(container.querySelectorAll('.eink-battery i')).toHaveLength(5 + lit);
+  });
+
+  it.each([
+    [20, 0],
+    [21, 1],
+    [79, 1],
+    [80, 2],
+  ])('keeps the anchors with the two lines 14px fits at DPR 0.75: %i%% lights %i', (level, lit) => {
+    vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(0.75);
+    batteryLevel = level;
+    const { container } = render(<StatusInfo {...baseProps} isEink />);
+
+    expect(container.querySelectorAll('.eink-battery i')).toHaveLength(5 + lit);
+  });
+
+  it.each([
+    [20, 0],
+    [21, 1],
+    [50, 1],
+    [79, 1],
+    [80, 1],
+  ])('with the single line an 8px font fits at DPR 1, %i%% lights %i', (level, lit) => {
+    vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1);
+    batteryLevel = level;
+    const { container } = render(<StatusInfo {...baseProps} isEink fontSize={8} />);
+
+    expect(container.querySelectorAll('.eink-battery i')).toHaveLength(5 + lit);
+  });
+
+  it('keeps the percentage visible when the em fits no layout at all', () => {
+    // 8px at DPR 0.5 is 4 device px: not even a one-pixel-gap line fits, so
+    // the glyph is omitted rather than the whole battery status vanishing.
+    vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(0.5);
+    batteryLevel = 55;
+    const { container } = render(<StatusInfo {...baseProps} isEink fontSize={8} />);
+
+    expect(container.querySelector('.eink-battery')).toBeNull();
+    const battery = container.querySelector('.status-bar > span:last-child') as HTMLElement;
+    expect(battery.textContent).toBe('55');
+  });
 });
 
 describe('getEinkBatteryLayout', () => {
@@ -218,7 +276,22 @@ describe('getEinkBatteryLayout', () => {
       lineYs: [11, 8, 5],
     });
     expect(getEinkBatteryLayout(7, 1)).toMatchObject({ lineYs: [5] });
-    expect(getEinkBatteryLayout(6, 1)).toBeNull();
+    // 6 device px: the 2 px gap no longer fits; a 1 px gap still yields one line.
+    expect(getEinkBatteryLayout(6, 1)).toMatchObject({ lineYs: [4] });
+    expect(getEinkBatteryLayout(4, 1)).toBeNull();
+  });
+
+  it('falls back to one-pixel gaps when nothing looser fits', () => {
+    // 8px at DPR 0.75 is 6 device px (a browser zoom-out): the 2 px gap no
+    // longer fits, so the last-resort tier still yields one line.
+    expect(getEinkBatteryLayout(8, 0.75)).toMatchObject({
+      width: 8,
+      height: 8,
+      top: { x: 0, y: 2, width: 8, height: 1 },
+      line: { x: 1, width: 6, height: 2 },
+      lineYs: [4],
+    });
+    expect(getEinkBatteryLayout(8, 0.5)).toBeNull();
   });
 
   it('keeps every piece on the device grid with equal gaps of at least two pixels', () => {
@@ -253,5 +326,39 @@ describe('getEinkBatteryLayout', () => {
         expect(new Set(gaps).size).toBe(1);
       }
     }
+  });
+});
+
+describe('getEinkLitLines', () => {
+  it.each([
+    // Four lines: one per 20% strip of the capacity (unchanged behaviour).
+    [100, 4, 4],
+    [80, 4, 4],
+    [79, 4, 3],
+    [60, 4, 3],
+    [59, 4, 2],
+    [40, 4, 2],
+    [39, 4, 1],
+    [21, 4, 1],
+    [20, 4, 0],
+    // Three lines keep the 20% / 80% anchors and split the middle.
+    [79, 3, 2],
+    [50, 3, 2],
+    [49, 3, 1],
+    [21, 3, 1],
+    // Two lines and one line keep the anchors too.
+    [79, 2, 1],
+    [80, 2, 2],
+    [79, 1, 1],
+    [21, 1, 1],
+    // No lines, nothing to light.
+    [50, 0, 0],
+  ])('lights %i%% of a %i-line glyph with %i lines', (level, count, lit) => {
+    expect(getEinkLitLines(level, count)).toBe(lit);
+  });
+
+  it.each([1, 2, 3, 4])('anchors every %i-line glyph: empty at 20%%, full at 80%%', (count) => {
+    expect(getEinkLitLines(20, count)).toBe(0);
+    expect(getEinkLitLines(80, count)).toBe(count);
   });
 });

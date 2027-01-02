@@ -46,53 +46,60 @@ interface EinkBatteryLayout {
 // land between device rows at a fractional DPR (2.0625 on a 300 ppi reader).
 // So the e-ink battery is drawn from plain boxes laid out in whole device
 // pixels: the nub, the walls and the level lines are 2 device px (1 when that
-// does not fit), the gaps are the largest whole number that still fits in 1em,
-// and the glyph is as tall as that adds up to.
+// does not fit), the gaps are the largest whole number that still fits in 1em
+// (1 device px is a last resort, only when nothing looser fits at all), and
+// the glyph is as tall as that adds up to.
 const EINK_MAX_LINES = 4;
 const EINK_MIN_GAP = 2;
 const EINK_EM_TOLERANCE = 2;
 const EINK_NUB_WIDTH = 6;
 const EINK_NUB_HEIGHT = 2;
+// The two charge anchors of the e-ink glyph: empty at or below 20% (the
+// low-battery point), full at or above 80% (the charge-to-80 point).
+const EINK_EMPTY_LEVEL = 20;
+const EINK_FULL_LEVEL = 80;
 
-/** `null` when even a single 1 px line does not fit in the em. StatusInfo's
-    real inputs (footer fonts are clamped to 8-24 px, dpr >= 1) never produce
-    null -- the fallback there is simply not rendering the battery, never the
-    translucent LCD paint -- so null mainly serves direct callers of this
-    export. */
+/** `null` when the em is too small for even a one-line, one-pixel-gap glyph
+    (em < 5 device px: e.g. the 8 px footer font at a zoomed-out DPR below
+    0.625). StatusInfo keeps the percentage visible in that case. */
 export const getEinkBatteryLayout = (fontSize: number, dpr: number): EinkBatteryLayout | null => {
   const em = fontSize * dpr;
-  for (let count = EINK_MAX_LINES; count >= 1; count--) {
-    for (const wall of [2, 1]) {
-      for (const thick of [2, 1]) {
-        const frame = EINK_NUB_HEIGHT + 2 * wall;
-        const gap = Math.floor((em + EINK_EM_TOLERANCE - frame - count * thick) / (count + 1));
-        if (gap < EINK_MIN_GAP) continue;
-        const height = frame + count * thick + (count + 1) * gap;
-        const width = 2 * Math.max(4, Math.round(height * 0.31));
-        return {
-          width,
-          height,
-          nub: {
-            x: (width - EINK_NUB_WIDTH) / 2,
-            y: 0,
-            width: EINK_NUB_WIDTH,
-            height: EINK_NUB_HEIGHT,
-          },
-          top: { x: 0, y: EINK_NUB_HEIGHT, width, height: wall },
-          bottom: { x: 0, y: height - wall, width, height: wall },
-          left: { x: 0, y: EINK_NUB_HEIGHT + wall, width: wall, height: height - frame },
-          right: {
-            x: width - wall,
-            y: EINK_NUB_HEIGHT + wall,
-            width: wall,
-            height: height - frame,
-          },
-          line: { x: wall, width: width - 2 * wall, height: thick },
-          lineYs: Array.from(
-            { length: count },
-            (_, i) => height - wall - gap - thick - i * (gap + thick),
-          ),
-        };
+  // The design minimum gap first; a one-pixel gap is a last resort for tiny
+  // em (e.g. 8 px at a browser-zoomed DPR of 0.75) where nothing looser fits.
+  for (const minGap of [EINK_MIN_GAP, 1]) {
+    for (let count = EINK_MAX_LINES; count >= 1; count--) {
+      for (const wall of [2, 1]) {
+        for (const thick of [2, 1]) {
+          const frame = EINK_NUB_HEIGHT + 2 * wall;
+          const gap = Math.floor((em + EINK_EM_TOLERANCE - frame - count * thick) / (count + 1));
+          if (gap < minGap) continue;
+          const height = frame + count * thick + (count + 1) * gap;
+          const width = 2 * Math.max(4, Math.round(height * 0.31));
+          return {
+            width,
+            height,
+            nub: {
+              x: (width - EINK_NUB_WIDTH) / 2,
+              y: 0,
+              width: EINK_NUB_WIDTH,
+              height: EINK_NUB_HEIGHT,
+            },
+            top: { x: 0, y: EINK_NUB_HEIGHT, width, height: wall },
+            bottom: { x: 0, y: height - wall, width, height: wall },
+            left: { x: 0, y: EINK_NUB_HEIGHT + wall, width: wall, height: height - frame },
+            right: {
+              x: width - wall,
+              y: EINK_NUB_HEIGHT + wall,
+              width: wall,
+              height: height - frame,
+            },
+            line: { x: wall, width: width - 2 * wall, height: thick },
+            lineYs: Array.from(
+              { length: count },
+              (_, i) => height - wall - gap - thick - i * (gap + thick),
+            ),
+          };
+        }
       }
     }
   }
@@ -100,6 +107,22 @@ export const getEinkBatteryLayout = (fontSize: number, dpr: number): EinkBattery
 };
 
 const deviceSize = (devicePx: number, dpr: number) => devicePx / dpr;
+
+/** Lines lit at a charge: none at or below the 20% low-battery point and all
+    at or above the 80% charge-to-80 point, whatever number of lines the em
+    fits; between the two anchors the lines light in proportion (with four
+    lines, one per 20% strip). A reduced glyph (see getEinkBatteryLayout)
+    must not read empty just above 20%. */
+export const getEinkLitLines = (level: number, lineCount: number): number => {
+  if (lineCount === 0 || level <= EINK_EMPTY_LEVEL) return 0;
+  if (level >= EINK_FULL_LEVEL) return lineCount;
+  return (
+    1 +
+    Math.floor(
+      ((level - EINK_EMPTY_LEVEL) * (lineCount - 1)) / (EINK_FULL_LEVEL - EINK_EMPTY_LEVEL),
+    )
+  );
+};
 
 const EinkBattery: React.FC<{
   layout: EinkBatteryLayout;
@@ -173,15 +196,11 @@ const StatusInfo: React.FC<StatusInfoProps> = ({
       {batteryLevel}
     </text>
   );
-  // The n level lines divide the battery into n + 1 equal strips, so a lit
-  // line reads as one 20% step of the capacity (with four lines). The glyph
-  // empties itself at the 20% low-battery point and reads full from the 80%
-  // charge-to-80 point on; between the strips a level lights the ones it has
-  // filled.
-  const level = batteryLevel ?? 0;
-  const band = einkBattery ? 100 / (einkBattery.lineYs.length + 1) : 0;
-  const lit =
-    einkBattery && level > band ? Math.min(einkBattery.lineYs.length, Math.floor(level / band)) : 0;
+  // With four lines, one line lights per 20% strip of the capacity; the 20%
+  // and 80% anchors and the proportional filling between them live in
+  // getEinkLitLines.
+  const lineCount = einkBattery?.lineYs.length ?? 0;
+  const lit = getEinkLitLines(batteryLevel ?? 0, lineCount);
 
   return (
     <div
@@ -193,7 +212,7 @@ const StatusInfo: React.FC<StatusInfoProps> = ({
       style={style}
     >
       {showTime && <span>{formattedTime}</span>}
-      {showBattery && batteryLevel !== null && einkBattery && (
+      {showBattery && batteryLevel !== null && isEink && (einkBattery || showBatteryPercentage) && (
         // Vertical reading stands the pair in a column, the glyph above the
         // upright digits. The glyph itself is never rotated: a transform
         // would land its boxes between device rows and smear the lines on a
@@ -201,23 +220,22 @@ const StatusInfo: React.FC<StatusInfoProps> = ({
         // wrapper also pins a horizontal writing mode: this component sits in
         // .progressinfo's vertical-rl column, where a flex column would
         // otherwise resolve to the HORIZONTAL axis and lay the pair out
-        // sideways.
+        // sideways. When the em is too small for any layout, the percentage
+        // still shows (the glyph is simply omitted).
         <span
           className={clsx(
             'inline-flex items-center gap-[0.25em]',
             isVertical && 'flex-col [writing-mode:horizontal-tb]',
           )}
         >
-          <EinkBattery layout={einkBattery} dpr={dpr} lit={lit} />
+          {einkBattery && <EinkBattery layout={einkBattery} dpr={dpr} lit={lit} />}
           {showBatteryPercentage && (
             <span className={clsx(verticalTextClass, percentageColorClass)}>{batteryLevel}</span>
           )}
         </span>
       )}
       {/* Without eink mode. An eink layout failure never falls back here: a
-          translucent SVG is exactly the grey paint this branch removes, and
-          the clamped font range always yields a layout -- so the e-ink
-          battery then simply does not render. */}
+          translucent SVG is exactly the grey paint this branch removes. */}
       {showBattery && batteryLevel !== null && !isEink && (
         <span
           className={clsx(
