@@ -62,7 +62,7 @@ afterEach(() => {
 describe('AuthorizeApp', () => {
   it('says who asks, where the answer goes and which account it is', async () => {
     render(<AuthorizeApp />);
-    expect(await screen.findByText('Let Example AI read your library?')).toBeTruthy();
+    expect(await screen.findByText('Connect Example AI to Readest')).toBeTruthy();
     // The path too: on some hosts anyone can put a page.
     expect(screen.getByText('ai.example.com').parentElement?.textContent).toBe('ai.example.com/cb');
     expect(screen.getByText('reader@example.com')).toBeTruthy();
@@ -70,12 +70,31 @@ describe('AuthorizeApp', () => {
     expect(h.fetchWithAuth).not.toHaveBeenCalled();
   });
 
-  it('Allow goes back to the app with the answer of the server', async () => {
+  it('says what the app can do and what it can not', async () => {
+    render(<AuthorizeApp />);
+    const items = await screen.findAllByRole('listitem');
+    // The mark before each line has no text, so it is named for a screen reader.
+    const read = items.map(
+      (item) =>
+        `${item.querySelector('[aria-label]')?.getAttribute('aria-label')}: ${item.textContent}`,
+    );
+    expect(read).toEqual([
+      'Yes: See your books and reading progress',
+      'Yes: See your highlights, notes and notebooks',
+      'No: Change anything in your library',
+      'No: Read the full text of your books',
+      'No: See your email, plan or payments',
+    ]);
+    expect(screen.getByText(/It sends what it reads to its provider/)).toBeTruthy();
+    expect(screen.getByText(/Only connect it if you started this yourself/)).toBeTruthy();
+  });
+
+  it('Connect goes back to the app with the answer of the server', async () => {
     h.fetchWithAuth.mockResolvedValue(
       Response.json({ redirect: 'https://ai.example.com/cb?code=1' }),
     );
     render(<AuthorizeApp />);
-    fireEvent.click(await screen.findByText('Allow'));
+    fireEvent.click(await screen.findByText('Connect'));
     await waitFor(() => expect(leave).toHaveBeenCalledWith('https://ai.example.com/cb?code=1'));
     expect(h.fetchWithAuth).toHaveBeenCalledWith(ENDPOINT, { method: 'POST' });
   });
@@ -87,12 +106,12 @@ describe('AuthorizeApp', () => {
     expect(h.fetchWithAuth).not.toHaveBeenCalled();
   });
 
-  it('a failed Allow can be tried again', async () => {
+  it('a failed Connect can be tried again', async () => {
     h.fetchWithAuth.mockRejectedValueOnce(new Error('offline'));
     render(<AuthorizeApp />);
-    fireEvent.click(await screen.findByText('Allow'));
+    fireEvent.click(await screen.findByText('Connect'));
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expect((screen.getByText('Allow') as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByText('Connect') as HTMLButtonElement).disabled).toBe(false);
     expect(leave).not.toHaveBeenCalled();
   });
 
@@ -101,7 +120,7 @@ describe('AuthorizeApp', () => {
     render(<AuthorizeApp />);
     fireEvent.click(await screen.findByText('Sign in to continue'));
     expect(h.navigateToLogin).toHaveBeenCalled();
-    expect(screen.queryByText('Allow')).toBeNull();
+    expect(screen.queryByText('Connect')).toBeNull();
   });
 
   it('says when the app is on this device, where no address proves which one it is', async () => {
@@ -123,8 +142,8 @@ describe('AuthorizeApp', () => {
     render(<AuthorizeApp />);
     expect((await screen.findByRole('alert')).textContent).toMatch(/does not work/);
     expect(screen.getByText('ai.example.com')).toBeTruthy();
-    expect(screen.queryByText('Let Example AI read your library?')).toBeNull();
-    expect(screen.queryByText('Allow')).toBeNull();
+    expect(screen.queryByText('Connect Example AI to Readest')).toBeNull();
+    expect(screen.queryByText('Connect')).toBeNull();
     expect(leave).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('Go Back'));
     expect(leave).toHaveBeenCalledWith(CANCEL);
@@ -134,6 +153,6 @@ describe('AuthorizeApp', () => {
     h.fetch.mockRejectedValueOnce(new TypeError('offline'));
     render(<AuthorizeApp />);
     fireEvent.click(await screen.findByText('Try Again'));
-    expect(await screen.findByText('Allow')).toBeTruthy();
+    expect(await screen.findByText('Connect')).toBeTruthy();
   });
 });
