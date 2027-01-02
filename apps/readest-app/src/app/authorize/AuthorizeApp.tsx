@@ -14,6 +14,8 @@ import { fetchWithAuth } from '@/utils/fetch';
 import { navigateToLogin } from '@/utils/nav';
 import { forgetSignInReturn } from '@/utils/signInReturn';
 
+const CONNECT_PAUSE_MS = 500;
+
 interface AppRequest {
   name: string;
   host: string;
@@ -37,6 +39,7 @@ export default function AuthorizeApp() {
   const endpoint = `${getAPIBaseUrl()}/mcp/authorize?${useSearchParams()?.toString() ?? ''}`;
   const [app, setApp] = useState<AppRequest | null>(null);
   const [status, setStatus] = useState<'busy' | 'idle' | 'failed' | 'invalid'>('busy');
+  const [paused, setPaused] = useState(true);
   useTheme({ systemUIVisible: false });
 
   const load = async () => {
@@ -69,6 +72,29 @@ export default function AuthorizeApp() {
 
   const busy = status === 'busy';
   const valid = app && !app.problem;
+  const canConnect = !!valid && !!user;
+
+  // Another page can ask for a double click and close its window, which covers
+  // this one, on the first press. The second must not land on Connect.
+  useEffect(() => {
+    if (!canConnect) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const pause = () => {
+      setPaused(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setPaused(false), CONNECT_PAUSE_MS);
+    };
+    pause();
+    window.addEventListener('focus', pause);
+    document.addEventListener('visibilitychange', pause);
+    return () => {
+      setPaused(true);
+      clearTimeout(timer);
+      window.removeEventListener('focus', pause);
+      document.removeEventListener('visibilitychange', pause);
+    };
+  }, [canConnect]);
+
   const abilities: [boolean, string][] = [
     [true, _('See your books and reading progress')],
     [true, _('See your highlights, notes and notebooks')],
@@ -165,8 +191,8 @@ export default function AuthorizeApp() {
             {valid && (
               <button
                 type='button'
-                className='btn btn-contrast'
-                disabled={busy}
+                className='btn btn-contrast disabled:opacity-50'
+                disabled={busy || (canConnect && paused)}
                 onClick={user ? allow : () => navigateToLogin(router)}
               >
                 {busy ? (
