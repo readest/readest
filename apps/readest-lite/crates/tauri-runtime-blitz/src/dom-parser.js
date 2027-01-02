@@ -492,6 +492,9 @@
     createRange() {
       return new XRange(this);
     }
+    createTreeWalker(root, whatToShow, filter) {
+      return new TreeWalker(root, whatToShow, filter); // the page's own (bootstrap.js)
+    }
     get nodeName() {
       return '#document';
     }
