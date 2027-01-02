@@ -8,6 +8,7 @@ import { isBookOrbitPassEnabled, runBookOrbitNotesPass } from '@/services/bookor
 import { SYNC_NOTES_INTERVAL_SEC } from '@/services/constants';
 import { findTocItemBS } from '@/services/nav';
 import { useBookDataStore, useBookConfig } from '@/store/bookDataStore';
+import { useBookOrbitSyncStore } from '@/store/bookSyncStore';
 import { useLibraryStore } from '@/store/libraryStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useSettingsStore } from '@/store/settingsStore';
@@ -218,6 +219,9 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     passRunning.current = true;
     const notes = { connector: 'bookorbit', kind: 'notes', bookTitle: book.title } as const;
     const counts = { pushed: 0, pulled: 0 };
+    const sync = useBookOrbitSyncStore.getState();
+    let failure: string | null = null;
+    sync.begin(bookKey);
     // Finishing the book updates the library row, not bookData's copy of it.
     const status = useLibraryStore.getState().getBookByHash(book.hash) ?? book;
     // The library sync brought it here or sent it already. The status may have
@@ -270,8 +274,10 @@ export const useBookOrbitNotesSync = (bookKey: string) => {
     } catch (error) {
       console.warn('[BookOrbit] notes sync failed', error);
       // One exchange carries both ways, so a failure stops both.
-      recordExchange(notes, counts, error instanceof Error ? error.message : String(error));
+      failure = error instanceof Error ? error.message : String(error);
+      recordExchange(notes, counts, failure);
     } finally {
+      sync.end(bookKey, failure);
       passRunning.current = false;
       if (passQueued.current) {
         passQueued.current = false;

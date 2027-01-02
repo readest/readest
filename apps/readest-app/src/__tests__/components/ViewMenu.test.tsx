@@ -110,6 +110,8 @@ vi.mock('@/services/constants', () => ({
   MAX_ZOOM_LEVEL: 200,
   MIN_ZOOM_LEVEL: 50,
   ZOOM_STEP: 10,
+  READEST_WEB_BASE_URL: 'https://web.readest.com',
+  READEST_NODE_BASE_URL: 'https://node.readest.com',
 }));
 vi.mock('@/utils/style', () => ({ getStyles: vi.fn() }));
 vi.mock('@/utils/nav', () => ({ navigateToLogin: vi.fn() }));

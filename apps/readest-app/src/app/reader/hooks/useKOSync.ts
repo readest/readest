@@ -3,6 +3,7 @@ import { useEnv } from '@/context/EnvContext';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useReaderStore } from '@/store/readerStore';
 import { useBookProgress } from '@/store/readerProgressStore';
+import type { BookSyncStore } from '@/store/bookSyncStore';
 import { useBookDataStore } from '@/store/bookDataStore';
 import { useTranslation } from '@/hooks/useTranslation';
 import { recordFlow } from '@/services/sync/dataFlow/log';
@@ -79,6 +80,8 @@ export interface KosyncProgressProvider {
   createClient?: (config: KosyncEngineConfig, appService: AppService) => ProgressSyncClient;
   /** 'cfi': reflowable positions are EPUB CFIs, not CREngine XPointers. */
   positions?: 'cfi';
+  /** Takes the state of the requests, for the reader's sync row. */
+  syncStore?: BookSyncStore;
 }
 
 /** The part of KOSyncClient this hook drives. */
@@ -217,6 +220,16 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
     setConflictDetails(null);
     setSyncState('idle');
   }, [documentDigest]);
+
+  const track = async <T>(client: ProgressSyncClient, request: () => Promise<T>) => {
+    const sync = provider.syncStore?.getState();
+    sync?.begin(bookKey);
+    try {
+      return await request();
+    } finally {
+      sync?.end(bookKey, client.lastError ?? null);
+    }
+  };
 
   const generateKOProgress = useCallback(async () => {
     const generation = checksumGeneration.current;
@@ -520,10 +533,8 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
             const put = pendingPut.current.then(async () => {
               if (generation !== checksumGeneration.current) return;
               console.log('[KOSync] Pushing progress');
-              const sent = await kosyncClient.updateProgress(
-                currentBook,
-                progress.koProgress,
-                progress.percentage,
+              const sent = await track(kosyncClient, () =>
+                kosyncClient.updateProgress(currentBook, progress.koProgress, progress.percentage),
               );
               if (sent && generation === checksumGeneration.current) {
                 lastSentPosition.current = {
@@ -591,7 +602,7 @@ export const useKOSync = (bookKey: string, provider: KosyncProgressProvider = ko
       if (onResume) await pendingResumePush.current;
       await pendingPut.current;
       if (generation !== checksumGeneration.current) return;
-      const remoteProgress = await kosyncClient.getProgress(book);
+      const remoteProgress = await track(kosyncClient, () => kosyncClient.getProgress(book));
       const pullError = kosyncClient.lastError;
       if (generation !== checksumGeneration.current) return;
       // Read after the answer: the reader may have decided while it was on

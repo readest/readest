@@ -50,6 +50,8 @@ vi.mock('@/services/sync/file/runLibrarySync', () => ({
 }));
 
 const { useCloudSyncStatus } = await import('@/hooks/useCloudSyncStatus');
+const { useBookOrbitSyncStore, useGrimmorySyncStore } = await import('@/store/bookSyncStore');
+const { recordFlow, resetFlowLog } = await import('@/services/sync/dataFlow/log');
 
 const NOW = 1_700_000_000_000;
 
@@ -207,5 +209,67 @@ describe('useCloudSyncStatus Hardcover (book scope)', () => {
 
     expect(result.current.providers.map((p) => p.kind)).toEqual(['readest', 'hardcover']);
     expect(result.current.needsSignIn).toBe(false);
+  });
+});
+
+// #10319
+describe.each([
+  [
+    'bookorbit' as const,
+    'BookOrbit',
+    useBookOrbitSyncStore,
+    { serverUrl: 'https://books.example.com', username: 'u', userkey: 'k', syncProgress: true },
+  ],
+  [
+    'grimmory' as const,
+    'Grimmory',
+    useGrimmorySyncStore,
+    { serverUrl: 'https://books.example.com', username: 'u', password: 'p', syncProgress: true },
+  ],
+])('useCloudSyncStatus with only %s', (kind, name, store, connection) => {
+  const status = (bookKey?: string) =>
+    renderHook(() => useCloudSyncStatus(0, bookKey)).result.current;
+
+  beforeEach(() => {
+    localStorage.clear();
+    resetFlowLog();
+    store.setState({ byBook: {} });
+    mockSettings = {
+      readestCloud: { enabled: false },
+      [kind]: { enabled: true, ...connection },
+    } as never;
+  });
+
+  it('says when reading last went through, with no Readest account', () => {
+    expect(status('book-a').label).toBe('Never synced');
+    recordFlow({ connector: kind, direction: 'push', kind: 'progress', bookTitle: 'A' });
+    const { providers, label, needsSignIn } = status('book-a');
+    expect(providers).toEqual([expect.objectContaining({ kind, name, lastSyncedAt: NOW })]);
+    expect(label).toContain('Synced {{time}}');
+    expect(needsSignIn).toBe(false);
+  });
+
+  it('does not take a sync of the library for the book', () => {
+    recordFlow({ connector: kind, direction: 'pull', kind: 'books', count: 3 });
+    expect(status('book-a').label).toBe('Never synced');
+  });
+
+  it("reports this book's running and failed syncs, not another book's", () => {
+    store.getState().begin('book-a');
+    expect(status('book-a').label).toBe('Syncing…');
+    store.getState().end('book-a', 'HTTP 500');
+    expect(status('book-a').label).toBe('Sync failed');
+    expect(status('book-b').failed).toBe(false);
+  });
+
+  it('is left out of the library, while it is off and with no reading sync on', () => {
+    expect(status().providers).toEqual([]);
+    for (const over of [{ enabled: false }, { username: '' }, { syncProgress: false }]) {
+      mockSettings = {
+        readestCloud: { enabled: false },
+        [kind]: { enabled: true, ...connection, ...over },
+      } as never;
+      expect(status('book-a').providers).toEqual([]);
+    }
   });
 });

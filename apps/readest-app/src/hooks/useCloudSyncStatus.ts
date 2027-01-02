@@ -1,9 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useBookOrbitSyncStore, useGrimmorySyncStore } from '@/store/bookSyncStore';
 import { useFileSyncStore } from '@/store/fileSyncStore';
 import { useHardcoverSyncStore } from '@/store/hardcoverSyncStore';
 import { useReadestSyncStore } from '@/store/readestSyncStore';
+import { isBookOrbitPassEnabled } from '@/services/bookorbit/notesPass';
+import { isGrimmoryReadingSyncEnabled } from '@/services/grimmory/GrimmoryClient';
 import { isHardcoverConnected } from '@/services/hardcover/hardcoverConnection';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatSyncTimeFromNow } from '@/utils/time';
@@ -13,11 +16,16 @@ import {
   settingsKeyForBackend,
   type CloudSyncProviderKind,
 } from '@/services/sync/cloudSyncProvider';
+import {
+  getLastReadingSyncAt,
+  readFlowState,
+  subscribeFlowState,
+} from '@/services/sync/dataFlow/log';
 import { getReadyFileSyncBackends } from '@/services/sync/file/runLibrarySync';
 
 /** One enabled provider's health, for a per-provider breakdown. */
 export interface CloudSyncProviderStatus {
-  kind: CloudSyncProviderKind | 'hardcover';
+  kind: CloudSyncProviderKind | 'hardcover' | 'bookorbit' | 'grimmory';
   /** Product name — deliberately untranslated. */
   name: string;
   /** Newest successful sync for this provider, or 0 when it never synced. */
@@ -68,8 +76,8 @@ export interface CloudSyncStatus {
  * KOSync is deliberately absent: it keeps no `lastSyncedAt`, so it has nothing
  * to contribute to a timestamp. The reader's manual action still pokes it.
  *
- * `bookKey` scopes the status to one open book, which adds Hardcover: it has
- * no library-level sync. It also adds whether Readest Cloud syncs that book
+ * `bookKey` scopes the status to one open book, which adds Hardcover, BookOrbit
+ * and Grimmory: they sync reading book by book. It also adds whether Readest Cloud syncs that book
  * right now, and how it went: the stamps only move when something new came in.
  */
 export const useCloudSyncStatus = (nativeLastSyncedAt = 0, bookKey?: string): CloudSyncStatus => {
@@ -81,6 +89,13 @@ export const useCloudSyncStatus = (nativeLastSyncedAt = 0, bookKey?: string): Cl
   const hardcoverSync = useHardcoverSyncStore((state) =>
     bookKey ? state.byBook[bookKey] : undefined,
   );
+  const bookOrbitSync = useBookOrbitSyncStore((state) =>
+    bookKey ? state.byBook[bookKey] : undefined,
+  );
+  const grimmorySync = useGrimmorySyncStore((state) =>
+    bookKey ? state.byBook[bookKey] : undefined,
+  );
+  const flowState = useSyncExternalStore(subscribeFlowState, readFlowState, readFlowState);
   const readestSync = useReadestSyncStore((state) => (bookKey ? state.byBook[bookKey] : undefined));
 
   return useMemo(() => {
@@ -121,6 +136,28 @@ export const useCloudSyncStatus = (nativeLastSyncedAt = 0, bookKey?: string): Cl
             },
           ]
         : []),
+      ...(bookKey && settings.bookorbit && isBookOrbitPassEnabled(settings.bookorbit)
+        ? [
+            {
+              kind: 'bookorbit' as const,
+              name: 'BookOrbit',
+              lastSyncedAt: getLastReadingSyncAt(flowState, 'bookorbit'),
+              syncing: !!bookOrbitSync?.pending,
+              failed: !!bookOrbitSync?.lastError,
+            },
+          ]
+        : []),
+      ...(bookKey && settings.grimmory && isGrimmoryReadingSyncEnabled(settings.grimmory)
+        ? [
+            {
+              kind: 'grimmory' as const,
+              name: 'Grimmory',
+              lastSyncedAt: getLastReadingSyncAt(flowState, 'grimmory'),
+              syncing: !!grimmorySync?.pending,
+              failed: !!grimmorySync?.lastError,
+            },
+          ]
+        : []),
     ];
 
     const syncing = providers.some((p) => p.syncing);
@@ -149,6 +186,9 @@ export const useCloudSyncStatus = (nativeLastSyncedAt = 0, bookKey?: string): Cl
     nativeLastSyncedAt,
     bookKey,
     hardcoverSync,
+    bookOrbitSync,
+    grimmorySync,
+    flowState,
     readestSync,
   ]);
 };
