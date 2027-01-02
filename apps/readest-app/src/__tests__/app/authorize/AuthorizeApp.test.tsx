@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -43,6 +43,14 @@ const APP = {
 };
 const leave = vi.fn();
 
+const connectButton = () => screen.getByText('Connect') as HTMLButtonElement;
+/** Connect takes no press until it has been in view for a moment. */
+const pressConnect = async () => {
+  await screen.findByText('Connect');
+  await waitFor(() => expect(connectButton().disabled).toBe(false), { timeout: 4000 });
+  fireEvent.click(connectButton());
+};
+
 beforeEach(() => {
   h.user = { email: 'reader@example.com' };
   h.fetch.mockReset().mockImplementation(async () => Response.json(APP));
@@ -55,6 +63,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -94,7 +103,7 @@ describe('AuthorizeApp', () => {
       Response.json({ redirect: 'https://ai.example.com/cb?code=1' }),
     );
     render(<AuthorizeApp />);
-    fireEvent.click(await screen.findByText('Connect'));
+    await pressConnect();
     await waitFor(() => expect(leave).toHaveBeenCalledWith('https://ai.example.com/cb?code=1'));
     expect(h.fetchWithAuth).toHaveBeenCalledWith(ENDPOINT, { method: 'POST' });
   });
@@ -109,10 +118,70 @@ describe('AuthorizeApp', () => {
   it('a failed Connect can be tried again', async () => {
     h.fetchWithAuth.mockRejectedValueOnce(new Error('offline'));
     render(<AuthorizeApp />);
-    fireEvent.click(await screen.findByText('Connect'));
+    await pressConnect();
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expect((screen.getByText('Connect') as HTMLButtonElement).disabled).toBe(false);
+    expect(connectButton().disabled).toBe(false);
     expect(leave).not.toHaveBeenCalled();
+  });
+
+  // A page can ask for a double click, and have its first press close the window
+  // that covers this one: the second press then lands on Connect.
+  describe('a press that was meant for something else', () => {
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    beforeEach(() => {
+      vi.useFakeTimers();
+      h.fetch.mockResolvedValue({ ok: true, json: async () => APP });
+      h.fetchWithAuth.mockReturnValue(new Promise(() => {}));
+    });
+
+    const expectPause = async () => {
+      expect(connectButton().disabled).toBe(true);
+      await pass(499);
+      fireEvent.click(connectButton());
+      expect(h.fetchWithAuth).not.toHaveBeenCalled();
+      await pass(1);
+      fireEvent.click(connectButton());
+      expect(h.fetchWithAuth).toHaveBeenCalledTimes(1);
+    };
+
+    it('does not connect right after the page shows', async () => {
+      render(<AuthorizeApp />);
+      await pass(0);
+      await expectPause();
+    });
+
+    it.each([
+      ['the window comes to the front', () => fireEvent.focus(window)],
+      ['the tab is shown', () => fireEvent(document, new Event('visibilitychange'))],
+    ])('does not connect right after %s', async (_when, come) => {
+      render(<AuthorizeApp />);
+      await pass(0);
+      await pass(60_000);
+      expect(connectButton().disabled).toBe(false);
+      come();
+      await pass(300);
+      // Each time it happens, the wait starts again.
+      come();
+      await expectPause();
+    });
+
+    it('does not connect when Connect takes the place of Sign in', async () => {
+      const { email } = h.user!;
+      h.user = null;
+      const { rerender } = render(<AuthorizeApp />);
+      await pass(0);
+      await pass(60_000);
+      h.user = { email };
+      rerender(<AuthorizeApp />);
+      await expectPause();
+    });
+
+    it('Cancel works all the time', async () => {
+      render(<AuthorizeApp />);
+      await pass(0);
+      fireEvent.click(screen.getByText('Cancel'));
+      expect(leave).toHaveBeenCalledWith(CANCEL);
+    });
   });
 
   it('signs in first', async () => {
