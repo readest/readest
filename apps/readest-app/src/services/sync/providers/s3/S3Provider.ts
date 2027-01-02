@@ -191,7 +191,8 @@ const bucketUrl = (endpoint: string, bucket: string): string => {
   const [, scheme, host] = BUCKET_IN_HOST.exec(base) ?? [];
   // `.` is how users connected while the endpoint had to name the bucket (#8434).
   if (!host || bucket === '.') return `${base}/${encodeSegment(bucket)}`;
-  return host.startsWith(`${bucket}.`) ? base : `${scheme}${bucket}.${host}`;
+  const named = host.toLowerCase().startsWith(`${bucket.toLowerCase()}.`);
+  return named ? base : `${scheme}${bucket}.${host}`;
 };
 
 /** Parse a `Retry-After` header (delta-seconds) into ms, or undefined. */

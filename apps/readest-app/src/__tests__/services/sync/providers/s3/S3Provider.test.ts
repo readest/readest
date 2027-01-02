@@ -107,10 +107,12 @@ describe('S3Provider — bucket in the host name', () => {
   });
 
   test.each([
-    'books',
-    '.',
-  ])('an endpoint that already names the bucket is used as it is (bucket "%s")', async (bucket) => {
-    expect(await urlOf('https://books.s3.oss-cn-hangzhou.aliyuncs.com', bucket)).toBe(
+    ['https://books.s3.oss-cn-hangzhou.aliyuncs.com', 'books'],
+    ['https://Books.s3.oss-cn-hangzhou.aliyuncs.com', 'books'],
+    ['https://books.s3.oss-cn-hangzhou.aliyuncs.com', 'Books'],
+    ['https://books.s3.oss-cn-hangzhou.aliyuncs.com', '.'],
+  ])('%s with bucket "%s" is used as it is', async (endpoint, bucket) => {
+    expect(await urlOf(endpoint, bucket)).toBe(
       'https://books.s3.oss-cn-hangzhou.aliyuncs.com/Readest/library.json',
     );
   });
