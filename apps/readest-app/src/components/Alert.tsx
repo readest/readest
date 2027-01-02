@@ -9,6 +9,8 @@ const Alert: React.FC<{
   // Nearby BookDrop request, which lists each file with its own size) reads
   // cleaner with the title alone than with a redundant summary line.
   message?: string;
+  // Leaves the message's space empty, so the choices below it stay in place.
+  messageHidden?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   // Optional content rendered between the title/message and the actions row
@@ -19,6 +21,7 @@ const Alert: React.FC<{
 }> = ({
   title,
   message,
+  messageHidden = false,
   onCancel,
   onConfirm,
   children,
@@ -76,7 +79,12 @@ const Alert: React.FC<{
             <h3 className='text-start text-sm font-medium'>{title}</h3>
             {/* A URL or a file name may have nowhere to wrap, or fill the screen. */}
             {message && (
-              <div className='max-h-[40vh] overflow-y-auto text-start text-sm [overflow-wrap:anywhere]'>
+              <div
+                className={clsx(
+                  'max-h-[40vh] overflow-y-auto text-start text-sm [overflow-wrap:anywhere]',
+                  messageHidden && 'invisible',
+                )}
+              >
                 {message}
               </div>
             )}
