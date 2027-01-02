@@ -114,7 +114,12 @@ describe('Alert width stability', () => {
   });
 
   // The choices moved under the finger that had just picked one (#10339).
-  it.each([360, 1024])('keeps every choice in place across the scopes at %ipx', async (width) => {
+  it.each([
+    [360, false],
+    [360, true],
+    [1024, false],
+    [1024, true],
+  ])('keeps every choice in place across the scopes at %ipx (purge: %s)', async (width, purge) => {
     await page.viewport(width, 768);
     onTestFinished(() => page.viewport(1024, 768));
     render(
@@ -135,6 +140,7 @@ describe('Alert width stability', () => {
         (element) => element.getBoundingClientRect().top,
       );
 
+    if (purge) fireEvent.click(screen.getByRole('checkbox'));
     const before = tops();
     fireEvent.click(screen.getByRole('radio', { name: 'Remove from Device Only' }));
     expect(tops()).toEqual(before);

@@ -5,7 +5,7 @@ import Alert from './Alert';
 
 const OptionRow: React.FC<{
   label: string;
-  description: string;
+  description: React.ReactNode;
   checked: boolean;
   disabled?: boolean;
   destructive?: boolean;
@@ -144,11 +144,17 @@ const DeleteConfirmAlert: React.FC<{
         <OptionRow
           label={_('Purge all reading data')}
           description={
-            purge
-              ? _(
+            // Both take their space, so the row keeps its height.
+            <span className='grid *:[grid-area:1/1]'>
+              <span className={clsx(!purge && 'invisible')}>
+                {_(
                   'This permanently erases reading progress, notes, and bookmarks. This cannot be undone.',
-                )
-              : _('Also erase reading progress, notes, and bookmarks.')
+                )}
+              </span>
+              <span className={clsx(purge && 'invisible')}>
+                {_('Also erase reading progress, notes, and bookmarks.')}
+              </span>
+            </span>
           }
           checked={purge}
           disabled={deviceOnly}
