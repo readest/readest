@@ -2590,6 +2590,8 @@ export class TTSController extends EventTarget {
     isAutoAdvance = false,
   ) {
     if (await initSection()) {
+      // Play reads what the reader went to, not what was skipped before it.
+      if (!isAutoAdvance) this.#skipping = false;
       const ssml = read();
       if (isPlaying) this.#speak(ssml, false, isAutoAdvance);
     } else {
