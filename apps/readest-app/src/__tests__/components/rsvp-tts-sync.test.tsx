@@ -97,7 +97,11 @@ vi.mock('@/store/bookDataStore', () => {
   };
 });
 
-vi.mock('@/store/settingsStore', () => ({ useSettingsStore: () => ({ settings: {} }) }));
+const settings = vi.hoisted(() => ({ screenWakeLock: false }));
+vi.mock('@/store/settingsStore', () => ({
+  useSettingsStore: (select = (state: { settings: unknown }): unknown => state) =>
+    select({ settings }),
+}));
 vi.mock('@/store/themeStore', () => ({
   useThemeStore: () => ({ themeCode: { primary: '#000' } }),
 }));
@@ -449,6 +453,21 @@ describe('RSVPControl — keeps the screen awake while playing', () => {
 
     await emitRsvpState(false);
     expect(wakeLockRequested()).toBe(false);
+  });
+
+  // Keep Screen Awake itself lets go after 15 minutes without a touch.
+  test('holds it under Keep Screen Awake too', async () => {
+    settings.screenWakeLock = true;
+    try {
+      render(
+        <RSVPControl bookKey={BOOK_KEY} gridInsets={{ top: 0, bottom: 0, left: 0, right: 0 }} />,
+      );
+      await startSession();
+      await emitRsvpState(true);
+      expect(wakeLockRequested()).toBe(true);
+    } finally {
+      settings.screenWakeLock = false;
+    }
   });
 
   test('follows TTS playback while read-along drives RSVP', async () => {

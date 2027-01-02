@@ -381,6 +381,14 @@ describe('TTSControl', () => {
       expect(wakeLockRequested()).toBe(true);
     });
 
+    // Keep Screen Awake itself lets go after 15 minutes without a touch.
+    test('holds the screen on while the voice reads under Keep Screen Awake', () => {
+      turn(false);
+      useSettingsStore.getState().settings.screenWakeLock = true;
+      render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
+      expect(wakeLockRequested()).toBe(true);
+    });
+
     test('follows the switch while the voice reads', () => {
       turn(false);
       render(<TTSControl bookKey='b1' gridInsets={gridInsets} />);
