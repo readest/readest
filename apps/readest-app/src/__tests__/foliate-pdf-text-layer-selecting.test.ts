@@ -29,7 +29,7 @@ const createPage = () => {
   const doc = iframe.contentDocument!;
   doc.body.innerHTML =
     '<div class="textLayer"><span>One </span><span>two </span><span>three</span>' +
-    '<div class="endOfContent"></div></div>';
+    '<div class="endOfContent"><wbr></div></div>';
   setupPanningEvents(doc);
   return doc;
 };
@@ -105,6 +105,18 @@ describe('pdf text layer selecting state (#5599)', () => {
     select(doc, 2, 2);
     select(doc, 1, 2);
     expect(endOfContent(doc).nextSibling).toBe(spans(doc)[1]);
+  });
+
+  it('keeps the gap cover after the line when the end leaves it and comes back', () => {
+    select(doc, 0, 1);
+    // To the start of the next line: still the end of this one.
+    const range = doc.getSelection()!.getRangeAt(0).cloneRange();
+    range.setEnd(spans(doc)[2]!.firstChild!, 0);
+    doc.getSelection()!.removeAllRanges();
+    doc.getSelection()!.addRange(range);
+    doc.dispatchEvent(new Event('selectionchange'));
+    select(doc, 0, 1);
+    expect(endOfContent(doc).previousSibling).toBe(spans(doc)[1]);
   });
 
   it('keeps the moved gap cover out of CFIs', () => {

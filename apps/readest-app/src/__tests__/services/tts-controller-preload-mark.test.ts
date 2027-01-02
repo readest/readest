@@ -423,7 +423,7 @@ describe('while the voice service cannot be reached', () => {
   // Reads "One." on, as the buffered client does, and returns every place shown.
   const readFrom = async (
     html: string,
-    answers: Record<string, 'heard' | 'late' | 'error'>,
+    answers: Record<string, 'heard' | 'late' | 'refused' | 'refusing' | 'error'>,
     nextChapter?: string,
   ) => {
     const { controller, tts } = await startOn(html);
@@ -449,6 +449,12 @@ describe('while the voice service cannot be reached', () => {
             yield { code: 'boundary', mark: mark.name };
           } else if (answer === 'error') {
             yield { code: 'error', message: 'offline' };
+            return;
+          } else if (answer === 'refused') {
+            yield { code: 'end', mark: mark.name };
+          } else if (answer === 'refusing') {
+            // The one that ends a run of refused sentences.
+            yield { code: 'error', message: 'HTTP 400', skipped: true };
             return;
           } else {
             yield { code: 'end', mark: mark.name, skipped: true };
@@ -498,10 +504,48 @@ describe('while the voice service cannot be reached', () => {
     expect(shown.slice(-3)).toEqual(['One.', 'next chapter', 'One.']);
   });
 
+  test.each([
+    ['the sentence heard last', { 'One.': 'heard', 'Two.': 'heard' }, 'Two.'],
+    ['where Play started when none was heard', { 'One.': 'refused', 'Two.': 'refused' }, 'One.'],
+  ] as const)('comes back from refused sentences to %s', async (_, first, place) => {
+    const rest = { 'Three.': 'refused', 'Four.': 'refused', 'Five.': 'refusing' } as const;
+    const next = '<p>Four.</p><p>Five.</p>';
+    const shown = await readFrom('<p>One. Two.</p><p>Three.</p>', { ...first, ...rest }, next);
+    expect(shown).toContain('Four.');
+    expect(shown.at(-1)).toBe(place);
+  });
+
   test('goes on from the next sentence that is heard', async () => {
     const html = '<p>One. Two.</p><p>Three.</p><p>Four.</p><p>Five.</p>';
     const shown = await readFrom(html, { 'One.': 'heard', 'Four.': 'heard', 'Five.': 'error' });
     expect([...new Set(shown)]).toEqual(['One.', 'Four.', 'Five.']);
+  });
+
+  test('Play after an error that came while paused ends the session', async () => {
+    const { controller, tts } = await startOn('<p>One. Two.</p><p>Three.</p>');
+    let fail = () => {};
+    const failed = new Promise<void>((resolve) => (fail = resolve));
+    vi.mocked(controller.ttsClient.speak).mockImplementation(
+      async function* (_ssml, _signal, preload) {
+        if (preload) return;
+        yield { code: 'boundary', mark: '0' };
+        await failed;
+        yield { code: 'error', message: 'HTTP 402' };
+      },
+    );
+    const ended = vi.fn();
+    controller.addEventListener('tts-session-ended', (e) => ended((e as CustomEvent).detail));
+    void controller.speak(tts.start()!);
+    await vi.waitFor(() => expect(controller.ttsClient.speak).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve));
+    await controller.pause();
+    fail();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(ended).not.toHaveBeenCalled();
+    await controller.resume();
+    await vi.waitFor(() =>
+      expect(ended).toHaveBeenCalledWith({ reason: 'error', message: 'HTTP 402' }),
+    );
   });
 
   // A place is its chapter and its text.

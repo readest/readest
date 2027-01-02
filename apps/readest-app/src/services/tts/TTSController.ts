@@ -344,6 +344,8 @@ export class TTSController extends EventTarget {
   // stays shown there until a voice is heard again, so Play goes on from it.
   #skipping = false;
   #shownCfi: string | null = null;
+  // The sentence heard last, or the one Play started at.
+  #heardCfi: string | null = null;
   #currentSpeakAbortController: AbortController | null = null;
   #currentSpeakPromise: Promise<void> | null = null;
 
@@ -2883,7 +2885,10 @@ export class TTSController extends EventTarget {
     // utterance is the same recording playing on.
     await this.stop(true);
     this.#terminated = false;
-    if (!isAutoAdvance) this.#skipping = false;
+    if (!isAutoAdvance) {
+      this.#skipping = false;
+      this.#heardCfi = null;
+    }
     const abortController = new AbortController();
     this.#currentSpeakAbortController = abortController;
     const { signal } = abortController;
@@ -3035,6 +3040,9 @@ export class TTSController extends EventTarget {
           }
           lastCode = code;
           lastMessage = message;
+          if (code === 'boundary') this.#heardCfi = this.#shownCfi;
+          // Sentences the service refused were shown as they were passed over.
+          if (code === 'error' && skipped) this.#shownCfi = this.#heardCfi;
           if (skipped) {
             this.#skipping = true;
             skippedAt = orderOf(mark);
@@ -3064,8 +3072,10 @@ export class TTSController extends EventTarget {
           }
         }
 
-        // The next utterance after one that ended while paused waits for Play.
-        if (lastCode === 'end' && !oneTime && !(await this.#waitForPlayback(signal))) return;
+        // The next utterance after one that ended while paused waits for Play, and
+        // so does the stop after an error.
+        const waits = lastCode === 'end' || (lastCode === 'error' && !canSkipOnError);
+        if (waits && !oneTime && !(await this.#waitForPlayback(signal))) return;
         if (stepAfter) {
           this.#consecutiveSpeakErrors = 0;
           resolve();
@@ -3956,6 +3966,7 @@ export class TTSController extends EventTarget {
             : range;
         const cfi = this.view.getCFI(this.#ttsSectionIndex, playbackRange);
         this.#shownCfi = cfi;
+        this.#heardCfi ??= cfi;
         // A chapter-only pairing highlights a one-character reading dot, but the
         // view needs the whole sounding sentence to know where the page cuts it
         // off (followSentenceAcrossPages). Carry that range's cfi too; it is the
