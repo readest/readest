@@ -1134,22 +1134,8 @@ describe('mdictProvider', () => {
     }
   });
 
-  // `localeCompare` takes full-width and half-width brackets for the same on a
-  // device set to Japanese, so the target's alias was found with it, which leads
-  // back to the target, until a link was shown as text (#10311).
-  it('follows a redirect between words that are the same to a Japanese device', async () => {
-    const { compare } = new Intl.Collator('ja');
-    const localeCompare = vi.spyOn(String.prototype, 'localeCompare').mockImplementation(function (
-      this: string,
-      that,
-    ) {
-      return compare(this, that);
-    });
-    const entries: Record<string, string> = {
-      'ろう【蝋】[漢]': '@@@LINK=ろう【蝋】［漢］',
-      'ろう【蝋】［漢］': '<p>wax</p>',
-      蝋: '@@@LINK=ろう【蝋】［漢］',
-    };
+  /** Looks each word up in a dictionary with only these entries; gives the text of its cards. */
+  const readAll = async (entries: Record<string, string>) => {
     const words = Object.keys(entries);
     const { MDX } = await import('js-mdict');
     const mdx = await MDX.create(await readMdxFile(), { lazy: true });
@@ -1159,22 +1145,54 @@ describe('mdictProvider', () => {
     mdx.keyInfoList = [{ ...mdx.keyInfoList[0]!, firstKey: words[0]!, lastKey: words.at(-1)! }];
     mdx.fetch = ({ keyText }) => ({ keyText, definition: entries[keyText]! });
     const create = vi.spyOn(MDX, 'create').mockResolvedValue(mdx);
-    onTestFinished(() => {
-      create.mockRestore();
-      localeCompare.mockRestore();
-    });
+    onTestFinished(() => create.mockRestore());
     const provider = createMdictProvider({ dict: buildDict(false), fs: makeFs() });
+    const cards: Record<string, (string | null)[]> = {};
     for (const word of words) {
       const container = document.createElement('div');
       await provider.lookup(word, { signal: new AbortController().signal, container });
-      const bodies = [...container.querySelectorAll('.dict-shadow-host')].map(
+      cards[word] = [...container.querySelectorAll('.dict-shadow-host')].map(
         (host) => host.shadowRoot!.querySelector('[data-dict-kind]')!.textContent,
       );
-      expect(bodies).toEqual(['wax']);
     }
+    return cards;
+  };
+
+  // `localeCompare` takes both kinds of kana and both widths of brackets for the
+  // same on a device set to Japanese (#10311).
+  it('keeps words apart that are the same to a Japanese device', async () => {
+    const { compare } = new Intl.Collator('ja');
+    const localeCompare = vi.spyOn(String.prototype, 'localeCompare').mockImplementation(function (
+      this: string,
+      that,
+    ) {
+      return compare(this, that);
+    });
+    onTestFinished(() => localeCompare.mockRestore());
+    const cards = await readAll({
+      ろう: '<p>deaf</p>',
+      'ろう【蝋】[漢]': '@@@LINK=ろう【蝋】［漢］',
+      'ろう【蝋】［漢］': '<p>wax</p>',
+      ロウ: '<p>row</p>',
+      蝋: '@@@LINK=ろう【蝋】［漢］',
+    });
+    expect(cards).toEqual({
+      ろう: ['deaf'],
+      'ろう【蝋】[漢]': ['wax'],
+      'ろう【蝋】［漢］': ['wax'],
+      ロウ: ['row'],
+      蝋: ['wax'],
+    });
   });
 
-  it('caps @@@LINK= chains at 5 hops to avoid infinite loops', async () => {
+  // U+FA19 and U+795E are the same kanji in every language, so both are found
+  // for either, and the redirect leads back to itself (#10311).
+  it('follows a redirect between two codes of the same kanji', async () => {
+    const cards = await readAll({ '\ufa19': '@@@LINK=\u795e', '\u795e': '<p>god</p>' });
+    expect(cards).toEqual({ '\ufa19': ['god'], '\u795e': ['god'] });
+  });
+
+  it('finds nothing when @@@LINK= redirects only lead to each other', async () => {
     const jsmdict = await import('js-mdict');
     const origMDXCreate = jsmdict.MDX.create.bind(jsmdict.MDX);
     type FakeMDX = ReturnType<typeof origMDXCreate> extends Promise<infer T> ? T : never;
@@ -1199,11 +1217,9 @@ describe('mdictProvider', () => {
         signal: new AbortController().signal,
         container,
       });
-      // The chain is bounded; outcome resolves either way (the last
-      // result is rendered, even if it's still a redirect string).
-      expect(outcome.ok).toBe(true);
-      // Initial + 5 hops = 6 calls total.
-      expect(lookupCalls.length).toBeLessThanOrEqual(6);
+      expect(outcome).toEqual({ ok: false, reason: 'empty' });
+      expect(container.textContent).toBe('');
+      expect(lookupCalls).toEqual(['a', 'b', 'a']);
     } finally {
       jsmdict.MDX.create = origMDXCreate;
     }
