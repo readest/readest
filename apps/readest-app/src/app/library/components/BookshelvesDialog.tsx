@@ -149,7 +149,7 @@ function BookshelfTab({
     <div
       ref={setNodeRef}
       data-bookshelf-control
-      className={`eink-bordered flex h-11 max-w-full shrink-0 items-center rounded-lg sm:max-w-64 ${selected ? 'bg-base-200' : ''}`}
+      className={`flex h-11 max-w-full shrink-0 items-center rounded-lg sm:max-w-64 ${selected ? 'eink-bordered bg-base-300' : ''}`}
       style={{ transform: CSS.Translate.toString(transform), zIndex: isDragging ? 1 : undefined }}
     >
       {editing ? (
@@ -219,15 +219,21 @@ function BookshelfTab({
             {!shelf.enabled && <span className='sr-only'>({_('Disabled')})</span>}
           </button>
           {selected && (
-            <button
-              type='button'
-              aria-label={_('Rename bookshelf')}
-              title={_('Rename bookshelf')}
-              className='btn btn-ghost h-11 min-h-11 w-11 shrink-0 px-0 focus-visible:ring-2 focus-visible:ring-base-content/15'
-              onClick={rename}
-            >
-              <MdEdit aria-hidden className='h-4 w-4' />
-            </button>
+            <>
+              <div
+                aria-hidden
+                className='not-eink:bg-base-content/20 eink:bg-base-content h-5 w-px shrink-0'
+              />
+              <button
+                type='button'
+                aria-label={_('Rename bookshelf')}
+                title={_('Rename bookshelf')}
+                className='btn btn-ghost h-11 min-h-11 w-11 shrink-0 px-0 focus-visible:ring-2 focus-visible:ring-base-content/15'
+                onClick={rename}
+              >
+                <MdEdit aria-hidden className='h-4 w-4' />
+              </button>
+            </>
           )}
         </>
       )}

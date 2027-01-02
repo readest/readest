@@ -149,6 +149,28 @@ describe('bookshelf editor responsive layout', () => {
     await waitFor(() => expect(title.textContent).toBe('Audiobooks'));
   });
 
+  // Framed like the others, it couldn't be told apart on a phone (#10341).
+  it('frames only the selected shelf on e-ink', async () => {
+    await page.viewport(393, 900);
+    document.documentElement.setAttribute('data-eink', 'true');
+    const { getByRole } = render(<BookshelvesDialog />);
+    await act(async () => {
+      await eventDispatcher.dispatch('show-bookshelves');
+    });
+    const framed = () =>
+      Array.from(document.querySelectorAll('[data-bookshelf-tab]'))
+        .filter((tab) => {
+          const { borderTopWidth, borderTopColor } = getComputedStyle(tab.parentElement!);
+          return borderTopWidth !== '0px' && borderTopColor !== 'rgba(0, 0, 0, 0)';
+        })
+        .map((tab) => tab.textContent);
+
+    fireEvent.click(getByRole('button', { name: /^Audiobooks/ }));
+    expect(framed()).toEqual(['Audiobooks']);
+    fireEvent.click(getByRole('button', { name: 'Default' }));
+    expect(framed()).toEqual(['Default']);
+  });
+
   for (const dir of ['ltr', 'rtl']) {
     it(`keeps the Catalog label whole beside a long catalog name in ${dir}`, async () => {
       await page.viewport(393, 900);
