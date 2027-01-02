@@ -36,7 +36,7 @@ const WHEEL_NOTCH_SETTLE_MS = 300;
  * far the fingers go (#10244). The next pinch makes it smaller.
  */
 const clampPinchZoom = (zoomLevel: number, startZoom: number) =>
-  Math.min(MAX_ZOOM_LEVEL, Math.max(startZoom > 100 ? 100 : MIN_ZOOM_LEVEL, zoomLevel));
+  Math.min(MAX_ZOOM_LEVEL, Math.max(Math.round(startZoom) > 100 ? 100 : MIN_ZOOM_LEVEL, zoomLevel));
 
 export const useMouseEvent = (
   bookKey: string,

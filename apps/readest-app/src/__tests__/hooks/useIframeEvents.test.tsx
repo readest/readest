@@ -131,6 +131,8 @@ describe('useMouseEvent wheel handling', () => {
     [120, 90],
     // From above 100% it stops there (#10244).
     [120, 100, 105],
+    // A resized window can leave a fraction, which is no zoom to stop from.
+    [120, 91, 100.4],
   ])('a ctrl+wheel notch of %i on a PDF commits zoom %i', (deltaY, zoomLevel, startZoom = 100) => {
     vi.useFakeTimers();
     zoom.getBookData.mockReturnValue({ isFixedLayout: true });
