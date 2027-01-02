@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { bookDataStoreHooks } from '@/__tests__/helpers/book-data-store-mock';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { GrimmoryPassDeps } from '@/services/grimmory/notesPass';
 import type { BookNote } from '@/types/book';
@@ -31,6 +31,8 @@ const h = vi.hoisted(() => {
       },
       upserts: [] as BookNote[],
       deleteIds: [] as string[],
+      isUnmatched: false,
+      file: null as File | null,
     },
     view: {
       renderer: { primaryIndex: 0, getContents: () => [{ index: 0 }, { index: 3 }] },
@@ -67,6 +69,7 @@ vi.mock('@/store/bookDataStore', () => ({
       getBookData: () => ({
         book: { hash: 'b', title: 'Alice', format: 'EPUB' },
         bookDoc: { toc: [] },
+        file: h.state.file,
       }),
     }),
   ),
@@ -82,10 +85,13 @@ vi.mock('@/services/grimmory/GrimmoryClient', () => ({
 vi.mock('@/services/grimmory/GrimmorySyncStore', () => ({ GrimmorySyncStore: class {} }));
 vi.mock('@/services/sync/dataFlow/log', () => ({ recordExchange: vi.fn() }));
 vi.mock('@/services/grimmory/notesPass', () => ({
-  runGrimmoryPass: async (deps: GrimmoryPassDeps) =>
-    deps.mergeNotes(h.state.upserts, h.state.deleteIds),
+  runGrimmoryPass: async (deps: GrimmoryPassDeps) => {
+    if (h.state.isUnmatched) deps.onUnmatched();
+    else deps.mergeNotes(h.state.upserts, h.state.deleteIds);
+  },
 }));
 
+import { eventDispatcher } from '@/utils/event';
 import { useGrimmoryNotesSync } from '@/app/reader/hooks/useGrimmoryNotesSync';
 
 const tombstoned = (id: string) =>
@@ -118,5 +124,40 @@ describe('useGrimmoryNotesSync merging deletions', () => {
     renderHook(() => useGrimmoryNotesSync('b-1'));
     await waitFor(() => expect(h.state.config.booknotes.some(({ id }) => id === 'h2')).toBe(true));
     expect(h.view.addAnnotation).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'h2' }));
+  });
+});
+
+describe('a book Grimmory does not have (#10186)', () => {
+  const toast = vi.fn();
+  const upload = vi.fn();
+  const openBook = async (file: File | null) => {
+    h.state.isUnmatched = true;
+    h.state.file = file;
+    renderHook(() => useGrimmoryNotesSync('b-1'));
+    await waitFor(() => expect(toast).toHaveBeenCalled());
+    const { message, action } = toast.mock.calls[0]![0].detail;
+    expect(message).toMatch(/^Book not found in Grimmory/);
+    return action;
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    eventDispatcher.on('toast', toast);
+    eventDispatcher.on('grimmory-upload-book', upload);
+  });
+  afterEach(() => {
+    cleanup();
+    eventDispatcher.off('toast', toast);
+    eventDispatcher.off('grimmory-upload-book', upload);
+  });
+
+  test('can be uploaded from the message', async () => {
+    const action = await openBook(new File(['text'], 'a.epub'));
+    expect(action?.label).toBe('Upload Book');
+    action.onClick();
+    expect(upload.mock.calls[0]![0].detail).toEqual({ bookKey: 'b-1' });
+  });
+
+  test('is only reported when it is a feed, which has no file', async () => {
+    expect(await openBook(null)).toBeUndefined();
   });
 });

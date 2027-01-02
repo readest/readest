@@ -7,7 +7,7 @@
 //! Download files from a remote HTTP server to disk.
 
 use futures_util::TryStreamExt;
-use serde::{ser::Serializer, Serialize};
+use serde::{ser::Serializer, Deserialize, Serialize};
 use tauri::{command, ipc::Channel, AppHandle, Manager};
 use tauri_plugin_fs::FsExt;
 use tokio::{
@@ -659,6 +659,17 @@ async fn download_into_file(
     Ok(resp_headers)
 }
 
+/// Sends the file inside a multipart form.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadForm {
+    /// What comes before the file: the part's boundary and headers.
+    head: String,
+    /// What comes after it: the closing boundary.
+    tail: String,
+    skip_ssl_verification: bool,
+}
+
 #[command]
 #[allow(clippy::too_many_arguments)]
 pub async fn upload_file<R: tauri::Runtime>(
@@ -669,6 +680,7 @@ pub async fn upload_file<R: tauri::Runtime>(
     headers: HashMap<String, String>,
     offset: Option<u64>,
     length: Option<u64>,
+    form: Option<UploadForm>,
     on_progress: Channel<ProgressPayload>,
 ) -> Result<String> {
     let allowed_path = ensure_path_allowed(&app, file_path)?;
@@ -679,6 +691,7 @@ pub async fn upload_file<R: tauri::Runtime>(
         headers,
         offset,
         length,
+        form,
         on_progress,
     )
     .await
@@ -686,6 +699,7 @@ pub async fn upload_file<R: tauri::Runtime>(
 
 /// Send the file, or only `length` bytes from `offset` (clamped to the file):
 /// Dropbox caps one request at 150 MiB, so a larger book goes up in parts.
+#[allow(clippy::too_many_arguments)]
 async fn upload_from_path(
     url: &str,
     file_path: &Path,
@@ -693,6 +707,7 @@ async fn upload_from_path(
     headers: HashMap<String, String>,
     offset: Option<u64>,
     length: Option<u64>,
+    form: Option<UploadForm>,
     on_progress: Channel<ProgressPayload>,
 ) -> Result<String> {
     use tokio::io::{AsyncReadExt, AsyncSeekExt};
@@ -703,7 +718,24 @@ async fn upload_from_path(
     let body_len = length.map_or(file_len - start, |l| l.min(file_len - start));
     file.seek(std::io::SeekFrom::Start(start)).await?;
 
-    let client = reqwest::Client::new();
+    let mut client = reqwest::Client::builder();
+    let (head, tail) = match form {
+        Some(form) => {
+            // A redirect would take the server's headers, and the leave to skip the
+            // certificate check, to another host.
+            client = client
+                .redirect(reqwest::redirect::Policy::none())
+                .danger_accept_invalid_certs(form.skip_ssl_verification)
+                .danger_accept_invalid_hostnames(form.skip_ssl_verification);
+            (form.head, form.tail)
+        }
+        None => Default::default(),
+    };
+    let client = client.build()?;
+    let total_len = head.len() as u64 + body_len + tail.len() as u64;
+    let body = std::io::Cursor::new(head)
+        .chain(file.take(body_len))
+        .chain(std::io::Cursor::new(tail));
     let mut request = match method.to_uppercase().as_str() {
         "POST" => client.post(url),
         "PUT" => client.put(url),
@@ -711,12 +743,8 @@ async fn upload_from_path(
     };
 
     request = request
-        .header(reqwest::header::CONTENT_LENGTH, body_len)
-        .body(file_to_body(
-            on_progress.clone(),
-            file.take(body_len),
-            body_len,
-        ));
+        .header(reqwest::header::CONTENT_LENGTH, total_len)
+        .body(file_to_body(on_progress.clone(), body, total_len));
 
     for (key, value) in headers {
         request = request.header(&key, value);
@@ -1657,6 +1685,7 @@ mod tests {
                 HashMap::new(),
                 offset,
                 length,
+                None,
                 tauri::ipc::Channel::new(|_| Ok(())),
             )
             .await
@@ -1668,5 +1697,30 @@ mod tests {
                 "{offset:?} {length:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn uploads_a_file_inside_a_form() {
+        let dir = TestDir::new();
+        let path = dir.join("book.epub");
+        std::fs::write(&path, b"book").unwrap();
+        let (port, server) = receive_upload().await;
+        let form = serde_json::from_str(
+            r#"{ "head": "--b\r\n\r\n", "tail": "\r\n--b--", "skipSslVerification": false }"#,
+        )
+        .unwrap();
+        upload_from_path(
+            &format!("http://127.0.0.1:{port}/upload"),
+            &path,
+            "POST",
+            HashMap::new(),
+            None,
+            None,
+            Some(form),
+            tauri::ipc::Channel::new(|_| Ok(())),
+        )
+        .await
+        .unwrap();
+        assert_eq!(finish_fixture(server).await, b"--b\r\n\r\nbook\r\n--b--");
     }
 }

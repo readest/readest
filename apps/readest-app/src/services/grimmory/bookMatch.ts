@@ -71,6 +71,15 @@ export const findGrimmoryBook = async (
 const MISS_TTL_MS = 10 * 60 * 1000;
 const misses = new Map<string, number>();
 const inFlight = new Map<string, Promise<GrimmoryBookMatch | null>>();
+const lookupKey = (account: string, hash: string) => `${account}|${hash}`;
+
+/** Whether the book was looked for on the server and wasn't there. */
+export const isMissingInGrimmory = (account: string, hash: string) =>
+  misses.has(lookupKey(account, hash));
+
+/** Have the next sync look for the book again. */
+export const forgetGrimmoryMiss = (account: string, hash: string) =>
+  void misses.delete(lookupKey(account, hash));
 
 /**
  * The Grimmory book a local book is, from the store or found on the server.
@@ -89,7 +98,7 @@ export const resolveGrimmoryBook = async (params: {
   const stored = await store.getBook(account, hash);
   if (stored || !fileSize) return stored;
 
-  const key = `${account}|${hash}`;
+  const key = lookupKey(account, hash);
   const missedAt = misses.get(key);
   if (missedAt && Date.now() - missedAt < MISS_TTL_MS) return null;
   const pending = inFlight.get(key);
