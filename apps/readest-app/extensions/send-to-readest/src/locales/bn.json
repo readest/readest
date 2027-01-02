@@ -1,10 +1,10 @@
 {
-  "Allow access to file URLs": "ফাইল URL-এ অ্যাক্সেসের অনুমতি দিন",
+  "Allow access to file URLs": "ফাইল URL খোলার অনুমতি দিন",
   "Article is too large to send": "নিবন্ধটি পাঠানোর জন্য খুব বড়",
   "Building EPUB…": "EPUB তৈরি হচ্ছে…",
-  "Capture script could not start on this page": "ক্যাপচার স্ক্রিপ্ট এই পৃষ্ঠায় শুরু হতে পারেনি",
+  "Capture script could not start on this page": "সংগ্রহকারী স্ক্রিপ্ট এই পৃষ্ঠায় শুরু হতে পারেনি",
   "Conversion timed out after {seconds}s": "{seconds} সেকেন্ড পরে রূপান্তর সময় শেষ হয়েছে",
-  "Could not inject capture script: {reason}": "ক্যাপচার স্ক্রিপ্ট ইনজেক্ট করা যায়নি: {reason}",
+  "Could not inject capture script: {reason}": "সংগ্রহকারী স্ক্রিপ্ট ইনজেক্ট করা যায়নি: {reason}",
   "Could not reach {host}: {reason}": "{host}-এ পৌঁছানো যায়নি: {reason}",
   "Could not start the converter page: {reason}": "কনভার্টার পৃষ্ঠা চালু করা যায়নি: {reason}",
   "Couldn't read this page": "এই পৃষ্ঠাটি পড়া যায়নি",
